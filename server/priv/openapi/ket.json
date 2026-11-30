@@ -27225,6 +27225,63 @@
         "x-struct": "Elixir.Ket.Ops.AI.Prompts.Get.Output",
         "x-validate": null
       },
+      "AiCatalogImportSourcesOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "providers": {
+            "items": {
+              "properties": {
+                "api": {
+                  "description": "its API base URL",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "doc": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "the models.dev provider id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "models": {
+                  "description": "how many models it lists",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogImportSourcesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Catalog.ImportSources.Output",
+        "x-validate": null
+      },
       "FlagsListUserOverridesOutput": {
         "properties": {
           "available_flags": {
@@ -27679,6 +27736,98 @@
         "title": "ExportsListAdhocOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.ListAdhoc.Output",
+        "x-validate": null
+      },
+      "AiCatalogImportOutput": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "models": {
+            "items": {
+              "properties": {
+                "data": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "existing": {
+                  "description": "where the provider's current row of this id comes from (a conflict)",
+                  "enum": [
+                    "shipped",
+                    "sync",
+                    "override"
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source_model": {
+                  "description": "the models.dev id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "add",
+                    "overwrite",
+                    "skip",
+                    "duplicate",
+                    "invalid"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_model": {
+                  "description": "the id declared on the provider",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overwritten": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "skipped": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogImportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Catalog.Import.Output",
         "x-validate": null
       },
       "AiRoutingRulesListOutput": {
@@ -73693,6 +73842,174 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/ai/catalog/import": {
+      "post": {
+        "callbacks": {},
+        "description": "Declares every model of one models.dev provider (source, from ai_catalog.import_sources) on a Ket provider of\nthe project, as ai_catalog.override does: prices, context and output limits, kind, capabilities (tools,\nreasoning, json_schema, vision, pdf, audio, video) and release date. keep_prefix: false drops a `vendor/` first\nsegment of each id. A model the provider already has (shipped, synced or overridden) is skipped, or replaced\nwith on_conflict: overwrite; an id that repeats once the prefix is dropped is skipped as duplicate. dry_run:\ntrue returns the plan without writing. ai_catalog.override with reset: true removes one model again.\n",
+        "operationId": "ai_catalog.import",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "true plans only: each model's id and status, nothing is written",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keep_prefix": {
+                    "default": true,
+                    "description": "false drops a `vendor/` first segment: tencent/hy4-flash becomes hy4-flash",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on_conflict": {
+                    "default": "skip",
+                    "description": "a model the provider already has in the catalog: keep it, or replace its override",
+                    "enum": [
+                      "skip",
+                      "overwrite"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provider_id": {
+                    "description": "the Ket provider the models are declared on (`prv_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "the models.dev provider id (ai_catalog.import_sources)",
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "provider_id",
+                  "source"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Catalog.Import.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "preview a provider's models without the vendor prefix",
+                    "value": {
+                      "added": 1,
+                      "dry_run": true,
+                      "models": [
+                        {
+                          "data": {
+                            "capabilities": [
+                              "json_schema",
+                              "reasoning",
+                              "tools",
+                              "vision"
+                            ],
+                            "context_window": 1048576,
+                            "kind": "chat",
+                            "max_output": 65536,
+                            "price_input": 80000,
+                            "price_output": 320000,
+                            "release_date": "2026-11-16"
+                          },
+                          "existing": null,
+                          "source_model": "tencent/hy4-flash",
+                          "status": "add",
+                          "upstream_model": "hy4-flash"
+                        }
+                      ],
+                      "overwritten": 0,
+                      "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                      "skipped": 0,
+                      "source": "crossmodel"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogImportOutput"
+                }
+              }
+            },
+            "description": "Import a models.dev provider's models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a models.dev provider's models",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "dry_run": true,
+              "keep_prefix": false,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+              "source": "crossmodel"
+            },
+            "note": "preview a provider's models without the vendor prefix"
+          }
+        ],
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/sql": {
       "post": {
         "callbacks": {},
@@ -78622,6 +78939,134 @@
         "x-ket-permission": "alerts:write",
         "x-ket-risk": "egress",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/ai/catalog/import/sources": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the providers of the public models.dev catalog (https://models.dev/api.json, fetched by the server and\nkept for an hour) that ai_catalog.import can copy models from: id, name, API base URL, docs link and model\ncount. Filter q (id or name). Paged by id, `limit` (default 50) and `after`. invalid_input when the install\ndisables catalog sync (KET_AI_CATALOG_SYNC=false); upstream_error when models.dev cannot be read.\n",
+        "operationId": "ai_catalog.import_sources",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "substring of the provider id or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "substring of the provider id or name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "find a provider",
+                    "value": {
+                      "next": null,
+                      "providers": [
+                        {
+                          "api": "https://api.crossmodel.ai/v1",
+                          "doc": "https://www.crossmodel.ai/docs",
+                          "id": "crossmodel",
+                          "models": 76,
+                          "name": "CrossModel"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogImportSourcesOutput"
+                }
+              }
+            },
+            "description": "List the providers models.dev knows"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the providers models.dev knows",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "q": "cross"
+            },
+            "note": "find a provider"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "providers"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/events/search": {
