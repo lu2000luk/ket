@@ -67,6 +67,7 @@ Later rows override earlier ones for models they match.
 | `openai` | `*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | no | no | yes | yes | yes | yes | yes | — | any OpenAI-compatible server: everything is forwarded (video_url parts too, as vLLM takes them) |
 | `openai` | `gpt-*` | `temperature`, `top_p`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | — | no | no | yes | yes | yes | no | yes | — | OpenAI GPT models: no top_k, no reasoning effort before GPT-5 |
 | `openai` | `gpt-5*` | `stop`, `seed`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` | no | no | yes | yes | yes | no | yes | — | reasoning models: non-default sampling is rejected [verify] |
+| `openai` | `gpt-6*` | `stop`, `seed`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` | no | no | yes | yes | yes | no | yes | — | reasoning models like GPT-5; chat completions refuse function tools with an effort, so Ket sends those to api.openai.com as Responses [verify] |
 | `openai` | `o1*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | no | yes | — |  |
 | `openai` | `o3*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | no | yes | — |  |
 | `openai` | `o4*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | no | yes | — |  |

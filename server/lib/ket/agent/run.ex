@@ -231,12 +231,16 @@ defmodule Ket.Agent.Run do
     mode = Atom.to_string(run.model_mode)
     effort = if run.plan_first, do: "high", else: AgentModels.effort(mode)
 
-    body = %{
-      "messages" => [%{"role" => "system", "content" => system(state)} | state.messages],
-      "tools" => state.tools,
-      "max_tokens" => @max_tokens,
-      "reasoning_effort" => effort
-    }
+    body =
+      Map.reject(
+        %{
+          "messages" => [%{"role" => "system", "content" => system(state)} | state.messages],
+          "tools" => state.tools,
+          "max_tokens" => @max_tokens,
+          "reasoning_effort" => effort
+        },
+        &match?({_, nil}, &1)
+      )
 
     meta = %{purpose: mode, agr_id: run.id, mem_id: run.member_id}
 

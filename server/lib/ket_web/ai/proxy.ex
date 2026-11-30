@@ -575,7 +575,15 @@ defmodule KetWeb.AI.Proxy do
     base = ctx.base
     # a custom provider's script takes every client format (04 §4.4)
     formats =
-      if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
+      if adapter == Custom,
+        do: [],
+        else:
+          Adapter.request_formats(
+            t.provider,
+            base.format,
+            req.body,
+            adapter.formats(t.provider, :chat, t.upstream_model)
+          )
 
     entry = Catalog.entry(t.provider, t.upstream_model, ctx.snap.overrides)
 

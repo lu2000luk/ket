@@ -88,7 +88,14 @@ defmodule Ket.AI.AgentCall do
 
   defp one(t, snap, body, timeout) do
     entry = Catalog.entry(t.provider, t.upstream_model, Map.get(snap, :overrides, %{}))
-    served = Adapter.formats(t.provider, :chat, t.upstream_model, entry && entry.data)
+
+    served =
+      Adapter.request_formats(
+        t.provider,
+        :oa_chat,
+        body,
+        Adapter.formats(t.provider, :chat, t.upstream_model, entry && entry.data)
+      )
 
     target = %{
       api_type: t.provider.api_type,

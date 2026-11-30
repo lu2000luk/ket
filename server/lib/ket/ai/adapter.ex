@@ -83,6 +83,16 @@ defmodule Ket.AI.Adapter do
     end
   end
 
+  @doc """
+  The chat `formats` narrowed for one request's `ingress` format and client `body`
+  (`Ket.AI.Adapter.OpenAI.request_formats/4`: tools with reasoning go to OpenAI as Responses).
+  """
+  @spec request_formats(Provider.t(), atom(), term(), [atom()]) :: [atom()]
+  def request_formats(%{api_type: :openai} = p, ingress, body, formats),
+    do: OpenAI.request_formats(p, ingress, body, formats)
+
+  def request_formats(_p, _ingress, _body, formats), do: formats
+
   defp rerank_capability([], %{api_type: :openai}, :rerank, data),
     do: if("supports_rerank" in ((data || %{})["capabilities"] || []), do: [:rerank], else: [])
 

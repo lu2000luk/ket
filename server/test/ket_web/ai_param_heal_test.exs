@@ -87,6 +87,8 @@ defmodule KetWeb.AIParamHealTest do
       org: org.id,
       env: env.id,
       provider: p.id,
+      prj: prj.id,
+      up: up,
       port: port,
       sk: sk,
       owner: %Actor{kind: :member, id: owner.id, org_id: org.id, request_id: "r1"}
@@ -321,6 +323,150 @@ defmodule KetWeb.AIParamHealTest do
              e.details
 
     assert length(upstream_bodies()) == 2
+  end
+
+  # --- tools with reasoning: Responses or the heal (owner bug: ket.agent.fast on gpt-6-luna) ----------------------
+
+  @tools [
+    %{
+      "type" => "function",
+      "function" => %{
+        "name" => "get_weather",
+        "parameters" => %{"type" => "object", "properties" => %{"city" => %{"type" => "string"}}}
+      }
+    }
+  ]
+
+  test "request_formats/4: api.openai.com takes tools with reasoning as Responses; upstream_api overrides" do
+    official = provider("https://api.openai.com/v1")
+    generic = provider("http://vllm.local:8000/v1")
+    both = %{"tools" => @tools, "reasoning_effort" => "low"}
+    fs = OpenAI.formats(official, :chat, "m")
+
+    assert fs == [:oa_chat, :oa_resp]
+    assert Adapter.request_formats(official, :oa_chat, both, fs) == [:oa_resp]
+    # either alone, `none`, or an oa_resp client: unchanged
+    assert Adapter.request_formats(official, :oa_chat, Map.delete(both, "tools"), fs) == fs
+
+    assert Adapter.request_formats(official, :oa_chat, %{both | "reasoning_effort" => "none"}, fs) ==
+             fs
+
+    assert Adapter.request_formats(official, :oa_resp, both, fs) == fs
+    # other OpenAI-compatible servers keep chat completions
+    assert OpenAI.formats(generic, :chat, "m") == [:oa_chat]
+    chat = %{official | settings: %{"upstream_api" => "chat"}}
+    assert OpenAI.formats(chat, :chat, "m") == [:oa_chat]
+    resp = %{generic | settings: %{"upstream_api" => "responses"}}
+    assert OpenAI.formats(resp, :chat, "m") == [:oa_resp]
+  end
+
+  test "heal/4 sends reasoning_effort as none when OpenAI refuses it with tools, and learns it" do
+    p = provider("https://api.openai.com/v1")
+
+    err =
+      ~s({"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-luna in ) <>
+        ~s(/v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.",) <>
+        ~s("type":"invalid_request_error","param":"reasoning_effort","code":null}})
+
+    a = %Attempt{
+      format: :oa_chat,
+      upstream_model: "m3",
+      body: %{"tools" => @tools, "reasoning_effort" => "low"}
+    }
+
+    assert :error = Adapter.heal(p, %{a | strict_params: true}, 400, err)
+
+    assert {:ok, %{body: %{"reasoning_effort" => "none"}},
+            "params: reasoning_effort sent as none" <> _} =
+             Adapter.heal(p, a, 400, err)
+
+    assert sent(p, %{"tools" => @tools, "reasoning_effort" => "high"}, upstream_model: "m3")[
+             "reasoning_effort"
+           ] == "none"
+
+    # another message: dropped
+    other = String.replace(err, "set reasoning_effort to 'none'", "remove it")
+
+    assert {:ok, %{body: b}, "params: reasoning_effort dropped" <> _} =
+             Adapter.heal(p, %{a | upstream_model: "m4"}, 400, other)
+
+    refute Map.has_key?(b, "reasoning_effort")
+  end
+
+  test "the agent's tools + reasoning call heals on chat completions", c do
+    # a gpt-5 id: the param matrix gives it reasoning efforts (gpt-* before 5 has none)
+    model = "gpt-5-luna;reject=reasoning_effort"
+    {:ok, _} = Providers.set_direct(c.env, c.provider, model, true, :cancel)
+
+    body = %{
+      "messages" => [%{"role" => "user", "content" => "weather?"}],
+      "tools" => @tools,
+      "reasoning_effort" => "low"
+    }
+
+    assert {:ok, %{message: %{}}} =
+             AgentCall.chat(c.env, "oai/" <> model, body, %{purpose: "fast"})
+
+    assert [%{"reasoning_effort" => "low"}, %{"reasoning_effort" => "none"}] = upstream_bodies()
+  end
+
+  defp responses_provider(c) do
+    {:ok, %{row: p}} =
+      Providers.create(
+        %{org_id: c.org, project_id: c.prj},
+        %{
+          slug: "oair",
+          name: "OpenAI R",
+          api_type: :openai,
+          base_url: c.up <> "/v1",
+          api_key: "up",
+          settings: %{"upstream_api" => "responses"}
+        },
+        "t"
+      )
+
+    p.id
+  end
+
+  test "upstream_api responses: tool calls round-trip through /responses for the agent and a streamed client",
+       c do
+    pid = responses_provider(c)
+    model = "gpt-5-luna;reject=reasoning_effort;tools=1"
+    {:ok, _} = Providers.set_direct(c.env, pid, model, true, :cancel)
+
+    body = %{
+      "messages" => [%{"role" => "user", "content" => "weather?"}],
+      "tools" => @tools,
+      "reasoning_effort" => "low"
+    }
+
+    assert {:ok, %{message: %{"tool_calls" => [%{"function" => %{"name" => "get_weather"}}]}}} =
+             AgentCall.chat(c.env, "oair/" <> model, body, %{purpose: "fast"})
+
+    assert [%{"input" => [_ | _], "reasoning" => %{"effort" => "low"}, "tools" => [t]}] =
+             upstream_bodies()
+
+    assert t["name"] == "get_weather"
+
+    r =
+      post(
+        c,
+        %{
+          model: "oair/" <> model,
+          messages: [%{role: "user", content: "weather?"}],
+          tools: @tools,
+          reasoning_effort: "low",
+          stream: true
+        },
+        []
+      )
+
+    assert r.status == 200, r.body
+    assert r.body =~ ~s("tool_calls")
+    assert r.body =~ "get_weather"
+    assert r.body =~ ~s("finish_reason":"tool_calls")
+    assert r.body =~ "data: [DONE]"
+    assert [%{"stream" => true, "reasoning" => %{"effort" => "low"}}] = upstream_bodies()
   end
 
   # --- the writer ---------------------------------------------------------------------------------------------------

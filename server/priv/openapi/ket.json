@@ -509,6 +509,17 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "upstream_api": {
+                "description": "openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise",
+                "enum": [
+                  "auto",
+                  "chat",
+                  "responses"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "zdr": {
                 "description": "zero data retention (OpenRouter provider.zdr routing filter)",
                 "type": "boolean",
@@ -4862,6 +4873,17 @@
                       "x-struct": null,
                       "x-validate": null
                     },
+                    "upstream_api": {
+                      "description": "openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise",
+                      "enum": [
+                        "auto",
+                        "chat",
+                        "responses"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "zdr": {
                       "description": "zero data retention (OpenRouter provider.zdr routing filter)",
                       "type": "boolean",
@@ -6707,6 +6729,17 @@
                     "supports_video": {
                       "description": "openai: the server exposes the OpenAI Videos job API",
                       "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "upstream_api": {
+                      "description": "openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise",
+                      "enum": [
+                        "auto",
+                        "chat",
+                        "responses"
+                      ],
+                      "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
@@ -36378,7 +36411,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "allowed_origins": {
-                    "description": "embed only: exact origins allowed to frame it (https://app.example.com)",
+                    "description": "embed only: origins allowed to frame it (https://app.example.com, https://*.example.com, *)",
                     "items": {
                       "type": "string",
                       "x-struct": null,
@@ -95493,6 +95526,17 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "upstream_api": {
+                        "description": "openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise",
+                        "enum": [
+                          "auto",
+                          "chat",
+                          "responses"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "zdr": {
                         "description": "zero data retention (OpenRouter provider.zdr routing filter)",
                         "type": "boolean",
@@ -112185,6 +112229,17 @@
                       "supports_video": {
                         "description": "openai: the server exposes the OpenAI Videos job API",
                         "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "upstream_api": {
+                        "description": "openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise",
+                        "enum": [
+                          "auto",
+                          "chat",
+                          "responses"
+                        ],
+                        "type": "string",
                         "x-struct": null,
                         "x-validate": null
                       },
