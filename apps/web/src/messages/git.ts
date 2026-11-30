@@ -3,6 +3,7 @@ export const gitBrowser = {
   "nav.repository": "Repository",
   "repo.title": "Repository",
   "repo.settings": "Git settings",
+  "repo.tab_code": "Code",
   "repo.browse": "Browse files",
   "repo.ref": "Branch or tag",
   "repo.envs": "Environments",

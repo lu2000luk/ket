@@ -230,9 +230,9 @@ export const SHOTS: Shot[] = [
     ops: { "issues.list": empty("issues"), "audit.list": empty("entries") },
   },
   {
-    // pins, a nested item in a section that starts collapsed (it opens for the current page)
+    // pins, a sub-page (a tab of Repository) in a section that starts collapsed (it opens for the current page)
     area: "shell",
-    name: "sidebar-pins-nested",
+    name: "sidebar-pins-subpage",
     route: "/acme/app/production/deploy-requests",
     storage: {
       "ket:nav:pins:mem_1:prj_app": JSON.stringify([

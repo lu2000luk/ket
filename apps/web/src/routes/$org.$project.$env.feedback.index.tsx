@@ -10,6 +10,7 @@ import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, SearchTabs, SelectionBar } from "@/components/detail";
 import {
+  feedbackTabs,
   ScreenshotMark,
   SentimentBadge,
   StatusBadge,
@@ -105,6 +106,7 @@ function FeedbackInbox() {
     <Page>
       <PageHeader
         title={t("fb.title")}
+        tabs={feedbackTabs(`/${params.org}/${params.project}/${params.env}`)}
         actions={
           <>
             <Button

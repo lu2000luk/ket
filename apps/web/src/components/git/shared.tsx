@@ -1,6 +1,7 @@
 // Shared pieces of the git repo page (08 §13): URL state, links, the repo and ref queries, small display helpers.
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
+import type { PageTab } from "@/components/page";
 import { useBase, useScope } from "@/components/scripts/parts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ApiError, useOpQuery } from "@/lib/api";
@@ -8,6 +9,26 @@ import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/l
 import { type Out, shortSha } from "@/lib/scripts";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+/** The Repository page's tabs (DESIGN.md: a sub-page is a tab of its parent, never a nested sidebar row). */
+export const repoTabs = (base: string): PageTab[] => [
+  { label: t("repo.tab_code"), href: `${base}/git` },
+  { label: t("nav.deploy_requests"), href: `${base}/deploy-requests` },
+];
+
+/** The Repository page's title, `org / project` like GitHub. */
+export function RepoTitle() {
+  const { org, project } = useScope();
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="text-muted-foreground">{org.slug}</span>
+      <span aria-hidden className="text-muted-foreground">
+        /
+      </span>
+      <span className="truncate">{project.slug}</span>
+    </span>
+  );
+}
 
 export type GitView =
   | "tree"

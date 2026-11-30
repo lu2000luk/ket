@@ -4,8 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { DataGrid } from "@/components/data-grid";
+import { RepoTitle, repoTabs } from "@/components/git/shared";
 import { MemberAvatar } from "@/components/member-avatar";
-import { EnvLink, Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
+import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -30,9 +31,10 @@ function DeployRequests() {
     },
     { refetchOnWindowFocus: true },
   );
+  const base = useBase();
   return (
     <Page>
-      <PageHeader title={t("requests.title")} />
+      <PageHeader title={<RepoTitle />} tabs={repoTabs(base)} />
       <DataGrid
         id="deploy-requests"
         label={t("requests.title")}

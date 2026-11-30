@@ -8,6 +8,7 @@ import { useId } from "react";
 import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
+import type { PageTab } from "@/components/page";
 import { QueryError } from "@/components/states";
 import { StatusBadge as SharedStatusBadge, toneFromVariant } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,12 @@ import {
   validateOptions,
 } from "@/lib/feedback";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
+
+/** The Feedback page's tabs (DESIGN.md: a sub-page is a tab of its parent, never a nested sidebar row). */
+export const feedbackTabs = (base: string): PageTab[] => [
+  { label: t("fb.tab_inbox"), href: `${base}/feedback`, exact: true },
+  { label: t("nav.feedback_clusters"), href: `${base}/feedback/clusters` },
+];
 
 export function StatusBadge({ status }: { status: string }) {
   return (

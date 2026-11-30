@@ -48,7 +48,7 @@ import { ChromeTips, Tip, TooltipPopup, TooltipPrimitive } from "@/components/ui
 import { shortcutText } from "@/lib/actions";
 import { useApi } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
-import { findNav, NAV, type NavItem, type NavSection } from "@/lib/nav";
+import { findNav, NAV, type NavSection } from "@/lib/nav";
 import { can, instanceQuery, type Me, type MeProject } from "@/lib/session";
 import { type Pin as PinEntry, type Pins, useSectionOpen } from "@/lib/sidebar";
 import { setTheme } from "@/lib/theme";
@@ -229,17 +229,9 @@ function NewMenu({ create }: { create: QuickCreate }) {
 function visibleSections(project: MeProject): NavSection[] {
   return NAV.map((s) => ({
     ...s,
-    items: s.items
-      .filter((i) => can(project, i.perm))
-      .map((i) => ({ ...i, children: i.children?.filter((c) => can(project, c.perm)) })),
+    items: s.items.filter((i) => can(project, i.perm)),
   })).filter((s) => s.items.length > 0);
 }
-
-const flat = (items: NavItem[]) =>
-  items.flatMap((i) => [
-    { item: i, nested: false },
-    ...(i.children ?? []).map((c) => ({ item: c, nested: true })),
-  ]);
 
 export function EnvNav({ base, project }: { base: string; project: MeProject }) {
   const { rail, pins } = useContext(SidebarContext);
@@ -295,12 +287,11 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
             defaultOpen={!!s.defaultOpen}
             active={hit?.section.id === s.id}
           >
-            {flat(s.items).map(({ item, nested }) => (
+            {s.items.map((item) => (
               <NavLink
                 key={item.to}
                 href={base + item.to}
                 icon={<item.icon aria-hidden />}
-                nested={nested}
                 current={hit?.item.to === item.to}
                 shortcut={item.key ? `go:${item.to}` : undefined}
                 pin={{ path: item.to, label: t(item.label) }}
@@ -343,11 +334,11 @@ function RailSection({
       <MenuPopup side="right" align="start" sideOffset={8} className="w-56">
         <MenuGroup>
           <MenuGroupLabel>{label}</MenuGroupLabel>
-          {flat(section.items).map(({ item, nested }) => (
+          {section.items.map((item) => (
             <MenuLinkItem
               key={item.to}
               render={<Link to={(base + item.to) as "/"} />}
-              className={cn(nested && "ps-[29px]", current === item.to && "font-medium")}
+              className={cn(current === item.to && "font-medium")}
               aria-current={current === item.to ? "page" : undefined}
             >
               <item.icon aria-hidden />
@@ -459,7 +450,6 @@ export function NavLink({
   icon,
   exact,
   current,
-  nested,
   shortcut,
   count,
   pin,
@@ -471,8 +461,6 @@ export function NavLink({
   exact?: boolean;
   /** whether this is the current page (the env nav decides by the longest matching item) */
   current?: boolean;
-  /** one level under the item above: indented, no icon */
-  nested?: boolean;
   /** the action id of its `g` + key jump (lib/actions.ts); shown in the rail tooltip */
   shortcut?: string;
   /** a count badge on the right */
@@ -496,7 +484,6 @@ export function NavLink({
       className={cn(
         "flex h-7 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md ps-[7px] pe-2 font-medium text-sidebar-foreground text-sm outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
         "data-active:bg-sidebar-accent data-active:text-foreground",
-        nested && "ps-[29px]",
         pin && pins && "group-hover/row:pe-7",
         rail && "size-8 flex-none justify-center px-0",
       )}

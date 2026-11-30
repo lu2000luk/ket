@@ -152,9 +152,10 @@ this density).
     stroke). Labels 13/500 on every row: inactive `sidebar-foreground` (muted), active and hover `foreground` on
     `sidebar-accent`; the icon always takes its label's color. Sidebar icons draw 1.75px (a `LucideProvider` around
     the sidebar; menus opened from it reset to the global 1.5). No accent bar, no colored icons; an optional
-    right-aligned count (`NavLink count`). One nested level at most (`children`), indented so its icon sits under the parent's label (29),
-    with its own icon (owner 2026-11-30: a nested row without one reads as broken), no guide lines. The current item is the longest matching path, so a nested item is current without its
-    parent.
+    right-aligned count (`NavLink count`). No nested rows (owner 2026-11-30): a sub-page is a tab on its parent
+    page (Feedback: Inbox | Clusters; Repository: Code | Deploy requests), listed in the parent item's `also`
+    paths so the parent stays current and pins of the sub-page keep the parent's icon. The current item is the
+    longest matching path.
   - *Section headers:* 28 high, 12/500 `muted-foreground` (foreground on hover), text starting where the row icons'
     strokes start (8 inside the row), a 12px chevron 6 after the text; 16 between sections (a group's `pb-4`).
   - *Other rows on the same grid:* the switcher (24 tile), env pill, the search box (border + 6) and the member row
@@ -178,7 +179,7 @@ this density).
     skipped), Enter opens; `:focus-visible` rings are inset in the sidebar (rows are full-bleed).
   - *Motion:* section collapse animates grid rows + opacity in 180ms `ease-out` (the one sanctioned layout transition:
     a small subtree), chevron rotation 120ms; no motion on keyboard toggles or with reduced motion.
-  - *Data:* the env nav comes only from `lib/nav.ts` (sections, items, perms, `g` keys, children); area pages add
+  - *Data:* the env nav comes only from `lib/nav.ts` (sections, items, perms, `g` keys, `also` paths); area pages add
     their item there and the layout, rail, palette, shortcut sheet and breadcrumb follow. Org and account pages
     pass their own `NavGroup`/`NavLink` children.
 - **Page contract:** every route renders `<Page>` with `<PageHeader title description? (live facts only) meta? actions? overflow? tabs?
@@ -410,7 +411,7 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   `lib/utils.ts`: `popupMotion`.
 - Shell (`components/shell/app-shell.tsx`, `sidebar.tsx`): the sidebar per "Sidebar" above, top bar with the
   breadcrumb; `<TopBarActions>` portals page actions into the top bar; `NavGroup` (collapsible, `id`,
-  `defaultOpen`, `active`) / `NavLink` (`current`, `nested`, `count`, `pin`) for custom sidebars; `lib/sidebar.ts`
+  `defaultOpen`, `active`) / `NavLink` (`current`, `count`, `pin`) for custom sidebars; `lib/sidebar.ts`
   holds the stored section and pin state.
 
 ## Screenshot harness
