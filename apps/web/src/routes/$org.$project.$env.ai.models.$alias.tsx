@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AliasSheet } from "@/components/ai/alias-sheet";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import {
   ConfirmDelete,
   Facts,
@@ -270,14 +271,12 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
                       />
                     </td>
                     <td className="px-2">
-                      <Input
-                        aria-label={t("ai.model_of", { n: i + 1 })}
-                        className="font-mono"
-                        title={r.upstream_model || undefined}
+                      <ModelCombobox
+                        label={t("ai.model_of", { n: i + 1 })}
                         value={r.upstream_model}
-                        placeholder="anthropic/claude-sonnet-4.5"
+                        providerId={r.provider_id || null}
                         disabled={!canWrite}
-                        onChange={(e) => setRow(r.key, { upstream_model: e.target.value })}
+                        onChange={(upstream_model) => setRow(r.key, { upstream_model })}
                       />
                     </td>
                     <td className="px-2">

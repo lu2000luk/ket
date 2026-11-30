@@ -200,6 +200,7 @@ export interface CatalogModel {
     price_search_unit?: number;
     max_documents?: number;
     tokenizer?: string;
+    release_date?: string;
     capabilities?: string[];
     effort_levels?: string[];
     [k: string]: unknown;
@@ -368,6 +369,20 @@ export interface AiSettings {
   files_retention_days: number | null;
   video_job_ttl_min: number;
 }
+
+/** A token count in short form: `1M`, `200K`, `512`; "—" when unknown. */
+export const shortTokens = (n: number | null | undefined) =>
+  n == null
+    ? "—"
+    : n >= 1_000_000
+      ? `${+(n / 1_000_000).toFixed(2)}M`
+      : n >= 1000
+        ? `${Math.round(n / 1000)}K`
+        : `${n}`;
+
+/** Micro-USD (per million tokens or per unit) as a dollar amount a person types back: 3000000 → "3". */
+export const microsToDollars = (micros: number | null | undefined) =>
+  micros == null ? "" : String(+(micros / 1e6).toFixed(6));
 
 /** Micro-USD per million tokens as `$3.00` (per 1M), or "—" when unknown. */
 export const perMtok = (micros: number | null | undefined) =>

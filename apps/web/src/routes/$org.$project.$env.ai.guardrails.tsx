@@ -10,6 +10,7 @@ import {
   JsonField,
   ListField,
   ModelField,
+  ModelTextField,
   MoveButtons,
   SelectField,
   SheetForm,
@@ -605,10 +606,9 @@ function KindConfig({
               ]}
               onChange={set("mode")}
             />
-            <TextField
+            <ModelTextField
               label={t("ai.model")}
               value={s("model")}
-              mono
               optional
               placeholder="ket-guard"
               onChange={set("model")}
@@ -669,10 +669,9 @@ function KindConfig({
               rows={2}
               placeholder={"user\ntool"}
             />
-            <TextField
+            <ModelTextField
               label={t("ai.classifier_model")}
               value={s("classifier_model")}
-              mono
               optional
               onChange={set("classifier_model")}
             />

@@ -3,6 +3,7 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Choice } from "@/components/flags/choice";
 import type { PageTab } from "@/components/page";
 import {
@@ -435,6 +436,53 @@ export function SelectField<T extends string>({
   );
 }
 
+/**
+ * A labelled model name with catalog suggestions (`ModelCombobox`): an alias or `<provider>/<model>`, or with
+ * `providerId` that provider's upstream id.
+ */
+export function ModelTextField({
+  label,
+  value,
+  onChange,
+  hint,
+  optional,
+  placeholder,
+  providerId,
+  invalid,
+  disabled,
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  hint?: ReactNode;
+  optional?: boolean;
+  placeholder?: string;
+  providerId?: string | null;
+  invalid?: boolean;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex w-full min-w-0 flex-col gap-2", className)}>
+      <span className="inline-flex items-center gap-2 font-medium text-muted-foreground text-sm/4">
+        {label}
+        {optional && <span className="font-normal text-muted-foreground">{t("ai.optional")}</span>}
+      </span>
+      <ModelCombobox
+        label={label}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        providerId={providerId}
+        invalid={invalid}
+        disabled={disabled}
+      />
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+    </div>
+  );
+}
+
 /** A model name with an optional variant suffix (04 §25.1): `openrouter/gpt-4o:nitro`, `smart:free`. */
 export function ModelField({
   label,
@@ -454,12 +502,10 @@ export function ModelField({
   return (
     <div className="flex w-full flex-col gap-2">
       <div className="flex w-full items-end gap-2">
-        <TextField
+        <ModelTextField
           label={label}
           optional={optional}
-          mono
           value={model}
-          placeholder="smart"
           onChange={(m) => onChange(join(m, variant))}
         />
         <Choice

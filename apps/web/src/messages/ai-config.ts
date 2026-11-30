@@ -309,15 +309,9 @@ export const aiConfigEn = {
   "ai.direct_abort_body":
     "For direct <provider>/<model> calls in this environment; aliases set their own.",
   "ai.save_abort": "Save for {env}",
-  "ai.override": "Project override",
-  "ai.override_body":
-    "Fields merged over the synced row for this project: prices, context window, capabilities…",
-  "ai.override_fields": "Override fields",
   "ai.override_hint":
     'For example {"price_input": 2500000, "capabilities": ["tools"]}; null clears a field.',
-  "ai.save_override": "Save override",
   "ai.reset_override": "Reset override",
-  "ai.override_saved": "Override for {model} saved",
   "ai.override_reset": "Override for {model} removed",
 
   // presets
@@ -683,4 +677,35 @@ export const aiConfigEn = {
   "ai.confidence_threshold_hint": "0 to 1; estimates below it are not reported.",
   "ai.save_settings": "Save settings",
   "ai.settings_saved": "AI settings for {env} saved",
+
+  // catalog: add, edit, import
+  "ai.model_add": "Add model",
+  "ai.model_edit": "Edit model",
+  "ai.model_saved": "{model} saved",
+  "ai.model_id": "Model id",
+  "ai.context_window": "Context window",
+  "ai.price_input_mtok": "Input $ / 1M",
+  "ai.price_output_mtok": "Output $ / 1M",
+  "ai.price_cache_read_mtok": "Cache read $ / 1M",
+  "ai.price_cache_write_mtok": "Cache write $ / 1M",
+  "ai.price_request_usd": "Per request $",
+  "ai.release_date": "Release date",
+  "ai.other_fields": "Other fields",
+  "ai.edit": "Edit",
+  "ai.actions_for": "Actions for {model}",
+  "ai.import": "Add models to provider",
+  "ai.import_source": "From models.dev",
+  "ai.import_target": "To provider",
+  "ai.import_pick_source": "Pick a provider",
+  "ai.import_pick_target": "Pick a provider",
+  "ai.import_models_n": "{n} models",
+  "ai.import_keep_prefix": "Keep the {prefix} prefix",
+  "ai.import_overwrite": "Overwrite the {n} already in the catalog",
+  "ai.import_summary": "{add} to add, {skip} skipped",
+  "ai.import_add_n": "Add {n} models",
+  "ai.import_done": "{n} models added to {provider}",
+  "ai.import_status_skip": "Exists",
+  "ai.import_status_overwrite": "Overwrites",
+  "ai.import_status_duplicate": "Duplicate",
+  "ai.import_status_invalid": "Invalid",
 } as const;

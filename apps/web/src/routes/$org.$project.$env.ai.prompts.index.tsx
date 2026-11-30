@@ -4,6 +4,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Ago, aiBase } from "@/components/ai-obs/parts";
 import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -226,10 +227,11 @@ function CreatePrompt({
               <FieldLabel>
                 {t("aio.model")} <span className="text-muted-foreground">{t("aio.optional")}</span>
               </FieldLabel>
-              <Input
+              <ModelCombobox
+                label={t("aio.model")}
                 value={model}
                 placeholder={t("aio.model_placeholder")}
-                onChange={(e) => setModel(e.target.value)}
+                onChange={setModel}
               />
               <FieldDescription>{t("aio.first_version_hint")}</FieldDescription>
             </Field>

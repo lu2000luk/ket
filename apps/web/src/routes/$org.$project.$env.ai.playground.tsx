@@ -7,6 +7,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { FlaskConical, Play, Plus, Save, Trash2, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Cost, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { Page, PageHeader, Panel } from "@/components/page";
@@ -152,13 +153,13 @@ function Compare() {
           {targets.map((x, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: target slots are positional
             <div key={i} className="flex items-center gap-2">
-              <Input
+              <ModelCombobox
                 size="sm"
                 value={x}
-                aria-label={t("aio.target_n", { n: i + 1 })}
+                label={t("aio.target_n", { n: i + 1 })}
                 placeholder={i === 0 ? "chat-fast" : "openai/gpt-4o-mini"}
-                className="font-mono text-mono"
-                onChange={(e) => setTargets(targets.map((y, j) => (j === i ? e.target.value : y)))}
+                className="text-mono"
+                onChange={(v) => setTargets(targets.map((y, j) => (j === i ? v : y)))}
               />
               {targets.length > 1 && (
                 <Button

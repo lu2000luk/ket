@@ -8,6 +8,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Ago, aiBase, Cost, Meter, Mono } from "@/components/ai-obs/parts";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { TimeSeries } from "@/components/charts/time-series";
@@ -854,10 +855,11 @@ function EvaluatorSheet({
                       {t("aio.judge_model")}{" "}
                       <span className="text-muted-foreground">{t("aio.optional")}</span>
                     </FieldLabel>
-                    <Input
+                    <ModelCombobox
+                      label={t("aio.judge_model")}
                       value={String(f.model)}
                       placeholder="ket.judge"
-                      onChange={(e) => set("model", e.target.value)}
+                      onChange={(v) => set("model", v)}
                     />
                   </Field>
                   <Field>

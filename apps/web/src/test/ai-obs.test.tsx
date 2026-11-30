@@ -161,6 +161,8 @@ describe("AI pages", () => {
     const { screen, user, api: a } = renderRoute(`${BASE}/conversations/cnv_3`, { api: api() });
     const model = await screen.findByPlaceholderText(t("aio.model_placeholder"));
     await user.type(model, "gpt-4.1");
+    // leave the field: its catalog suggestions close
+    await user.tab();
     await user.click(screen.getByRole("button", { name: t("aio.save") }));
     await waitFor(() =>
       expect(a.calls.find((c) => c.name === "ai_conversations.set_override")?.input).toMatchObject({
