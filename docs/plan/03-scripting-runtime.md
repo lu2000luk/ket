@@ -2524,6 +2524,7 @@ Both are written through the standard batchers (01 §6.3), never synchronously. 
   - `ket_connectors_query_duration_seconds{kind}`
   - `ket_connectors_busy_total`
 - **Traces (v1)**: the shim records a span per bridge call `{op, start_offset_us, dur_us, status}` and returns it in the response. Elixir attaches the spans to the caller's OTel span when `KET_TELEMETRY_OTLP_ENDPOINT` is set, and stores the span summary in `script_logs` (`level=debug`, `attrs.spans`) for the dashboard waterfall. workerd's own `tracing.otlp` stays off by default (no retries, drop on full queue); operators may enable it for deep debugging.
+- **Request traces (R-31, 13 §15)**: when the invocation runs on a public request, its resolve/isolate/invoke/result/validate phases and the shim's bridge spans (connector checkout, query, decode) become spans of that request's trace, `script_invocations.request_id` records the request, and the requested `utils.trace` addition (13 §23) lets scripts add their own spans. `.background` and durable invocations link to the request instead (13 §15.4).
 - **Live tail**: PubSub `tail:<env_id>:scripts`, sampled to ≤ 200 msgs/s per viewer. Dashboard and `ket scripts logs --follow` read it via `/socket`.
 - **Script errors** are source-mapped in Elixir (stored source map; same parser as crash symbolication) before storage. Optional: also report script errors as crashes in a system project (`$script_error`).
 

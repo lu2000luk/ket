@@ -533,7 +533,9 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `aup` | debug artifact upload (06 §2.5.4, added #86) | `pif` | PII finding sample: the PII review queue (06 §5.4.2, added #93) |
 | `asi` | audit sink: webhook, syslog or S3 stream of the audit log (06 §5.9, added #96) | `shl` | public link or embed of a dashboard/insight (08 §2.14, added #105) |
 | `int` | integration install (12 §2.2, R-30) | `isr` | integration run: sync, backfill, health or test (12 §2.2) |
-| `inc` | alert incident: ops rules, crash rules and external alert sources (12 §4.2) | | |
+| `inc` | alert incident: ops rules, crash rules and external alert sources (12 §4.2) | `req` | request: the id of every public request, returned as `ket-request-id` (13 §12, R-31) |
+| `bkp` | backup: one backup file and its catalog row (13 §7.1) | `bpl` | backup plan: scope, destination, schedule, retention (13 §7.1) |
+| `rst` | restore run (13 §7.1) | | |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -574,7 +576,7 @@ Key revocation: DB update + PubSub `keys:<hash_prefix>` broadcast; nodes drop th
 
 - RBAC limits what each trusted member may change (and which envs they see); it is not a defense against hostile tenants (R-1).
 - Permission strings `<resource>:<action>`; actions `read | write | delete | deploy | admin` plus specials (`pii:read`, `data:export`, `members:manage`, `secrets:reveal`). Without `pii:read`, PII-tagged values are **masked** in every response (OD-26).
-- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `surveys` (06 §7), `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`, `keys` (`read/write`; R-19), `artifacts` (`read/write`; debug artifacts, 06 §2.13, added #86), `integrations` (`read/write/delete/admin`; 12 §2.4, R-30).
+- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `surveys` (06 §7), `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`, `keys` (`read/write`; R-19), `artifacts` (`read/write`; debug artifacts, 06 §2.13, added #86), `integrations` (`read/write/delete/admin`; 12 §2.4, R-30), `backups` (`read/write/delete/admin`; 13 §10, R-31).
 - Built-in org roles: `owner`, `admin`, `member`, `viewer`. Built-in project roles: `project_admin`, `developer`, `analyst`, `viewer`. Effective permissions = org role ∪ project role grant. Custom roles — v1.
 - Single check: `Ket.Authz.can?(%Ket.Actor{} = actor, permission, resource)` where resource carries `org_id/project_id/env_id`. Every Op declares its permission; the Ops runner calls `can?` — contexts never re-implement checks.
 - `%Ket.Actor{kind: :member | :service_account | :api_key | :agent | :mcp | :script | :system, id, org_id, on_behalf_of: mem_id | nil, grants: compiled | :all, via: :rest | :mcp | :git | :cli | nil, key_id, request_id}`. `scopes`/`env_ids` remain derived fields while legacy rows load.
@@ -1007,7 +1009,7 @@ Without Valkey, rate limits are per node with limit ÷ `length(Ket.Cluster.membe
 
 `Ket.Storage` behaviour (`put/4`, `get/2`, `presign_get/3`, `presign_put/3`, `delete/2`, `list/3`), backends:
 - `Ket.Storage.FS` — default for single node (`/var/lib/ket/objects`, content-addressed dirs).
-- `Ket.Storage.S3` — any S3-compatible (AWS, GCS interop, R2, Garage, SeaweedFS). Client: `ex_aws_s3` or `req_s3` **[pick at kickoff]**.
+- `Ket.Storage.S3` — any S3-compatible (AWS, GCS interop, R2, Garage, SeaweedFS). Client: the in-house SigV4 client `Ket.ObjectStore.S3` built for backups (13 §6.2, #252).
 - MinIO is **not** recommended as the bundled S3: community edition stopped publishing images (Oct 2025) and entered maintenance mode (Dec 2025) ([InfoQ](https://infoq.com/news/2025/12/minio-s3-api-alternatives/)). Compose uses FS; docs show Garage as the self-hosted S3 option.
 
 Key layout: `<org_id>/<project_id>/<env_id>/<kind>/<yyyy>/<mm>/<id>[.<ext>]`; kinds: `crash-dumps`, `attachments`, `debug-artifacts`, `feedback-media`, `exports`, `script-bundles` (content-addressed `sha256`), `replay` (later), `ai-bodies` (optional large prompt/response bodies). Uploads from SDKs/CLI use presigned PUT (S3) or a streaming endpoint (FS).
@@ -1139,7 +1141,7 @@ end
 - Idempotency: `Idempotency-Key` header on POST; stored 24 h (`idempotency_keys` table, response hash).
   As built (Milestone B, #106): `Ket.Idempotency` keys any non-GET `/api/v1` call per credential; the table holds the SHA-256 of method, path, query and body plus the stored status and body. A retry with the same request replays the answer (`idempotent-replayed: true`), a different request with the key or a retry while the first still runs is `409 conflict`, a 5xx releases the key, a claim left by a dead request is taken over after 10 min, and `Ket.Idempotency.Jobs.Prune` deletes keys older than 24 h hourly. Transient answers (5xx, 408, 423, 429, `retry_after`, a batch with such an item) and crashes release the key; finishing matches the claim's time so a taken-over request never overwrites the new claim; an Op declared `secret_output: true` (secrets.reveal, webhooks.create, incoming_webhooks.create, environments.identity_rotate), or a batch calling one, stores no body and its retry is `409 conflict`; a replayed problem carries the retry's `request_id`; the key must be 1 to 255 printable ASCII.
 - Versioning: URL major `v1`; only additive changes within a major, enforced by `oasdiff` gate.
-- Request id: `x-request-id` in/out; propagates to logs, CH `log_comment`, audit, workerd invocations.
+- Request id: every public response carries `ket-request-id: req_…` (`air_…` on the AI listener, the same 128-bit value), `x-request-id` (the client's own valid value, else the `req_` id) and `traceresponse`; an incoming `traceparent` is adopted. The `req_` id propagates to logs, CH `log_comment`, audit, problem+json and workerd invocations (13 §12, R-31).
 - Rate-limit headers: `ratelimit-limit`, `ratelimit-remaining`, `ratelimit-reset` (IETF draft names).
 
 ### 9.5 MCP server
@@ -1186,6 +1188,7 @@ External: Postgres/AlloyDB or Turso; ClickHouse (Altinity operator; ClickHouse C
 
 ### 10.3 Backups, durability, upgrades
 
+- Ket backups (R-31, 13): backup plans per instance/org/project/env write self-describing `.ketbak` files (plaintext header with format version, hashes, compression and encryption fields; zstd/gzip; AES-256-GCM with keyring or passphrase keys) to `s3`, `r2` and `hf_bucket` integrations or as a download; restore by scope from the dashboard, the API, `ket backup` and `ket-setup restore`. The native paths below stay documented next to it.
 - ClickHouse: `BACKUP ... TO Disk('backups', ...)` to local disk by default via a nightly `ch_maint` job; S3 targets documented (OD-79).
 - App DB: SQLite file via `VACUUM INTO` snapshot job; Postgres/AlloyDB via the operator's own tooling (documented, not run by Ket).
 - WAL and object storage: on durable volumes; WAL is not replicated (OD-40).
@@ -1229,6 +1232,10 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_TRUSTED_PROXIES` | — | CIDRs and presets (`cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `private`) whose forwarding headers the whole public listener honours; the admin setting `proxy` adds to it with hot reload (12 §3) |
 | `KET_CLIENT_IP_HEADERS` / `KET_GEO_HEADERS` / `KET_GEO_SOURCE` | `auto` / `auto` / `headers_then_geoip` | client IP header order; CDN geo header mapping (`off`, `cloudflare`, `vercel`, `cloudfront`, `fastly`, `custom`); geo precedence (`geoip`, `headers`) (12 §3.3–§3.4) |
 | `KET_PROXY_RANGES_AUTO_UPDATE` | `true` | daily refresh of the preset IP ranges from Cloudflare, Fastly and AWS; `false` uses the bundled snapshot (12 §3.2) |
+| `KET_BACKUP_STAGING_DIR` / `KET_BACKUP_TARGET` | `<KET_DATA_DIR>/backups` / — | backup staging (download and local backups, deferred first parts, `VACUUM INTO` copies); default destination URL of `ket backup` (13 §9, §22) |
+| `KET_BACKUP_ACCESS_KEY_ID` / `KET_BACKUP_SECRET_ACCESS_KEY` / `KET_BACKUP_PASSPHRASE` | — | credentials and passphrase for the `ket backup` commands on a stopped instance (env or `KET_SECRETS_DIR`, never argv; 13 §9) |
+| `KET_MAINTENANCE` | `0` | `1` boots the node in instance maintenance mode (13 §8.6) |
+| `KET_TRACES` / `KET_TRACES_MAX_PER_S` | `on` / 200 | request recording kill switch; kept request traces per second per node (13 §13, §20.3) |
 | `KET_OTLP_GRPC_PORT` | — (off) | OTLP gRPC listener (Cowboy, `grpc_server`); OTLP/HTTP is always on the public port under `/otlp/v1/*` (12 §6.2) |
 | `KET_INGEST_SYNC_HOOK_MAX_MS` | 1000 | how long ingest waits for sync event hooks before the 200 (02 §6.9, 03 §6.3) |
 | `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` | — | consent region from a trusted proxy's geo header, e.g. `cf-ipcountry` / `cf-region-code` (02 §6.5) |
@@ -1372,7 +1379,8 @@ Risks
 
 ## 12. Observability of Ket itself
 
-- Logs: JSON via `logger_json`, fields `ts, level, msg, request_id, org_id, env_id, op, node, role`. Never log secrets, tokens, raw event payloads, or AI bodies (redaction filter enforced in logger formatter).
+- Logs: JSON via `logger_json`, fields `ts, level, msg, request_id, org_id, env_id, op, node, role` (`request_id` = the `req_` id, 13 §12).
+- Request analysis (R-31, 13 Part B): `Ket.Trace` records spans for every public request in the request process and keeps a trace at the end by percentage, KEX expression and errors; kept traces are stored on the analytics backend and shown under `/requests`. Separate from the OTel SDK export below (#125). Never log secrets, tokens, raw event payloads, or AI bodies (redaction filter enforced in logger formatter).
 - Health: `/_health/live` (BEAM up), `/_health/ready` (role-specific: edge = WAL writable + key snapshot loaded; api = app DB reachable; scripts = ≥ 1 healthy workerd).
 - [added] Readiness per role (`Ket.Health`): edge also fails while one table's batcher has had work for 120 s without a completed insert and the ClickHouse write pool still answers (the response's `details.batchers` names the tables) and does not check the ClickHouse read pool (the WAL buffers ingest); `api`/`query`/`jobs` check `Ket.CH.Read`; `jobs` checks this node's Oban is running (as built, review 6: no queue-lag check, a backlog is the `ket.oban.queue.depth` metric); `state` checks this node is in the `state` group. A down check with a reason adds it under `details`.
 - [added] Role keeper (`Ket.Roles.Keeper`): a role subtree that gave up (`:transient`, past its restart intensity) is restarted after 5 s, 30 s, 2 min, then 10 min; after 5 restarts that did not hold it is `failed` and `/_health/live` answers 503 so the orchestrator restarts the node (as built: with `KET_STOP_ON_ROLE_FAILURE=true`, the default, the keeper also stops the BEAM with exit 1, because compose's `restart: unless-stopped` never restarts an unhealthy container); 10 min up resets the count. `POST /_admin/roles/<role>/restart` on the admin port (loopback peers only, the port has no auth) restarts a role at once. `/metrics` on the admin port serves the 08 §8.1 Peep exposition. Operator notes: `docs/guides/operations.md`.

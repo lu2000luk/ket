@@ -275,6 +275,7 @@ As built (Milestone F, OXU-325/337): the insights area follows `apps/web/DESIGN.
 | `/sql` | SQL editor over own data | E | v1 |
 | `/alerts`, `/alerts/$alertId` | insight alerts, digests; tabs Rules (ops alert rules with live preview), Incidents (all sources, ack/resolve) and Settings (default routes, quiet hours) (12 §4.6, R-30) | E | v1 |
 | `/traces`, `/traces/$traceId`, `/logs` | OTLP traces list and waterfall, logs search with live mode; metrics are an insight source (12 §6.4, R-30) | E | v1 |
+| `/requests`, `/requests/$requestId` | last kept requests with filters and id lookup, Settings tab (percentage, KEX expression, TTL); flamegraph/waterfall with critical path, cached and post-response markers, links to the handlers' own records (13 §19, R-31) | E | v1 |
 | `/attribution` | UTM / attribution reports | E | v1 |
 | `/replay`, `/replay/$sessionId` | session replay | E | later |
 
@@ -396,7 +397,8 @@ As built (Milestone E, OXU-229): `/compliance/consent` adds the consent proof le
 | `/admin/runtime` | workerd pool: processes (default 1, configurable, OD-74), restarts, cold loads, breaker states | v1 |
 | `/admin/clickhouse` | tables, parts, disk, slow queries (`system.query_log`), merges | v1 |
 | `/admin/storage` | object storage usage per org | v1 |
-| `/admin/backups` | last backup per component, age, restore instructions | v1 |
+| `/admin/backups` | backup plans, runs, restore wizard and maintenance mode (13 §11, R-31) | v1 |
+| `/admin/requests` | request traces of env-less requests and their settings (13 §19, R-31) | v1 |
 | `/admin/settings` | signup policy, auth providers, SMTP, default retention, feature toggles (locked rows show "set by env var") | v1 |
 | `/admin/alerts` | instance alert rules and incidents (ingest, jobs, disk, health, analytics backend) (12 §4, R-30) | v1 |
 | `/admin/network` | trusted proxies and presets, range refresh status, client IP / geo header settings, the admin's own `whoami` result (12 §3.5, R-30) | v1 |
@@ -627,7 +629,7 @@ As built (Milestone F, OXU-238): `Ket.Insights.Shares` (`share_links`, `shl_`) a
 
 - API: per actor 600 req/min burst 100 (default, instance-configurable; protects the server from runaway clients and scripts, not a quota); `ratelimit-*` headers (01 §9.4); `429 rate_limited` with `retry-after`.
   As built (Milestone B, #106): an ETS token bucket per credential (`Ket.Ingest.RateLimit.check_api/3`, 10/s refill, burst 100, split across `api` nodes), set by `config :ket, KetWeb.OpsRouter, rate: {per_second, burst}`; `ratelimit-limit` is the burst, `ratelimit-reset` the seconds until the bucket is full.
-- Errors: RFC 9457 problem+json, `type: "urn:ket:error:<code>"` (stable, no domain needed, OD-75), plus `code` and `request_id`; each code has an anchor in `docs/reference/errors.md#<code>`, generated from the `Ket.Error` code registry (§4.3).
+- Errors: RFC 9457 problem+json, `type: "urn:ket:error:<code>"` (stable, no domain needed, OD-75), plus `code` and `request_id` (the `req_` id also sent as `ket-request-id`, 13 §12); each code has an anchor in `docs/reference/errors.md#<code>`, generated from the `Ket.Error` code registry (§4.3).
 
 ### 3.5 API performance budgets
 
@@ -890,6 +892,8 @@ Risks
 ---
 
 ## 7. Backups and restore
+
+R-31 (13 Part A) adds Ket-made backups: plans per scope, the `.ketbak` format, S3/R2/HF/download destinations, restore and the `ket backup` commands; the restore drill below runs on them (#124). The provider-native methods in this table stay documented for operators who want PITR or continuous replication.
 
 | Component | Method | Default schedule | RPO | RTO (10 GB app DB / 1 TB CH) | Owner of tooling |
 |---|---|---|---|---|---|

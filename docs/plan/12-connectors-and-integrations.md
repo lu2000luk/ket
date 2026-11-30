@@ -97,6 +97,7 @@ Each kind is a module implementing `Ket.Integrations.Kind` (`config_schema/0`, `
 | `annotation_sink` | out | receives deploys, flag changes, releases as annotations (§7.4) |
 | `telemetry_sink` | out | OTLP export target (§6.3) |
 | `status_target` | out | receives Ket's health as a push heartbeat (§10.1) |
+| `backup_target` | out | destination of Ket backups (13 §6, R-31) |
 
 Catalog (v1):
 
@@ -113,6 +114,7 @@ Catalog (v1):
 | `plausible`, `umami`, `matomo`, `posthog` | `event_source` | §9 |
 | `uptime_kuma` | `event_source` (heartbeats), `status_target` | §10.1 |
 | `sentry`, `glitchtip` | `event_source` (crashes), issue-state write-back, `notification_channel` (forward) | §10.2 |
+| `s3`, `r2`, `hf_bucket` | `backup_target` | 13 §6 |
 
 ### 2.4 Ops, permissions and health
 
@@ -283,7 +285,8 @@ Metric catalog (`alert_rules.metrics` returns it with each metric's filters, agg
 | `integration.failing`, `import.lag` | integration health and freshness (§2.4, §9.6) | org/project/env | kind, name | |
 | `otel.rejected` | OTLP receiver (§6.2) | env | signal | |
 | `connector_query` | a PromQL instant query on a `prometheus` data source (§7.2), one value per series | any | series labels | anything Prometheus already measures |
-| event metrics (`kind = event`): `deploy.failed`, `deploy.rolled_back`, `backup.failed`, `dsr.partial`, `budget.exceeded` | the internal event bus (08 §3.3 event types) | env / instance | script, kind | fire once per event, resolve on the next success |
+| `backup.age` | hours since the newest `ok` backup per plan (13 §7.5) | instance / scope | plan | > 26 h |
+| event metrics (`kind = event`): `deploy.failed`, `deploy.rolled_back`, `backup.failed`, `backup.verify_failed` (13 §7.5), `dsr.partial`, `budget.exceeded` | the internal event bus (08 §3.3 event types) | env / instance | script, kind | fire once per event, resolve on the next success |
 
 Evaluation: `Ket.Alerts.Jobs.Evaluate` (Oban cron, every minute, jobs role, one global job). It groups the enabled threshold rules by `(env, source table)` and runs **one** analytics query per group per minute (all of that table's rules as `countIf`/`quantileIf`-style columns in the active backend's dialect, through `Ket.Analytics`, so all three backends work), one Oban query, and reads node metrics from `Ket.Alerts.NodeMetrics` (every node publishes a ≤ 4 KiB snapshot of the alertable Peep series over PubSub every 15 s; the evaluator keeps the last 24 h per node in a ring buffer). States per (rule, group): `ok → pending` (condition true, waiting `for_s`) `→ firing → resolved` (false for `resolve_after` evaluations). No data follows `no_data`. Flapping: more than 4 transitions in an hour marks the incident flapping; it notifies once and then only when it has been stable for 30 min.
 
@@ -605,7 +608,7 @@ Ket already accepts the Sentry ingest protocol (SDKs pointed at a Ket DSN, 06 §
 
 | Change | Backends | Section |
 |---|---|---|
-| `otel_spans`, `otel_traces`, `otel_logs`, `otel_metrics` | all three, with retention TTL / Janitor (11 §4.4), DSR headers, `sql_exposed: true` | §6.2 |
+| `otel_spans`, `otel_traces`, `otel_logs`, `otel_metrics` | all three, with retention TTL / Janitor (11 §4.4), DSR headers, `sql_exposed: true`; Ket's kept request traces also write spans here (`service_name = 'ket'`, 13 §17) | §6.2 |
 | `imported_aggregates` | all three | §9.3 |
 | `events.source` column (default `sdk`) | all three; KetQL and insights get a `source` filter | §9.3 |
 | `script_invocations.runtime` value `external` = 3, column `external_ref` | all three | §5.3 |

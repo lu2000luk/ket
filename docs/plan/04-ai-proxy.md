@@ -183,7 +183,7 @@ Model naming in the `model` field (or Gemini path segment):
 
 ### 2.3 Response headers
 
-`ket-request-id: air_…`, `ket-conversation-id: cnv_…`, `ket-message-id: msg_…`, `ket-model: <alias>`, `ket-provider: <prv_…>`, `ket-upstream-model`, `ket-attempts: 1`, `ket-cache: miss|hit|bypass|semantic`, `ket-route-reason: alias|rule:<rtr_id>|hook|conversation|sticky|fallback`, and `ket-warning` (repeatable). Upstream rate-limit headers are passed through renamed `ket-upstream-ratelimit-*`. Our own limits use the IETF `ratelimit-*` names (01 §9.4).
+`ket-request-id: air_…` (the same 128-bit value as the request's `req_` id, R-31; `x-request-id` and `traceresponse` as on every public response, 13 §12), `ket-conversation-id: cnv_…`, `ket-message-id: msg_…`, `ket-model: <alias>`, `ket-provider: <prv_…>`, `ket-upstream-model`, `ket-attempts: 1`, `ket-cache: miss|hit|bypass|semantic`, `ket-route-reason: alias|rule:<rtr_id>|hook|conversation|sticky|fallback`, and `ket-warning` (repeatable). Upstream rate-limit headers are passed through renamed `ket-upstream-ratelimit-*`. Our own limits use the IETF `ratelimit-*` names (01 §9.4).
 
 The response body keeps the upstream's `model` value, so clients see the real model. In OA-format bodies Ket adds OpenRouter-shaped usage fields (§8.5).
 
@@ -564,7 +564,7 @@ requested model ─▶ (1) resolve: alias | direct | ket.auto (pin, §8.4) | pro
                 ─▶ (7) attempt loop (§7.7); cross-alias fallback chain from (4) or OpenRouter `models[]`
 ```
 
-Every stage appends to `route_trace` (a list of `{stage, decision, us}`). It is stored in `ai_requests.route_trace` and shown in the dashboard. This is how "why did this go to model X" gets answered.
+Every stage appends to `route_trace` (a list of `{stage, decision, us}`). It is stored in `ai_requests.route_trace` and shown in the dashboard. This is how "why did this go to model X" gets answered. When the request's trace is kept (R-31, 13 §15.1), the same stages are child spans of `ai.route` and the trace links back to this AI request log entry.
 
 ### 7.2 Routing rules (`ai_routing_rules`, env-level, ordered)
 
