@@ -29,7 +29,7 @@ defmodule Ket.AI.Decide do
   As built (Milestone D, #76): `min_confidence` is a per-call input until the env AI settings (`ai.settings.*`,
   `ai_decide_min_confidence`) exist.
   """
-  alias Ket.AI.{Adapter, Attempt, Catalog, Relay, Snapshot, Usage}
+  alias Ket.AI.{Adapter, Attempt, Catalog, Internal, Snapshot, Usage}
   alias Ket.AI.Router.Health
   alias Ket.Error
 
@@ -347,16 +347,11 @@ defmodule Ket.AI.Decide do
     p = t.provider
     {format, body} = request(t, q)
 
+    attempt = %Attempt{format: format, upstream_model: t.upstream_model, body: body}
+
     with {:ok, adapter} <- Adapter.module(p) |> ok_or(:no_adapter),
-         {:ok, upstream} <-
-           adapter.build(
-             p,
-             %Attempt{format: format, upstream_model: t.upstream_model, body: body},
-             ""
-           )
-           |> ok_or(:build),
-         {:ok, %{status: s} = r} when s in 200..299 <- Relay.open(upstream, ttfb_ms: left),
-         {:ok, bin} <- Relay.read_body(r, 1_048_576, max(left, 1)) do
+         {:ok, %{status: s, body: bin}} when s in 200..299 <-
+           Internal.request(adapter, p, attempt, "", max(left, 1)) do
       case parse(format, Usage.decode(bin), q) do
         {:ok, answer} ->
           {u, _} = Usage.extract(usage_format(format), bin)
@@ -366,11 +361,10 @@ defmodule Ket.AI.Decide do
           {:error, :unparsable, format}
       end
     else
-      {:error, :timeout} ->
+      {:error, %Error{code: :upstream_timeout}} ->
         {:error, :timeout, format}
 
-      {:ok, %{} = r} ->
-        Relay.close(r)
+      {:ok, %{status: _}} ->
         {:error, :status, format}
 
       _ ->

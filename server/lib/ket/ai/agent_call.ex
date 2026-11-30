@@ -76,7 +76,7 @@ defmodule Ket.AI.AgentCall do
         })
 
       other ->
-        e = failure(other)
+        e = failure(other, t)
         record(%{snap: snap, model: model, meta: meta, n: n, t0: t0, ts_ms: ts_ms}, t, other, e)
 
         if rest != [] and
@@ -105,11 +105,12 @@ defmodule Ket.AI.AgentCall do
            format: egress,
            upstream_model: t.upstream_model,
            body: up_body,
+           catalog: entry && entry.data,
            op: :chat,
            stream: false
          },
-         {:ok, up} <- adapter.build(t.provider, attempt, Text.encode(up_body)),
-         {:ok, resp} <- Internal.call(up, timeout) do
+         {:ok, resp} <-
+           Internal.request(adapter, t.provider, attempt, Text.encode(up_body), timeout) do
       {:ok, egress, resp}
     end
   end
@@ -167,13 +168,14 @@ defmodule Ket.AI.AgentCall do
     end
   end
 
-  defp failure({:ok, _egress, %{status: 429}}),
-    do: Error.new(:rate_limited, "the model provider is rate limiting")
+  # the provider's own message (secrets scrubbed) reaches the run error, its events and the request row
+  defp failure({:ok, _egress, %{status: 429} = r}, t),
+    do: Adapter.upstream_failure(t.provider, 429, r.body, "the model provider is rate limiting")
 
-  defp failure({:ok, _egress, %{status: s}}),
-    do: Error.new(:upstream_error, "the model answered #{s}")
+  defp failure({:ok, _egress, %{status: s} = r}, t),
+    do: Adapter.upstream_failure(t.provider, s, r.body, "the model answered #{s}")
 
-  defp failure({:error, %Error{} = e}), do: e
+  defp failure({:error, %Error{} = e}, _t), do: e
 
   defp usage(egress, resp) do
     {u, _} = Usage.extract(egress, resp.body)
@@ -236,7 +238,7 @@ defmodule Ket.AI.AgentCall do
       provider_slug: p.slug,
       api_type: p.api_type,
       upstream_model: t.upstream_model,
-      route_reason: :alias,
+      route_reason: "alias",
       ingress_format: :oa_chat,
       egress_format: egress,
       translated: egress not in [nil, :oa_chat],
@@ -244,6 +246,7 @@ defmodule Ket.AI.AgentCall do
       attempts: ctx.n,
       status: status,
       error: err && err.code,
+      error_message: err && err.message,
       http_status: resp && resp.status,
       usage: u,
       prices: prices,

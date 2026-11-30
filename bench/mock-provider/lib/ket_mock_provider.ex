@@ -46,6 +46,8 @@ defmodule KetMock.Provider do
     * `ttft` ms before the first byte, `chunks` content chunks (default 5), `chunk_ms` ms between chunks,
       `chunk_bytes` bytes of text per chunk (default 4, `tok `), `ping=1` an SSE comment before the first chunk
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
+    * `reject` a comma list of body params (OpenAI formats): a request holding one gets OpenAI's `400`
+      `unsupported_parameter` (`unsupported_value` for `temperature` / `top_p`) naming it (04 §5.3 self-heal)
     * `max_context` N: a 400 when the request's estimate (JSON bytes / 4, as in `usage`) is over N tokens, so
       message transforms (04 §25.3) can be shown to fit a prompt
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
@@ -463,7 +465,31 @@ defmodule KetMock.Provider do
     # a `mock_status` body field fails one request of a batch (04 §25.6)
     k = if s = req["mock_status"], do: Map.put(k, "status", to_string(s)), else: k
     stream = req["stream"] == true
-    chat_reply(conn, fmt, model, k, stream, req)
+
+    case rejected(fmt, k, req) do
+      nil -> chat_reply(conn, fmt, model, k, stream, req)
+      param -> unsupported_param(conn, param)
+    end
+  end
+
+  # `reject=max_tokens,temperature`: an OpenAI-format body holding one of them gets OpenAI's own 400
+  defp rejected(:oa, %{"reject" => list}, req),
+    do: list |> String.split(",", trim: true) |> Enum.find(&Map.has_key?(req, &1))
+
+  defp rejected(_fmt, _k, _req), do: nil
+
+  defp unsupported_param(conn, param) do
+    {code, message} =
+      if param in ["temperature", "top_p"],
+        do:
+          {"unsupported_value",
+           "Unsupported value: '#{param}' does not support 0 with this model. Only the default (1) value is supported."},
+        else:
+          {"unsupported_parameter",
+           "Unsupported parameter: '#{param}' is not supported with this model." <>
+             if(param == "max_tokens", do: " Use 'max_completion_tokens' instead.", else: "")}
+
+    json(conn, 400, %{error: %{message: message, type: "invalid_request_error", param: param, code: code}})
   end
 
   # --- image output in chat formats (Gemini, OpenRouter) -------------------------------------------------------------

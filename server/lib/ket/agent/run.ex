@@ -589,11 +589,28 @@ defmodule Ket.Agent.Run do
     retryable =
       e.code in [:rate_limited, :upstream_error, :upstream_timeout, :no_healthy_target, :internal]
 
-    ev =
-      {"error", %{"code" => to_string(e.code), "message" => e.message, "retryable" => retryable}}
-
-    finish(state, :failed, %{"code" => to_string(e.code), "message" => e.message}, [ev])
+    error = Map.merge(%{"code" => to_string(e.code), "message" => e.message}, upstream(e.details))
+    ev = {"error", Map.put(error, "retryable", retryable)}
+    finish(state, :failed, error, [ev])
   end
+
+  # the provider's own error (`Ket.AI.Adapter.upstream_failure/4`, secrets scrubbed) for the panel
+  defp upstream(%{upstream_status: s} = d) do
+    u =
+      for {k, out} <- [
+            upstream_code: "code",
+            upstream_param: "param",
+            upstream_type: "type",
+            provider: "provider"
+          ],
+          is_binary(d[k]),
+          into: %{"status" => s},
+          do: {out, d[k]}
+
+    %{"upstream" => u}
+  end
+
+  defp upstream(_details), do: %{}
 
   defp finish(state, status, reason, events) do
     payload =

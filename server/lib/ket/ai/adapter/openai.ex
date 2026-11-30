@@ -10,10 +10,21 @@ defmodule Ket.AI.Adapter.OpenAI do
   Prompt cache (04 §8.3, #77): OpenRouter-style content-part `cache_control` is removed (OpenAI caches
   automatically) or, for models in `settings.prompt_cache_breakpoint_models` (id prefixes), becomes
   `prompt_cache_breakpoint{ttl}`; the auto `prompt_cache_key` is set when the client sent none.
+
+  Params (04 §5.3, as built): an `oa_chat` body's output cap goes out as `max_completion_tokens` to `api.openai.com`
+  (current OpenAI models reject `max_tokens`) and as the client sent it to other OpenAI-compatible servers, unless the
+  catalog row's `max_tokens_param` names the field. `heal/4` is the one-shot self-heal of a 400
+  `unsupported_parameter` / `unsupported_value`; what it learns (`Ket.AI.Router.Health.param_shape/2`) is sent
+  first from then on, by every caller of `build/3`.
   """
   @behaviour Ket.AI.Adapter
 
-  alias Ket.AI.{Adapter, Formats, PromptCache}
+  alias Ket.AI.{Adapter, Catalog, Formats, PromptCache}
+  alias Ket.AI.Router.Health
+
+  @max_keys ["max_tokens", "max_completion_tokens"]
+  # sampling params some models (reasoning models) reject; dropped by the self-heal, never under strict-params
+  @droppable ["temperature", "top_p"]
 
   @paths %{
     oa_chat: "/chat/completions",
@@ -52,6 +63,8 @@ defmodule Ket.AI.Adapter.OpenAI do
     do: build(p, %{a | body: video_body(b)}, raw, @paths)
 
   def build(p, a, raw) do
+    a = shape(p, a)
+
     a =
       if is_map(a.body) and a.format in [:oa_chat, :oa_resp] and PromptCache.markers?(raw),
         do: %{a | body: PromptCache.for_openai(a.body, breakpoints?(p, a.upstream_model))},
@@ -116,6 +129,85 @@ defmodule Ket.AI.Adapter.OpenAI do
         {:error, Ket.Error.new(:unsupported_feature, "#{p.slug} does not serve #{a.format}")}
     end
   end
+
+  # --- params (04 §5.3) ---------------------------------------------------------------------------------------------
+
+  # the learned drops, then the output-cap field: learned, the catalog's, `max_completion_tokens` on api.openai.com
+  defp shape(p, %{format: f, body: %{} = b} = a) when f in [:oa_chat, :oa_resp] do
+    learned = Health.param_shape(p.id, a.upstream_model)
+    b = if a.strict_params, do: b, else: Map.drop(b, Map.get(learned, :drop, []))
+
+    b =
+      if f == :oa_chat,
+        do: max_field(b, learned[:max] || catalog_max(p, a) || official_max(p)),
+        else: b
+
+    %{a | body: b}
+  end
+
+  defp shape(_p, a), do: a
+
+  defp catalog_max(p, a) do
+    data = a.catalog || with(%{data: d} <- Catalog.entry(p, a.upstream_model), do: d)
+    if is_map(data), do: data["max_tokens_param"]
+  end
+
+  defp official_max(p), do: if(official?(p), do: "max_completion_tokens")
+
+  @doc "Whether `p` is OpenAI's own API (`api.openai.com`)."
+  @spec official?(map()) :: boolean()
+  def official?(%{api_type: :openai, base_url: url}) when is_binary(url),
+    do: URI.parse(url).host == "api.openai.com"
+
+  def official?(_p), do: false
+
+  defp max_field(b, nil), do: b
+
+  defp max_field(b, key) do
+    case b[key] || Enum.find_value(@max_keys, &b[&1]) do
+      nil -> b
+      v -> b |> Map.drop(@max_keys) |> Map.put(key, v)
+    end
+  end
+
+  @doc """
+  The self-heal of 04 §5.3 (as built): an `openai` target's 400 whose error `code` is `unsupported_parameter` for
+  `max_tokens` / `max_completion_tokens` (sent as the other) or `unsupported_parameter` / `unsupported_value` for
+  `temperature` / `top_p` (dropped, never under strict-params) gives `{:ok, attempt, warning}`: the caller retries
+  once with it and sends the `ket-warning`. This node remembers the shape for the provider and model, so later
+  requests go out right first. Anything else is `:error`.
+  """
+  @spec heal(map(), Ket.AI.Attempt.t(), pos_integer(), binary()) ::
+          {:ok, Ket.AI.Attempt.t(), String.t()} | :error
+  def heal(%{api_type: :openai} = p, %{format: f, body: %{} = b} = a, 400, resp_body)
+      when f in [:oa_chat, :oa_resp] do
+    with %{code: code, param: param} <- Adapter.upstream_error(resp_body),
+         {:ok, b, learn, warning} <- fix(code, param, b, f, a.strict_params) do
+      Health.learn_param_shape(p.id, a.upstream_model, learn)
+      {:ok, %{a | body: b}, warning}
+    else
+      _ -> :error
+    end
+  end
+
+  def heal(_p, _a, _status, _body), do: :error
+
+  defp fix("unsupported_parameter", param, b, :oa_chat, _strict)
+       when param in @max_keys and is_map_key(b, param) do
+    [other] = @max_keys -- [param]
+
+    {:ok, b |> Map.delete(param) |> Map.put(other, b[param]), &Map.put(&1, :max, other),
+     "params: #{param} sent as #{other} (the model rejects #{param})"}
+  end
+
+  defp fix(code, param, b, _f, false)
+       when code in ["unsupported_parameter", "unsupported_value"] and param in @droppable and
+              is_map_key(b, param) do
+    learn = fn s -> Map.update(s, :drop, [param], &Enum.uniq([param | &1])) end
+    {:ok, Map.delete(b, param), learn, "params: #{param} dropped (the model rejects it)"}
+  end
+
+  defp fix(_code, _param, _b, _f, _strict), do: :error
 
   # the beta protocol needs `openai-beta: realtime=v1`; the GA one ignores it
   @impl true

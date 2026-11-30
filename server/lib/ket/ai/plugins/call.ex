@@ -2,13 +2,12 @@ defmodule Ket.AI.Plugins.Call do
   @moduledoc """
   One internal, non-streamed chat call for a plugin (the `file-parser` `ocr` engine): an IR request resolved like a
   client's `model` in the environment snapshot (its first target), translated to the target's preferred chat
-  format (lenient), sent through `Ket.AI.Relay`, and the answer's text and usage read back.
+  format (lenient), sent through `Ket.AI.Internal.request/5`, and the answer's text and usage read back.
   """
-  alias Ket.AI.{Adapter, Attempt, IR, Relay, Snapshot, Translate, Usage}
+  alias Ket.AI.{Adapter, Attempt, Internal, IR, Snapshot, Translate, Usage}
   alias Ket.Error
 
   @timeout_ms 120_000
-  @max_body 8 * 1024 * 1024
 
   @doc "`{:ok, text, usage | nil}` of `ir` sent to `model`, or an error."
   @spec complete(map(), String.t(), atom(), IR.Request.t()) ::
@@ -57,34 +56,15 @@ defmodule Ket.AI.Plugins.Call do
   defp send_body(t, adapter, egress, body) do
     attempt = %Attempt{format: egress, upstream_model: t.upstream_model, body: body}
 
-    with {:ok, up} <- adapter.build(t.provider, attempt, ""),
-         {:ok, r} <- open(up) do
-      case Relay.read_body(r, @max_body, @timeout_ms) do
-        {:ok, b} when r.status in 200..299 ->
-          {:ok, b}
+    case Internal.request(adapter, t.provider, attempt, "", @timeout_ms) do
+      {:ok, %{status: s, body: b}} when s in 200..299 ->
+        {:ok, b}
 
-        {:ok, _} ->
-          {:error, Error.new(:upstream_error, "the provider answered #{r.status}")}
+      {:ok, %{status: s, body: b}} ->
+        {:error, Adapter.upstream_failure(t.provider, s, b, "the provider answered #{s}")}
 
-        {:error, :timeout} ->
-          {:error, Error.new(:upstream_timeout, "the provider did not finish in time")}
-
-        {:error, _} ->
-          {:error, Error.new(:upstream_error, "the provider's answer could not be read")}
-      end
-    end
-  end
-
-  defp open(up) do
-    case Relay.open(up, ttfb_ms: @timeout_ms) do
-      {:ok, r} ->
-        {:ok, r}
-
-      {:error, :timeout} ->
-        {:error, Error.new(:upstream_timeout, "the provider did not answer in time")}
-
-      {:error, _} ->
-        {:error, Error.new(:upstream_error, "could not reach the provider")}
+      {:error, _} = e ->
+        e
     end
   end
 end

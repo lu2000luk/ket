@@ -5,7 +5,8 @@ defmodule Ket.AI.Attempt do
   are forwarded unchanged), `client_headers` the lowercased request headers (adapters forward the few they own,
   e.g. `anthropic-version`), `n` the attempt number (1-based), `prompt_cache_key` the auto OpenAI cache key of 04 §8.3
   (set by OA-format adapters when the client sent none), `api_version` the client's API version where the path
-  carries one (Gemini Live `v1alpha`).
+  carries one (Gemini Live `v1alpha`), `catalog` the target's catalog row data when the caller looked it up (with the
+  project's overrides), `strict_params` the client asked `ket-translation: strict-params` (no param is dropped).
   """
   @enforce_keys [:format, :upstream_model]
   defstruct [
@@ -15,6 +16,8 @@ defmodule Ket.AI.Attempt do
     :conversation_id,
     :prompt_cache_key,
     :api_version,
+    :catalog,
+    strict_params: false,
     op: :chat,
     stream: false,
     client_headers: [],
@@ -29,6 +32,8 @@ defmodule Ket.AI.Attempt do
           conversation_id: String.t() | nil,
           prompt_cache_key: String.t() | nil,
           api_version: String.t() | nil,
+          catalog: map() | nil,
+          strict_params: boolean(),
           op: :chat | :count_tokens | :edit | :variation | :translate,
           stream: boolean(),
           client_headers: [{String.t(), String.t()}],

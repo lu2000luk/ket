@@ -15105,6 +15105,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "error_message": {
+            "description": "the provider's own error message (secrets scrubbed)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "user_id": {
             "nullable": true,
             "type": "string",
@@ -65811,6 +65818,7 @@
                       "purpose": null,
                       "provider_cost_micros": 5460,
                       "provider_slug": "ant",
+                      "error_message": null,
                       "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                       "finish_reason": "end_turn",
                       "insured": false,
@@ -98639,6 +98647,7 @@
                           "purpose": null,
                           "provider_cost_micros": 5460,
                           "provider_slug": "ant",
+                          "error_message": null,
                           "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                           "finish_reason": "end_turn",
                           "insured": false,
