@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Look } from "../look.ts";
+import { type Look, mergeLook } from "../look.ts";
 import { strings } from "./i18n.ts";
 import type { FeedbackClient } from "./types.ts";
 import type { FeedbackWidget, OpenOptions, WidgetOptions } from "./widget.ts";
@@ -95,7 +95,7 @@ export function FeedbackButton({
 }: FeedbackButtonProps) {
   const w = useFeedbackWidget(
     client,
-    look ? { ...options, look: { ...look, ...options?.look } } : options,
+    look ? { ...options, look: mergeLook(look, options?.look) } : options,
   );
   return (
     <button

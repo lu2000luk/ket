@@ -34,6 +34,7 @@ export {
 export {
   createFeedbackWidget,
   type FeedbackWidget,
+  iconOf,
   type OpenOptions,
   type WidgetOptions,
 } from "./widget.ts";

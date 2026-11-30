@@ -511,6 +511,11 @@ defmodule Ket.FeedbackTest do
       boot = body(get("/f/v1/bootstrap", [{"authorization", "Bearer " <> c.pk}]))
       assert boot["banner"]["look"] == %{"scheme" => "dark"}
 
+      # the banner gets the look without its texts
+      {:ok, _} = Ops.run("feedback_settings.update", c.owner, Map.put(e, "look", nil))
+      boot = body(get("/f/v1/bootstrap", [{"authorization", "Bearer " <> c.pk}]))
+      assert boot["banner"]["look"] == Map.delete(look, "strings")
+
       {:ok, _} = Ops.run("feedback_settings.update", c.owner, Map.put(e, "look", nil))
       assert cfg.()["look"] == look
 
@@ -519,6 +524,9 @@ defmodule Ket.FeedbackTest do
             %{"font" => "x;}body{color:red"},
             %{"vars" => %{"color" => "red"}},
             %{"vars" => %{"--a" => "</style>"}},
+            %{"font" => "Inter, /*"},
+            %{"vars" => %{"--a" => "URL(https://x.test/a.png)"}},
+            %{"vars" => %{"--a" => "x@import"}},
             %{"trigger" => %{"x" => 9999}},
             %{"strings" => %{"de" => %{"title" => String.duplicate("x", 301)}}},
             %{"radius" => -1}

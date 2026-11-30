@@ -44,16 +44,23 @@ export interface Look {
 /** `b` over `a`, nested objects merged one level deep (code options over the env's look). */
 export const mergeLook = (a?: Look | null, b?: Look | null): Look => ({
   ...a,
-  ...b,
-  trigger: { ...a?.trigger, ...b?.trigger },
+  ...defined(b),
+  trigger: { ...a?.trigger, ...defined(b?.trigger) },
   vars: { ...a?.vars, ...b?.vars },
   strings: { ...a?.strings, ...b?.strings },
 });
 
+/** `o` without its undefined keys: an unset code option must not erase the env's value. */
+export const defined = <T extends object>(o?: T | null): Partial<T> =>
+  Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
+
 /** The texts of `locale` in a look: the exact tag, then its language. */
 export const lookStrings = (l: Look, locale: string): Record<string, unknown> => {
   const s = l.strings ?? {};
-  return { ...s[locale.split(/[-_]/)[0].toLowerCase()], ...s[locale] };
+  // an empty text is a cleared one: the built-in text stays
+  const set = (o?: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== ""));
+  return { ...set(s[locale.split(/[-_]/)[0].toLowerCase()]), ...set(s[locale]) };
 };
 
 type Lch = [number, number, number];
@@ -174,8 +181,8 @@ export function derive(look: Look, dark: boolean, accent0 = "#1d4ed8"): Tokens {
   };
 }
 
-// values reach a <style> text: nothing that could close the rule
-const safe = (v: unknown) => String(v).replace(/[;{}<>\\]/g, "");
+// values reach a <style> text: nothing that could close the rule, open a comment or load a URL
+const safe = (v: unknown) => String(v).replace(/[;{}<>\\@]|\/\*|\*\/|url\(/gi, "");
 
 /**
  * The `<style>` text of a look for one widget: the derived colors for `scheme` (both schemes for "auto") and the

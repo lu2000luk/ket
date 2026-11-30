@@ -87,4 +87,22 @@ defmodule Ket.Feedback do
              ~w(version kinds sentiment_options email_field screenshots consent_text look)
            )
   end
+
+  @doc """
+  The look the consent banner takes in the bootstrap: the env's stored look, else the project's, without `strings`
+  (the banner has its own texts). Reads only the stored keys, no effective merge or version hash: this is on the
+  bootstrap's hot path. nil when neither scope has one or the env does not exist.
+  """
+  @spec banner_look(String.t()) :: map() | nil
+  def banner_look(env_id) do
+    with %{} = env <- Ket.Tenancy.get_environment(env_id),
+         look when is_map(look) <-
+           Settings.stored(env.settings)["look"] ||
+             (with %{} = p <- Ket.Tenancy.get_project(env.project_id),
+                   do: Settings.stored(p.settings)["look"]) do
+      Map.delete(look, "strings")
+    else
+      _ -> nil
+    end
+  end
 end

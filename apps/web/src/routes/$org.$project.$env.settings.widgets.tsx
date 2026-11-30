@@ -144,15 +144,15 @@ function Studio({ p, e }: { p: FeedbackSettings; e: FeedbackSettings }) {
           </>
         }
         meta={
-          <span>
-            {scope === "project"
-              ? t("widgets.scope_project_fact")
-              : inheritedNames.length === 0
+          scope === "env" && (
+            <span>
+              {inheritedNames.length === 0
                 ? t("widgets.scope_env_all", { env: env.name })
                 : inheritedNames.length === WIDGET_KEYS.length
                   ? t("widgets.scope_env_none")
                   : t("widgets.scope_env_some", { list: inheritedNames.join(", ") })}
-          </span>
+            </span>
+          )
         }
       />
       <AgentChangeLine type="feedback_settings" op="feedback_settings.*" />
@@ -171,7 +171,7 @@ function Studio({ p, e }: { p: FeedbackSettings; e: FeedbackSettings }) {
         </TabsList>
       </Tabs>
       <div className="flex min-w-0 flex-col gap-6 lg:grid lg:grid-cols-[440px_minmax(0,1fr)] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:order-2">
+        <div className="order-last flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:order-2">
           <div className="flex flex-wrap items-center gap-2">
             {widget !== "banner" && (
               <SegmentedControl role="group" aria-label={t("widgets.preview_state")}>
@@ -212,7 +212,6 @@ function Studio({ p, e }: { p: FeedbackSettings; e: FeedbackSettings }) {
           <fieldset disabled={!writable} className="flex min-w-0 flex-col gap-6">
             <Block
               title={t("widgets.look")}
-              hint={t("widgets.look_hint")}
               mark={<ScopeMark k={SECTION_KEYS.look} scope={scope} isSet={isSet} set={set} />}
             >
               <LookEditor
@@ -250,6 +249,7 @@ function Studio({ p, e }: { p: FeedbackSettings; e: FeedbackSettings }) {
               >
                 <TextsEditor
                   keys={TEXT_KEYS[widget]}
+                  kinds={widget === "feedback" ? fields.kinds : []}
                   look={look}
                   locale={locale}
                   onLocale={setLocale}
@@ -258,8 +258,7 @@ function Studio({ p, e }: { p: FeedbackSettings; e: FeedbackSettings }) {
               </Block>
             )}
             {widget === "banner" && (
-              <p className="text-body text-muted-foreground">
-                {t("widgets.banner_texts")}{" "}
+              <p className="text-body">
                 <Link
                   to="/$org/$project/$env/compliance/consent"
                   params={params}
@@ -384,12 +383,20 @@ function ScopeMark({
   );
 }
 
-function Row({ label, id, children }: { label: string; id: string; children: ReactNode }) {
+/** A label and its control; without `id` the control names itself (a group or slider with its own aria-label). */
+function Row({ label, id, children }: { label: string; id?: string; children: ReactNode }) {
+  const cls = "font-medium text-muted-foreground text-sm";
   return (
     <div className="grid min-w-0 grid-cols-[112px_minmax(0,1fr)] items-center gap-3">
-      <label htmlFor={id} id={`${id}-l`} className="font-medium text-muted-foreground text-sm">
-        {label}
-      </label>
+      {id ? (
+        <label htmlFor={id} id={`${id}-l`} className={cls}>
+          {label}
+        </label>
+      ) : (
+        <span className={cls} aria-hidden="true">
+          {label}
+        </span>
+      )}
       <div className="flex min-w-0 items-center gap-2">{children}</div>
     </div>
   );
@@ -421,6 +428,15 @@ function Segmented<T extends string>({
     </SegmentedControl>
   );
 }
+
+/** `fff`, `#fff`, `#ffffff` → `#ffffff`. */
+/** What the server refuses in a CSS value (Ket.Feedback.Look), dropped while typing. */
+const cssValue = (v: string) => v.replace(/[;{}<>\\@]|\/\*|\*\/|url\(/gi, "");
+
+const hex6 = (v: string) => {
+  const h = v.replace(/^#/, "").toLowerCase();
+  return `#${h.length === 3 ? [...h].map((c) => c + c).join("") : h}`;
+};
 
 function ColorField({
   id,
@@ -455,13 +471,16 @@ function ColorField({
         placeholder={fallback}
         maxLength={7}
         spellCheck={false}
-        aria-invalid={(text !== "" && !/^#[0-9a-f]{6}$/i.test(text)) || undefined}
+        aria-invalid={(text !== "" && !/^#?([0-9a-f]{3}){1,2}$/i.test(text)) || undefined}
         onChange={(e) => {
           const v = e.target.value.trim();
           setText(v);
           if (v === "") onChange(undefined);
-          else if (/^#?[0-9a-f]{6}$/i.test(v))
-            onChange((v.startsWith("#") ? v : `#${v}`).toLowerCase());
+          else if (/^#?[0-9a-f]{6}$/i.test(v)) onChange(hex6(v));
+        }}
+        // a short hex is complete only once typing stops (#047 is the start of #047857)
+        onBlur={() => {
+          if (/^#?[0-9a-f]{3}$/i.test(text)) onChange(hex6(text));
         }}
       />
     </>
@@ -487,10 +506,13 @@ function LookEditor({
   defaultScheme: "light" | "auto";
 }) {
   const [more, setMore] = useState(look.z !== undefined || !!Object.keys(look.vars ?? {}).length);
-  const fontKnown = FONTS.some(([f]) => f === (look.font ?? ""));
+  const [fontCustom, setFontCustom] = useState(false);
+  const fontKnown = !fontCustom && FONTS.some(([f]) => f === (look.font ?? ""));
+  // the built-in look of each widget, so the controls show what is live
+  const radius0 = defaultScheme === "auto" ? 12 : 10;
   return (
     <>
-      <Row label={t("widgets.scheme")} id="lk-scheme">
+      <Row label={t("widgets.scheme")}>
         <Segmented
           label={t("widgets.scheme")}
           value={look.scheme ?? defaultScheme}
@@ -506,7 +528,7 @@ function LookEditor({
         <ColorField
           id="lk-accent"
           value={look.accent}
-          fallback="#1d4ed8"
+          fallback={defaultScheme === "auto" ? "#18181b" : "#1d4ed8"}
           onChange={(accent) => onChange({ accent })}
         />
       </Row>
@@ -518,7 +540,7 @@ function LookEditor({
           onChange={(background) => onChange({ background })}
         />
       </Row>
-      <Row label={t("widgets.contrast")} id="lk-contrast">
+      <Row label={t("widgets.contrast")}>
         <Slider
           min={0}
           max={100}
@@ -532,18 +554,18 @@ function LookEditor({
           {look.contrast ?? 30}
         </span>
       </Row>
-      <Row label={t("widgets.radius")} id="lk-radius">
+      <Row label={t("widgets.radius")}>
         <Slider
           min={0}
           max={24}
           step={1}
-          value={look.radius ?? 10}
+          value={look.radius ?? radius0}
           getAriaLabel={() => t("widgets.radius")}
           onValueChange={(v) => onChange({ radius: Array.isArray(v) ? v[0] : v })}
           className="min-w-0 flex-1 [&_[data-slot=slider-control]]:min-w-0"
         />
         <span className="w-8 text-end text-meta text-muted-foreground tabular-nums">
-          {look.radius ?? 10}px
+          {look.radius ?? radius0}px
         </span>
       </Row>
       <Row label={t("widgets.font")} id="lk-font">
@@ -553,9 +575,10 @@ function LookEditor({
             { value: "custom", label: t("widgets.font_custom") },
           ]}
           value={fontKnown ? (look.font ?? "") : "custom"}
-          onValueChange={(v) =>
-            onChange({ font: v === "custom" ? (look.font ?? "system-ui") : (v as string) })
-          }
+          onValueChange={(v) => {
+            setFontCustom(v === "custom");
+            onChange({ font: v === "custom" ? (look.font ?? "system-ui") : (v as string) });
+          }}
         >
           <SelectTrigger id="lk-font" className="min-w-0 flex-1">
             <SelectValue />
@@ -577,7 +600,7 @@ function LookEditor({
             className="font-mono"
             value={look.font ?? ""}
             maxLength={200}
-            onChange={(e) => onChange({ font: e.target.value.replace(/[;{}<>\\]/g, "") })}
+            onChange={(e) => onChange({ font: cssValue(e.target.value) })}
           />
         </Row>
       )}
@@ -605,7 +628,10 @@ function LookEditor({
               value={look.z ?? ""}
               onChange={(e) =>
                 onChange({
-                  z: e.target.value === "" ? undefined : Math.trunc(Number(e.target.value)),
+                  z:
+                    e.target.value === ""
+                      ? undefined
+                      : Math.min(2147483647, Math.max(0, Math.trunc(Number(e.target.value)))),
                 })
               }
             />
@@ -651,7 +677,7 @@ function VarsEditor({
             className="min-w-0 flex-1 font-mono"
             value={v}
             maxLength={200}
-            onChange={(e) => onChange({ ...vars, [k]: e.target.value.replace(/[;{}<>\\]/g, "") })}
+            onChange={(e) => onChange({ ...vars, [k]: cssValue(e.target.value) })}
           />
           <Button
             type="button"
@@ -679,7 +705,7 @@ function VarsEditor({
           className="min-w-0 flex-1 font-mono"
           value={val}
           maxLength={200}
-          onChange={(e) => setVal(e.target.value.replace(/[;{}<>\\]/g, ""))}
+          onChange={(e) => setVal(cssValue(e.target.value))}
         />
         <Button
           type="button"
@@ -785,7 +811,7 @@ function TriggerEditor({
           <span aria-hidden>{t("widgets.icon_only")}</span>
         </div>
       )}
-      <Row label={t("widgets.size")} id="tr-size">
+      <Row label={t("widgets.size")}>
         <Segmented
           label={t("widgets.size")}
           value={tr.size ?? "md"}
@@ -912,22 +938,37 @@ function LocaleSelect({
 
 function TextsEditor({
   keys,
+  kinds,
   look,
   locale,
   onLocale,
   onChange,
 }: {
   keys: string[];
+  /** the configured feedback kinds, labelled per locale under `kinds` */
+  kinds: string[];
   look: Look;
   locale: string;
   onLocale: (l: string) => void;
   onChange: (c: Partial<Look>) => void;
 }) {
   const [add, setAdd] = useState("");
-  const base = strings(locale) as unknown as Record<string, string>;
+  const builtin = strings(locale);
+  const base = builtin as unknown as Record<string, string>;
   const mine = (look.strings?.[locale] ?? {}) as Record<string, string>;
-  const setText = (k: string, v: string) =>
-    onChange({ strings: { ...look.strings, [locale]: { ...mine, [k]: v } } });
+  const myKinds = (mine.kinds ?? {}) as unknown as Record<string, string>;
+  // an emptied text goes back to the built-in one: the key (and an emptied locale) is dropped
+  const setText = (k: string, v: string | Record<string, string>) => {
+    const { [k]: _, ...rest } = mine;
+    const { [locale]: __, ...others } = look.strings ?? {};
+    const next = v === "" ? rest : { ...mine, [k]: v };
+    onChange({ strings: Object.keys(next).length ? { ...others, [locale]: next } : others });
+  };
+  const setKind = (k: string, v: string) => {
+    const { [k]: _, ...rest } = myKinds;
+    const next = v === "" ? rest : { ...myKinds, [k]: v };
+    setText("kinds", Object.keys(next).length ? next : "");
+  };
   const tagOk = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(add);
   return (
     <>
@@ -969,6 +1010,20 @@ function TextsEditor({
           </div>
         );
       })}
+      {kinds.map((k) => (
+        <div key={`kind-${k}`} className="flex flex-col gap-1.5">
+          <label htmlFor={`tx-kind-${k}`} className="font-medium text-muted-foreground text-sm">
+            {t("widgets.t_kind", { kind: k })}
+          </label>
+          <Input
+            id={`tx-kind-${k}`}
+            maxLength={40}
+            value={myKinds[k] ?? ""}
+            placeholder={kindLabel(builtin, k)}
+            onChange={(e) => setKind(k, e.target.value)}
+          />
+        </div>
+      ))}
     </>
   );
 }

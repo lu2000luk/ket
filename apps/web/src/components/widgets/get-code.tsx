@@ -127,10 +127,13 @@ function Body({
                 ))}
               </SelectPopup>
             </Select>
+            <span className="text-meta text-muted-foreground">{t("widgets.key_paste")}</span>
           </div>
         ) : (
           !keys.isPending && (
-            <p className="text-body text-muted-foreground">{t("widgets.no_key")}</p>
+            <p className="text-body text-muted-foreground">
+              {t(keys.isError ? "widgets.keys_failed" : "widgets.no_key")}
+            </p>
           )
         )}
         {!created && canCreateKey && (

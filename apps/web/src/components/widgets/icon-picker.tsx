@@ -1,5 +1,6 @@
 // An emoji / icon picker for the widget studio: a 32 square trigger showing the current icon (the widget's built-in
 // icon names render as their emoji), a popover with a grid of common emoji, "None", and a field for any other emoji.
+import { iconOf } from "@ket/ui/feedback";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,21 +8,6 @@ import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ICONS } from "@/lib/widgets";
-
-/** The widget's built-in icon names (`@ket/ui` `iconOf`). */
-const NAMED: Record<string, string> = {
-  "thumbs-up": "👍",
-  "thumbs-down": "👎",
-  smile: "🙂",
-  meh: "😐",
-  frown: "🙁",
-  heart: "❤️",
-  star: "⭐",
-};
-
-/** What the widget draws for an icon value: a named icon's emoji, an emoji as is, nothing for an unknown name. */
-export const iconGlyph = (i: string | null | undefined): string =>
-  !i ? "" : (NAMED[i] ?? (/^[a-z0-9-]+$/.test(i) ? "" : i));
 
 export function IconPicker({
   value,
@@ -42,7 +28,7 @@ export function IconPicker({
     onChange(v);
     setOpen(false);
   };
-  const glyph = iconGlyph(value);
+  const glyph = iconOf(value ?? undefined);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger

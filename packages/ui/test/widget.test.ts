@@ -11,7 +11,7 @@ import {
   type WidgetOptions,
 } from "../src/feedback/index.ts";
 import { iconOf } from "../src/feedback/widget.ts";
-import { fromHex, ratio } from "../src/look.ts";
+import { fromHex, lookCss, ratio } from "../src/look.ts";
 
 const CFG: FeedbackConfig = {
   version: "v1",
@@ -346,6 +346,53 @@ describe("the look", () => {
     const hostEl = document.querySelector("[data-ket-feedback]") as HTMLElement;
     expect(hostEl.dataset.scheme).toBe("dark");
     expect(hostEl.style.getPropertyValue("--ket-fb-accent")).toBe("#047857");
+  });
+
+  test("undefined code options and empty texts keep the env's values", async () => {
+    const t = setup(
+      { ...CFG, look: { radius: 3, trigger: { size: "lg" }, strings: { en: { title: "" } } } },
+      { locale: "en", trigger: { size: undefined }, look: { radius: undefined } },
+    );
+    const trigger = t.$("button.trigger") as HTMLButtonElement;
+    await vi.waitFor(() => expect(trigger.hidden).toBe(false));
+    expect(trigger.className).toContain("lg");
+    expect(t.$$("style")[1].textContent).toContain("--ket-fb-radius:3px");
+    await t.w.open();
+    expect(t.$("#kfb-t")?.textContent).not.toBe("");
+  });
+
+  test("a slow config does not hide the trigger; the first dialog waits for the look", async () => {
+    vi.useFakeTimers();
+    try {
+      let answer: (c: FeedbackConfig) => void = () => {};
+      const client = {
+        config: vi.fn(() => new Promise<FeedbackConfig>((r) => (answer = r))),
+        send: vi.fn(async () => ({ id: "fbk_1", duplicate: false })),
+      } satisfies FeedbackClient;
+      const w = createFeedbackWidget(client, { trigger: true });
+      widgets.push(w);
+      const root = (document.querySelector("[data-ket-feedback]") as HTMLElement)
+        .shadowRoot as ShadowRoot;
+      const trigger = root.querySelector("button.trigger") as HTMLButtonElement;
+      expect(trigger.hidden).toBe(true);
+      void w.open();
+      const bd = root.querySelector(".backdrop") as HTMLElement;
+      expect(bd.style.visibility).toBe("hidden");
+      vi.advanceTimersByTime(1500);
+      expect(trigger.hidden).toBe(false);
+      expect(bd.style.visibility).toBe("");
+      answer(CFG);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("css values cannot open a comment or load a url", () => {
+    const css = lookCss(
+      { font: "Inter, /*", vars: { "--a": "url(https://x.test/a.png)", "--b": "x@import" } },
+      { sel: ":host", p: "ket-fb", scheme: "light", colors: false },
+    );
+    expect(css).not.toMatch(/\/\*|url\(|@/i);
   });
 
   test("derived colors hold the contrast minimums in both schemes", () => {

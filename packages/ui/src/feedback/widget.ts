@@ -3,7 +3,7 @@
 // the fetch fails), a screenshot with preview and mark-up, and the crash report dialog mode. Keyboard: focus moves
 // into the dialog and is trapped there, Esc closes, focus returns where it was. `@ket/js` (`ket.feedback.open`,
 // `ket.showReportDialog`) and the React bindings use it.
-import { type Look, lookCss, lookStrings, mergeLook } from "../look.ts";
+import { defined, type Look, lookCss, lookStrings, mergeLook } from "../look.ts";
 import { type Annotator, annotate } from "./annotate.ts";
 import { kindLabel, type Strings, strings } from "./i18n.ts";
 import type { ScreenshotOptions } from "./screenshot.ts";
@@ -107,6 +107,9 @@ export function subset<T>(all: T[], pick: string[] | undefined, key: (t: T) => s
   return out.length ? out : all;
 }
 
+/** How long the trigger (and a first dialog) waits for the env's look before showing in the built-in one. */
+const SHOW_CAP_MS = 1500;
+
 const defaultCapture = (o: ScreenshotOptions) =>
   import("./screenshot.ts").then((m) => m.captureScreenshot(o));
 
@@ -132,7 +135,7 @@ export function createFeedbackWidget(
     s = strings(loc, { ...(lookStrings(lk, loc) as Partial<Strings>), ...wo.strings });
     lookStyle.textContent = lookCss(lk, { sel: ":host([data-scheme])", p: "ket-fb", scheme });
     if (!trigger) return;
-    const t = { ...lk.trigger, ...(typeof wo.trigger === "object" ? wo.trigger : {}) };
+    const t = { ...lk.trigger, ...defined(typeof wo.trigger === "object" ? wo.trigger : {}) };
     const pos = t.position ?? "bottom-right";
     const label = t.label ?? s.trigger;
     const icon = iconOf(t.icon);
@@ -154,7 +157,8 @@ export function createFeedbackWidget(
   let lastCfg: FeedbackConfig | undefined;
 
   if (wo.trigger) {
-    // shown once the env's look is known (or could not be read), so it does not jump
+    // shown once the env's look is known (or could not be read), so it does not jump; a slow config
+    // must not hide the button, so it shows after SHOW_CAP_MS anyway and takes the look when it arrives
     trigger = h("button", { type: "button", hidden: true, onclick: () => void widget.open() });
     root.append(trigger);
     apply();
@@ -165,7 +169,11 @@ export function createFeedbackWidget(
       }
       if (trigger) trigger.hidden = false;
     };
-    void client.config().then(show, () => show());
+    const cap = setTimeout(show, SHOW_CAP_MS);
+    void client
+      .config()
+      .then(show, () => show())
+      .finally(() => clearTimeout(cap));
   }
 
   const active = () => {
@@ -409,13 +417,25 @@ export function createFeedbackWidget(
       root.append(backdrop);
       panel.tabIndex = -1;
       panel.focus();
+      // before the first config the look is unknown: keep the loading panel invisible a moment, not in the built-in look
+      const bd = backdrop;
+      const reveal = () => {
+        bd.style.visibility = "";
+      };
+      if (!lastCfg) bd.style.visibility = "hidden";
+      const cap = setTimeout(() => {
+        reveal();
+        panel.focus();
+      }, SHOW_CAP_MS);
       // The last good config beats the built-in one: a 429 must not drop a required consent box.
       const cfg = await client.config().then(
         (c) => (lastCfg = c),
         () => lastCfg ?? DEFAULT_CONFIG,
       );
+      clearTimeout(cap);
       if (g !== gen || !backdrop) return;
       apply(cfg.look);
+      reveal();
       const f = form(panel, cfg, o);
       panel.replaceChildren(f.el);
       f.first.focus();

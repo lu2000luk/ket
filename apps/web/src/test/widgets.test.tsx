@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OpInput } from "@/lib/api";
@@ -91,6 +92,11 @@ describe("widget studio helpers", () => {
       look: { accent: "#047857" },
     });
     expect(s.script).toContain('import { init } from "https://esm.sh/@ket/js@');
+    // the pinned SDK version follows the packages, so the script tag never loads a stale one
+    for (const p of ["sdk-js", "ui"]) {
+      const { version } = JSON.parse(readFileSync(`../../packages/${p}/package.json`, "utf8"));
+      expect(s.script).toContain(`@${version}`);
+    }
     expect(s.npm).toContain('init("ket_pk_x", {');
     expect(s.npm).toContain('accent: "#047857"');
     expect(s.npm).toContain("feedback: { widget: { trigger: true, look: {");
@@ -126,6 +132,24 @@ describe("widget studio (06 §3.6)", () => {
       expect(callOf(a, "feedback_settings.update")).toEqual({
         project_id: "prj_app",
         look: { accent: "#047857", scheme: "dark" },
+      }),
+    );
+  });
+
+  it("a cleared text is dropped, kinds get labels per locale, a short hex expands", async () => {
+    const a = api();
+    const { findByRole, getByRole, user } = renderRoute(BASE, { api: a });
+    const editor = await findByRole("form", { name: "Widget settings" });
+    const title = within(editor).getByRole("textbox", { name: "Title" });
+    await user.type(title, "Hi");
+    await user.clear(title);
+    await user.type(within(editor).getByRole("textbox", { name: "Kind: bug" }), "Defect");
+    await user.type(within(editor).getByRole("textbox", { name: "Accent" }), "#fff");
+    await user.click(getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(callOf(a, "feedback_settings.update")).toEqual({
+        project_id: "prj_app",
+        look: { accent: "#ffffff", strings: { en: { kinds: { bug: "Defect" } } } },
       }),
     );
   });

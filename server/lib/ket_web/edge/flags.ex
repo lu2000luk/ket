@@ -154,7 +154,7 @@ defmodule KetWeb.Edge.Flags do
       })
 
     # the widget studio's look styles the banner too (06 §3.6); nil keeps the banner's own defaults
-    look = (Ket.Feedback.config(a.env_id) || %{})["look"]
+    look = Ket.Feedback.banner_look(a.env_id)
     body = %{body | banner: Map.put(body.banner, :look, look)}
 
     {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body), &noop/0}

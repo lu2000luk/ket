@@ -10,12 +10,13 @@ defmodule Ket.Feedback.Look do
     * `trigger` `%{position, x 0..400, y 0..400, label ≤ 40, icon ≤ 16, size sm|md|lg}`
     * `strings` ≤ 30 locales (`en`, `de-AT`) → ≤ 60 text keys → text ≤ 300 chars (`kinds`: kind → label ≤ 40)
 
-  Values that reach CSS (`font`, `vars`) refuse `;{}<>\\`, so they cannot leave their declaration.
+  Values that reach CSS (`font`, `vars`) refuse `;{}<>\\@`, comments and `url(`, so they cannot leave their
+  declaration or load anything.
   """
   alias Ket.Error
 
   @hex ~r/\A#[0-9a-fA-F]{6}\z/
-  @css_bad ~r/[;{}<>\\]/
+  @css_bad ~r/[;{}<>\\@]|\/\*|\*\/|url\(/i
   @locale ~r/\A[a-z]{2,3}(-[A-Za-z0-9]{2,8})?\z/
   @text_key ~r/\A[A-Za-z][A-Za-z0-9_]{0,39}\z/
   @var ~r/\A--[A-Za-z0-9_-]{1,60}\z/
