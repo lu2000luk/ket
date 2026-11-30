@@ -156,6 +156,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 95 | DSAR export and erase pipeline | compliance | High | Store-registry test proves full erasure. | 94 |
 | 96 | Encryption at rest, keyring/KMS and audit log UI | compliance | Medium | Key rotation test; audit UI lists Op calls. | 6 |
 | 97 | Self-hoster compliance kit (DPA/TOMs templates, docs) | compliance | Medium | Docs present in repo. | 95 |
+| 298 | Widget studio: per-env widget look (`look` in feedback settings: 3-input OKLCH colors, radius, font, z-index, trigger, texts by locale, "Powered by", CSS variables) served with the widget config and the bootstrap, applied by the feedback widget, crash dialog and consent banner under code options; `/settings/widgets` with a live preview of the real widgets in light and dark, "Get code" (script tag, npm, React, Next) and the redesigned sentiment option and kinds editors | feedback | Medium | A look saved for an env reaches `GET /i/v1/feedback/config` and `banner.look` of `/f/v1/bootstrap` and the widgets apply it with code options winning; derived colors hold the WCAG minimums in a sweep; the studio edits, previews and saves against the mocked API with screenshot review per `apps/web/DESIGN.md` in light and dark; SDK size budgets pass (06 §3.6, 08 §2.5). | 90, 92, 104 |
 
 ## F · Dashboard, API, MCP & agent
 
