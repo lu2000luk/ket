@@ -23,6 +23,7 @@ Ket is a self-hostable product-analytics and growth platform for teams that ship
 | [08-dashboard-docs-ops](08-dashboard-docs-ops.md) | TanStack Start SPA on coss ui, page map, charts, editor, public API, webhooks, docs site, self-hosting, upgrades, backups, observability, billing, SSO |
 | [09-roadmap](09-roadmap.md) | milestones M0 → v1 → v1 → later, exit criteria and perf gates, Linear epics and issues |
 | [10-decisions](10-decisions.md) | ADR log and the deduplicated list of owner decisions with recommended defaults |
+| [12-connectors-and-integrations](12-connectors-and-integrations.md) | integrations with other tools (notifications, n8n-style script sources, OpenTelemetry, Grafana, analytics/crash imports, Cap, Uptime Kuma, Alertmanager), ops alert rules, reverse-proxy/CDN configuration (R-30) |
 
 ## Feature matrix
 

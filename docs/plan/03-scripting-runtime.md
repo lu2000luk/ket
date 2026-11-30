@@ -585,6 +585,8 @@ Timeouts are default / max and apply to the sync variant.
 | `policies.target:<policy>` | `policies.policy(k).target` | each fit of the policy, for its targets of kind `script` (05 §8.6) | the fit uses the target (**always durable**) | 30 s / 15 min | retried; then the last target is kept | returns `{dims}` or `{cohort}` | v1 |
 | `policies.decide:<policy>` | `policies.policy(k).decide` | each assignment batch of ≤ 1000 users (05 §8.6) | the batch is written (**always durable**) | 30 s / 15 min | retried; then the model's choice stands | returns overrides `{userId: assignment \| null}`, validated against the candidates and caps | v1 |
 
+**External handlers (R-30, 12 §5).** A script with `runtime = 'external'` handles hooks with an n8n, Node-RED, Activepieces or Windmill workflow (or any HTTPS URL) instead of code: Ket POSTs a Standard-Webhooks-signed JSON payload with the ctx snapshot (PII masked by default) and records the call as an invocation. Only hooks no call site waits on are eligible: every `.background` variant, the always-durable families without a result (`schedules.cron:<name>`, `jobs.run:<name>`, `webhooks.receive:<name>`, `users.deleted`, `cohorts.entered:<k>`, `cohorts.left:<k>`), and `journeys.step:<jrn>:<node>` in reply mode (the JSON reply becomes `journeys.next` / `journeys.set_var`). Sync request-path and result hooks (`ai.onRequest.*`, `ai.provider.*`, `events.transform`, `crash.beforeGroup`, `flags.evaluate:<key>`, `computed.compute:<key>`, `http.route:<M> <path>`, `insights.transform:<name>`, `policies.*`, …) are refused at deploy (`invalid_input:hook_not_external`). The rule is computed from `hooks.json`; no hook family is added.
+
 Rules common to every hook:
 1. **Fan-out**: several scripts may register the same hook id in an env, at most `max_handlers` (request-path sync 3, everything else 20). Order is `priority` ascending, then script slug.
    - Sync "pick" hooks (`initialPickModel`, `onError`, `flags.evaluate`, `computed.compute`): the first defined result wins and later handlers are skipped. All handlers share one deadline.
@@ -1996,7 +1998,7 @@ CREATE TABLE scripts (
   slug          text NOT NULL,
   name          text NOT NULL,
   description   text,
-  runtime       text NOT NULL CHECK (runtime IN ('js','elixir')),
+  runtime       text NOT NULL CHECK (runtime IN ('js','elixir','external')),  -- external: a workflow URL handles eligible hooks (12 §5, R-30)
   origin        text NOT NULL CHECK (origin IN ('dashboard','cli','agent','template','git')),
   created_by    text NOT NULL,                    -- actor id
   inserted_at   timestamp(6) NOT NULL,
@@ -2305,7 +2307,7 @@ CREATE TABLE connectors (
   id            uuid PRIMARY KEY,                -- cnn_
   project_id    uuid NOT NULL REFERENCES projects(id),
   name          text NOT NULL,                   -- utils.app.db("<name>")
-  kind          text NOT NULL CHECK (kind IN ('postgres','mysql','redis','mongodb','sqlite','clickhouse','http')),
+  kind          text NOT NULL CHECK (kind IN ('postgres','mysql','redis','mongodb','sqlite','clickhouse','http','prometheus','loki','tempo')),  -- the last three are owned by integrations (12 §7.2, R-30)
   inserted_at   timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
   UNIQUE (project_id, name)
 );
@@ -2461,7 +2463,7 @@ CREATE TABLE ket.script_invocations
   deployment_id Nullable(UUID),
   hook          LowCardinality(String),
   hook_class    Enum8('sync' = 1, 'background' = 2, 'durable' = 3),
-  runtime       Enum8('js' = 1, 'elixir' = 2),
+  runtime       Enum8('js' = 1, 'elixir' = 2, 'external' = 3),   -- external: 12 §5.3 (also column external_ref String)
   trigger_id    String,                          -- evt_/air_/crs_/fbk_/job_/whk_ id or ''
   user_id       Nullable(UUID),
   status        Enum8('ok' = 1, 'error' = 2, 'timeout' = 3, 'rejected' = 4, 'shed' = 5,

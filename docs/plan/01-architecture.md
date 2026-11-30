@@ -372,7 +372,10 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `Ket.Connectors` | Customer app DB connections |
 | `Ket.Pipelines` | Webhooks, destinations, exports, imports |
 | `Ket.Messaging` | Channels, templates, journeys |
-| `Ket.Alerts` | Insight alerts, subscriptions |
+| `Ket.Alerts` | Insight alerts, subscriptions; channel senders, ops alert rules and incidents (12 §4, R-30) |
+| `Ket.Integrations` | Integrations with other tools: kinds catalog, installs, inbound endpoints, imports, health (12 §2, R-30) |
+| `Ket.Proxy` | Trusted proxies, CDN presets and range refresh, client IP and CDN geo resolution for the public listener (12 §3, R-30) |
+| `Ket.Otel` | OTLP receiver, storage and per-env OTLP export (12 §6, R-30) |
 | `Ket.Compliance` | Consent, DSR (delete/export), retention policies |
 | `Ket.Agent` | Dashboard agent runs |
 | `Ket.Behavior` | Behavior spaces and user behavior vectors (02 §9.6) |
@@ -529,6 +532,8 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `dsi` | eval dataset item (04 §15.3, added #168) | `evo` | online eval: sampled live-traffic scoring (04 §15.3, added #168) |
 | `aup` | debug artifact upload (06 §2.5.4, added #86) | `pif` | PII finding sample: the PII review queue (06 §5.4.2, added #93) |
 | `asi` | audit sink: webhook, syslog or S3 stream of the audit log (06 §5.9, added #96) | `shl` | public link or embed of a dashboard/insight (08 §2.14, added #105) |
+| `int` | integration install (12 §2.2, R-30) | `isr` | integration run: sync, backfill, health or test (12 §2.2) |
+| `inc` | alert incident: ops rules, crash rules and external alert sources (12 §4.2) | | |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -569,7 +574,7 @@ Key revocation: DB update + PubSub `keys:<hash_prefix>` broadcast; nodes drop th
 
 - RBAC limits what each trusted member may change (and which envs they see); it is not a defense against hostile tenants (R-1).
 - Permission strings `<resource>:<action>`; actions `read | write | delete | deploy | admin` plus specials (`pii:read`, `data:export`, `members:manage`, `secrets:reveal`). Without `pii:read`, PII-tagged values are **masked** in every response (OD-26).
-- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `surveys` (06 §7), `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`, `keys` (`read/write`; R-19), `artifacts` (`read/write`; debug artifacts, 06 §2.13, added #86).
+- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `surveys` (06 §7), `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`, `keys` (`read/write`; R-19), `artifacts` (`read/write`; debug artifacts, 06 §2.13, added #86), `integrations` (`read/write/delete/admin`; 12 §2.4, R-30).
 - Built-in org roles: `owner`, `admin`, `member`, `viewer`. Built-in project roles: `project_admin`, `developer`, `analyst`, `viewer`. Effective permissions = org role ∪ project role grant. Custom roles — v1.
 - Single check: `Ket.Authz.can?(%Ket.Actor{} = actor, permission, resource)` where resource carries `org_id/project_id/env_id`. Every Op declares its permission; the Ops runner calls `can?` — contexts never re-implement checks.
 - `%Ket.Actor{kind: :member | :service_account | :api_key | :agent | :mcp | :script | :system, id, org_id, on_behalf_of: mem_id | nil, grants: compiled | :all, via: :rest | :mcp | :git | :cli | nil, key_id, request_id}`. `scopes`/`env_ids` remain derived fields while legacy rows load.
@@ -1218,9 +1223,13 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
 | `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` | `/var/lib/ket/geoip/dbip-city-lite.mmdb` / `/var/lib/ket/geoip/dbip-asn-lite.mmdb` (DB-IP City Lite / ASN Lite, CC BY 4.0, attribution in `NOTICE`) | mmdb paths, reloaded when the file changes; a MaxMind GeoLite2/GeoIP2 City / ASN mmdb is accepted (OD-35); no file = no geo and no datacenter-ASN bot signal (02 §3.4, §3.5) |
 | `KET_SMTP_URL` | — | dashboard emails + messaging (v1). As built (#88): crash alert email, `smtp://[user:pass@]host[:port][?from=address]` (STARTTLS when offered) or `smtps://` |
-| `KET_TELEMETRY_OTLP_ENDPOINT` | — | export Ket's own traces/metrics |
+| `KET_TELEMETRY_OTLP_ENDPOINT` | — | export Ket's own traces (#125); per-env export of customer-facing data is an `otlp` integration (12 §6.3) |
 | `KET_LOG_FORMAT` / `KET_LOG_LEVEL` | `json` / `info` | |
-| `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5 |
+| `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5; `KET_INGEST_TRUSTED_PROXIES` is a deprecated alias of `KET_TRUSTED_PROXIES` (R-30) |
+| `KET_TRUSTED_PROXIES` | — | CIDRs and presets (`cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `private`) whose forwarding headers the whole public listener honours; the admin setting `proxy` adds to it with hot reload (12 §3) |
+| `KET_CLIENT_IP_HEADERS` / `KET_GEO_HEADERS` / `KET_GEO_SOURCE` | `auto` / `auto` / `headers_then_geoip` | client IP header order; CDN geo header mapping (`off`, `cloudflare`, `vercel`, `cloudfront`, `fastly`, `custom`); geo precedence (`geoip`, `headers`) (12 §3.3–§3.4) |
+| `KET_PROXY_RANGES_AUTO_UPDATE` | `true` | daily refresh of the preset IP ranges from Cloudflare, Fastly and AWS; `false` uses the bundled snapshot (12 §3.2) |
+| `KET_OTLP_GRPC_PORT` | — (off) | OTLP gRPC listener (Cowboy, `grpc_server`); OTLP/HTTP is always on the public port under `/otlp/v1/*` (12 §6.2) |
 | `KET_INGEST_SYNC_HOOK_MAX_MS` | 1000 | how long ingest waits for sync event hooks before the 200 (02 §6.9, 03 §6.3) |
 | `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` | — | consent region from a trusted proxy's geo header, e.g. `cf-ipcountry` / `cf-region-code` (02 §6.5) |
 | `KET_WAL_FSYNC` | `group` | `group`, `interval_10ms`, `none` (02 §6.9; `none` logs a boot warning: acks are not durable) |

@@ -225,6 +225,7 @@ As built (Milestone B, #155): `/sql` is the SQL editor and the home of SQL insig
 | `/:org/settings/ai-providers` | org-level AI providers (create, edit, rotate key, delete; `ai:admin` at org scope; 04 §4.1), with the projects that override or disable each | v1 |
 | `/:org/settings/audit` | audit log explorer (filter by actor/op/resource; agent runs linked) | v1 |
 | `/:org/settings/mcp` | connected MCP clients, revoke | v1 |
+| `/:org/settings/integrations[/$integrationId]` | org-level integrations (notification channels, Grafana, OTLP sinks, automation tools): catalog, forms from each kind's schema, test, health, runs, inbound URL (12 §2.6, R-30) | v1 |
 
 As built (Milestone F, #109): `/oauth/consent` is a standalone card like `/login` (the app's name and host with how it is identified, a warning for self-registered apps, an org picker that blocks orgs whose client allowlist excludes the host, all projects or chosen environments, read-only, the scopes as sentences with the ones the member does not hold struck through) over `GET /api/v1/oauth/consent` and `POST /api/v1/oauth/decision`; `/approve/$proposalId?org=` shows the gated Op, where it runs, its arguments and dry run, the policy and expiry, with Approve/Reject and an optional note (`proposals.*`); `/:org/settings/mcp` lists connected apps (everyone's for `mcp:admin`) with revoke, the pending proposals, and the confirmation mode and client host allowlist (`mcp_settings.*`). `approve` joins the reserved first segments. The F screenshot harness (`e2e/shots.spec.ts`) is not on this branch, so these pages have Vitest coverage only.
 | `/:org/settings/webhooks` | org-level webhook endpoints (`member.*`, `project.*`, `environment.*`), delivery log, replay (OD-84) | v1 |
@@ -245,6 +246,7 @@ As built (Milestone F, #145 rest): self-service personal tokens. An Op may decla
 | `/settings/keys` | `pk`/`sk` keys, allowed origins, rotation, "last deprecated API call" per key (§3.2) | E | v1 |
 | `/settings/git` | repo clone URL `https://<host>/<org>/<project>.git`, branches (env branches marked protected, ahead/behind deployed), protected patterns, linked remotes (GitHub/Gitea/GitLab: URL, token secret, branch map, auto-deploy, sync status), credential help (login password unless 2FA/SSO is required, else an API key) (03 §21) | P | v1 |
 | `/deploy-requests`, `/deploy-requests/$requestId` | pending deploys from pushes, dashboard deploys, remotes and branch routing: commit, script diff, capability diff, approve/reject by a second member (03 §21.4) | E | v1 |
+| `/settings/integrations[/$integrationId]` | project/env integrations with per-env overrides: channels, n8n/Node-RED/Activepieces/Windmill, Prometheus/Loki/Tempo, analytics and crash imports (live status, cursors, backfills), Cap, Uptime Kuma, Sentry/GlitchTip; connectors listed under Databases (12 §2.6, R-30) | P | v1 |
 | `/settings/danger` | transfer, delete project/env | P | v1 |
 
 **Analytics**
@@ -271,7 +273,8 @@ As built (Milestone F, OXU-325/337): the insights area follows `apps/web/DESIGN.
 | `/groups`, `/groups/$groupId` | B2B group analytics | E | v1 |
 | `/web` | web analytics (pages, referrers, UTM, vitals) | E | v1 |
 | `/sql` | SQL editor over own data | E | v1 |
-| `/alerts`, `/alerts/$alertId` | insight alerts, digests | E | v1 |
+| `/alerts`, `/alerts/$alertId` | insight alerts, digests; tabs Rules (ops alert rules with live preview), Incidents (all sources, ack/resolve) and Settings (default routes, quiet hours) (12 §4.6, R-30) | E | v1 |
+| `/traces`, `/traces/$traceId`, `/logs` | OTLP traces list and waterfall, logs search with live mode; metrics are an insight source (12 §6.4, R-30) | E | v1 |
 | `/attribution` | UTM / attribution reports | E | v1 |
 | `/replay`, `/replay/$sessionId` | session replay | E | later |
 
@@ -395,6 +398,8 @@ As built (Milestone E, OXU-229): `/compliance/consent` adds the consent proof le
 | `/admin/storage` | object storage usage per org | v1 |
 | `/admin/backups` | last backup per component, age, restore instructions | v1 |
 | `/admin/settings` | signup policy, auth providers, SMTP, default retention, feature toggles (locked rows show "set by env var") | v1 |
+| `/admin/alerts` | instance alert rules and incidents (ingest, jobs, disk, health, analytics backend) (12 §4, R-30) | v1 |
+| `/admin/network` | trusted proxies and presets, range refresh status, client IP / geo header settings, the admin's own `whoami` result (12 §3.5, R-30) | v1 |
 | `/admin/orgs` | org list, create, delete | v1 |
 | `/admin/upgrades` | current/available version, pending migrations | v1 |
 
@@ -658,6 +663,7 @@ Why: an in-house tool (R-1) does not need a marketing-grade site; markdown has z
 docs/
 ├─ README.md                  index: one line per folder/file; source for llms.txt
 ├─ get-started/
+│  ├─ ket-as-non-collector.md keep Plausible/Umami/Matomo/PostHog/Sentry as the collector, Ket uses their data (12 §9)
 │  ├─ what-is-ket.md          concepts in one page: org → project → environment (OD-87), client, events, flags, scripts, AI proxy
 │  ├─ self-host-quickstart.md docker compose in 5 min
 │  └─ sdk/                    js.md, react.md, node.md, workers.md, python.md, go.md, kotlin-android.md, swift-ios.md
@@ -677,7 +683,10 @@ docs/
 │  ├─ compliance.md           consent, DSR, retention, PII
 │  └─ ai-native.md            MCP server, dashboard agent, permissions & audit
 ├─ guides/
-│  ├─ reverse-proxy.md        TLS and the single public hostname: path routing for /i, /f, /c, /ai (OD-86); nginx, Caddy
+│  ├─ reverse-proxy.md        TLS and the single public hostname: path routing for /i, /f, /c, /ai (OD-86); nginx, Caddy, Traefik, Cloudflare, CloudFront, Fastly, Vercel: trusted proxies, client IP and geo headers (12 §3.6)
+│  ├─ alerts.md               ops alert rules, metrics catalog, routing, quiet hours, incidents (12 §4)
+│  ├─ opentelemetry.md        sending OTLP to Ket, limits, user linking, exporting to Grafana Cloud/Tempo/Jaeger (12 §6)
+│  ├─ integrations/           one page per integration kind (12 §13)
 │  ├─ source-maps.md          CLI, Vite/webpack/esbuild plugins
 │  ├─ server-side-flags.md    local evaluation
 │  ├─ ai-sdk-base-url.md      putting Ket in front of OpenAI/Anthropic/Gemini/OpenRouter SDKs
@@ -918,7 +927,7 @@ Risks
 
 ### 8.2 Traces and logs
 
-- OpenTelemetry: `opentelemetry_api`, `opentelemetry`, `opentelemetry_exporter`, instrumentation for Phoenix, Bandit **[verify `opentelemetry_bandit`]**, Ecto, Oban, Finch **[verify]**. Off unless `KET_TELEMETRY_OTLP_ENDPOINT` is set.
+- OpenTelemetry: `opentelemetry_api`, `opentelemetry`, `opentelemetry_exporter`, instrumentation for Phoenix, Bandit **[verify `opentelemetry_bandit`]**, Ecto, Oban, Finch **[verify]**. Off unless `KET_TELEMETRY_OTLP_ENDPOINT` is set. Per-env OTLP export of script invocations, AI spans and script logs, and the OTLP receiver for customer telemetry, are 12 §6 (R-30, #235–#238), not this section.
 - Sampling: parent-based; default 1 % for `/api/v1`, 0.1 % for AI proxy; ingest and flag eval are **not** traced per request (batch-level spans only: batcher flush, CH insert). Errors always sampled (tail rule in collector config documented).
 - Propagation: `traceparent` into workerd `/invoke` (host worker attaches to bridge calls), outbound provider/webhook/connector calls, and CH `log_comment`.
 - Logs: JSON (01 §12) to stdout; docs show Loki/Vector/Fluent Bit configs.
