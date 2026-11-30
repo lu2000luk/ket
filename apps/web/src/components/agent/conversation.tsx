@@ -364,8 +364,7 @@ function Suggestions({
           <span className="flex size-9 items-center justify-center rounded-lg border bg-muted">
             <Sparkles aria-hidden className="size-4 text-muted-foreground" />
           </span>
-          <h2 className="pt-2 text-section">{t("agent.new")}</h2>
-          <p className="text-meta text-muted-foreground">{t("agent.subtitle")}</p>
+          <p className="pt-2 text-meta text-muted-foreground">{t("agent.subtitle")}</p>
         </div>
       )}
       <div className="flex flex-col gap-1.5">

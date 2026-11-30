@@ -28,8 +28,6 @@ export const agentEn = {
   "agent.load_more": "Load more",
   "agent.filter_status": "Status",
   "agent.empty_title": "Start your first conversation",
-  "agent.empty_body":
-    "The agent reads events, flags, issues and scripts through the same operations you use, and proposes changes for you to approve.",
   "agent.no_results": "No conversations match this filter.",
   "agent.composer_label": "Message the agent",
   "agent.placeholder": "Ask a question or describe a change…",

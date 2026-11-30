@@ -190,10 +190,11 @@ function UnifiedDiff({ diff }: { diff: string }) {
 export function ChangeTable({ changes }: { changes: Change[] }) {
   return (
     <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-0 border-collapse text-body">
+      {/* fixed layout: a long "after" never squeezes "before" to a letter per line */}
+      <table className="w-full min-w-0 table-fixed border-collapse text-body">
         <thead>
           <tr className="h-8 border-b bg-muted text-left text-micro text-muted-foreground">
-            <th className="px-3 font-medium">{t("agent.diff_field")}</th>
+            <th className="w-[28%] px-3 font-medium">{t("agent.diff_field")}</th>
             <th className="px-3 font-medium">{t("agent.diff_before")}</th>
             <th className="px-3 font-medium">{t("agent.diff_after")}</th>
           </tr>
@@ -201,7 +202,7 @@ export function ChangeTable({ changes }: { changes: Change[] }) {
         <tbody>
           {changes.map((c) => (
             <tr key={c.field} className="border-b align-top last:border-0">
-              <td className="px-3 py-2 font-mono text-mono">{c.field}</td>
+              <td className="break-all px-3 py-2 font-mono text-mono">{c.field}</td>
               <td className="px-3 py-2">
                 <span className="whitespace-pre-wrap break-all font-mono text-destructive-foreground text-mono">
                   <span aria-hidden>− </span>

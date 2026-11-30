@@ -165,7 +165,6 @@ function AgentHome() {
                   level={2}
                   icon={<MessagesSquare aria-hidden />}
                   title={t("agent.empty_title")}
-                  description={t("agent.empty_body")}
                 />
               )
             }
