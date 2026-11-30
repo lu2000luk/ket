@@ -167,8 +167,6 @@ export const agentEn = {
   "agent.copy_id": "Copy run id",
   "agent.copied": "Copied",
   "agent.timeline_title": "Run timeline",
-  "agent.timeline_body":
-    "Every step of the run in order, with timing. Times are relative to the first message.",
   "agent.tl_time": "Time",
   "agent.tl_event": "Step",
   "agent.tl_detail": "Detail",

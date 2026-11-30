@@ -118,7 +118,7 @@ function Audit() {
     return <NoAccess description={t("agent.audit_body")} />;
 
   return (
-    <Section title={t("agent.audit_title")} description={t("agent.audit_body")}>
+    <Section>
       {error ? (
         <QueryError
           error={error}

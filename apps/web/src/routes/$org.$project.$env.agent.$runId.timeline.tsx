@@ -186,7 +186,7 @@ function Timeline() {
   ];
 
   return (
-    <Section title={t("agent.timeline_title")} description={t("agent.timeline_body")}>
+    <Section>
       {live.error && live.events.length === 0 ? (
         <QueryError error={live.error} retry={live.refresh} className="" />
       ) : (

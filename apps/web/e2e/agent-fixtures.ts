@@ -592,7 +592,7 @@ export const AGENT_SHOTS: Shot[] = [
     name: "run-timeline",
     route: "/acme/app/staging/agent/agr_flags/timeline",
     ops: agentOps,
-    waitFor: "Run timeline",
+    waitFor: "Plan updated",
   },
   {
     area: "agent",
