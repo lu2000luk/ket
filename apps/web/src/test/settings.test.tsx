@@ -192,8 +192,7 @@ describe("project and environment settings", () => {
     const r = renderRoute("/acme/app/production/settings/ingest", { api: a });
     expect(await r.findByText("Last 24 hours")).toBeTruthy();
     await r.user.click(await r.findByText("unknown_event"));
-    const sheet = await r.findByRole("dialog");
-    expect(within(sheet).getByText(/"uuid": "fc489eab"/)).toBeTruthy();
+    expect((await r.findByRole("tree", { name: "Sample" })).textContent).toContain("fc489eab");
   });
 
   it("lists environments and links each to its settings", async () => {
