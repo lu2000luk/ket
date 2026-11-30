@@ -18,9 +18,9 @@ Owning contexts: `Ket.Flags`, `Ket.Experiments`, `Ket.Messaging` (marketing live
 | F4 | Update delivery | **SSE** (`text/event-stream`) for both SDK kinds. Server SDKs get rule `patch` events; client SDKs hold a context-bound stream where **Ket re-evaluates per connection on change and pushes only changed values**. Polling with ETag as fallback. | SSE passes through proxies/CDNs, resumes with `Last-Event-ID`, cheap on BEAM (one process per connection). Pushing values avoids a thundering herd of re-evaluate requests. |
 | F5 | Exposure logging | `$flag_exposure` events, deduped in SDK per (unit, flag, variant) per 1 h, routed by ingest to CH `flag_exposures`. Evaluation *counts* (not exposures) aggregated per minute into `flag_eval_counts` for lifecycle. | Experiments need exposures; stale detection needs cheap counts. |
 | F6 | Experiments | Assignment is a flag rule. Stats engine in pure Elixir (`Ket.Experiments.Stats`): frequentist (Welch z, delta method), **CUPED**, **sequential** (asymptotic confidence sequences), **Bayesian** (Gaussian on relative lift), SRM check. Sufficient statistics computed in ClickHouse. | Closed-form math, no Nx; CH does the heavy aggregation. |
-| F7 | Journeys/campaigns | One engine for triggered journeys and broadcasts: a versioned JSON graph interpreted by Elixir, each step an Oban job; script steps are durable hooks. Visual builder in the dashboard. | Durable, observable, restartable; no codegen. |
-| F8 | Channels | Ket is not an MTA/push gateway: email via Swoosh adapters (SES, Postmark, Resend, SendGrid, Mailgun, SMTP), mobile push via `pigeon` 2.x (APNs, FCM v1), later Web Push (RFC 8291/8292) and SMS via thin HTTP adapters (Twilio, Vonage), webhook via `Ket.Pipelines`, in-app native over the flag stream. | Boring, provider-backed. |
-| F9 | Send-time policy | Every send passes one pipeline: consent → subscription → suppression → frequency cap → quiet hours → `messaging.beforeSend` hook → render → provider. | One place to enforce law and taste. |
+| F7 | Journeys/campaigns | One engine for triggered journeys and broadcasts: a versioned JSON graph interpreted by Elixir, each step an Oban job; script steps are durable hooks. Visual builder in the dashboard: a free canvas on `@xyflow/react` (drag, drop, manual wiring, a "tidy up" action; no forced auto-layout, R-28). | Durable, observable, restartable; no codegen. |
+| F8 | Channels | Ket is not an MTA/push gateway. v1 channels: email via Swoosh adapters (SES, Postmark, Resend, SendGrid, Mailgun, SMTP via `gen_smtp`) **plus email providers registered by scripts** (Elixir or JS, hook family `messaging.provider.*`, §11.4.1), webhook via `Ket.Webhooks.Deliver`, Slack/Discord via `Ket.Alerts.Channels`, in-app native over the flag stream. Later (R-28, roadmap Later #133): mobile push (APNs/FCM, token registration), Web Push (RFC 8291/8292), SMS (Twilio, Vonage). | Boring, provider-backed; script providers cover any ESP without a release. |
+| F9 | Send-time policy | Every send passes one pipeline: consent → subscription → suppression → frequency cap → quiet hours → `messaging.beforeSend` hook → render → provider. Journeys, broadcasts and the transactional Op `messages.send` (§11.3.1) all enter it. | One place to enforce law and taste. |
 | F10 | API parity (R-3) | Every capability in this plan is an Op (§16) and is therefore reachable through the secret-key app REST API (`/api/v1`, generated from the same Op registry, ADR-31), the dashboard, scripts (bridge ops) and MCP. Nothing is script-only or dashboard-only. | One registry, one permission check, one audit path. |
 
 Open questions — none. F1 is signed off (OD-45); F3 stands with the local-eval budget the owner set (OD-50).
@@ -85,9 +85,12 @@ Tier = **v1** or **later** (R-2; there is no MVP tier). Unmarked = owner-listed;
 | | Visual journey builder | v1 | all |
 | | Journey goals, conversion attribution, A/B split nodes with stats | v1 | Customer.io |
 | | Channels: email, in-app, webhook, Slack/Discord | v1 | — |
-| | Channel: mobile push (APNs/FCM via `pigeon`) | v1 | Braze, Customer.io (01 §1) |
-| | Channels: web push, SMS | later | Braze |
-| | Templates (Liquid + MJML), locales, preview, test send | v1 | all |
+| | Email providers registered by scripts (Elixir or JS): send and optional callback parsing, selectable in channel connections (R-28) | v1 | — |
+| | Transactional send API: Op `messages.send` (one template to one user; sk, scripts, MCP/agent with confirmation; idempotency key) (R-28) | v1 | Customer.io transactional API |
+| | Channels: mobile push (APNs/FCM, device token registration), web push, SMS (R-28) | later | Braze |
+| | Templates (Liquid + MJML), locales, preview, test send; code editor with live preview | v1 | all |
+| | Templates stored in the project's git repository (HTML/MJML/text files by path, pinned per deploy) (R-28) | v1 | — |
+| | Template variables: the script ctx namespace (user, event, journey vars, flags, offers, project/env, link helpers, locale, time) | v1 | Customer.io Liquid |
 | | In-app messages (banner, modal, slide-in, tooltip, full-screen, custom JSON) | v1 | Braze, Intercom |
 | | In-app surveys / NPS / CSAT rendering (storage owned by Feedback) | v1 | PostHog surveys |
 | | Subscription topics, Ket-hosted preference center (OD-51), one-click unsubscribe (RFC 8058) | v1 | Customer.io |
@@ -95,8 +98,9 @@ Tier = **v1** or **later** (R-2; there is no MVP tier). Unmarked = owner-listed;
 | | Frequency capping (per user/channel/category, per journey) | v1 | Braze |
 | | Quiet hours (user time zone) | v1 | Braze |
 | | Consent-aware sending (purpose + channel) | v1 | — |
-| | Lifecycle segments (new/activated/engaged/at-risk/dormant/resurrected/churned) | v1 | Amplitude, Braze |
-| | UTM capture, channel classification, first/last-touch attribution | v1 | Amplitude, GA |
+| | Lifecycle segments (new/activated/engaged/at-risk/dormant/resurrected/churned), `$cohort_entered`/`$cohort_exited` events | v1 | Amplitude, Braze |
+| | CRM / reverse-ETL sync of cohort membership and person properties: signed webhook, HubSpot, Salesforce, Intercom, Twenty (R-28) | v1 | Hightouch, Census |
+| | UTM capture, channel classification (incl. AI Assistant), first/last-touch attribution | v1 | Amplitude, GA |
 | | Multi-touch attribution (linear, position-based, time-decay) | later | Amplitude |
 | | Referral programs (codes, links, attribution, reward hook) | v1 | — |
 | | Tracked short links | v1 | Bitly-style |
@@ -107,7 +111,7 @@ Tier = **v1** or **later** (R-2; there is no MVP tier). Unmarked = owner-listed;
 | | Ad spend import, ROAS | later (OD-52) | — |
 | | Landing-page builder / CMS | not planned | — |
 
-Open questions — none (messaging tier: OD-09; ad sync and ROAS: OD-52).
+Open questions — none (messaging tier: OD-09; ad sync and ROAS: OD-52; push later, script providers, CRM sync in v1, repo templates, `messages.send`: R-28).
 
 Risks
 - The marketing suite is a product on its own (Customer.io scale). Mitigation: one journey engine for everything, providers for delivery, strict v1/later tiering.
@@ -294,17 +298,18 @@ CREATE TABLE layers (                               -- lyr_; holdouts are layers
 
 As built (Milestone C, #68): migration `create_experiments` with the four tables. Added columns: `experiments.gate` (the KIR the payload prepends to the bound rule while running), `frozen` (the rule's `expr`/`rollout`/`split`/`salt` at start), `holdout_opt_out`, `stop_on_guardrail`, `analyzed_at`; `layers.name`; `metrics.description`. `metrics.winsorize_pct` is a float in (0.5, 1); the unique key indexes of `metrics` skip soft-deleted rows. `analysis` is stored with every setting filled (`Ket.Experiments.Stats.settings/1` plus `cuped_days`, `window_hours`).
 
-### 2.3 Messaging / marketing (v1, OD-09)
+### 2.3 Messaging / marketing (v1, OD-09, R-28)
 
 ```sql
 CREATE TABLE channel_connections (                  -- chn_, env level
   id           uuid PRIMARY KEY,
   env_id       uuid NOT NULL,
-  channel      text NOT NULL CHECK (channel IN ('email','push_apns','push_fcm','webpush','sms','webhook','slack','discord')),
-  provider     text NOT NULL,                       -- ses|postmark|resend|sendgrid|mailgun|smtp|apns|fcm|vapid|twilio|vonage|webhook
+  channel      text NOT NULL CHECK (channel IN ('email','webhook','slack','discord')),  -- push/webpush/sms are added by their later migration (R-28)
+  provider     text NOT NULL,                       -- ses|postmark|resend|sendgrid|mailgun|smtp|webhook|slack|discord|script:<slug> (§11.4.1)
   name         text NOT NULL,
-  config       jsonb NOT NULL,                      -- from address, region, sender id, rate_per_s, ...
-  secret_ct    bytea NOT NULL,                      -- Ket.Vault envelope (kid inside)
+  config       jsonb NOT NULL,                      -- from address, region, rate_per_s, ...; script providers: fields of the provider's config_schema,
+                                                    --   secret fields hold project secret names, handed to the script as secrets.ref URLs
+  secret_ct    bytea,                               -- Ket.Vault envelope (kid inside); NULL for script providers (secrets via secrets.ref, 03 §11)
   is_default   boolean NOT NULL DEFAULT false,
   verified_at  timestamp(6),                        -- test send / domain check passed
   inserted_at  timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6)
@@ -313,24 +318,28 @@ CREATE TABLE channel_connections (                  -- chn_, env level
 CREATE TABLE message_templates (                    -- tpl_, project level
   id           uuid PRIMARY KEY, project_id uuid NOT NULL,
   key          text NOT NULL, name text NOT NULL,
-  channel      text NOT NULL,
+  channel      text NOT NULL,                       -- email|in_app|webhook|slack|discord
   category     text NOT NULL CHECK (category IN ('marketing','transactional','operational')),
   topic_id     uuid,                                -- sub_ subscription topic (marketing only)
+  source       text NOT NULL DEFAULT 'stored' CHECK (source IN ('stored','repo')),   -- §11.5.1
+  repo_paths   jsonb,                               -- source 'repo' only: {"default_locale":"en","locales":{"en":{"body":"templates/welcome/en.mjml","text":"templates/welcome/en.txt"}}}
+  vars_schema  jsonb NOT NULL DEFAULT '{}',         -- JSON Schema of `vars` plus {"kv":[allowlisted User Store keys],"event_counts":[..]} (§11.5.2)
   current_version integer NOT NULL DEFAULT 0,
   inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
   UNIQUE (project_id, key)
 );
 CREATE TABLE message_template_versions (            -- immutable
   template_id  uuid NOT NULL, version integer NOT NULL,
-  content      jsonb NOT NULL,                      -- {"locales":{"en":{"subject":..,"mjml":..,"text":..}}, "default_locale":"en", "vars_schema":{...}}
-  compiled     jsonb NOT NULL,                      -- MJML→HTML done at save; Liquid parse validated
+  content      jsonb NOT NULL,                      -- stored: {"locales":{"en":{"subject":..,"mjml"|"html":..,"text":..}}, "default_locale":"en", "vars_schema":{...}}
+                                                    -- repo:   {"source":"repo","commit":"<sha>","blobs":{"templates/welcome/en.mjml":"<blob sha>",..}} (one row per distinct blob set, §11.5.1)
+  compiled     jsonb NOT NULL,                      -- MJML→HTML done at save (raw-HTML fallback when the NIF is unavailable); Liquid parse validated
   created_by   text NOT NULL, inserted_at timestamp(6) NOT NULL,
   PRIMARY KEY (template_id, version)
 );
 
 CREATE TABLE subscription_topics (                  -- sub_, project level
   id uuid PRIMARY KEY, project_id uuid NOT NULL, key text NOT NULL, name text NOT NULL,
-  channels jsonb NOT NULL,                          -- ["email","push"]
+  channels jsonb NOT NULL,                          -- ["email","in_app"]
   default_status text NOT NULL CHECK (default_status IN ('opted_in','opted_out')),  -- opt-in regions override (§12.4)
   inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL,
   UNIQUE (project_id, key)
@@ -371,7 +380,7 @@ CREATE TABLE journey_enrollments (                  -- enr_
   state text NOT NULL CHECK (state IN ('active','waiting','completed','exited','failed')),
   waiting_for text,                                 -- event name for wait_until nodes
   next_at timestamp(6),
-  vars jsonb NOT NULL DEFAULT '{}',                 -- ≤ 4 KB: trigger props, split arm, script outputs
+  vars jsonb NOT NULL DEFAULT '{}',                 -- ≤ 16 KB: trigger props, split arm, setVar values, custom node outputs under "nodes" (≤ 4 KB per node, §11.1.1)
   goal_reached_at timestamp(6),
   inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL
 );
@@ -380,7 +389,7 @@ CREATE INDEX journey_enrollments_wait ON journey_enrollments (env_id, waiting_fo
 
 CREATE TABLE in_app_messages (                      -- iam_, env level
   id uuid PRIMARY KEY, project_id uuid NOT NULL, env_id uuid NOT NULL,
-  key text NOT NULL, kind text NOT NULL CHECK (kind IN ('banner','modal','slide_in','tooltip','fullscreen','survey','custom')),
+  key text NOT NULL, kind text NOT NULL CHECK (kind IN ('banner','modal','slide_in','tooltip','fullscreen','survey','custom')),  -- 'survey' only places a srv_ (§11.6)
   status text NOT NULL CHECK (status IN ('draft','live','paused','archived')),
   spec jsonb NOT NULL,                              -- §11.6
   starts_at timestamp(6), ends_at timestamp(6),
@@ -415,17 +424,31 @@ CREATE TABLE tracked_links (                        -- lnk_
   utm jsonb NOT NULL DEFAULT '{}', created_by text NOT NULL,
   inserted_at timestamp(6) NOT NULL, expires_at timestamp(6)
 );
-CREATE TABLE audience_syncs (                       -- asy_ (later, OD-52; migration ships with the feature)
-  id uuid PRIMARY KEY, env_id uuid NOT NULL, cohort_id uuid NOT NULL,
-  destination text NOT NULL CHECK (destination IN ('meta','google_ads','tiktok','linkedin','webhook')),
-  destination_ref text NOT NULL,                    -- remote audience id
-  connection_secret_ct bytea NOT NULL,              -- OAuth refresh token (Ket.Vault)
-  identifiers jsonb NOT NULL,                       -- ["email","phone","maid"]
-  schedule text NOT NULL DEFAULT 'every_6h',
-  last_synced_at timestamp(6), last_result jsonb,
-  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL
+CREATE TABLE sync_destinations (                    -- sdn_, env level: one connected CRM or webhook (ad platforms later, OD-52)
+  id uuid PRIMARY KEY, env_id uuid NOT NULL, name text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('webhook','hubspot','salesforce','intercom','twenty')),  -- 'meta','google_ads','tiktok','linkedin' come with the later migration
+  config jsonb NOT NULL,                            -- base_url (Twenty self-host, Salesforce instance), webhook url, api_version, object ("contact"|"lead"|"person"), rate_per_s
+  secret_ct bytea NOT NULL,                         -- Ket.Vault envelope: API key / private-app token / OAuth refresh token / webhook signing secret
+  verified_at timestamp(6),                         -- sync_destinations.test passed
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6)
+);
+CREATE TABLE audience_syncs (                       -- asy_: one cohort (and a property set) → one destination
+  id uuid PRIMARY KEY, env_id uuid NOT NULL, destination_id uuid NOT NULL,   -- sdn_
+  kind text NOT NULL CHECK (kind IN ('crm','ad_audience')),          -- 'ad_audience' is later (OD-52)
+  cohort_id uuid NOT NULL,
+  membership jsonb NOT NULL,                        -- crm: {"mode":"property"|"list"|"tag","name":"ket_trial_users"}: how membership is written (§14.3)
+  properties jsonb NOT NULL DEFAULT '[]',           -- [{"from":"plan","to":"ket_plan"}, {"from":"$lifecycle","to":"lifecycle_stage"}]: selected person props → remote fields
+  match_on text NOT NULL DEFAULT 'email' CHECK (match_on IN ('email','app_user_id')),  -- app_user_id = a remote external-id field
+  on_exit text NOT NULL DEFAULT 'unset' CHECK (on_exit IN ('unset','delete','keep')),   -- what leaving the cohort does remotely
+  destination_ref text,                             -- remote list / tag / property id, created on the first run
+  schedule text NOT NULL DEFAULT 'every_1h',        -- every_15m|every_1h|every_6h|daily|manual
+  status text NOT NULL CHECK (status IN ('active','paused','failing')),
+  last_synced_at timestamp(6), last_result jsonb,   -- {"added","updated","removed","failed","errors":[≤ 20]}
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6)
 );
 ```
+
+Script providers (§11.4.1) need no table: a deployed `messaging.provider.send:<slug>` handler in the env is the registration, and its manifest entry carries the label and `config_schema`; `channel_connections.provider = 'script:<slug>'` selects it. `messages.send` (§11.3.1) needs no table either: its idempotency keys live in `Ket.Idempotency` and its sends are `deliveries` rows.
 
 SQLite note: `journey_enrollments` is the only high-write table here. On the SQLite family, step transitions are coalesced (the step job updates the row in the same batched transaction as its Oban completion, ≤ 50 ms window). Throughput ceiling is documented in §15 (F13); deployments above ~100k monthly active marketing recipients are told to use Postgres.
 
@@ -450,7 +473,7 @@ CREATE TABLE IF NOT EXISTS ket.flag_exposures {on_cluster}
   anonymous_id    String,
   session_id      UUID,
   client_id       UUID,
-  source          LowCardinality(String),   -- 'remote'|'sdk_local'|'bootstrap'|'edge'
+  source          LowCardinality(String),   -- 'remote'|'sdk_local'|'bootstrap'|'edge'|'message' (template flag reads, §11.5.2)
   sdk             LowCardinality(String),   -- 'js/1.4.0'
   retention_days  UInt16
 )
@@ -489,6 +512,7 @@ CREATE TABLE IF NOT EXISTS ket.deliveries {on_cluster}   -- one row per status t
   node_id          LowCardinality(String),
   topic            LowCardinality(String),
   category         LowCardinality(String),
+  source           LowCardinality(String),  -- journey|broadcast|api|script|agent|test (R-28; added by migration)
   status           LowCardinality(String),  -- queued|deferred|suppressed|sent|delivered|opened|clicked|bounced|complained|failed|unsubscribed
   reason           LowCardinality(String),  -- consent|topic|suppressed|cap|quiet_hours|hook_cancel|provider_error|...
   provider_message_id String,
@@ -1501,7 +1525,9 @@ This plan publishes no TypeScript of its own. Requested and merged into `@ket/sc
 | `ctx.crash.issue.newInRelease` | `ctx.issue.newInRelease` (issue lives at `ctx.issue`) |
 | env-level `flags.get(k).setState(...)` | **`flags.flag(k).setState(...)`** (bridge op `flags.set_state`), so `flags.get(k, user)` stays a value read |
 | `flags.flag(k).evaluate` returning a variant key | `FlagHandle.evaluate: HookSlot<FlagContext, string \| undefined>`; ctx exposes `result: FlagResult` |
-| `journeys.enroll`, `journeys.journey(k).step(n)` | `JourneysApi`; step handlers are assignment style: `journeys.journey(k).step(n).run = async (ctx) => …` (hook `journeys.step:<jrn>:<node>`, durable) |
+| `journeys.enroll`, `journeys.journey(k).step(n)` | `JourneysApi`; `enroll` (capability `journeys` → `messaging:send`, R-28). The per-journey step handler `journeys.journey(k).step(n).run` was replaced by custom nodes (R-28, §11.1.1): `journeys.node(slug, def).run = async (ctx) => ({port, data})` (hook `journeys.node:<slug>`) |
+| `messaging.send` **[added, R-28]** | `MessagingApi.send` → bridge op `messages.send` (capability `messaging` → `messaging:send`, §11.3.1) |
+| script email providers **[added, R-28]** | `MessagingApi.provider(slug, def)` with `.send` / `.callback` (hooks `messaging.provider.send:<slug>`, `messaging.provider.callback:<slug>`, §11.4.1) |
 | `messaging.onBeforeSend(fn)` | assignment style **`messaging.beforeSend = async (ctx) => …`** (hook `messaging.beforeSend`, sync 50 ms; `messaging.beforeSend.background` observes only, R-5); no `onX(fn)` registration anywhere |
 | `HookUser` | `interface HookUser extends User { counts; flags; offers }` (also `verified`) |
 
@@ -1538,6 +1564,7 @@ Every journey, broadcast, template, channel, in-app message, offer and subscript
   "entry": { "reentry": "never" | "after_exit" | {"cooldown_ms": 2592000000}, "max_concurrent_per_user": 1,
              "audience": "!inCohort('paying')", "consent_purpose": "marketing" },
   "exit_on": [ { "event": "subscription_started" } ],
+  "on_error": "fail",                                 // or "exit": what a custom node error without an "error" port does (§11.1.1)
   "goal":    { "event": "subscription_started", "within_ms": 1209600000 },
   "start": "n1",
   "nodes": {
@@ -1547,36 +1574,68 @@ Every journey, broadcast, template, channel, in-app message, offer and subscript
     "n4": { "type": "split", "arms": [ { "key": "a", "weight": 50000, "next": "n5" }, { "key": "b", "weight": 50000, "next": "n6" } ] },
     "n5": { "type": "wait_until", "event": "project_created", "timeout_ms": 259200000, "next": "n9", "timeout_next": "n7" },
     "n6": { "type": "action", "action": "kv.set", "key": "suggestedDiscount", "value": 10, "next": "n9" },
-    "n7": { "type": "script", "hook": "journeys.step:onboarding:n7", "next": ["n8", "n9"] },
+    "n7": { "type": "custom", "node": "lead_score", "settings": { "plan": "{{ user.props.plan }}", "min": 40 },
+            "ports": { "hot": "n8", "cold": "n9", "error": null } },        // ports from the node definition; null = ends here (exit)
     "n8": { "type": "grant_offer", "offer": "ofr_..", "value": 15, "ttl_ms": 604800000, "next": "n9" },
     "n9": { "type": "exit" }
   }
 }
 ```
 
-Node types: `wait` (duration, or `until_local_time` such as "next 10:00 in the user's time zone"), `wait_until` (event with timeout), `branch` (KEX over server context: profile, kv, counts, cohorts; first matching case wins), `split` (hash on `ket1.<journey salt>.j.<usr_id>`, deterministic, so A/B arms are analyzable like experiments), `send` (channel + template + optional topic override), `in_app` (queue an in-app message into the user's inbox), `action` (`kv.set`, `kv.delete`, `flag.override`, `event.track`, `webhook`), `grant_offer`, `script` (durable hook, awaited by the enrollment; may call `ctx.next(nodeId)` to pick one of the declared `next` candidates, default the first), `exit`.
+Node types: `wait` (duration, or `until_local_time` such as "next 10:00 in the user's time zone"), `wait_until` (event with timeout), `branch` (KEX over server context: profile, kv, counts, cohorts, and `nodes.<id>.output.*` of earlier custom nodes; first matching case wins), `split` (hash on `ket1.<journey salt>.j.<usr_id>`, deterministic, so A/B arms are analyzable like experiments), `send` (channel + template + optional topic override), `in_app` (queue an in-app message or place a survey into the user's inbox), `action` (`kv.set`, `kv.delete`, `flag.override`, `event.track`, `webhook`), `grant_offer`, `custom` (a script-registered node with its own input form and named output ports, §11.1.1), `exit`. Every node may carry `"canvas": {"x", "y"}` (builder position only; ignored by the engine, §11.9).
 
-Validation at publish (`journeys.publish`): the graph is acyclic except through `wait` nodes (a loop must wait ≥ 1 h); every `next` exists; templates exist and are pinned to their current version; KEX compiles (server locality allowed); total nodes ≤ 200; referenced scripts exist and are deployed in the env.
+The generic `script` node and its per-journey step handler (`journeys.journey(k).step(n).run`) are replaced by `custom` nodes (R-28): one concept. A one-off step is a custom node used once; there is no per-journey step hook any more.
+
+Validation at publish (`journeys.publish`): the graph is acyclic except through `wait` nodes (a loop must wait ≥ 1 h); every `next` and every port target exists; templates exist and stored ones are pinned to their current version (repo templates follow the env's deployed commit, §11.5.1); KEX compiles (server locality allowed); total nodes ≤ 200; for each `custom` node: its definition is deployed in the env, `settings` validate against the definition's `input` schema (bindings are type-checked against the variable namespace), every declared output port is wired or explicitly `null`, and every `nodes.<id>.output.<path>` that later nodes or templates read exists in the definition's `output` schema. The published version pins each definition's `schema_hash` (sha256 of `input`, `output`, `outputs`).
+
+#### 11.1.1 Custom nodes (n8n-style, R-28)
+
+A script registers a node type; journeys use it as many times as they like, each with its own settings:
+
+```ts nocheck excerpt; the declaration is 03 §7 (JourneysApi.node)
+journeys.node("lead_score", {
+  name: "Lead score", icon: "gauge",
+  input:  { type: "object", required: ["plan"], properties: { plan: { type: "string" }, min: { type: "number", default: 50 } } },
+  outputs: ["hot", "cold", "error"],                 // named ports, shown as branches on the canvas
+  output: { type: "object", properties: { score: { type: "number" } } },
+  execution: "durable", maxAttempts: 3,
+}).run = async (ctx) => {
+  const r = await utils.fetch("https://scoring.internal/v1/score", { method: "POST", body: JSON.stringify({ user: ctx.user.appId, plan: ctx.input.plan }) });
+  const { score } = (await r.json()) as { score: number };
+  return { port: score >= ctx.input.min ? "hot" : "cold", data: { score } };
+};
+```
+
+- **Hook**: `journeys.node:<slug>` (03 §6.2), JS or Elixir alike (Elixir declares the same definition in `hooks/0` options). The definition is extracted into the deploy manifest; the canvas palette lists every custom node deployed in the env (Op `journeys.node_types`: built-ins plus custom nodes with name, icon, schemas, ports and the providing script). Two scripts registering one slug in an env → deploy error `conflict`.
+- **Inputs**: the settings sheet is generated from `input` (JSON Schema: string, number, integer, boolean, enum, object, array; `title`/`description`/`default` used as labels). Each field is a literal or a binding written as Liquid over the template variable namespace (§11.5.2: `user`, `event` (the trigger event), `vars`, `nodes.<id>.output`, `journey`, `flags`, `offers`, `project`, `env`, `now`, `tz`, `locale`); bindings are resolved when the node runs, coerced to the field type and validated against `input`. The resolved object is `ctx.input`.
+- **Execution**: `execution: "sync"` runs the handler inside the step job with a deadline (default 5 s, max 30 s) and no retries; `"durable"` (default) gives it its own job: the enrollment waits (`state = 'waiting'`, `waiting_for = 'node:<id>'`), timeout default 30 s / max 15 min, `maxAttempts` 1..20 (default 3) with exponential backoff (Oban). The invocation's `idempotencyKey` is `sha256(enrollment_id, node, step_seq)`, stable across attempts, so KV writes are once and non-GET `net.fetch` carries an `Idempotency-Key` (03 §6.3). There is no `.background` variant (the enrollment needs the port).
+- **Result**: `{port, data?}`. `port` must be one of `outputs`; `data` is validated against `output` (≤ 4 KB JSON) and stored at `vars.nodes.<nodeId>.output`, readable by later nodes (`branch` KEX, custom-node bindings) and by templates (`{{ nodes.n7.output.score }}`). `ctx.setVar(k, v)` (effect `journeys.set_var`) writes `vars.<k>` as before.
+- **Errors**: a throw, a timeout after the last attempt, an undeclared port or `data` failing the schema follows the node's `error` port when it declares one (with `vars.nodes.<id>.error = {code, message}`), else the journey's `on_error` applies: `fail` (default; enrollment `failed`, counted on the node) or `exit`. A definition whose `schema_hash` changed incompatibly since publish (port removed, a used output field removed, a new required input) errors with `schema_mismatch`; the deploy diff warns before that happens and lists the live journeys that use the node.
+- **Test mode and stats**: `journeys.test` records every node run (resolved input, port, data or error, duration, `inv_` id with its logs) and `journeys.test_run` returns them for the n8n-style execution view in the builder (kept 7 days). Live runs count per node and per port in the node stats (`$journey_step` carries `$port`, `$status`, `$duration_ms`).
+
 
 ### 11.2 Engine (`Ket.Messaging.Journeys`)
 
-- **Trigger intake**: `Ket.Messaging.Journeys.Triggers` keeps, per env, an ETS set of event names that start journeys or satisfy `wait_until`/`exit_on`/`goal`. It is the same mechanism as script hook dispatch: the ingest handoff only forwards events whose name is in the set. Cohort enter/exit arrive as `$cohort_entered`/`$cohort_exited` events emitted by the Cohorts plan.
+- **Trigger intake**: `Ket.Messaging.Journeys.Triggers` keeps, per env, an ETS set of event names that start journeys or satisfy `wait_until`/`exit_on`/`goal`. It is the same mechanism as script hook dispatch: the ingest handoff only forwards events whose name is in the set. Cohort enter/exit arrive as `$cohort_entered`/`$cohort_exited` events (`$cohort` = `coh_` id, `$cohort_key`) that cohort materialization emits from its membership diff (the same diff that fires `cohorts.entered:<k>` hooks); building them is a prerequisite of journeys (roadmap #217).
 - **Enroll**: check entry rules (reentry, concurrency via the `journey_enrollments_user` index, audience KEX, consent) → insert enrollment + first step job in one transaction.
 - **Step job** `Ket.Messaging.Jobs.Step` (queue `messaging`), args `{enrollment_id, node, step_seq}`, `unique: [keys: [:enrollment_id, :step_seq]]`. It loads the enrollment and returns `:ok` without doing anything if `step_seq` no longer matches (the enrollment moved on, e.g. the awaited event arrived). Otherwise it executes the node, updates the enrollment (`node`, `step_seq + 1`, `state`, `next_at`) and inserts the next job (with `scheduled_at` for waits) in the same transaction.
 - **wait_until**: sets `state='waiting', waiting_for=<event>` and schedules the timeout job. When the trigger intake sees a matching event for a waiting user, it advances the enrollment (CAS on `step_seq`) and inserts the `next` job; the timeout job then no-ops.
 - **exit_on / goal**: matching events mark `exited` / `goal_reached_at`; exit cancels future steps through the same `step_seq` CAS.
 - **Broadcasts**: at `at`, `Ket.Messaging.Jobs.BroadcastPlan` pages the cohort membership (keyset, 1000 users per page) and inserts one `BroadcastChunk` job per page; each chunk enrolls its users with `insert_all` (one transaction per chunk). Recurrence uses the per-minute scheduler pattern (01 §7.5).
 - **Versioning**: active enrollments stay on their version; publishing a new version affects new enrollments only. "Migrate active enrollments" (later) maps old node ids to new ones.
-- **Test mode**: `journeys.test` enrolls a chosen test user with all waits compressed (×1/1000, min 1 s) and sends only to the invoking member's own address/device.
-- **Observability**: per-node counters (entered, exited, waiting, errors) from CH `deliveries` plus `$journey_step` events (`$journey`, `$node`, `$version`) written to `events`, so journeys can be analyzed with normal insights and funnels.
+- **Custom nodes**: run as §11.1.1 says; a durable one is a `Ket.Messaging.Jobs.Node` job whose completion advances the enrollment through the same `step_seq` CAS.
+- **Test mode**: `journeys.test` enrolls a chosen test user with all waits compressed (×1/1000, min 1 s) and sends only to the invoking member's own address; custom-node runs are recorded for the execution view (§11.1.1).
+- **Observability**: per-node counters (entered, exited, waiting, errors, per-port counts for split, branch and custom nodes) from CH `deliveries` plus `$journey_step` events (`$journey`, `$node`, `$version`, `$port`, `$status`, `$duration_ms`) written to `events`, so journeys can be analyzed with normal insights and funnels.
 
 ### 11.3 Send pipeline (`Ket.Messaging.Send.deliver/2`)
 
 ```
-deliver(%Send{env, user_id, channel, template_version, vars, category, topic, journey_ref, idempotency_key})
- 1 dedupe:        idempotency_key = sha256(journey_id, enrollment_id, node, step_seq) → skip if already sent
- 2 address:       Ket.Users.addresses(env, user_id, channel) → email | E.164 phone | push tokens | none → suppressed:no_address
- 3 consent:       marketing → Ket.Compliance.consent?(env, user_id, :marketing, channel) else suppressed:consent
+deliver(%Send{env, user_id, channel, template_version, vars, event, category, topic, source, journey_ref, idempotency_key})
+ 1 dedupe:        idempotency_key = sha256(journey_id, enrollment_id, node, step_seq) (journeys, broadcasts)
+                  | sha256(env, "messages.send", caller key) (§11.3.1) → skip if already sent
+ 2 address:       email: Ket.Users.addresses(env, user_id, :email) → normalized address | none → suppressed:no_address;
+                  webhook / Slack / Discord: the connection's target (no per-user address); in_app: the user's inbox (no address)
+ 3 consent:       marketing → Ket.Compliance.consent?(env, user_id, :marketing) (purpose bit, plus the $marketing_opt_out profile flag, §12.3) else suppressed:consent
  4 topic:         user_subscriptions(topic, channel) or topic default (region-adjusted) → suppressed:topic
  5 suppression:   suppressions(channel, sha256(normalized address)) → suppressed:list
  6 frequency cap: Ket.Messaging.Caps.check_and_reserve(env, user_id, channel, category, journey_id) → suppressed:cap | deferred
@@ -1585,11 +1644,27 @@ deliver(%Send{env, user_id, channel, template_version, vars, category, topic, jo
                   (messaging.beforeSend.background, R-5, runs after the decision and cannot cancel)
  9 render:        Liquid (Solid) over {user: profile props, kv (allowlisted keys), vars, offer, links}; MJML already compiled at template save
 10 links:         rewrite <a href> to signed click URLs (/l/v1/c/<token>); open pixel only if env setting + 'analytics' consent
-11 provider send: adapter.send(connection, message) via Ket.Egress; per-connection token bucket (rate_per_s); 429/5xx → Oban retry with backoff (max 5)
+11 provider send: adapter.send(connection, message) via Ket.Egress; per-connection token bucket (rate_per_s); 429/5xx → Oban retry with backoff (max 5);
+                  provider script:<slug> → hook messaging.provider.send:<slug> (§11.4.1) with the same retry rules
 12 record:        deliveries row (sent | failed); $message_sent event; cap reservation released on failure
 ```
 
-Category `transactional` skips steps 3–4 and 6–7 (it still honors hard-bounce/complaint suppression). `operational` (security, legal notices) skips 3–7.
+Category `transactional` skips steps 3–4 and 6–7 (it still honors hard-bounce/complaint suppression). `operational` (security, legal notices) skips 3–7. The v1 channels are `email`, `in_app`, `webhook`, `slack` and `discord`; mobile push, web push and SMS join this pipeline when they ship (later, R-28).
+
+#### 11.3.1 Transactional send: Op `messages.send` (R-28)
+
+One template to one user, through the pipeline above. Callers: sk/sat keys on `/api/v1` (`POST /api/v1/environments/:env_id/messages`), scripts (bridge op `messages.send`, script API `messaging.send(...)`, capability `messaging`, 03 §5.4), the dashboard, and MCP/agent tools.
+
+```
+messages.send {template: "tpl_…" | key, user: usr_… | {app_id}, channel?, vars?, event?: {name, props}, locale?, idempotency_key}
+  → {delivery_id: "dlv_…", status: "queued" | "suppressed" | "deferred", reason?, replayed: bool}
+```
+
+- **Category**: the template must be `transactional` or `operational`; a `marketing` template is `invalid_input` (reason `category`), because marketing reaches users through journeys and broadcasts, where caps and quiet hours apply. The pipeline then applies that category's rules (transactional: no consent, topic, cap or quiet-hour checks; hard-bounce, complaint and `unsubscribe_all` suppression still apply).
+- **Validation**: `vars` is checked against the template's `vars_schema` before anything is queued (`invalid_input` with the schema errors); an unknown user is `not_found`; a user without an address for the channel returns `status: suppressed, reason: no_address` (no error, so retries do not loop).
+- **Idempotency**: `idempotency_key` (≤ 255 chars; REST also accepts the `Idempotency-Key` header; scripts default to `<invocation.idempotencyKey>:<call seq>`) is stored in `Ket.Idempotency` for 24 h per env: the same key with the same arguments returns the first result with `replayed: true`, the same key with different arguments is `conflict`. It also becomes the pipeline's step-1 dedupe key, so a retry after a timeout never sends twice.
+- **Queueing**: the Op inserts the delivery job and returns at once (`queued`); the rest of the pipeline runs in the job. `deliveries.source` records `api`, `script` or `agent`.
+- **Permission and confirmation**: `messaging:send`, env scope. `never` for sk/sat callers and scripts; `always` for agent/MCP actors (the agent never messages end users without a human click, §16). The dashboard's "Send test" stays `templates.send_test` (own address only).
 
 ### 11.4 Channels and providers
 
@@ -1597,24 +1672,96 @@ Category `transactional` skips steps 3–4 and 6–7 (it still honors hard-bounc
 |---|---|---|---|
 | Email | Amazon SES, Postmark, Resend, SendGrid, Mailgun, SMTP | Swoosh adapters (`AmazonSES`, `Postmark`, `Resend`, `Sendgrid`, `Mailgun`, `SMTP`) ([Swoosh](https://hexdocs.pm/swoosh/Swoosh.html)) **[verify Resend adapter module name in the pinned version]** | v1 |
 | In-app | Ket (SDK renders) | — | v1 |
-| Webhook | any HTTPS | `Ket.Pipelines` delivery worker (signing, retries) | v1 |
-| Slack / Discord | incoming webhooks | `Ket.Egress` | v1 |
-| Mobile push | APNs (token auth, HTTP/2), FCM HTTP v1 | `pigeon` 2.x ([hex](https://hex.pm/packages/pigeon/2.1.0)) | v1 (01 §1) |
+| Webhook | any HTTPS | `Ket.Webhooks.Deliver` (Standard Webhooks signing, retries; the `Ket.Pipelines` worker) | v1 |
+| Slack / Discord | incoming webhooks (Slack `botToken` for files, R-13) | `Ket.Alerts.Channels` | v1 |
+| Email (script provider) | any ESP or internal mail service, implemented by an Elixir or JS script (§11.4.1) | hook family `messaging.provider.*` | v1 (R-28) |
+| Mobile push | APNs (token auth, HTTP/2), FCM HTTP v1, with SDK device-token registration | `pigeon` 2.x ([hex](https://hex.pm/packages/pigeon/2.1.0)) | later (R-28, roadmap Later #133) |
 | Web push | VAPID (RFC 8292) + aes128gcm (RFC 8291) | `web_push_ex` / `web_push` ([hexdocs](https://hexdocs.pm/web_push_ex/readme.html)) **[verify maturity]**; fallback in-house with `:crypto` (ECDH P-256 + HKDF + AES-GCM, ~200 LOC, tested against the RFC 8291 §5 vector) | later |
 | SMS | Twilio, Vonage | in-house thin adapters (one HTTPS POST each) | later |
 
-Provider callbacks (delivered / bounced / complained / opened / clicked as reported by the provider): `POST /api/v1/messaging/callbacks/<provider>/<chn_id>` with provider-specific signature checks (SES via SNS message signature, Postmark basic auth, Resend/SendGrid/Mailgun webhook signatures). A hard bounce or complaint inserts into `suppressions`. Callback handlers write `deliveries` rows through the batcher, never synchronously to CH.
+Email adapters are Swoosh 1.x (`Swoosh.Adapters.AmazonSES`, `Postmark`, `Resend` **[verify module name]**, `Sendgrid`, `Mailgun`, `SMTP` over `gen_smtp`); the SMTP adapter reuses the TLS options of `Ket.Alerts.SMTP`. Tests run each adapter against fakes (§21), never a real ESP.
+
+Provider callbacks (delivered / bounced / complained / opened / clicked as reported by the provider): `POST /api/v1/messaging/callbacks/<provider>/<chn_id>` with provider-specific signature checks (SES via SNS message signature, Postmark basic auth, Resend/SendGrid/Mailgun webhook signatures); script providers use `/api/v1/messaging/callbacks/script/<chn_id>` and verify in their callback hook (§11.4.1). A hard bounce or complaint inserts into `suppressions`. Callback handlers write `deliveries` rows through the batcher, never synchronously to CH.
+
+#### 11.4.1 Email providers registered by scripts (R-28)
+
+An Elixir or JS script can add an email provider; it then appears in `channels.providers` and in the channel connection form next to the six built-ins.
+
+```ts nocheck excerpt; the declaration is 03 §7 (MessagingApi.provider)
+messaging.provider("acme_mail", {
+  label: "Acme Mail",
+  configSchema: { type: "object", required: ["apiKey", "from"],
+                  properties: { apiKey: { type: "string", format: "ket-secret" }, from: { type: "string", format: "email" } } },
+}).send = async (ctx) => {
+  const r = await utils.fetch("https://api.acme-mail.example/v1/send", {
+    method: "POST",
+    headers: { authorization: `Bearer ${ctx.connection.config.apiKey}` },   // a secrets.ref URL; Ket substitutes it (03 §5.5)
+    body: JSON.stringify({ to: ctx.message.to.email, subject: ctx.message.subject, html: ctx.message.html, text: ctx.message.text }),
+  });
+  if (r.status === 429 || r.status >= 500) return { status: "retry", retryAfterMs: 60_000 };
+  if (!r.ok) return { status: "rejected", reason: `acme ${r.status}` };
+  return { status: "sent", providerMessageId: ((await r.json()) as { id: string }).id };
+};
+```
+
+- **Registration**: hook `messaging.provider.send:<slug>` (required) and `messaging.provider.callback:<slug>` (optional), 03 §6.2. The definition (`label`, `configSchema`, `channel: "email"`) is extracted into the deploy manifest, like a cron expression. A provider is available in an env while a deployment there has its send handler; one slug has one handler per env (a second registration is a deploy `conflict`). Selecting it is `channels.connect` with `provider: "script:<slug>"` (`messaging:admin`); the connection form is generated from `configSchema`.
+- **Secrets**: fields with `format: "ket-secret"` take the name of a project secret (03 §11), never a value. Before invoking, Ket replaces each such field in `ctx.connection.config` with its `secrets.ref` URL, so the script hands it to `net.fetch` (substituted in Elixir, masked in logs) or, in Elixir, to `Ket.Hooks.API.secret/1`. `channel_connections.secret_ct` stays NULL.
+- **Send ctx**: `connection {id, name, config}`, `message {deliveryId, to {email, name}, from, replyTo, subject, html, text, headers (incl. List-Unsubscribe and List-Unsubscribe-Post for marketing), category, topic, tags}` and `user` (the `HookUser` snapshot). The message is rendered and link-rewritten (steps 9–10) before the hook runs; the script only transports it.
+- **Result → delivery status**: `{status: "sent", providerMessageId?, costMicros?}` → `sent`; `{status: "rejected", reason, suppress?: "hard_bounce" | "invalid"}` → `failed` with reason `provider_rejected`, no retry (and a `suppressions` row when `suppress` is set); `{status: "retry", retryAfterMs?}` → Oban retry with backoff (max 5 attempts, then `failed:provider_error`). A throw, a timeout or an invalid result counts as `retry` (fail-closed: the message is never reported sent). Sync timeout 10 s, max 30 s; the delivery job waits. No `.background` variant.
+- **Callback**: `POST /api/v1/messaging/callbacks/script/<chn_id>` runs `messaging.provider.callback:<slug>` with the raw request (`method`, `headers`, `body` text, `query`) and the connection. The script verifies the signature (`utils.verifyHmac`, its secrets) and returns `{events: [{providerMessageId, status: "delivered" | "bounced" | "complained" | "opened" | "clicked" | "unsubscribed", ts?, bounce?: "hard" | "soft"}], response?: {status, body}}`; Ket maps the events to `deliveries` rows and suppressions exactly as for built-in callbacks. Timeout 2 s / 10 s; an error or timeout answers 500 so the provider retries. Without a callback handler the endpoint answers 404.
+- **JS and Elixir alike**: both runtimes register through the same catalog (Elixir lists the ids and the definition in `hooks/0`, 03 §13), so an Elixir provider may call Swoosh or Finch directly while a JS provider uses `net.fetch`. JS support costs nothing extra (same hook family, `net.fetch` already exists), so it is in v1.
 
 Email compliance is built in: every marketing email carries `List-Unsubscribe: <https://…/p/v1/u/<token>>, <mailto:…>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058; Gmail and Yahoo require one-click unsubscribe for bulk senders — [Customer.io notes](https://docs.customer.io/messaging/channels/email/deliverability/custom-unsubscribe-links/)). The one-click POST is processed synchronously (the opt-out is committed before the 200). `marketing` templates must contain `{{ ket.unsubscribe_url }}` and a postal-address footer (CAN-SPAM); both are validated at save.
 
 ### 11.5 Templates
 
-- Language: Liquid via `solid` 1.x (strict parsing, MIT; [hex](https://hex.pm/packages/solid/1.0.0/files)). Unknown variables are render errors in test sends and render empty (and are counted) in production.
-- Email markup: MJML compiled to HTML at save via the `mjml` package (Rust `mrml` NIF, precompiled binaries; [hexdocs](https://hexdocs.pm/mjml/readme.html)) **[verify the precompiled NIF targets cover our Docker base (glibc/musl, arm64)]**. Fallback: raw HTML templates only.
+- Language: Liquid via `solid` 1.x (strict parsing, MIT; [hex](https://hex.pm/packages/solid/1.0.0/files)). Unknown variables are render errors in previews and test sends and render empty (and are counted) in production.
+- Email markup: MJML compiled to HTML via the `mjml` package (Rust `mrml` NIF, precompiled binaries; [hexdocs](https://hexdocs.pm/mjml/readme.html)) **[verify the precompiled NIF targets cover our Docker base (glibc/musl, arm64)]**. When the NIF cannot load on a target, `templates.capabilities` reports `mjml: false`, MJML templates are rejected at save with `template_invalid` (reason `mjml_unavailable`) and raw-HTML templates still work; the editor switches to the raw-HTML mode.
 - Locales: per-locale content, chosen by `user.props.$locale` → device locale → default locale.
-- Variables schema (`vars_schema`) declared per template; journeys and scripts are checked against it at publish.
-- Preview (`templates.render_preview` for a chosen user) and test send (`templates.send_test`, only to the member's own address).
+- Variables schema (`vars_schema`) declared per template; journeys, `messages.send` callers and scripts are checked against it.
+- Preview (`templates.render_preview` for a chosen user, a chosen locale and sample `vars`/`event`) and test send (`templates.send_test`, only to the member's own address).
+- Validation at save (both sources): Liquid parses, MJML compiles, every variable resolves against §11.5.2 and `vars_schema`; `marketing` email templates must contain `{{ ket.unsubscribe_url }}` and the postal-address footer `{{ ket.postal_address }}` (CAN-SPAM).
 - Parsed templates are cached in ETS by `(template_version, locale)`; rendering is per message (target ≤ 1 ms for a 50 KB email).
+- **Dashboard editing** (08): code plus live preview. Monaco with Liquid-in-MJML / Liquid-in-HTML highlighting and completion of the §11.5.2 namespace, a preview pane per locale (desktop/mobile width, plain-text tab), the user/vars picker for preview data, validation markers from the save check, and "Send test". Repo templates open read-only with "Edit in the repo browser" (03 §21, 08 §13).
+
+#### 11.5.1 Template sources: stored or repo (R-28)
+
+- `source: 'stored'` (default): content lives in `message_template_versions`; each save is a new immutable version; journeys pin the version at publish.
+- `source: 'repo'`: content lives in the project's git repository (03 §21) as plain files referenced by path in `repo_paths`: `.mjml` (MJML), `.html` (raw HTML), `.txt` (text part), `.json` (in-app content or a webhook/Slack/Discord body). A file may start with front matter (`---` / `subject:` / `preheader:` / `---`); the subject and preheader are Liquid too. Paths are resolved in the commit an env runs: `refs/ket/deployed/<env>` (the head of `env/<env>` once its deploy request is approved). So the content is pinned per deploy: a push to `env/staging` changes what staging sends, production keeps its commit until its own deploy.
+- On every ref update that moves an env's deployed commit (03 §21.4 step 2), changed `templates/**` paths referenced by repo templates are validated like a save (Liquid, MJML, variables, CAN-SPAM for marketing); a failure fails the push (`ng <ref> template invalid: templates/welcome/en.mjml: <first error>`). A valid new blob set becomes a new `message_template_versions` row (`content.source = 'repo'`, commit, blob shas) and the env's current version of that template moves to it. Deliveries record that version, so every send stays traceable to a commit.
+- Journeys that use a repo template follow the env's deployed commit (the deploy is the pin) instead of a version frozen at publish.
+- Preview, validation and test send work the same for both sources; the preview of a repo template can also render a given branch or commit (`templates.render_preview {ref}`).
+
+#### 11.5.2 Template variables (R-28)
+
+Templates see the same data a JS script's ctx would have about the recipient, built by the same code: `Ket.Messaging.Templates.Context` calls the script ctx builder (`Ket.Scripts.HookUser` and the ctx assembly of `Ket.Scripts.Dispatch`), so names and shapes match 03 §7. Objects that come from the script ctx keep its camelCase names; Ket's helpers under `ket.` are snake_case.
+
+| Variable | Content |
+|---|---|
+| `user` | the recipient: `id` (`usr_`), `appId`, `anonymousId`, `verified`, `createdAt`, `lastSeenAt`, `props` (customer properties verbatim; the recipient's own PII is visible to their own message), `counts` (the trigger event plus the names in `vars_schema.event_counts`), `devices`, `cohorts` (keys of the in-memory cohorts the user is in), `kv` (only keys listed in `vars_schema.kv`; `$`-reserved keys never) |
+| `traits` | Ket-derived person traits: `locale`, `timezone`, `country`, `lifecycle` (§12.4 segment), `initialUtm`, `latestUtm` |
+| `event` | the event that triggered the message (journey trigger, `wait_until` match, or the `event` given to `messages.send`): `name`, `ts`, `props`; `null` for broadcasts |
+| `vars` | enrollment vars (trigger props, `setVar` values from scripts and `messaging.beforeSend`), or the `vars` of `messages.send` |
+| `nodes` | journey only: `nodes.<id>.output` of earlier custom nodes (§11.1.1) |
+| `journey` | journey only: `key`, `version`, `node`, `enrollmentId` |
+| `flags` | `flags.<key>`: the flag's value evaluated for the recipient (server locality allowed); only keys the template references are evaluated (found in the Liquid AST at save); exposures are logged with source `message` |
+| `offers` | the recipient's active offers by key (`value`, `kind`, `expiresAt`); `offer` = the offer granted by the preceding `grant_offer` node, if any |
+| `project`, `env` | `project.{id, slug, name, timezone}`, `env.{id, slug, kind}` |
+| `config` | the env's config vars (03 §11; non-secret by definition) |
+| `message` | `channel`, `category`, `topic`, `templateKey`, `templateVersion`, `deliveryId` |
+| `ket` | `unsubscribe_url`, `preferences_url` (§11.8), `postal_address` (env setting), `referral_url` (the default referral program, §14.1) |
+| `locale`, `now`, `tz` | the chosen locale, the render time (ISO 8601 UTC) and the recipient's IANA time zone (`$timezone`, else the project's) |
+
+Not exposed: secrets (no `secrets` object; a `secrets.ref` URL in content is never substituted), other users (no lookups, no cohort member lists), connectors and app DBs, events other than the trigger, AI calls, KV keys outside the allowlist, script invocation internals (`invocation`, `log`, model and client registries).
+
+Filters: the standard Liquid filters of `solid`, plus `date: "<strftime>", tz?` (defaults to `tz`), `money: "<ISO 4217>"` (minor units or micros with `unit: "micros"`, locale-formatted), `number` (locale grouping), `json` (JSON-encode), `utm: "<campaign>"` (append UTMs to a URL unless it has some), `track_link: "<lnk slug>"` (a tracked short link, §14.2), `notrack` (exempt a URL from click rewriting), `raw` (no escaping).
+
+Escaping:
+- HTML and MJML bodies: every `{{ }}` output is HTML-escaped unless `| raw` is the last filter. Save-time validation warns on `raw` applied to `user.*`, `event.*` or `vars.*` (end-user controlled).
+- `href`/`src` values built from variables must be `http(s):` or `mailto:` URLs, else they render as `#` (no `javascript:`).
+- Subject, preheader and headers: not HTML-escaped, but CR/LF and control characters are stripped (no header injection).
+- Text parts: no escaping. JSON bodies (webhook, Slack, Discord, in-app content): every output is JSON-string escaped; `| json` emits a JSON value.
+- Links: after rendering, `<a href>` URLs are rewritten to signed click URLs (step 10) except `notrack` ones and `ket.unsubscribe_url`/`ket.preferences_url`.
 
 ### 11.6 In-app messages and surveys
 
@@ -1627,12 +1774,12 @@ Email compliance is built in: every marketing email carries `List-Unsubscribe: <
   "content": { "title": "…", "body": "…", "image": "att_…",
                "buttons": [ {"label": "Upgrade", "action": {"type": "url", "url": "/upgrade"}} ], "theme": "auto" },
   //  kind 'custom' → arbitrary JSON handed to the app's own renderer
-  "survey": "srv_…",                                                           // kind 'survey': questions come from Ket.Feedback
+  "survey": "srv_…",                                                           // kind 'survey': places this survey; questions, targeting and cooldown stay in Ket.Feedback
   "frequency": { "max_impressions": 3, "per_ms": 604800000, "min_gap_ms": 86400000, "dismiss_forever": true },
   "priority": 50, "delay_ms": 2000, "variants_flag": "paywall-copy" }          // A/B content via a multivariate flag
 ```
 
-Delivery: Ket evaluates eligibility (`audience`, schedule, caps from User Store `$iam.<key>` counters) in `/f/v1/evaluate` (`include:["messages"]`) and on the client stream (a `message` event when eligibility flips). The SDK evaluates the **trigger** locally (event / screen / URL match). Trigger `where` is KEX restricted to `ctx`/`device`/`app` variables, so the browser SDK can run it with a micro-evaluator (≤ 1.5 KB gz, lazy-loaded with the renderer). Impressions, clicks and dismissals are events `$message_shown`, `$message_clicked`, `$message_dismissed`; the server increments caps on `$message_shown`. Journey `in_app` nodes push into a per-user inbox (`$inbox` KV list, ≤ 20 entries, with TTL) delivered the same way. Surveys use this mechanism for rendering and response capture (`$survey_response`); survey definitions and results belong to the Feedback plan.
+Delivery: Ket evaluates eligibility (`audience`, schedule, caps from User Store `$iam.<key>` counters) in `/f/v1/evaluate` (`include:["messages"]`) and on the client stream (a `message` event when eligibility flips). The SDK evaluates the **trigger** locally (event / screen / URL match). Trigger `where` is KEX restricted to `ctx`/`device`/`app` variables, so the browser SDK can run it with a micro-evaluator (≤ 1.5 KB gz, lazy-loaded with the renderer). Impressions, clicks and dismissals are events `$message_shown`, `$message_clicked`, `$message_dismissed`; the server increments caps on `$message_shown`. Journey `in_app` nodes push into a per-user inbox (`$inbox` KV list, ≤ 20 entries, with TTL) delivered the same way. Surveys keep Milestone E's own targeting and delivery (06 §3.5: `surveys.*` state with KEX `when`, percentage and cooldown, served through `/f/v1/evaluate` `include:["surveys"]`). The in-app `survey` kind only **places or triggers** a `srv_`: it shows that survey at the message's trigger, a journey `in_app` node can put it in the inbox, and the survey's own cooldown and answered-once rules still apply. Both paths use one SDK renderer (the survey UI inside `@ket/js/in-app`); responses are `ket.feedback` items with `source = "survey"`, owned by Feedback.
 
 Renderer: `@ket/js/in-app` lazy chunk (≤ 15 KB gz, Shadow DOM so no CSS leaks either way, keyboard-accessible, focus trap for modals, honors `prefers-reduced-motion`), React host component in `@ket/react` (`<KetInAppHost/>`), native components in the native mobile SDKs as they ship (Android first, then iOS, OD-11).
 
@@ -1643,6 +1790,16 @@ Definitions live in `offers`; grants live in the User Store at `$offer.<key>` = 
 ### 11.8 Preference center (OD-51)
 
 Ket hosts the preference center: `GET /p/v1/prefs/<token>` renders a small server-side page (Phoenix template, no SPA, works without JS) listing the project's subscription topics per channel with toggles and "unsubscribe from all"; `POST` saves and commits before responding. `<token>` is an HMAC over `{env, usr, exp}` (90 d), embedded in every marketing message as `{{ ket.preferences_url }}`; no login. The page uses the project name and an optional logo and accent color from env settings. Apps that want their own page use the same Ops through the app API: `subscriptions.get_user` / `subscriptions.set_user` (source `api`).
+
+### 11.9 Journey builder (R-28)
+
+The builder is a **free canvas** on `@xyflow/react` 12.x: members drag nodes from the palette (built-in node types plus the env's custom nodes, §11.1.1), place them anywhere and wire ports to inputs by hand. There is no forced auto-layout; positions are saved per node (`canvas: {x, y}` in the draft graph) and survive reloads. Following `apps/web/DESIGN.md`:
+- menus grow from their trigger (the palette from the "+" button or a dragged-out edge, the node menu from the node), with no centered modal pickers;
+- selecting a node opens its **settings side sheet** (template picker with preview for `send`, KEX editor for `branch`, the schema-generated form for `custom` nodes, with binding chips for variables);
+- keyboard: arrows move the selection, `Enter` opens the sheet, `Delete` removes, `Cmd/Ctrl+C/V/D` copy, paste and duplicate, `Cmd/Ctrl+Z` undo, `/` opens the palette, `F` fits the view;
+- **Tidy up** (one action, undoable) runs a layered left-to-right layout (`@dagrejs/dagre` **[verify version]**) once, on demand; it never runs by itself;
+- validation errors from `journeys.validate` appear on the nodes and ports they concern; unwired ports are drawn open;
+- live stats per node and port overlay the canvas for published versions; test-mode runs open the execution view (input/output per node, §11.1.1).
 
 Open questions — none (preference center: Ket-hosted, OD-51; send-time optimization: later, §1).
 
@@ -1661,7 +1818,7 @@ Config (env settings, overridable per journey/template):
 ```json
 { "caps": [ {"channel": "email", "category": "marketing", "max": 3, "per_ms": 604800000},
             {"channel": "*",     "category": "marketing", "max": 1, "per_ms": 14400000},
-            {"channel": "push",  "category": "marketing", "max": 2, "per_ms": 86400000} ],
+            {"channel": "in_app","category": "marketing", "max": 2, "per_ms": 86400000} ],
   "on_cap": "drop" }                                   // or "defer"
 // a cap uses `per_ms` (rolling) or `"window": "minute|hour|day|week|month|year"` (calendar-aligned, 01 §4.9), e.g. {"channel":"email","category":"marketing","max":10,"window":"month"}
 ```
@@ -1670,11 +1827,15 @@ State: per-user counters in the `Ket.Shard` owner partition, key `{env, usr, :ca
 
 ### 12.2 Quiet hours (`Ket.Messaging.QuietHours`)
 
-Env setting `{"channels": ["push","sms"], "from": "21:00", "to": "08:00", "fallback_tz": "<project tz>"}`. User time zone comes from profile `$timezone` (IANA, captured by SDKs), else the fallback. `next_allowed(now, tz)` uses the `tz` library **[verify; alternative `tzdata`]**. Email has no quiet hours by default. Deferred sends get +0–10 min jitter so 08:00 is not a burst.
+Env setting `{"channels": ["slack","discord"], "from": "21:00", "to": "08:00", "fallback_tz": "<project tz>"}` (default `channels: []`; push and SMS join the default list when they ship, R-28). User time zone comes from profile `$timezone` (IANA, captured by SDKs), else the fallback. `next_allowed(now, tz)` uses the `tz` library **[verify; alternative `tzdata`]**. Email has no quiet hours by default. Deferred sends get +0–10 min jitter so 08:00 is not a burst.
 
 ### 12.3 Consent-aware sending
 
-Purposes (shared with Compliance): `analytics`, `marketing`, `ads`, `personalization`. Marketing sends need `marketing` consent for that channel; ad audience sync needs `ads`; open/click tracking needs `analytics` (without it links are not rewritten and no pixel is added). Lookups go through `Ket.Compliance.consent?/4` (ETS/shard cached; no app DB on the send path). Region defaults: for users whose `geo.country` is in the EU/EEA/UK, or when the env setting "opt-in required everywhere" is on, topics default to `opted_out` until an explicit opt-in (double opt-in email flow optional per topic).
+Consent has two levels and no new dimension (R-28):
+- **Purpose** (built, `Ket.Compliance.Consent`, 06 §5.3): the per-event consent bits `analytics`, `marketing`, `personalization`, `replay`, `ai_logging`, enforced at the edge by region mode, and the profile flag `$marketing_opt_out` that the edge sets when a user denies `marketing` by choice (a recorded state or GPC) and clears on a later grant. A marketing send needs the user's last recorded `marketing` purpose to be granted (or the region mode to default it on) **and** `$marketing_opt_out` not set. Open/click tracking needs `analytics` (without it links are not rewritten and no pixel is added).
+- **Channel**: per-channel opt-in/out is the subscription topics (`user_subscriptions`, topic × channel), set by the preference center, one-click unsubscribe, the app API or the SDK. There is no per-channel consent bit.
+- Lookups go through `Ket.Compliance.consent?(env, usr, purpose)` over the shard's cached profile (no app DB on the send path). Region defaults: for users whose `geo.country` is in an `opt_in` region of the consent config (EEA, CH, GB, BR by default), or when the env setting "opt-in required everywhere" is on, topics default to `opted_out` until an explicit opt-in (double opt-in email flow optional per topic).
+- There is no `ads` purpose; ad audience sync (later, OD-52) will gate on `marketing` unless Compliance adds a purpose then. CRM sync (§14.3) is the customer's own processing and is not gated by `marketing`, but it carries `$marketing_opt_out` as a property and propagates DSR deletes.
 
 ### 12.4 Lifecycle segments
 
@@ -1690,7 +1851,7 @@ Built-in dynamic cohorts created per env on first use (the Cohorts plan owns the
 | `$resurrected` | active today after ≥ 30 d inactive |
 | `$churned` | no activity for > 90 d |
 
-Entry/exit events (`$cohort_entered` / `$cohort_exited` with `$cohort`) trigger journeys (for example a win-back journey on `$at_risk`).
+Entry/exit events (`$cohort_entered` / `$cohort_exited` with `$cohort` and `$cohort_key`) are emitted by cohort materialization for every dynamic cohort whose membership diff a journey trigger, wait or exit watches (or that has `emit_events: true`), at most once per user per refresh; they trigger journeys (for example a win-back journey on `$at_risk`). The segment a user is in is exposed as the person trait `$lifecycle` (templates: `traits.lifecycle`; CRM sync: a selectable property).
 
 Decided: quiet hours do not apply to in-app messages (they show only while the user is using the app).
 
@@ -1707,7 +1868,7 @@ Risks
 
 The browser SDK, on each page load with a new URL, parses `utm_source, utm_medium, utm_campaign, utm_term, utm_content, utm_id`, click ids `gclid, gbraid, wbraid, fbclid, msclkid, ttclid, li_fat_id, twclid, rdt_cid`, and `ket_ref` (referral) into properties on `$pageview` and `$session_start` (`$session_utm_*`). Ingest enrichment (cross-dependency) adds `$referrer`, `$referring_domain`, `$channel_type`, and maintains person properties `$initial_utm_*`, `$initial_referring_domain`, `$initial_channel_type` (set-once) and `$latest_*`.
 
-`$channel_type` rules (first match; table in `priv/marketing/channels.json`, editable per project): Paid Search (gclid/msclkid, or medium ∈ cpc/ppc/paid with a search-engine source), Paid Social (fbclid/ttclid/li_fat_id/twclid or medium `paid_social`), Organic Search (referring domain in the search-engine list), Organic Social (social domains), Email (medium `email` or source in email providers), SMS, Push, Affiliate, Display, Video, **AI Assistant** (referrer chatgpt.com, perplexity.ai, gemini.google.com, claude.ai, copilot.microsoft.com, …), Referral (any other referring domain), Direct (none).
+`$channel_type` is the built `Ket.Query.Channels` classification (02 §3.6: GA4-style default channel group computed at query time, so a list change reclassifies history without a backfill). R-28 adds one rule, **AI Assistant**, before `Organic Search` and `Referral`: referring domain or `utm_source` brand in chatgpt.com, chat.openai.com, perplexity.ai, gemini.google.com, claude.ai, copilot.microsoft.com, deepseek.com, meta.ai, grok.com, you.com, phind.com (list version 2). Perplexity moves from the search list to this one. The classification is not editable per project in v1 (no `channels.json`); a project-editable list is later.
 
 Mobile: SDKs accept install-referrer / deep-link parameters (`ket.attribution.setCampaign({...})`); automatic install attribution is later.
 
@@ -1742,7 +1903,7 @@ Risks
 
 ---
 
-## 14. Referrals, tracked links, ad audience sync
+## 14. Referrals, tracked links, CRM and audience sync
 
 ### 14.1 Referrals
 
@@ -1755,23 +1916,40 @@ Risks
 
 `links.create` → `https://<edge>/l/<slug>` (7-char slug) → 302 with UTMs appended; each click emits `$link_click`. Links inside journey/broadcast messages are per-recipient signed tokens instead (`/l/v1/c/<token>`, HMAC over `{dlv, url_index}`), so the redirect needs no DB lookup; the URL list is stored with the template version.
 
-### 14.3 Audience sync (later, OD-52)
+### 14.3 CRM sync (v1, R-28) and ad audience sync (later, OD-52)
 
-Design kept so the later work has a target; nothing here ships in v1.
+One engine, `Ket.Messaging.Sync`, runs every `audience_syncs` row on its schedule (`Ket.Messaging.Jobs.AudienceSync`, unique per row). CRM sync (kind `crm`) is v1; ad audiences (kind `ad_audience`, below) are later.
 
-`Ket.Messaging.Jobs.AudienceSync` runs per `audience_syncs` row on its schedule:
-1. Read current cohort members (keyset pages from Cohorts) ∩ `ads` consent ∩ users with the needed identifiers.
+**CRM sync run** (kind `crm`):
+1. Read the cohort members (keyset pages of 1000 from Cohorts) with their match key (`email` or `app_user_id`) and the selected person properties; users without the match key are skipped and counted.
+2. Diff against the last synced state in CH `ket.audience_sync_members` (`env_id, ts, sync_id, user_id, id_hash, props_hash UInt64, sign Int8`, `CollapsingMergeTree`): **adds** (new members), **updates** (members whose `props_hash` changed) and **removes** (left the cohort, or deleted by a DSR).
+3. Write through the destination adapter in its batch size, rate-limited per destination (`config.rate_per_s`), and record the new state rows only for records the destination accepted. Per-record failures are kept in `last_result.errors` (≤ 20) and retried next run; a run with only failures for 3 runs marks the sync `failing` and raises an alert (`Ket.Alerts.notify`).
+4. Membership is written as the sync's `membership.mode`: `property` (a boolean or multi-select field named `membership.name`), `list` (a static list or segment the adapter creates on the first run, id in `destination_ref`) or `tag`. `on_exit`: `unset` clears the property / removes from list or tag (default), `delete` deletes the remote record (only for records Ket created, tracked by `ket_created` in the state), `keep` leaves it.
+5. A DSR delete removes the user from every sync on the next run (immediately for DSR-priority runs), by `on_exit = delete` semantics regardless of the setting, and the remote id is forgotten.
+
+| Destination (`sync_destinations.kind`) | Auth | Records and membership | Batch / limits |
+|---|---|---|---|
+| `webhook` (generic reverse-ETL) | Standard Webhooks signature (secret in `secret_ct`), sent with `Ket.Webhooks.Deliver` | `POST` of `{sync, run, adds:[{match, user_id, props}], updates:[…], removes:[…]}`; the receiver applies it | ≤ 500 records per request; retries per `Ket.Webhooks.Deliver` |
+| `hubspot` | private-app token (Bearer) | contacts by email: `POST /crm/v3/objects/contacts/batch/upsert` (`idProperty: email`); membership as a contact property or a static list (`/crm/v3/lists/{listId}/memberships/add|remove`) **[verify at build time]** | 100 per batch; 100 requests per 10 s per app **[verify]** |
+| `salesforce` | OAuth 2.0 (refresh token or JWT bearer) on the instance in `config.base_url` | `Contact` or `Lead` upserted by an external-id field (`Ket_User_Id__c` or email) through sObject Collections (`PATCH /services/data/vXX.X/composite/sobjects/<Object>/<ExternalIdField>`); membership as a checkbox/picklist field or a Campaign membership **[verify]** | 200 per call; daily API quota shown on the sync page |
+| `intercom` | access token (Bearer) | contacts by `external_id` or email (search, then create/update `POST /contacts`, `PUT /contacts/{id}`), custom data attributes; membership as a tag (`POST /contacts/{id}/tags`) **[verify]** | one record per call; ~1000 calls/min **[verify]** |
+| `twenty` (open source CRM, [API docs](https://docs.twenty.com/developers/api-and-webhooks/api)) | API key (Bearer) on `config.base_url` (Twenty cloud `https://api.twenty.com` or a self-hosted host) | `Person` records; batch upsert through the GraphQL core API (`/graphql`, plural mutation), REST `/rest/people` for single reads; Ket creates its custom fields (`ketUserId`, membership field) on the first run through the metadata API (`/rest/metadata`) | ≤ 60 records per batch; 100 requests/min on Twenty cloud |
+
+Each adapter implements the `Ket.Messaging.Sync.Destination` behaviour (`test/1`, `ensure_schema/2`, `upsert/3`, `remove/3`, `membership/4`). Tests run only against the mock CRM server (§21); no live CRM is called in CI. `sync_destinations.test` checks credentials and permissions with one harmless read.
+
+**Ad audience sync** (kind `ad_audience`, later, OD-52). Design kept so the later work has a target; nothing below ships in v1. The same job runs:
+1. Read current cohort members (keyset pages from Cohorts) ∩ `marketing` consent (§12.3) ∩ users with the needed identifiers.
 2. Normalize and hash: email trimmed + lowercased → SHA-256 hex; phone → E.164 → SHA-256; mobile advertiser ids raw. Meta requires SHA-256 of normalized identifiers ([Meta custom audiences](https://developers.facebook.com/docs/marketing-api/audiences/guides/custom-audiences)); Google's Data Manager API is the newer ingestion path for Customer Match ([field mappings](https://developers.google.com/data-manager/api/devguides/audiences/google-ads/customer-match/upgrade/field-mappings)) **[verify which Google API to target at build time]**.
 3. Diff against the last synced set in CH `ket.audience_sync_members` (`env_id, ts, sync_id, user_id, id_hash, sign Int8`, `CollapsingMergeTree`) → adds and removes.
 4. Upload in provider batch sizes (Meta: `POST`/`DELETE /{audience_id}/users`; Google Data Manager: ingest/remove requests, which have no partial failure, so batches are validated locally first). Write the new state rows on success.
 5. A DSR delete of a user sends a removal on the next sync (immediately for DSR-priority syncs).
 
-Decided: when audience sync is built (later, OD-52), Meta and Google come first; TikTok/LinkedIn on demand.
+Decided: when ad audience sync is built (later, OD-52), Meta and Google come first; TikTok/LinkedIn on demand. CRM sync ships in v1 with exactly the five destinations above (R-28).
 
 Open questions — none.
 
 Risks
-- Platform API churn and app review. Each destination sits behind the `Ket.Messaging.Audiences.Destination` behaviour and is optional.
+- Platform and CRM API churn and app review. Each destination sits behind the `Ket.Messaging.Sync.Destination` behaviour and is optional; CRM adapters are tested only against the mock server, so the first real connection may still hit an API detail (the `[verify]` marks above).
 
 ---
 
@@ -1804,6 +1982,8 @@ Reference node per 01 §11 and OD-39: **4 vCPU / 8 GB RAM / NVMe**, single-node 
 | F17 | In-app eligibility added to `/f/v1/evaluate` | — | +0.1 ms | +0.3 ms | — | eligibility precompiled per env | `k6/flags_eval_messages` |
 | F18 | Redirects `/r/<code>`, `/l/<slug>` | 10k req/s (est.) | 0.3 ms | 3 ms | — | Cachex, click event to WAL | `k6/redirects` |
 | F19 | Audience sync diff, 10M members (later, OD-52) | — | — | ≤ 20 min (est.) | — | CH-side anti-join, streamed upload | `bench/audience_diff` (later) |
+| F20 | CRM sync diff, 1M members × 10 properties (excl. destination time) | — | — | ≤ 2 min (est.) | ≤ 1 GB per CH query | CH-side anti-join on `(user_id, props_hash)`, streamed pages | `bench/crm_sync_diff` against the mock CRM |
+| F21 | Script email provider: pipeline overhead around the hook (excl. the script's own HTTP call) | — | 1 ms | 5 ms | — | invoke with the rendered message, no extra render | `bench/send_pipeline.exs` variant `script_provider` |
 | B1 | Behavior vectors: full recompute, 10M users, D = 256, 28 d (02 §9.6) | — | — | ≤ 15 min (est.) | ≤ 2 GB per CH query | one INSERT SELECT over `user_event_counts` | `bench/query_fixtures` scenario `behavior_full` (as built: `server/bench/behavior/run.exs`, #150) |
 | B2 | Behavior vectors: hourly incremental (users active last hour) | — | — | ≤ 2 min (est.) | — | same statement, user filter | `bench/query_fixtures` scenario `behavior_incr` (as built: `server/bench/behavior/run.exs`, #150) |
 | B3 | Policy delta fit (8 flags, 1M exposed units) | — | — | ≤ 3 min CH (est.); Elixir stats ≤ 50 ms | — | sufficient stats via `sumForEach` | `bench/query_fixtures` scenario `policy_fit` (as built: `server/bench/policies/run.exs`, #151) |
@@ -1863,23 +2043,32 @@ Every action is an Op (01 §9.3). The secret-key app REST API (`/api/v1`, OpenAP
 | `policies.fit`, `policies.assign` (manual run, long-running) | `experiments:write` | env | never | — |
 | `policies.models` **[added]**, `policies.model` **[added]** (fitted deltas, diagnostics, bias badge) | `experiments:read` | env | never | — |
 | `policies.explain` (one user), `policies.results`, `policies.preview` (dry run: shares, caps, margins on a sample) | `experiments:read` | env | never | — |
-| `templates.create`, `.update`, `.render_preview`, `.send_test` | `messaging:write` | project | never | preview is dry |
-| `channels.connect`, `.test`, `.remove` | `messaging:admin` | env | destructive (remove) | — |
+| `templates.create`, `.update`, `.render_preview`, `.send_test`, `.validate`, `.list`, `.get`, `.versions`, `.archive` (stored and repo sources, §11.5.1; `render_preview` takes a user, locale, sample `vars`/`event` and, for repo templates, a `ref`) | `messaging:write` (`list`/`get`/`versions`: `messaging:read`) | project | archive: destructive | preview is dry |
+| `templates.capabilities` (MJML NIF available, filters, the §11.5.2 namespace for editor completion) | `messaging:read` | project | never | — |
+| `messages.send` (transactional, one template to one user, idempotency key; §11.3.1) | `messaging:send` | env | never for sk/sat callers and scripts; **always** for agent/MCP | — |
+| `deliveries.list`, `deliveries.get` (delivery log with status history) | `messaging:read` | env | never | — |
+| `channels.connect`, `.update`, `.test`, `.remove`, `.list` | `messaging:admin` (`list`: `messaging:read`) | env | destructive (remove) | — |
+| `channels.providers` (built-in providers plus script providers deployed in the env, with label and `configSchema`, §11.4.1) | `messaging:read` | env | never | — |
 | `topics.*`, `suppressions.list`, `suppressions.remove` | `messaging:write` | project/env | destructive (remove) | — |
 | `subscriptions.get_user`, `subscriptions.set_user` (custom preference pages, §11.8) | `messaging:read`, `messaging:write` | env | never | — |
 | `journeys.create`, `.update_draft`, `.validate`, `.estimate_audience` | `messaging:write` | env | never | yes |
 | `journeys.publish` | `messaging:send` | env | **always** | yes (audience size, sends/day estimate) |
 | `journeys.pause`, `.resume`, `.archive` | `messaging:send` | env | production | — |
-| `journeys.test` (test user, compressed waits) | `messaging:write` | env | never | — |
+| `journeys.test` (test user, compressed waits), `journeys.test_run` (per-node execution records, §11.1.1) | `messaging:write` | env | never | — |
+| `journeys.node_types` (palette: built-in node types plus custom nodes deployed in the env, §11.1.1) | `messaging:read` | env | never | — |
+| `journeys.list`, `.get`, `.versions`, `.stats` (per node and port) | `messaging:read` | env | never | — |
 | `journeys.enroll` (API trigger) | `messaging:send` | env | never for sk/sat callers; always for agent/MCP | — |
-| `in_app.create`, `.update`, `.publish`, `.pause` | `messaging:write`, `messaging:send` | env | publish: production | yes |
+| `in_app.create`, `.update`, `.publish`, `.pause`, `.archive`, `.list`, `.get` | `messaging:write`, `messaging:send` (publish), `messaging:read` (list/get) | env | publish: production; **always** for agent/MCP | yes |
+| `broadcasts.create`, `.schedule`, `.cancel`, `.list` (broadcast journeys with a one-node shortcut) | `messaging:write`; `schedule` needs `messaging:send` | env | schedule: **always** | yes (audience size) |
 | `offers.create`, `offers.update`, `offers.grant`, `offers.revoke`, `offers.redeem` | `offers:write` | project/env | never | yes |
 | `offers.list`, `offers.list_active` (per user) | `offers:read` | project/env | never | — |
-| `referrals.create_program`, `referrals.code` | `messaging:write`, `messaging:read` | env | never | — |
-| `links.create` | `messaging:write` | env | never | — |
-| `audiences.create_sync`, `.run_sync`, `.delete_sync` (later, OD-52) | `audiences:sync` | env | always (first run), destructive (delete) | yes (counts) |
+| `referrals.create_program`, `referrals.update_program`, `referrals.list_programs`, `referrals.code`, `referrals.stats` | `messaging:write`, `messaging:read` | env | never | — |
+| `links.create`, `links.list`, `links.stats`, `links.archive` | `messaging:write`, `messaging:read` | env | never | — |
+| `attribution.report`, `campaigns.report`, `landing_pages.report` (§13.2–§13.3) | `insights:read` | env | never | — |
+| `sync_destinations.create`, `.update`, `.test`, `.remove`, `.list` (CRM / webhook connections, §14.3) | `messaging:admin` (`list`: `messaging:read`) | env | destructive (remove) | — |
+| `audiences.create_sync`, `.update_sync`, `.run_sync`, `.pause_sync`, `.delete_sync`, `.list_syncs`, `.get_sync`, `.preview_sync` (kind `crm` v1, R-28; kind `ad_audience` later, OD-52) | `audiences:sync` (`list_syncs`/`get_sync`/`preview_sync`: `messaging:read`) | env | always (first run), destructive (delete) | yes (`preview_sync`: counts and 10 sample records) |
 
-New permissions to register (01 §4.5): `experiments:read|write`, `messaging:read|write|send|admin`, `offers:read|write`, `audiences:sync` (later). Role mapping (RBAC for dashboard members stays under R-1): `developer` gets flags/experiments/offers write and `messaging:write` (not `send`); `analyst` gets `experiments:write` and read elsewhere; `project_admin` gets everything.
+New permissions to register (01 §4.5): `experiments:read|write`, `messaging:read|write|send|admin`, `offers:read|write`, `audiences:sync` (CRM sync in v1, R-28). Script capabilities map onto them (03 §9.4): `journeys` and `messaging` → `messaging:send` (R-28; `journeys.enroll` and `messages.send` reach end users, so `messaging:write` is not enough), `offers` → `offers:write`. Role mapping (RBAC for dashboard members stays under R-1): `developer` gets flags/experiments/offers write and `messaging:write` (not `send`); `analyst` gets `experiments:write` and read elsewhere; `project_admin` gets everything.
 
 Built additions (Milestone C, #70): `flags.update_scheduled_change`, `flags.get_scheduled_change`, `flags.list_scheduled_changes` (§5.3), `flags.check_rollout_guards` (`flags:write`, env, production, §5.2), `approval_requests.list`, `.get` (`projects:read`, env), `.approve`, `.reject` (REST only, a second member, §5.3).
 
@@ -1892,7 +2081,7 @@ last run; `experiments:read`, env). `policies.assign` queues a run or, with `wai
 `policies.start/pause/resume/halt` and `policies.explain`/`policies.preview` as in the table; `policies.results` is #153.
 Added (#102, for the dashboard flag page): `flags.exposures` (`flags:read`, env; daily exposures and distinct users per variant over 1..90 days from `flag_exposures`); the code references come from `flags.code_refs`. Added (#102 review): `flags.update` takes an optional `expected_version` and fails with `conflict` when the env state moved on (the editor sends it, and on a newer version offers to carry only its changed fields over); `flags.update_definition` takes `clear` (`owner_member_id`, `expires_on`, `description`, `value_schema`) to unset optional fields, since an omitted field is kept.
 
-Agent behavior: the agent can draft any flag, journey or template and can run `flags.explain`, `journeys.estimate_audience` and `templates.render_preview`. Any Op that reaches real end users (`journeys.publish`, `journeys.enroll`, `in_app.publish`) is `confirm: always` for `:agent`/`:mcp` actors regardless of env kind: **the agent never messages end users without a human click**. MCP resources added: `ket://env/<env_id>/flags` (rule payload, read-only), `ket://docs/kex` (the KEX markdown reference, served by the docs MCP, R-4), `ket://env/<env_id>/journeys/<jrn_id>/graph`.
+Agent behavior: the agent can draft any flag, journey, template or custom-node wiring and can run `flags.explain`, `journeys.estimate_audience` and `templates.render_preview`. Any Op that reaches real end users or third-party systems with their data (`journeys.publish`, `journeys.enroll`, `messages.send`, `in_app.publish`, `broadcasts.schedule`, the first `audiences.run_sync`) is `confirm: always` for `:agent`/`:mcp` actors regardless of env kind: **the agent never messages end users without a human click**. The confirmation of `messages.send` shows the rendered message for the recipient. MCP resources added: `ket://env/<env_id>/flags` (rule payload, read-only), `ket://docs/kex` (the KEX markdown reference, served by the docs MCP, R-4), `ket://env/<env_id>/journeys/<jrn_id>/graph`.
 
 Decided: `flags.toggle` in production has no confirmation dialog for members (incident speed); agent/MCP actors confirm per the standard levels (OD-67).
 
@@ -1925,23 +2114,25 @@ Ket.Experiments.SQL               sufficient-statistics query builder
 Ket.Experiments.Stats.{Frequentist, Sequential, Bayesian, CUPED, Ratio, SRM, Power, Normal}
 Ket.Experiments.Jobs.Analyze
 Ket.Messaging                     public API
-Ket.Messaging.Journeys.{Graph, Engine, Triggers, Broadcast}
-Ket.Messaging.Send                pipeline §11.3
-Ket.Messaging.Channels            behaviour + Email (Swoosh), Webhook, Slack/Discord, Push (pigeon); WebPush, SMS (later)
-Ket.Messaging.Templates           Solid + MJML, caches
-Ket.Messaging.{Caps, QuietHours, Suppressions, Subscriptions, InApp, Offers, Referrals, Links}
-Ket.Messaging.Audiences           Destination behaviour + Meta, GoogleAds (later)
-Ket.Messaging.Jobs.{Step, BroadcastPlan, BroadcastChunk, AudienceSync, OfferSweep}
+Ket.Messaging.Journeys.{Graph, Engine, Triggers, Broadcast, CustomNodes}
+Ket.Messaging.Send                pipeline §11.3; Send.Transactional (messages.send, §11.3.1)
+Ket.Messaging.Channels            behaviour + Email (Swoosh), Webhook (Ket.Webhooks.Deliver), Slack/Discord (Ket.Alerts.Channels), InApp;
+                                  Providers.Script (messaging.provider.* hooks, §11.4.1); Push, WebPush, SMS (later, R-28)
+Ket.Messaging.Templates           Solid + MJML (raw-HTML fallback), Templates.{Context, Filters, Escape, Repo}, caches
+Ket.Messaging.{Caps, QuietHours, Suppressions, Subscriptions, InApp, Offers, Referrals, Links, Callbacks}
+Ket.Messaging.Sync                CRM / audience sync engine; Sync.Destination behaviour + Webhook, HubSpot, Salesforce, Intercom, Twenty;
+                                  Meta, GoogleAds (later)
+Ket.Messaging.Jobs.{Step, Node, BroadcastPlan, BroadcastChunk, Deliver, AudienceSync, OfferSweep}
 KetWeb.Edge.RedirectController    /r, /l
 KetWeb.PreferencesController      /p/v1 (Ket-hosted preference center, one-click unsubscribe; OD-51)
 ```
 
-Dependencies added (v1): `nimble_parsec` (KEX), `solid` (Liquid), `mjml` (NIF), `swoosh` + `gen_smtp`, `pigeon` 2.x (mobile push), `tz` **[verify]**, `ex_json_schema` **[verify draft support]**; later: a web-push library or in-house code.
+Dependencies added (v1): `nimble_parsec` (KEX), `solid` (Liquid), `mjml` (NIF), `swoosh` + `gen_smtp`, `tz` **[verify]**, `ex_json_schema` **[verify draft support]**; dashboard: `@xyflow/react` 12.x and `@dagrejs/dagre` (tidy up) **[verify versions]**; later: `pigeon` 2.x (mobile push, R-28) and a web-push library or in-house code.
 
 Open questions — none.
 
 Risks
-- `Ket.Messaging` is large; `boundary` must keep `Journeys`, `Send` and `Audiences` from reaching into each other's internals, or it becomes a ball of mud. Exported modules are listed explicitly in its boundary config.
+- `Ket.Messaging` is large; `boundary` must keep `Journeys`, `Send` and `Sync` from reaching into each other's internals, or it becomes a ball of mud. Exported modules are listed explicitly in its boundary config.
 
 ---
 
@@ -1949,22 +2140,23 @@ Risks
 
 | From | Interface needed |
 |---|---|
-| 01 architecture registry | Register ID prefixes `fsc` (flag scheduled change), `frp` (rollout plan), `met` (metric), `lyr` (layer/holdout), `chn` (channel connection), `sub` (subscription topic), `enr` (journey enrollment), `iam` (in-app message), `ofr` (offer), `rfp` (referral program), `ref` (referral code), `lnk` (tracked link), `asy` (audience sync). Register edge routes `/ofrep/v1/*`, `/r/<code>`, `/l/<slug>`, `/l/v1/c/<token>`, `/p/v1/*`. PubSub topic `uflag:<env_id>:<usr_id>`. CH migration variable `{summing_engine}`. Permissions from §16. New package `packages/flag-vectors`. (01 says prefixes are added there first; this plan uses them as proposed until then.) |
+| 01 architecture registry | Register ID prefixes `fsc` (flag scheduled change), `frp` (rollout plan), `met` (metric), `lyr` (layer/holdout), `chn` (channel connection), `sub` (subscription topic), `enr` (journey enrollment), `iam` (in-app message), `ofr` (offer), `rfp` (referral program), `ref` (referral code), `lnk` (tracked link), `asy` (audience sync), `sdn` (sync destination, R-28). Register edge routes `/ofrep/v1/*`, `/r/<code>`, `/l/<slug>`, `/l/v1/c/<token>`, `/p/v1/*`. PubSub topic `uflag:<env_id>:<usr_id>`. CH migration variable `{summing_engine}`. Permissions from §16. New package `packages/flag-vectors`. (01 says prefixes are added there first; this plan uses them as proposed until then.) |
 | Ingest | Route `$flag_exposure` → `ket.flag_exposures` and `$flag_eval_summary` → `ket.flag_eval_counts`. Event tap for journey triggers/waits (event-name set in ETS, same as hook dispatch). Enrichment: UTM and click-id properties, `$referrer`, `$referring_domain`, `$channel_type`, `$timezone`; set-once `$initial_*`. Resolve `user_id` (usr_) on exposure rows at ingest. |
-| Users | `Ket.Users.profile(env, unit_ref, deadline_ms)` → props map (≤ 5 ms, cached). Identity resolution `app_user_id`/`anonymous_id` → `usr_`. `Ket.Users.addresses(env, usr, channel)` → email / phone / push tokens. `$timezone`, `$locale`. |
-| Cohorts | Cohort kind `kex` (property-only, KEX definition, evaluable locally) besides behavioral cohorts. `Ket.Cohorts.member?(env, coh, usr)` O(1) in memory with a freshness timestamp. Keyset membership pages. `$cohort_entered` / `$cohort_exited` events. Built-in lifecycle cohorts (§12.4). |
+| Users | `Ket.Users.profile(env, unit_ref, deadline_ms)` → props map (≤ 5 ms, cached). Identity resolution `app_user_id`/`anonymous_id` → `usr_`. `Ket.Users.addresses(env, usr, :email)` → normalized email (phone and push tokens come with the later channels, R-28). `$timezone`, `$locale`. |
+| Cohorts | Cohort kind `kex` (property-only, KEX definition, evaluable locally) besides behavioral cohorts. `Ket.Cohorts.member?(env, coh, usr)` O(1) in memory with a freshness timestamp. Keyset membership pages (with selected person properties, for CRM sync). `$cohort_entered` / `$cohort_exited` events from the materialization diff (§12.4; a prerequisite of journeys, roadmap #217). Built-in lifecycle cohorts (§12.4). |
 | User Store (`UserKV`) / Shard | Reserved namespaces `$flags.`, `$offer.`, `$exp.`, `$iam.`, `$inbox` (writable only through these features). Change notifications for those namespaces on `uflag:<env>:<usr>`. Cap counters (day/hour buckets) as a shard data type. Trigger counts readable as `user.counts`. |
-| Scripts | Hook ids `flags.evaluate:<flag_key>` (sync; default deadline 20 ms for flags), `messaging.beforeSend` (sync, 50 ms), `journeys.step:<jrn_key>:<node>` (durable); each also accepts the `.background` suffix (R-5), whose return value is ignored. Script-API sugar `ctx.user.flags` over bridge op `flags.override` (plain `user.kv.*` cannot write `$`-keys). New bridge ops: `flags.set_state` (checks `allow_script_control`; audited as `:script`), `journeys.enroll`, `offers.grant`/`offers.revoke` (validate constraints server-side, so they cannot be plain KV sugar). All merged into 03 §5.4/§7 (§10.3 lists them). `HookUser` exposes `counts`, `kv`, `flags`, `offers`, `verified`. |
+| Scripts | Hook ids `flags.evaluate:<flag_key>` (sync; default deadline 20 ms for flags), `messaging.beforeSend` (sync, 50 ms) and its `.background` variant (R-5), and, without `.background` variants (R-28): `journeys.node:<slug>` (custom journey nodes, §11.1.1; replaces `journeys.step`), `messaging.provider.send:<slug>` and `messaging.provider.callback:<slug>` (script email providers, §11.4.1). Manifest extraction of the node and provider definitions. Script-API sugar `ctx.user.flags` over bridge op `flags.override` (plain `user.kv.*` cannot write `$`-keys). Bridge ops: `flags.set_state` (checks `allow_script_control`; audited as `:script`), `journeys.enroll` and `messages.send` (both `messaging:send`, R-28), `offers.grant`/`offers.revoke` (validate constraints server-side, so they cannot be plain KV sugar). All merged into 03 §5.4/§7 (§10.3 lists them). `HookUser` exposes `counts`, `kv`, `flags`, `offers`, `verified`. The template context reuses the script ctx builder (§11.5.2). |
 | Compliance | `Ket.Compliance.consent?(env, usr, purpose, channel)`, cached. DSR delete/export covers `journey_enrollments`, `user_subscriptions`, `suppressions` (hashed; kept for compliance), `referral_codes`, offers in KV, `flag_exposures`, `deliveries`, and audience-sync removals. |
 | Query | KEX → SQL predicate compiler for event/person properties (metric filters, journey audience estimates). Attribution query templates. Campaign and landing-page dashboards on web analytics. |
-| Feedback | Survey definitions (`srv_`) and response storage; delivery happens here. |
+| Feedback | Survey definitions (`srv_`), targeting, cooldown and response storage (built in Milestone E); the in-app `survey` kind only places a survey and shares the SDK renderer (§11.6). |
+| Git (03 §21) | Read a path at an env's deployed commit (`Ket.Git.read_blob(repo, "refs/ket/deployed/<env>", path)`), a hook in `ref_update` step 2 that validates changed `templates/**` files, and blob shas for template version identity (§11.5.1). |
 | Crashes | SDKs attach `$active_flags` to `$crash`; crash UI breaks down by variant; `crash.report` ctx exposes `ctx.issue.newInRelease` (used in §10.2; merged in 03 §7). |
 | AI | `$satisfaction` and `$ai_request` fields (`cost_micros`, `status`, `score`) usable as metrics and guards. |
 | Alerts | `Ket.Alerts.notify(kind, target, payload)` for rollout halts, guardrail breaches, stale digests, failed scheduled changes. |
-| Pipelines | Webhook delivery worker (signing, retries) reused for the webhook channel and the rules webhook. |
+| Pipelines | Webhook delivery worker (`Ket.Webhooks.Deliver`: signing, retries) reused for the webhook channel, the rules webhook and the `webhook` sync destination. |
 | Authz / Ops | Generic approval requests on protected envs, consumed by `flags.update` and `journeys.publish`. Every Op in §16 exposed on `/api/v1` for sk callers (R-3), including `flags.list_user_overrides`, `offers.redeem`, `offers.list_active`, `subscriptions.get_user/set_user`, `layers.*`. |
 | SDK plan | Each server SDK implements murmur3, the KIR interpreter, the evaluation algorithm, the SSE client, exposure dedupe, eval summaries and bootstrap, and passes `packages/flag-vectors`. Client SDKs: value store, stream client, bootstrap hydration, exposure on read, in-app trigger micro-evaluator and lazy renderer. |
-| UI plan | Flag editor with the KEX editor (inline: coss `Input` + server-side `flags.validate_expression`; expanded: the shared Monaco editor with a KEX Monarch grammar, 08 §2.4. One editor stack, no CodeMirror), rollout plan editor, explain view, experiment result charts (chart library per the UI plan), journey builder on `@xyflow/react` 12.x (MIT, [npm](https://www.npmjs.com/package/@xyflow/react)) **[verify version at kickoff]**, template editor with MJML preview. coss ui has no flow or chart components. |
+| UI plan | Flag editor with the KEX editor (inline: coss `Input` + server-side `flags.validate_expression`; expanded: the shared Monaco editor with a KEX Monarch grammar, 08 §2.4. One editor stack, no CodeMirror), rollout plan editor, explain view, experiment result charts (chart library per the UI plan), journey builder as a free canvas on `@xyflow/react` 12.x (MIT, [npm](https://www.npmjs.com/package/@xyflow/react)) **[verify version at kickoff]** per §11.9, template editor (Monaco, Liquid + MJML, per-locale live preview, §11.5). coss ui has no flow or chart components. |
 | Docs plan | Markdown pages listed in §20 (R-4). |
 
 Decided: the User Store plan enforces the `$`-namespace reservations (`$flags.`, `$offer.`, `$exp.`, `$iam.`, `$inbox`); this plan registers the names.
@@ -2019,6 +2211,31 @@ interface KetServerFlags {
   close(): Promise<void>;
 }
 interface KetBootstrap { version: number; contextHash: string; flags: Record<string, EvaluationDetails<FlagValue>> }
+
+// @ket/js marketing surface (browser; the renderer is the lazy chunk @ket/js/in-app, §11.6). No push token API in v1 (R-28).
+interface InAppMessage {
+  id: string; key: string; version: number;
+  kind: "banner" | "modal" | "slide_in" | "tooltip" | "fullscreen" | "survey" | "custom";
+  content: Record<string, unknown>;   // kind "custom": the app's own JSON
+  survey?: string;                    // kind "survey": the srv_ to show with the shared survey renderer
+  priority: number;
+}
+interface KetMessagesClient {
+  /** Called before Ket renders; return false to render it yourself (kind "custom" always comes here). */
+  onMessage(cb: (m: InAppMessage) => boolean | void): () => void;
+  show(key: string): Promise<boolean>;                      // trigger {"manual": true} messages
+  inbox(): Promise<InAppMessage[]>;                         // the $inbox list filled by journey in_app nodes
+  shown(id: string): void; clicked(id: string, button?: number): void; dismissed(id: string): void;   // for self-rendered messages
+}
+interface KetMarketingClient {
+  subscriptions: {
+    get(): Promise<Record<string, Record<string, "opted_in" | "opted_out">>>;            // topic → channel → status (needs a verified user, 01 §4.7)
+    set(topic: string, channel: string, status: "opted_in" | "opted_out"): Promise<void>;
+  };
+  referrals: { code(programKey: string): Promise<{ code: string; url: string }> };
+  attribution: { setCampaign(utm: Partial<Record<"source" | "medium" | "campaign" | "term" | "content" | "id", string>>): void };
+}
+// React: <KetInAppHost/> renders queued messages and surveys; useInbox()
 ```
 
 OpenFeature providers: `@ket/openfeature-web`, `@ket/openfeature-server`, and Go/Java/Python providers wrapping the SDKs (local eval), plus OFREP for languages without a Ket SDK.
@@ -2045,7 +2262,7 @@ Docs are markdown files in the repo (`docs/`), latest version only (R-4, OD-78).
 - **HTTP/stream reference**: `/f/v1/*` endpoints (generated to markdown from OpenAPI) and a hand-written SSE events page.
 - **Experiments**: setup, metrics, reading results, a statistics methodology page (formulas from §8.4 with citations; default engine per OD-48), SRM, CUPED, sequential testing, Bayesian, power calculator.
 - **Automation**: the events → script → User Store/flag/offer → app pattern with the normalized examples, each shown both as a script and as app API calls (R-3); script API pages for `flags`, `ctx.user.flags`, `ctx.user.offers`, `journeys`, `messaging` (generated to markdown from `@ket/script-types`), including the `.background` hook suffix (R-5).
-- **Marketing**: channel setup per provider; deliverability checklist (SPF, DKIM, DMARC, one-click unsubscribe); journeys reference (every node type); templates (Liquid filters, MJML); in-app messages and surveys; preference center (hosted page and custom-page Ops); frequency caps; quiet hours; consent; lifecycle segments; attribution and UTM conventions; referrals; tracked links.
+- **Marketing**: channel setup per provider; writing an email provider script (JS and Elixir, send and callback, error mapping); deliverability checklist (SPF, DKIM, DMARC, one-click unsubscribe); journeys reference (every node type) and the builder; writing custom journey nodes (definition, ports, schemas, test mode); templates (stored vs repo, the variable namespace, Liquid filters, escaping rules, MJML); transactional sends with `messages.send` (REST, scripts, idempotency); in-app messages and surveys; preference center (hosted page and custom-page Ops); frequency caps; quiet hours; consent; lifecycle segments; CRM sync per destination (HubSpot, Salesforce, Intercom, Twenty, signed webhook payload); attribution and UTM conventions; referrals; tracked links.
 - **API reference**: every Op in §16 (generated to markdown). New error codes: `invalid_expression`, `flag_not_found`, `prerequisite_cycle`, `experiment_locked`, `journey_invalid`, `template_invalid`, `consent_required`, `channel_unverified`.
 
 Every code sample is typechecked by the docs CI job (01 §3.4).
@@ -2064,8 +2281,11 @@ Risks
 - **Differential**: KEX vs cel-go, nightly (§3.8).
 - **Stats**: gbstats golden fixtures (§8.4). Nightly A/A simulation: 10k simulated A/A experiments from synthetic data; false-positive rate within [4 %, 6 %] at α = 5 % for fixed horizon, and ≤ 5 % for sequential with a peek at every refresh.
 - **Journeys**: engine tests with a fake clock (Oban testing in `:manual` mode); a chaos test kills jobs nodes mid-broadcast and asserts no duplicate sends (idempotency key) and no lost enrollments.
-- **Send pipeline**: provider adapters against recorded fixtures plus a local fake SMTP/HTTP provider in `bench/mock-provider`.
-- **E2E** (Playwright): create a flag → an SDK test page flips within 1 s; a member edits a user's override on the user page → an `audit_entries` row exists and the SDK test page shows the new variant (OD-53); a test-mode journey email reaches the fake SMTP server.
+- **Send pipeline**: every Swoosh adapter against fakes only: a local fake SMTP server (`gen_smtp` server in `Ket.Test.FakeSMTP`) and a fake ESP HTTP server (`Ket.Test.FakeESP`, Bandit, answering the SES, Postmark, Resend, SendGrid and Mailgun request shapes from recorded fixtures, including 429/5xx and bounce callbacks with their signatures); the same fakes run in `bench/mock-provider`. Webhook and Slack/Discord channels against the existing webhook test receiver. Script providers: one JS provider (workerd) and one Elixir provider against `FakeESP`, covering every result → status mapping, throw/timeout = retry, and callback parsing. `messages.send`: idempotency replay and conflict, category rejection, agent confirmation.
+- **Templates**: golden renders per source (stored, repo at two commits), escaping cases (HTML, attribute URLs, header CR/LF, JSON bodies), the MJML-unavailable fallback, unknown-variable behavior in preview vs production, and a push that breaks a repo template being refused.
+- **Custom journey nodes**: JS and Elixir nodes with sync and durable execution, port routing, output schema violations to the `error` port or `on_error`, retries with one idempotency key, schema-hash mismatch after a redeploy, test-mode execution records.
+- **CRM sync**: every destination adapter against **one mock CRM server** (`Ket.Test.FakeCRM`, Bandit) that implements the used endpoints of HubSpot, Salesforce, Intercom and Twenty (auth, batch limits, rate-limit responses, partial failures) and the signed-webhook receiver; diff correctness (adds, updates on property change, removes, DSR delete) on fixture cohorts; no live CRM in CI.
+- **E2E** (Playwright): create a flag → an SDK test page flips within 1 s; a member edits a user's override on the user page → an `audit_entries` row exists and the SDK test page shows the new variant (OD-53); a test-mode journey email reaches the fake SMTP server; a journey built on the canvas (drag, wire, tidy up) publishes and runs a custom node in test mode.
 - **API parity** (R-3): a CI check fails if an Op used by this plan's dashboard screens or script bridge ops has no `/api/v1` route in the generated OpenAPI document.
 
 Open questions — none.
@@ -2086,8 +2306,8 @@ One v1 release, no date; work runs as parallel tracks (OD-88). There is no MVP s
 | A3 Flag operations | Per-user overrides (scripts, user page, app API; OD-53), `flags.evaluate` hook, script `setState`, step/linear rollout plans, scheduled changes, approvals, lifecycle/stale + code refs, archive behavior (OD-49), crash correlation | A1 | override/audit e2e green |
 | B1 Stats module | Metrics, sufficient-statistics SQL, `Ket.Experiments.Stats` (frequentist, sequential, CUPED, Bayesian, SRM, power) — built first (OD-54) | A1 (exposures from A2) | F11, F12; gbstats parity; A/A simulation passes |
 | B2 Experiments + guards | Experiment lifecycle, layers/holdouts, sticky assignment, results UI; rollout guards and auto-halt on top of B1 | B1, A3 | guard simulations pass |
-| C1 Messaging | Channels (email, webhook, Slack/Discord, mobile push, in-app), templates, send pipeline, consent/caps/quiet hours/suppressions, subscriptions + Ket-hosted preference center, journeys + builder, broadcasts, offers, referrals, links, UTM/attribution, lifecycle segments | A1 (in-app needs A2 streams) | F13–F18 |
-| Later | Web push, SMS, audience sync, conversion APIs, ad spend/ROAS (OD-52), multi-touch attribution, bandits, quantile metrics, arbitrary CUPED covariates, send-time optimization, group-unit experiments | — | — |
+| C1 Messaging | Channels (email with the six Swoosh adapters and script providers, webhook, Slack/Discord, in-app), templates (stored and repo, variables, MJML/Liquid), send pipeline, `messages.send`, consent/caps/quiet hours/suppressions, subscriptions + Ket-hosted preference center, journeys with custom nodes + free-canvas builder, broadcasts, offers, referrals, links, UTM/attribution, lifecycle segments and cohort events, CRM sync (five destinations). Roadmap section G splits it into rows #116–#120 and #211–#219 (R-28, R-29). | A1 (in-app needs A2 streams) | F13–F18, F20, F21 |
+| Later | Mobile push (APNs/FCM, token registration), web push, SMS (R-28), ad audience sync, conversion APIs, ad spend/ROAS (OD-52), multi-touch attribution, bandits, quantile metrics, arbitrary CUPED covariates, send-time optimization, group-unit experiments | — | — |
 
 Open questions — none (build order: OD-54; messaging in v1: OD-09; roadmap shape: OD-88).
 
@@ -2112,6 +2332,7 @@ Risks
 | Build order | Stats module first, guards on top (OD-54) |
 | Example 2 cap | `Math.min` (OD-03) |
 | Messaging | v1 (OD-09) |
+| Marketing scope rulings (2026-11-30) | Swoosh with six adapters plus script-registered email providers; mobile push later; CRM sync in v1 (webhook, HubSpot, Salesforce, Intercom, Twenty; mock CRM only); free-canvas journey builder with custom n8n-style nodes replacing the `script` node; templates stored or in the git repo, with the script ctx variable namespace; transactional `messages.send`; purpose-level consent plus topics; `messaging:send` for `journeys.enroll`; AI Assistant channel, no editable channels list (R-28) |
 | Reference hardware | 4 vCPU / 8 GB / NVMe; §15 re-based (OD-39) |
 | Tiers, deployment, API, docs, hooks | v1/later only (R-2); self-host only (R-1); app API parity (R-3); markdown docs (R-4); sync hooks + `.background` (R-5) |
 
@@ -2124,4 +2345,5 @@ No owner questions remain open for this scope.
 - **SQLite family limits for marketing**: journeys and broadcasts are write-heavy. Mitigation: documented ceilings, Postgres recommended above them, chunked writes.
 - **Statistics credibility**: wrong stats destroy trust. Mitigation: published methodology, gbstats parity, A/A simulations in CI.
 - **Legal exposure in messaging** (consent, unsubscribe, quiet hours). Mitigation: one send pipeline whose checks cannot be bypassed, message categories, and every send decision recorded in `deliveries.reason`.
-- **Dependency maturity**: `solid`, the `mjml` NIF, `pigeon`, web push libraries, `tz`, `ex_json_schema` each have a stated fallback; track A1 only adds `nimble_parsec`.
+- **Dependency maturity**: `solid`, the `mjml` NIF (raw-HTML fallback), `tz`, `ex_json_schema` each have a stated fallback, as do the later `pigeon` and web push libraries; track A1 only adds `nimble_parsec`.
+- **Third-party APIs tested only by fakes** (ESPs, CRMs, R-28): fixtures can drift from the real APIs. Mitigation: fixtures recorded from the providers' documented examples, `[verify]` marks re-checked at build, and `sync_destinations.test` / `channels.test` run against the real service when a member connects it.

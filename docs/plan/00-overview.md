@@ -98,12 +98,12 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | | Outbound webhooks + event destinations | v1 | [added] | 08 §3.3 |
 | | Alerts and subscriptions on insights | v1 | [added] | 01 §1 |
 | Marketing | Offers (validated per-user grants) | v1 | [added] | 05 §11.7 |
-| | Journeys, broadcasts, templates, email/in-app/webhook channels | v1 | [added] | 05 §11 |
-| | Mobile push | v1 | [added] | 05 §11.4 |
+| | Journeys (free-canvas builder, custom script nodes), broadcasts, templates (stored or in the git repo), email/in-app/webhook/Slack/Discord channels, script email providers, transactional `messages.send` (R-28) | v1 | [added] | 05 §11 |
+| | Mobile push | later (R-28) | [added] | 05 §11.4 |
 | | Caps, quiet hours, consent-aware sending, preference center | v1 | [added] | 05 §12 |
 | | UTM, attribution, referrals, tracked links, lifecycle segments | v1 | [added] | 05 §13–14 |
-| | CRM / reverse-ETL sync (HubSpot, Salesforce, Intercom) | v1 | [added] | 01 §1 |
-| | Product tours, ad audience sync, SMS, multi-touch attribution | later | [added] | 01 §1, 05 |
+| | CRM / reverse-ETL sync (signed webhook, HubSpot, Salesforce, Intercom, Twenty) | v1 | [added] | 05 §14.3 (R-28) |
+| | Product tours, ad audience sync, SMS, web push, multi-touch attribution | later | [added] | 01 §1, 05 |
 | AI-native | MCP server exposing every Op (tools, resources, prompts, confirmations, OAuth 2.1) | v1 | owner | 07 §4 |
 | | Dashboard agent: anything the member can do, incl. write/test/deploy scripts, with approvals, undo and audit | v1 | owner | 07 §5 |
 | | Agent eval suite in CI | v1 | [added] | 07 §6 |

@@ -91,7 +91,8 @@ declare global {
       ai?: ReadonlyArray<"decide" | "complete">;
       flags?: "read" | "override" | "write";
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
-      journeys?: boolean;                                     // journeys.enroll
+      journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)
+      messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
       experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
@@ -131,6 +132,59 @@ declare global {
       waitUntil(p: Promise<unknown>): void;
       /** Serializable snapshot (what events.trigger(name, ctx) forwards as data). Excludes config and secrets. */
       toJSON(): JsonObject;
+      /** Direct chat inference through the Ket AI proxy (R-29, 04 §16.1): a full OpenAI Chat Completions body in, the full
+       *  chat.completion object out. Routing, budgets, guardrails and logging (origin "script") apply; no streaming
+       *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped per 04 §5.3 and listed in `ket.droppedParams`. */
+      textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>;
+      /** Embeddings through the Ket AI proxy (R-29): OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: ["complete"]`. */
+      embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>;
+    }
+
+    // ───────── Direct model inference (R-29): OpenAI wire shapes, snake_case as on the wire ─────────
+    type ChatContentPart =
+      | { readonly type: "text"; readonly text: string }
+      | { readonly type: "image_url"; readonly image_url: { readonly url: string; readonly detail?: "auto" | "low" | "high" } }
+      | { readonly type: "input_audio"; readonly input_audio: { readonly data: string; readonly format: "wav" | "mp3" } }
+      | { readonly type: "file"; readonly file: { readonly file_data?: string; readonly filename?: string } };
+    interface ChatToolCall { readonly id: string; readonly type: "function"; readonly function: { readonly name: string; readonly arguments: string } }
+    type ChatMessage =
+      | { readonly role: "system" | "developer"; readonly content: string | ReadonlyArray<{ readonly type: "text"; readonly text: string }>; readonly name?: string }
+      | { readonly role: "user"; readonly content: string | ReadonlyArray<ChatContentPart>; readonly name?: string }
+      | { readonly role: "assistant"; readonly content: string | null; readonly tool_calls?: ReadonlyArray<ChatToolCall>; readonly name?: string }
+      | { readonly role: "tool"; readonly content: string; readonly tool_call_id: string };
+    interface ChatCompletionRequest {
+      readonly messages: ReadonlyArray<ChatMessage>;
+      readonly tools?: ReadonlyArray<{ readonly type: "function"; readonly function: { readonly name: string; readonly description?: string; readonly parameters?: JsonObject; readonly strict?: boolean } }>;
+      readonly tool_choice?: "auto" | "none" | "required" | { readonly type: "function"; readonly function: { readonly name: string } };
+      readonly parallel_tool_calls?: boolean;
+      readonly response_format?: { readonly type: "text" | "json_object" } | { readonly type: "json_schema"; readonly json_schema: { readonly name: string; readonly schema: JsonObject; readonly strict?: boolean } };
+      readonly temperature?: number; readonly top_p?: number; readonly max_tokens?: number; readonly max_completion_tokens?: number;
+      readonly stop?: string | ReadonlyArray<string>; readonly seed?: number; readonly frequency_penalty?: number; readonly presence_penalty?: number;
+      readonly reasoning_effort?: ReasoningEffort; readonly logprobs?: boolean; readonly top_logprobs?: number; readonly n?: number;
+      readonly stream?: false;
+      /** Any other Chat Completions field passes through (dropped with a warning where the target lacks it, 04 §5.3). */
+      readonly [param: string]: unknown;
+    }
+    /** What Ket adds to an inference result (not part of the OpenAI shape). */
+    interface InferenceMeta { readonly requestId: string; readonly model: string; readonly provider: string; readonly costMicros: number; readonly droppedParams: ReadonlyArray<string>; readonly clampedParams: ReadonlyArray<string> }
+    interface ChatCompletion {
+      readonly id: string; readonly object: "chat.completion"; readonly created: number; readonly model: string;
+      readonly choices: ReadonlyArray<{
+        readonly index: number;
+        readonly message: { readonly role: "assistant"; readonly content: string | null; readonly refusal?: string | null; readonly tool_calls?: ReadonlyArray<ChatToolCall>; readonly reasoning?: string | null };
+        readonly finish_reason: "stop" | "length" | "tool_calls" | "content_filter" | null;
+        readonly logprobs?: JsonValue;
+      }>;
+      readonly usage: { readonly prompt_tokens: number; readonly completion_tokens: number; readonly total_tokens: number;
+                        readonly prompt_tokens_details?: { readonly cached_tokens?: number }; readonly completion_tokens_details?: { readonly reasoning_tokens?: number } };
+      readonly ket: InferenceMeta;
+    }
+    interface EmbeddingRequest { readonly input: string | ReadonlyArray<string>; readonly dimensions?: number; readonly encoding_format?: "float"; readonly [param: string]: unknown }
+    interface EmbeddingResult {
+      readonly object: "list"; readonly model: string;
+      readonly data: ReadonlyArray<{ readonly object: "embedding"; readonly index: number; readonly embedding: ReadonlyArray<number> }>;
+      readonly usage: { readonly prompt_tokens: number; readonly total_tokens: number };
+      readonly ket: InferenceMeta;
     }
 
     // ───────── Registries ─────────
@@ -643,27 +697,96 @@ declare global {
     }
 
     // ───────── Journeys & messaging (05 §11) ─────────
-    interface JourneyStepContext extends BaseContext {
+    /** A custom journey node type (05 §11.1.1, R-28): shown in the builder palette; settings form from `input`, one branch per output port. */
+    interface JourneyNodeDef {
+      name: string;
+      description?: string;
+      /** Icon name from the dashboard icon set. */
+      icon?: string;
+      /** JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace (05 §11.5.2). */
+      input?: JsonObject;
+      /** Named output ports; "error" receives failures when declared. */
+      outputs: ReadonlyArray<string>;
+      /** JSON Schema of `data` (≤ 4 KB), readable downstream as nodes.<nodeId>.output. */
+      output?: JsonObject;
+      /** "sync": in the step job, deadline default 5 s / max 30 s, no retries. "durable" (default): own job, timeout 30 s / 15 min, retried with backoff. */
+      execution?: "sync" | "durable";
+      timeoutMs?: number;
+      /** durable only, 1..20, default 3 */
+      maxAttempts?: number;
+    }
+    interface JourneyNodeContext extends BaseContext {
       readonly user: HookUser;
-      readonly journey: { readonly key: string; readonly version: number; readonly node: string };
+      readonly journey: { readonly key: string; readonly version: number; readonly node: string; readonly enrollmentId: string };
+      /** The node's settings with bindings resolved, validated against `input`. */
+      readonly input: Readonly<JsonObject>;
       readonly vars: Readonly<JsonObject>;
-      next(nodeId: string): void;                // effect journeys.next
+      /** Outputs of earlier custom nodes in this enrollment. */
+      readonly nodes: Readonly<Record<string, { readonly output: Readonly<JsonObject> }>>;
+      /** True in journeys.test runs (sends go only to the member's own address). */
+      readonly testMode: boolean;
       setVar(key: string, value: JsonValue): void;   // effect journeys.set_var
     }
+    interface JourneyNodeResult { port: string; data?: JsonObject }
     interface JourneysApi {
-      /** Hook id journeys.step:<journey>:<node> (durable). */
-      journey(key: string): { step(nodeId: string): { get run(): HookPoint<JourneyStepContext>; set run(h: HookSlot<JourneyStepContext>) } };
+      /** Hook id journeys.node:<slug>; always awaited by the enrollment, no `.background` variant. */
+      node(slug: string, def: JourneyNodeDef): { get run(): HookPoint<JourneyNodeContext>; set run(h: HookSlot<JourneyNodeContext, JourneyNodeResult>) };
       enroll(journeyKey: string, user: UserRef, vars?: JsonObject): Promise<"enrolled" | "already_enrolled" | "ineligible">;
     }
+    /** v1 channels (R-28); push and SMS join when they ship. */
+    type MessageChannel = Open<"email" | "in_app" | "webhook" | "slack" | "discord">;
     interface MessageBeforeSendContext extends BaseContext {
       readonly user: HookUser;
-      readonly channel: "email" | "in_app" | "push" | "sms" | "webhook";
+      readonly channel: MessageChannel;
       readonly template: { readonly key: string; readonly version: number };
       readonly vars: Readonly<JsonObject>;
       cancel(reason: string): void;              // effect messaging.cancel
       setVar(key: string, value: JsonValue): void;   // effect messaging.set_var
     }
-    interface MessagingApi { get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>) }
+    /** An email provider implemented by a script (05 §11.4.1, R-28). */
+    interface MessagingProviderDef {
+      label: string;
+      /** JSON Schema of the channel connection's config; `format: "ket-secret"` fields hold a project secret name and reach the script as a secrets.ref URL. */
+      configSchema?: JsonObject;
+    }
+    interface ProviderConnection { readonly id: string; readonly name: string; readonly config: Readonly<JsonObject> }
+    interface EmailAddress { readonly email: string; readonly name?: string }
+    interface ProviderSendContext extends BaseContext {
+      readonly user: HookUser;
+      readonly connection: ProviderConnection;
+      readonly message: {
+        readonly deliveryId: string; readonly to: EmailAddress; readonly from: EmailAddress; readonly replyTo: EmailAddress | null;
+        readonly subject: string; readonly html: string | null; readonly text: string | null;
+        readonly headers: Readonly<Record<string, string>>;
+        readonly category: "marketing" | "transactional" | "operational"; readonly topic: string | null; readonly tags: ReadonlyArray<string>;
+      };
+    }
+    type ProviderSendResult =
+      | { status: "sent"; providerMessageId?: string; costMicros?: number }
+      | { status: "rejected"; reason: string; suppress?: "hard_bounce" | "invalid" }
+      | { status: "retry"; retryAfterMs?: number; reason?: string };
+    interface ProviderCallbackContext extends BaseContext {
+      readonly connection: ProviderConnection;
+      readonly request: { readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly query: Readonly<Record<string, string>>; readonly body: string };
+    }
+    interface ProviderCallbackResult {
+      events: ReadonlyArray<{ providerMessageId: string; status: "delivered" | "bounced" | "complained" | "opened" | "clicked" | "unsubscribed"; ts?: EpochMs; bounce?: "hard" | "soft" }>;
+      response?: { status: number; body?: string };
+    }
+    interface MessagingProviderHooks {
+      /** Hook id messaging.provider.send:<slug> (required). No `.background` variant. */
+      get send(): HookPoint<ProviderSendContext>; set send(h: HookSlot<ProviderSendContext, ProviderSendResult>);
+      /** Hook id messaging.provider.callback:<slug> (optional). No `.background` variant. */
+      get callback(): HookPoint<ProviderCallbackContext>; set callback(h: HookSlot<ProviderCallbackContext, ProviderCallbackResult>);
+    }
+    interface MessagingApi {
+      get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);
+      provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
+      /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.
+       *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */
+      send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):
+        Promise<{ deliveryId: string; status: "queued" | "suppressed" | "deferred"; reason?: string; replayed: boolean }>;
+    }
 
     // ───────── Schedules, jobs, computed, http, webhooks ─────────
     interface ScheduleContext extends BaseContext { readonly user: null; readonly schedule: { readonly name: string; readonly cron: string; readonly scheduledAt: EpochMs } }
