@@ -104,19 +104,6 @@ defmodule Ket.OpsSchemaTest do
       end)
   end
 
-  defp check_key(v, {:ok, sub}, _extra, _props?, path), do: check(v, sub, path)
-
-  defp check_key(_v, :error, extra, true, path) when extra in [nil, false],
-    do: [String.replace(path, ~r{/([^/]*)\z}, ": unknown key \\1")]
-
-  defp check_key(v, :error, %Schema{} = extra, _props?, path), do: check(v, extra, path)
-
-  defp check_key(v, :error, extra, _props?, path)
-       when is_atom(extra) and extra not in [nil, true, false],
-       do: check(v, extra, path)
-
-  defp check_key(_v, _found, _extra, _props?, _path), do: []
-
   defp check(value, %Schema{type: :array, items: items}, path) when is_list(value),
     do:
       value
@@ -136,6 +123,19 @@ defmodule Ket.OpsSchemaTest do
 
     if ok, do: [], else: ["#{path}: expected #{type}"]
   end
+
+  defp check_key(v, {:ok, sub}, _extra, _props?, path), do: check(v, sub, path)
+
+  defp check_key(_v, :error, extra, true, path) when extra in [nil, false],
+    do: [String.replace(path, ~r{/([^/]*)\z}, ": unknown key \\1")]
+
+  defp check_key(v, :error, %Schema{} = extra, _props?, path), do: check(v, extra, path)
+
+  defp check_key(v, :error, extra, _props?, path)
+       when is_atom(extra) and extra not in [nil, true, false],
+       do: check(v, extra, path)
+
+  defp check_key(_v, _found, _extra, _props?, _path), do: []
 
   defp any_of(value, alts, path) do
     if Enum.any?(alts, &(check(value, &1, path) == [])),

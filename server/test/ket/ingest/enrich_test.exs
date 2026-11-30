@@ -36,7 +36,7 @@ defmodule Ket.Ingest.EnrichTest do
     )
   end
 
-  defp cfg(opts \\ []), do: Map.merge(EnvConfig.default(), Map.new(opts))
+  defp cfg(opts), do: Map.merge(EnvConfig.default(), Map.new(opts))
 
   defp run(events, cfg, meta), do: Enrich.run(events, cfg, meta, geo_db: @geo)
 
