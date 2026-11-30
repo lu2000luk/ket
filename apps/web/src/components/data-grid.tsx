@@ -4,7 +4,7 @@
 // column visibility, and loading (shaped, after 200 ms) and empty rows. Column choices and density persist per
 // grid in `ket:grid:<id>` (08 §2.8 allowed keys).
 import { Columns3, Rows3, Rows4 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useDelayed } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -106,6 +106,7 @@ export function DataGrid<T>({
   maxHeight,
   controls = true,
   lines = 1,
+  group,
   className,
 }: {
   /** persists column visibility and density in `ket:grid:<id>` */
@@ -130,6 +131,8 @@ export function DataGrid<T>({
   controls?: boolean;
   /** 2 for rows with a secondary line (48 high, see `TwoLine`); never 3 */
   lines?: 1 | 2;
+  /** a group label per row: a header row goes before each run of rows with a new label (sort rows by it) */
+  group?: (row: T) => string;
   className?: string;
 }) {
   const [saved, setSaved] = useState<Saved>(() => load(id));
@@ -292,56 +295,68 @@ export function DataGrid<T>({
               </tr>
             ) : (
               list.map((row, i) => (
-                <tr
-                  key={rowKey(row)}
-                  data-row
-                  data-focused={i === focus || undefined}
-                  tabIndex={i === Math.max(focus, 0) ? 0 : -1}
-                  onFocus={() => setFocus(i)}
-                  onClick={(e) => {
-                    // clicks on links and buttons inside a row do their own thing, and so do clicks in a
-                    // portaled layer opened from the row (a row menu's items bubble here through React)
-                    if (!e.currentTarget.contains(e.target as Node)) return;
-                    if (
-                      (e.target as HTMLElement).closest(
-                        "a, button, input, label, [role=checkbox], [role=switch]",
-                      )
-                    )
-                      return;
-                    onOpen?.(row);
-                  }}
-                  className={cn(
-                    // instant hover (no transition); the focus ring is inset
-                    "border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
-                    onOpen && "cursor-pointer",
-                  )}
-                >
-                  {shown.map((c, j) => {
-                    const title = c.title?.(row);
-                    return (
-                      <td
-                        key={c.id}
-                        title={title}
-                        data-numeric={c.numeric || undefined}
-                        className={cn(
-                          "px-3 first:ps-4 last:pe-4",
-                          lines === 2 ? "h-12" : "h-(--row-h)",
-                          c.numeric
-                            ? "whitespace-nowrap text-end tabular-nums"
-                            : j === 0
-                              ? // the name column takes the free width and truncates inside it
-                                "w-full min-w-48 max-w-0 truncate font-medium"
-                              : "max-w-80 truncate",
-                          c.sticky &&
-                            "sticky end-0 bg-card [tr:hover>&]:bg-muted [tr:focus-visible>&]:bg-muted",
-                          c.className,
-                        )}
+                <Fragment key={rowKey(row)}>
+                  {group && (i === 0 || group(list[i - 1] as T) !== group(row)) && (
+                    <tr data-slot="grid-group" className="border-b">
+                      <th
+                        scope="colgroup"
+                        colSpan={shown.length}
+                        className="h-8 bg-muted/50 px-3 text-start font-medium text-meta text-muted-foreground first:ps-4"
                       >
-                        {c.cell(row)}
-                      </td>
-                    );
-                  })}
-                </tr>
+                        {group(row)}
+                      </th>
+                    </tr>
+                  )}
+                  <tr
+                    data-row
+                    data-focused={i === focus || undefined}
+                    tabIndex={i === Math.max(focus, 0) ? 0 : -1}
+                    onFocus={() => setFocus(i)}
+                    onClick={(e) => {
+                      // clicks on links and buttons inside a row do their own thing, and so do clicks in a
+                      // portaled layer opened from the row (a row menu's items bubble here through React)
+                      if (!e.currentTarget.contains(e.target as Node)) return;
+                      if (
+                        (e.target as HTMLElement).closest(
+                          "a, button, input, label, [role=checkbox], [role=switch]",
+                        )
+                      )
+                        return;
+                      onOpen?.(row);
+                    }}
+                    className={cn(
+                      // instant hover (no transition); the focus ring is inset
+                      "border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
+                      onOpen && "cursor-pointer",
+                    )}
+                  >
+                    {shown.map((c, j) => {
+                      const title = c.title?.(row);
+                      return (
+                        <td
+                          key={c.id}
+                          title={title}
+                          data-numeric={c.numeric || undefined}
+                          className={cn(
+                            "px-3 first:ps-4 last:pe-4",
+                            lines === 2 ? "h-12" : "h-(--row-h)",
+                            c.numeric
+                              ? "whitespace-nowrap text-end tabular-nums"
+                              : j === 0
+                                ? // the name column takes the free width and truncates inside it
+                                  "w-full min-w-48 max-w-0 truncate font-medium"
+                                : "max-w-80 truncate",
+                            c.sticky &&
+                              "sticky end-0 bg-card [tr:hover>&]:bg-muted [tr:focus-visible>&]:bg-muted",
+                            c.className,
+                          )}
+                        >
+                          {c.cell(row)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                </Fragment>
               ))
             )}
           </tbody>

@@ -656,6 +656,37 @@ defmodule Ket.Scripts.Deployments do
     )
   end
 
+  @doc """
+  The hook ids registered by the project's live deployments (active, not branch deployments): one row per
+  (environment, deployment, hook id) with the script's slug, name, id, version number and track, ordered by hook id.
+  """
+  @spec project_hooks(String.t()) :: [map()]
+  def project_hooks(project_id) do
+    Repo.all(
+      from(d in Deployment,
+        join: s in Script,
+        on: s.id == d.script_id,
+        join: v in Version,
+        on: v.id == d.script_version_id,
+        join: h in Hook,
+        on: h.script_version_id == v.id,
+        where:
+          s.project_id == ^project_id and d.status == :active and d.branch == "" and
+            is_nil(s.deleted_at),
+        order_by: [h.hook_id, s.slug, d.env_id, d.track],
+        select: %{
+          hook: h.hook_id,
+          env_id: d.env_id,
+          script: s.slug,
+          script_name: s.name,
+          script_id: s.id,
+          version: v.number,
+          track: d.track
+        }
+      )
+    )
+  end
+
   defp active(env_id) do
     Repo.all(
       from(d in Deployment,

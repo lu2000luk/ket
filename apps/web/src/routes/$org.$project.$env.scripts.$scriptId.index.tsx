@@ -68,9 +68,11 @@ import {
   buildVersion,
   type Diagnostic,
   envBranch,
+  hookExample,
   isEnvBranch,
   languageOf,
   type Out,
+  parseHookId,
   type ScriptVersion,
   scriptDir,
   shortSha,
@@ -81,10 +83,14 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/$scriptId/")({
-  // `deploy` opens the deploy dialog (the invocations page's "Deploy" empty-state action)
-  validateSearch: (s: Record<string, unknown>): { branch?: string; deploy?: true } => ({
+  // `deploy` opens the deploy dialog (the invocations page's "Deploy" empty-state action); `hook` starts an empty
+  // script from that hook's handler (the hooks page's "New script for this hook")
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { branch?: string; deploy?: true; hook?: string } => ({
     ...(typeof s.branch === "string" && s.branch ? { branch: s.branch } : {}),
     ...(s.deploy === true || s.deploy === "true" ? { deploy: true as const } : {}),
+    ...(typeof s.hook === "string" && s.hook ? { hook: s.hook } : {}),
   }),
   component: EditorPage,
 });
@@ -270,6 +276,19 @@ function EditorPage() {
     project_id: project.id,
     env_id: env.id,
   });
+  const catalog = useOpQuery<Out<"scripts.hooks_catalog">>(
+    "scripts.hooks_catalog",
+    { project_id: project.id },
+    { enabled: !!search.hook, staleTime: Number.POSITIVE_INFINITY },
+  );
+  const hookCode = useMemo(() => {
+    if (!search.hook) return undefined;
+    const p = parseHookId(search.hook);
+    const family = catalog.data?.hooks.find((h) => h.id === p.family);
+    return family && hookExample(family, p.key, p.background);
+  }, [search.hook, catalog.data]);
+  // a script made for one hook waits for the catalog (or its failure) before it picks the template
+  const starterReady = !search.hook || !!catalog.data || catalog.isError;
 
   // the working copy: edits over the loaded files, plus deletions
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -305,17 +324,17 @@ function EditorPage() {
   // moves under unsaved edits (a push, a teammate's save) keeps them and shows a notice instead
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the loaded files only
   useEffect(() => {
-    if (!loaded.data || loaded.isPlaceholderData || !script.data) return;
+    if (!loaded.data || loaded.isPlaceholderData || !script.data || !starterReady) return;
     const key = `${branch}\n${dir}`;
     if (resetFor.current !== key) {
       resetFor.current = key;
       const empty = !loaded.data.exists || Object.keys(loaded.data.files).length === 0;
-      setEdits(empty ? starterFiles(script.data.name ?? slug, script.data.runtime) : {});
+      setEdits(empty ? starterFiles(script.data.name ?? slug, script.data.runtime, hookCode) : {});
       setDeleted([]);
       setDiagnostics([]);
       setBaseHead(head);
     } else if (!dirty) setBaseHead(head);
-  }, [loaded.data, loaded.isPlaceholderData, !!script.data]);
+  }, [loaded.data, loaded.isPlaceholderData, !!script.data, starterReady]);
   const moved = dirty && !!baseHead && !!head && head !== baseHead;
 
   // unsaved edits live in this component: confirm before a branch switch, a tab switch or leaving the page

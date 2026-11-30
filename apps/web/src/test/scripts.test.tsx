@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ketTheme } from "@/components/editor/theme";
 import type { CodeEditorProps, DiffEditorProps } from "@/components/scripts/editor-loader";
 import { ApiError, type OpInput } from "@/lib/api";
+import { hookPath, parseHookId } from "@/lib/scripts";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
@@ -1026,5 +1027,173 @@ describe("DB connectors", () => {
     // the selected option shows its check in place of its logo
     expect(pg.querySelector("[data-brand=postgresql]")).toBeTruthy();
     expect((await findByRole("option", { name: "http" })).querySelector("svg")).toBeTruthy();
+  });
+});
+
+describe("hooks list", () => {
+  const family = (id: string, more: Record<string, unknown> = {}) => ({
+    id,
+    background_id: `${id}.background`,
+    keyed: false,
+    api: id,
+    fires: `when ${id} fires`,
+    ctx_type: "CrashContext",
+    result_type: null,
+    default_timeout_ms: 5000,
+    max_timeout_ms: 30_000,
+    request_path: false,
+    effects: [],
+    area: "crashes",
+    fail_mode: "log",
+    fanout: "all",
+    always_durable: false,
+    cacheable: false,
+    max_handlers: 20,
+    background: {
+      default_timeout_ms: 5000,
+      max_timeout_ms: 30_000,
+      durable_default_timeout_ms: 30_000,
+      durable_max_timeout_ms: 900_000,
+      fail_mode: "log",
+      effects: [],
+    },
+    ...more,
+  });
+  const CATALOG = {
+    grammar: "<family>[.background][:<key>]",
+    hooks: [
+      family("events.trigger", {
+        keyed: true,
+        api: "events.event(name).trigger",
+        area: "ingest",
+        ctx_type: "EventContext",
+      }),
+      family("crash.report"),
+      family("computed.compute", {
+        keyed: true,
+        api: "computed.value(key).compute",
+        area: "computed",
+        result_type: "CompVal<K>",
+        background_id: null,
+        background: null,
+        cacheable: true,
+      }),
+    ],
+    registered: [
+      {
+        hook: "events.trigger.background:signup",
+        family: "events.trigger",
+        variant: "background",
+        key: "signup",
+        env_id: "env_production",
+        script: "signup-mail",
+        script_name: "Signup mail",
+        script_id: "scr_9",
+        version: 4,
+        track: "stable",
+      },
+      {
+        hook: "events.trigger.background:signup",
+        family: "events.trigger",
+        variant: "background",
+        key: "signup",
+        env_id: "env_staging",
+        script: "signup-mail",
+        script_name: "Signup mail",
+        script_id: "scr_9",
+        version: 5,
+        track: "stable",
+      },
+    ],
+  };
+
+  it("lists every catalog row and the instances scripts register, filters them and opens a hook", async () => {
+    const calls: OpInput[] = [];
+    const created: OpInput[] = [];
+    const a = api({
+      "scripts.hooks_catalog": (i) => {
+        calls.push(i);
+        return CATALOG;
+      },
+      "scripts.create": (i) => {
+        created.push(i);
+        return { ...SCRIPT, id: "scr_new", slug: "on-signup", name: "On signup" };
+      },
+    });
+    const { findByRole, findByText, getByRole, queryByText, user } = renderRoute(
+      "/acme/app/production/hooks?tab=list",
+      { api: a },
+    );
+    const grid = await findByRole("table", { name: "Hooks list" });
+    await waitFor(() =>
+      expect(calls[0]).toMatchObject({ project_id: "prj_app", registered: true }),
+    );
+    // 2 + 2 + 1 catalog rows and one script instance, grouped by area
+    for (const id of [
+      "events.trigger:<key>",
+      "events.trigger.background:<key>",
+      "crash.report",
+      "crash.report.background",
+      "computed.compute:<key>",
+      "events.trigger.background:signup",
+    ])
+      expect(within(grid).getByText(id)).toBeTruthy();
+    for (const area of ["ingest", "crashes", "computed"])
+      expect(within(grid).getByRole("columnheader", { name: area })).toBeTruthy();
+    // the instance row: its script and version in this env, both envs where it is live
+    expect(within(grid).getByText("Signup mail v4")).toBeTruthy();
+    expect(within(grid).getAllByText("Production, Staging").length).toBeGreaterThan(0);
+
+    // "Has handlers here" keeps the rows with a live handler in production
+    await user.click(getByRole("button", { name: "Has handlers here" }));
+    await waitFor(() => expect(queryByText("crash.report")).toBeNull());
+    expect(within(grid).getByText("events.trigger.background:signup")).toBeTruthy();
+    expect(within(grid).getByText("events.trigger.background:<key>")).toBeTruthy();
+
+    // the drawer: facts, signature, example with the key, and a new script from it
+    await user.click(within(grid).getByText("events.trigger.background:signup"));
+    expect(await findByText("(ctx: EventContext) => Promise<void>")).toBeTruthy();
+    expect(await findByText(/events\.event\("signup"\)\.trigger\.background = async/)).toBeTruthy();
+    await user.click(getByRole("button", { name: "New script for this hook" }));
+    await user.type(await findByRole("textbox", { name: "Name" }), "On signup");
+    await user.click(getByRole("button", { name: "Create script" }));
+    await waitFor(() =>
+      expect(created[0]).toMatchObject({
+        project_id: "prj_app",
+        name: "On signup",
+        slug: "on-signup",
+      }),
+    );
+  });
+
+  it("builds the registration path from the hook's API and key", () => {
+    const j = { id: "journeys.step", api: "journeys.journey(key).step(node).run" };
+    expect(hookPath(j, "onboard:n1", false)).toBe('journeys.journey("onboard").step("n1").run');
+    const r = { id: "http.route", api: "http.route(spec).handle" };
+    expect(hookPath(r, "GET /x/:id", false)).toBe('http.route("GET /x/:id").handle');
+    expect(hookPath(r, null, false)).toBe('http.route("GET /hello").handle');
+    expect(hookPath({ id: "crash.report", api: "crash.report" }, null, true)).toBe(
+      "crash.report.background",
+    );
+    expect(parseHookId("events.trigger.background:a:b")).toEqual({
+      family: "events.trigger",
+      background: true,
+      key: "a:b",
+    });
+  });
+
+  it("an empty registry group is one line", async () => {
+    const { findByText, queryByRole } = renderRoute("/acme/app/production/hooks", {
+      api: api({
+        "script_handlers.list": () => ({
+          version: 1,
+          hooks: [{ hook: "events.trigger.background:signup", handlers: [{ script: "a" }] }],
+        }),
+        "script_handlers.stats": () => ({ hooks: {} }),
+      }),
+    });
+    expect(await findByText("No sync hook handlers.")).toBeTruthy();
+    // a keyed .background id is a background hook
+    expect(queryByRole("table", { name: "Background hooks (.background)" })).toBeTruthy();
   });
 });

@@ -2695,9 +2695,67 @@
       },
       "ScriptHookFamily": {
         "properties": {
+          "always_durable": {
+            "description": "runs inside a job; .background is an alias",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "api": {
             "description": "how a script registers it",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "area": {
+            "description": "the part of Ket that calls it (ai, crashes, ...)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "background": {
+            "description": "the .background variant: timeouts (plain and durable), fail mode, effects",
+            "nullable": true,
+            "properties": {
+              "default_timeout_ms": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "durable_default_timeout_ms": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "durable_max_timeout_ms": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "effects": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "fail_mode": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_timeout_ms": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -2705,6 +2763,12 @@
             "description": "the .background (async) variant, null for sync-only families",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cacheable": {
+            "description": "the result may be cached (ttlMs)",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -2729,6 +2793,23 @@
             "x-struct": null,
             "x-validate": null
           },
+          "fail_mode": {
+            "enum": [
+              "open",
+              "closed",
+              "log",
+              "retry"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fanout": {
+            "description": "how several handlers combine",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "fires": {
             "type": "string",
             "x-struct": null,
@@ -2743,6 +2824,11 @@
           "keyed": {
             "description": "the id takes :<key> (an event name, a job name)",
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_handlers": {
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -8687,6 +8773,15 @@
           "hooks": {
             "items": {
               "$ref": "#/components/schemas/ScriptHookFamily"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "registered": {
+            "description": "with registered: true, one row per (environment, deployment, hook id)",
+            "items": {
+              "$ref": "#/components/schemas/ScriptHookRegistration"
             },
             "type": "array",
             "x-struct": null,
@@ -18371,6 +18466,76 @@
         "title": "GroupsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Groups.List.Output",
+        "x-validate": null
+      },
+      "ScriptHookRegistration": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "family": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hook": {
+            "description": "the hook id, e.g. events.trigger:signup",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script": {
+            "description": "script slug",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script_name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "track": {
+            "enum": [
+              "stable",
+              "canary"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "enum": [
+              "sync",
+              "background"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the deployed version number",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptHookRegistration",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.HooksCatalog.Registered",
         "x-validate": null
       },
       "AiOnlineEvalsListOutput": {
@@ -34033,7 +34198,7 @@
     "/api/v1/projects/{project_id}/script_hooks": {
       "get": {
         "callbacks": {},
-        "description": "Every hook family a script can register (03 §6): its id, how the script registers it (api), what fires it,\nthe ctx and result types in @ket/script-types, the default and max timeout, the effects it may return, and\nits .background variant. Hooks are sync (awaited, may change the call: e.g. set a conversation's model) by\ndefault; a script that only records, notifies or calls out should register the .background id so it never\nadds latency (R-5). Keyed ids take :<key>, e.g. events.trigger.background:signup. Filter with q.\n",
+        "description": "Every hook family a script can register (03 §6): its id, how the script registers it (api), what fires it,\nthe ctx and result types in @ket/script-types, the default and max timeout, the effects it may return, and\nits .background variant. Hooks are sync (awaited, may change the call: e.g. set a conversation's model) by\ndefault; a script that only records, notifies or calls out should register the .background id so it never\nadds latency (R-5). Keyed ids take :<key>, e.g. events.trigger.background:signup. Filter with q. With\nregistered: true it also lists the hook ids the project's live deployments register (keyed instances such as\njobs.run:<name>), per environment, with the script and its deployed version.\n",
         "operationId": "scripts.hooks_catalog",
         "parameters": [
           {
@@ -34060,6 +34225,18 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "also list the hook ids the project's live deployments register, in every environment",
+            "in": "query",
+            "name": "registered",
+            "required": false,
+            "schema": {
+              "description": "also list the hook ids the project's live deployments register, in every environment",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -34073,17 +34250,52 @@
                       "grammar": "<family>[.background][:<key>]",
                       "hooks": [
                         {
+                          "always_durable": false,
                           "api": "events.event(name).trigger",
+                          "area": "ingest",
+                          "background": {
+                            "default_timeout_ms": 5000,
+                            "durable_default_timeout_ms": 30000,
+                            "durable_max_timeout_ms": 900000,
+                            "effects": [],
+                            "fail_mode": "log",
+                            "max_timeout_ms": 30000
+                          },
                           "background_id": "events.trigger.background",
+                          "cacheable": false,
                           "ctx_type": "EventContext",
                           "default_timeout_ms": 50,
                           "effects": [],
+                          "fail_mode": "log",
+                          "fanout": "all",
                           "fires": "an ingested event",
                           "id": "events.trigger",
                           "keyed": true,
+                          "max_handlers": 20,
                           "max_timeout_ms": 500,
                           "request_path": false,
                           "result_type": null
+                        }
+                      ]
+                    }
+                  },
+                  "example2": {
+                    "summary": "what deployed scripts register",
+                    "value": {
+                      "grammar": "<family>[.background][:<key>]",
+                      "hooks": [],
+                      "registered": [
+                        {
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "family": "jobs.run",
+                          "hook": "jobs.run:nightly",
+                          "key": "nightly",
+                          "script": "nightly-report",
+                          "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+                          "script_name": "Nightly report",
+                          "track": "stable",
+                          "variant": "sync",
+                          "version": 4
                         }
                       ]
                     }
@@ -34127,6 +34339,14 @@
               "q": "events.trigger"
             },
             "note": "the event hook"
+          },
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "q": "jobs.run",
+              "registered": true
+            },
+            "note": "what deployed scripts register"
           }
         ],
         "x-ket-permission": "scripts:read",
