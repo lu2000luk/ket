@@ -390,7 +390,7 @@ defmodule Ket.Users.Read do
     sql = """
     SELECT toString(uuid), event, ts, distinct_id, toString(#{canon}(user_id)), toString(session_id),
            toJSONString(properties), os, browser, device_type, country_code, city, pathname, url, screen_name,
-           app_version, lib, is_bot
+           app_version, lib, is_bot, os_version, browser_version, device_model
     FROM #{ctx.database}.events
     WHERE env_id = {env:UUID}#{Enum.map_join(extra ++ bots ++ preds, "", &" AND #{&1}")}
     ORDER BY ts DESC, uuid DESC LIMIT #{limit}
@@ -457,7 +457,10 @@ defmodule Ket.Users.Read do
       screen,
       av,
       lib,
-      bot
+      bot,
+      os_v,
+      br_v,
+      model
     ] =
       row
 
@@ -474,8 +477,11 @@ defmodule Ket.Users.Read do
           _ -> %{}
         end,
       os: blank(os),
+      os_version: blank(os_v),
       browser: blank(br),
+      browser_version: blank(br_v),
       device_type: blank(dt),
+      device_model: blank(model),
       country: blank(cc),
       city: blank(city),
       pathname: blank(path),

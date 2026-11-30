@@ -82,16 +82,19 @@ plans = ~w(free free free pro pro team)
 paths = ~w(/ /pricing /products /products/42 /products/7 /blog /docs /cart)
 skus = for i <- 1..40, do: "SKU-#{i}"
 
+# what @ket/js sends (packages/sdk-js/src/ket.ts): the user agent goes as `$user_agent` (the SDK's request header),
+# ingest parses it into os / browser / device_type; the screen size per device
 browsers = [
-  {"desktop",
+  {{1920, 1080},
    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"},
-  {"desktop",
+  {{1512, 982},
    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"},
-  {"mobile",
+  {{393, 852},
    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"},
-  {"mobile",
+  {{412, 915},
    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"}
 ]
+locales = ~w(en-US en-GB it-IT de-DE fr-FR es-ES pt-BR ja-JP)
 
 iso = fn ms -> ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601() end
 run_tag = System.os_time(:second) |> Integer.to_string(36)
@@ -101,15 +104,20 @@ events =
     acc ->
       uid = "user_#{run_tag}_#{u}"
       anon = Ecto.UUID.generate()
-      {device, ua} = Enum.random(browsers)
+      {{w, h}, ua} = Enum.random(browsers)
       plan = Enum.random(plans)
       first = now - :rand.uniform(days) * day + :rand.uniform(day)
+      country = Enum.random(countries)
 
+      # the SDK's event context; country comes from the IP (GeoIP), which a seed has none of
       ctx = %{
-        "lib" => "ket-js",
-        "ua" => ua,
-        "device" => %{"type" => device, "language" => "en-US"},
-        "$geo_country" => Enum.random(countries)
+        "$lib" => "web",
+        "$lib_version" => "1.0.0",
+        "$app_version" => "2.4.0",
+        "$user_agent" => ua,
+        "$locale" => Enum.random(locales),
+        "$screen_width" => w,
+        "$screen_height" => h
       }
 
       signup = %{
@@ -123,7 +131,7 @@ events =
           "source" => Enum.random(~w(google newsletter direct twitter))
         },
         "set" => %{"email" => "#{uid}@example.com", "name" => "User #{u}", "plan" => plan},
-        "set_once" => %{"first_seen_country" => ctx["$geo_country"]}
+        "set_once" => %{"first_seen_country" => country}
       }
 
       sessions =
@@ -139,12 +147,13 @@ events =
                 "app_user_id" => uid,
                 "session_id" => sid,
                 "ts" => iso.(start + v * 40_000),
-                "context" =>
-                  Map.put(ctx, "page", %{
-                    "path" => path,
-                    "url" => "https://shop.example.com" <> path
-                  }),
-                "properties" => %{}
+                "context" => ctx,
+                # ket.page(): the URL, title and referrer are event properties
+                "properties" => %{
+                  "$current_url" => "https://shop.example.com" <> path,
+                  "$title" => "Shop",
+                  "$referrer" => ""
+                }
               }
             end
 

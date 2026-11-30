@@ -869,6 +869,12 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "browser_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "city": {
                   "nullable": true,
                   "type": "string",
@@ -876,6 +882,12 @@
                   "x-validate": null
                 },
                 "country": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "device_model": {
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -909,6 +921,12 @@
                   "x-validate": null
                 },
                 "os": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os_version": {
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -14417,6 +14435,12 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "browser_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "city": {
                   "nullable": true,
                   "type": "string",
@@ -14424,6 +14448,12 @@
                   "x-validate": null
                 },
                 "country": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "device_model": {
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -14457,6 +14487,12 @@
                   "x-validate": null
                 },
                 "os": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os_version": {
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -78407,14 +78443,17 @@
                         {
                           "app_version": "2.1.0",
                           "browser": null,
+                          "browser_version": null,
                           "city": null,
                           "country": "DE",
+                          "device_model": "iPhone",
                           "device_type": "mobile",
                           "distinct_id": "42",
                           "event": "checkout",
                           "is_bot": false,
                           "lib": "ket-swift",
                           "os": "iOS",
+                          "os_version": "18.0",
                           "pathname": null,
                           "properties": {
                             "plan": "pro"
@@ -87425,14 +87464,17 @@
                         {
                           "app_version": "2.1.0",
                           "browser": null,
+                          "browser_version": null,
                           "city": null,
                           "country": "DE",
+                          "device_model": "iPhone",
                           "device_type": "mobile",
                           "distinct_id": "42",
                           "event": "checkout",
                           "is_bot": false,
                           "lib": "ket-swift",
                           "os": "iOS",
+                          "os_version": "18.0",
                           "pathname": null,
                           "properties": {
                             "plan": "pro"
