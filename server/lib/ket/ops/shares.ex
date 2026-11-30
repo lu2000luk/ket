@@ -129,7 +129,8 @@ defmodule Ket.Ops.Shares.Create do
           type: :array,
           maxItems: 20,
           items: %Schema{type: :string},
-          description: "embed only: exact origins allowed to frame it (https://app.example.com)"
+          description:
+            "embed only: origins allowed to frame it (https://app.example.com, https://*.example.com, *)"
         },
         locked_filters: %Schema{
           type: :array,

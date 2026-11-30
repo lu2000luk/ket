@@ -22,9 +22,11 @@ export const sharesEn = {
   "share.label_placeholder": "Board meeting, customer admin panel…",
   "share.origins": "Allowed origins",
   "share.origins_help":
-    "Exact origins the embed is for, one per line, like https://admin.example.com.",
+    "One per line: https://admin.example.com, https://*.example.com for its subdomains, or * for any site.",
+  "share.origins_any": "Any site can embed this.",
   "share.origin_required": "List at least one origin the embed is for.",
-  "share.origin_invalid": "{origin} is not an exact origin: use https://host or https://host:port.",
+  "share.origin_invalid":
+    "{origin} is not an origin: use https://host[:port], https://*.host or *.",
   "share.signed": "Require signed URLs",
   "share.signed_help":
     "Your backend signs each embed URL with an embed key and can lock it to one customer's data with filters. Unsigned URLs are refused.",
