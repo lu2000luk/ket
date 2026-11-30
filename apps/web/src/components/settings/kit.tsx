@@ -528,7 +528,6 @@ function FieldInput({
   onChange: (v: string | boolean) => void;
 }) {
   const id = useId();
-  const help = f.help && <FieldDescription>{f.help}</FieldDescription>;
   const err = error && (
     <p id={`${id}-err`} role="alert" className="text-destructive-foreground text-xs">
       {error}
@@ -546,7 +545,7 @@ function FieldInput({
         />
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor={id}>{f.label}</FieldLabel>
-          {help}
+          {f.help && <FieldDescription>{f.help}</FieldDescription>}
         </div>
       </Field>
     );
@@ -571,7 +570,7 @@ function FieldInput({
             ))}
           </SelectPopup>
         </Select>
-        {help}
+        {f.help && <FieldDescription>{f.help}</FieldDescription>}
         {err}
       </Field>
     );
@@ -607,7 +606,7 @@ function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-      {help}
+      {f.help && <FieldDescription>{f.help}</FieldDescription>}
       {err}
     </Field>
   );

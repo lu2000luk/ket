@@ -93,7 +93,7 @@ function DeployRequests() {
             id: "by",
             header: t("requests.by"),
             cell: (r) => (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-2">
                 <MemberAvatar org={org} id={r.created_by} />
                 {r.created_by}
               </span>

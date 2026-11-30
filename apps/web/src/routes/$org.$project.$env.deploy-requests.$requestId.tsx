@@ -83,7 +83,7 @@ function RequestPage() {
         </div>
         <div className="rounded-md border p-3">
           <dt className="text-muted-foreground text-xs">{t("requests.by")}</dt>
-          <dd className="flex min-w-0 items-center gap-1.5">
+          <dd className="flex min-w-0 items-center gap-2">
             <MemberAvatar org={org} id={r.created_by} />
             <span className="truncate">{r.created_by}</span>
           </dd>

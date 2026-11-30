@@ -21,7 +21,7 @@ import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, ListSkeleton, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   type AiRequest,
@@ -373,9 +373,7 @@ function Overrides({ c, envId, canWrite }: { c: Conversation; envId: string; can
           </Field>
         </div>
         {invalid && (
-          <FieldDescription className="text-destructive-foreground">
-            {t("aio.override_invalid")}
-          </FieldDescription>
+          <p className="text-destructive-foreground text-xs">{t("aio.override_invalid")}</p>
         )}
         {canWrite ? (
           <div className="flex gap-2">

@@ -350,7 +350,7 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
       className: "max-lg:hidden",
       cell: (r) =>
         r.assignee_member_id ? (
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 items-center gap-2">
             <MemberAvatar org={org} id={r.assignee_member_id} />
             {memberName(members.get(r.assignee_member_id), r.assignee_member_id)}
           </span>

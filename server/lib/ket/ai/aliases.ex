@@ -32,24 +32,23 @@ defmodule Ket.AI.Aliases do
 
   alias Ket.{Error, Repo, Tenancy}
 
+  # descriptions are shown in the dashboard: one short user-facing sentence, no plan references
   @reserved %{
-    "default" =>
-      {:chat, "The project's default model: requests without a model use it (04 §2.2)."},
+    "default" => {:chat, "Used by requests that name no model."},
     "ket.agent.smart" =>
       {:chat,
-       "The dashboard agent's Smart mode (07 §5.2, OD-66). Unmapped, the first connected provider's default (Anthropic, OpenAI, Gemini, then OpenRouter)."},
+       "The agent's Smart mode; unmapped, the first connected provider's default model (Anthropic, OpenAI, Gemini, then OpenRouter)."},
     "ket.agent.fast" =>
-      {:chat,
-       "The dashboard agent's Fast mode (07 §5.2, OD-66). Unmapped, the first connected provider's default."},
+      {:chat, "The agent's Fast mode; unmapped, the first connected provider's default model."},
     "ket.agent.small" =>
       {:chat,
-       "Ket's background prose model: run titles, summaries, sub-runs (07 §5.2). Unmapped, Anthropic's Haiku or else the Fast default."},
+       "Writes the agent's run titles and summaries; unmapped, Anthropic's Haiku or else the Fast mode's model."},
     "ket.decider" =>
       {:decision,
-       "Ket's decision model for smartDecide and ket.auto (04 §7.5). Unmapped, it uses the cheapest catalog model with json_schema among the environment's providers."},
+       "Makes smartDecide and ket.auto choices; unmapped, the cheapest model with structured output among this environment's providers."},
     "ket.judge" =>
       {:chat,
-       "Ket's judge: the satisfaction judge (04 §13.3, used only when an admin sets judge_sample above 0) and llm_judge evaluators (§15.3). Unmapped, evals use ket.decider's targets and the satisfaction judge the cheapest catalog chat model with json_schema among the environment's providers."}
+       "Scores satisfaction samples and LLM-judge evaluators; unmapped, the cheapest model with structured output."}
   }
   @slug ~r/\A[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}\z/
   @strategies ~w(priority_weighted lowest_cost lowest_latency balanced)

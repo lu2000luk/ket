@@ -883,6 +883,7 @@ export interface AiShot {
   route: string;
   ops: Record<string, AiFixture>;
   waitFor?: string;
+  click?: string;
 }
 
 /** The screenshot manifest's AI observability routes (area `ai-obs`). */
@@ -910,6 +911,15 @@ export const AI_OBS_SHOTS: AiShot[] = [
   { name: "evals-datasets", route: `${R}/evals?view=datasets`, ops: aiObsOps },
   { name: "evals-evaluators", route: `${R}/evals?view=evaluators`, ops: aiObsOps },
   { name: "evals-online", route: `${R}/evals?view=online`, ops: aiObsOps },
+  { name: "evals-new-run", route: `${R}/evals`, ops: aiObsOps, click: "New run" },
+  { name: "evals-new-dataset", route: `${R}/evals?view=datasets`, ops: aiObsOps, click: "New dataset" },
+  {
+    name: "evals-new-evaluator",
+    route: `${R}/evals?view=evaluators`,
+    ops: aiObsOps,
+    click: "New evaluator",
+  },
+  { name: "evals-new-online", route: `${R}/evals?view=online`, ops: aiObsOps, click: "New online eval" },
   { name: "eval-run", route: `${R}/evals/runs/evr_1`, ops: aiObsOps },
   { name: "eval-dataset", route: `${R}/evals/datasets/eds_1`, ops: aiObsOps },
   { name: "jobs-batches", route: `${R}/jobs`, ops: aiObsOps },
