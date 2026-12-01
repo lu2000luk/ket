@@ -544,3 +544,22 @@ test("upgrade without --version never moves to a tag older than the bill's", asy
   assert.equal(compareTags("v1.0", "1.0.0"), 0);
   assert.equal(compareTags("latest", "1.0.0"), null);
 });
+
+// the [app_db] tables `ket migrate` writes (Ket.Migrate.AppDB.bill_update/2) must parse: SQLite takes only `kind`
+test("bill: the [app_db] tables ket migrate writes are accepted", () => {
+  const migrated = (body: string) => FIXTURE.replace('kind = "sqlite"', body);
+  assert.equal(fromBill(migrated('kind = "sqlite"')).appDb.kind, "sqlite");
+  for (const kind of ["postgres", "turso"] as const) {
+    const a = fromBill(
+      migrated(
+        `kind = "${kind}"\nmanaged = false\nurl = { secret = "KET_APP_DB_URL", source = "pasted" }`,
+      ),
+    );
+    assert.deepEqual(a.appDb, { kind, managed: false });
+  }
+  // what ket migrate wrote before the fix: ket-setup refused the whole bill
+  assert.throws(
+    () => fromBill(migrated('kind = "sqlite"\nmanaged = false\npath = "/var/lib/ket/app.db"')),
+    (e: unknown) => e instanceof SetupError && /unknown key/.test(e.message),
+  );
+});
