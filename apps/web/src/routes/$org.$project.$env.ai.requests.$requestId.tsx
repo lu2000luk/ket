@@ -24,18 +24,35 @@ import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type AiBody, type AiRequest, requestStatus } from "@/lib/ai-obs";
-import { useOpQuery } from "@/lib/api";
+import { ApiError, retryQuery, useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/requests/$requestId")({
   component: RequestPage,
 });
 
+const B32 = "0123456789abcdefghjkmnpqrstvwxyz";
+
+/** When an `air_` id was made: it is a UUIDv7, whose first 10 base32 characters are its Unix time in ms. */
+export function idTime(id: string): number {
+  return [...id.slice(4, 14)].reduce((n, c) => n * 32 + B32.indexOf(c), 0);
+}
+
+/** The log writer flushes every second: a request made in the last 30 s may not be readable yet, so retry it. */
+export const retryFresh = (id: string) => (count: number, err: unknown) =>
+  err instanceof ApiError && err.code === "not_found"
+    ? Date.now() - idTime(id) < 30_000
+    : retryQuery(count, err);
+
 function RequestPage() {
   const { org, project, env } = Route.useRouteContext();
   const { requestId } = Route.useParams();
   const base = aiBase(org, project, env);
-  const q = useOpQuery<AiRequest>("ai_requests.get", { env_id: env.id, request_id: requestId });
+  const q = useOpQuery<AiRequest>(
+    "ai_requests.get",
+    { env_id: env.id, request_id: requestId },
+    { retry: retryFresh(requestId), retryDelay: 1000 },
+  );
 
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <PageSkeleton />;

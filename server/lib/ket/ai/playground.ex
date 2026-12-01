@@ -7,11 +7,14 @@ defmodule Ket.AI.Playground do
   Each result is also broadcast on PubSub topic `ai_playground:<env_id>:<run_id>` as `{:ai_playground, run_id, result}` as it
   completes, then `{:ai_playground_done, run_id}`. With `stream: true` each target is streamed upstream and its text
   is broadcast as it arrives, `{:ai_playground_delta, run_id, index, text}` (as built, Milestone F: the dashboard
-  reads the topic over `KetWeb.PlaygroundStream`). Every call ends with the `[:ket, :ai, :request]` telemetry event
-  with `origin: :ket_feature, purpose: "playground"`, so it counts toward the environment's spend like any request.
+  reads the topic over `KetWeb.PlaygroundStream`). Every call is recorded like a proxy request (`Ket.AI.Observe.record/1`:
+  spend, budgets, its `ai_requests` row at the env's log level) and ends with the `[:ket, :ai, :request]` telemetry
+  event, both with `origin: :ket_feature, purpose: "playground"`.
   Guardrails do not run here: an admin testing a prompt sees raw output.
   """
-  alias Ket.AI.{Adapter, Attempt, Internal, Prompts, Relay, Snapshot, Text, Usage}
+  require Logger
+
+  alias Ket.AI.{Adapter, Attempt, Cost, Internal, Observe, Prompts, Relay, Snapshot, Text, Usage}
   alias Ket.AI.SSE.Scan
   alias Ket.Error
 
@@ -96,13 +99,14 @@ defmodule Ket.AI.Playground do
   (extra request-row metadata), `on_delta` (a `fun(text)`: stream the call upstream and hand it each piece of text as
   it arrives; without it the call is not streamed). Returns the playground result map (`ok`, `text`, `usage`,
   `cost_micros` when the provider reports it, `latency_ms`, `ttft_ms` when streamed, `request_id` of its AI request
-  log row, `provider_id`, `upstream_model`, `error`).
+  log row (nil when the env logs at `none`), `provider_id`, `upstream_model`, `error`).
   """
   @spec complete(map(), map(), String.t(), [map()], map(), keyword()) :: map()
   def complete(snap, target, model, messages, params, opts \\ []) do
     timeout = Keyword.get(opts, :timeout_ms, @default_timeout_ms)
     on_delta = Keyword.get(opts, :on_delta)
     t0 = System.monotonic_time(:microsecond)
+    ts_ms = System.os_time(:millisecond)
 
     r =
       with {:ok, [t | _]} <- Snapshot.resolve(snap, model, :sk),
@@ -123,11 +127,27 @@ defmodule Ket.AI.Playground do
         {:error, %Error{} = e} -> failed(model, e)
       end
 
-    # the full normalized usage goes to telemetry only (the proxy's shape); the result keeps the short one
+    # the full normalized usage goes to the log and telemetry only (the proxy's shape); the result keeps the short one
     {full, r} = Map.pop(r, :full_usage)
+    {t, r} = Map.pop(r, :target)
     r = Map.put(r, :request_id, Ket.ID.generate("air"))
-    emit(target, model, r, full, t0, opts)
+    fields = fields(target, model, t, r, full, {t0, ts_ms}, opts)
+    # the link to the request log only when the row is written (log level `none` writes none)
+    r = if record(fields) == :none, do: %{r | request_id: nil}, else: r
+    emit(fields)
     r
+  end
+
+  # one ai_requests row per call, like a proxy request (spend counters, budgets, log level); never fails the call
+  defp record(fields) do
+    fields |> Observe.record() |> elem(0)
+  rescue
+    e ->
+      Logger.warning(
+        "playground AI request #{fields.request_id} not recorded: #{Exception.message(e)}"
+      )
+
+      :none
   end
 
   defp call(adapter, p, a, raw, timeout, nil), do: Internal.request(adapter, p, a, raw, timeout)
@@ -328,7 +348,8 @@ defmodule Ket.AI.Playground do
             :reasoning
           ]),
       cost_micros: usage && usage.upstream_cost_micros,
-      full_usage: usage
+      full_usage: usage,
+      target: t
     }
   end
 
@@ -349,46 +370,64 @@ defmodule Ket.AI.Playground do
       error: %{code: Atom.to_string(e.code), message: e.message}
     }
 
-  defp emit(target, model, r, usage, t0, opts) do
+  # the request facts `Ket.AI.Observe.record/1` and the `[:ket, :ai, :request]` event take; `t` is nil when the
+  # call failed before an answer (no provider row then)
+  defp fields(target, model, t, r, usage, {t0, ts_ms}, opts) do
+    format = r.format && String.to_existing_atom(r.format)
+    status = if(r.ok, do: :ok, else: :error)
+    prices = t && Cost.prices(t.provider, t.upstream_model)
+    meta = Keyword.get(opts, :meta, %{})
+
+    Map.merge(
+      %{
+        request_id: r.request_id,
+        ts_ms: ts_ms,
+        org_id: target.org_id,
+        env_id: target.env_id,
+        key_id: nil,
+        key_kind: nil,
+        model: model,
+        alias: t && t[:alias],
+        alias_id: t && t[:alias_id],
+        provider_id: r.provider_id,
+        provider_slug: t && t.provider.slug,
+        api_type: t && t.provider.api_type,
+        upstream_model: r.upstream_model,
+        ingress_format: :oa_chat,
+        egress_format: format,
+        translated: false,
+        stream: Keyword.get(opts, :on_delta) != nil,
+        attempts: 1,
+        abort_action: nil,
+        usage: usage,
+        prices: prices,
+        charge: Cost.charge(usage, prices, format || :oa_chat, status),
+        usage_estimated: usage == nil,
+        finish_reason: r.finish_reason,
+        error: r.error && r.error.code,
+        error_message: r.error && r.error.message,
+        status: status,
+        http_status: r.status,
+        duration_us: System.monotonic_time(:microsecond) - t0,
+        ttft_us: r.ttft_ms && r.ttft_ms * 1000,
+        overhead_us: 0,
+        cache_status: :none,
+        saved_usage: nil,
+        guardrail_flags: [],
+        prompt_version_id: nil,
+        properties: Map.new(meta, fn {k, v} -> {to_string(k), to_string(v)} end),
+        origin: :ket_feature,
+        purpose: Keyword.get(opts, :purpose, "playground")
+      },
+      meta
+    )
+  end
+
+  defp emit(fields) do
     :telemetry.execute(
       [:ket, :ai, :request],
-      %{
-        duration_us: System.monotonic_time(:microsecond) - t0,
-        overhead_us: 0,
-        ttft_us: r.ttft_ms && r.ttft_ms * 1000
-      },
-      Map.merge(
-        %{
-          request_id: r.request_id,
-          org_id: target.org_id,
-          env_id: target.env_id,
-          key_id: nil,
-          key_kind: nil,
-          model: model,
-          provider_id: r.provider_id,
-          api_type: nil,
-          upstream_model: r.upstream_model,
-          ingress_format: :oa_chat,
-          egress_format: r.format && String.to_existing_atom(r.format),
-          translated: false,
-          stream: Keyword.get(opts, :on_delta) != nil,
-          attempts: 1,
-          abort_action: nil,
-          usage: usage,
-          usage_estimated: usage == nil,
-          finish_reason: r.finish_reason,
-          error: r.error && r.error.code,
-          status: if(r.ok, do: :ok, else: :error),
-          http_status: r.status,
-          cache_status: :none,
-          saved_usage: nil,
-          guardrail_flags: [],
-          prompt_version_id: nil,
-          origin: :ket_feature,
-          purpose: Keyword.get(opts, :purpose, "playground")
-        },
-        Keyword.get(opts, :meta, %{})
-      )
+      Map.take(fields, [:duration_us, :overhead_us, :ttft_us]),
+      Map.drop(fields, [:duration_us, :overhead_us, :ttft_us, :ts_ms, :prices, :charge])
     )
   end
 end
