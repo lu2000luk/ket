@@ -45,6 +45,11 @@ defmodule Ket.Ops.SQL.Schema do
           type: :array,
           items: %Schema{type: :object},
           description: "[{id, name}] for inCohort"
+        },
+        dialect: %Schema{
+          type: :string,
+          description:
+            "the analytics backend's raw dialect (clickhouse, duckdb or doris); column types use its names"
         }
       },
       required: [:views, :properties]
@@ -58,7 +63,8 @@ defmodule Ket.Ops.SQL.Schema do
     Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, the event
     and user property keys with their inferred types (what `properties.<key>` and `user.properties.<key>` cast
     to), the project's group types and the cohort names `inCohort` takes, for editor completion and for writing
-    queries. sql.column_values gives sample values of a column.
+    queries; `dialect` names the backend's raw SQL dialect (the editor offers it beside ketql). sql.column_values
+    gives sample values of a column.
     """,
     permission: "sql:read",
     scope: :environment,
@@ -81,7 +87,8 @@ defmodule Ket.Ops.SQL.Schema do
               ]
             }
           ],
-          properties: []
+          properties: [],
+          dialect: "clickhouse"
         },
         note: "views and columns"
       }
@@ -91,12 +98,14 @@ defmodule Ket.Ops.SQL.Schema do
   def run(actor, _input, opts) do
     t = opts[:target]
 
-    SQL.schema(
-      Common.opts(actor, opts) ++
-        [
-          group_types: Ket.Groups.type_indexes(t.project_id),
-          cohorts: Enum.map(Ket.Cohorts.list(t.project_id), &%{id: &1.id, name: &1.name})
-        ]
-    )
+    with {:ok, out} <-
+           SQL.schema(
+             Common.opts(actor, opts) ++
+               [
+                 group_types: Ket.Groups.type_indexes(t.project_id),
+                 cohorts: Enum.map(Ket.Cohorts.list(t.project_id), &%{id: &1.id, name: &1.name})
+               ]
+           ),
+         do: {:ok, Map.put(out, :dialect, to_string(Ket.Analytics.name()))}
   end
 end

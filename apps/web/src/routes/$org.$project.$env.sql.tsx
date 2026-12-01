@@ -1,10 +1,12 @@
 // SQL editor (08 §2.5 `/sql`, 02 §10.7, §10.9), laid out as a workbench: the schema / saved / history panel on the
 // left, the editor panel (dialect, estimate, translate, download, run) and the result panel (table, chart, SQL, run
-// facts) on the right. KetQL or raw ClickHouse over the env's `ket_sql` views with schema
+// facts) on the right (11 §13). KetQL or the backend's raw SQL over the env's `ket_sql` views with schema
 // browser and completion (sql.schema, sql.column_values), estimate, async run with progress and cancel
 // (sql.query async → sql.query_result / sql.query_cancel), translated SQL, history, CSV/JSON download, typed
 // `{name:Type}` params and KetQL variables, table or chart, and saved SQL insights / views (insights.*).
-// `?insight=ins_…` opens a saved one, so the insights list can link here.
+// `?insight=ins_…` opens a saved one, so the insights list can link here. The dialect toggle offers KetQL and the
+// active backend's raw dialect only (`sql.schema` → `dialect`); a saved raw query of another backend (after
+// `ket migrate`) opens as KetQL under a `needs_rewrite` banner.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -22,6 +24,7 @@ import {
   Save,
   Square,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
 import {
   lazy,
@@ -87,11 +90,16 @@ import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target
 import type { SavedInsight } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import {
+  activeDialect,
+  asDialect,
+  DIALECT_LABEL,
   type Dialect,
   defaultViz,
+  editorDialect,
   type HistoryRun,
   type Insight,
   isSqlInsight,
+  needsRewrite,
   type QueryHandle,
   queryParams,
   queryVariables,
@@ -150,7 +158,7 @@ function readDraft(envId: string): Draft | null {
     return d && typeof d.query === "string"
       ? {
           query: d.query,
-          dialect: d.dialect === "clickhouse" ? "clickhouse" : "ketql",
+          dialect: asDialect(d.dialect),
           viz: knownViz(d.viz),
         }
       : null;
@@ -201,7 +209,13 @@ function SqlWorkspace() {
 
   const [initial] = useState(() => readDraft(envId));
   const [query, setQuery] = useState(initial?.query ?? DEFAULT_QUERY);
-  const [dialect, setDialect] = useState<Dialect>(initial?.dialect ?? "ketql");
+  // the dialect as stored (draft, saved query, history); `dialect` below is what the editor runs it as
+  const [stored, setDialect] = useState<Dialect>(initial?.dialect ?? "ketql");
+  const schemaQ = useOpQuery<SqlSchema>("sql.schema", { env_id: envId }, { staleTime: 5 * 60_000 });
+  const active = activeDialect(schemaQ.data);
+  const dialect = editorDialect(stored, active);
+  const rawLabel = DIALECT_LABEL[active];
+  const dialects = DIALECTS.filter((d) => d.value === "ketql" || d.value === active);
   const [params, setParams] = useState<Record<string, string>>({});
   const [variables, setVariables] = useState<Variables>({});
   const [viz, setViz] = useState<Viz>(initial?.viz ?? { type: "table" });
@@ -243,8 +257,6 @@ function SqlWorkspace() {
     editor.current?.setText(q);
   }, []);
 
-  const schemaQ = useOpQuery<SqlSchema>("sql.schema", { env_id: envId }, { staleTime: 5 * 60_000 });
-
   // "Create with agent": the agent's SQL blocks insert here; it reads the dialect, views and current text
   const agentTarget = useId();
   useInsertTarget({
@@ -283,7 +295,7 @@ function SqlWorkspace() {
     const q = loaded.query;
     setCurrent(loaded);
     setText(q.query);
-    setDialect(q.dialect === "clickhouse" ? "clickhouse" : "ketql");
+    setDialect(asDialect(q.dialect));
     setParams(
       Object.fromEntries(Object.entries(q.params ?? {}).map(([k, v]) => [k, v.default ?? ""])),
     );
@@ -516,7 +528,7 @@ function SqlWorkspace() {
 
   function openRun(r: HistoryRun) {
     setText(r.query);
-    setDialect(r.dialect === "clickhouse" ? "clickhouse" : "ketql");
+    setDialect(asDialect(r.dialect));
     editor.current?.focus();
   }
 
@@ -612,6 +624,18 @@ function SqlWorkspace() {
           <AlertTitle>{t("sql.not_sql")}</AlertTitle>
         </Alert>
       )}
+      {current && isSqlInsight(current) && needsRewrite(current, active) && (
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden />
+          <AlertTitle>{t("sql.needs_rewrite_title")}</AlertTitle>
+          <AlertDescription>
+            {t("sql.needs_rewrite_body", {
+              from: DIALECT_LABEL[current.query.dialect],
+              to: rawLabel,
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
       {loaded && search.insight === loaded.id && <AgentChangeLine type="insights" id={loaded.id} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -634,7 +658,12 @@ function SqlWorkspace() {
               </TabsPanel>
               <TabsPanel value="saved" className="p-3">
                 {can(project, "insights:read") ? (
-                  <SavedList projectId={project.id} current={current?.id} onOpen={openSaved} />
+                  <SavedList
+                    projectId={project.id}
+                    current={current?.id}
+                    active={active}
+                    onOpen={openSaved}
+                  />
                 ) : (
                   <NoAccess />
                 )}
@@ -654,15 +683,15 @@ function SqlWorkspace() {
               aria-label={t("sql.actions")}
             >
               <Select
-                items={DIALECTS}
+                items={dialects}
                 value={dialect}
-                onValueChange={(v) => setDialect(v === "clickhouse" ? "clickhouse" : "ketql")}
+                onValueChange={(v) => setDialect(asDialect(v))}
               >
                 <SelectTrigger size="sm" aria-label={t("sql.dialect")} className="w-36">
-                  <SelectIconValue items={DIALECTS} />
+                  <SelectIconValue items={dialects} />
                 </SelectTrigger>
                 <SelectPopup>
-                  {DIALECTS.map((d) => (
+                  {dialects.map((d) => (
                     <SelectItem key={d.value} value={d.value} icon={d.icon}>
                       {d.label}
                     </SelectItem>
@@ -691,7 +720,7 @@ function SqlWorkspace() {
                   loading={aux.busy === "translate"}
                 >
                   <Code aria-hidden />
-                  {t("sql.translate")}
+                  {t("sql.translate", { dialect: rawLabel })}
                 </Button>
                 <Menu>
                   <MenuTrigger
@@ -767,6 +796,8 @@ function SqlWorkspace() {
                     if (!running) void runQuery();
                   }}
                   schema={schemaQ.data}
+                  dialect={dialect}
+                  active={active}
                   error={marker}
                   label={t("sql.editor")}
                   describedBy={tabHintId}
@@ -870,7 +901,7 @@ function SqlWorkspace() {
                 <TabsList variant="underline">
                   <TabsTab value="table">{t("sql.tab_table")}</TabsTab>
                   <TabsTab value="chart">{t("sql.tab_chart")}</TabsTab>
-                  <TabsTab value="sql">{t("sql.tab_sql")}</TabsTab>
+                  <TabsTab value="sql">{t("sql.tab_sql", { dialect: rawLabel })}</TabsTab>
                 </TabsList>
                 <div className="ms-auto min-w-0">
                   <RunStatus run={run} />
@@ -878,7 +909,7 @@ function SqlWorkspace() {
               </div>
               <TabsPanel value="table" className="h-[28rem] p-3">
                 {run.status === "error" ? (
-                  <RunError error={run.error} />
+                  <RunError error={run.error} rawLabel={rawLabel} />
                 ) : result ? (
                   result.columns.length === 0 ? (
                     <ResultNote text={t("sql.no_columns")} />
@@ -918,7 +949,7 @@ function SqlWorkspace() {
                     {result.sql}
                   </pre>
                 ) : (
-                  <ResultNote text={t("sql.translate_hint")} />
+                  <ResultNote text={t("sql.translate_hint", { dialect: rawLabel })} />
                 )}
               </TabsPanel>
             </Tabs>
@@ -998,7 +1029,7 @@ function ResultNote({ text }: { text: string }) {
   );
 }
 
-function RunError({ error }: { error: unknown }) {
+function RunError({ error, rawLabel }: { error: unknown; rawLabel: string }) {
   return (
     <Alert variant="error">
       <CircleAlert aria-hidden />
@@ -1006,7 +1037,7 @@ function RunError({ error }: { error: unknown }) {
       <AlertDescription>
         <p className="whitespace-pre-wrap font-mono text-mono">{errorMessage(error)}</p>
         {error instanceof ApiError && error.code === "invalid_input" && (
-          <p className="text-sm">{t("sql.raw_hint")}</p>
+          <p className="text-sm">{t("sql.raw_hint", { dialect: rawLabel })}</p>
         )}
       </AlertDescription>
     </Alert>
