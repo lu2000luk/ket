@@ -60,6 +60,7 @@ defmodule Ket.Cohorts do
   @max_export_page 10_000
   @max_export_props 20
   @history_days 400
+  @member_cols ~w(env_id cohort_id user_id version is_deleted)
 
   @doc false
   # every node: the `member_of/3` cache, after Ket.PubSub
@@ -537,13 +538,8 @@ defmodule Ket.Cohorts do
 
   defp insert_members(%Cohort{kind: :dynamic} = c, ch, version) do
     {select, params} = Definition.select_sql(c.definition, ch.ctx)
-
-    sql = """
-    INSERT INTO #{ch.ctx.database}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
-    SELECT {env:UUID}, {coh:UUID}, user_id, {ver:UInt64}, 0 FROM (#{select})
-    """
-
-    run(ch, sql, Map.merge(params, %{"coh" => ch.cohort, "ver" => version}))
+    sql = "SELECT {env:UUID}, {coh:UUID}, user_id, {ver:UInt64}, 0 FROM (#{select})"
+    write(ch, sql, Map.merge(params, %{"coh" => ch.cohort, "ver" => version}))
   end
 
   # save as cohort: the insight's actors, in the env it was run in only
@@ -577,8 +573,14 @@ defmodule Ket.Cohorts do
         [bin]
       end
 
+    if Ket.Analytics.capabilities().body_input,
+      do: static_body(ch, rows, version),
+      else: static_params(ch, rows, version)
+  end
+
+  defp static_body(ch, rows, version) do
     sql = """
-    INSERT INTO #{ch.ctx.database}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
+    INSERT INTO #{ch.ctx.database}.cohort_members (#{Enum.join(@member_cols, ", ")})
     SELECT toUUID('#{ch.ctx.env_id}'), toUUID('#{ch.cohort}'), #{ch.ctx.canon_fn}(u), #{version}, 0
     FROM input('u UUID') FORMAT RowBinary
     """
@@ -588,18 +590,25 @@ defmodule Ket.Cohorts do
     with {:ok, _} <- query(ch, String.trim_trailing(sql), data, encode: false), do: :ok
   end
 
+  # a backend without request-body input binds the ids as one array parameter (an embedded database has no URL)
+  defp static_params(ch, rows, version) do
+    ids = for [bin] <- rows, do: Ecto.UUID.cast!(bin)
+
+    sql =
+      "SELECT {env:UUID}, {coh:UUID}, #{ch.ctx.canon_fn}(u), {ver:UInt64}, 0 " <>
+        "FROM (SELECT unnest({ids:Array(UUID)}) AS u)"
+
+    write(ch, sql, %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ver" => version, "ids" => ids})
+  end
+
   defp insight_members(c, i, ch, version) do
     ctx_opts =
       [env_id: ch.ctx.env_id, database: ch.ctx.database, canon_fn: ch.ctx.canon_fn] ++
         Keyword.delete(insight_opts(c.project_id, i), :env_id)
 
     with {:ok, {select, params}} <- Actors.select_sql(i["query"], i["select"], ctx_opts) do
-      sql = """
-      INSERT INTO #{ch.ctx.database}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
-      SELECT {env:UUID}, {coh:UUID}, user_id, {ver:UInt64}, 0 FROM (#{select})
-      """
-
-      run(ch, sql, Map.merge(params, %{"coh" => ch.cohort, "ver" => version}))
+      sql = "SELECT {env:UUID}, {coh:UUID}, user_id, {ver:UInt64}, 0 FROM (#{select})"
+      write(ch, sql, Map.merge(params, %{"coh" => ch.cohort, "ver" => version}))
     end
   end
 
@@ -618,32 +627,28 @@ defmodule Ket.Cohorts do
   end
 
   defp carry_forward(ch, version) do
-    db = ch.ctx.database
-
     sql = """
-    INSERT INTO #{db}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
     SELECT {env:UUID}, {coh:UUID}, #{ch.ctx.canon_fn}(user_id), {ver:UInt64}, 0 FROM (
-      SELECT user_id FROM #{db}.cohort_members FINAL
+      SELECT user_id FROM #{members(ch)}
       WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0 AND version < {ver:UInt64}
     )
     """
 
-    run(ch, sql, %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ver" => version})
+    write(ch, sql, %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ver" => version})
   end
 
   defp tombstone(ch, version) do
     sql = """
-    INSERT INTO #{ch.ctx.database}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
-    SELECT env_id, cohort_id, user_id, {ver:UInt64}, 1 FROM #{ch.ctx.database}.cohort_members FINAL
+    SELECT env_id, cohort_id, user_id, {ver:UInt64}, 1 FROM #{members(ch)}
     WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0 AND version < {ver:UInt64}
     """
 
-    run(ch, sql, %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ver" => version})
+    write(ch, sql, %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ver" => version})
   end
 
   defp size(ch) do
     sql = """
-    SELECT count() FROM #{ch.ctx.database}.cohort_members FINAL
+    SELECT count() FROM #{members(ch)}
     WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0
     """
 
@@ -652,8 +657,25 @@ defmodule Ket.Cohorts do
          do: {:ok, n}
   end
 
-  defp run(ch, sql, params) do
-    with {:ok, _} <- query(ch, sql, params, []), do: :ok
+  # the latest version of each member row
+  defp members(ch), do: Ket.Analytics.dialect().final("#{ch.ctx.database}.cohort_members")
+
+  # `select` (rows in @member_cols order) into cohort_members: the backend's INSERT … SELECT
+  defp write(ch, select, params) do
+    table = "#{ch.ctx.database}.cohort_members"
+
+    case Ket.Analytics.insert_select(table, {select, params},
+           columns: @member_cols,
+           conn: ch.conn,
+           timeout: 610_000
+         ) do
+      :ok -> :ok
+      {:error, %Ket.Analytics.Error{} = e} -> {:error, Executor.map_error(e)}
+      {:error, %Ket.Error{}} = e -> e
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
+    end
+  catch
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
   defp query(ch, sql, params, opts) do

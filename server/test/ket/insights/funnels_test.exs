@@ -407,7 +407,7 @@ defmodule Ket.Insights.FunnelsTest do
         })
 
       assert counts(r) == [0, 0]
-      assert %{rows: [[n]]} = Ch.query!(fx.w, "SELECT count() FROM #{fx.db}.events")
+      assert %{rows: [[n]]} = F.exec!(fx, "SELECT count() FROM #{fx.db}.events")
       assert n > 50
     end
   end
@@ -453,8 +453,13 @@ defmodule Ket.Insights.FunnelsTest do
     end
 
     test "ClickHouse limits apply", fx do
-      assert {:error, %Ket.Error{code: :query_limit}} =
-               run(fx, %{}, limits: %{max_memory_usage: 1000})
+      # DuckDB: one memory_limit per database (KET_DUCKDB_MEMORY_LIMIT), not per query
+      if fx.backend == :clickhouse,
+        do:
+          assert(
+            {:error, %Ket.Error{code: :query_limit}} =
+              run(fx, %{}, limits: %{max_memory_usage: 1000})
+          )
     end
 
     test "concurrency slots (02 §10.5): a full env gets 429 after the wait; slots are released",

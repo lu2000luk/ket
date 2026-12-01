@@ -118,7 +118,8 @@ defmodule Ket.Policies.Assign do
 
   defp vectors(ctx) do
     """
-    SELECT user_id AS u, vec, cluster FROM #{ctx.database}.user_behavior_vectors FINAL
+    SELECT user_id AS u, arrayMap(x -> toFloat64(x), vec) AS vec, cluster
+    FROM #{ctx.database}.user_behavior_vectors FINAL
     WHERE env_id = {env:UUID} AND space_id = {space:UUID} AND model_version = {mv:UInt32}
       AND version > {wmin:UInt64} AND version <= {wmax:UInt64}
     """
@@ -146,6 +147,8 @@ defmodule Ket.Policies.Assign do
     caps = caps(spec.policy.definition["caps"] || %{}, global)
     unc = uncapped(caps, length(global))
 
+    # no previous row: ph is 0 (an outer join gives NULL on DuckDB, which also binds a bare `ph` to the column
+    # p.ph before the alias, hence coalesce(p.ph, 0) in place)
     """
     INSERT INTO #{ctx.database}.policy_assignments
       (env_id, policy_id, model_version, ts, user_id, assignment, margin, sigma, cluster, changed, since)
@@ -168,13 +171,13 @@ defmodule Ket.Policies.Assign do
     cp AS (#{capped(caps)}),
     pv AS (#{prev(ctx, spec.mode == :incremental)}),
     fin AS (
-      SELECT c.u AS u, c.cluster AS cluster, c.g_ AS g_, c.s_ AS s_, c.fidx AS fidx, p.ph AS ph,
+      SELECT c.u AS u, c.cluster AS cluster, c.g_ AS g_, c.s_ AS s_, c.fidx AS fidx, coalesce(p.ph, 0) AS ph,
         p.psince AS psince, arrayStringConcat(arrayMap(f -> p.pa[f], #{strs(flags)}), '|') AS pkey,
-        if(p.ph = 0, #{str(ctrl_key)}, pkey) AS ckey,
+        if(coalesce(p.ph, 0) = 0, #{str(ctrl_key)}, pkey) AS ckey,
         indexOf(#{strs(keys)}, ckey) AS pidx,
         if(ckey = #{str(ctrl_key)}, 0, if(pidx = 0, #{@none}, arrayElement(c.g_, pidx))) AS gcur,
         if(c.fidx = 0, 0, arrayElement(c.g_, c.fidx)) AS gnew,
-        p.ph = 0 OR (ckey != #{str(ctrl_key)} AND pidx = 0)
+        coalesce(p.ph, 0) = 0 OR (ckey != #{str(ctrl_key)} AND pidx = 0)
           OR (toUnixTimestamp64Milli(p.psince) <= {run:Int64} - {dwell:Int64}
             AND gnew >= gcur + {h:Float64} * abs(gcur)) AS sw,
         if(sw, c.fidx, pidx) AS widx,
@@ -511,7 +514,8 @@ defmodule Ket.Policies.Assign do
           usr: Ket.ID.encode("usr", Ecto.UUID.dump!(u)),
           a: Map.new(Enum.zip(ks, vs)),
           cluster: cl,
-          vec: vec,
+          # nil: no vector (an outer join's NULL; ClickHouse fills [])
+          vec: vec || [],
           prev: if(ph == 1, do: Map.new(Enum.zip(pks, pvs)))
         }
       end

@@ -1339,8 +1339,8 @@ defmodule Ket.Scripts.BridgeTest do
       {:ok, cbin} = Ket.ID.decode(t.cohort.id, "coh")
       {:ok, ebin} = Ket.ID.decode(t.env, "env")
 
-      Ch.query!(
-        t.fx.w,
+      Ket.QueryFixture.exec!(
+        t.fx,
         "INSERT INTO #{t.fx.db}.cohort_members (env_id, cohort_id, user_id, version, is_deleted) VALUES " <>
           "({e:UUID}, {c:UUID}, {m:UUID}, 1, 0), ({e:UUID}, {c:UUID}, {l:UUID}, 1, 0), ({e:UUID}, {c:UUID}, {l:UUID}, 2, 1)",
         %{

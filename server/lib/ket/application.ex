@@ -9,6 +9,7 @@ defmodule Ket.Application do
       Ket.AI,
       Ket.Accounts,
       Ket.Agent,
+      Ket.Analytics,
       Ket.Audit,
       Ket.Behavior,
       Ket.Boot,
@@ -148,7 +149,8 @@ defmodule Ket.Application do
       Ket.Crashes.jobs(),
       Ket.Audit.jobs(),
       Ket.Agent.jobs(),
-      ReportsRunner.jobs()
+      ReportsRunner.jobs(),
+      Ket.Analytics.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

@@ -17,7 +17,7 @@ defmodule Ket.AI.SpendTest do
   end
 
   setup %{fx: fx} do
-    {:ok, conn} = Ch.start_link(F.conn() ++ [database: fx.db])
+    conn = F.db_conn(fx)
     previous = Application.get_env(:ket, Ket.AI.Spend)
     Application.put_env(:ket, Ket.AI.Spend, conn: conn)
 

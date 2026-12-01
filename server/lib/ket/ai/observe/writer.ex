@@ -267,7 +267,8 @@ defmodule Ket.AI.Observe.Writer do
       Ket.Analytics.insert_encoded(table, data,
         columns: cols,
         conn: conn(st.opts, :conn, :write),
-        settings: settings
+        settings: settings,
+        token: Ket.Analytics.content_token(table, data)
       )
 
     n = length(rows)

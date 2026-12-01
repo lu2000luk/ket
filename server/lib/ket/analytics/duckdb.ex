@@ -1,0 +1,676 @@
+defmodule Ket.Analytics.DuckDB do
+  @moduledoc """
+  The embedded DuckDB backend (11 §7.2, `KET_ANALYTICS_DB=duckdb`): one database file (`KET_DUCKDB_PATH`) owned by
+  one node (`Ket.Analytics.DuckDB.Owner`), Ket's tables in schema `ket`, migrated from `priv/duckdb/migrations`.
+
+    * Writes go through the owner's single writer connection (`Ket.Analytics.DuckDB.Writer`): each batch is one
+      transaction with its insert token (exact replay dedup) and the rollups of its table.
+    * Reads open a connection on the shared handle per statement and run under a timeout (`:timeout`, default
+      30 s on `:read`, 10 min on `:batch`); duckdbex 0.7.1 has no interrupt, so a timed-out statement finishes in
+      the background (the caller gets `:timeout` on time, not when it ends) and `cancel/2` is a no-op
+      (`async_query: false`).
+    * Deletes run in slices of `:chunk` rows (default 100k), one writer call each, so a large TTL delete
+      interleaves with ingest instead of holding the writer.
+    * TTLs are `Ket.Analytics.Janitor` deletes; backups are file copies (`Ket.Analytics.DuckDB.Backup`).
+
+  `conn:` takes the pool atoms (the node's owner) or an owner's name or pid (tests start their own).
+  """
+  @behaviour Ket.Analytics.Backend
+
+  alias Ket.Analytics.{Capabilities, Error, Result, Schema}
+  alias Ket.Analytics.Dialect.DuckDB, as: Dialect
+
+  alias Ket.Analytics.DuckDB.{
+    Backup,
+    Compat,
+    Conn,
+    Editor,
+    Layout,
+    Migrator,
+    Owner,
+    Values,
+    Writer
+  }
+
+  @schema "ket"
+  @pools [:read, :write, :batch]
+
+  @impl true
+  def name, do: :duckdb
+
+  @impl true
+  def configured?(_boot), do: true
+
+  @impl true
+  def child_specs(boot), do: [{Owner, owner_opts(boot)}]
+
+  @doc "The owner options of a boot config."
+  @spec owner_opts(keyword) :: keyword
+  def owner_opts(boot),
+    do: [
+      path: boot[:duckdb_path] || "/var/lib/ket/analytics.duckdb",
+      database: @schema,
+      memory_limit: boot[:duckdb_memory_limit],
+      threads: boot[:duckdb_threads]
+    ]
+
+  @impl true
+  def migrate(boot), do: with_conn(boot, &Migrator.run(&1, database: @schema))
+
+  @impl true
+  def pending?(boot) do
+    path = owner_opts(boot)[:path]
+    not File.exists?(path) or with_conn(boot, &Migrator.pending(&1, database: @schema)) != []
+  rescue
+    _ -> true
+  end
+
+  # through the running owner, else a handle of its own (boot migrates before the owner starts)
+  defp with_conn(boot, fun) do
+    if Owner.running?(Owner) do
+      case Owner.write(Owner, fun, :infinity) do
+        {:error, %{__exception__: true} = e} -> raise e
+        other -> other
+      end
+    else
+      {:ok, {_db, conn} = h} = Owner.open(owner_opts(boot))
+
+      try do
+        fun.(conn)
+      after
+        Owner.close(h)
+      end
+    end
+  end
+
+  @impl true
+  def running?, do: Owner.running?(Owner)
+
+  @impl true
+  def ping(conn, timeout) do
+    case query({"SELECT 1", %{}}, conn: conn, timeout: timeout) do
+      {:ok, _} -> :ok
+      {:error, e} -> {:error, e}
+    end
+  end
+
+  @impl true
+  def capabilities,
+    do: %Capabilities{
+      name: :duckdb,
+      cluster: false,
+      native_ttl: false,
+      insert_dedup: :token_table,
+      rollups: :writer,
+      uniq_state: :exploded,
+      delete_predicate: :any,
+      update: :sync,
+      physical_purge: :rewrite,
+      fold: :native,
+      canon: :macro,
+      editor_isolation: :parse_tree,
+      server_export: [:file],
+      sample: :hash_predicate,
+      async_query: false
+    }
+
+  @impl true
+  def dialect, do: Dialect
+
+  @impl true
+  def database(_boot), do: @schema
+
+  defp owner(pool) when pool in @pools, do: Owner
+  defp owner(owner), do: owner
+
+  # ---- writes ----
+
+  # one row: its staged text values, framed (`<<size::32, term>>`) so a concatenation splits back into rows
+  @impl true
+  def encode(rows, types) do
+    for row <- Values.rows(rows, types) do
+      t = :erlang.term_to_binary(row)
+      <<byte_size(t)::32, t::binary>>
+    end
+  end
+
+  # frames come from encode/2 on this node (WAL batches, writer buffers), never from a client
+  # sobelow_skip ["Misc.BinToTerm"]
+  @impl true
+  def row_env(<<n::32, t::binary-size(n), _::binary>>) do
+    [env | _] = :erlang.binary_to_term(t, [:safe])
+    Values.uuid_bin(env)
+  end
+
+  defp unframe(<<>>), do: []
+
+  # sobelow_skip ["Misc.BinToTerm"]
+  defp unframe(<<n::32, t::binary-size(n), rest::binary>>),
+    do: [:erlang.binary_to_term(t, [:safe]) | unframe(rest)]
+
+  @impl true
+  def insert(table, rows, opts) do
+    columns = opts[:columns] || Schema.columns(Writer.bare(table))
+    types = opts[:types] || types(table, columns)
+    write_rows(table, columns, Values.rows(rows, types), opts)
+  end
+
+  @impl true
+  def insert_encoded(table, data, opts) do
+    columns = opts[:columns] || Schema.columns(Writer.bare(table))
+    write_rows(table, columns, data |> IO.iodata_to_binary() |> unframe(), opts)
+  end
+
+  defp write_rows(table, columns, rows, opts) do
+    fun = &Writer.insert(&1, Writer.bare(table), columns, rows, opts[:token])
+    write(opts, fun)
+  end
+
+  defp types(table, columns) do
+    by_name = Map.new(Schema.table(Writer.bare(table)).columns, &{&1.name, &1.type})
+    Enum.map(columns, &Map.fetch!(by_name, &1))
+  end
+
+  @impl true
+  def insert_select(table, {sql, params}, opts) do
+    columns = opts[:columns] || Schema.columns(Writer.bare(table))
+    {sql, params} = Dialect.render(sql, params)
+    sql = Compat.rewrite(sql)
+
+    write(opts, fn conn ->
+      try do
+        with :ok <- put_tz(conn, params),
+             {:ok, sql} <- inline_scalars(conn, sql, params, nil) do
+          Writer.insert_select(
+            conn,
+            Writer.bare(table),
+            columns,
+            {inline(sql, params), %{}},
+            opts[:token]
+          )
+        end
+      after
+        Duckdbex.query(conn, "RESET VARIABLE ket_tz")
+      end
+    end)
+  end
+
+  # the query's zone, for the shim's calendar arithmetic (`_ket_tz()` in `priv/duckdb/compat.sql`)
+  defp put_tz(conn, %{"tz" => tz}) when is_binary(tz),
+    do: ok(Conn.query(conn, "SET VARIABLE ket_tz = " <> Dialect.lit(tz), [], :read))
+
+  defp put_tz(_conn, _params), do: :ok
+
+  @impl true
+  def delete(table, {where, params}, opts) do
+    t = Writer.q(Writer.bare(table))
+    limit = Integer.to_string(Keyword.get(opts, :chunk, 100_000))
+    sub = ["SELECT rowid FROM ", t, " WHERE ", where, " LIMIT ", limit]
+    {sql, params} = Dialect.render(["DELETE FROM ", t, " WHERE rowid IN (", sub, ")"], params)
+    delete_chunks(sql, params, opts)
+  end
+
+  # until a slice deletes nothing; DuckDB's DELETE returns the count
+  defp delete_chunks(sql, params, opts) do
+    case write(opts, &Conn.query(&1, sql, params, :write)) do
+      {:ok, %Result{rows: [[n]]}} when is_integer(n) and n > 0 -> delete_chunks(sql, params, opts)
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  @impl true
+  def update(table, set, {where, params}, opts) do
+    sql = ["UPDATE ", Writer.q(Writer.bare(table)), " SET ", set, " WHERE ", where]
+    {sql, params} = Dialect.render(sql, params)
+    write(opts, &ok(Conn.query(&1, sql, params, :write)))
+  end
+
+  # deleted rows are reclaimed at a checkpoint; the table rewrite of 11 §4.4 arrives with #195. An open read
+  # transaction refuses a plain CHECKPOINT: the rows are already gone, DuckDB reclaims at its next one.
+  @impl true
+  def purge_physical(_table, opts) do
+    case write(opts, &Conn.query(&1, "CHECKPOINT", [], :write)) do
+      {:ok, _} -> :ok
+      {:error, %Error{message: m} = e} -> if m =~ "other transactions", do: :ok, else: {:error, e}
+      error -> error
+    end
+  end
+
+  defp write(opts, fun) do
+    case Owner.write(
+           owner(Keyword.get(opts, :conn, :write)),
+           fun,
+           Keyword.get(opts, :timeout, 600_000)
+         ) do
+      {:error, %Error{}} = e ->
+        e
+
+      {:error, %{__exception__: true} = e} ->
+        {:error, %Error{kind: :failed, message: Exception.message(e)}}
+
+      other ->
+        other
+    end
+  end
+
+  defp ok({:ok, _}), do: :ok
+  defp ok(error), do: error
+
+  # ---- reads ----
+
+  # Ket's statements pass the ClickHouse shim (`Compat`): syntax rewrites, then scalar `WITH`s evaluated first and
+  # inlined as literals; UUID columns come back as 16 bytes like ClickHouse's. `raw: true` (a `duckdb` editor
+  # query) runs the text as written. `database: "ket_sql_<hex>"` is the SQL editor (`Editor`): the search path is
+  # the env schema and every statement passes the parse-tree check first (`trusted: true` skips it for Ket's own
+  # editor statements); `format: "JSONCompact"` returns the body ClickHouse would; `EXPLAIN ESTIMATE` is
+  # `estimate/2`'s row count.
+  @impl true
+  def query({sql, params}, opts) do
+    {sql, params} = Dialect.render(sql, params)
+    raw? = Keyword.get(opts, :raw, false)
+    {estimate?, sql} = estimate_prefix(sql)
+    sql = if raw?, do: sql, else: Compat.rewrite(sql)
+    settings = Keyword.get(opts, :settings, [])
+    path = if Editor.schema?(opts[:database]), do: opts[:database]
+
+    mode = %{
+      raw: raw?,
+      editor: if(path && not Keyword.get(opts, :trusted, false), do: path),
+      format: opts[:format],
+      estimate: estimate?
+    }
+
+    read? = Keyword.get(opts, :conn, :read) not in [:write, :batch]
+
+    run(time_limit(opts, settings), fn c ->
+      with :ok <- search_path(c, path),
+           :ok <- read_only(c, sql, read?),
+           {:ok, r} <- statement(c, sql, params, mode) do
+        row_limit(r, settings)
+      end
+    end)
+  end
+
+  defp estimate_prefix(sql) do
+    case Regex.run(~r/\A\s*EXPLAIN ESTIMATE\s+(.*)\z/s, sql) do
+      [_, rest] -> {true, rest}
+      nil -> {false, sql}
+    end
+  end
+
+  # the env schema first (its views), then the Ket schema (the function shim); Editor.schema?/1 checked the name
+  defp search_path(_c, nil), do: :ok
+
+  defp search_path(c, schema),
+    do: ok(Conn.query(c, "SET search_path = '#{schema},#{@schema}'", [], :read))
+
+  # ClickHouse's `max_execution_time` (seconds) is the Ket-side timeout here
+  defp time_limit(opts, settings) do
+    case settings[:max_execution_time] do
+      s when is_integer(s) and s > 0 -> Keyword.put(opts, :timeout, s * 1000)
+      _ -> opts
+    end
+  end
+
+  # a read connection runs SELECTs only (ClickHouse: the read pool's `readonly = 2`); DuckDB's parser says which
+  # statements a text holds. EXPLAIN / DESCRIBE of a SELECT are reads too.
+  defp read_only(_c, _sql, false), do: :ok
+
+  defp read_only(c, sql, true) do
+    case Regex.run(~r/\A\s*(?:EXPLAIN|DESCRIBE|SUMMARIZE)\s+(.*)\z/is, sql) do
+      [_, rest] -> read_only(c, rest, true)
+      nil -> select_only(c, sql)
+    end
+  end
+
+  defp select_only(c, sql) do
+    case Conn.query(c, "SELECT CAST(json_serialize_sql($1) AS VARCHAR)", [sql], :read) do
+      {:ok, %Result{rows: [[json]]}} when is_binary(json) ->
+        if json =~ "Only SELECT statements",
+          do:
+            {:error,
+             %Error{kind: :failed, message: "a read connection runs SELECT statements only"}},
+          else: :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  # `max_result_rows` with ClickHouse's default overflow mode (`throw`)
+  defp row_limit(%Result{num_rows: n} = r, settings) do
+    max = settings[:max_result_rows]
+
+    if is_integer(max) and n > max and settings[:result_overflow_mode] in [nil, "throw", :throw],
+      do: {:error, %Error{kind: :row_limit, message: "result has more than #{max} rows"}},
+      else: {:ok, r}
+  end
+
+  defp statement(conn, sql, params, %{raw: true} = m) do
+    with :ok <- editor_check(conn, sql, m.editor), do: finish(conn, inline(sql, params), %{}, m)
+  end
+
+  defp statement(conn, sql, params, m) do
+    with :ok <- put_tz(conn, params),
+         {:ok, sql} <- inline_scalars(conn, sql, params, m.editor),
+         :ok <- editor_check(conn, sql, m.editor) do
+      finish(conn, inline(sql, params), %{}, m)
+    end
+  end
+
+  defp editor_check(_conn, _sql, nil), do: :ok
+  defp editor_check(conn, sql, schema), do: Editor.check(conn, sql, schema)
+
+  # the estimate of a checked statement: DuckDB's cardinality estimate, in ClickHouse's EXPLAIN ESTIMATE columns
+  defp finish(conn, sql, params, %{estimate: true}) do
+    with {:ok, %Result{rows: rows}} <- Conn.query(conn, "EXPLAIN " <> sql, params, :read) do
+      cols = ["rows", "marks", "parts"]
+      {:ok, %Result{columns: cols, rows: [[explained_rows(rows), 0, 0]], num_rows: 1, meta: %{}}}
+    end
+  end
+
+  defp finish(conn, sql, params, m) do
+    with {:ok, r} <- Conn.query(conn, sql, params, :read) do
+      case m do
+        %{format: "JSONCompact"} -> {:ok, json_compact(conn, sql, params, r)}
+        %{raw: true} -> {:ok, r}
+        _ -> {:ok, typed(conn, sql, params, r)}
+      end
+    end
+  end
+
+  defp explained_rows(rows) do
+    text = rows |> List.flatten() |> Enum.filter(&is_binary/1) |> Enum.join("\n")
+
+    ~r/~([\d,]+) [Rr]ows?/
+    |> Regex.scan(text, capture: :all_but_first)
+    |> Enum.map(fn [n] -> n |> String.replace(",", "") |> String.to_integer() end)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  # ClickHouse's JSONCompact body (`{meta: [{name, type}], data, rows}`) the SQL editor reads; types are DuckDB's
+  defp json_compact(conn, sql, params, %Result{columns: cols, rows: rows} = r) do
+    types =
+      case Conn.query(conn, "DESCRIBE " <> sql, params, :read) do
+        {:ok, %Result{rows: described}} -> Enum.map(described, fn [_name, type | _] -> type end)
+        _ -> Enum.map(cols, fn _ -> nil end)
+      end
+
+    body =
+      Jason.encode!(%{
+        "meta" => Enum.zip_with(cols, types, &%{"name" => &1, "type" => &2}),
+        "data" => Enum.map(rows, fn row -> Enum.map(row, &json_value/1) end),
+        "rows" => length(rows)
+      })
+
+    %{r | rows: [body]}
+  end
+
+  defp json_value(%DateTime{} = d), do: d |> DateTime.to_naive() |> NaiveDateTime.to_string()
+  defp json_value(%Date{} = d), do: Date.to_iso8601(d)
+  defp json_value(%_{} = s), do: to_string(s)
+  defp json_value(l) when is_list(l), do: Enum.map(l, &json_value/1)
+  defp json_value(t) when is_tuple(t), do: t |> Tuple.to_list() |> Enum.map(&json_value/1)
+
+  defp json_value(m) when is_map(m),
+    do: Map.new(m, fn {k, v} -> {to_string(k), json_value(v)} end)
+
+  defp json_value(b) when is_binary(b),
+    do: if(String.valid?(b), do: b, else: Base.encode16(b, case: :lower))
+
+  defp json_value(v), do: v
+
+  defp inline_scalars(conn, sql, params, editor) do
+    case Compat.split_scalars(sql) do
+      :none ->
+        {:ok, sql}
+
+      {:ok, select, names, template} ->
+        with :ok <- editor_check(conn, select, editor),
+             {:ok, %Result{rows: [row]}} <- Conn.query(conn, inline(select, params), [], :read) do
+          values = names |> Enum.zip(Enum.map(row, &Compat.literal/1)) |> Map.new()
+          {:ok, template.(values)}
+        end
+    end
+  end
+
+  # the parameters as literals, right before a statement runs: DuckDB does not bind a parameter inside some lambdas
+  # (`list_reduce`, which the funnel fold is), and duckdbex refuses a value the statement does not name. The values
+  # are what `Dialect.render/2` made of Ket.Query.Params (text, numbers, booleans, nil, lists of them), each inside
+  # the CAST the placeholder already is; `Compat.literal/1` doubles quotes, the only escape a DuckDB string has.
+  @param_or_literal ~r/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\$(\w+)\b/
+
+  defp inline(sql, params) when params == %{}, do: sql
+
+  defp inline(sql, params) do
+    Regex.replace(@param_or_literal, sql, fn
+      whole, "" ->
+        whole
+
+      whole, name ->
+        case Map.fetch(params, name) do
+          {:ok, v} -> Compat.literal(v)
+          :error -> whole
+        end
+    end)
+  end
+
+  @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
+
+  # duckdbex returns UUIDs as text: when a row holds one, the column types (DESCRIBE) say which columns to decode
+  defp typed(conn, sql, params, %Result{rows: rows} = r) do
+    with true <- Enum.any?(rows, &uuid_row?/1),
+         {:ok, %Result{rows: cols}} <- Conn.query(conn, "DESCRIBE " <> sql, params, :read) do
+      kinds = Enum.map(cols, fn [_name, type | _] -> type end)
+      %{r | rows: Enum.map(rows, &uuid_row(&1, kinds))}
+    else
+      _ -> r
+    end
+  end
+
+  defp uuid_row?(row), do: Enum.any?(row, &uuidish?/1)
+
+  defp uuidish?(v) when is_binary(v) and byte_size(v) == 36, do: Regex.match?(@uuid, v)
+  defp uuidish?([v | _]), do: uuidish?(v)
+  defp uuidish?(_), do: false
+
+  defp uuid_row(row, kinds), do: Enum.zip_with(row, kinds, &uuid_value/2)
+
+  defp uuid_value(v, "UUID") when is_binary(v), do: Values.uuid_bin(v)
+  defp uuid_value(l, "UUID[]") when is_list(l), do: Enum.map(l, &uuid_value(&1, "UUID"))
+  defp uuid_value(v, _), do: v
+
+  @impl true
+  def query!(stmt, opts) do
+    case query(stmt, opts) do
+      {:ok, r} -> r
+      {:error, %Error{} = e} -> raise e
+      {:error, e} -> raise RuntimeError, "analytics query failed: #{inspect(e)}"
+    end
+  end
+
+  # a write pool runs on the writer (DDL, DML from `query/2`); a read on its own connection, under a timeout
+  defp run(opts, fun) do
+    pool = Keyword.get(opts, :conn, :read)
+
+    if pool in [:write, :batch] and not Keyword.get(opts, :read_only, false) do
+      write(opts, fun)
+    else
+      timeout = Keyword.get(opts, :timeout, if(pool == :batch, do: 600_000, else: 30_000))
+      read(owner(pool), fun, timeout)
+    end
+  end
+
+  # not a Task: shutting one down waits for its exit, and a process inside a dirty NIF exits only when the
+  # statement returns; here the caller stops waiting at the timeout and the reader dies whenever it can
+  defp read(owner, fun, timeout) do
+    parent = self()
+    ref = make_ref()
+
+    {pid, mon} =
+      spawn_monitor(fn ->
+        result =
+          try do
+            Owner.read(owner, fun)
+          rescue
+            e -> {:error, %Error{kind: :failed, message: Exception.message(e)}}
+          end
+
+        send(parent, {ref, result})
+      end)
+
+    receive do
+      {^ref, result} ->
+        Process.demonitor(mon, [:flush])
+        result
+
+      {:DOWN, ^mon, _, _, reason} ->
+        {:error, {:exit, reason}}
+    after
+      timeout ->
+        Process.exit(pid, :kill)
+        Process.demonitor(mon, [:flush])
+        receive do: ({^ref, _} -> :ok), after: (0 -> :ok)
+        {:error, %Error{kind: :timeout, message: "DuckDB statement ran past #{timeout} ms"}}
+    end
+  end
+
+  # `fun` gets the result chunks (`%{data: rows, columns: names}`) on one read connection
+  @impl true
+  def stream({sql, params}, opts, fun) do
+    {sql, params} = Dialect.render(sql, params)
+    sql = if Keyword.get(opts, :raw, false), do: sql, else: Compat.rewrite(sql)
+
+    run(Keyword.put(opts, :read_only, true), fn c ->
+      res = if params == %{}, do: Duckdbex.query(c, sql), else: Duckdbex.query(c, sql, params)
+
+      case res do
+        {:ok, ref} -> {:ok, fun.(chunks(ref))}
+        {:error, msg} -> {:error, Conn.error(msg, :read)}
+      end
+    end)
+  end
+
+  defp chunks(ref) do
+    cols = Duckdbex.columns(ref)
+
+    Stream.repeatedly(fn -> Duckdbex.fetch_chunk(ref) end)
+    |> Stream.take_while(&(&1 != []))
+    |> Stream.map(&%{data: Values.decode(&1), columns: cols})
+  end
+
+  @impl true
+  def estimate({sql, params}, opts) do
+    with {:ok, %Result{rows: rows}} <- query({["EXPLAIN ", sql], params}, opts) do
+      {:ok, %{rows: [%{"rows" => explained_rows(rows)}], estimated_by: :duckdb}}
+    end
+  end
+
+  @impl true
+  def cancel(_id, _opts), do: :ok
+
+  @impl true
+  def progress(_prefix, _opts), do: %{}
+
+  # names from the database, types the logical ones of the schema spec (`Ket.Ingest.Rows.verify/2`)
+  @impl true
+  def describe(table, opts) do
+    name = Writer.bare(table)
+    types = Map.new(Schema.table(name).columns, &{&1.name, canonical(&1.type)})
+
+    sql =
+      "SELECT column_name FROM duckdb_columns() WHERE schema_name = {s:String} AND table_name = {t:String} ORDER BY column_index"
+
+    with {:ok, %Result{rows: rows}} <- query({sql, %{"s" => @schema, "t" => name}}, opts) do
+      {:ok, for([c] <- rows, Map.has_key?(types, c), do: [c, types[c]])}
+    end
+  end
+
+  # ClickHouse spells an enum `Enum8('a' = 1, 'b' = 2)` in DESCRIBE, whatever the DDL's spacing
+  defp canonical("Enum" <> _ = t) do
+    [_, bits, args] = Regex.run(~r/\AEnum(8|16)\((.*)\)\z/s, t)
+
+    pairs =
+      args
+      |> Layout.enum_map()
+      |> Enum.sort()
+      |> Enum.map_join(", ", fn {v, n} -> "'#{n}' = #{v}" end)
+
+    "Enum#{bits}(#{pairs})"
+  end
+
+  defp canonical(t), do: t
+
+  # a backup copy of the database file (`Ket.Analytics.DuckDB.Backup`)
+  @impl true
+  def backup(opts), do: Backup.run(owner(Keyword.get(opts, :conn, :write)), opts)
+
+  # ---- SQL editor (parse-tree isolation, `Editor`) ----
+
+  # the env's schema of views, created once per owner and template version; no user or password to hand out
+  @impl true
+  def editor_ensure(env, opts) do
+    with {:ok, env} <- editor_env(env) do
+      owner = owner(Keyword.get(opts, :conn, :write))
+      key = {Editor, owner, env}
+
+      if :persistent_term.get(key, nil) == Editor.version(),
+        do: {:ok, [database: Editor.schema(env)]},
+        else: create_views(owner, key, env)
+    end
+  end
+
+  defp create_views(owner, key, env) do
+    ddl = Editor.ddl(env, @schema)
+
+    res =
+      Owner.write(owner, fn c ->
+        Conn.exec!(c, "BEGIN TRANSACTION")
+        Enum.each(ddl, &Conn.exec!(c, &1))
+        Conn.exec!(c, "COMMIT")
+        :ok
+      end)
+
+    case res do
+      :ok ->
+        :persistent_term.put(key, Editor.version())
+        {:ok, [database: Editor.schema(env)]}
+
+      {:error, %Error{} = e} ->
+        {:error, e}
+
+      {:error, e} ->
+        {:error, Ket.Error.ch_unavailable(__MODULE__, e)}
+    end
+  end
+
+  defp editor_env(env) do
+    case Ecto.UUID.cast(env) do
+      {:ok, uuid} -> {:ok, uuid}
+      :error -> {:error, Ket.Error.new(:invalid_input, "invalid environment id")}
+    end
+  end
+
+  @impl true
+  def editor_drop(env, opts) do
+    with {:ok, env} <- editor_env(env) do
+      owner = owner(Keyword.get(opts, :conn, :write))
+      :persistent_term.erase({Editor, owner, env})
+      drop = "DROP SCHEMA IF EXISTS #{Editor.schema(env)} CASCADE"
+      ok(write([conn: owner], &Conn.query(&1, drop, [], :write)))
+    end
+  end
+
+  @impl true
+  def editor_forget(env, opts) do
+    with {:ok, env} <- editor_env(env),
+         do: :persistent_term.erase({Editor, owner(Keyword.get(opts, :conn, :write)), env})
+
+    :ok
+  end
+
+  @impl true
+  def editor_check(sql, env_id),
+    do: Owner.read(Owner, &Editor.check(&1, sql, Editor.schema(env_id)))
+end

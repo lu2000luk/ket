@@ -22,7 +22,7 @@ defmodule Ket.AI.SatisfactionStoreTest do
   setup_all do
     fx = F.setup_db()
     on_exit(fn -> F.drop(fx) end)
-    Map.take(fx, [:db, :canon, :w, :r])
+    Map.take(fx, [:backend, :db, :canon, :w, :r])
   end
 
   setup fx do

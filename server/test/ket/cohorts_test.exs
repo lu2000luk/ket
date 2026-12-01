@@ -47,7 +47,7 @@ defmodule Ket.CohortsTest do
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
 
     %{
-      fx: Map.take(fx, [:db, :canon, :w, :r]),
+      fx: Map.take(fx, [:backend, :db, :canon, :w, :r]),
       prj: prj,
       env: env.id,
       envu: uuid(env.id, "env"),
@@ -69,7 +69,7 @@ defmodule Ket.CohortsTest do
 
   defp props(c, rows) do
     for {user, key, value, version} <- rows do
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
       SELECT toUUID('#{c.envu}'), toUUID('#{F.uuid(user)}'), '#{key}', '#{value}', 'string', #{version}, 0, now64(3), generateUUIDv4()
       """)
@@ -77,12 +77,12 @@ defmodule Ket.CohortsTest do
   end
 
   defp merge(c, from_uuid, to_uuid) do
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, is_deleted, created_at)
     SELECT toUUID('#{c.envu}'), toUUID('#{from_uuid}'), toUUID('#{to_uuid}'), 'x', 'identify', 1, 0, now64(3)
     """)
 
-    Ch.query!(c.fx.w, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+    F.exec!(c.fx, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
   end
 
   defp create!(c, attrs) do
@@ -110,7 +110,7 @@ defmodule Ket.CohortsTest do
   describe "materialization" do
     test "members enter and leave between versions; leavers get a tombstone", c do
       # the raw rows are read below without FINAL: a background merge would collapse s1 into s2's tombstone
-      Ch.query!(c.fx.w, "SYSTEM STOP MERGES #{c.fx.db}.cohort_members")
+      F.exec!(c.fx, "SYSTEM STOP MERGES #{c.fx.db}.cohort_members")
       props(c, [{1, "country", ~s("IT"), 1}, {2, "country", ~s("DE"), 1}])
 
       F.events(c.fx, [
@@ -130,18 +130,22 @@ defmodule Ket.CohortsTest do
       assert members(c, coh.id) == [usr(2)]
 
       %{rows: rows} =
-        Ch.query!(c.fx.w, """
+        F.exec!(c.fx, """
         SELECT toString(user_id), version, is_deleted FROM #{c.fx.db}.cohort_members
         WHERE env_id = '#{c.envu}' AND cohort_id = '#{uuid(coh.id, "coh")}' ORDER BY user_id, version
         """)
 
-      Ch.query!(c.fx.w, "SYSTEM START MERGES #{c.fx.db}.cohort_members")
+      F.exec!(c.fx, "SYSTEM START MERGES #{c.fx.db}.cohort_members")
 
-      assert rows == [
-               [F.uuid(1), s1.version, 0],
-               [F.uuid(1), s2.version, 1],
-               [F.uuid(2), s2.version, 0]
-             ]
+      # ClickHouse keeps each version until a merge; DuckDB's keyed table holds the latest row per member
+      history = [
+        [F.uuid(1), s1.version, 0],
+        [F.uuid(1), s2.version, 1],
+        [F.uuid(2), s2.version, 0]
+      ]
+
+      expected = if c.fx.backend == :duckdb, do: Enum.drop(history, 1), else: history
+      assert rows == expected
 
       # a leaver can come back
       props(c, [{1, "country", ~s("IT"), 3}])

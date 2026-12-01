@@ -366,8 +366,12 @@ defmodule Ket.Scripts.Observe.Read do
 
   defp level_filter(level, conds, params) do
     case Map.fetch(@levels, level) do
+      # by name: an enum's number is ClickHouse's (DuckDB's ENUM has no cast to a number)
       {:ok, n} ->
-        {:ok, ["CAST(level, 'Int8') >= {level:Int8}" | conds], Map.put(params, "level", n)}
+        names = for {name, v} <- @levels, v >= n, do: name
+
+        {:ok, ["has({levels:Array(String)}, toString(level))" | conds],
+         Map.put(params, "levels", Enum.sort(names))}
 
       :error ->
         {:error, Error.new(:invalid_input, "level must be debug, info, warn or error")}

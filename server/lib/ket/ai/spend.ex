@@ -529,7 +529,9 @@ defmodule Ket.AI.Spend do
         {:ok, rows}
 
       {:error, e} ->
-        Logger.warning("AI spend base of #{env_id} not loaded: #{Exception.message(e)}")
+        # a backend may return a bare reason (DuckDB's :analytics_not_running), not an exception
+        why = if is_exception(e), do: Exception.message(e), else: inspect(e)
+        Logger.warning("AI spend base of #{env_id} not loaded: #{why}")
         {:error, :unavailable}
     end
   catch

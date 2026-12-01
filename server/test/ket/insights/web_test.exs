@@ -106,8 +106,8 @@ defmodule Ket.Insights.WebTest do
         """
       end
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot, consent,
         retention_days, received_at, url, host, pathname, referring_domain, utm_source, utm_medium,

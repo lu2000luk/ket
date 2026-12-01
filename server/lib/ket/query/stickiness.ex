@@ -53,7 +53,7 @@ defmodule Ket.Query.Stickiness do
 
         sql = """
           SELECT toUInt8(#{i}) AS s, bd, n_int AS n, h.1 AS ks, h.2 AS vs FROM (
-            SELECT #{if b, do: "bd", else: "'' AS bd"}, sumMap([c], [toUInt64(1)]) AS h FROM (
+            SELECT #{if b, do: "bd", else: "'' AS bd"}, #{Ket.Analytics.dialect().histogram("c")} AS h FROM (
               SELECT #{Groups.actor(ctx)} AS u, #{bv} AS bd, toUInt64(#{Ket.Analytics.dialect().uniq(Range.bucket_sql(unit, "ts"), :exact, nil)}) AS c
               FROM #{from}
               WHERE #{w}

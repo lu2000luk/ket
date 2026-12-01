@@ -35,7 +35,7 @@ defmodule KetWeb.AIRealtimeTest do
     )
 
     Application.put_env(:ket, Ket.Storage, root: dir)
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.AI.Spend, conn: ch)
 
     on_exit(fn ->

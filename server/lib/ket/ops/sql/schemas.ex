@@ -26,9 +26,10 @@ defmodule Ket.Ops.SQL.Input do
       },
       dialect: %Schema{
         type: :string,
-        enum: ["ketql", "clickhouse"],
+        enum: ["ketql", "clickhouse", "duckdb"],
         description:
-          "`ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged)"
+          "`ketql` (default: ClickHouse SQL plus sugar) or the analytics backend's own SQL, unchanged " <>
+            "(`clickhouse`, `duckdb`)"
       },
       params: %Schema{
         type: :object,

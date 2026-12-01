@@ -1,6 +1,9 @@
 defmodule Ket.Analytics.Capabilities do
   @moduledoc """
   What an analytics backend can do (11 §3.3). Code branches on these flags, never on the backend name.
+
+  Added (track I, #194): `body_input` - a statement can read rows sent in the request body (ClickHouse
+  `input()`, so a long id list never goes into a URL); without it such lists are an array parameter.
   """
   defstruct [
     :name,
@@ -17,7 +20,8 @@ defmodule Ket.Analytics.Capabilities do
     editor_isolation: :db_users,
     server_export: [],
     sample: :sample_clause,
-    async_query: true
+    async_query: true,
+    body_input: false
   ]
 
   @type t :: %__MODULE__{
@@ -35,7 +39,8 @@ defmodule Ket.Analytics.Capabilities do
           editor_isolation: :db_users | :parse_tree,
           server_export: [:s3 | :azure | :url | :file],
           sample: :sample_clause | :hash_predicate,
-          async_query: boolean
+          async_query: boolean,
+          body_input: boolean
         }
 
   @doc "The capabilities as a JSON-friendly map (health, instance settings)."

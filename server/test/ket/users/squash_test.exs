@@ -1,6 +1,8 @@
 defmodule Ket.Users.Jobs.SquashTest do
   # The 02 §8.4 squash on a fresh ClickHouse database migrated with the real migrations (Ket.QueryFixture).
-  use Ket.AnalyticsCase, async: true
+  # ClickHouse only: it seeds and asserts with ClickHouse mutations below Ket.Analytics; the DuckDB squash is tested
+  # by #195's store tests.
+  use Ket.AnalyticsCase, async: true, backends: [:clickhouse]
 
   alias Ket.QueryFixture, as: F
   alias Ket.Users.Jobs.Squash

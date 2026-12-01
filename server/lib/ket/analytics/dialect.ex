@@ -56,13 +56,33 @@ defmodule Ket.Analytics.Dialect do
   @callback list_slice(list :: sql, offset :: sql, len :: sql) :: sql
   @callback list_has(list :: sql, value :: sql) :: sql
   @callback fold(lambda :: sql, list :: sql, init :: sql) :: sql
+  @doc "`n` empty funnel attempt states `(live, reached)`, each a pair of empty `UInt64` lists: a fold's start."
+  @callback funnel_states(n :: pos_integer) :: sql
+  @doc """
+  `{first, ref}`: `first` evaluates `expr` where it stands (ClickHouse: `expr AS name`), `ref` reads it again later
+  in the same expression (ClickHouse: `name`; DuckDB has no aliases inside an expression: `expr` again).
+  """
+  @callback inline_alias(expr :: sql, name :: String.t()) :: {sql, sql}
 
   # funnels, retention, windows
   @callback window_funnel(window_s :: pos_integer, ts :: sql, conds :: [sql]) :: sql
   @callback retention(conds :: [sql]) :: sql
   @callback lag(expr :: sql, n :: pos_integer, default :: sql) :: sql
   @callback limit_by(n :: pos_integer, keys :: sql) :: sql
-  @callback fill(from :: sql, to :: sql, step :: sql) :: sql
+  @doc """
+  `body` (a SELECT) ordered by `keys` and `col` with every bucket of `col` from `from_fill` to `to_fill` (the
+  scalars of `Ket.Query.Range.with_sql/4`, step 1 `unit`: `MINUTE` … `YEAR`, local calendar units in the `tz`
+  param) present for each distinct `keys` value; an added row has `defaults` (`[{column, sql}]`) for the other
+  columns. ClickHouse: `ORDER BY … WITH FILL` on a new line indented `indent`.
+  """
+  @callback fill(
+              body :: sql,
+              keys :: [sql],
+              col :: sql,
+              unit :: String.t(),
+              defaults :: [{String.t(), sql}],
+              indent :: String.t()
+            ) :: sql
 
   # strings, JSON, hashes
   @callback regex_match(expr :: sql, re :: sql) :: sql
@@ -70,6 +90,19 @@ defmodule Ket.Analytics.Dialect do
   @callback regex_replace_all(expr :: sql, re :: sql, by :: sql) :: sql
   @callback hash64(expr :: sql) :: sql
   @callback uuid_v7_time(expr :: sql) :: sql
+  @doc "The UTC offset (seconds) of zone `tz` at unix second `x`."
+  @callback tz_offset(x :: sql, tz :: sql) :: sql
+  @doc """
+  `x` `op` (`"+"` / `"-"`) `n` `unit`s of calendar time in the `tz` param's zone (`x` is a value in that zone:
+  ClickHouse `toTimeZone(…, {tz:String})`, a bucket start, `from_fill`).
+  """
+  @callback shift_local(x :: sql, op :: String.t(), n :: sql | integer, unit :: String.t()) :: sql
+  @doc "`(values, counts)`: the sorted distinct values of `x` in the group and how often each occurs."
+  @callback histogram(x :: sql) :: sql
+  @doc "Date `x` plus `n` days, still a date."
+  @callback add_days(x :: sql, n :: sql) :: sql
+  @doc "The local date of `x`, a value in the `tz` param's zone (ClickHouse: the value's own zone)."
+  @callback local_date(x :: sql) :: sql
   @callback json_string(json_text :: sql) :: sql
   @callback json_text(col :: sql, path :: [String.t()]) :: sql
   @callback json_keys(col :: sql) :: sql
@@ -81,4 +114,9 @@ defmodule Ket.Analytics.Dialect do
 
   # statement level
   @callback explain_estimate(sql) :: sql
+
+  # backends without native TTLs (`Ket.Analytics.Janitor`): the predicate of rows a ClickHouse TTL expression has
+  # expired by the `{now:DateTime64(3)}` parameter
+  @callback ttl_expired(ch_ttl :: sql) :: sql
+  @optional_callbacks ttl_expired: 1
 end

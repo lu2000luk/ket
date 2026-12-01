@@ -1,10 +1,12 @@
 defmodule Ket.Query.KetQL do
   @moduledoc """
   KetQL (02 §10.7): ClickHouse `SELECT` plus HogQL-style sugar, translated to plain ClickHouse SQL, and the shape
-  checks of raw mode (`dialect: "clickhouse"`).
+  checks of raw mode (the active analytics backend's own dialect: `"clickhouse"`, or `"duckdb"`, whose engine reads
+  KetQL output through its ClickHouse function shim, 11 §3.4).
 
-  Isolation is not here: every query runs as the environment's own ClickHouse user (`Ket.Analytics.CH.Editor`), so a
-  translation bug can only produce a wrong query over that environment's views. These checks are defense in depth.
+  Isolation is not here: every query runs as the environment's own ClickHouse user (`Ket.Analytics.CH.Editor`), or
+  through the DuckDB editor's parse-tree check (`Ket.Analytics.DuckDB.Editor`), so a translation bug can only
+  produce a wrong query over that environment's views. These checks are defense in depth.
 
   ## Front end
 
@@ -85,7 +87,7 @@ defmodule Ket.Query.KetQL do
   def views, do: @views |> Map.keys() |> Enum.sort()
 
   @doc """
-  Translates (KetQL) or checks (raw) one query. Options: `:dialect` (`"ketql"` default, `"clickhouse"`), `:database`
+  Translates (KetQL) or checks (raw) one query. Options: `:dialect` (`"ketql"` default, or the backend's own), `:database`
   (the env's view database, qualifies generated joins), `:params` (values of `{name:Type}` parameters),
   `:variables`, `:prop_types`, `:group_types`, `:cohorts`.
 
@@ -161,8 +163,21 @@ defmodule Ket.Query.KetQL do
     end)
   end
 
-  defp dialect(d) when d in ["ketql", "clickhouse"], do: :ok
-  defp dialect(_), do: {:error, Error.new(:invalid_input, "dialect must be ketql or clickhouse")}
+  # raw SQL is the active analytics backend's own (11 §3.4): another backend's dialect is refused, naming this one
+  defp dialect("ketql"), do: :ok
+
+  defp dialect(d) do
+    active = Atom.to_string(Ket.Analytics.name())
+
+    if d == active,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:invalid_input, "dialect must be ketql or #{active}", %{
+           dialect: if(is_binary(d), do: String.slice(d, 0, 32)),
+           active: active
+         })}
+  end
 
   defp located({:error, msg, pos}, src), do: {:error, error(msg, pos, src)}
   defp located(ok, _), do: ok

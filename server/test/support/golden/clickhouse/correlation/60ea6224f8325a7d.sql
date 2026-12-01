@@ -4,7 +4,7 @@ WITH fromUnixTimestamp64Milli({now:Int64}, 'UTC') AS now_ts,
      toStartOfDay(from_ts, {tz:String}) AS from_fill,
      toDateTime(to_ts + toIntervalMillisecond(999), {tz:String}) AS to_fill
 SELECT bd, k1, k2, s, f, cs, fs, odds, p FROM (
-  SELECT *, row_number() OVER (PARTITION BY bd ORDER BY k1 = '' DESC, abs(log(odds)) DESC, k1, k2) AS rn
+  SELECT *, row_number() OVER (PARTITION BY bd ORDER BY k1 = '' DESC, greatest(odds, 1 / odds) DESC, k1, k2) AS rn
   FROM (
     SELECT bd, k1, k2, s, f, cs, fs, odds,
            erfc(abs(log(odds)) / sqrt(1 / (s + 1) + 1 / (cs - s + 1) + 1 / (f + 1) + 1 / (fs - f + 1)) / sqrt(2)) AS p

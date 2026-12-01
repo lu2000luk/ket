@@ -627,7 +627,7 @@ defmodule Ket.ExperimentsTest do
             "toUUID('00000000-0000-0000-0000-000000000000'), 365)"
         end)
 
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id, first_ts,
         last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days) VALUES #{values}
       """)

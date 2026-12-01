@@ -40,7 +40,7 @@ defmodule KetWeb.AIAccountingTest do
     previous = Application.get_env(:ket, Ket.AI)
     Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"], max_attempts: 1)
     Application.put_env(:ket, Ket.Storage, root: dir)
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.AI.Spend, conn: ch)
     Application.put_env(:ket, Ket.AI.Endpoints, conn: ch)
     Catalog.invalidate()

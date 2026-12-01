@@ -293,7 +293,8 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       {1, data} = Rows.encode(:consent_records, env.id, [rec])
 
       :ok =
-        Ket.CH.insert_rowbinary("#{fx.db}.consent_records", Rows.columns(:consent_records), data,
+        Ket.Analytics.insert_encoded("#{fx.db}.consent_records", data,
+          columns: Rows.columns(:consent_records),
           conn: fx.w,
           settings: [insert_deduplicate: 0]
         )
@@ -406,8 +407,8 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       record!(fx, env, @present, %{}, "anon-9", "FR")
 
       %{rows: [[days]]} =
-        Ch.query!(
-          fx.w,
+        F.exec!(
+          fx,
           "SELECT retention_days FROM #{fx.db}.consent_records WHERE distinct_id = 'anon-9'"
         )
 

@@ -25,7 +25,8 @@ defmodule Ket.Query.Correlation do
   `((s + 1) / (S - s + 1)) / ((f + 1) / (F - f + 1))`; `p` is the two-sided p-value of the log odds ratio
   (normal approximation, standard error `sqrt` of the sum of the four smoothed cells' reciprocals).
   Features with fewer than `min_users` users are dropped, then those with `p > max_p_value` (when set); the
-  top `limit` by `|log odds|` are returned.
+  top `limit` by `|log odds|` are returned, ranked by `greatest(odds, 1 / odds)` (the same order; a division is
+  exact on every backend, ClickHouse's `log` is not, so equal ratios tie and fall back to the feature keys).
 
   A `breakdown` (as in kind `funnel`: the user's attributed value, top `limit` values by entered users and
   `$other`) runs the correlation per value. `sampling` (explicit or automatic) samples the funnel and the
@@ -126,7 +127,7 @@ defmodule Ket.Query.Correlation do
     sql = """
     WITH #{with_sql}
     SELECT bd, k1, k2, s, f, cs, fs, odds, p FROM (
-      SELECT *, row_number() OVER (PARTITION BY bd ORDER BY k1 = '' DESC, abs(log(odds)) DESC, k1, k2) AS rn
+      SELECT *, row_number() OVER (PARTITION BY bd ORDER BY k1 = '' DESC, greatest(odds, 1 / odds) DESC, k1, k2) AS rn
       FROM (
         SELECT bd, k1, k2, s, f, cs, fs, odds,
                erfc(abs(log(odds)) / sqrt(1 / (s + 1) + 1 / (cs - s + 1) + 1 / (f + 1) + 1 / (fs - f + 1)) / sqrt(2)) AS p

@@ -10,7 +10,8 @@ defmodule Ket.Query.Executor do
 
   @doc """
   Options: `:conn`, `:query_id`; for the SQL editor also `:username`, `:password`, `:database` (run as that
-  ClickHouse user), `:format` (`rows` is then the raw body) and `ch_message: true` (the ClickHouse message goes into
+  ClickHouse user; DuckDB: the env schema), `:raw` (a query in the backend's own dialect, not KetQL), `:trusted`
+  (Ket's own editor statement), `:format` (`rows` is then the raw body) and `ch_message: true` (the ClickHouse message goes into
   `details.message`; it can echo the query text, so only for callers who wrote the query).
   """
   @spec run(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}
@@ -24,7 +25,7 @@ defmodule Ket.Query.Executor do
 
     q_opts =
       [conn: conn, settings: settings, timeout: timeout] ++
-        Keyword.take(opts, [:username, :password, :database, :format])
+        Keyword.take(opts, [:username, :password, :database, :format, :raw, :trusted])
 
     case Ket.Analytics.query({c.sql, c.params}, q_opts) do
       {:ok, r} ->
@@ -36,6 +37,10 @@ defmodule Ket.Query.Executor do
 
       {:error, %AError{} = e} ->
         {:error, if(opts[:ch_message], do: with_message(map_error(e), e), else: map_error(e))}
+
+      # refused by the backend before it ran (the DuckDB editor's parse-tree check)
+      {:error, %Error{} = e} ->
+        {:error, e}
 
       {:error, e} ->
         {:error, Error.ch_unavailable(__MODULE__, e)}

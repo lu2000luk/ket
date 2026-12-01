@@ -76,9 +76,18 @@ defmodule Ket.Analytics.CaseTest do
     assert Process.get(:ket_analytics_backend) == nil
   end
 
-  test "normalize drops insight meta, rounds floats, keeps error codes" do
-    assert AnalyticsCase.normalize({:ok, %{meta: %{cached: true}, series: [%{value: 0.1 + 0.2}]}}) ==
+  test "normalize drops insight meta, keeps error codes; floats compare within 1e-8 relative" do
+    assert AnalyticsCase.same?(
+             AnalyticsCase.normalize(
+               {:ok, %{meta: %{cached: true}, series: [%{value: 0.1 + 0.2}]}}
+             ),
              AnalyticsCase.normalize({:ok, %{meta: %{}, series: [%{value: 0.3}]}})
+           )
+
+    refute AnalyticsCase.same?(
+             AnalyticsCase.normalize({:ok, %{series: [%{value: 0.3}]}}),
+             AnalyticsCase.normalize({:ok, %{series: [%{value: 0.30001}]}})
+           )
 
     assert AnalyticsCase.normalize({:error, %Ket.Error{code: :invalid_input, message: "a"}}) ==
              {:error, :invalid_input}

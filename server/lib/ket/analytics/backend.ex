@@ -50,6 +50,10 @@ defmodule Ket.Analytics.Backend do
   @callback estimate(stmt, opts :: keyword) :: {:ok, map} | {:error, term}
   @callback cancel(query_id :: String.t(), opts :: keyword) :: :ok
   @callback progress(query_id_prefix :: String.t(), opts :: keyword) :: map
+  @callback describe(table, opts :: keyword) :: {:ok, [[String.t()]]} | {:error, term}
+
+  # a backup copy of an embedded database (`Ket.Analytics.backup/1`); `{:ok, :none}` on a server backend
+  @callback backup(opts :: keyword) :: {:ok, term} | {:error, term}
 
   # SQL editor isolation (02 §10.7.4)
   @callback editor_ensure(env_id :: String.t(), opts :: keyword) ::

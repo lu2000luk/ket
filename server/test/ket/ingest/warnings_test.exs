@@ -11,7 +11,7 @@ defmodule Ket.Ingest.WarningsTest do
 
   setup_all do
     fx = F.setup_db()
-    {:ok, w} = Ch.start_link(F.conn() ++ [database: fx.db])
+    w = F.db_conn(fx)
     boot = Application.get_env(:ket, :boot, [])
     host = System.get_env("KET_DEPS_HOST", "127.0.0.1")
 
@@ -30,8 +30,7 @@ defmodule Ket.Ingest.WarningsTest do
       F.drop(fx)
     end)
 
-    {:ok, r} = Ch.start_link(F.conn())
-    %{fx: fx, fx_conn: r}
+    %{fx: fx, fx_conn: fx.r}
   end
 
   setup do

@@ -43,7 +43,7 @@ defmodule Ket.CohortsExtraTest do
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
 
     %{
-      fx: Map.take(fx, [:db, :canon, :w, :r]),
+      fx: Map.take(fx, [:backend, :db, :canon, :w, :r]),
       prj: prj,
       env: env.id,
       envu: uuid(env.id, "env"),
@@ -79,7 +79,7 @@ defmodule Ket.CohortsExtraTest do
 
   defp props(c, rows) do
     for {user, key, value, version} <- rows do
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
       SELECT toUUID('#{c.envu}'), toUUID('#{F.uuid(user)}'), '#{key}', '#{value}', 'string', #{version}, 0, now64(3), generateUUIDv4()
       """)
@@ -549,12 +549,12 @@ defmodule Ket.CohortsExtraTest do
     # a formula from an end user is neutralized; a property stored under a merged id still reads
     props(c, [{2, "evil", ~s("=1+1"), 1}, {9, "alias", ~s("via9"), 1}])
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, is_deleted, created_at)
     SELECT toUUID('#{c.envu}'), toUUID('#{F.uuid(9)}'), toUUID('#{F.uuid(2)}'), 'x', 'identify', 1, 0, now64(3)
     """)
 
-    Ch.query!(c.fx.w, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+    F.exec!(c.fx, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
 
     {:ok, page3} =
       Ops.run("cohorts.export", c.viewer, %{

@@ -73,13 +73,20 @@ defmodule Ket.Query.FunnelsOracleTest do
   end
 
   defp run(conn, %{events: evs, n: n, funnel: f}) do
-    list = Enum.map_join(Enum.sort(evs), ", ", fn {t, m} -> "(#{t}, #{m})" end)
+    list =
+      Enum.map_join(Enum.sort(evs), ", ", fn {t, m} -> "(toUInt64(#{t}), toUInt32(#{m}))" end)
+
+    # DuckDB's list of unnamed structs has no type name to cast to; its elements are typed already
+    evs =
+      if Ket.Analytics.name() == :duckdb,
+        do: "[#{list}]",
+        else: "CAST([#{list}], 'Array(Tuple(UInt64, UInt32))')"
 
     sql = """
     SELECT level, if(level = 0, [], st[level].2) AS times FROM (
       SELECT st, arrayCount(c -> notEmpty(c.2), st) AS level FROM (
         SELECT #{Funnels.fold_sql(f, n)} AS st
-        FROM (SELECT CAST([#{list}], 'Array(Tuple(UInt64, UInt32))') AS evs)
+        FROM (SELECT #{evs} AS evs)
       )
     )
     """

@@ -1,6 +1,8 @@
 # analytics-dialect baseline (#191, 11 §3.4). `allow <path> <reason>`: stays ClickHouse-only or is prose.
 # `<path> <count> <issues>`: ClickHouse SQL still written inline; the named issues move it behind Ket.Analytics.Dialect
 # (#194 DuckDB / #197 Doris query dialect, #195 DuckDB / #198 Doris stores) and lower or delete the line.
+# As built #194: DuckDB reads these lines' ClickHouse functions through its shim (priv/duckdb/compat.sql and
+# Ket.Analytics.DuckDB.Compat, 11 §7.3), so the "#194 #197" lines stay until Doris (#197) needs them moved.
 allow server/lib/ket/connectors/clickhouse.ex the clickhouse connector talks to a customer's ClickHouse (03 §12)
 allow server/lib/ket/query/ast.ex OpenAPI description prose ("sampled reads SAMPLE 0.1"), not SQL
 allow server/lib/ket/ops/sql/query.ex OpenAPI description prose about the editor's SETTINGS rule, not SQL
@@ -13,7 +15,7 @@ server/lib/ket/ai/satisfaction/store.ex 7 #195 #198 stores
 server/lib/ket/ai/spend.ex 2 #194 #197 query dialect
 server/lib/ket/behavior.ex 4 #194 #197 query dialect
 server/lib/ket/behavior/compute.ex 5 #194 #197 query dialect
-server/lib/ket/cohorts.ex 12 #194 #197 query dialect
+server/lib/ket/cohorts.ex 9 #194 #197 query dialect
 server/lib/ket/cohorts/actors.ex 2 #194 #197 query dialect
 server/lib/ket/cohorts/definition.ex 1 #194 #197 query dialect
 server/lib/ket/compliance/dsr.ex 2 #195 #198 stores

@@ -139,9 +139,11 @@ defmodule Ket.Users.Read do
         "WHERE env_id = {env:UUID} AND has(#{ks}, key) AND is_deleted = 0 " <>
         "AND positionCaseInsensitiveUTF8(JSONExtractString(value), #{p}) > 0"
 
+    # the derived ids are canonicalized in a subquery, not a lambda (DuckDB's ket_canon reads a table, which a
+    # lambda may not)
     {[
        "(positionCaseInsensitiveUTF8(app, #{p}) > 0 OR " <>
-         "has(arrayMap(x -> #{ctx.canon_fn}(toUUID(x)), #{ids}), u) OR u IN (#{props}))"
+         "u IN (SELECT #{ctx.canon_fn}(toUUID(x)) FROM (SELECT arrayJoin(#{ids}) AS x)) OR u IN (#{props}))"
      ], params}
   end
 

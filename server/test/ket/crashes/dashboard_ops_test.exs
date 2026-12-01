@@ -89,8 +89,8 @@ defmodule Ket.Crashes.DashboardOpsTest do
       |> DateTime.add(-ago_s, :second)
       |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.crash_occurrences (env_id, ts, uuid, issue_id, release, os, platform, level,
         properties, received_at, retention_days)

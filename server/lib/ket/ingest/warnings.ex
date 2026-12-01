@@ -251,7 +251,8 @@ defmodule Ket.Ingest.Warnings do
              count: n,
              first_seen: iso(first),
              last_seen: iso(last),
-             sample: sample,
+             # nil: no row had a sample (DuckDB's filtered arg_max; ClickHouse's default is '')
+             sample: sample || "",
              libs: libs
            }
          end}

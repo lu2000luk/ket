@@ -15,12 +15,24 @@ defmodule Ket.Analytics do
   """
   use Boundary,
     deps: [Ket.CH, Ket.Config, Ket.Error],
-    exports: [Backend, Capabilities, Dialect, Error, Result, Schema]
+    exports: [
+      Backend,
+      Capabilities,
+      Dialect,
+      Error,
+      Janitor,
+      Jobs.Backup,
+      Result,
+      Rollups,
+      Schema
+    ]
 
-  alias Ket.Analytics.{Capabilities, Error, Result}
+  alias Ket.Analytics.{Capabilities, Error, Janitor, Result}
+  alias Ket.Analytics.Jobs.Backup
 
-  @backends %{clickhouse: Ket.Analytics.CH}
+  @backends %{clickhouse: Ket.Analytics.CH, duckdb: Ket.Analytics.DuckDB}
   @override :ket_analytics_backend
+  @used {__MODULE__, :overrides}
 
   @doc "The backend names `KET_ANALYTICS_DB` accepts (each later backend issue adds its own)."
   @spec names() :: [atom]
@@ -55,6 +67,8 @@ defmodule Ket.Analytics do
     unless Map.has_key?(@backends, name),
       do: raise(ArgumentError, "unknown analytics backend #{inspect(name)}: #{inspect(names())}")
 
+    # the lookup below costs nothing on a node that never overrides
+    unless :persistent_term.get(@used, false), do: :persistent_term.put(@used, true)
     Process.put(@override, name)
   end
 
@@ -70,10 +84,19 @@ defmodule Ket.Analytics do
     end
   end
 
-  # this process's override, else the nearest `$callers` ancestor's (Task processes)
+  # this process's override, else the nearest `$callers` (Task processes) or `$ancestors` one's (a GenServer a test
+  # started under its own supervisor)
   defp override do
-    Process.get(@override) || Enum.find_value(Process.get(:"$callers", []), &caller_override/1)
+    if :persistent_term.get(@used, false) do
+      Process.get(@override) ||
+        Enum.find_value(
+          Process.get(:"$callers", []) ++ Process.get(:"$ancestors", []),
+          &caller_override/1
+        )
+    end
   end
+
+  defp caller_override(pid) when not is_pid(pid), do: nil
 
   defp caller_override(pid) do
     case :erlang.process_info(pid, {:dictionary, @override}) do
@@ -160,6 +183,16 @@ defmodule Ket.Analytics do
   @spec insert_encoded(String.t() | atom, iodata, keyword) :: :ok | {:error, term}
   def insert_encoded(table, data, opts), do: backend().insert_encoded(table, data, opts)
 
+  @doc """
+  An insert token from the rows themselves (`<node>:<table>:<sha256>`), for writers that retry a buffer after an
+  error: a retry of a write that did commit (a timeout) is then dropped instead of doubling the rows.
+  """
+  @spec content_token(String.t() | atom, iodata) :: String.t()
+  def content_token(table, data) do
+    hash = :crypto.hash(:sha256, data) |> binary_part(0, 16) |> Base.encode16(case: :lower)
+    "#{node()}:#{table}:#{hash}"
+  end
+
   @doc "`INSERT INTO table <select>`."
   @spec insert_select(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
@@ -207,6 +240,20 @@ defmodule Ket.Analytics do
   @doc "Progress of the running statements whose query id starts with `prefix` (`%{}` when unknown)."
   @spec progress(String.t(), keyword) :: map
   def progress(prefix, opts \\ []), do: backend().progress(prefix, opts)
+
+  @doc "The columns of `table` as `[name, logical type]` rows (the ingest boot check, `Ket.Ingest.Rows.verify/2`)."
+  @spec describe(String.t() | atom, keyword) :: {:ok, [list]} | {:error, term}
+  def describe(table, opts \\ []), do: backend().describe(table, opts)
+
+  @doc """
+  A backup of an embedded analytics database (`{:ok, path}`); `{:ok, :none}` on a server backend, which its own
+  tooling backs up. Options: `:keep` (copies kept), `:dir`, `:conn`.
+  """
+  @spec backup(keyword) :: {:ok, term} | {:error, term}
+  def backup(opts \\ []), do: backend().backup(opts)
+
+  @doc "This context's `Ket.Jobs` contribution: the hourly TTL janitor and the daily embedded backup (`ch_maint`)."
+  def jobs, do: [crontab: [Janitor.cron(), Backup.cron()]]
 
   # ---- SQL editor isolation (02 §10.7.4) ----
 

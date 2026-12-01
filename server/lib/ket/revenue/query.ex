@@ -344,7 +344,7 @@ defmodule Ket.Revenue.Query do
     c1 AS (SELECT *, sum(dm) OVER (#{cw} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cur FROM d),
     c AS (
       SELECT *, cur - dm AS prev,
-             max(cur) OVER (#{cw} ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS peak
+             ifNull(max(cur) OVER (#{cw} ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS peak
       FROM c1
     )
     """
@@ -352,19 +352,27 @@ defmodule Ket.Revenue.Query do
     {sql, params}
   end
 
-  defp fill(prep),
-    do: "WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{Range.interval_sql(prep.interval)}"
+  # `body` (ending in its GROUP BY) ordered by `keys` and `b`, with every bucket of the range (ClickHouse: WITH FILL
+  # after `sep`); filled rows get `defaults`
+  defp fill(prep, body, keys, defaults, sep),
+    do:
+      Ket.Analytics.dialect().fill(
+        body,
+        keys,
+        "b",
+        Range.interval_sql(prep.interval),
+        defaults,
+        sep
+      )
+
+  defp zeros(cols), do: for(c <- cols, do: {c, "0"})
 
   defp bucket(prep, x), do: Range.bucket_sql(prep.interval, x)
 
   defp body(kind, q, prep, ctx, params) when kind in [:timeline, :timeline_all] do
     {c, params} = changes(q, prep, ctx, params, breakdown: kind == :timeline)
 
-    sql = """
-    #{c}
-    SELECT toUnixTimestamp(b) AS t, formatDateTime(b, #{@fmt}, {tz:String}) AS bucket, bd, xdm, xda, xdt, dc,
-           new_mrr, expansion, contraction, churned, reactivation, n_new, n_churned, n_react
-    FROM (
+    series = """
       SELECT b, bd, sum(dm) AS xdm, sum(da) AS xda, sum(dt) AS xdt, sum(toInt64(cur > 0) - toInt64(prev > 0)) AS dc,
              sumIf(cur, prev <= 0 AND cur > 0 AND peak <= 0) AS new_mrr,
              sumIf(cur - prev, prev > 0 AND cur > prev) AS expansion,
@@ -375,8 +383,18 @@ defmodule Ket.Revenue.Query do
              countIf(prev > 0 AND cur <= 0) AS n_churned,
              countIf(prev <= 0 AND cur > 0 AND peak > 0) AS n_react
       FROM (SELECT *, #{bucket(prep, "ts")} AS b FROM c WHERE ts >= from_ts)
-      GROUP BY bd, b
-      ORDER BY bd, b #{fill(prep)}
+      GROUP BY bd, b\
+    """
+
+    cols =
+      ~w(xdm xda xdt dc new_mrr expansion contraction churned reactivation n_new n_churned n_react)
+
+    sql = """
+    #{c}
+    SELECT toUnixTimestamp(b) AS t, formatDateTime(b, #{@fmt}, {tz:String}) AS bucket, bd, xdm, xda, xdt, dc,
+           new_mrr, expansion, contraction, churned, reactivation, n_new, n_churned, n_react
+    FROM (
+    #{fill(prep, series, [{"bd", "''"}], zeros(cols), "\n  ")}
     )
     """
 
@@ -417,8 +435,7 @@ defmodule Ket.Revenue.Query do
         SELECT toUnixTimestamp(b) AS t, formatDateTime(b, #{@fmt}, {tz:String}) AS bucket, bd,
                gross, refunds, chargebacks, net, payments, refund_count, chargeback_count, payers
         FROM (
-          SELECT #{bucket(prep, "ts")} AS b, bd, #{aggs} #{rows}
-          GROUP BY bd, b ORDER BY bd, b #{fill(prep)}
+        #{fill(prep, "  SELECT #{bucket(prep, "ts")} AS b, bd, #{aggs} #{rows}\n  GROUP BY bd, b", [{"bd", "''"}], zeros(~w(gross refunds chargebacks net payments refund_count chargeback_count payers)), " ")}
         )
         """,
         else: "SELECT bd, #{aggs} #{rows} GROUP BY bd"
@@ -441,8 +458,7 @@ defmodule Ket.Revenue.Query do
       if kind == :users,
         do: """
         SELECT toUnixTimestamp(b) AS t, users FROM (
-          SELECT #{bucket(prep, "ts")} AS b, #{agg} AS users FROM #{ctx.database}.events WHERE #{where}
-          GROUP BY b ORDER BY b #{fill(prep)}
+        #{fill(prep, "  SELECT #{bucket(prep, "ts")} AS b, #{agg} AS users FROM #{ctx.database}.events WHERE #{where}\n  GROUP BY b", [], zeros(["users"]), " ")}
         )
         """,
         else: "SELECT #{agg} FROM #{ctx.database}.events WHERE #{where}"
@@ -453,9 +469,7 @@ defmodule Ket.Revenue.Query do
   defp body(:trials, q, prep, ctx, params) do
     {r, params} = base(q, prep, ctx, params, upto: :now)
 
-    sql = """
-    SELECT toUnixTimestamp(b) AS t, formatDateTime(b, #{@fmt}, {tz:String}) AS bucket, tbd, started, converted
-    FROM (
+    series = """
       SELECT #{bucket(prep, "st")} AS b, tbd, count() AS started, countIf(conv) AS converted
       FROM (
         SELECT source_id, subscription_id, minIf(ts, kind = 'trial_start') AS st,
@@ -465,7 +479,13 @@ defmodule Ket.Revenue.Query do
         HAVING countIf(kind = 'trial_start') > 0
       )
       WHERE st >= from_ts AND st < to_ts
-      GROUP BY tbd, b ORDER BY tbd, b #{fill(prep)}
+      GROUP BY tbd, b\
+    """
+
+    sql = """
+    SELECT toUnixTimestamp(b) AS t, formatDateTime(b, #{@fmt}, {tz:String}) AS bucket, tbd, started, converted
+    FROM (
+    #{fill(prep, series, [{"tbd", "''"}], zeros(~w(started converted)), " ")}
     )
     """
 
@@ -535,8 +555,7 @@ defmodule Ket.Revenue.Query do
         if kind == :cohort,
           do: """
           SELECT toUnixTimestamp(b) AS t, formatDateTime(b, #{@fmt}, {tz:String}) AS bucket, cid, rev, payers FROM (
-            SELECT #{bucket(prep, "x.ts")} AS b, m.cid AS cid, #{aggs} #{join}
-            GROUP BY cid, b ORDER BY cid, b #{fill(prep)}
+          #{fill(prep, "  SELECT #{bucket(prep, "x.ts")} AS b, m.cid AS cid, #{aggs} #{join}\n  GROUP BY cid, b", [{"cid", "''"}], zeros(~w(rev payers)), " ")}
           )
           """,
           else: "SELECT m.cid AS cid, #{aggs} #{join} GROUP BY cid"

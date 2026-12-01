@@ -692,14 +692,14 @@ defmodule Ket.FeedbackTest do
       {:ok, {_, bin}} = Ket.ID.decode(out.id)
       uuid = Ecto.UUID.load!(bin)
 
-      assert Ch.query!(
-               c.fx.w,
+      assert F.exec!(
+               c.fx,
                "SELECT text, source, sentiment_value, sentiment_score, rating, distinct_id, estimated " <>
                  "FROM #{c.fx.db}.feedback WHERE uuid = '#{uuid}'"
              ).rows == [["Coupon field does nothing", "api", "negative", 0.0, 1, "u_1", 0]]
 
-      assert Ch.query!(
-               c.fx.w,
+      assert F.exec!(
+               c.fx,
                "SELECT message, kind, app_user_id, sentiment_value FROM #{c.fx.db}.feedback_texts " <>
                  "WHERE feedback_id = '#{uuid}'"
              ).rows == [["Coupon field does nothing", "bug", "u_1", "negative"]]
@@ -732,8 +732,8 @@ defmodule Ket.FeedbackTest do
       assert :ok = Oban.Testing.perform_job(Submitted, remirror.args, repo: Repo.impl())
       assert length(jobs("Ket.Webhooks.Dispatch")) == 1
 
-      assert Ch.query!(
-               c.fx.w,
+      assert F.exec!(
+               c.fx,
                "SELECT tags FROM #{c.fx.db}.feedback FINAL WHERE uuid = '#{uuid}'"
              ).rows == [[["t"]]]
     end

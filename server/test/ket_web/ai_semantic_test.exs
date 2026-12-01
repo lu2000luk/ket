@@ -20,7 +20,7 @@ defmodule KetWeb.AISemanticTest do
 
   setup_all do
     fx = F.setup_db()
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.AI.SemanticCache, read: ch, write: ch)
 
     on_exit(fn ->

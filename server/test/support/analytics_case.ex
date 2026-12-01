@@ -16,8 +16,10 @@ defmodule Ket.AnalyticsCase do
   The selection is read from the ExUnit configuration when the test file compiles.
 
   Result parity: `parity(result, key)` records a normalized result (insight `meta` dropped, integral floats to
-  integers (`1.0` equals `1`), other floats to 9 significant digits, errors to their code) per test and call; the second backend to record the same call
-  must equal the first. With one backend it only records.
+  integers (`1.0` equals `1`), errors to their code) per test and call; the second backend to record the same call
+  must equal the first, other floats within 1e-8 relative (as built #194: not a fixed number of digits, which
+  flips at a rounding boundary; ClickHouse's `log` is a fast approximation, about 1e-10 relative). With one
+  backend it only records.
   """
   use Boundary, check: [in: false, out: false]
   import ExUnit.Assertions
@@ -29,6 +31,7 @@ defmodule Ket.AnalyticsCase do
     {repo?, opts} = Keyword.pop(opts, :repo, false)
     {only, opts} = Keyword.pop(opts, :backends)
     {params, tags} = plan(only)
+    global? = not Keyword.get(opts, :async, false)
 
     opts =
       opts
@@ -44,8 +47,8 @@ defmodule Ket.AnalyticsCase do
       @moduletag :analytics
       unquote_splicing(for tag <- tags, do: quote(do: @moduletag(unquote([tag]))))
 
-      setup_all ctx, do: Ket.AnalyticsCase.__enter__(ctx)
-      setup ctx, do: Ket.AnalyticsCase.__enter__(ctx)
+      setup_all ctx, do: Ket.AnalyticsCase.__enter__(ctx, unquote(global?))
+      setup ctx, do: Ket.AnalyticsCase.__enter__(ctx, unquote(global?))
     end
   end
 
@@ -80,9 +83,25 @@ defmodule Ket.AnalyticsCase do
   defp planned(_, [first | _] = selected, _inc, _), do: {selected, backend: first}
 
   @doc false
-  def __enter__(ctx) do
+  # a module that is not async also sets the node's KET_ANALYTICS_DB for its run: processes it reaches without the
+  # process override (a named GenServer the app started, like Ket.AI.Spend) use its backend too
+  def __enter__(ctx, global? \\ false) do
     Ket.Analytics.put_backend(ctx.backend)
+    if global?, do: put_global(ctx.backend)
     if ctx[:test], do: Process.put(@test_key, {ctx.module, ctx.test})
+    :ok
+  end
+
+  defp put_global(nil), do: :ok
+
+  defp put_global(backend) do
+    boot = Application.get_env(:ket, :boot, [])
+
+    if boot[:analytics_db] != backend do
+      Application.put_env(:ket, :boot, Keyword.put(boot, :analytics_db, backend))
+      ExUnit.Callbacks.on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    end
+
     :ok
   end
 
@@ -96,6 +115,10 @@ defmodule Ket.AnalyticsCase do
   def parity(result, key \\ :default) do
     case Process.get(@test_key) do
       nil ->
+        result
+
+      # a sampled read picks its users by a per-backend hash (11 §4.1): no parity by design
+      _ when is_map(key) and is_map_key(key, "sampling") ->
         result
 
       {mod, test} ->
@@ -123,17 +146,38 @@ defmodule Ket.AnalyticsCase do
       end)
 
     with {first, expected} <- seen do
-      assert value == expected,
-             "#{backend} result differs from #{first} for #{inspect(elem(id, 2))} (call #{elem(id, 3)})"
+      assert same?(value, expected),
+             "#{backend} result differs from #{first} for #{inspect(elem(id, 2))} (call #{elem(id, 3)})" <>
+               "\n#{first}: #{show(expected)}\n#{backend}: #{show(value)}"
     end
   end
+
+  # equal, floats within 1e-8 relative (two engines' libm differ in the last bits; a fixed number of digits flips
+  # at a rounding boundary)
+  @doc false
+  def same?(a, b) when is_float(a) and is_float(b),
+    do: abs(a - b) <= 1.0e-8 * max(abs(a), abs(b))
+
+  def same?(a, b) when is_list(a) and is_list(b),
+    do: length(a) == length(b) and Enum.all?(Enum.zip(a, b), fn {x, y} -> same?(x, y) end)
+
+  def same?(a, b) when is_tuple(a) and is_tuple(b),
+    do: same?(Tuple.to_list(a), Tuple.to_list(b))
+
+  def same?(%_{} = a, b), do: a == b
+
+  def same?(a, b) when is_map(a) and is_map(b),
+    do: Map.keys(a) == Map.keys(b) and Enum.all?(a, fn {k, v} -> same?(v, Map.fetch!(b, k)) end)
+
+  def same?(a, b), do: a == b
+
+  defp show(v), do: v |> inspect(limit: 60, printable_limit: 200) |> String.slice(0, 3000)
 
   @doc "The backend-independent part of a result."
   def normalize({:ok, %{meta: _} = m}), do: {:ok, normalize(Map.delete(m, :meta))}
   def normalize({:error, %{code: code}}), do: {:error, code}
   # one backend's UInt is another's DOUBLE; integral floats below 2^53 are exact as integers
   def normalize(f) when is_float(f) and f == trunc(f) and abs(f) < 9.0e15, do: trunc(f)
-  def normalize(f) when is_float(f), do: :erlang.float_to_binary(f, [{:scientific, 8}])
   def normalize(%_{} = s), do: s
   def normalize(m) when is_map(m), do: Map.new(m, fn {k, v} -> {k, normalize(v)} end)
   def normalize(l) when is_list(l), do: Enum.map(l, &normalize/1)

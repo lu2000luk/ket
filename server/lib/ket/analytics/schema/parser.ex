@@ -260,6 +260,10 @@ defmodule Ket.Analytics.Schema.Parser do
       m = Regex.run(~r/\AMODIFY TTL (.*)\z/, a) ->
         %{t | ttl: Enum.at(m, 1)}
 
+      # the sorting key gains columns added in the same ALTER (ai_spend_* gain `app`, 0165)
+      m = Regex.run(~r/\AMODIFY ORDER BY (.*)\z/, a) ->
+        %{t | order_by: String.trim(Enum.at(m, 1))}
+
       true ->
         t
     end
