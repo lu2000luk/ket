@@ -585,41 +585,43 @@ const FLAGS = {
   },
 };
 
+// The agent has no page (owner item 3c): /agent opens the side panel, and the old run URLs open its wide view on
+// that tab, over the overview (its widgets quiet: the wide view hides it).
+const RUN_OPS: Record<string, Fixture> = {
+  ...agentOps,
+  "events.volume": { rows: [] },
+  "ai_spend.query": { period: "day", timezone: "Europe/Rome", rows: [] },
+  "issues.list": { issues: [], next: null },
+};
+
 export const AGENT_SHOTS: Shot[] = [
-  { area: "agent", name: "home", route: "/acme/app/staging/agent", ops: agentOps },
-  {
-    area: "agent",
-    name: "home-empty",
-    route: "/acme/app/production/agent",
-    ops: { ...agentOps, "agent.runs_list": { runs: [], next: null } },
-  },
   {
     area: "agent",
     name: "run-approvals",
     route: "/acme/app/staging/agent/agr_flags",
-    ops: agentOps,
+    ops: RUN_OPS,
     waitFor: "Approve all",
   },
   {
     area: "agent",
     name: "run-done",
     route: "/acme/app/staging/agent/agr_done",
-    ops: agentOps,
+    ops: RUN_OPS,
     waitFor: "Undo",
   },
   {
     area: "agent",
     name: "run-timeline",
     route: "/acme/app/staging/agent/agr_flags/timeline",
-    ops: agentOps,
+    ops: RUN_OPS,
     waitFor: "Plan updated",
   },
   {
     area: "agent",
     name: "run-audit",
     route: "/acme/app/staging/agent/agr_done/audit",
-    ops: agentOps,
-    waitFor: "insights.update",
+    ops: RUN_OPS,
+    waitFor: "agent.proposals_decide",
   },
   {
     area: "agent",
@@ -628,6 +630,16 @@ export const AGENT_SHOTS: Shot[] = [
     ops: { ...agentOps, ...FLAGS },
     storage: { "ket:agent:open": "1", "ket:agent:run:env_staging": "agr_flags" },
     waitFor: "Approve all",
+  },
+  {
+    // the header's history: search, status, Mine, the runs newest first
+    area: "agent",
+    name: "panel-history",
+    route: "/acme/app/staging/flags",
+    ops: { ...agentOps, ...FLAGS },
+    storage: { "ket:agent:open": "1", "ket:agent:run:env_staging": "agr_flags" },
+    waitFor: "Approve all",
+    clicks: ["History"],
   },
   {
     // "Create with agent" on the ad-hoc export editor: the reply's SQL replaced the editor, its diff open

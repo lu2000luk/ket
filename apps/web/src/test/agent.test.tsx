@@ -1,6 +1,7 @@
 // #111: the agent UI against a mocked API: the thread built from events, approval cards (approve, reject with a
-// reason, typed confirmation, approve all), undo on an applied card, the viewer's ask-only composer, starting a run
-// from /agent, and the side panel's ⌘J toggle.
+// reason, typed confirmation, approve all), undo on an applied card, the viewer's ask-only composer, and the side
+// panel (owner item 3c: no agent page): /agent and old run URLs open it, the wide view's tabs, the history's server
+// search and filters, and the ⌘J toggle.
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { type AgentEvent, buildThread, opOf, pageContext } from "@/lib/agent";
@@ -188,7 +189,8 @@ describe("agent thread", () => {
   });
 });
 
-describe("run page", () => {
+// the old run URL opens the panel's wide view on the run, so these also cover the redirect
+describe("run in the panel's wide view", () => {
   it("approves one card, rejects another with a reason", async () => {
     const { api, decided } = agentApi(WAITING);
     const { findAllByRole, user } = renderRoute("/acme/app/staging/agent/agr_1", { api });
@@ -373,20 +375,85 @@ describe("run page", () => {
   });
 });
 
-describe("agent home and panel", () => {
-  it("starts a run with the picked mode and model, then opens it", async () => {
+describe("agent panel (no agent page)", () => {
+  type Call = { name: string; input: unknown };
+  const called = (calls: Call[], name: string, input: Record<string, unknown>) =>
+    calls.some(
+      (c) =>
+        c.name === name &&
+        Object.entries(input).every(([k, v]) => (c.input as Record<string, unknown>)[k] === v),
+    );
+
+  it("/agent opens the side panel over the overview; a new conversation starts in it", async () => {
     const { api } = agentApi([], "completed");
-    const { findByLabelText, user, router } = renderRoute("/acme/app/staging/agent", { api });
+    const { findByRole, findByLabelText, user, router } = renderRoute("/acme/app/staging/agent", {
+      api,
+    });
+    const panel = await findByRole("complementary", { name: "Agent" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/acme/app/staging"));
+    expect(panel.hasAttribute("data-agent-wide")).toBe(false);
     await user.type(await findByLabelText("Message the agent"), "what changed this week?{Enter}");
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/acme/app/staging/agent/agr_new"),
+      expect(api.calls.find((c) => c.name === "agent.runs_create")?.input).toMatchObject({
+        env_id: "env_staging",
+        message: "what changed this week?",
+        mode: "propose",
+        model_mode: "smart",
+      }),
     );
-    expect(api.calls.find((c) => c.name === "agent.runs_create")?.input).toMatchObject({
-      env_id: "env_staging",
-      message: "what changed this week?",
-      mode: "propose",
-      model_mode: "smart",
-    });
+    await waitFor(() => expect(localStorage.getItem("ket:agent:run:env_staging")).toBe("agr_new"));
+    expect(router.state.location.pathname).toBe("/acme/app/staging");
+  });
+
+  it("an old run URL opens the wide view on its tab; Collapse and navigating leave it", async () => {
+    const { api } = agentApi(WAITING);
+    const { findByRole, getByRole, user, router } = renderRoute(
+      "/acme/app/staging/agent/agr_1/timeline",
+      { api },
+    );
+    const panel = await findByRole("complementary", { name: "Agent" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/acme/app/staging"));
+    await waitFor(() => expect(panel.getAttribute("data-agent-wide")).toBe("true"));
+    expect(within(panel).getByRole("tab", { name: "Timeline" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(await within(panel).findByRole("table", { name: "Run timeline" })).toBeTruthy();
+
+    await user.click(within(panel).getByRole("tab", { name: "Audit" }));
+    await waitFor(() => expect(called(api.calls, "audit.list", { actor_id: "agr_1" })).toBe(true));
+
+    await user.click(within(panel).getByRole("button", { name: "Collapse" }));
+    await waitFor(() => expect(panel.hasAttribute("data-agent-wide")).toBe(false));
+    expect(within(panel).queryByRole("tab")).toBeNull();
+
+    await user.click(within(panel).getByRole("button", { name: "Expand" }));
+    await waitFor(() => expect(panel.getAttribute("data-agent-wide")).toBe("true"));
+    await router.navigate({ to: "/acme/app/staging/flags" as "/" });
+    await waitFor(() =>
+      expect(getByRole("complementary", { name: "Agent" }).hasAttribute("data-agent-wide")).toBe(
+        false,
+      ),
+    );
+  });
+
+  it("history searches on the server, narrows by status and to mine, and opens a run", async () => {
+    const { api } = agentApi([], "completed");
+    localStorage.setItem("ket:agent:open", "1");
+    const { findByRole, user } = renderRoute("/acme/app/staging/flags", { api });
+    const panel = await findByRole("complementary", { name: "Agent" });
+    await user.click(within(panel).getByRole("button", { name: "History" }));
+    const list = await findByRole("dialog", { name: "History" });
+    const search = within(list).getByRole("combobox", { name: "Search conversations" });
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    await user.type(search, "archive");
+    await waitFor(() => expect(called(api.calls, "agent.runs_list", { q: "archive" })).toBe(true));
+    await user.click(within(list).getByRole("button", { name: "Mine" }));
+    await waitFor(() =>
+      expect(called(api.calls, "agent.runs_list", { q: "archive", mine: true })).toBe(true),
+    );
+    await user.click(await within(list).findByRole("option", { name: /Archive checkout-v2/ }));
+    expect(await within(panel).findByRole("heading", { name: "Archive checkout-v2" })).toBeTruthy();
+    expect(localStorage.getItem("ket:agent:run:env_staging")).toBe("agr_1");
   });
 
   it("⌘J toggles the side panel", async () => {
@@ -398,5 +465,12 @@ describe("agent home and panel", () => {
     expect(await findByRole("complementary", { name: "Agent" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "j", ctrlKey: true });
     await waitFor(() => expect(queryByRole("complementary", { name: "Agent" })).toBeNull());
+  });
+
+  it("has no agent page in the nav", async () => {
+    const { api } = agentApi([], "completed");
+    const { findByRole, queryByRole } = renderRoute("/acme/app/staging/flags", { api });
+    await findByRole("heading", { level: 1 });
+    expect(queryByRole("link", { name: "Agent" })).toBeNull();
   });
 });

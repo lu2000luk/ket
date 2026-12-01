@@ -1,6 +1,5 @@
-// `/agent/$runId/timeline` (07 §5.13, #111 run timeline): every persisted event of the run in order, its time since
-// the first message, what it was and how long tool calls took (a bar scaled to the slowest call).
-import { createFileRoute } from "@tanstack/react-router";
+// The run timeline (07 §5.13, #111), a tab of the panel's wide view: every persisted event of the run in order, its
+// time since the first message, what it was and how long tool calls took (a bar scaled to the slowest call).
 import {
   Bot,
   CircleAlert,
@@ -15,15 +14,10 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Section } from "@/components/page";
 import { QueryError } from "@/components/states";
 import { type AgentEvent, formatMicros, opOf, useRunEvents } from "@/lib/agent";
 import { useApi } from "@/lib/api";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
-
-export const Route = createFileRoute("/$org/$project/$env/agent/$runId/timeline")({
-  component: Timeline,
-});
 
 const KIND: Record<string, [MessageKey, typeof Bot]> = {
   "msg.user": ["agent.ev.msg_user", MessageSquare],
@@ -91,10 +85,8 @@ const offset = (ms: number) =>
     ? `+${(ms / 1000).toFixed(1)}s`
     : `+${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
 
-function Timeline() {
-  const { env } = Route.useRouteContext();
-  const { runId } = Route.useParams();
-  const live = useRunEvents(useApi(), env.id, runId);
+export function RunTimeline({ envId, runId }: { envId: string; runId: string }) {
+  const live = useRunEvents(useApi(), envId, runId);
   // agent_plan's own call and result are the "Plan updated" row; a proposed change's call is its proposal row
   const rows = useMemo(() => {
     const plan = new Set(
@@ -186,20 +178,16 @@ function Timeline() {
     },
   ];
 
-  return (
-    <Section>
-      {live.error && live.events.length === 0 ? (
-        <QueryError error={live.error} retry={live.refresh} className="" />
-      ) : (
-        <DataGrid
-          id="agent-timeline"
-          label={t("agent.timeline_title")}
-          columns={columns}
-          rows={live.run ? rows : undefined}
-          rowKey={(e) => String(e.seq)}
-          loading={!live.run}
-        />
-      )}
-    </Section>
+  return live.error && live.events.length === 0 ? (
+    <QueryError error={live.error} retry={live.refresh} className="" />
+  ) : (
+    <DataGrid
+      id="agent-timeline"
+      label={t("agent.timeline_title")}
+      columns={columns}
+      rows={live.run ? rows : undefined}
+      rowKey={(e) => String(e.seq)}
+      loading={!live.run}
+    />
   );
 }

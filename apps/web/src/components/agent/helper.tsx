@@ -1,14 +1,13 @@
 // An agent helper embedded in a page (08 §13): the scratchpad's and the script editor's own conversation, beside
 // the code it works on. It is the shared `Conversation` with the page's workspace attached to every message, its
 // run remembered per workspace (not the side panel's), and the side panel kept closed while it is mounted.
-import { Link } from "@tanstack/react-router";
 import { Maximize2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import { type AgentEvent, type AgentRun, formatMicros, type PageContext } from "@/lib/agent";
 import { t } from "@/lib/i18n";
-import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
+import { can, type MeEnv, type MeProject } from "@/lib/session";
 import { Conversation } from "./conversation";
 import { useAgent } from "./panel";
 import { Ago, RunStatusBadge } from "./parts";
@@ -35,7 +34,6 @@ const saveRun = (k: string, id: string | null) => {
 export const canUseHelper = (project: MeProject) => can(project, "agent:read");
 
 export function AgentHelper({
-  org,
   project,
   env,
   memberId,
@@ -48,7 +46,6 @@ export function AgentHelper({
   onFresh,
   onFocusRequest,
 }: {
-  org: MeOrg;
   project: MeProject;
   env: MeEnv;
   memberId: string;
@@ -99,7 +96,6 @@ export function AgentHelper({
     return () => embed?.(null);
   }, [embed, onFocusRequest]);
 
-  const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const [run, setRun] = useState<AgentRun>();
   return (
     <WorkspaceProvider value={workspace}>
@@ -137,13 +133,12 @@ export function AgentHelper({
           >
             <Plus aria-hidden />
           </Button>
-          {runId && (
+          {runId && agent && (
             <Button
               size="icon-xs"
               variant="ghost"
-              aria-label={t("agent.open_page")}
-              title={t("agent.open_page")}
-              render={<Link to={`${base}/agent/${runId}` as "/"} />}
+              aria-label={t("agent.expand")}
+              onClick={() => agent.openRun(runId, { wide: true })}
             >
               <Maximize2 aria-hidden />
             </Button>

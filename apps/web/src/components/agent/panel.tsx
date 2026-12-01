@@ -1,11 +1,12 @@
 // The agent side panel (07 §5.13): a right-hand docked panel from 1024 px (a sheet below), toggled with ⌘J or the
-// top-bar button, its open state and run remembered per viewer. Pages reach it through `useAgent().ask(...)`;
-// the top bar adds "Explain this chart" on an insight and "Ask for an insight" on the insights pages.
+// top-bar button, its open state and run remembered per viewer. Pages reach it through `useAgent().ask(...)` and
+// `openRun(id)`; the top bar adds "Explain this chart" on an insight and "Ask for an insight" on the insights pages.
+// The agent has no page of its own (owner item 3c): the history is the header's menu, and Expand turns the panel
+// into a wide view of the run (Conversation, Timeline, Audit) in the content area's place.
 // shortcut: those two start an agent run (or fill the composer) instead of #113's NL→insight / explain Ops; switch
 // to them when #113 lands on this branch.
-import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation } from "@tanstack/react-router";
-import { ChartLine, History, Maximize2, Plus, Sparkles, X } from "lucide-react";
+import { useLocation } from "@tanstack/react-router";
+import { ChartLine, Maximize2, Minimize2, Plus, Sparkles, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -18,17 +19,17 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Tip } from "@/components/ui/tooltip";
 import { shortcutText } from "@/lib/actions";
-import { type AgentRun, formatMicros, pageContext, prefs } from "@/lib/agent";
-import { opQuery, useApi } from "@/lib/api";
+import { type AgentRun, formatMicros, pageContext, prefs, useRun } from "@/lib/agent";
 import { t } from "@/lib/i18n";
 import { can, type Me, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Conversation, type Seed } from "./conversation";
+import { RunHistory } from "./history";
 import { Ago, RunStatusBadge } from "./parts";
+import { type RunTab, WideRun } from "./wide";
 
 interface AgentScope {
   me: Me;
@@ -44,6 +45,17 @@ interface AgentApi {
   toggle: (v: boolean) => void;
   runId: string | null;
   setRunId: (id: string | null) => void;
+  /**
+   * opens the panel on a run; `wide` opens the wide view on `tab` (links to a run, the old run URLs), over the page
+   * at `at` (default: the current one)
+   */
+  openRun: (id: string, o?: { wide?: boolean; tab?: RunTab; at?: string }) => void;
+  /** the wide view: the panel in the content area's place, with the run's Timeline and Audit tabs; it belongs to
+   * the page it opened over, so navigating leaves it */
+  wide: boolean;
+  setWide: (v: boolean) => void;
+  tab: RunTab;
+  setTab: (tab: RunTab) => void;
   /** opens the panel on a new conversation with `text` in the composer, or sent at once with `send` */
   ask: (s: Omit<Seed, "n">) => void;
   seed?: Seed;
@@ -68,6 +80,9 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
     env ? prefs.panelRun(env.id) : null,
   );
   const [seed, setSeed] = useState<Seed>();
+  const pathname = useLocation({ select: (l) => l.pathname });
+  const [wideAt, setWideAt] = useState<string | null>(null);
+  const [tab, setTab] = useState<RunTab>("conversation");
   const helper = useRef<(() => void) | null>(null);
   const [embedded, setEmbedded] = useState(false);
   const embed = useCallback((focus: (() => void) | null) => {
@@ -79,10 +94,21 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
   useEffect(() => {
     if (env) setRunIdState(prefs.panelRun(env.id));
   }, [env]);
+  // another page (the sidebar, a link) leaves the wide view, so the page shows; only on a real change, not on mount,
+  // where a child (the old run URL) may just have opened it over the page it navigates to
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    setWideAt((w) => (w === pathname ? w : null));
+  }, [pathname]);
+  const setWide = useCallback((v: boolean) => setWideAt(v ? pathname : null), [pathname]);
 
   const setOpen = useCallback((v: boolean) => {
     setOpenState(v);
     prefs.setOpen(v);
+    // closing leaves the wide view: the next open is the side panel again
+    if (!v) setWideAt(null);
   }, []);
   const setRunId = useCallback(
     (id: string | null) => {
@@ -101,6 +127,7 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
         if (helper.current) return helper.current();
         setOpenState((o) => {
           prefs.setOpen(!o);
+          if (o) setWideAt(null);
           return !o;
         });
       }
@@ -118,14 +145,55 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
     [setOpen, setRunId],
   );
 
+  const openRun = useCallback(
+    (id: string, o: { wide?: boolean; tab?: RunTab; at?: string } = {}) => {
+      setRunId(id);
+      setTab(o.tab ?? "conversation");
+      setOpen(true);
+      setWideAt(o.wide ? (o.at ?? pathname) : null);
+    },
+    [setOpen, setRunId, pathname],
+  );
+
   // a quick action elsewhere still opens the side panel: only the toggle goes to the helper
   const toggle = useCallback(
     (v: boolean) => (helper.current ? helper.current() : setOpen(v)),
     [setOpen],
   );
+  // the wide view belongs to a run: a new conversation leaves it
+  const wide = wideAt === pathname && open && !!runId;
   const value = useMemo<AgentApi>(
-    () => ({ open, setOpen, toggle, runId, setRunId, ask, seed, embedded, embed }),
-    [open, setOpen, toggle, runId, setRunId, ask, seed, embedded, embed],
+    () => ({
+      open,
+      setOpen,
+      toggle,
+      runId,
+      setRunId,
+      openRun,
+      wide,
+      setWide,
+      tab,
+      setTab,
+      ask,
+      seed,
+      embedded,
+      embed,
+    }),
+    [
+      open,
+      setOpen,
+      toggle,
+      runId,
+      setRunId,
+      openRun,
+      wide,
+      setWide,
+      tab,
+      ask,
+      seed,
+      embedded,
+      embed,
+    ],
   );
   if (!enabled) return children;
   return <AgentContext.Provider value={value}>{children}</AgentContext.Provider>;
@@ -146,13 +214,16 @@ function useNarrow() {
   return narrow;
 }
 
-/** The docked panel (≥ 1024 px) or the right sheet (below); renders nothing while closed. */
+/**
+ * The docked panel (≥ 1024 px) or the right sheet (below); renders nothing while closed. The wide view takes the
+ * content panel's place (the shell hides it next to `data-agent-wide`), also over a page with an embedded helper,
+ * whose own Expand opens it.
+ */
 export function AgentDock({ scope }: { scope: AgentScope }) {
   const agent = useAgent();
   const narrow = useNarrow();
-  // the full run page shows the same conversation: no second copy beside it
-  const onAgentPage = useLocation({ select: (l) => /\/agent(\/|$)/.test(l.pathname) });
-  if (!agent || !scope.env || !scope.project || !scope.org || agent.embedded) return null;
+  if (!agent || !scope.env || !scope.project || !scope.org) return null;
+  if (agent.embedded && !agent.wide) return null;
   const body = <PanelBody scope={scope as Required<AgentScope>} />;
   if (narrow)
     return (
@@ -164,18 +235,25 @@ export function AgentDock({ scope }: { scope: AgentScope }) {
           initialFocus={() =>
             document.querySelector<HTMLElement>('[data-slot="sheet-popup"] textarea') ?? true
           }
-          className="w-[min(100vw,420px)] max-w-none p-0"
+          className={cn("max-w-none p-0", agent.wide ? "w-screen" : "w-[min(100vw,420px)]")}
         >
           <SheetTitle className="sr-only">{t("agent.panel_title")}</SheetTitle>
           {body}
         </SheetPopup>
       </Sheet>
     );
-  if (!agent.open || onAgentPage) return null;
+  if (!agent.open) return null;
   return (
     <aside
       aria-label={t("agent.panel_title")}
-      className="flex w-(--agent-w,400px) shrink-0 flex-col border-s bg-background"
+      data-agent-wide={agent.wide || undefined}
+      className={cn(
+        "flex shrink-0 flex-col bg-background",
+        // wide: in the floating content panel's frame (inset 8, radius 12, hairline border)
+        agent.wide
+          ? "my-2 me-2 min-w-0 flex-1 overflow-hidden rounded-3xl border"
+          : "w-(--agent-w,400px) border-s",
+      )}
     >
       {body}
     </aside>
@@ -189,21 +267,38 @@ function PanelBody({ scope }: { scope: Required<AgentScope> }) {
   const pathname = useLocation({ select: (l) => l.pathname });
   const context = pageContext(pathname, base);
   if (!agent) return null;
+  const conversation = (
+    <Conversation
+      key={agent.runId ?? `new-${agent.seed?.n ?? 0}`}
+      env={env}
+      project={project}
+      memberId={me.member.id}
+      runId={agent.runId}
+      onRunCreated={(r) => agent.setRunId(r.id)}
+      context={context}
+      seed={agent.runId ? undefined : agent.seed}
+      compact
+      // the wide view shows the run's facts beside the thread
+      header={agent.wide ? undefined : (run) => run && <RunLine run={run} />}
+    />
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PanelHeader base={base} env={env} />
-      <Conversation
-        key={agent.runId ?? `new-${agent.seed?.n ?? 0}`}
-        env={env}
-        project={project}
-        memberId={me.member.id}
-        runId={agent.runId}
-        onRunCreated={(r) => agent.setRunId(r.id)}
-        context={context}
-        seed={agent.runId ? undefined : agent.seed}
-        compact
-        header={(run) => run && <RunLine run={run} />}
-      />
+      <PanelHeader env={env} />
+      {agent.wide && agent.runId ? (
+        <WideRun
+          orgId={org.id}
+          envId={env.id}
+          memberId={me.member.id}
+          runId={agent.runId}
+          tab={agent.tab}
+          onTab={agent.setTab}
+        >
+          {conversation}
+        </WideRun>
+      ) : (
+        conversation
+      )}
     </div>
   );
 }
@@ -221,21 +316,26 @@ function RunLine({ run }: { run: AgentRun }) {
   );
 }
 
-function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
+function RunTitle({ envId, runId }: { envId: string; runId: string }) {
+  const title = useRun(envId, runId).data?.title;
+  return (
+    <h2 className="min-w-0 flex-1 truncate ps-1 text-section" title={title ?? undefined}>
+      {title || t("agent.untitled")}
+    </h2>
+  );
+}
+
+function PanelHeader({ env }: { env: MeEnv }) {
   const agent = useAgent();
-  const api = useApi();
-  const runs = useQuery({
-    ...opQuery<{ runs: AgentRun[] }>(api, "agent.runs_list", { env_id: env.id, limit: 20 }),
-    enabled: !!agent?.open,
-  });
   if (!agent) return null;
-  const current = runs.data?.runs.find((r) => r.id === agent.runId);
   return (
     <header className="flex h-(--topbar-h) shrink-0 items-center gap-1 border-b px-3">
       <Sparkles aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <h2 className="min-w-0 flex-1 truncate ps-1 text-section" title={current?.title ?? undefined}>
-        {agent.runId ? (current?.title ?? t("agent.panel_title")) : t("agent.new")}
-      </h2>
+      {agent.runId ? (
+        <RunTitle envId={env.id} runId={agent.runId} />
+      ) : (
+        <h2 className="min-w-0 flex-1 truncate ps-1 text-section">{t("agent.new")}</h2>
+      )}
       <Button
         size="icon-sm"
         variant="ghost"
@@ -244,41 +344,25 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
       >
         <Plus aria-hidden className="size-4" />
       </Button>
-      <Menu>
-        <MenuTrigger
-          render={<Button size="icon-sm" variant="ghost" aria-label={t("agent.history")} />}
-        >
-          <History aria-hidden className="size-4" />
-        </MenuTrigger>
-        <MenuPopup align="end" className="w-72">
-          {(runs.data?.runs ?? []).length === 0 ? (
-            <p className="px-2 py-1.5 text-meta text-muted-foreground">
-              {t("agent.history_empty")}
-            </p>
-          ) : (
-            runs.data?.runs.map((r) => (
-              <MenuItem key={r.id} onClick={() => agent.setRunId(r.id)}>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{r.title || t("agent.untitled")}</span>
-                  <span className="text-meta text-muted-foreground">
-                    {t(`agent.run.${r.status}`)} · <Ago iso={r.updated_at} />
-                  </span>
-                </span>
-              </MenuItem>
-            ))
-          )}
-          <MenuSeparator />
-          <MenuItem render={<Link to={`${base}/agent` as "/"} />}>{t("agent.recent")}</MenuItem>
-        </MenuPopup>
-      </Menu>
+      <RunHistory
+        envId={env.id}
+        current={agent.runId}
+        // a pick keeps the view: the wide view shows the picked run
+        onPick={(r) => agent.openRun(r.id, { wide: agent.wide, tab: agent.tab })}
+      />
       {agent.runId && (
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={t("agent.open_page")}
-          render={<Link to={`${base}/agent/${agent.runId}` as "/"} />}
+          aria-label={agent.wide ? t("agent.collapse") : t("agent.expand")}
+          aria-pressed={agent.wide}
+          onClick={() => agent.setWide(!agent.wide)}
         >
-          <Maximize2 aria-hidden className="size-4" />
+          {agent.wide ? (
+            <Minimize2 aria-hidden className="size-4" />
+          ) : (
+            <Maximize2 aria-hidden className="size-4" />
+          )}
         </Button>
       )}
       <Button

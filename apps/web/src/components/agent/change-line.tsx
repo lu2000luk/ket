@@ -1,9 +1,9 @@
 // "Changed by the agent" (07 §5.13, quality pass: agents' changes are visible): one compact line on an object's
 // page when the dashboard agent made its latest change, from `agent.changes_get` (the audit log; the summary names
-// the changed fields, else the Op's summary, never a new model call). "Show changes" reveals the before/after table, the
-// run link opens the conversation, the dismiss button hides it for this member. A later edit by anyone else hides
-// it on the server.
-import { Link, useRouteContext } from "@tanstack/react-router";
+// the changed fields, else the Op's summary, never a new model call). "Show changes" reveals the before/after table,
+// the run button opens the conversation in the agent panel, the dismiss button hides it for this member. A later edit
+// by anyone else hides it on the server.
+import { useRouteContext } from "@tanstack/react-router";
 import { ChevronDown, Sparkles, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { useDismissed } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
+import { useAgent } from "./panel";
 import { Ago, ChangeTable } from "./parts";
 
 export interface AgentChange {
@@ -41,7 +42,8 @@ export function AgentChangeLine({
   op?: string;
   className?: string;
 }) {
-  const { me, org, project, env } = useRouteContext({ from: "/$org/$project/$env" });
+  const { me, project, env } = useRouteContext({ from: "/$org/$project/$env" });
+  const agent = useAgent();
   const allowed = can(project, "agent:read");
   const q = useOpQuery<{ change: AgentChange | null }>(
     "agent.changes_get",
@@ -60,7 +62,6 @@ export function AgentChangeLine({
 
   const c = q.data?.change;
   if (!c || isDismissed(c.id)) return null;
-  const run = `/${org.slug}/${project.slug}/${env.slug}/agent/${c.run_id}`;
 
   return (
     <section
@@ -96,8 +97,13 @@ export function AgentChangeLine({
           </Button>
         )}
         {/* null: the caller cannot see the run, the link would land on "not shared" */}
-        {c.run_title !== null && (
-          <Button variant="ghost" size="xs" tooltip={c.run_title} render={<Link to={run as "/"} />}>
+        {c.run_title !== null && agent && (
+          <Button
+            variant="ghost"
+            size="xs"
+            tooltip={c.run_title}
+            onClick={() => agent.openRun(c.run_id)}
+          >
             {t("agent.change_run")}
           </Button>
         )}

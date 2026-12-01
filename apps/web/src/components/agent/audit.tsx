@@ -1,19 +1,13 @@
-// `/agent/$runId/audit` (07 §5.7 audit, #111): from the org's audit log, what the agent changed on the member's
-// behalf (actor = the run) and every command on the run (start, messages, decisions, undo: resource = the run),
-// newest first. Needs audit:read.
+// The run's audit trail (07 §5.7 audit, #111), a tab of the panel's wide view: from the org's audit log, what the
+// agent changed on the member's behalf (actor = the run) and every command on the run (start, messages, decisions,
+// undo: resource = the run), newest first. Needs audit:read.
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
 import { Bot, ScrollText, User } from "lucide-react";
-import { Ago } from "@/components/agent/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Section } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { ApiError, opQuery, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
-
-export const Route = createFileRoute("/$org/$project/$env/agent/$runId/audit")({
-  component: Audit,
-});
+import { Ago } from "./parts";
 
 interface Entry {
   id: string;
@@ -39,20 +33,18 @@ function changeLine(e: Entry): string {
     .join(" · ");
 }
 
-function Audit() {
-  const { org } = Route.useRouteContext();
-  const { runId } = Route.useParams();
+export function RunAudit({ orgId, runId }: { orgId: string; runId: string }) {
   const api = useApi();
   const byAgent = useQuery(
     opQuery<{ entries: Entry[] }>(api, "audit.list", {
-      org_id: org.id,
+      org_id: orgId,
       actor_id: runId,
       limit: 200,
     }),
   );
   const onRun = useQuery(
     opQuery<{ entries: Entry[] }>(api, "audit.list", {
-      org_id: org.id,
+      org_id: orgId,
       resource_id: runId,
       limit: 200,
     }),
@@ -118,40 +110,34 @@ function Audit() {
   if (error instanceof ApiError && error.status === 403)
     return <NoAccess description={t("agent.audit_body")} />;
 
-  return (
-    <Section>
-      {error ? (
-        <QueryError
-          error={error}
-          retry={() => {
-            void byAgent.refetch();
-            void onRun.refetch();
-          }}
-          className=""
-        />
-      ) : (
-        <>
-          {truncated && (
-            <p className="text-meta text-muted-foreground">{t("agent.audit_truncated")}</p>
-          )}
-          <DataGrid
-            id="agent-audit"
-            label={t("agent.audit_title")}
-            columns={columns}
-            rows={rows}
-            rowKey={(e) => e.id}
-            loading={!rows}
-            empty={
-              <EmptyState
-                variant="first-run"
-                level={2}
-                icon={<ScrollText aria-hidden />}
-                title={t("agent.audit_empty")}
-              />
-            }
+  return error ? (
+    <QueryError
+      error={error}
+      retry={() => {
+        void byAgent.refetch();
+        void onRun.refetch();
+      }}
+      className=""
+    />
+  ) : (
+    <>
+      {truncated && <p className="text-meta text-muted-foreground">{t("agent.audit_truncated")}</p>}
+      <DataGrid
+        id="agent-audit"
+        label={t("agent.audit_title")}
+        columns={columns}
+        rows={rows}
+        rowKey={(e) => e.id}
+        loading={!rows}
+        empty={
+          <EmptyState
+            variant="first-run"
+            level={2}
+            icon={<ScrollText aria-hidden />}
+            title={t("agent.audit_empty")}
           />
-        </>
-      )}
-    </Section>
+        }
+      />
+    </>
   );
 }
