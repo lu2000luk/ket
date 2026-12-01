@@ -72609,10 +72609,12 @@
                     "x-validate": null
                   },
                   "dialect": {
-                    "description": "`ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged)",
+                    "description": "`ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused)",
                     "enum": [
                       "ketql",
-                      "clickhouse"
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -75580,10 +75582,12 @@
                     "x-validate": null
                   },
                   "dialect": {
-                    "description": "`ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged)",
+                    "description": "`ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused)",
                     "enum": [
                       "ketql",
-                      "clickhouse"
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -78380,7 +78384,7 @@
     "/api/v1/environments/{env_id}/sql": {
       "post": {
         "callbacks": {},
-        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.\n`dialect: \"ketql\"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. `dialect: \"clickhouse\"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with\n`params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nNeeds pii:read too (values are unmasked); audited by query hash.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
+        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.\n`dialect: \"ketql\"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. `dialect: \"clickhouse\"` (or the active backend's `duckdb`/`doris`) runs SQL unchanged.\nBind values as `{name:Type}` parameters with `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nNeeds pii:read too (values are unmasked); audited by query hash.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
         "operationId": "sql.query",
         "parameters": [
           {
@@ -78409,10 +78413,12 @@
                     "x-validate": null
                   },
                   "dialect": {
-                    "description": "`ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged)",
+                    "description": "`ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused)",
                     "enum": [
                       "ketql",
-                      "clickhouse"
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -121489,10 +121495,12 @@
                     "x-validate": null
                   },
                   "dialect": {
-                    "description": "`ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged)",
+                    "description": "`ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused)",
                     "enum": [
                       "ketql",
-                      "clickhouse"
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
                     ],
                     "type": "string",
                     "x-struct": null,

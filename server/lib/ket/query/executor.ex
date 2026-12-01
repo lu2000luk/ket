@@ -10,7 +10,7 @@ defmodule Ket.Query.Executor do
 
   @doc """
   Options: `:conn`, `:query_id`; for the SQL editor also `:username`, `:password`, `:database` (run as that
-  ClickHouse user; DuckDB: the env schema), `:raw` (a query in the backend's own dialect, not KetQL), `:trusted`
+  ClickHouse user; DuckDB: the env schema), `:raw` (a query in the backend's own dialect, not KetQL: no `Ket.Analytics.Dialect.rewrite/2`), `:trusted`
   (Ket's own editor statement), `:format` (`rows` is then the raw body) and `ch_message: true` (the ClickHouse message goes into
   `details.message`; it can echo the query text, so only for callers who wrote the query).
   """
@@ -63,6 +63,10 @@ defmodule Ket.Query.Executor do
 
   def map_error(%AError{kind: :bad_regex}),
     do: Error.new(:invalid_input, "invalid regular expression")
+
+  # a construct the backend's dialect has no equivalent for (Doris, `Ket.Analytics.Doris.Compat.unsupported/1`)
+  def map_error(%AError{code: "capability_missing", message: m}),
+    do: Error.new(:capability_missing, m)
 
   def map_error(%AError{code: code}),
     do: with_status(Error.new(:query_failed, "query failed", %{ch_code: code}), 502)

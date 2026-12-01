@@ -30,7 +30,7 @@ defmodule Ket.Analytics do
   alias Ket.Analytics.{Capabilities, Error, Janitor, Result}
   alias Ket.Analytics.Jobs.Backup
 
-  @backends %{clickhouse: Ket.Analytics.CH, duckdb: Ket.Analytics.DuckDB}
+  @backends %{clickhouse: Ket.Analytics.CH, duckdb: Ket.Analytics.DuckDB, doris: Ket.Analytics.Doris}
   @override :ket_analytics_backend
   @used {__MODULE__, :overrides}
 
@@ -212,6 +212,15 @@ defmodule Ket.Analytics do
   @spec update(String.t() | atom, String.t(), Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
   def update(table, set, where, opts \\ []), do: backend().update(table, set, where, opts)
+
+  @doc """
+  `:ok` when `table` has the `columns` (of logical `types`) a writer sends, else `{:error, {expected, actual}}`
+  (02 §6.6 risk; the batcher's boot check). Options: `:conn` (default `:read`).
+  """
+  @spec verify_columns(String.t() | atom, [String.t()], [String.t()], keyword) ::
+          :ok | {:error, {list, list}}
+  def verify_columns(table, columns, types, opts \\ []),
+    do: backend().verify_columns(table, columns, types, opts)
 
   @doc "Physically removes deleted rows of `table` (06 §5.6.2)."
   @spec purge_physical(String.t() | atom, keyword) :: :ok | {:error, term}

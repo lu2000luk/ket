@@ -159,4 +159,16 @@ defmodule Ket.Analytics.Dialect do
                       json_row: 1,
                       star_except: 1,
                       tuple_gt: 2
+  @doc """
+  The statement as the backend runs it, for a dialect whose compilers' output still holds ClickHouse forms
+  (Doris, #197: `Ket.Analytics.Doris.Compat`); the goldens record it. Without it the text runs unchanged.
+  """
+  @callback rewrite(sql) :: sql
+  @optional_callbacks rewrite: 1
+
+  @doc "`sql` as `dialect` runs it (`rewrite/1` when the dialect has one)."
+  @spec rewrite(module, iodata) :: iodata
+  def rewrite(dialect, sql) do
+    if function_exported?(dialect, :rewrite, 1), do: dialect.rewrite(sql), else: sql
+  end
 end

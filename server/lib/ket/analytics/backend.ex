@@ -43,6 +43,10 @@ defmodule Ket.Analytics.Backend do
               :ok | {:error, term}
   @callback purge_physical(table, opts :: keyword) :: :ok | {:error, term}
 
+  # the batcher's boot check (02 §6.6): the table has the columns a writer sends
+  @callback verify_columns(table, columns :: [String.t()], types :: [String.t()], opts :: keyword) ::
+              :ok | {:error, {expected :: list, actual :: list}}
+
   # reads
   @callback query(stmt, opts :: keyword) :: {:ok, Result.t()} | {:error, Error.t() | term}
   @callback query!(stmt, opts :: keyword) :: Result.t()

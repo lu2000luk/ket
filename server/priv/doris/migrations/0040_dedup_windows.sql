@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0040_dedup_windows.sql (11 §6.1).
+-- ket:noop replays are dropped by their Stream Load label (11 §4.4); Doris has no dedup window setting

@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0095_events_app_namespace.sql (11 §6.1).
+-- ket:noop app_namespace is in the events CREATE TABLE of 0002

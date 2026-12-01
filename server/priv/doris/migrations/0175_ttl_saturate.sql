@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0175_ttl_saturate.sql (11 §6.1).
+-- ket:noop per-row TTLs are deleted by Ket.Analytics.Janitor from Ket.Analytics.Schema (11 §4.1); Doris dates do not wrap

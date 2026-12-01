@@ -14,6 +14,10 @@ COPY server/lib lib
 COPY server/priv priv
 # the bundled docs for /docs, /llms.txt and the docs MCP (R-4, 07 §7); docs/plan is in .dockerignore
 COPY docs priv/docs
+# the ket_funnel Doris UDAF jar (11 §7.6) into priv/doris/udf, with Debian's JDK 21 (this stage only)
+COPY native/doris-udf /src/native/doris-udf
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-21-jdk-headless \
+ && rm -rf /var/lib/apt/lists/* && KET_UDF_JAR=/src/server/priv/doris/udf/ket-udf.jar sh /src/native/doris-udf/build.sh
 COPY server/native native
 # bin/ket-entry (11 §9.2), the entrypoint below
 COPY server/rel rel

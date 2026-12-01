@@ -456,26 +456,14 @@ defmodule Ket.Ingest.Rows do
   end
 
   @doc """
-  Compares `columns/1` and `types/1` with `DESCRIBE TABLE` on `conn` (02 §6.6 risk: column order coupling).
-  `properties` is described as `JSON(...)` but sent as `String`.
+  Compares `columns/1` and `types/1` with the table on `conn` (02 §6.6 risk: column order coupling), through the
+  backend (`Ket.Analytics.verify_columns/4`; ClickHouse describes `properties` as `JSON(...)`, it is sent as
+  `String`).
   """
-  @spec verify(DBConnection.conn(), table()) ::
+  @spec verify(DBConnection.conn() | atom | map, table()) ::
           :ok | {:error, {expected :: list(), actual :: list()}}
-  def verify(conn, table) do
-    rows =
-      case Ket.Analytics.describe(table, conn: conn) do
-        {:ok, rows} -> rows
-        {:error, %{__exception__: true} = e} -> raise e
-        {:error, e} -> raise RuntimeError, "analytics describe failed: #{inspect(e)}"
-      end
-
-    actual =
-      for [name, type | _] <- rows,
-          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
-
-    expected = Enum.zip(columns(table), types(table))
-    if actual == expected, do: :ok, else: {:error, {expected, actual}}
-  end
+  def verify(conn, table),
+    do: Ket.Analytics.verify_columns(table, columns(table), types(table), conn: conn)
 
   defp env_bin(env_id) do
     {:ok, bin} = Ket.ID.decode(env_id, "env")

@@ -1,0 +1,55 @@
+SELECT if(rk <= 1, bd, '$other') AS bdv,
+       [cast(sum(c1) AS BIGINT), cast(sum(c2) AS BIGINT)] AS counts,
+       [if(sum(c2) = 0, NULL, sum(s2) / sum(c2))] AS avg_t,
+       [if(sum(c2) = 0, NULL, percentile_approx_merge(q2))] AS med_t
+FROM (
+  SELECT bd, row_number() OVER (ORDER BY c1 DESC, bd ASC) AS rk,
+         sum(CASE WHEN level >= 1 THEN 1 ELSE 0 END) AS c1, sum(CASE WHEN level >= 2 THEN 1 ELSE 0 END) AS c2,
+         sum(CASE WHEN level >= 2 THEN d2 END) AS s2, percentile_approx_state(if(level >= 2, d2, NULL), 0.5) AS q2
+  FROM (
+    SELECT bd, level,
+           (cast(times[2] AS BIGINT) - cast(times[1] AS BIGINT)) / 1000 AS d2
+    FROM (SELECT u, '' AS bd, level AS level, times AS times FROM (SELECT u, level, times, b_first AS b0 FROM (SELECT *, size(st) AS level, st AS times FROM (      SELECT u, min_by(if((bitand(m, 1) != 0), bv, NULL), if((bitand(m, 1) != 0), ts, NULL)) AS b_first,
+        ket_funnel(cast(cast(unix_timestamp(ts) * 1000 AS BIGINT) AS BIGINT), cast(m AS BIGINT), cast(1209600000 AS BIGINT), cast(1 AS TINYINT), '0,0') AS st
+      FROM (      SELECT u, ts, m, bv FROM (
+        SELECT u, ts, m, bv, lag(m, 1, 0) OVER
+          (PARTITION BY u ORDER BY ts, m) AS pm
+        FROM (        SELECT ket_canon(user_id) AS u, ts, cast(if((event = {p0:String} AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND))), 1, 0) + if(event = {p1:String}, 2, 0) AS BIGINT) AS m, '' AS bv
+        FROM ket.events
+        WHERE env_id = {env:UUID}
+      AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
+      AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 1209600 SECOND
+      AND is_bot = 0
+          AND ket_canon(user_id) IN (SELECT ket_canon(user_id) FROM ket.events WHERE env_id = {env:UUID}
+      AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
+      AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 1209600 SECOND
+      AND is_bot = 0 AND (event = {p0:String} AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND))))
+) AS _ket_d1
+      ) AS _ket_d2 WHERE m != 0 OR pm != 0
+) AS _ket_d3
+      GROUP BY u
+      HAVING sum(CASE WHEN (bitand(m, 1) != 0) THEN 1 ELSE 0 END) > 0
+) AS _ket_d4) AS _ket_d5) AS _ket_d6) AS _ket_d7
+  ) AS _ket_d8
+  GROUP BY bd
+) AS _ket_d9
+GROUP BY bdv
+ORDER BY bdv = '$other', sum(c1) DESC, bdv
+
+-- env = "00000000-0000-0000-0000-0000000000e1"
+-- now = 1775822400000
+-- p0 = "a"
+-- p1 = "b"
+-- tz = "Europe/Rome"
+-- setting readonly = 2
+-- setting max_execution_time = 30
+-- setting max_memory_usage = 2000000000
+-- setting max_bytes_before_external_group_by = 1000000000
+-- setting max_bytes_before_external_sort = 1000000000
+-- setting max_rows_to_read = 5000000000
+-- setting max_result_rows = 50000
+-- setting result_overflow_mode = "throw"
+-- setting max_threads = 0
+-- setting use_query_cache = 0
+-- setting json_type_escape_dots_in_keys = 1
+-- setting log_comment = "{\"op\":\"insights.query\",\"request_id\":null,\"env_id\":\"00000000-0000-0000-0000-0000000000e1\"}"

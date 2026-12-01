@@ -29,6 +29,7 @@ defmodule Ket.Insights.SQL do
   """
   require Logger
 
+  alias Ket.Analytics.Dialect
   alias Ket.Error
   alias Ket.Insights
   alias Ket.Insights.{Async, Cache}
@@ -58,9 +59,21 @@ defmodule Ket.Insights.SQL do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
          {:ok, t, _src} <- do_translate(input, creds, opts) do
-      {:ok, %{sql: t.sql, params: t.params, referenced_views: t.referenced_views}}
+      {:ok,
+       %{sql: backend_sql(input, t.sql), params: t.params, referenced_views: t.referenced_views}}
     end
   end
+
+  # the KetQL translation as the active backend runs it (Doris rewrites the ClickHouse forms, #197)
+  defp backend_sql(input, sql),
+    do:
+      if(raw?(input),
+        do: sql,
+        else: IO.iodata_to_binary(Dialect.rewrite(Ket.Analytics.dialect(), sql))
+      )
+
+  # a query in the backend's own dialect runs as written
+  defp raw?(input), do: (input[:dialect] || "ketql") != "ketql"
 
   @doc """
   Runs one query. Same as `translate/2`, plus `:conn` (the read pool, default `:read`), `:request_id`,
