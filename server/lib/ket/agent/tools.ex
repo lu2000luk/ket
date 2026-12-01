@@ -591,7 +591,7 @@ defmodule Ket.Agent.Tools do
   defp run_raw(ctx, op, args, opts) do
     args = defaults(op, ctx, args)
     t0 = System.monotonic_time(:millisecond)
-    result = replayed(op) || ops().run(op.name, ctx.actor, args, opts)
+    result = run_or_replay(op, ctx.actor, args, opts)
     ms = System.monotonic_time(:millisecond) - t0
     {format(ctx, op, args, result, ms), result, args}
   end
@@ -618,15 +618,20 @@ defmodule Ket.Agent.Tools do
   # replay: %{"sql.query" => output}`; never set outside tests, and never for an Op that changes something
   # the branch exists only in the test build, so no config can reach it in a release
   if Mix.env() == :test do
+    defp run_or_replay(op, actor, args, opts),
+      do: replayed(op) || ops().run(op.name, actor, args, opts)
+
     defp replayed(%{risk: :read, name: name}) do
       case Application.get_env(:ket, __MODULE__, [])[:replay] do
         %{^name => out} -> {:ok, out}
         _ -> nil
       end
     end
-  end
 
-  defp replayed(_op), do: nil
+    defp replayed(_op), do: nil
+  else
+    defp run_or_replay(op, actor, args, opts), do: ops().run(op.name, actor, args, opts)
+  end
 
   # -- proposals (07 §5.7, #111) ------------------------------------------------------------------------------------
 
