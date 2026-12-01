@@ -15,7 +15,8 @@ defmodule Ket.Feedback.Jobs.Submitted do
        `rating`, `rating_scale`, `nps_category`, `sentiment_value`, `sentiment_score`, `answers`) and the user's
        `$survey.<srv_id>` User Store mark.
 
-  Estimated rows (`source = "estimated"`) and re-mirrors after an edit (`mirror_only`) do step 3 only. A retry
+  Estimated rows (`source = "estimated"`) and re-mirrors after an edit (`mirror_only`) do step 3 only. A test
+  survey response (`metadata.test`, `surveys.submit_test`) does none: no hook, webhook, mirror or event. A retry
   repeats every step; each is idempotent (hook bridge writes dedupe on the trigger id, the tables replace by id).
   """
   use Oban.Worker, queue: :default, max_attempts: 10
@@ -31,12 +32,13 @@ defmodule Ket.Feedback.Jobs.Submitted do
   @impl true
   def perform(%Oban.Job{args: %{"id" => id} = args}) do
     with %Entry{deleted_at: nil} = e <- Repo.get(Entry, id),
+         false <- match?(%{"test" => true}, e.metadata),
          %{} = cfg <- Settings.for_env(e.env_id) do
       if args["mirror_only"] == true or e.source == "estimated",
         do: mirror(e, cfg),
         else: submitted(e, cfg)
     else
-      # deleted meanwhile: nothing left to tell
+      # deleted meanwhile, or a test response: nothing to tell
       _ -> :ok
     end
   end
@@ -59,9 +61,6 @@ defmodule Ket.Feedback.Jobs.Submitted do
 
   # 06 §3.5: a survey response is also `$survey_response` (the NPS trend), and its user is not asked again
   defp survey(%{survey_id: nil}), do: :ok
-
-  # a test response (surveys.submit_test) stays out of the NPS trend and never marks anyone answered
-  defp survey(%{metadata: %{"test" => true}}), do: :ok
 
   defp survey(e) do
     at = DateTime.to_unix(e.inserted_at, :millisecond)

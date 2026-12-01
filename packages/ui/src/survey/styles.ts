@@ -30,7 +30,6 @@ h2{margin:0 0 4px;font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:
 .req{color:var(--ket-fb-muted);font-weight:400}
 p{margin:0 0 10px;color:var(--ket-fb-muted)}
 fieldset{border:0;padding:0;margin:10px 0 0;min-width:0}
-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .scale{display:flex;gap:4px}
 .scale label{flex:1 1 0;min-width:0;position:relative}
 .scale span{display:flex;align-items:center;justify-content:center;height:36px;border:1px solid var(--ket-fb-border);

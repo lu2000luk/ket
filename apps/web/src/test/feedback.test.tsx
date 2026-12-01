@@ -7,8 +7,10 @@ import {
   distributionRows,
   type FeedbackItem,
   type FeedbackSettings,
+  fitLogic,
   idFromPrompt,
   keyFromName,
+  type Question,
   questionsProblem,
   rowLabel,
   type Survey,
@@ -318,6 +320,21 @@ describe("feedback helpers", () => {
       index: 0,
       problem: "logic",
     });
+    // fitLogic drops what a move, delete or option change broke and keeps the rest (and the same objects)
+    const ok: Question[] = [{ ...nps, logic: [{ if: "lte", value: 6, goto: "why" }] }, why];
+    expect(fitLogic(ok)).toBe(ok);
+    expect(fitLogic([why, ok[0]] as Question[])[1].logic).toBeUndefined();
+    expect(
+      fitLogic([
+        {
+          ...nps,
+          logic: [
+            { if: "lte" as const, value: 11, goto: "end" },
+            { if: "answered" as const, goto: "end" },
+          ],
+        },
+      ])[0].logic,
+    ).toEqual([{ if: "answered", goto: "end" }]);
     expect(
       cleanQuestion({
         id: "r",
@@ -381,6 +398,14 @@ describe("feedback helpers", () => {
       env_id: "env_1",
       status: "new",
       triaged: true,
+      limit: 50,
+    });
+    expect(
+      listInput("env_1", parseFeedbackSearch({ survey_id: "srv_1", include_test: "yes" })),
+    ).toEqual({
+      env_id: "env_1",
+      survey_id: "srv_1",
+      include_test: true,
       limit: 50,
     });
   });

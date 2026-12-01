@@ -289,7 +289,10 @@ export const feedbackEn = {
   "fb.test_saved":
     "Saved as a test response. Results leave it out unless test responses are shown.",
   "fb.test_again": "Take again",
+  "fb.test_unsaved": "This runs the saved survey. Your unsaved edits are not in it.",
   "fb.show_test": "Test responses ({n})",
+  "fb.test_responses": "Test responses",
+  "fb.test_included": "Included",
   "fb.q_required": "Required",
   "fb.q_required_n": "Question {n} is required",
   "fb.q_choices": "Choices",

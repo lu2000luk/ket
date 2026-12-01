@@ -29,12 +29,14 @@ defmodule Ket.Feedback.Inbox do
   A page of `env_id`'s feedback, newest first. `filters`: the `@filters` fields (exact match), `q` (search: a
   case-insensitive substring of the message or the AI summary), `tag` (rows carrying that tag), `triaged`
   (true / false: AI triage done or pending), `since` / `until` (submit time), `limit`, `after`. Estimated rows
-  (`source = "estimated"`) are listed only when `source: "estimated"` is asked for.
+  (`source = "estimated"`) are listed only when `source: "estimated"` is asked for, test survey responses
+  (`metadata.test`, from `surveys.submit_test`) only with `include_test: true`.
   """
   @spec list(String.t(), map()) :: {:ok, {[Entry.t()], String.t() | nil}} | {:error, Error.t()}
   def list(env_id, filters) do
     q = from(e in Entry, where: e.env_id == ^env_id and is_nil(e.deleted_at))
     q = if filters[:source], do: q, else: where(q, [e], e.source != "estimated")
+    q = if filters[:include_test] == true, do: q, else: without_test(q)
 
     q =
       Enum.reduce(@filters, q, fn f, q ->
@@ -53,6 +55,17 @@ defmodule Ket.Feedback.Inbox do
   rescue
     Ecto.Query.CastError ->
       {:error, Error.new(:invalid_input, "a filter value has the wrong form")}
+  end
+
+  @doc """
+  `q` (on `Entry` as the first binding) without test survey responses (`metadata.test`, `surveys.submit_test`):
+  they stay out of the inbox by default and out of AI triage and clustering.
+  """
+  @spec without_test(Ecto.Query.t()) :: Ecto.Query.t()
+  def without_test(q) do
+    if Repo.dialect() == :postgres,
+      do: where(q, [e], fragment("(?->>'test') IS DISTINCT FROM 'true'", e.metadata)),
+      else: where(q, [e], fragment("coalesce(json_extract(?, '$.test'), 0) != 1", e.metadata))
   end
 
   # `%` and `\` are dropped (neither database escapes them without ESCAPE); `_` matches one character

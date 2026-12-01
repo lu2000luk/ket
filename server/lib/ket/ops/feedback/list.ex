@@ -43,6 +43,10 @@ defmodule Ket.Ops.Feedback.List do
           priority: %Schema{type: :integer, minimum: 1, maximum: 5},
           cluster_id: %Schema{type: :string, description: "`fcl_` id"},
           survey_id: %Schema{type: :string, description: "`srv_` id: that survey's responses"},
+          include_test: %Schema{
+            type: :boolean,
+            description: "list test responses (surveys.submit_test) too; default false"
+          },
           triaged: %Schema{
             type: :boolean,
             description: "AI triage done (true) or pending (false)"
@@ -76,7 +80,7 @@ defmodule Ket.Ops.Feedback.List do
     category, ai_category, ai_sentiment_value, priority, cluster_id, survey_id; q searches message and AI summary
     (case-insensitive substring), tag, triaged (AI triage done or pending), since/until (submit time).
     Satisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is
-    asked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,
+    asked for, test survey responses (metadata.test) unless include_test. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,
     category, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and
     anonymous_id are null for callers without pii:read, who cannot filter by app_user_id either.
     """,
@@ -116,6 +120,7 @@ defmodule Ket.Ops.Feedback.List do
     :priority,
     :cluster_id,
     :survey_id,
+    :include_test,
     :q,
     :tag,
     :triaged,

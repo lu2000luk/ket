@@ -3,7 +3,7 @@ defmodule Ket.Feedback.Triage do
   The data side of AI triage (06 §3.4; the model calls are `Ket.AI.FeedbackTriage`): which rows wait, the daily
   cap, the batch prompt, parsing the model's JSON answer and applying it in one transaction.
 
-  A row waits when it has a message, is not estimated or deleted and has no `ai_triaged_at`. The cap
+  A row waits when it has a message, is not estimated, deleted or a test response and has no `ai_triaged_at`. The cap
   (`ai_triage_daily_cap`, default 2,000) counts rows triaged in the env since 00:00 UTC; anything beyond stays
   untriaged and visible. A row the model left out of its answer is still marked triaged (with null results) so a
   bad answer is not re-sent forever; an upstream failure marks nothing (retried on the next sweep).
@@ -15,7 +15,7 @@ defmodule Ket.Feedback.Triage do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.Feedback.Entry
+  alias Ket.Feedback.{Entry, Inbox}
   alias Ket.Repo
 
   @batch 20
@@ -30,30 +30,30 @@ defmodule Ket.Feedback.Triage do
   @spec pending_envs(DateTime.t()) :: [String.t()]
   def pending_envs(since),
     do:
-      Repo.all(
-        from(e in Entry,
-          where:
-            is_nil(e.ai_triaged_at) and e.inserted_at > ^since and e.source != "estimated" and
-              not is_nil(e.message) and is_nil(e.deleted_at),
-          distinct: true,
-          select: e.env_id
-        )
+      from(e in Entry,
+        where:
+          is_nil(e.ai_triaged_at) and e.inserted_at > ^since and e.source != "estimated" and
+            not is_nil(e.message) and is_nil(e.deleted_at),
+        distinct: true,
+        select: e.env_id
       )
+      |> Inbox.without_test()
+      |> Repo.all()
 
   @doc "Up to `max` waiting rows of `env_id` (oldest first) within what is left of the daily cap `cap`."
   @spec waiting(String.t(), non_neg_integer(), pos_integer(), DateTime.t()) :: [Entry.t()]
   def waiting(env_id, cap, max, now \\ DateTime.utc_now()) do
     case min(cap - triaged_today(env_id, now), max) do
       n when n > 0 ->
-        Repo.all(
-          from(e in Entry,
-            where:
-              e.env_id == ^env_id and is_nil(e.ai_triaged_at) and e.source != "estimated" and
-                not is_nil(e.message) and is_nil(e.deleted_at),
-            order_by: [asc: e.id],
-            limit: ^n
-          )
+        from(e in Entry,
+          where:
+            e.env_id == ^env_id and is_nil(e.ai_triaged_at) and e.source != "estimated" and
+              not is_nil(e.message) and is_nil(e.deleted_at),
+          order_by: [asc: e.id],
+          limit: ^n
         )
+        |> Inbox.without_test()
+        |> Repo.all()
 
       _ ->
         []

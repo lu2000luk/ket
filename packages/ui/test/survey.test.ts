@@ -231,6 +231,14 @@ describe("the renderer", () => {
     const t = setup({ inline: true, look: { accent: "#047857" }, colorScheme: "dark" });
     t.h.goTo("why");
     expect(t.title()).toBe("What should we fix?");
+    // goTo the question on screen (the editor echoing onStep) keeps Back and the focus
+    t.h.goTo("nps");
+    t.pick("3");
+    t.next();
+    const field = t.$("input");
+    t.h.goTo("use");
+    expect(t.$("input")).toBe(field);
+    expect([...t.root.querySelectorAll("button")].some((b) => b.textContent === "Back")).toBe(true);
     expect((document.querySelector("[data-ket-survey]") as HTMLElement).dataset.scheme).toBe(
       "dark",
     );

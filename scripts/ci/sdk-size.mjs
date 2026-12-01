@@ -28,6 +28,7 @@ const BUDGETS = [
       "computed.ts",
       "feedback.ts",
       "feedback-widget.ts",
+      "surveys.ts",
     ],
     budget: 16 * KB,
   },
@@ -79,6 +80,8 @@ const BUDGETS = [
     external: ["modern-screenshot"],
     budget: 14 * KB,
   },
+  // 06 §3.5: in-app surveys, the check plus the @ket/ui/survey renderer in one lazy chunk.
+  { name: "+ surveys (lazy, @ket/ui)", entry: "surveys.ts", without: [], budget: 10 * KB },
 ];
 
 const norm = (p) => p.replace(/\\/g, "/");

@@ -115,6 +115,8 @@ export function createSurvey(
   const trail: number[] = [];
   let closed = false;
   let sent = false;
+  // the question on screen (-1: none, e.g. the thanks card); goTo to it keeps Back, progress and focus
+  let cur = -1;
 
   const close = (answered: boolean) => {
     if (closed) return;
@@ -244,6 +246,7 @@ export function createSurvey(
   };
 
   const thanks = () => {
+    cur = -1;
     const btn = h(
       "button",
       { type: "button", class: "primary", onclick: () => close(true) },
@@ -261,6 +264,7 @@ export function createSurvey(
 
   const render = (i: number, focus: boolean) => {
     if (closed) return;
+    cur = i;
     card.replaceChildren(...([dismiss(), step(i)].filter(Boolean) as Node[]));
     if (focus)
       (card.querySelector("input,textarea,button[type=submit]") as HTMLElement | null)?.focus();
@@ -275,7 +279,7 @@ export function createSurvey(
   return {
     goTo(id) {
       const i = qs.findIndex((q) => q.id === id);
-      if (i < 0 || closed) return;
+      if (i < 0 || closed || i === cur) return;
       trail.length = 0;
       render(i, false);
     },
@@ -312,8 +316,8 @@ function field(
     };
     const group = h(
       "fieldset",
-      {},
-      h("legend", {}, q.prompt),
+      // named by the visible h2, so the prompt is not read twice
+      { "aria-labelledby": `${uid}-q` },
       h(
         "div",
         { class: stars ? "scale stars" : "scale" },
@@ -409,5 +413,5 @@ function field(
       return h("label", { class: "opt" }, i, h("span", {}, c.label));
     }),
   );
-  return h("fieldset", {}, h("legend", {}, q.prompt), list, text);
+  return h("fieldset", { "aria-labelledby": `${uid}-q` }, list, text);
 }

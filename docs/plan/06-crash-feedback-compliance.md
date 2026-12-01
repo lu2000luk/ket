@@ -991,8 +991,9 @@ answers sent through `ket.feedback.send` with `source = "survey"`; `surveys.auto
 in-app messages renderer of #214 (OXU-387) reuses this module instead of building a second one. Test responses: Op
 `surveys.submit_test` (`surveys:write`) stores a response with `metadata.test = true` (only that Op sets it; a
 client's flag is dropped), in any survey state, without a user; `surveys.results` leaves test responses out unless
-`include_test` and counts them in `test_responses`; the after-write job emits no `$survey_response` and marks no
-one answered for them.
+`include_test` and counts them in `test_responses`, and `feedback.list` lists them only with `include_test`; the
+after-write job skips them entirely (no hook, webhook, ClickHouse mirror, `$feedback` or `$survey_response`, no one
+marked answered) and AI triage and clustering never take them.
 
 Imported surveys (R-32, 14 Part B): a survey may be linked to a form on Google Forms, Typeform, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey or Fillout (or any tool through the `form_webhook` kind); its questions map to the types above and its responses are imported as `source = 'survey'` feedback items with `metadata.import`, so results, the inbox, triage, cohorts and the `feedback.surveyResponse` hook treat them like native responses.
 

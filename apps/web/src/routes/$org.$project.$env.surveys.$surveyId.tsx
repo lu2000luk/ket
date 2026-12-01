@@ -80,6 +80,8 @@ function SurveyDetail() {
   const { tab = "results" } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const q = useOpQuery<Survey>("surveys.get", { project_id: project.id, id: params.surveyId });
+  // unsaved question edits: "Take test survey" runs the saved survey and says so
+  const [dirty, setDirty] = useState(false);
   const crumbs = (last: string) => [
     { label: t("fb.surveys"), href: `/${params.org}/${params.project}/${params.env}/surveys` },
     { label: last },
@@ -122,7 +124,7 @@ function SurveyDetail() {
             {s.archived && <StatusBadge tone="neutral" label={t("fb.archived")} />}
           </>
         }
-        actions={can(project, "surveys:write") && <SurveyActions s={s} />}
+        actions={can(project, "surveys:write") && <SurveyActions s={s} dirty={dirty} />}
       />
       <AgentChangeLine type="surveys" id={s.id} />
       <Tabs
@@ -140,7 +142,7 @@ function SurveyDetail() {
         </TabsPanel>
         <TabsPanel value="questions">
           {/* keyed on the questions, not updated_at: archive/restore must not discard unsaved edits */}
-          <Builder key={JSON.stringify(s.questions)} s={s} />
+          <Builder key={JSON.stringify(s.questions)} s={s} onDirty={setDirty} />
         </TabsPanel>
         <TabsPanel value="targeting">
           <Targeting s={s} />
@@ -150,7 +152,7 @@ function SurveyDetail() {
   );
 }
 
-function SurveyActions({ s }: { s: Survey }) {
+function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
   const { project, env } = Route.useRouteContext();
   const params = Route.useParams();
   const navigate = useNavigate();
@@ -179,6 +181,7 @@ function SurveyActions({ s }: { s: Survey }) {
         envId={env.id}
         look={settings.data?.effective.look}
         open={testing}
+        unsaved={dirty}
         onOpenChange={setTesting}
       />
       <Button
@@ -252,7 +255,7 @@ function Results({ s }: { s: Survey }) {
                 <Link
                   to="/$org/$project/$env/feedback"
                   params={params}
-                  search={{ survey_id: s.id }}
+                  search={withTest ? { survey_id: s.id, include_test: "yes" } : { survey_id: s.id }}
                   className="text-meta text-brand-text underline-offset-2 hover:underline"
                 >
                   {t("fb.view_responses")}
@@ -423,7 +426,7 @@ function SentimentCard({ r, options }: { r: SurveyResults; options: SentimentOpt
 
 // --- builder ----------------------------------------------------------------------------------------------------
 
-function Builder({ s }: { s: Survey }) {
+function Builder({ s, onDirty }: { s: Survey; onDirty: (dirty: boolean) => void }) {
   const { project, env } = Route.useRouteContext();
   const settings = useFeedbackSettings(project.id, env.id);
   return (
@@ -433,6 +436,7 @@ function Builder({ s }: { s: Survey }) {
       writable={can(project, "surveys:write")}
       defaults={settings.data?.effective.sentiment_options ?? BUILTIN_OPTIONS}
       look={settings.data?.effective.look}
+      onDirty={onDirty}
     />
   );
 }

@@ -400,19 +400,34 @@ export function questionsProblem(qs: Question[]): { index: number; problem: stri
 
 /** Whether a logic rule of question `i` no longer fits: a target not after it, or a value it cannot take. */
 function logicProblem(qs: Question[], i: number): boolean {
+  return (qs[i].logic ?? []).some((r) => !ruleFits(qs, i, r));
+}
+
+function ruleFits(qs: Question[], i: number, r: LogicRule): boolean {
   const q = qs[i];
-  const later = new Set(qs.slice(i + 1).map((x) => x.id));
-  const ops = logicOps(q.type);
   const scale = scaleOf(q);
-  return (q.logic ?? []).some(
-    (r) =>
-      !ops.includes(r.if) ||
-      (r.goto !== "end" && !later.has(r.goto)) ||
-      (opTakesValue(r.if) &&
-        (scale
-          ? !scale.includes(r.value as number)
-          : !choiceValues(q).includes(r.value as string))),
+  return (
+    logicOps(q.type).includes(r.if) &&
+    (r.goto === "end" || qs.slice(i + 1).some((x) => x.id === r.goto)) &&
+    (!opTakesValue(r.if) ||
+      (scale ? scale.includes(r.value as number) : choiceValues(q).includes(r.value as string)))
   );
+}
+
+/**
+ * Drops the logic rules a reorder, delete or option change broke (a target no longer after the question, a value
+ * it no longer takes), so the editor never holds a rule Save would refuse. Unchanged questions keep their identity.
+ */
+export function fitLogic<T extends Question>(qs: T[]): T[] {
+  let changed = false;
+  const out = qs.map((q, i) => {
+    if (!q.logic?.length) return q;
+    const logic = q.logic.filter((r) => ruleFits(qs, i, r));
+    if (logic.length === q.logic.length) return q;
+    changed = true;
+    return { ...q, logic: logic.length ? logic : undefined };
+  });
+  return changed ? out : qs;
 }
 
 /** Keeps only the fields a question type takes, so a type change does not send stale ones. */

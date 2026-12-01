@@ -555,12 +555,28 @@ defmodule Ket.FeedbackSurveysTriageTest do
       use = Enum.find(all.questions, &(&1.id == "use"))
       assert use.distribution == %{"web" => 1, "other" => 1, "none" => 1}
 
-      # the after-write job emits no $survey_response for a test (even when the row had a user)
+      # the after-write job does nothing for a test (no $feedback or $survey_response, even with a user)
       Repo.update_all(from(x in Entry, where: x.id == ^t1), set: [app_user_id: "u_t"])
       IngestWALMemory.reset()
       job = Enum.find(jobs("Ket.Feedback.Jobs.Submitted"), &(&1.args["id"] == t1))
       assert :ok = Oban.Testing.perform_job(Submitted, job.args, repo: Repo.impl())
-      assert find_props(IngestWALMemory.appended()) == nil
+      assert IngestWALMemory.appended() == []
+
+      # the inbox lists test responses only when asked; AI triage never takes them
+      {:ok, %{feedback: listed}} =
+        op(c, "feedback.list", %{"env_id" => c.env.id, "survey_id" => s.id})
+
+      assert Enum.map(listed, & &1.id) == [real.id]
+
+      {:ok, %{feedback: with_test}} =
+        op(c, "feedback.list", %{
+          "env_id" => c.env.id,
+          "survey_id" => s.id,
+          "include_test" => true
+        })
+
+      assert length(with_test) == 4
+      refute Enum.any?(Triage.waiting(c.env.id, 100, 100), &(&1.metadata["test"] == true))
     end
 
     test "NPS math" do

@@ -42,6 +42,7 @@ import { useOpMutation } from "@/lib/api";
 import {
   choiceValues,
   cleanQuestion,
+  fitLogic,
   idFromPrompt,
   type LogicOp,
   type LogicRule,
@@ -106,10 +107,13 @@ export function SurveyEditor({
   writable,
   defaults,
   look,
+  onDirty,
 }: {
   s: Survey;
   projectId: string;
   writable: boolean;
+  /** told when unsaved edits appear or go ("Take test survey" runs the saved survey) */
+  onDirty?: (dirty: boolean) => void;
   /** the env's sentiment options, the start of a question's own list */
   defaults: SentimentOption[];
   /** the env's widget look, for the preview */
@@ -118,11 +122,18 @@ export function SurveyEditor({
   const fresh = () => s.questions.map((q): Row => ({ ...q, _k: newKey() }));
   const [name, setName] = useState(s.name);
   const [description, setDescription] = useState(s.description ?? "");
-  const [rows, setRows] = useState<Row[]>(fresh);
+  const [rows, setRawRows] = useState<Row[]>(fresh);
+  // every edit drops the logic rules it broke (a moved or deleted target, a removed choice or score)
+  const setRows = (next: Row[] | ((rs: Row[]) => Row[])) =>
+    setRawRows((rs) => fitLogic(typeof next === "function" ? next(rs) : next));
   const [active, setActive] = useState<string | undefined>(() => rows[0]?._k);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
-  const saved = useMemo(() => new Set(s.questions.map((q) => q.id)), [s.questions]);
+  // the stored choice values per question id: history, so they no longer follow their labels
+  const saved = useMemo(
+    () => new Map(s.questions.map((q) => [q.id, new Set(choiceValues(q))])),
+    [s.questions],
+  );
   const save = useOpMutation<Survey>("surveys.update", {
     onSuccess: () => toast.success(t("fb.saved")),
     onError: (e) => toast.error(e),
@@ -197,6 +208,10 @@ export function SurveyEditor({
     setShown(false);
   };
 
+  useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
+  const wide = useWide();
+
   const activeRow = rows.find((r) => r._k === active);
   return (
     <div className="flex min-w-0 flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start">
@@ -244,7 +259,7 @@ export function SurveyEditor({
                 onFocused={() => setFocusKey(null)}
                 writable={writable}
                 later={rows.slice(i + 1)}
-                isSaved={saved.has(r.id) && !r._auto}
+                stored={r._auto ? undefined : saved.get(r.id)}
                 defaults={defaults}
                 error={shown && problem?.index === i ? t(PROBLEMS[problem.problem]) : undefined}
                 item={reorder.item(i)}
@@ -302,20 +317,39 @@ export function SurveyEditor({
         )}
       </form>
       {/* beside the editor where there is room for both; "Take test survey" runs it anywhere */}
-      <div className="hidden min-w-0 xl:sticky xl:top-6 xl:block">
-        <SurveyPreview
-          questions={rows.map(cleanQuestion)}
-          description={description.trim() || null}
-          activeId={activeRow?.id}
-          look={look}
-          onStep={(id) => {
-            const r = rows.find((x) => x.id === id);
-            if (r && r._k !== active) setActive(r._k);
-          }}
-        />
-      </div>
+      {wide && (
+        <div className="min-w-0 xl:sticky xl:top-6">
+          <SurveyPreview
+            questions={rows.map(cleanQuestion)}
+            description={description.trim() || null}
+            activeId={activeRow?.id}
+            look={look}
+            onStep={(id) => {
+              const r = rows.find((x) => x.id === id);
+              if (r && r._k !== active) setActive(r._k);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
+}
+
+const XL = "(min-width: 80rem)";
+
+/** Whether the preview fits beside the editor (Tailwind's xl); below it the preview is not mounted at all. */
+function useWide() {
+  const [wide, setWide] = useState(
+    () => typeof matchMedia === "function" && matchMedia(XL).matches,
+  );
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const m = matchMedia(XL);
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
 }
 
 type ReorderProps = ReturnType<typeof useReorder>;
@@ -329,7 +363,7 @@ function QuestionCard({
   onFocused,
   writable,
   later,
-  isSaved,
+  stored,
   defaults,
   error,
   item,
@@ -348,8 +382,8 @@ function QuestionCard({
   onFocused: () => void;
   writable: boolean;
   later: Row[];
-  /** stored on the server: its id is history, so it is not derived any more */
-  isSaved: boolean;
+  /** the choice values stored on the server for this question (not derived from labels any more) */
+  stored?: Set<string>;
   defaults: SentimentOption[];
   error?: string;
   item: ReturnType<ReorderProps["item"]>;
@@ -430,9 +464,12 @@ function QuestionCard({
           </button>
         )}
         {(q.logic?.length ?? 0) > 0 && (
-          <Tip label={t("fb.has_logic")}>
-            <GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          </Tip>
+          <>
+            <Tip label={t("fb.has_logic")}>
+              <GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            </Tip>
+            <span className="sr-only">{t("fb.has_logic")}</span>
+          </>
         )}
         {error && !open && (
           <CircleAlert className="size-3.5 shrink-0 text-destructive-foreground" aria-hidden />
@@ -491,8 +528,6 @@ function QuestionCard({
                   type,
                   choices: q.choices ?? fresh.choices,
                   scale: q.scale ?? fresh.scale,
-                  // value rules compare scores or choices the new type may not have
-                  logic: q.logic?.filter((r) => !opTakesValue(r.if)),
                 });
               }}
             />
@@ -506,7 +541,7 @@ function QuestionCard({
             </div>
           </div>
           {scored && <ScaleOptions q={q} n={n} onChange={onChange} />}
-          {choice && <ChoicesEditor q={q} n={n} isSaved={isSaved} onChange={onChange} />}
+          {choice && <ChoicesEditor q={q} n={n} stored={stored} onChange={onChange} />}
           <OptionalFields>
             {q.type === "open_text" && (
               <OptionalField label={t("fb.q_placeholder")} set={!!q.placeholder}>
@@ -683,21 +718,32 @@ function ScaleOptions({
 function ChoicesEditor({
   q,
   n,
-  isSaved,
+  stored,
   onChange,
 }: {
   q: Row;
   n: number;
-  isSaved: boolean;
+  stored?: Set<string>;
   onChange: (p: Partial<Row>) => void;
 }) {
   const cs = q.choices ?? [];
   const [editing, setEditing] = useState<Set<number>>(new Set());
-  const setChoices = (choices: { value: string; label: string }[]) => onChange({ choices });
+  // a renamed value takes its logic rules along (a removed one's rules are dropped by fitLogic)
+  const setChoices = (choices: { value: string; label: string }[], from?: string, to?: string) =>
+    onChange(
+      from !== undefined && from !== to && q.logic?.length
+        ? {
+            choices,
+            logic: q.logic.map((r) =>
+              opTakesValue(r.if) && r.value === from ? { ...r, value: to } : r,
+            ),
+          }
+        : { choices },
+    );
   const reorder = useReorder(cs, setChoices);
   // a value follows its label while it is a placeholder or still the label's own (and not stored yet)
   const derived = (c: { value: string; label: string }) =>
-    !isSaved && (/^option_\d+$/.test(c.value) || c.value === valueFromLabel(c.label));
+    !stored?.has(c.value) && (/^option_\d+$/.test(c.value) || c.value === valueFromLabel(c.label));
   const set = (i: number, label: string) => {
     const c = cs[i];
     let value = c.value;
@@ -707,7 +753,11 @@ function ChoicesEditor({
       value = base;
       for (let k = 2; taken.has(value); k++) value = `${base.slice(0, 29)}_${k}`;
     }
-    setChoices(cs.map((x, j) => (j === i ? { value, label } : x)));
+    setChoices(
+      cs.map((x, j) => (j === i ? { value, label } : x)),
+      c.value,
+      value,
+    );
   };
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" aria-label={t("fb.q_choices_n", { n })}>
@@ -750,7 +800,11 @@ function ChoicesEditor({
                   spellCheck={false}
                   aria-invalid={!VALUE_RE.test(c.value) || undefined}
                   onChange={(e) =>
-                    setChoices(cs.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
+                    setChoices(
+                      cs.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)),
+                      c.value,
+                      e.target.value,
+                    )
                   }
                 />
               ) : (

@@ -140,12 +140,15 @@ export function TestSurveyDialog({
   envId,
   look,
   open,
+  unsaved,
   onOpenChange,
 }: {
   s: Survey;
   envId: string;
   look?: Look | null;
   open: boolean;
+  /** the editor holds unsaved edits, which this run does not include */
+  unsaved?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -184,6 +187,9 @@ export function TestSurveyDialog({
           <DialogTitle>{t("fb.test_title", { name: s.name })}</DialogTitle>
         </DialogHeader>
         <DialogPanel>
+          {unsaved && (
+            <p className="mb-3 text-meta text-muted-foreground">{t("fb.test_unsaved")}</p>
+          )}
           <div className="flex min-h-64 justify-center rounded-xl bg-muted/40 p-6">
             <div ref={ref} data-testid="survey-test" className="w-full max-w-[380px]" />
           </div>
