@@ -4,7 +4,7 @@ defmodule Ket.Compliance.CrashKeysTest do
   # it before encoding, so the row holds JSON text, which `:crash_keys` reads. The row here goes through that real
   # path (Rows.encode + insert_encoded), not a hand-written JSON insert, on every backend of the shared suite;
   # Doris (no server in tests) is checked on its Stream Load body.
-  use Ket.AnalyticsCase
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.Compliance.DSR.CH
   alias Ket.Compliance.{ExportSink, Subject}
