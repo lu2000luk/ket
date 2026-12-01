@@ -192,7 +192,8 @@ defmodule Ket.Accounts do
 
     with :ok <- validate_email(email),
          :ok <- validate_password(password) do
-      Repo.transact(fn -> admin_in_tx(email, password, opts) end)
+      # immediate on SQLite: the running server writes the same file from another process
+      Repo.transact_write(fn -> admin_in_tx(email, password, opts) end)
     end
   end
 
