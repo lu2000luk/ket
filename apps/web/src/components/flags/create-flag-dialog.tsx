@@ -2,6 +2,7 @@
 // (the experiment wizard) passes `onCreated` and selects it instead, keeping its own state.
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { useScope } from "@/components/scripts/parts";
 import { Button } from "@/components/ui/button";
@@ -115,6 +116,7 @@ export function CreateFlagDialog({
                 value={type}
                 options={VALUE_TYPES.map((v) => [v, t(`flags.type_${v}` as MessageKey)])}
                 onChange={setType}
+                iconOf={kindIcon}
               />
               {/* the other types say it in their name */}
               {type === "json" && <FieldDescription>{t("flags.type_json_help")}</FieldDescription>}

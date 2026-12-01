@@ -4,6 +4,7 @@
 // Brands simple-icons does not carry (AWS S3/Bedrock, Azure, Slack, Microsoft Teams, OpenAI, xAI, Groq, Together, Fireworks, Twilio, Standard Webhooks,
 // Exa, Tavily, Serper, KetQL) use a neutral Lucide icon in `kindIcon`. Labels: components/kind-label.tsx.
 import {
+  Binary,
   Bot,
   Braces,
   Cloud,
@@ -12,6 +13,7 @@ import {
   Globe,
   Hash,
   KeyRound,
+  ListChecks,
   Lock,
   Mail,
   MessageSquare,
@@ -264,6 +266,8 @@ export function kindIcon(value: string): ReactNode {
     number: Hash,
     boolean: ToggleLeft,
     json: Braces,
+    integer: Binary,
+    enum: ListChecks,
     sms: MessageSquare,
     // search engines without a simple-icons mark
     exa: Search,
