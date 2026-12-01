@@ -9,7 +9,9 @@ import { useLocation } from "@tanstack/react-router";
 import { ChartLine, Maximize2, Minimize2, Plus, Sparkles, X } from "lucide-react";
 import {
   createContext,
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -20,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
 import { Tip } from "@/components/ui/tooltip";
 import { shortcutText } from "@/lib/actions";
 import { type AgentRun, formatMicros, pageContext, prefs, useRun } from "@/lib/agent";
@@ -29,7 +32,10 @@ import { cn } from "@/lib/utils";
 import { Conversation, type Seed } from "./conversation";
 import { RunHistory } from "./history";
 import { Ago, RunStatusBadge } from "./parts";
-import { type RunTab, WideRun } from "./wide";
+import type { RunTab } from "./wide";
+
+// its Timeline and Audit tabs (two data grids) load only when a run is expanded, not with every page
+const WideRun = lazy(() => import("./wide").then((m) => ({ default: m.WideRun })));
 
 interface AgentScope {
   me: Me;
@@ -124,7 +130,10 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        if (helper.current) return helper.current();
+        if (helper.current) {
+          setWideAt(null);
+          return helper.current();
+        }
         setOpenState((o) => {
           prefs.setOpen(!o);
           if (o) setWideAt(null);
@@ -157,7 +166,11 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
 
   // a quick action elsewhere still opens the side panel: only the toggle goes to the helper
   const toggle = useCallback(
-    (v: boolean) => (helper.current ? helper.current() : setOpen(v)),
+    (v: boolean) => {
+      if (!helper.current) return setOpen(v);
+      setWideAt(null);
+      helper.current();
+    },
     [setOpen],
   );
   // the wide view belongs to a run: a new conversation leaves it
@@ -222,9 +235,16 @@ function useNarrow() {
 export function AgentDock({ scope }: { scope: AgentScope }) {
   const agent = useAgent();
   const narrow = useNarrow();
+  const wideRef = useRef<HTMLElement>(null);
+  const wide = !!agent?.wide && !narrow;
+  // the page (and the control that had focus) is hidden: focus moves to the wide view unless it is already in it
+  useEffect(() => {
+    const el = wideRef.current;
+    if (wide && el && !el.contains(document.activeElement)) el.focus();
+  }, [wide]);
   if (!agent || !scope.env || !scope.project || !scope.org) return null;
   if (agent.embedded && !agent.wide) return null;
-  const body = <PanelBody scope={scope as Required<AgentScope>} />;
+  const body = <PanelBody scope={scope as Required<AgentScope>} narrow={narrow} />;
   if (narrow)
     return (
       <Sheet open={agent.open} onOpenChange={agent.setOpen}>
@@ -245,10 +265,14 @@ export function AgentDock({ scope }: { scope: AgentScope }) {
   if (!agent.open) return null;
   return (
     <aside
+      ref={wideRef}
       aria-label={t("agent.panel_title")}
       data-agent-wide={agent.wide || undefined}
+      // the skip link's target while the content panel (#main) is hidden
+      id={agent.wide ? "agent-wide" : undefined}
+      tabIndex={agent.wide ? -1 : undefined}
       className={cn(
-        "flex shrink-0 flex-col bg-background",
+        "flex shrink-0 flex-col bg-background outline-none",
         // wide: in the floating content panel's frame (inset 8, radius 12, hairline border)
         agent.wide
           ? "my-2 me-2 min-w-0 flex-1 overflow-hidden rounded-3xl border"
@@ -260,7 +284,7 @@ export function AgentDock({ scope }: { scope: AgentScope }) {
   );
 }
 
-function PanelBody({ scope }: { scope: Required<AgentScope> }) {
+function PanelBody({ scope, narrow }: { scope: Required<AgentScope>; narrow: boolean }) {
   const agent = useAgent();
   const { org, project, env, me } = scope;
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
@@ -275,7 +299,8 @@ function PanelBody({ scope }: { scope: Required<AgentScope> }) {
       memberId={me.member.id}
       runId={agent.runId}
       onRunCreated={(r) => agent.setRunId(r.id)}
-      context={context}
+      // the wide view hides the page, so it is no context for the run
+      context={agent.wide ? null : context}
       seed={agent.runId ? undefined : agent.seed}
       compact
       // the wide view shows the run's facts beside the thread
@@ -286,16 +311,25 @@ function PanelBody({ scope }: { scope: Required<AgentScope> }) {
     <div className="flex h-full min-h-0 flex-col">
       <PanelHeader env={env} />
       {agent.wide && agent.runId ? (
-        <WideRun
-          orgId={org.id}
-          envId={env.id}
-          memberId={me.member.id}
-          runId={agent.runId}
-          tab={agent.tab}
-          onTab={agent.setTab}
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center">
+              <Spinner />
+            </div>
+          }
         >
-          {conversation}
-        </WideRun>
+          <WideRun
+            orgId={org.id}
+            envId={env.id}
+            memberId={me.member.id}
+            runId={agent.runId}
+            tab={agent.tab}
+            onTab={agent.setTab}
+            narrow={narrow}
+          >
+            {conversation}
+          </WideRun>
+        </Suspense>
       ) : (
         conversation
       )}

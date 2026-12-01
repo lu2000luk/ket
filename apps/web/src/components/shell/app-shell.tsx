@@ -17,7 +17,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { AgentDock, AgentProvider, AgentTopBar } from "@/components/agent/panel";
+import { AgentDock, AgentProvider, AgentTopBar, useAgent } from "@/components/agent/panel";
 import { Breadcrumb, type Crumb, PageCrumbs } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
@@ -201,12 +201,7 @@ export function AppShell({
         className="flex h-dvh min-w-0 bg-frame [&:has(>[data-agent-wide])>[data-slot=content]]:hidden"
         data-env-kind={scope.env?.kind}
       >
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
-        >
-          {t("shell.skip")}
-        </a>
+        <SkipLink />
         <aside
           data-rail={rail || undefined}
           data-slot="sidebar"
@@ -364,5 +359,18 @@ function PinPage({
     >
       {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
     </Button>
+  );
+}
+
+/** "Skip to content": the agent's wide view while it hides the content panel */
+function SkipLink() {
+  const wide = useAgent()?.wide;
+  return (
+    <a
+      href={wide ? "#agent-wide" : "#main"}
+      className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
+    >
+      {t("shell.skip")}
+    </a>
   );
 }

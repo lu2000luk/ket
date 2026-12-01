@@ -414,9 +414,15 @@ describe("agent panel (no agent page)", () => {
     const panel = await findByRole("complementary", { name: "Agent" });
     await waitFor(() => expect(router.state.location.pathname).toBe("/acme/app/staging"));
     await waitFor(() => expect(panel.getAttribute("data-agent-wide")).toBe("true"));
-    expect(within(panel).getByRole("tab", { name: "Timeline" }).getAttribute("aria-selected")).toBe(
-      "true",
+    // the page is hidden: focus and the skip link go to the wide view
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+    expect(getByRole("link", { name: "Skip to content", hidden: true }).getAttribute("href")).toBe(
+      "#agent-wide",
     );
+    expect(
+      (await within(panel).findByRole("tab", { name: "Timeline" })).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(within(panel).getByRole("complementary", { name: "Run", hidden: true })).toBeTruthy();
     expect(await within(panel).findByRole("table", { name: "Run timeline" })).toBeTruthy();
 
     await user.click(within(panel).getByRole("tab", { name: "Audit" }));

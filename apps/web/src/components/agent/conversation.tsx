@@ -64,7 +64,7 @@ export function Conversation({
   context: PageContext | null;
   seed?: Seed;
   compact?: boolean;
-  /** the "New conversation" heading over the suggestions (the /agent page has its own title) */
+  /** the "New conversation" heading over the suggestions */
   intro?: boolean;
   /** above the thread (the panel's run line) */
   header?: (run: AgentRun | undefined) => ReactNode;

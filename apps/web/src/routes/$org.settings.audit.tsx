@@ -156,10 +156,13 @@ function Log({
   );
   const where = (e: Entry) =>
     (e.env_id && places.get(e.env_id)) ?? (e.project_id && places.get(e.project_id)) ?? null;
+  // only environments whose project lets the viewer use the agent: elsewhere the link would open nothing
   const envPaths = new Map(
-    org.projects.flatMap((p) =>
-      p.environments.map((e) => [e.id, `/${org.slug}/${p.slug}/${e.slug}`] as const),
-    ),
+    org.projects
+      .filter((p) => can(p, "agent:read"))
+      .flatMap((p) =>
+        p.environments.map((e) => [e.id, `/${org.slug}/${p.slug}/${e.slug}`] as const),
+      ),
   );
   /** the agent run an entry is by or about: its link opens the agent panel on it */
   const runLink = (e: Entry) => {
