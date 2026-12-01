@@ -37,10 +37,11 @@ defmodule Ket.Policies do
   holds the reference); a model above 20 MB fails the fit (B7).
 
   ClickHouse: `opts` `:conn`, `:database`, `:canon_fn`, else `config :ket, Ket.Policies, ch:, database:,
-  canon_fn:` (tests), else `Ket.CH.Batch` and the `KET_CH_URL` database.
+  canon_fn:` (tests), else `:batch` and the `KET_CH_URL` database.
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Audit,
       Ket.Behavior,
       Ket.Actor,
@@ -1394,7 +1395,7 @@ defmodule Ket.Policies do
            ) do
       {:ok,
        %{
-         conn: opts[:conn] || cfg[:ch] || Ket.CH.Batch,
+         conn: opts[:conn] || cfg[:ch] || :batch,
          database: q.database,
          canon_fn: q.canon_fn,
          env_id: q.env_id
@@ -1407,7 +1408,7 @@ defmodule Ket.Policies do
     Ecto.UUID.load!(bin)
   end
 
-  # the database `Ket.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
   defp database do
     case Application.get_env(:ket, :boot, [])[:ch_url] |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"

@@ -133,7 +133,7 @@ defmodule Ket.Ops.Insights.Query do
     end
   end
 
-  @doc "The database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none."
+  @doc "The database `Ket.Analytics.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none."
   def database do
     case Application.get_env(:ket, :boot, [])
          |> Keyword.get(:ch_url)

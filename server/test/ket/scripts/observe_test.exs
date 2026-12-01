@@ -2,7 +2,7 @@ defmodule Ket.Scripts.ObserveTest do
   # Script observability (03 §14): script_invocations / script_logs in a real ClickHouse through the writer,
   # redaction, filtered aggregation, ctx capture policy and PII masking, the Ops that read them, the live tail,
   # DSR erasure and the 7-day capture lifecycle. The writer, boot ch_url and storage root are node-global.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Ingest.Tail
@@ -35,7 +35,7 @@ defmodule Ket.Scripts.ObserveTest do
   setup %{fx: fx, tmp_dir: dir} do
     Application.put_env(:ket, Ket.Storage, root: dir)
     on_exit(fn -> Application.delete_env(:ket, Ket.Storage) end)
-    {:ok, w} = Ch.start_link(F.conn() ++ [database: fx.db])
+    w = F.db_conn(fx)
     start_supervised!({Writer, conn: w, flush_ms: 3_600_000})
 
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -404,8 +404,8 @@ defmodule Ket.Scripts.ObserveTest do
     old_inv = Ket.ID.generate("inv")
     {:ok, inv_bin} = Ket.ID.decode(old_inv, "inv")
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.script_invocations (env_id, ts, inv_id, script_id, version_id, hook, hook_class,
         runtime, status, ctx_ref)
@@ -473,7 +473,7 @@ defmodule Ket.Scripts.ObserveTest do
        c do
     stop_supervised!(Writer)
     # a real server without the tables: inserts fail at once
-    {:ok, bad} = Ch.start_link(F.conn() ++ [database: "system"])
+    bad = F.empty_conn(c.fx)
     start_supervised!({Writer, conn: bad, flush_ms: 3_600_000, max_rows: 1})
     old = Application.get_env(:ket, Ket.Scripts.Observe, [])
     Application.put_env(:ket, Ket.Scripts.Observe, Keyword.put(old, :max_captures_per_min, 1))

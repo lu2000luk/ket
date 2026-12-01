@@ -50,6 +50,9 @@ defmodule Ket.Error do
     # app-DB connectors (03 §12): the customer's database failed or ran out of time
     connector_error: 502,
     deadline_exceeded: 504,
+    # the analytics backend has no equivalent for a construct (11 §3.3, a Doris statement left with a ClickHouse
+    # function)
+    capability_missing: 501,
     # live tail caps (08 §2.7)
     tail_limit: 429,
     # AI proxy (04 §2.4)
@@ -67,6 +70,8 @@ defmodule Ket.Error do
     upstream_error: 502,
     # a model name with an unknown variant suffix (04 §25.1)
     invalid_model_variant: 400,
+    # a resolveAlias hook chained placeholders past 3 hops (04 §7.3b): the script's routing is broken
+    alias_loop: 500,
     # a video job's output is neither stored nor still at the provider (04 §24.4)
     output_expired: 410,
     # the OAuth 2.1 authorization server (07 §4.10): RFC 6749 §5.2 / RFC 7591 §3.2.2 / RFC 8707 error codes
@@ -82,7 +87,9 @@ defmodule Ket.Error do
     invalid_client_metadata: 400,
     access_denied: 403,
     # an agent guard (07 §5.9): the step the call needs first has not happened in this run
-    precondition_failed: 412
+    precondition_failed: 412,
+    # a write from a script hook with deps, whose result is cached (03 §6.4)
+    read_only_cached_hook: 403
   }
 
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."
@@ -126,7 +133,9 @@ defmodule Ket.Error do
   defp inspect_context(c) when is_atom(c), do: inspect(c)
   defp inspect_context(c), do: to_string(c)
 
-  defp ch_reason(%Ch.Error{code: code, message: m}), do: {:ch_error, code, redact(m)}
+  # a `Ket.Analytics.Error` (or a driver error with a code); matched by shape: this boundary has no deps
+  defp ch_reason(%{__exception__: true, code: code, message: m}) when is_integer(code),
+    do: {:ch_error, code, redact(m)}
 
   defp ch_reason(%DBConnection.ConnectionError{message: m}),
     do: {:connection, nil, redact(m)}

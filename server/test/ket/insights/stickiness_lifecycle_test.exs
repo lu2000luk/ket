@@ -1,7 +1,7 @@
 defmodule Ket.Insights.StickinessLifecycleTest do
   # Executes compiled stickiness and lifecycle on ClickHouse (own migrated database, `readonly = 2` read pool)
   # and checks hand-computed results. Europe/Rome is UTC+1, UTC+2 from 2026-03-29 02:00 (a 23 h day).
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -68,10 +68,11 @@ defmodule Ket.Insights.StickinessLifecycleTest do
   end
 
   defp run(fx, ast, opts \\ []) do
-    Insights.run(
-      ast,
+    ast
+    |> Insights.run(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(ast)
   end
 
   defp sticky(over \\ %{}) do
@@ -182,10 +183,13 @@ defmodule Ket.Insights.StickinessLifecycleTest do
   end
 
   test "execution limits are carried by the statement", fx do
-    assert {:error, %Ket.Error{code: :query_limit}} =
-             run(fx, lifecycle(), limits: %{max_rows_to_read: 1})
+    # DuckDB has no rows-to-read limit (11 §4.4: max_range_days and the timeout cover it)
+    if fx.backend == :clickhouse do
+      assert {:error, %Ket.Error{code: :query_limit}} =
+               run(fx, lifecycle(), limits: %{max_rows_to_read: 1})
 
-    assert {:error, %Ket.Error{code: :query_limit}} =
-             run(fx, sticky(), limits: %{max_rows_to_read: 1})
+      assert {:error, %Ket.Error{code: :query_limit}} =
+               run(fx, sticky(), limits: %{max_rows_to_read: 1})
+    end
   end
 end

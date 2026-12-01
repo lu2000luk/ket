@@ -4,7 +4,7 @@ defmodule Ket.ExperimentsTest do
   # against a fresh ClickHouse database migrated with the real migrations: the sufficient statistics of every
   # metric kind are checked against values computed by hand from the fixture. Oban and the app env are node-global:
   # not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Experiments, Ops, Tenancy}
   alias Ket.Experiments.{Experiment, SQL}
@@ -627,7 +627,7 @@ defmodule Ket.ExperimentsTest do
             "toUUID('00000000-0000-0000-0000-000000000000'), 365)"
         end)
 
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id, first_ts,
         last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days) VALUES #{values}
       """)

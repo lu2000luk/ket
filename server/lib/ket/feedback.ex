@@ -17,7 +17,7 @@ defmodule Ket.Feedback do
   use Boundary,
     deps: [
       Ket.Actor,
-      Ket.CH,
+      Ket.Analytics,
       Ket.Cluster,
       Ket.Compliance,
       Ket.Error,

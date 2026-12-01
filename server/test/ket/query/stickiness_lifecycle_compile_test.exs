@@ -1,8 +1,10 @@
 defmodule Ket.Query.StickinessLifecycleCompileTest do
   # Structural asserts on the compiled stickiness and lifecycle statements and their validation. No ClickHouse.
   use ExUnit.Case, async: true
+  @moduletag :golden
 
   alias Ket.Query
+  alias Ket.Test.Golden
 
   @env "00000000-0000-0000-0000-0000000000e1"
   @opts [env_id: @env, now: ~U[2026-04-10 12:00:00Z]]
@@ -19,7 +21,11 @@ defmodule Ket.Query.StickinessLifecycleCompileTest do
   end
 
   defp compile!(kind, over) do
-    {:ok, [c]} = Query.compile(ast(kind, over), @opts)
+    {:ok, [c]} =
+      Golden.check!("stickiness_lifecycle", {ast(kind, over), @opts}, fn ->
+        Query.compile(ast(kind, over), @opts)
+      end)
+
     c
   end
 

@@ -10,11 +10,39 @@ defmodule Ket.MixProject do
       compilers: [:boundary] ++ Mix.compilers(),
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
-      deps: deps()
+      deps: deps(),
+      # overlays: bin/ket-entry, the image entrypoint that runs any `ket` command (11 §9.2); the binaries workflow also
+      # puts workerd, esbuild, ket-symbolizer and tsc there (scripts/binaries/sidecars.sh)
+      releases: [
+        ket: [
+          include_executables_for: [:unix],
+          overlays: ["rel/overlays"],
+          steps: [:assemble] ++ burrito_steps(),
+          burrito: burrito()
+        ]
+      ]
     ]
   end
 
-  def cli, do: [preferred_envs: ["ket.agent_eval": :test]]
+  # the single-file binary `ket-server` (11 §11): only with BURRITO_TARGET set, so the Docker build is unchanged
+  defp burrito_steps, do: if(System.get_env("BURRITO_TARGET"), do: [&Burrito.wrap/1], else: [])
+
+  # built natively per runner, never cross-compiled: the release's own ERTS (glibc on Linux, not Burrito's musl
+  # build) and the NIFs mix already compiled for it
+  defp burrito do
+    native = [custom_erts: to_string(:code.root_dir()), skip_nifs: true]
+
+    [
+      targets: [
+        linux_x64: [os: :linux, cpu: :x86_64] ++ native,
+        linux_arm64: [os: :linux, cpu: :aarch64] ++ native,
+        macos_arm64: [os: :darwin, cpu: :aarch64] ++ native
+      ]
+    ]
+  end
+
+  # mix ket.golden.update runs the golden tests (11 §8)
+  def cli, do: [preferred_envs: ["ket.agent_eval": :test, "ket.golden.update": :test]]
 
   def application do
     [
@@ -49,7 +77,8 @@ defmodule Ket.MixProject do
       {:ecto_libsql, "~> 0.9.1"},
       # clickhouse (§6)
       {:ch, "~> 0.9.3"},
-      {:ecto_ch, "~> 0.11.1"},
+      # embedded DuckDB analytics backend (11 §7.2, R-25): bundles DuckDB 2.0.1, MIT
+      {:duckdbex, "~> 0.7.1"},
       # jobs, cluster, cache, processes
       {:oban, "~> 2.24.2"},
       {:libcluster, "~> 3.6.0"},
@@ -81,6 +110,8 @@ defmodule Ket.MixProject do
       {:opentelemetry_bandit, "~> 0.3.0"},
       {:opentelemetry_ecto, "~> 1.2.0"},
       {:opentelemetry_oban, "~> 1.2.0"},
+      # single-file binaries (11 §11): a release step only (BURRITO_TARGET), MIT; needs zig 0.16.0 (mise.binaries.toml) and xz
+      {:burrito, "~> 1.6.0", only: :prod, runtime: false},
       # build-time checks
       {:boundary, "~> 0.12.0", runtime: false},
       {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},

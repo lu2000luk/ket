@@ -1216,6 +1216,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_ANALYTICS_DB` | `clickhouse` | analytics backend: `clickhouse`, `duckdb` (embedded, single node) or `doris` (R-25, 11 §5); the `KET_CH_*` vars apply only to `clickhouse` |
 | `KET_CH_URL` / `KET_CH_READ_URL` / `KET_CH_CLUSTER` | — | `http(s)://user:pass@host:8123/ket`; cluster name enables `{on_cluster}` |
 | `KET_DUCKDB_PATH` / `KET_DUCKDB_MEMORY_LIMIT` / `KET_DUCKDB_THREADS` | `<KET_DATA_DIR>/analytics.duckdb` / 50 % of the memory limit / schedulers online | DuckDB file, `memory_limit`, `threads` (11 §5) |
+| `KET_DUCKDB_BACKUPS` | `2` | daily backup copies of the DuckDB file kept in `backups/` next to it, 0 = none (`Ket.Analytics.Jobs.Backup`, 11 §7.2; added in #193) |
 | `KET_DORIS_URL` / `KET_DORIS_READ_URL` / `KET_DORIS_HTTP_URL` | — / — / `http://<KET_DORIS_URL host>:8030` | Doris FE over the MySQL protocol (`mysql://user:pass@fe:9030/ket`), optional read FE, Stream Load endpoint (11 §5) |
 | `KET_DORIS_USER` / `KET_DORIS_PASSWORD` / `KET_DORIS_REPLICATION` / `KET_DORIS_UDF_URL` | — / — / 1 / `<KET_PUBLIC_URL>/_ket/doris/ket-udf.jar` | replace the URL userinfo; `replication_num` of Ket tables; where BEs fetch the `ket_funnel` UDAF jar (11 §7.6) |
 | `KET_DATA_DIR` | `/var/lib/ket` (binaries: `$XDG_DATA_HOME/ket` / `~/Library/Application Support/Ket`) | base of the default data paths (app.db, wal/, objects/, geoip/, symcache/, analytics.duckdb) (11 §5) |
@@ -1252,6 +1253,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_SCRIPTS_ALLOW_HTTP` | `false` | allow plain `http://` egress from scripts (03 §5.5) |
 | `KET_SCRIPTS_GROUPING` / `KET_SCRIPTS_PREWARM` / `KET_SCRIPTS_PREWARM_MAX_ISOLATES` | `on` / `auto` / 64 | request script grouping kill switch (`off` wins over every setting); prewarming `on`, `off` or `auto` (on except with `KET_MEMORY_PROFILE=small`); isolates per workerd process that prewarming may load (17 §7.7, §8.5, R-36) |
 | `KET_SCRIPTS_WAL_HOOK_MAX_BYTES` / `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | 2 GiB / 3600 | hook WAL consumer budget (D16) |
+| `KET_HOOK_CACHE_MAX_MB` | 64 | node-local cache of hook results with `deps` (03 §6.4, R-27) |
 | `KET_PLUGINS_ENABLED` / `KET_PLUGINS_DIR` | `true` / — | Elixir hook modules loaded dynamically by admins (OD-08, 03 §13); `false` turns the feature off |
 | `KET_TSC_BIN` / `KET_ESBUILD_BIN` | bundled (`/opt/tsc/lib/tsc`, `esbuild` on `PATH`; elsewhere `tsc` / `esbuild` on `PATH`) | script build (03 §9.2); without tsc the advisory type-check is skipped with an info diagnostic |
 | `KET_TAILWIND_BIN` / `KET_UI_VENDOR_DIR` / `KET_UI_COMPILE_CONCURRENCY` | bundled (`tailwindcss` 4.3.5 standalone on `PATH`) / `/opt/ket/ui-vendor` / 2 | UI Kit compiler (19 §6): the Tailwind v4 binary, the vendored library allow-list with its lock, compiles at once per node |

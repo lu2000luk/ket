@@ -10,7 +10,7 @@ defmodule Ket.Feedback.Store do
       re-mirror after an edit replaces the old version.
 
   Both are ReplacingMergeTree tables: a retried job inserts the same rows again harmlessly. The connection is
-  `Ket.CH.Write` on the `KET_CH_URL` database; `config :ket, Ket.Feedback, conn:, database:` (tests).
+  `:write` on the `KET_CH_URL` database; `config :ket, Ket.Feedback, conn:, database:` (tests).
   """
   alias Ket.Feedback.Entry
 
@@ -160,7 +160,9 @@ defmodule Ket.Feedback.Store do
     do: {Enum.zip_with(v1, v2, &((&1 * n1 + &2 * n2) / (n1 + n2))), n1 + n2}
 
   defp read(sql, params, opts) do
-    case Ch.query(cfg(opts, :read_conn) || cfg(opts, :conn) || Ket.CH.Read, sql, params) do
+    case Ket.Analytics.query({sql, params},
+           conn: cfg(opts, :read_conn) || cfg(opts, :conn) || :read
+         ) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, e}
     end
@@ -234,11 +236,12 @@ defmodule Ket.Feedback.Store do
   defp insert(table, cols, row, opts) do
     names = Enum.map(cols, fn {c, _} -> Atom.to_string(c) end)
     types = Enum.map(cols, &elem(&1, 1))
-    data = Ch.RowBinary.encode_rows([for({c, _} <- cols, do: Map.fetch!(row, c))], types)
+    data = Ket.Analytics.encode([for({c, _} <- cols, do: Map.fetch!(row, c))], types)
     settings = if table == "feedback", do: [input_format_binary_read_json_as_string: 1], else: []
 
-    Ket.CH.insert_rowbinary(db(opts) <> "." <> table, names, data,
-      conn: cfg(opts, :conn) || Ket.CH.Write,
+    Ket.Analytics.insert_encoded(db(opts) <> "." <> table, data,
+      columns: names,
+      conn: cfg(opts, :conn) || :write,
       settings: settings
     )
   end

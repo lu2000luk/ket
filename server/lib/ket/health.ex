@@ -8,10 +8,11 @@ defmodule Ket.Health do
 
     * `edge`: the WAL is writable (running, not shedding, `Ket.Ingest.WAL.pressure/0`) and no batcher keeps failing
       (`Ket.Ingest.batcher_health/1`: work pending for over 120 s without a completed insert; the detail names
-      the stuck tables, `{"events": "stuck"}`). A batcher counts as stuck only while the ClickHouse write pool
-      answers `SELECT 1` (a real per-table insert failure). An edge node does not check `Ket.CH.Read`:
-      ClickHouse being down must not take ingest out of the load balancer, the WAL buffers it.
-    * `api`, `query`, `jobs`: the ClickHouse read pool answers (`clickhouse`).
+      the stuck tables, `{"events": "stuck"}`). A batcher counts as stuck only while the analytics write pool
+      answers (`Ket.Analytics.ping/2`: a real per-table insert failure). An edge node does not check the read
+      pool: the analytics database being down must not take ingest out of the load balancer, the WAL buffers it.
+    * `api`, `query`, `jobs`: the analytics read pool answers (the check is named after the backend,
+      `clickhouse`).
     * `jobs`: this node's Oban instance runs (`jobs`). Queue lag is not a readiness check (removing a node cannot
       drain a backlog); it is the `ket.oban.queue.depth` metric.
     * `state`: this node is a member of the `state` group (`Ket.Shard` ownership settled: the member process runs
@@ -21,7 +22,16 @@ defmodule Ket.Health do
   A check returns `:ok` or `{:error, reason}`; an atom, string or map reason is served as the check's `details`.
   """
   use Boundary,
-    deps: [Ket.Boot, Ket.Cluster, Ket.Keys, Ket.Repo, Ket.CH, Ket.Scripts, Ket.Ingest, Ket.Jobs],
+    deps: [
+      Ket.Boot,
+      Ket.Cluster,
+      Ket.Keys,
+      Ket.Repo,
+      Ket.Analytics,
+      Ket.Scripts,
+      Ket.Ingest,
+      Ket.Jobs
+    ],
     exports: []
 
   alias Ket.Ingest.WAL
@@ -47,8 +57,8 @@ defmodule Ket.Health do
     [
       {true, [migrations: &migrations/0, roles: &roles/0]},
       {db?, [app_db: &app_db/0, keys: &Cache.check/0]},
-      {boot[:ch_url] != nil and Enum.any?([:api, :query, :jobs], &(&1 in roles)),
-       [clickhouse: &clickhouse/0]},
+      {Ket.Analytics.configured?(boot) and Enum.any?([:api, :query, :jobs], &(&1 in roles)),
+       [{Ket.Analytics.backend(boot).name(), &analytics/0}]},
       {:edge in roles, [wal: &wal/0, batchers: &batchers/0]},
       {db? and :jobs in roles, [jobs: &jobs/0]},
       {:state in roles, [state: &state/0]},
@@ -57,7 +67,8 @@ defmodule Ket.Health do
   end
 
   @doc false
-  # the stuck ingest batchers as a check result; not while ClickHouse itself is unreachable (the WAL buffers that)
+  # the stuck ingest batchers as a check result; not while the analytics database itself is unreachable (the WAL
+  # buffers that)
   def batchers(health \\ Ket.Ingest.batcher_health(), ch_up? \\ &ch_write_up?/0) do
     case health do
       :ok ->
@@ -69,7 +80,7 @@ defmodule Ket.Health do
   end
 
   defp ch_write_up? do
-    match?({:ok, _}, Ch.query(Ket.CH.Write, "SELECT 1", [], timeout: 1_000))
+    Ket.Analytics.ping(:write, 1_000) == :ok
   catch
     _, _ -> false
   end
@@ -133,7 +144,7 @@ defmodule Ket.Health do
 
   defp wal, do: if(WAL.pressure() == :ok, do: :ok, else: {:error, :unwritable})
 
-  defp clickhouse, do: with({:ok, _} <- Ch.query(Ket.CH.Read, "SELECT 1"), do: :ok)
+  defp analytics, do: Ket.Analytics.ping(:read)
 
   @doc false
   # this node's Oban instance runs (config raises when it does not)

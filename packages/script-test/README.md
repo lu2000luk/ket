@@ -14,3 +14,7 @@ test("server crash pages discord", async () => {
 `expect`), each file testing its sibling script. API: `invoke`, `mockFetch`, `mockConnector`, `mockOp`, `mockKv`,
 `kv`, `fixtures`, `configure`, `reset`, `stop`, `expect`. Tests: `pnpm --filter @ket/script-test test` (the four
 owner examples of 03 §8 run here).
+
+A handler declared with `hook({ deps: [...] })` runs every time here (the hook output cache, 03 §6.4, is a server
+thing), but with the same read-only bridge as on the server: writes, `events.trigger`, jobs, offers, journeys and
+non-GET/HEAD `net.fetch` fail with `read_only_cached_hook`.

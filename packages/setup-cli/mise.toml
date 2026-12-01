@@ -1,0 +1,4 @@
+# setup-cli toolchain (the root mise.toml does not carry it): scriptc links native binaries with zig cc;
+# 0.15.2 is also the version Burrito 1.6.0 needs (11 §11). zig 0.14 links Windows binaries wrongly (stat64i32).
+[tools]
+zig = "0.15.2"

@@ -1,6 +1,6 @@
 defmodule Ket.Users.LinksTest do
   # OD-31 linked environments: the link Op's rules, and read-only, isolated reads of the linked env's users.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Ops, Tenancy, UserKV}
   alias Ket.QueryFixture, as: F
@@ -13,7 +13,7 @@ defmodule Ket.Users.LinksTest do
   setup do
     fx = F.setup_db()
     # canonical ids come from Ket.Users.Identity, which reads the configured pool's own database
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.Users, ch: ch)
 
     on_exit(fn ->
@@ -104,7 +104,7 @@ defmodule Ket.Users.LinksTest do
     {:ok, a} = Conn.uuid(anon, "usr")
     {:ok, u} = Conn.uuid(app, "usr")
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, created_at)
     VALUES ('#{prod}', '#{a}', '#{u}', 'anon-7', 'identify', 1, now64(3))
     """)
@@ -113,7 +113,7 @@ defmodule Ket.Users.LinksTest do
     {:ok, dev} = Conn.uuid(c.dev_env.id, "env")
     {:ok, d} = Conn.uuid(Ket.ID.derive_user(c.dev_env.id, :app_user, "42"), "usr")
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
     VALUES ('#{prod}', '#{a}', 'utm', 'ads', 'string', 1, 0, now64(3), generateUUIDv4()),
            ('#{prod}', '#{u}', 'plan', 'pro', 'string', 2, 0, now64(3), generateUUIDv4()),
@@ -166,7 +166,7 @@ defmodule Ket.Users.LinksTest do
     {:ok, prod} = Conn.uuid(c.prod.id, "env")
     {:ok, u} = Conn.uuid(Ket.ID.derive_user(c.prod.id, :app_user, "42"), "usr")
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
     VALUES ('#{prod}', '#{u}', 'email', 'a@x.io', 'string', 1, 0, now64(3), generateUUIDv4()),
            ('#{prod}', '#{u}', 'plan', 'pro', 'string', 1, 0, now64(3), generateUUIDv4())

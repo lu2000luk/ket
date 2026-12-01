@@ -5,7 +5,7 @@ defmodule Ket.RevenueTest do
   # route, the import jobs, the disk WAL and the revenue_events / events batchers into a fresh ClickHouse database,
   # then `revenue.query` answers. Every expected number is computed by hand in the comments. The WAL log, Oban and
   # the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Plug.Conn
   import Plug.Test
@@ -36,15 +36,22 @@ defmodule Ket.RevenueTest do
   setup_all do
     fx = F.setup_db()
 
-    {:ok, users_ch} =
-      Ch.start_link(
-        hostname: @host,
-        port: 18_123,
-        username: "ket",
-        password: "ket",
-        database: fx.db,
-        pool_size: 4
-      )
+    # DuckDB: the fixture's owner is the users' connection too
+    users_ch =
+      if fx.backend == :duckdb,
+        do: fx.w,
+        else:
+          elem(
+            Ch.start_link(
+              hostname: @host,
+              port: 18_123,
+              username: "ket",
+              password: "ket",
+              database: fx.db,
+              pool_size: 4
+            ),
+            1
+          )
 
     chain = Fake.chain()
     google = Fake.rsa()
@@ -78,11 +85,15 @@ defmodule Ket.RevenueTest do
   end
 
   setup %{fx: fx, tmp_dir: dir} do
-    start_supervised!(
-      {Ch,
-       [hostname: @host, port: 18_123, username: "ket", password: "ket"] ++
-         [name: @pool, database: fx.db, settings: [async_insert: 0, wait_end_of_query: 1]]}
-    )
+    Process.put(:revenue_fx, fx)
+
+    if fx.backend == :clickhouse,
+      do:
+        start_supervised!(
+          {Ch,
+           [hostname: @host, port: 18_123, username: "ket", password: "ket"] ++
+             [name: @pool, database: fx.db, settings: [async_insert: 0, wait_end_of_query: 1]]}
+        )
 
     start_supervised!({Log, dir: dir, disk_free: fn _ -> nil end})
     old = Application.get_env(:ket, :ingest)
@@ -90,7 +101,7 @@ defmodule Ket.RevenueTest do
     on_exit(fn -> Application.put_env(:ket, :ingest, old) end)
 
     for t <- [:revenue_events, :events],
-        do: start_supervised!({Batcher, table: t, log: Log, conn: @pool, flush_ms: 20}, id: t)
+        do: start_supervised!({Batcher, table: t, log: Log, conn: pool(fx), flush_ms: 20}, id: t)
 
     opts = Ket.Jobs.options(false, Ket.Application.jobs())
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
@@ -223,7 +234,7 @@ defmodule Ket.RevenueTest do
   defp settle(c) do
     drain()
     caught_up()
-    Ch.query!(@pool, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+    sql!("SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
   end
 
   defp query(c, env, params, actor \\ nil) do
@@ -240,7 +251,18 @@ defmodule Ket.RevenueTest do
     Ops.run("revenue.query", actor || c.admin, params, conn: c.fx.r, canon_fn: c.fx.canon)
   end
 
-  defp q(sql), do: Ch.query!(@pool, sql).rows
+  defp q(sql), do: sql!(sql).rows
+
+  # the test's own pool (ClickHouse: database fx.db, so names are bare; DuckDB: the fixture owner, schema ket)
+  defp pool(%{backend: :duckdb, w: w}), do: w
+  defp pool(_fx), do: @pool
+
+  defp sql!(sql) do
+    case Process.get(:revenue_fx) do
+      %{backend: :duckdb} = fx -> F.exec!(fx, sql)
+      _ -> Ch.query!(@pool, sql)
+    end
+  end
 
   defp env_uuid(env) do
     {:ok, bin} = Ket.ID.decode(env.id, "env")
@@ -436,7 +458,7 @@ defmodule Ket.RevenueTest do
     cuuid = Ecto.UUID.cast!(cbin)
 
     for u <- ["alice", "erin"] do
-      Ch.query!(@pool, """
+      sql!("""
       INSERT INTO cohort_members (env_id, cohort_id, user_id, version, is_deleted)
       VALUES ('#{env_uuid(c.env)}', '#{cuuid}', '#{usr(c.env, :app_user, u)}', 1, 0)
       """)
@@ -553,12 +575,12 @@ defmodule Ket.RevenueTest do
     assert Enum.at(hd(before.series).data, 1).customers == 2
 
     # merge erin-web into erin (as a $create_alias or users.merge would)
-    Ch.query!(@pool, """
+    sql!("""
     INSERT INTO user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, is_deleted, created_at)
     VALUES ('#{env_uuid(c.other)}', '#{usr(c.other, :app_user, "erin-web")}', '#{usr(c.other, :app_user, "erin")}', '', 'merge', 1, 0, now64(3))
     """)
 
-    Ch.query!(@pool, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+    sql!("SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
 
     {:ok, after_merge} = query(c, c.other, %{"metric" => "mrr", "refresh" => true})
     [feb] = Enum.slice(hd(after_merge.series).data, 1, 1)
@@ -626,7 +648,7 @@ defmodule Ket.RevenueTest do
     cohort = Ket.ID.generate("coh")
     {:ok, cbin} = Ket.ID.decode(cohort, "coh")
 
-    Ch.query!(@pool, """
+    sql!("""
     INSERT INTO cohort_members (env_id, cohort_id, user_id, version, is_deleted)
     VALUES ('#{env_uuid(c.env)}', '#{Ecto.UUID.cast!(cbin)}', '#{usr(c.env, :app_user, "alice")}', 1, 0)
     """)
@@ -891,7 +913,7 @@ defmodule Ket.RevenueTest do
 
       assert {m.app_user_id, m.origin} == {"bobby", "explicit"}
       caught_up()
-      Ch.query!(@pool, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+      sql!("SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
 
       assert q(
                "SELECT DISTINCT toString(#{c.fx.canon}(user_id)) FROM revenue_events FINAL WHERE env_id = '#{env_uuid(c.env)}' AND customer_id = 'cus_B'"

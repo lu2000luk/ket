@@ -52,6 +52,12 @@ declare global {
     /** Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;
      *  assigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2). */
     interface HookPoint<C> { background: HookSlot<C> }
+    /** A ctx path a cached hook result depends on (§6.4). Validated per hook family at manifest extraction. */
+    type HookDep =
+      | "user" | "user.props" | `user.props.${string}` | "user.flags" | `user.flags.${string}`
+      | "user.kv" | `user.kv.${string}` | "user.cohorts" | "user.counts"
+      | "conversation" | `conversation.${string}` | `request.${string}` | `input.${string}`
+      | "config" | `config.${string}` | "env";
     interface HookOptions<C = unknown> {
       timeoutMs?: number;
       /** `.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it. */
@@ -64,6 +70,12 @@ declare global {
       when?: string;
       /** 0..1 deterministic sampling on the trigger id */
       sample?: number;
+      /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths
+       *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only.
+       *  Anything else the handler reads (time, net.fetch bodies, ctx.config without "config") can be stale until the TTL. */
+      deps?: ReadonlyArray<HookDep>;
+      /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */
+      cacheTtlMs?: number;
       /** Loaded into ctx before invoking, so no bridge round trip is needed.
        *  props: wait up to 5 ms for the cached profile (default true for ai.onRequest.* and flags.evaluate:*, false elsewhere);
        *  if it is not ready, ctx.user.propsLoaded = false and ctx.user.props = {}. eventCounts fill ctx.user.counts. */
@@ -140,7 +152,10 @@ declare global {
     /** Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not hold across invocations. */
     interface ModelRef {
       readonly alias: ModelAlias | null;   // null for raw passthrough models
-      readonly id: string;                 // "mdl_…" or "raw:<provider>/<model>"
+      /** "$$ket:alias=<alias>" for alias refs (resolved by the AI proxy at use time, R-27), "raw:<provider>/<model>" for raw models */
+      readonly id: string;
+      /** the model the alias points to right now ("mdl_…"); informational, never needed to route */
+      readonly resolvedId: string;
       readonly provider: string;           // provider slug in the registry (04 §4.1)
       readonly apiType: AiApiType; readonly model: string;
       /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */
@@ -514,6 +529,8 @@ declare global {
                            readonly transformsApplied: ReadonlyArray<string> };
     }
     interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
+    /** ai.onRequest.resolveAlias (04 §7.3b, R-27): the AI request plus the alias of the "$$ket:alias=<alias>" placeholder stage 4b resolves. */
+    interface ResolveAliasContext extends AiRequestContext { readonly alias: ModelAlias }
     /** A satisfaction estimate was written (04 §13.3): `score` is P(positive), `signals` the model inputs present. */
     interface SatisfactionContext extends BaseContext {
       readonly conversationId: string; readonly messageId: string; readonly score: number; readonly signals: Readonly<JsonObject>;
@@ -540,6 +557,9 @@ declare global {
       /** Cache even when the response says no-store or private. */
       force?: boolean;
     }
+    /** A raw ModelRef ("raw:<provider>/<model>"), another alias's ModelRef or placeholder (at most 3 hops, then alias_loop), or
+     *  undefined: the alias table and the env routing rules resolve the alias. */
+    type AliasResolution = ModelRef | string | undefined;
     /** ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId). */
     interface EvalScoreContext extends BaseContext {
       readonly evaluator: { readonly id: string; readonly slug: string; readonly name: string; readonly config: Readonly<JsonObject> };
@@ -633,6 +653,8 @@ declare global {
       provider(slug: string): AiProviderHooks;
       onRequest: {
         get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
+        /** Stage 4b: resolves a "$$ket:alias=<alias>" placeholder at use time (sync, 20 ms / 200 ms, fail-open, no effects, cacheable with deps). */
+        get resolveAlias(): HookPoint<ResolveAliasContext>; set resolveAlias(h: HookSlot<ResolveAliasContext, AliasResolution>);
         get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);
         get onError(): HookPoint<AiErrorContext>; set onError(h: HookSlot<AiErrorContext, ModelPick>);
       };

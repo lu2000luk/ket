@@ -269,6 +269,21 @@ defmodule Ket.Query.KetQLTest do
     end
   end
 
+  test "raw SQL is the active backend's own dialect; another backend's is refused" do
+    assert {:error, %Error{message: "dialect must be ketql or clickhouse"}} =
+             KetQL.translate("SELECT 1", dialect: "doris")
+
+    assert {:ok, %{sql: "SELECT `a` FROM t"}} =
+             Ket.Analytics.with_backend(:doris, fn ->
+               KetQL.translate("SELECT `a` FROM t", dialect: "doris")
+             end)
+
+    assert {:error, %Error{message: "dialect must be ketql or doris"}} =
+             Ket.Analytics.with_backend(:doris, fn ->
+               KetQL.translate("SELECT 1", dialect: "clickhouse")
+             end)
+  end
+
   test "size, depth, join and key limits" do
     assert {:error, %Error{message: "query is longer than 65536 bytes"}} =
              KetQL.translate("SELECT '" <> String.duplicate("x", 65_536) <> "'")

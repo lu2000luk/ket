@@ -34,13 +34,15 @@ docker compose down -v                  # stop and wipe all data (ket-data, ch-d
 
 The admin port is published to loopback only (`127.0.0.1:9090`). Migrations run on boot (`KET_AUTO_MIGRATE=true`).
 
-Without compose, the image runs as is: it exposes 8080 (public) and 9090 (admin/health), keeps its data in the volume `/var/lib/ket`, and defaults `KET_PUBLIC_URL=http://localhost:8080`, `KET_APP_DB_URL=file:/var/lib/ket/app.db` and `KET_CH_URL=http://clickhouse:8123/ket`. Only the secret and the ClickHouse credentials are required:
+Without compose, the image runs as is: it exposes 8080 (public) and 9090 (admin/health), keeps its data in the volume `/var/lib/ket`, and defaults `KET_PUBLIC_URL=http://localhost:8080`, `KET_DATA_DIR=/var/lib/ket` (app DB `file:/var/lib/ket/app.db`, WAL, objects) and `KET_CH_URL=http://clickhouse:8123/ket`. Only the secret and the ClickHouse credentials are required:
 
 ```sh
 docker run -d -p 8080:8080 -p 127.0.0.1:9090:9090 -v ket-data:/var/lib/ket \
   -e KET_SECRET_KEY_BASE="$(openssl rand -base64 64 | tr -d '\n')" \
   -e KET_CH_URL=http://<clickhouse-host>:8123/ket -e KET_CH_USER=ket -e KET_CH_PASSWORD=<password> ket:local
 ```
+
+The image runs any `ket` command: its entrypoint `bin/ket-entry` hands release commands to `bin/ket` and the rest to `Ket.CLI`, e.g. `docker run --rm -it -v ket-data:/var/lib/ket ket:local doctor`, `... schema status`, `... admin create you@example.com`, `... eval 'IO.puts 1'`; in the running container `docker exec -it ket /opt/ket/bin/ket-entry <command>` (`remote`, `analytics freeze`). Secrets can live in files instead of env vars: mount a directory at `KET_SECRETS_DIR` and fill it with `ket secrets put KET_SECRET_KEY_BASE` (the value comes from stdin). All commands: [docs/guides/self-hosting/cli.md](docs/guides/self-hosting/cli.md).
 
 ### Resource limits for scripts
 

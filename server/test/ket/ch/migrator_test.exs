@@ -1,7 +1,7 @@
-defmodule Ket.CH.MigratorTest do
+defmodule Ket.Analytics.CH.MigratorTest do
   use ExUnit.Case, async: true
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
 
   @path Path.expand("../../support/ch_migrations", __DIR__)
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")

@@ -9,6 +9,8 @@ defmodule Ket.Test.AIRecorded do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [on_exit: 1]
 
+  alias Ket.AI.Spend
+
   def attach do
     handler = "ai-recorded-#{System.unique_integer([:positive])}"
 
@@ -58,5 +60,5 @@ defmodule Ket.Test.AIRecorded do
     end
   end
 
-  def env_requests(env_id), do: Ket.AI.Spend.current(env_id, :env, nil).day.requests
+  def env_requests(env_id), do: Spend.current(env_id, :env, nil).day.requests
 end

@@ -3,7 +3,7 @@ defmodule Ket.Experiments.GuardsTest do
   # rule's control group is tagged by the evaluator; a regression (crash rate, a library metric, AI errors, an
   # absolute cap) halts the plan through the experiments stats engine (OD-54). Oban and the app env are
   # node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Experiments, Ops, Tenancy}
   alias Ket.Audit.Entry
@@ -108,7 +108,7 @@ defmodule Ket.Experiments.GuardsTest do
 
   # `count` units from user number `from`, first exposed 1 h ago through `rule_id`
   defp expose(c, rule_id, variant, from, count) do
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id,
       first_ts, last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days)
     SELECT toUUID('#{c.envu}'), 'f', toDate(t), #{uid("number + #{from}")}, '#{variant}',
@@ -119,7 +119,7 @@ defmodule Ket.Experiments.GuardsTest do
   end
 
   defp crash(c, from, count) do
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.crash_occurrences (env_id, ts, uuid, user_id, retention_days)
     SELECT toUUID('#{c.envu}'), toDateTime64('#{ts(c, -1800)}', 3, 'UTC'), generateUUIDv4(),
       #{uid("number + #{from}")}, 365
@@ -128,7 +128,7 @@ defmodule Ket.Experiments.GuardsTest do
   end
 
   defp event(c, name, from, count) do
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, is_bot, retention_days,
       received_at)
     SELECT toUUID('#{c.envu}'), toDateTime64('#{ts(c, -1800)}', 3, 'UTC'), '#{name}', generateUUIDv4(),
@@ -138,7 +138,7 @@ defmodule Ket.Experiments.GuardsTest do
   end
 
   defp ai(c, from, count, status) do
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.ai_requests (env_id, ts, uuid, user_id, status, retention_days)
     SELECT toUUID('#{c.envu}'), toDateTime64('#{ts(c, -1800)}', 3, 'UTC'), generateUUIDv4(),
       #{uid("number + #{from}")}, '#{status}', 365

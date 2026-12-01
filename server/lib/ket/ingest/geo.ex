@@ -41,8 +41,12 @@ defmodule Ket.Ingest.Geo do
   @doc "The configured mmdb path of `:city` or `:asn`."
   def path(kind), do: config(kind) || Keyword.fetch!(@default_paths, kind)
 
-  @doc "True when `kind` uses the default (auto-updated) path."
-  def default_path?(kind), do: path(kind) == Keyword.fetch!(@default_paths, kind)
+  @doc "True when `kind` uses the default (auto-updated) path: the image's, or the same file under `KET_DATA_DIR`."
+  def default_path?(kind) do
+    default = Keyword.fetch!(@default_paths, kind)
+    dir = Application.get_env(:ket, :boot, [])[:data_dir]
+    path(kind) in [default, dir && Path.join([dir, "geoip", Path.basename(default)])]
+  end
 
   defp config(:city), do: Application.get_env(:ket, :ingest, [])[:geoip_db]
   defp config(:asn), do: Application.get_env(:ket, :ingest, [])[:geoip_asn_db]

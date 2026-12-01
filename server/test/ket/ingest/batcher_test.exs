@@ -4,7 +4,7 @@ defmodule Ket.Ingest.BatcherTest do
   # hence async: false).
   use ExUnit.Case, async: false
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Ingest.{Batcher, Rows}
   alias Ket.Ingest.WAL.Log, as: RealLog
   alias Ket.IngestWALLogFake, as: Log
@@ -16,6 +16,8 @@ defmodule Ket.Ingest.BatcherTest do
   @zero "00000000-0000-0000-0000-000000000000"
   @ts 1_793_000_000_000
   @restore "RENAME TABLE events_down TO events"
+  # the write freeze's flag (`Ket.Analytics.Freeze.frozen?/0`), set directly: no app DB here
+  @freeze {Ket.Analytics.Freeze, :state}
 
   setup_all do
     db = "a23b_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
@@ -394,6 +396,35 @@ defmodule Ket.Ingest.BatcherTest do
       assert count(ctx) == 10
     end
 
+    # review fix (#200): while frozen a retry starts no insert, so nothing lands behind a migration's copy
+    @tag capture_log: true
+    test "a frozen batcher's retry waits for the unfreeze", ctx do
+      Ch.query!(@pool, "RENAME TABLE events TO events_down")
+      on_exit(fn -> :persistent_term.erase(@freeze) end)
+
+      on_exit(fn ->
+        {:ok, c} = Ch.start_link(@conn ++ [database: ctx.db])
+        if Ch.query!(c, "EXISTS TABLE events_down").rows == [[1]], do: Ch.query!(c, @restore)
+      end)
+
+      for _ <- 1..3, do: Log.append(ctx.env, [ev("$pageview")])
+      pid = batcher(:events, max_rows: 3, flush_ms: 20)
+      assert_receive {:insert, :events, :error, 3}, 5_000
+
+      :persistent_term.put(@freeze, %{by: "test", since: DateTime.utc_now()})
+      assert :ok = GenServer.call(pid, :quiesce, 30_000)
+      Ch.query!(@pool, @restore)
+
+      send(pid, :retry)
+      assert :sys.get_state(pid).inflight.task == nil
+      assert count(ctx) == 0
+
+      :persistent_term.erase(@freeze)
+      send(pid, :retry)
+      assert_receive {:insert, :events, :ok, 3}, 5_000
+      assert count(ctx) == 3
+    end
+
     @tag capture_log: true
     test "a crash between insert and checkpoint re-inserts the same range without duplicates",
          ctx do
@@ -528,6 +559,19 @@ defmodule Ket.Ingest.BatcherTest do
       stop_supervised!({Batcher, :events})
       assert count(ctx) == 3
       assert RealLog.checkpoints()[:ch_events] == head()
+    end
+
+    # review fix (#200): a node stopped while frozen leaves its buffer to the WAL instead of writing the old backend
+    test "a graceful stop while frozen flushes nothing", ctx do
+      for _ <- 1..3, do: {:ok, _} = RealLog.append(ctx.env, [ev("$pageview")])
+      pid = real_batcher(flush_ms: 60_000)
+      assert :sys.get_state(pid).buf.rows == 3
+
+      :persistent_term.put(@freeze, %{by: "test", since: DateTime.utc_now()})
+      on_exit(fn -> :persistent_term.erase(@freeze) end)
+      stop_supervised!({Batcher, :events})
+      assert count(ctx) == 0
+      assert RealLog.checkpoints()[:ch_events] == {0, 0}
     end
   end
 

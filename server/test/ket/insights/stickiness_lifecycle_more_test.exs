@@ -1,7 +1,7 @@
 defmodule Ket.Insights.StickinessLifecycleMoreTest do
   # Stickiness and lifecycle with compare, compare_to and breakdowns, on real ClickHouse with hand-computed
   # results (UTC days).
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -45,10 +45,11 @@ defmodule Ket.Insights.StickinessLifecycleMoreTest do
   end
 
   defp run(fx, ast, opts) do
-    Insights.run(
-      ast,
+    ast
+    |> Insights.run(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(ast)
   end
 
   defp run!(fx, ast, opts \\ []) do

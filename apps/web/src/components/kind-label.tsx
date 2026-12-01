@@ -16,6 +16,8 @@ const NAME: Record<string, string> = {
   mongodb: "MongoDB",
   sqlite: "SQLite",
   clickhouse: "ClickHouse",
+  duckdb: "DuckDB",
+  doris: "Doris",
   http: "HTTP",
   s3: "S3",
   gcs: "Google Cloud Storage",
@@ -62,7 +64,7 @@ const SETS = {
   },
   git: { values: ["github", "gitlab", "gitea"] as const, label: name },
   revenue: { values: ["stripe", "app_store", "play"] as const, label: name },
-  sql_dialect: { values: ["ketql", "clickhouse"] as const, label: name },
+  sql_dialect: { values: ["ketql", "clickhouse", "duckdb", "doris"] as const, label: name },
   var_type: { values: ["string", "number", "boolean", "json"] as const, label: name },
 } satisfies Record<string, { values: readonly string[]; label: (v: string) => string }>;
 

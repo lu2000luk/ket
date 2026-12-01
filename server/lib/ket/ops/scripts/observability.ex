@@ -14,7 +14,7 @@ defmodule Ket.Ops.ScriptObs.Schemas do
         "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, " <>
           "runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, " <>
           "bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, " <>
-          "ctx_ref (captured ctx) and request_id",
+          "ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
       properties: %{
         inv_id: %Schema{type: :string},
         ts: %Schema{type: :string, format: :"date-time"},
@@ -26,7 +26,8 @@ defmodule Ket.Ops.ScriptObs.Schemas do
         status: %Schema{type: :string, enum: @statuses},
         error: %Schema{type: :object, nullable: true},
         wall_us: %Schema{type: :integer},
-        ctx_ref: %Schema{type: :string, nullable: true}
+        ctx_ref: %Schema{type: :string, nullable: true},
+        cache: %Schema{type: :string, nullable: true, description: "hit, miss or bypass"}
       }
     }
   end
@@ -277,7 +278,8 @@ defmodule Ket.Ops.ScriptInvocations.Get do
             status: "ok",
             error: nil,
             wall_us: 950,
-            ctx_ref: nil
+            ctx_ref: nil,
+            cache: "miss"
           },
           logs: [
             %{

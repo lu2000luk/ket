@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0066_crash_raw.sql (11 §6.1).
+-- ket:noop payload and identity_verified are in the crash_occurrences CREATE TABLE of 0005

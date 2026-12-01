@@ -1,0 +1,48 @@
+# analytics-dialect baseline (#191, 11 §3.4). `allow <path> <reason>`: stays ClickHouse-only or is prose.
+# `<path> <count> <issues>`: ClickHouse SQL still written inline; the named issues move it behind Ket.Analytics.Dialect
+# (#194 DuckDB / #197 Doris query dialect, #195 DuckDB / #198 Doris stores) and lower or delete the line.
+# As built #194: DuckDB reads these lines' ClickHouse functions through its shim (priv/duckdb/compat.sql and
+# Ket.Analytics.DuckDB.Compat, 11 §7.3), so the "#194 #197" lines stay until Doris (#197) needs them moved.
+allow server/lib/ket/connectors/clickhouse.ex the clickhouse connector talks to a customer's ClickHouse (03 §12)
+allow server/lib/ket/query/ast.ex OpenAPI description prose ("sampled reads SAMPLE 0.1"), not SQL
+allow server/lib/ket/ops/sql/query.ex OpenAPI description prose about the editor's SETTINGS rule, not SQL
+server/lib/ket/agent/anomalies.ex 3 #194 #197 query dialect
+server/lib/ket/agent/digests.ex 5 #194 #197 query dialect
+server/lib/ket/agent/run.ex 1 #194 #197 query dialect
+server/lib/ket/ai/observe/read.ex 26 #194 #197 query dialect
+server/lib/ket/ai/observe/writer.ex 1 #195 #198 stores
+server/lib/ket/ai/satisfaction/store.ex 7 #195 #198 stores
+server/lib/ket/ai/spend.ex 2 #194 #197 query dialect
+server/lib/ket/behavior.ex 4 #194 #197 query dialect
+server/lib/ket/behavior/compute.ex 5 #194 #197 query dialect
+server/lib/ket/cohorts.ex 9 #194 #197 query dialect
+server/lib/ket/cohorts/actors.ex 2 #194 #197 query dialect
+server/lib/ket/cohorts/definition.ex 1 #194 #197 query dialect
+server/lib/ket/compliance/dsr.ex 2 #195 #198 stores
+server/lib/ket/compliance/records.ex 1 #195 #198 stores
+server/lib/ket/crashes/context.ex 1 #194 #197 query dialect
+server/lib/ket/crashes/jobs/ignore_conditions.ex 2 #194 #197 query dialect
+server/lib/ket/crashes/occurrences.ex 19 #194 #197 query dialect
+server/lib/ket/crashes/release_health.ex 13 #194 #197 query dialect
+server/lib/ket/events/jobs/discover.ex 1 #194 #197 query dialect
+server/lib/ket/experiments/sql.ex 4 #194 #197 query dialect
+server/lib/ket/feedback/store.ex 2 #195 #198 stores
+server/lib/ket/flags/lifecycle.ex 1 #194 #197 query dialect
+server/lib/ket/groups.ex 2 #194 #197 query dialect
+server/lib/ket/groups/read.ex 7 #194 #197 query dialect
+server/lib/ket/ingest/warnings.ex 1 #195 #198 stores
+server/lib/ket/insights.ex 1 #194 #197 query dialect
+server/lib/ket/insights/sql.ex 2 #194 #197 query dialect
+server/lib/ket/ops/events/volume.ex 3 #194 #197 query dialect
+server/lib/ket/pipelines/export.ex 24 #195 #198 stores
+server/lib/ket/policies/assign.ex 8 #195 #198 stores
+server/lib/ket/policies/sql.ex 8 #194 #197 query dialect
+server/lib/ket/policies/targets.ex 3 #194 #197 query dialect
+server/lib/ket/query/ketql.ex 7 #194 #197 query dialect
+server/lib/ket/query/platforms.ex 1 #194 #197 query dialect
+server/lib/ket/revenue/query.ex 8 #194 #197 query dialect
+server/lib/ket/users/identity/store.ex 3 #195 #198 stores
+server/lib/ket/users/jobs/squash.ex 5 #195 #198 stores
+server/lib/ket/users/links.ex 4 #195 #198 stores
+server/lib/ket/users/read.ex 27 #195 #198 stores
+server/lib/ket/users/unmerge.ex 3 #195 #198 stores

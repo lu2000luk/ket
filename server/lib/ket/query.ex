@@ -1,6 +1,7 @@
 defmodule Ket.Query do
   @moduledoc """
-  The query layer (02 §10): insight AST in, `{sql, params, settings}` out, executed on the `Ket.CH.Read` pool.
+  The query layer (02 §10): insight AST in, `{sql, params, settings}` out, executed through `Ket.Analytics`
+  (the `:read` pool); the SQL comes from the active `Ket.Analytics.Dialect`.
 
       ast  --Ket.Query.Ast.cast-->  %Ast{}  --Validate-->  Plan.choose/4  --<Kind>.compile-->  %Compiled{}
 
@@ -15,10 +16,10 @@ defmodule Ket.Query do
     * shaping a `%Result{}` into the response lives in `Ket.Insights`.
 
   Cache and singleflight (02 §10.1, #31) and cohorts are not here. The SQL editor's front end is `Ket.Query.KetQL`,
-  its ClickHouse users `Ket.Query.SQL.Users`.
+  its per-env editor isolation `Ket.Analytics.editor_ensure/2`.
   """
   use Boundary,
-    deps: [Ket.CH, Ket.Error, Ket.ID],
+    deps: [Ket.Analytics, Ket.Error, Ket.ID],
     exports: [
       Ast,
       Ast.Breakdown,
@@ -41,7 +42,6 @@ defmodule Ket.Query do
       Result,
       Retention,
       Sampling,
-      SQL.Users,
       Validate,
       Vocab,
       Web
@@ -67,7 +67,7 @@ defmodule Ket.Query do
   }
 
   @doc """
-  This install's canonical-id function (`KET_CH_CANON_FN`, default `ket_canon`): the name `Ket.CH.Migrator` created
+  This install's canonical-id function (`KET_CH_CANON_FN`, default `ket_canon`): the name the ClickHouse migrator created
   at boot (`:canon_fn`). ClickHouse functions are server-global, so two installs on one server need distinct names.
   """
   @spec canon_fn() :: String.t()
@@ -126,7 +126,7 @@ defmodule Ket.Query do
 
   defp compile_kind("paths", ast, prep, ctx, period), do: Paths.compile(ast, prep, ctx, period)
 
-  @doc "Runs one compiled statement. Options: `:conn` (a `Ch` pool, default `Ket.CH.Read`), `:query_id`."
+  @doc "Runs one compiled statement. Options: `:conn` (a pool atom or connection, default `:read`), `:query_id`."
   @spec execute(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}
   defdelegate execute(compiled, opts \\ []), to: Executor, as: :run
 

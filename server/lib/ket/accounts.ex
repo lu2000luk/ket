@@ -17,7 +17,7 @@ defmodule Ket.Accounts do
   secret (`totp_required`) rather than skipping its second factor.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy],
+    deps: [Ket.Actor, Ket.Audit, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy],
     exports: []
 
   import Ecto.Query
@@ -177,6 +177,110 @@ defmodule Ket.Accounts do
 
   def change_password(_s, _current, _new, _meta),
     do: {:error, Error.new(:invalid_input, "current_password and new_password are required")}
+
+  @doc """
+  `ket admin create <email>` (11 §9.1, the operator's way in on a fresh install): a member with `password`
+  (#{@min_password}..#{@max_password} characters) who is `owner` of an org. Options: `:name` (default the email's
+  local part), `:org` (a slug: that org, created when missing; default: the only org, or a new org `default` when
+  there is none), `:reset` (an enabled member with this email gets the new password and the owner role instead of
+  a `conflict`). Ends the member's sessions on a reset. Audited as `admin.create` by actor `system`/`cli`.
+  `{:ok, %{member: member, org: org, created: boolean}}`.
+  """
+  @spec create_admin(String.t(), String.t(), keyword) :: {:ok, map()} | {:error, Error.t()}
+  def create_admin(email, password, opts \\ []) when is_binary(email) and is_binary(password) do
+    email = String.trim(email)
+
+    with :ok <- validate_email(email),
+         :ok <- validate_password(password) do
+      # immediate on SQLite: the running server writes the same file from another process
+      Repo.transact_write(fn -> admin_in_tx(email, password, opts) end)
+    end
+  end
+
+  defp admin_in_tx(email, password, opts) do
+    hash = Argon2.hash_pwd_salt(password)
+
+    with {:ok, org} <- admin_org(opts[:org]),
+         {:ok, member, created?} <- admin_member(email, hash, opts),
+         {:ok, _} <- Tenancy.put_membership(org.id, member.id, "owner") |> changeset_error(),
+         {:ok, _} <- audit_admin(org, member, created?) do
+      if not created?, do: Repo.delete_all(from(s in Session, where: s.member_id == ^member.id))
+      {:ok, %{member: member, org: org, created: created?}}
+    end
+  end
+
+  defp admin_member(email, hash, opts) do
+    reset? = opts[:reset] == true
+
+    case Tenancy.member_by_email(email) do
+      nil ->
+        name = opts[:name] || email |> String.split("@") |> hd()
+
+        with {:ok, m} <-
+               Tenancy.create_member(%{email: email, name: name, password_hash: hash})
+               |> changeset_error(),
+             do: {:ok, m, true}
+
+      member when reset? ->
+        with {:ok, m} <-
+               Tenancy.update_member(member, %{password_hash: hash}) |> changeset_error(),
+             do: {:ok, m, false}
+
+      _member ->
+        {:error,
+         Error.new(
+           :conflict,
+           "a member with this email exists (pass --reset to set a new password)"
+         )}
+    end
+  end
+
+  defp admin_org(nil) do
+    case Tenancy.list_orgs() do
+      [] ->
+        admin_org("default")
+
+      [org] ->
+        {:ok, org}
+
+      _ ->
+        {:error, Error.new(:invalid_input, "this install has several orgs: name one with --org")}
+    end
+  end
+
+  defp admin_org(slug) when is_binary(slug) do
+    case Tenancy.get_org_by_slug(slug) do
+      nil -> Tenancy.create_org(%{slug: slug, name: slug}) |> changeset_error()
+      org -> {:ok, org}
+    end
+  end
+
+  defp audit_admin(org, member, created?) do
+    Ket.Audit.record(%{
+      org_id: org.id,
+      actor_kind: "system",
+      actor_id: "cli",
+      via: "cli",
+      op: "admin.create",
+      resource_type: "members",
+      resource_id: member.id,
+      changes: %{"created" => created?, "role" => "owner"}
+    })
+    |> changeset_error()
+  end
+
+  defp changeset_error({:ok, _} = ok), do: ok
+
+  defp changeset_error({:error, %Ecto.Changeset{errors: errors}}) do
+    msg = Enum.map_join(errors, ", ", fn {field, {m, _}} -> "#{field} #{m}" end)
+    {:error, Error.new(:invalid_input, msg)}
+  end
+
+  defp validate_email(email) do
+    if email =~ ~r/\A[^@\s]+@[^@\s]+\z/ and byte_size(email) <= 320,
+      do: :ok,
+      else: {:error, Error.new(:invalid_input, "expected an email address")}
+  end
 
   @doc "Updates the member's own profile (`name`, 1..200 characters)."
   @spec update_profile(struct(), map()) :: {:ok, struct()} | {:error, Error.t()}

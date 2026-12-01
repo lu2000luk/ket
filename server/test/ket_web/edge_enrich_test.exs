@@ -6,7 +6,7 @@ defmodule KetWeb.EdgeEnrichTest do
   import Plug.Conn
   import Plug.Test
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Fixtures.KPK
   alias Ket.Ingest.{RateLimit, Rows}
   alias Ket.{IngestWALMemory, Keys, Tenancy}

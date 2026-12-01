@@ -3,7 +3,7 @@ defmodule Ket.GroupsMoreTest do
   # groups.list (last seen, properties, filters, search, paging), groups.users and groups.of_user (merged
   # identities), groups.property_definitions and groups.update_type (display names, audit). Both app DBs, real
   # ClickHouse; envs isolated.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Groups, Ops, Tenancy}
   alias Ket.Audit.Entry
@@ -76,10 +76,10 @@ defmodule Ket.GroupsMoreTest do
     {_, data} = Rows.encode(:group_properties, c.env.id, enriched)
 
     :ok =
-      Ket.CH.insert_rowbinary(
+      Ket.Analytics.insert_encoded(
         "#{c.fx.db}.group_properties",
-        Rows.columns(:group_properties),
         data,
+        columns: Rows.columns(:group_properties),
         conn: c.fx.w
       )
   end
@@ -174,12 +174,12 @@ defmodule Ket.GroupsMoreTest do
 
       F.group_props(c.fx, [{0, "acme", "plan", ~s("enterprise"), "string", 1}], env: c.other.uuid)
 
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, is_deleted, created_at)
       SELECT toUUID('#{e}'), toUUID('#{F.uuid(2)}'), toUUID('#{F.uuid(1)}'), 'x', 'identify', 1, 0, now64(3)
       """)
 
-      Ch.query!(c.fx.w, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+      F.exec!(c.fx, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
 
       :ok
     end
@@ -353,7 +353,12 @@ defmodule Ket.GroupsMoreTest do
              Ops.run("groups.update_type", c.admin, %{input | "group_type" => "t6"})
   end
 
+  # the default read pool of ClickHouse (a DuckDB node reads through its owner)
   test "group read Ops default to the Ket.CH.Read pool when no :conn is given", c do
+    if c.backend == :clickhouse, do: default_pool(c)
+  end
+
+  defp default_pool(c) do
     unless Process.whereis(Ket.CH.Read),
       do: start_supervised!({Ch, F.conn() ++ [name: Ket.CH.Read]})
 

@@ -27,6 +27,8 @@ vi.mock("@/components/sql/sql-editor", () => ({
         aria-describedby={p.describedBy}
         value={p.value}
         data-error={p.error ? `${p.error.line}:${p.error.column}` : ""}
+        data-dialect={p.dialect}
+        data-active={p.active}
         onChange={(e) => p.onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.ctrlKey) p.onRun();
@@ -545,6 +547,75 @@ describe("SQL editor", () => {
         query: { viz: { type: "pie", x: "event", y: ["n"] } },
       }),
     );
+  });
+
+  it("offers KetQL and the active backend's dialect only, raw DuckDB disabled until the server runs it", async () => {
+    const api = setup({ "sql.schema": () => ({ ...schema(), dialect: "duckdb" }) });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    await waitFor(() => expect(ed.dataset.active).toBe("duckdb"));
+    expect(ed.dataset.dialect).toBe("ketql");
+    expect(r.getByText("Column types are DuckDB types.")).toBeTruthy();
+    await r.user.click(r.getByRole("combobox", { name: "Dialect" }));
+    expect((await r.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "KetQL",
+      "DuckDB",
+    ]);
+    // sql.query accepts only ketql | clickhouse until #194/#197: a raw DuckDB run would be a 422
+    expect(r.getByRole("option", { name: "DuckDB" }).getAttribute("aria-disabled")).toBe("true");
+    await r.user.keyboard("{Escape}");
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("table");
+    expect(api.calls.find((c) => c.name === "sql.query")?.input).toMatchObject({
+      dialect: "ketql",
+    });
+  });
+
+  it("keeps a stored raw dialect in the draft while the backend is still unknown", async () => {
+    const key = "ket:sql:draft:env_production";
+    localStorage.setItem(key, JSON.stringify({ query: "SELECT 1", dialect: "duckdb" }));
+    const api = setup({ "sql.schema": () => new Promise(() => {}) });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    expect(ed.dataset.dialect).toBe("ketql");
+    type(ed, "SELECT 2");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(key) ?? "{}").query).toBe("SELECT 2"),
+    );
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}").dialect).toBe("duckdb");
+    localStorage.removeItem(key);
+  });
+
+  it("flags a saved raw query of another backend and opens it as KetQL", async () => {
+    const old = insight({
+      query: { kind: "sql", dialect: "clickhouse", query: "SELECT uniq(user_id) FROM events" },
+      view_name: null,
+    });
+    const api = setup({
+      "sql.schema": () => ({ ...schema(), dialect: "doris" }),
+      "insights.get": () => old,
+      "insights.list": () => ({ insights: [old, insight({ id: "ins_2", name: "Fine" })] }),
+    });
+    const r = renderRoute(`${PATH}?insight=ins_1`, { api });
+    expect(await r.findByText("Rewrite needed")).toBeTruthy();
+    expect(r.getByText(/saved as ClickHouse SQL, but this instance now runs Doris/)).toBeTruthy();
+    const ed = await editor(r);
+    await waitFor(() => expect(ed.value).toBe("SELECT uniq(user_id) FROM events"));
+    expect(ed.dataset.dialect).toBe("ketql");
+    await r.user.click(r.getByRole("tab", { name: "Saved" }));
+    const list = await r.findByRole("list", { name: "Saved" });
+    expect(within(list).getAllByText("Needs rewrite")).toHaveLength(1);
+  });
+
+  it("shows no rewrite banner for a raw query of the active backend", async () => {
+    const api = setup({
+      "insights.get": () =>
+        insight({ query: { kind: "sql", dialect: "clickhouse", query: "SELECT 1" } }),
+    });
+    const r = renderRoute(`${PATH}?insight=ins_1`, { api });
+    expect(await r.findByRole("heading", { name: /Signups by plan/ })).toBeTruthy();
+    await waitFor(async () => expect((await editor(r)).dataset.dialect).toBe("clickhouse"));
+    expect(r.queryByText("Rewrite needed")).toBeNull();
   });
 });
 

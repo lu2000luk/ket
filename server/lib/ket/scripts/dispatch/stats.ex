@@ -7,6 +7,8 @@ defmodule Ket.Scripts.Dispatch.Stats do
       (frugal median: each sample moves the estimate one step towards itself, the step 1/16 of the estimate, at
       least 100 µs), which rule 6 of 03 §6.2 uses: no invocation when `remaining < 2 ms + p50(hook)`.
 
+    * `{{:cache, env_id, hook_id, outcome}, n}`: hook output cache lookups (03 §6.4, `hit`, `miss`, `bypass`).
+
   `snapshot/1` reads one environment's rows; `Ket.Scripts.Dispatch.stats/1` merges them over the scripts nodes.
   Counters live as long as the node (no window): a dashboard rate is the difference of two reads.
   """
@@ -24,6 +26,15 @@ defmodule Ket.Scripts.Dispatch.Stats do
     key = {:count, env_id, hook, status}
     :ets.update_counter(@table, key, 1, {key, 0})
     if status == :ok and us > 0, do: sample({:p50, deployment_id, hook}, us)
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
+
+  @doc "Counts one hook output cache lookup (03 §6.4): `outcome` is `:hit`, `:miss` or `:bypass`."
+  def record_cache(env_id, hook, outcome) do
+    key = {:cache, env_id, hook, outcome}
+    :ets.update_counter(@table, key, 1, {key, 0})
     :ok
   rescue
     ArgumentError -> :ok
@@ -73,7 +84,7 @@ defmodule Ket.Scripts.Dispatch.Stats do
   end
 
   @doc """
-  This node's rows of `env_id`: `%{hook_id => %{counts: %{status => n}}}`, plus `p50_us` / `samples` per deployment
+  This node's rows of `env_id`: `%{hook_id => %{counts: %{status => n}, cache: %{outcome => n}}}`, plus `p50_us` / `samples` per deployment
   for the `deployment_ids` given (the env's deployments; deployment ids are global, so the caller scopes them).
   """
   def snapshot(env_id, deployment_ids) do
@@ -88,15 +99,29 @@ defmodule Ket.Scripts.Dispatch.Stats do
             :ets.select(@table, [{{{:p50, d, :_}, :_, :_}, [], [:"$_"]}]),
           do: {hook, d, us, n}
 
+    cache =
+      :ets.select(@table, [
+        {{{:cache, env_id, :"$1", :"$2"}, :"$3"}, [], [{{:"$1", :"$2", :"$3"}}]}
+      ])
+
+    empty = %{counts: %{}, p50: %{}, cache: %{}}
+
     by_hook =
       Enum.reduce(counts, %{}, fn {hook, status, n}, acc ->
-        Map.update(acc, hook, %{counts: %{status => n}, p50: %{}}, fn h ->
+        Map.update(acc, hook, %{empty | counts: %{status => n}}, fn h ->
           %{h | counts: Map.update(h.counts, status, n, &(&1 + n))}
         end)
       end)
 
+    by_hook =
+      Enum.reduce(cache, by_hook, fn {hook, outcome, n}, acc ->
+        Map.update(acc, hook, %{empty | cache: %{outcome => n}}, fn h ->
+          %{h | cache: Map.put(h.cache, outcome, n)}
+        end)
+      end)
+
     Enum.reduce(p50s, by_hook, fn {hook, d, us, n}, acc ->
-      Map.update(acc, hook, %{counts: %{}, p50: %{d => %{p50_us: us, samples: n}}}, fn h ->
+      Map.update(acc, hook, %{empty | p50: %{d => %{p50_us: us, samples: n}}}, fn h ->
         %{h | p50: Map.put(h.p50, d, %{p50_us: us, samples: n})}
       end)
     end)

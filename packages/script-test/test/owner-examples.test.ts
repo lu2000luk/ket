@@ -195,7 +195,11 @@ describe("4. long conversations → cheaper model", () => {
     const ctx = fixtures.conversation({ conversation: { length: 11 } });
     const r = await invoke(hook, ctx, { script });
     expect(r.status).toBe("ok");
-    expect(r.effects).toContainEqual({ t: "ai.conversation.set_model", model: "cheaper" });
+    // R-27: an alias ModelRef is the late-bound placeholder the proxy resolves at use time
+    expect(r.effects).toContainEqual({
+      t: "ai.conversation.set_model",
+      model: "$$ket:alias=cheaper",
+    });
     expect(r.effects.some((e) => e.t === "ai.conversation.set_model_reasoning_effort")).toBe(false);
     expect(r.triggered).toHaveLength(1);
     expect(r.triggered[0]).toMatchObject({

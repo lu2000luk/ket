@@ -107,8 +107,8 @@ defmodule Ket.Query.Groups do
 
     sql = """
     SELECT group_key AS #{ga},
-           argMax(if(value_type IN ('string', 'datetime'), JSONExtractString(value), value), version) AS #{sa},
-           argMax(is_deleted, version) AS del, argMax(value_type, version) AS vt
+           #{Prop.latest(Prop.typed_value())} AS #{sa},
+           #{Prop.latest("is_deleted")} AS del, #{Prop.latest("value_type")} AS vt
     FROM #{ctx.database}.group_properties
     WHERE env_id = {env:UUID} AND group_type_index = #{i} AND key = #{k}
     GROUP BY #{ga} HAVING del = 0 AND vt != 'null'

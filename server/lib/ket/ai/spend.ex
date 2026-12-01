@@ -22,7 +22,7 @@ defmodule Ket.AI.Spend do
   of §10.1; a cluster with very many concurrently active users pays one delta per user and window per tick. Move
   them to the shard owner when that shows up. Conversation counters live in conversation state (#78).
 
-  Options (`config :ket, Ket.AI.Spend` or the child spec): `conn` (ClickHouse, default `Ket.CH.Read`), `tick_ms`,
+  Options (`config :ket, Ket.AI.Spend` or the child spec): `conn` (ClickHouse, default `:read`), `tick_ms`,
   `anti_entropy_ms`, `boot` (unix seconds this node's counting started, tests).
   """
   use GenServer
@@ -524,12 +524,14 @@ defmodule Ket.AI.Spend do
       "until_ms" => until * 1000
     }
 
-    case Ch.query(opt(st.opts, :conn) || Ket.CH.Read, sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: opt(st.opts, :conn) || :read) do
       {:ok, %{rows: rows}} ->
         {:ok, rows}
 
       {:error, e} ->
-        Logger.warning("AI spend base of #{env_id} not loaded: #{Exception.message(e)}")
+        # a backend may return a bare reason (DuckDB's :analytics_not_running), not an exception
+        why = if is_exception(e), do: Exception.message(e), else: inspect(e)
+        Logger.warning("AI spend base of #{env_id} not loaded: #{why}")
         {:error, :unavailable}
     end
   catch

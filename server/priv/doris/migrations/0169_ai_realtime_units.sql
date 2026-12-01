@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0169_ai_realtime_units.sql (11 §6.1).
+-- ket:noop the unit columns are in the ai_requests CREATE TABLE of 0005

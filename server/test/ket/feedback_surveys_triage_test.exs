@@ -7,7 +7,7 @@ defmodule Ket.FeedbackSurveysTriageTest do
   # proxy calls against bench/mock-provider (labels mapped to the configured sentiment options, spam, bag-of-words
   # embeddings, clusters, the ClickHouse embedding mirror, recluster) on a fresh ClickHouse database. Shares the
   # edge ETS tables, the in-memory WAL, the AI snapshot and app env: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
   import Plug.Conn
@@ -21,6 +21,7 @@ defmodule Ket.FeedbackSurveysTriageTest do
   alias Ket.Ingest.RateLimit
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Test.AIRecorded
 
   @moduletag :capture_log
 
@@ -667,10 +668,10 @@ defmodule Ket.FeedbackSurveysTriageTest do
           "sentiment_options" => @glad
         })
 
-      Ket.Test.AIRecorded.attach()
+      AIRecorded.attach()
       assert {:ok, 3} = FeedbackTriage.run(c.env.id)
 
-      rows = Ket.Test.AIRecorded.recorded_all()
+      rows = AIRecorded.recorded_all()
       assert length(rows) >= 2
       assert Enum.all?(rows, &(&1.origin == :ket_feature and &1.purpose == "feedback_triage"))
       [label | _] = rows
@@ -678,7 +679,7 @@ defmodule Ket.FeedbackSurveysTriageTest do
       assert label.properties["feedback_ids"] |> String.split(",") |> Enum.sort() ==
                Enum.sort(c.ids)
 
-      assert Ket.Test.AIRecorded.env_requests(c.env.id) == length(rows)
+      assert AIRecorded.env_requests(c.env.id) == length(rows)
     end
 
     test "off by default; labels use the configured options; clusters, search and the embedding mirror",

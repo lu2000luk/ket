@@ -3,7 +3,7 @@ defmodule Ket.Ingest.Batcher do
   One per ClickHouse table (02 §6.6, 01 §6.3). It replays committed WAL records from its checkpoint to the head
   `subscribe/1` answered, then follows `{:wal_committed, from, to}` (the post-ack handoff, 02 §6.1), encodes the
   rows routed to its table (`Ket.Ingest.Rows`) and flushes at `max_rows` / `max_bytes` / `flush_ms`
-  (100k rows / 16 MiB / 1 s) with one `Ket.CH.insert_rowbinary/4`.
+  (100k rows / 16 MiB / 1 s) with one `Ket.Analytics.insert_encoded/3` (rows encoded by the backend, opaque here).
 
   The checkpoint is the WAL's resume point (`Ket.Ingest.WAL.Log.checkpoint/2`): the exclusive end of the last
   inserted record, read from again inclusively on restart, so no record is skipped or read twice. It moves only
@@ -38,12 +38,18 @@ defmodule Ket.Ingest.Batcher do
   when it has had work without completing an insert; one busy for longer than the threshold (default 120 s, past
   the 30 s backoff cap) is stuck: ClickHouse down, a schema mismatch, or a dead batcher.
 
+  While the analytics write freeze holds (`Ket.Analytics.Freeze`, 11 §10.5) a batcher neither reads the WAL nor
+  flushes, starts no insert (a retry or the next piece of a bisected batch waits for the unfreeze) and leaves its
+  buffer to the WAL on a graceful stop. An insert already running completes; `Freeze` waits for it through
+  `GenServer.call(pid, :quiesce)` (the batchers join the `Ket.Cluster` group `:ket_analytics_writers`).
+
   Emits `[:ket, :ingest, :batcher, :insert]` with `%{rows, bytes}` and `%{table, consumer, attempt, result,
   first, to}` after each insert (after the checkpoint on success).
   """
   use GenServer
   require Logger
 
+  alias Ket.Analytics.Freeze
   alias Ket.Ingest.Rows
 
   @chunk 100
@@ -51,15 +57,6 @@ defmodule Ket.Ingest.Batcher do
   @backoff_max 30_000
   # 02 §6.1: batchers flush within 10 s on SIGTERM
   @drain_ms 10_000
-  # ClickHouse codes for data it will never accept, whatever the retry (verified against 25.8 errorCodeToName):
-  # CANNOT_PARSE_TEXT 6, CANNOT_PARSE_ESCAPE_SEQUENCE 25, CANNOT_PARSE_INPUT_ASSERTION_FAILED 27,
-  # ATTEMPT_TO_READ_AFTER_EOF 32, CANNOT_READ_ALL_DATA 33, CANNOT_PARSE_DATE 38, CANNOT_PARSE_DATETIME 41,
-  # TYPE_MISMATCH 53, ARGUMENT_OUT_OF_BOUND 69, CANNOT_CONVERT_TYPE 70, CANNOT_PARSE_NUMBER 72, INCORRECT_DATA 117,
-  # TOO_LARGE_ARRAY_SIZE 128, TOO_LARGE_STRING_SIZE 131, TOO_DEEP_RECURSION 306, VALUE_IS_OUT_OF_RANGE 321,
-  # CANNOT_INSERT_NULL 349, CANNOT_PARSE_UUID 376, DECIMAL_OVERFLOW 407, CANNOT_PARSE_BOOL 467,
-  # TOO_MANY_PARTITIONS 565, CANNOT_PARSE_IPV6 676, UNKNOWN_ELEMENT_OF_ENUM 691
-  @data_errors [6, 25, 27, 32, 33, 38, 41, 53, 69, 70, 72, 117, 128, 131, 306, 321, 349, 376] ++
-                 [407, 467, 565, 676, 691]
   @warning_columns ~w(env_id ts code event count sample lib)
   @warning_types ["UUID", "DateTime64(3, 'UTC')", "LowCardinality(String)"] ++
                    ["LowCardinality(String)", "UInt32", "String", "LowCardinality(String)"]
@@ -90,7 +87,7 @@ defmodule Ket.Ingest.Batcher do
 
   @doc """
   Options: `:table` (required, `t:Ket.Ingest.Rows.table/0`), `:consumer` (checkpoint name, default
-  `:"ch_<table>"`), `:log` (WAL module, default `Ket.Ingest.WAL.Log`), `:conn` (default `Ket.CH.Write`),
+  `:"ch_<table>"`), `:log` (WAL module, default `Ket.Ingest.WAL.Log`), `:conn` (default `:write`),
   `:max_rows` (100_000), `:max_bytes` (16 MiB), `:flush_ms` (1000), `:name`, `:prepare` (`(env_id, entries ->
   entries)`, run on each WAL record's entries before they are encoded: the crash pipeline groups `crash_raw`
   records there, 06 §2.4; it must be deterministic for a replayed batch to dedupe, and a raise keeps the entries).
@@ -117,6 +114,7 @@ defmodule Ket.Ingest.Batcher do
 
     # subscribe before reading the checkpoint: [checkpoint, head) is replayed, then the notifications follow
     {:ok, head} = log.subscribe(self())
+    join_writers()
     ckpts = log.checkpoints()
 
     # a first start registers {0, 0} (the log starts reading at its oldest segment), so truncation waits for it
@@ -137,7 +135,7 @@ defmodule Ket.Ingest.Batcher do
        # the end of a batch that may have been inserted before a crash: the first batch is cut there again
        replay_to: if(pending_at != nil and pending_at > cursor, do: pending_at),
        log: log,
-       conn: Keyword.get(opts, :conn, Ket.CH.Write),
+       conn: Keyword.get(opts, :conn, :write),
        max_rows: Keyword.get(opts, :max_rows, 100_000),
        max_bytes: Keyword.get(opts, :max_bytes, 16 * 1024 * 1024),
        flush_ms: Keyword.get(opts, :flush_ms, 1000),
@@ -167,7 +165,8 @@ defmodule Ket.Ingest.Batcher do
 
   def handle_info(:tick, s), do: {:noreply, step(%{s | timer: nil})}
 
-  def handle_info(:retry, s), do: {:noreply, start(s)}
+  def handle_info(:retry, %{inflight: %{task: nil}} = s), do: {:noreply, start(s)}
+  def handle_info(:retry, s), do: {:noreply, s}
   def handle_info(:read_retry, s), do: {:noreply, step(%{s | read_wait: false})}
 
   def handle_info({ref, result}, %{inflight: %{task: %Task{ref: ref}} = f} = s) do
@@ -198,6 +197,22 @@ defmodule Ket.Ingest.Batcher do
   def handle_info({:EXIT, _pid, reason}, s), do: {:stop, reason, s}
 
   @impl true
+  # the write freeze waits for the insert in flight (11 §10.5); a frozen batcher starts no other
+  def handle_call(:quiesce, _from, %{inflight: %{task: %Task{} = task}} = s) do
+    case Task.yield(task, @drain_ms) do
+      {:ok, result} -> reply_after(handle_info({task.ref, result}, s))
+      {:exit, reason} -> {:stop, reason, :ok, %{s | inflight: nil}}
+      nil -> {:reply, :busy, s}
+    end
+  end
+
+  def handle_call(:quiesce, _from, s), do: {:reply, :ok, s}
+
+  defp reply_after({:noreply, s}), do: {:reply, :ok, s}
+  defp reply_after({:noreply, s, _}), do: {:reply, :ok, s}
+  defp reply_after({:stop, reason, s}), do: {:stop, reason, :ok, s}
+
+  @impl true
   # graceful stop (02 §6.1): finish the insert in flight, then flush the buffer; the WAL keeps anything left
   def terminate(reason, s)
       when reason in [:normal, :shutdown] or (is_tuple(reason) and elem(reason, 0) == :shutdown) do
@@ -206,6 +221,8 @@ defmodule Ket.Ingest.Batcher do
 
       cond do
         b.rows == 0 -> settle(s, b, :ok)
+        # frozen: the WAL keeps these rows for the backend the node restarts on
+        Freeze.frozen?() -> :skip
         # without the pending mark a replay could cut these rows differently: leave them to the WAL
         mark_pending(s, b).pending_at != b.to -> :skip
         true -> settle(s, b, insert(s, b))
@@ -230,7 +247,18 @@ defmodule Ket.Ingest.Batcher do
   defp settle(s, b, :ok), do: elem(advance(s, b.to), 0)
   defp settle(_s, _b, _error), do: :skip
 
-  defp step(s), do: s |> maybe_flush() |> fill() |> schedule() |> track()
+  defp step(s) do
+    if Freeze.frozen?(),
+      do: frozen(s),
+      else: s |> maybe_flush() |> fill() |> schedule() |> track()
+  end
+
+  # the write freeze (11 §10.5): nothing is read or flushed while it holds (the WAL keeps accepting); checked
+  # again every second, and a frozen batcher is not stuck for readiness
+  defp frozen(s) do
+    s = if s.busy_since != nil, do: health_put(%{s | busy_since: nil}), else: s
+    if s.timer == nil, do: %{s | timer: Process.send_after(self(), :tick, 1_000)}, else: s
+  end
 
   defp track(s, progress? \\ false) do
     busy? = s.buf != nil or s.inflight != nil or s.cursor < s.head
@@ -331,8 +359,8 @@ defmodule Ket.Ingest.Batcher do
     end
   end
 
-  defp rejected?(%Ch.Error{code: 252, message: m}), do: m =~ "partitions"
-  defp rejected?(%Ch.Error{code: code}), do: code in @data_errors
+  # data the database never accepts, whatever the retry (the backend classifies its codes)
+  defp rejected?(%Ket.Analytics.Error{kind: kind}), do: kind == :rejected
   defp rejected?(_), do: false
 
   # -- reading [cursor, stop): stop once a full batch waits behind the one in flight; the WAL keeps the rest
@@ -536,8 +564,24 @@ defmodule Ket.Ingest.Batcher do
     end
   end
 
-  defp start(%{inflight: f} = s),
-    do: %{s | inflight: %{f | task: Task.async(insert_fun(s, f.batch, hd(f.todo)))}}
+  # frozen: the insert waits (checked again every second), so nothing reaches the backend a migration copies
+  defp start(%{inflight: f} = s) do
+    if Freeze.frozen?() do
+      Process.send_after(self(), :retry, 1_000)
+      s
+    else
+      %{s | inflight: %{f | task: Task.async(insert_fun(s, f.batch, hd(f.todo)))}}
+    end
+  end
+
+  # the group `Ket.Analytics.Freeze` quiesces; a batcher started without the cluster scope (tests) is not in it
+  defp join_writers do
+    Ket.Cluster.join_group(:ket_analytics_writers)
+  rescue
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
 
   defp insert(s, b), do: insert_fun(s, b, {0, b.rows}).()
 
@@ -560,9 +604,11 @@ defmodule Ket.Ingest.Batcher do
   defp insert_rows(conn, table, range, data) do
     hash = :crypto.hash(:sha256, data) |> binary_part(0, 8) |> Base.encode16(case: :lower)
 
-    Ket.CH.insert_rowbinary(Atom.to_string(table), Rows.columns(table), data,
+    Ket.Analytics.insert_encoded(table, data,
+      columns: Rows.columns(table),
       conn: conn,
-      settings: Rows.settings(table) ++ [insert_deduplication_token: range <> ":" <> hash]
+      settings: Rows.settings(table),
+      token: range <> ":" <> hash
     )
   end
 
@@ -609,24 +655,24 @@ defmodule Ket.Ingest.Batcher do
     })
 
     row = [env, DateTime.utc_now(), code, Atom.to_string(s.table), n, "", ""]
-    data = Ch.RowBinary.encode_rows([row], @warning_types)
+    data = Ket.Analytics.encode([row], @warning_types)
     conn = s.conn
 
     Task.start(fn ->
-      Ket.CH.insert_rowbinary("ingest_warnings", @warning_columns, data, conn: conn)
+      Ket.Analytics.insert_encoded("ingest_warnings", data, columns: @warning_columns, conn: conn)
     end)
 
     :ok
   end
 
-  # every table's first column is env_id; RowBinary writes a UUID as two little-endian halves
-  defp env_of(<<hi::64-little, lo::64-little, _::binary>>), do: <<hi::64, lo::64>>
+  # every table's first column is env_id
+  defp env_of(row), do: Ket.Analytics.row_env(row)
 
   defp env_label(<<0::128>>), do: "unknown"
   defp env_label(bin), do: Ket.ID.encode("env", bin)
 
   # error text can quote row data: log the code or the error kind only
-  defp describe(%Ch.Error{code: code}), do: "ClickHouse code #{code}"
+  defp describe(%Ket.Analytics.Error{code: code}), do: "ClickHouse code #{code}"
   defp describe(%{__exception__: true} = e), do: inspect(e.__struct__)
   defp describe({:exit, _}), do: "pool unavailable"
   defp describe(:checkpoint_failed), do: "checkpoint write failed"

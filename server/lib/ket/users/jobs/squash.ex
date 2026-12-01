@@ -22,6 +22,8 @@ defmodule Ket.Users.Jobs.Squash do
 
   Every step is idempotent and discovery reads what is still unrewritten in ClickHouse, so a resumed or retried run
   issues statements only for the rows a crash left behind (normally none: one mutation per partition per day).
+  A backend whose updates are synchronous (capability `update: :sync`, DuckDB) runs `Ket.Users.Jobs.Squash.Sync`
+  instead: the same steps as plain `UPDATE`s, nothing to wait for.
   v1 issues `ALTER … UPDATE`; lightweight `UPDATE` is beta on 25.8 (S8 verdict). Scheduled by `cron/0`
   through `Ket.Users.jobs/0` on the `Ket.Jobs` instance.
   """
@@ -31,6 +33,7 @@ defmodule Ket.Users.Jobs.Squash do
     unique: [period: :infinity, states: :incomplete]
 
   alias Ket.Users.{Conn, Unmerge}
+  alias Ket.Users.Jobs.Squash.Sync
 
   @max_pairs 50_000
   @big [max_query_size: 268_435_456, mutations_sync: 0]
@@ -50,7 +53,11 @@ defmodule Ket.Users.Jobs.Squash do
   Returns `{:ok, %{partitions: [id], statements: n, overrides: n}}`, `{:snooze, s}` or `{:error, reason}`.
   """
   def run(opts \\ []) do
-    ch = Conn.ch(opts, Ket.CH.Batch)
+    if Ket.Analytics.capabilities().update == :sync, do: Sync.run(opts), else: mutate(opts)
+  end
+
+  defp mutate(opts) do
+    ch = Conn.ch(opts, :batch)
     at = opts[:at] || DateTime.utc_now()
     cutoff = at |> DateTime.add(-3600) |> DateTime.to_unix(:millisecond)
     deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :wait_ms, 1_800_000)
@@ -225,5 +232,5 @@ defmodule Ket.Users.Jobs.Squash do
   end
 
   defp query!(ch, sql, params \\ %{}, settings \\ []),
-    do: Ch.query!(ch.conn, sql, params, settings: settings).rows
+    do: Ket.Analytics.query!({sql, params}, conn: ch.conn, settings: settings).rows
 end

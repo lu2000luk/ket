@@ -3,7 +3,8 @@ defmodule Ket.Scripts.Replay do
   The test harness and replay (03 §14.4), behind Op `scripts.test`. One invocation of a script version on the
   `:sandbox` pool with `ctx.invocation.dryRun = true` and a test bridge (`Ket.Scripts.Bridge.TestMode`): writes
   never happen and come back as `would_do` effects; reads answer from `mocks` (`bridge: "mock"`) or from real data
-  (`"live_read"`). Nothing is recorded in `script_invocations` or the live tail.
+  (`"live_read"`). Nothing is recorded in `script_invocations` or the live tail, and the hook output cache (03 §6.4)
+  is never read or written; a deployed handler with `deps` keeps its read-only bridge.
 
   Inputs (`run/3`):
 
@@ -316,7 +317,8 @@ defmodule Ket.Scripts.Replay do
       case Dispatch.Registry.entry(env_id) do
         {_, %{hooks: hooks}} ->
           own = for {^hook, {_, _, hs}} <- hooks, h <- hs, do: h
-          own ++ for {id, {_, _, hs}} <- hooks, id != hook, h <- hs, do: h
+          # another hook's `deps` (03 §6.4) say nothing about this one
+          own ++ for {id, {_, _, hs}} <- hooks, id != hook, h <- hs, do: Map.delete(h, :deps)
 
         _ ->
           []
@@ -337,7 +339,9 @@ defmodule Ket.Scripts.Replay do
       script_id: h[:script_id],
       deployment_id: t.deployment_id,
       grants: t[:grants],
-      on_behalf_of: t[:on_behalf_of]
+      on_behalf_of: t[:on_behalf_of],
+      # 03 §6.4: a hook with deps keeps its read-only bridge in a test (the cache itself is bypassed)
+      cached: is_list(Map.merge(h, t[:cache] || %{})[:deps])
     }
 
   defp scv(key), do: key |> String.split(":") |> hd()
@@ -390,6 +394,7 @@ defmodule Ket.Scripts.Replay do
         deployment_id: t[:deployment_id],
         idempotency_key: idem,
         app_user: nil,
+        cached: t[:cached] == true,
         test: %{mode: job.mode, mocks: job.mocks, sink: self()}
       })
 

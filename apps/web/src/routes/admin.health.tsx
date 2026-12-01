@@ -1,6 +1,6 @@
 // `/admin/health` (08 §2.5 Instance admin).
 import { createFileRoute } from "@tanstack/react-router";
-import { Health } from "@/components/settings/admin";
+import { AnalyticsBackend, Health } from "@/components/settings/admin";
 import { SettingsPage } from "@/components/settings/kit";
 import { t } from "@/lib/i18n";
 
@@ -11,6 +11,7 @@ function AdminHealth() {
   return (
     <SettingsPage title={t("admin.health")}>
       <Health orgId={org.id} />
+      <AnalyticsBackend orgId={org.id} />
     </SettingsPage>
   );
 }

@@ -13,7 +13,7 @@ defmodule Ket.Events.Jobs.Discover do
   `array`, `object` (anything else); a key seen with several of them is `mixed`. A key nested in an object is its
   dotted path (`plan.tier`), as ClickHouse names it.
 
-  Options (`perform/1` args or `run/1`): `conn` (default `Ket.CH.Batch`), `database` (default from `KET_CH_URL`),
+  Options (`perform/1` args or `run/1`): `conn` (default `:batch`), `database` (default from `KET_CH_URL`),
   `lookback_s`, `sample_rows`. A ClickHouse failure fails the job (Oban retries; the next hour repeats anyway).
   """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 3000]
@@ -39,7 +39,7 @@ defmodule Ket.Events.Jobs.Discover do
   @doc "One discovery pass. `{:ok, %{project_id => %{events: n, properties: n}}}`."
   @spec run(keyword()) :: {:ok, map()} | {:error, term()}
   def run(opts \\ []) do
-    conn = Keyword.get(opts, :conn, Ket.CH.Batch)
+    conn = Keyword.get(opts, :conn, :batch)
     db = opts[:database] || database()
 
     with {:ok, events} <- events(conn, db),
@@ -78,7 +78,8 @@ defmodule Ket.Events.Jobs.Discover do
     LIMIT 1000000
     """
 
-    with {:ok, %{rows: rows}} <- Ch.query(conn, sql, %{}, settings: [readonly: 2]) do
+    with {:ok, %{rows: rows}} <-
+           Ket.Analytics.query({sql, %{}}, conn: conn, settings: [readonly: 2]) do
       {:ok,
        Enum.reduce(rows, %{}, fn [env, name, n, first, last], acc ->
          d = %{first_seen: utc(first), last_seen: utc(last), volume_30d: n}
@@ -104,7 +105,8 @@ defmodule Ket.Events.Jobs.Discover do
       "sample" => Keyword.get(opts, :sample_rows, @sample_rows)
     }
 
-    with {:ok, %{rows: rows}} <- Ch.query(conn, sql, params, settings: [readonly: 2]) do
+    with {:ok, %{rows: rows}} <-
+           Ket.Analytics.query({sql, params}, conn: conn, settings: [readonly: 2]) do
       now = DateTime.utc_now()
 
       {:ok,

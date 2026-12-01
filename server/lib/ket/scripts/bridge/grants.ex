@@ -77,9 +77,10 @@ defmodule Ket.Scripts.Bridge.Grants do
       end
 
     # scripts.test (03 §14.4): a test or replay never writes to a customer DB, whatever the grant; nor does a
-    # read-only scratch run (03 §22)
+    # read-only scratch run (03 §22) or a hook with deps (03 §6.4)
     if access == {:ok, :prefer_write} and
-         (is_map(call[:test]) or get_in(call, [:scratch, :read_only]) == true),
+         (is_map(call[:test]) or get_in(call, [:scratch, :read_only]) == true or
+            call[:cached] == true),
        do: {:ok, :read},
        else: access
   end

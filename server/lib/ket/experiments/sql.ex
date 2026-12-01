@@ -478,9 +478,13 @@ defmodule Ket.Experiments.SQL do
   defp ms(%DateTime{} = t), do: DateTime.to_unix(t, :millisecond)
 
   defp query(ctx, sql, %Params{map: params}) do
-    case Ch.query(ctx.conn, sql, params, settings: @settings, timeout: @timeout) do
+    case Ket.Analytics.query({sql, params},
+           conn: ctx.conn,
+           settings: @settings,
+           timeout: @timeout
+         ) do
       {:ok, %{rows: rows}} -> {:ok, rows}
-      {:error, %Ch.Error{code: code}} -> {:error, Executor.map_error(code)}
+      {:error, %Ket.Analytics.Error{} = e} -> {:error, Executor.map_error(e)}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch

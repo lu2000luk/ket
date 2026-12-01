@@ -59,7 +59,7 @@ import { type OpInput, type OpName, useOpMutation } from "@/lib/api";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
 import { ENV_SWITCHES } from "@/lib/session";
-import type { SqlSchema } from "@/lib/sql";
+import { activeDialect, type SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -639,6 +639,8 @@ function SqlField({
             onChange={onChange}
             onRun={() => {}}
             schema={f.schema}
+            dialect="ketql"
+            active={activeDialect(f.schema)}
             label={f.label}
             onReady={(h) => {
               editor.current = h;

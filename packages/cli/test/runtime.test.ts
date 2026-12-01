@@ -343,3 +343,33 @@ test("the emulator keeps flag overrides and setState like the server's flags ops
   });
   assert.equal(!denied.ok && denied.error.code, "forbidden_capability");
 });
+
+test("a hook with deps gets a read-only bridge (03 §6.4): writes fail, reads and GET fetches run", async () => {
+  const world = new World();
+  world.passthrough = false;
+  world.fetchMocks = [{ url: "https://api.example.com/*", status: 200, body: "hi" }];
+  const inv = {
+    world,
+    trace: newTrace(),
+    hook: "ai.onRequest.initialPickModel",
+    capabilities: { kv: "write", events: ["seen"], net: ["api.example.com"] },
+    readOnly: true,
+  };
+  for (const [op, args] of [
+    ["user.kv.incr", { user: "usr_1", key: "n", by: 1 }],
+    ["events.trigger", { name: "seen", props: {} }],
+    ["net.fetch", { url_ref: "https://api.example.com/x", method: "POST" }],
+  ] as const) {
+    const r = await runOp(inv, op, args);
+    assert.equal(!r.ok && r.error.code, "read_only_cached_hook", op);
+  }
+  assert.ok((await runOp(inv, "user.kv.get", { user: "usr_1", keys: ["n"] })).ok);
+  const get = await runOp(inv, "net.fetch", {
+    url_ref: "https://api.example.com/x",
+    method: "GET",
+  });
+  assert.ok(get.ok, JSON.stringify(get));
+  assert.ok(
+    (await runOp({ ...inv, readOnly: false }, "user.kv.incr", { user: "usr_1", key: "n" })).ok,
+  );
+});

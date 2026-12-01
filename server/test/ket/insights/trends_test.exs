@@ -1,7 +1,7 @@
 defmodule Ket.Insights.TrendsTest do
   # Executes compiled trends on ClickHouse (a fresh, uniquely named database migrated with the real
   # migrations, read through a `readonly = 2` pool) and checks the numbers.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -58,7 +58,7 @@ defmodule Ket.Insights.TrendsTest do
     ])
 
     for u <- [2, 4] do
-      Ch.query!(fx.w, """
+      F.exec!(fx, """
       INSERT INTO #{fx.db}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
       SELECT toUUID('#{F.env()}'), toUUID('#{@cohort}'), toUUID('#{F.uuid(u)}'), 1, 0
       """)
@@ -67,27 +67,26 @@ defmodule Ket.Insights.TrendsTest do
     fx
   end
 
+  defp trend,
+    do: %{
+      "kind" => "trends",
+      "date_range" => %{
+        "from" => "2026-03-09",
+        "to" => "2026-03-13",
+        "timezone" => "Europe/Rome"
+      },
+      "interval" => "day",
+      "series" => [%{"event" => "buy"}]
+    }
+
   defp run(fx, over, opts \\ []) do
-    ast =
-      Map.merge(
-        %{
-          "kind" => "trends",
-          "date_range" => %{
-            "from" => "2026-03-09",
-            "to" => "2026-03-13",
-            "timezone" => "Europe/Rome"
-          },
-          "interval" => "day",
-          "series" => [%{"event" => "buy"}]
-        },
-        over
-      )
+    ast = Map.merge(trend(), over)
 
     opts =
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now, prefer: :raw] ++
         opts
 
-    Insights.run(ast, opts)
+    ast |> Insights.run(opts) |> parity(ast)
   end
 
   defp run!(fx, over, opts \\ []) do
@@ -598,10 +597,25 @@ defmodule Ket.Insights.TrendsTest do
           now: @now
         )
 
-      assert c.sql =~ "events SAMPLE 0.5"
+      # the sampled users differ per backend (another hash), so no result parity here
+      assert c.sql =~
+               if(fx.backend == :duckdb,
+                 do: "hash(distinct_id) % 10000 < 5000",
+                 else: "events SAMPLE 0.5"
+               )
+
       assert c.sql =~ "* 2.0"
 
-      r = run!(fx, %{"sampling" => 0.5})
+      {:ok, r} =
+        Insights.run(Map.merge(trend(), %{"sampling" => 0.5}),
+          env_id: F.env(),
+          database: fx.db,
+          canon_fn: fx.canon,
+          conn: fx.r,
+          now: @now,
+          prefer: :raw
+        )
+
       assert r.meta.sampled == 0.5
       assert hd(r.series).total in 0..20
     end
@@ -746,7 +760,7 @@ defmodule Ket.Insights.TrendsTest do
                })
 
       # the events table is still there
-      assert %{rows: [[n]]} = Ch.query!(fx.w, "SELECT count() FROM #{fx.db}.events")
+      assert %{rows: [[n]]} = F.exec!(fx, "SELECT count() FROM #{fx.db}.events")
       assert n > 20
     end
 
@@ -795,8 +809,8 @@ defmodule Ket.Insights.TrendsTest do
                Ket.Query.execute(c, conn: fx.r)
 
       assert %{rows: [[0]]} =
-               Ch.query!(
-                 fx.w,
+               F.exec!(
+                 fx,
                  "SELECT count() FROM #{fx.db}.cohort_members WHERE cohort_id != toUUID('#{@cohort}')"
                )
     end
@@ -804,7 +818,12 @@ defmodule Ket.Insights.TrendsTest do
     test "max_execution_time", fx do
       c = %Ket.Query.Compiled{
         kind: :trends,
-        sql: "SELECT sum(sleepEachRow(0.05)) FROM numbers(200)",
+        # DuckDB: a cross join of a few seconds (it has no sleep; the statement finishes in the background)
+        sql:
+          if(fx.backend == :duckdb,
+            do: "SELECT sum(a.range * b.range) FROM range(40000) a, range(40000) b",
+            else: "SELECT sum(sleepEachRow(0.05)) FROM numbers(200)"
+          ),
         params: %{},
         settings: [max_execution_time: 1, max_block_size: 1]
       }
@@ -824,6 +843,11 @@ defmodule Ket.Insights.TrendsTest do
       assert {:error, %Ket.Error{code: :query_limit, status: 422}} =
                Ket.Query.execute(c, conn: fx.r)
 
+      # DuckDB has no rows-to-read limit (11 §4.4: max_range_days and the timeout cover it)
+      if fx.backend == :clickhouse, do: rows_read(fx)
+    end
+
+    defp rows_read(fx) do
       c = %Ket.Query.Compiled{
         kind: :trends,
         sql: "SELECT count() FROM numbers(1000000) WHERE number % 3 = 0",
@@ -834,7 +858,12 @@ defmodule Ket.Insights.TrendsTest do
       assert {:error, %Ket.Error{code: :query_limit}} = Ket.Query.execute(c, conn: fx.r)
     end
 
+    # DuckDB: one memory_limit per database (KET_DUCKDB_MEMORY_LIMIT), not per query
     test "memory limit", fx do
+      if fx.backend == :clickhouse, do: memory_limit(fx)
+    end
+
+    defp memory_limit(fx) do
       c = %Ket.Query.Compiled{
         kind: :trends,
         sql: "SELECT length(groupArray(number)) FROM numbers(10000000)",
@@ -866,11 +895,16 @@ defmodule Ket.Insights.TrendsTest do
                  query_id: "a30-#{System.unique_integer([:positive])}"
                )
 
-      Ch.query!(fx.w, "SYSTEM FLUSH LOGS")
+      # log_comment lands in ClickHouse's query_log; DuckDB keeps it in Ket telemetry only (11 §4.4)
+      if fx.backend == :clickhouse, do: logged_comment(fx)
+    end
+
+    defp logged_comment(fx) do
+      F.exec!(fx, "SYSTEM FLUSH LOGS")
 
       assert %{rows: [[comment]]} =
-               Ch.query!(
-                 fx.w,
+               F.exec!(
+                 fx,
                  "SELECT log_comment FROM system.query_log WHERE type = 'QueryFinish' AND log_comment LIKE '%req_x%' ORDER BY event_time DESC LIMIT 1"
                )
 
