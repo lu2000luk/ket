@@ -403,6 +403,7 @@ defmodule Ket.Ops do
     Ket.Ops.Feedback.Create,
     Ket.Ops.Feedback.Get,
     Ket.Ops.Feedback.List,
+    Ket.Ops.Feedback.SuggestTriage,
     Ket.Ops.Feedback.Triage,
     Ket.Ops.Feedback.Update,
     Ket.Ops.FeedbackClusters.Get,

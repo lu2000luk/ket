@@ -1229,6 +1229,29 @@ export const CRASH_SHOTS: Shot[] = [
   },
   {
     area: "feedback",
+    name: "detail-suggestion",
+    route: "/acme/app/production/feedback/fbk_1",
+    ops: {
+      ...feedbackOps,
+      "feedback.suggest_triage": {
+        status: "triaged",
+        assignee_member_id: null,
+        priority: 2,
+        sentiment: "negative",
+        category: "checkout",
+        tags: ["coupons", "mobile"],
+        reason: "Coupons are ignored at checkout on mobile, which blocks paid orders.",
+        cost_micros: 310,
+      },
+    },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Suggest triage with AI" }).click();
+      await page.getByRole("button", { name: "Generate" }).click();
+      await page.getByRole("region", { name: "Suggested triage" }).waitFor();
+    },
+  },
+  {
+    area: "feedback",
     name: "clusters",
     route: "/acme/app/production/feedback/clusters",
     ops: feedbackOps,

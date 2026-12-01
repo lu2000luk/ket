@@ -26,8 +26,8 @@ import {
 import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AgentHelper, canUseHelper } from "@/components/agent/helper";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
+import { GenerateWand } from "@/components/generate-wand";
 import { CodeEditor } from "@/components/scripts/editor-loader";
-import { GenerateWand } from "@/components/scripts/generate-wand";
 import { ConfirmDialog, parseJson } from "@/components/scripts/parts";
 import { isMac } from "@/components/shell/hotkeys";
 import { StatusBadge, type Tone } from "@/components/status-badge";

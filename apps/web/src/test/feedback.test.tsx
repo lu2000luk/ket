@@ -543,6 +543,49 @@ describe("feedback detail", () => {
     );
   });
 
+  it("applies the AI wand's triage proposal through feedback.update", async () => {
+    const a = api({
+      "feedback.suggest_triage": () => ({
+        status: "triaged",
+        assignee_member_id: "mem_2",
+        priority: 2,
+        sentiment: "negative",
+        category: "billing",
+        tags: ["coupons"],
+        reason: "Coupons fail at checkout.",
+        cost_micros: 10,
+      }),
+    });
+    const { findByRole, user } = renderRoute(`${BASE}/feedback/fbk_1`, { api: a });
+    const panel = await findByRole("complementary", { name: "Triage" });
+    await user.click(within(panel).getByRole("button", { name: "Suggest triage with AI" }));
+    await user.type(await findByRole("textbox", { name: "Instruction" }), "billing goes to Grace");
+    await user.click(await findByRole("button", { name: "Generate" }));
+    const proposal = await within(panel).findByRole("region", { name: "Suggested triage" });
+    expect(callOf(a, "feedback.suggest_triage")).toEqual({
+      env_id: "env_production",
+      id: "fbk_1",
+      instruction: "billing goes to Grace",
+    });
+    expect(within(proposal).getByText("Coupons fail at checkout.")).toBeTruthy();
+    expect(within(proposal).getByText("Grace Hopper")).toBeTruthy();
+    // the sentiment is unchanged, so it is neither shown nor sent
+    expect(within(proposal).queryByText("Sentiment")).toBeNull();
+    await user.click(within(proposal).getByRole("button", { name: "Apply" }));
+    await waitFor(() =>
+      expect(callOf(a, "feedback.update")).toEqual({
+        env_id: "env_production",
+        id: "fbk_1",
+        status: "triaged",
+        assignee_member_id: "mem_2",
+        priority: 2,
+        category: "billing",
+        tags: ["coupons"],
+      }),
+    );
+    expect(within(panel).queryByRole("region", { name: "Suggested triage" })).toBeNull();
+  });
+
   it("is read-only without feedback:write and hides PII without pii:read", async () => {
     const a = api(
       { "feedback.get": () => fb("fbk_1", { email: null, app_user_id: null }) },
