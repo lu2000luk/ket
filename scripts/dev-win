@@ -33,6 +33,10 @@ case "${1:-up}" in
     started=
     if ! running; then
       docker rm -f $name >/dev/null 2>&1 || true
+      # the crash symbolication sidecar (06 §2.5) lives in the symbolizer target volume; cargo only rebuilds on change
+      DMIX_BIN=cargo DMIX_DOCKER_ARGS="--cpus 3" scripts/dmix build --release --locked \
+        --manifest-path /repo/native/symbolizer/Cargo.toml >.dev/symbolizer.log 2>&1 ||
+        echo "ket-symbolizer did not build (.dev/symbolizer.log): crashes stay unsymbolicated"
       # the WAL and stored objects live in the per-checkout _build volume, so restarts keep them
       KET_PUBLIC_URL="http://localhost:$web_port" \
       KET_APP_DB_URL="postgres://ket:ket@host.docker.internal:15432/ket_dev" \
@@ -42,6 +46,7 @@ case "${1:-up}" in
       KET_WAL_DIR=/repo/server/_build/dev-data/wal \
       KET_STORAGE_URL=file:///repo/server/_build/dev-data/objects \
       KET_GEOIP_AUTO_UPDATE=false \
+      KET_SYMBOLIZER_BIN=/repo/native/symbolizer/target/release/ket-symbolizer \
       DMIX_BIN=elixir \
       DMIX_DOCKER_ARGS="--name $name --hostname ket-dev -p 127.0.0.1:$port:8080" \
         scripts/dmix --sname ket --cookie $cookie -S mix run --no-halt >.dev/server.log 2>&1 &
