@@ -5,6 +5,9 @@ defmodule Ket.Analytics.Janitor do
   (`Ket.Analytics.Dialect.ttl_expired/1` renders the ClickHouse expression, saturation included), the insert
   tokens older than 7 days go, and the backend reclaims the space (`purge_physical/2`). ClickHouse expires rows
   itself at merge time, so on it this is a no-op; both mean "gone within about an hour".
+
+  Deletes carry `ttl: true`, so a backend that expires some tables natively (Doris dynamic day partitions,
+  `native_ttl: :partial`) skips them; the token table exists only on `insert_dedup: :token_table` backends.
   """
   use Oban.Worker, queue: :ch_maint, max_attempts: 3, unique: [period: 3_000]
 
@@ -41,10 +44,11 @@ defmodule Ket.Analytics.Janitor do
     tokens = {"ket_insert_tokens", "inserted_at < {now:DateTime64(3)}", cut}
 
     steps =
-      for({t, pred} <- tables, do: {t, pred, now}) ++ [tokens]
+      for({t, pred} <- tables, do: {t, pred, now}) ++
+        if(Ket.Analytics.capabilities().insert_dedup == :token_table, do: [tokens], else: [])
 
     Enum.reduce_while(steps, {:ok, []}, fn {t, pred, at}, {:ok, done} ->
-      case Ket.Analytics.delete(t, {pred, %{"now" => at}}, opts) do
+      case Ket.Analytics.delete(t, {pred, %{"now" => at}}, Keyword.put(opts, :ttl, true)) do
         :ok -> {:cont, {:ok, [t | done]}}
         error -> {:halt, error}
       end

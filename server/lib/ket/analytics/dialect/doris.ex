@@ -17,6 +17,7 @@ defmodule Ket.Analytics.Dialect.Doris do
   @behaviour Ket.Analytics.Dialect
 
   alias Ket.Analytics.Doris.Compat
+  alias Ket.Analytics.DuckDB.Layout
 
   @placeholder ~r/'(?:[^'\\]|\\.)*'|\{(\w+):([^{}]+)\}/s
 
@@ -192,6 +193,7 @@ defmodule Ket.Analytics.Dialect.Doris do
   def merge(:uniq, col), do: "hll_union_agg(#{col})"
   def merge(:arg_min, col), do: "min_by_merge(#{col})"
   def merge(:arg_max, col), do: "max_by_merge(#{col})"
+  def merge(:arg_max_if, col), do: "max_by_merge(#{col})"
   def merge(:sum, col), do: "sum(#{col})"
   def merge(:count, col), do: "sum(#{col})"
 
@@ -303,4 +305,92 @@ defmodule Ket.Analytics.Dialect.Doris do
 
   @impl true
   def rewrite(sql), do: Compat.rewrite(sql)
+
+  @doc """
+  The rows a ClickHouse TTL expression has expired by the `{now:DateTime64(3)}` parameter (`Ket.Analytics.Janitor`),
+  in Doris SQL: the same rewrite as DuckDB's (`Ket.Analytics.DuckDB.Layout.ttl_sql/2`) with Doris functions.
+  """
+  @impl true
+  def ttl_expired(ttl),
+    do: "#{ttl_sql(ttl)} <= cast({now:DateTime64(3)} AS DATETIME(3))"
+
+  defp ttl_sql(expr), do: Layout.ttl_sql(expr, &ttl_call/2)
+
+  defp ttl_call("toDateTime64", ["4294967295" | _]),
+    do: "cast('2106-02-07 06:28:15' AS DATETIME(3))"
+
+  defp ttl_call("toDate32", ["65535"]), do: "cast('2149-06-06' AS DATE)"
+  defp ttl_call("toDateTime", [x]), do: "cast(#{ttl_sql(x)} AS DATETIME(3))"
+  defp ttl_call(f, [x]) when f in ["toDate", "toDate32"], do: "cast(#{ttl_sql(x)} AS DATE)"
+  defp ttl_call("toIntervalDay", [x]), do: "INTERVAL (#{ttl_sql(x)}) DAY"
+  defp ttl_call(f, args), do: f <> "(" <> Enum.map_join(args, ", ", &ttl_sql/1) <> ")"
+
+  # ---- stores (#198: DSR, retention, squash, exports) ----
+
+  @impl true
+  def str(x), do: "cast(#{x} AS STRING)"
+
+  # pool sessions run in UTC (`SET time_zone = '+00:00'`), so now(3) is UTC wall time like the stored DATETIMEs
+  @impl true
+  def now64, do: "now(3)"
+
+  @impl true
+  def from_unix_s(x), do: "from_second(#{x})"
+
+  @impl true
+  def to_datetime(x), do: "cast(#{x} AS DATETIME(3))"
+
+  @impl true
+  def to_unix_ms(x), do: "milliseconds_diff(#{x}, '1970-01-01 00:00:00')"
+
+  @impl true
+  def time_ms(x), do: to_unix_ms(to_datetime(x))
+
+  @impl true
+  def add_days(x, days), do: "days_add(#{x}, #{days})"
+
+  @impl true
+  def lower(x), do: "lower(#{x})"
+
+  @impl true
+  def to_float(x), do: "cast(#{x} AS DOUBLE)"
+
+  @impl true
+  def position(haystack, needle), do: "locate(#{needle}, #{haystack})"
+
+  # a bound list renders as an array literal, which cannot follow IN; `Ket.Analytics.Doris.Delete` turns it back
+  # into `IN (…)` where a DELETE needs a plain predicate
+  @impl true
+  def in_list(x, list), do: "array_contains(#{list}, #{x})"
+
+  @impl true
+  def lookup(x, from, to) do
+    at = "array_position(#{from}, #{x})"
+    "if(#{at} > 0, element_at(#{to}, #{at}), #{x})"
+  end
+
+  @impl true
+  def list_concat(a, b), do: "array_concat(#{a}, #{b})"
+
+  # `[]` for text without the array (or no JSON at all), as ClickHouse's JSONExtract* answers a default
+  @impl true
+  def json_array_field(col, key, field) do
+    path = lit("$.#{key}[*].#{field}")
+
+    "ifnull(cast(json_extract(#{col}, #{path}) AS ARRAY<STRING>), cast([] AS ARRAY<STRING>))"
+  end
+
+  @impl true
+  def json_row(cols) do
+    pairs = Enum.map_join(cols, ", ", &"#{lit(&1)}, #{quote_ident(&1)}")
+    "cast(json_object(#{pairs}) AS STRING)"
+  end
+
+  @impl true
+  def star_except(cols), do: "* EXCEPT (#{Enum.join(cols, ", ")})"
+
+  # expanded column by column, like DuckDB's (Doris compares no row values)
+  @impl true
+  def tuple_gt([a], [x]), do: "#{a} > #{x}"
+  def tuple_gt([a | as], [x | xs]), do: "(#{a} > #{x} OR (#{a} = #{x} AND #{tuple_gt(as, xs)}))"
 end

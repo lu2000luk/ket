@@ -19,8 +19,6 @@ server/lib/ket/cohorts.ex 9 #194 #197 query dialect
 server/lib/ket/cohorts/actors.ex 2 #194 #197 query dialect
 server/lib/ket/cohorts/definition.ex 1 #194 #197 query dialect
 server/lib/ket/compliance/dsr.ex 2 #195 #198 stores
-server/lib/ket/compliance/dsr/ch.ex 5 #195 #198 stores
-server/lib/ket/compliance/dsr/stores.ex 2 #195 #198 stores
 server/lib/ket/compliance/records.ex 1 #195 #198 stores
 server/lib/ket/crashes/context.ex 1 #194 #197 query dialect
 server/lib/ket/crashes/jobs/ignore_conditions.ex 2 #194 #197 query dialect

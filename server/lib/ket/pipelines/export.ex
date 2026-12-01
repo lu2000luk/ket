@@ -23,9 +23,11 @@ defmodule Ket.Pipelines.Export do
   event time, so an offline batch flushed hours late does not re-export its merged user, session or exposure row.
   Re-run such windows with `exports.backfill` (`rerun: true`).
 
-  A backend that writes export files on the Ket node instead (`Ket.Analytics.copies_exports?/0`, DuckDB; 11 §4.4)
-  runs the same steps through `Ket.Pipelines.Export.Local`: its SELECTs, `COPY` to a file, Ket uploads it. Filters,
-  column selection and stats are built with the active dialect, so ClickHouse runs the statements it always did.
+  A backend where Ket drives exports instead (`Ket.Analytics.copies_exports?/0`, DuckDB and Doris; 11 §4.4) runs
+  the same steps through `Ket.Pipelines.Export.Local`: its SELECTs, a file the database writes (DuckDB `COPY`) or
+  Ket pages (Doris) and Ket uploads, or the destination the database writes itself (Doris Parquet to S3 with
+  `INTO OUTFILE`, whose file names go into the manifest). Filters, column selection and stats are built with the
+  active dialect, so ClickHouse runs the statements it always did.
   shortcut: no ingest watermark gates the window yet; hold windows on the batchers' checkpoints when one exists.
   """
 
@@ -155,15 +157,27 @@ defmodule Ket.Pipelines.Export do
         "to" => DateTime.to_unix(run.window_end, :millisecond)
       }
 
-      with {:ok, columns} <- describe(ctx.conn, inner, params, qid.("describe")),
+      with {:ok, columns} <- describe(ctx.conn, inner, params, qid.("describe"), table),
            {:ok, filtered, fparams} <- filtered(inner, columns, rules(dest.filters, table)),
            params = Map.merge(params, fparams),
            {:ok, select, out_cols} <- outer(filtered, columns, rules(dest.columns, table), dest),
            {:ok, stats} <-
              stats(ctx.conn, filtered, watermark, params, out_cols, qid.("stats"), lim.()),
-           :ok <-
-             write(ctx.conn, {dir, file}, select, params, stats, dest, {qid.("data"), lim.()}),
-           manifest = manifest(table, run, stats, select, [file], dest, out_cols),
+           {:ok, files} <-
+             written(
+               write(
+                 ctx.conn,
+                 {dir, file},
+                 select,
+                 params,
+                 stats,
+                 dest,
+                 {qid.("data"), lim.()},
+                 order(table, out_cols)
+               ),
+               file
+             ),
+           manifest = manifest(table, run, stats, select, files, dest, out_cols),
            :ok <-
              write_manifest(ctx.conn, dest, join(dir, "_manifest.json"), manifest, qid, lim.()) do
         {:ok, manifest}
@@ -194,8 +208,30 @@ defmodule Ket.Pipelines.Export do
     {s, s * 1000 + 100_000}
   end
 
-  # exports written as local files by the database and uploaded by Ket (DuckDB)
+  # exports Ket drives (DuckDB files, Doris pages or INTO OUTFILE)
   defp local?, do: Ket.Analytics.copies_exports?()
+
+  # a derived table's alias: ClickHouse takes none (its statements stay as they were), Doris requires one
+  defp as, do: if(local?(), do: " AS ket_s", else: "")
+
+  # the data file names: the one Ket names, or the ones the database chose (Doris INTO OUTFILE)
+  defp written(:ok, file), do: {:ok, [file]}
+  defp written({:ok, files}, _file) when is_list(files), do: {:ok, files}
+  defp written(error, _file), do: error
+
+  # the columns a paging backend orders an export by: the table's key among the selected columns
+  @order %{
+    "users" => ~w(env_id user_id),
+    "sessions" => ~w(env_id session_id),
+    "user_properties_latest" => ~w(env_id user_id key),
+    "group_properties_latest" => ~w(env_id group_type_index group_key key),
+    "flag_exposures" => ~w(env_id flag_key day user_id variant),
+    "heatmap_points" => ~w(env_id ts uuid)
+  }
+  defp order(table, out_cols) do
+    names = Enum.map(out_cols, &elem(&1, 0))
+    Enum.filter(Map.get(@order, table, ~w(env_id received_at uuid)), &(&1 in names))
+  end
 
   # reads on a local-file backend stay off its writer (`:batch` is a writer pool there)
   defp read_opts(opts), do: if(local?(), do: [{:read_only, true} | opts], else: opts)
@@ -265,7 +301,7 @@ defmodule Ket.Pipelines.Export do
     end)
     |> case do
       {:ok, conds, params} ->
-        {:ok, "SELECT * FROM (#{inner}) WHERE " <> Enum.join(Enum.reverse(conds), " AND "),
+        {:ok, "SELECT * FROM (#{inner})#{as()} WHERE " <> Enum.join(Enum.reverse(conds), " AND "),
          params}
 
       error ->
@@ -416,9 +452,11 @@ defmodule Ket.Pipelines.Export do
   defp stats(conn, select, watermark, params, out_cols, qid, {max_s, timeout}) do
     d = Ket.Analytics.dialect()
 
+    count = if local?(), do: "count(*)", else: "count()"
+
     sql = """
-    SELECT count(), #{d.to_unix_ms("min(#{watermark})")}, #{d.to_unix_ms("max(#{watermark})")}
-    FROM (#{select})
+    SELECT #{count}, #{d.to_unix_ms("min(#{watermark})")}, #{d.to_unix_ms("max(#{watermark})")}
+    FROM (#{select})#{as()}
     """
 
     case Ket.Analytics.query(
@@ -442,9 +480,9 @@ defmodule Ket.Pipelines.Export do
   end
 
   # the result columns of the inner SELECT, as ClickHouse types them
-  defp describe(conn, select, params, qid) do
+  defp describe(conn, select, params, qid, table) do
     if local?(),
-      do: Local.describe(conn, select, params),
+      do: Local.describe(conn, select, params, table),
       else: ch_describe(conn, select, params, qid)
   catch
     :exit, reason -> {:error, {:exit, reason}}
@@ -487,7 +525,7 @@ defmodule Ket.Pipelines.Export do
         json_text = if local?(), do: &d.str/1, else: &"toJSONString(#{&1})"
         exprs = Enum.map_join(cols, ", ", &column_expr(&1, d, jsonl?, json_text))
 
-        {:ok, "SELECT #{exprs} FROM (#{inner})", cols}
+        {:ok, "SELECT #{exprs} FROM (#{inner})#{as()}", cols}
     end
   end
 
@@ -505,11 +543,11 @@ defmodule Ket.Pipelines.Export do
   defp sha256(data), do: :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
 
   # an empty window writes only its manifest
-  defp write(_conn, _sink, _select, _params, %{rows: 0}, _dest, _qid), do: :ok
+  defp write(_conn, _sink, _select, _params, %{rows: 0}, _dest, _qid, _order), do: :ok
 
-  defp write(conn, {dir, file}, select, params, _stats, dest, {qid, {max_s, timeout}}) do
+  defp write(conn, {dir, file}, select, params, _stats, dest, {qid, {max_s, timeout}}, order) do
     if local?() do
-      Local.write(dest, join(dir, file), {select, params}, conn, timeout)
+      Local.write(dest, join(dir, file), {select, params}, conn, timeout, order)
     else
       {sink, sink_params} = sink(dest, join(dir, file), format(dest))
 

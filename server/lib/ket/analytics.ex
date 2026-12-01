@@ -30,9 +30,11 @@ defmodule Ket.Analytics do
   alias Ket.Analytics.{Capabilities, Error, Janitor, Result}
   alias Ket.Analytics.Jobs.Backup
 
-  @backends %{clickhouse: Ket.Analytics.CH, duckdb: Ket.Analytics.DuckDB, doris: Ket.Analytics.Doris}
-  @override :ket_analytics_backend
-  @used {__MODULE__, :overrides}
+  @backends %{
+    clickhouse: Ket.Analytics.CH,
+    doris: Ket.Analytics.Doris,
+    duckdb: Ket.Analytics.DuckDB
+  }
 
   @doc "The backend names `KET_ANALYTICS_DB` accepts (each later backend issue adds its own)."
   @spec names() :: [atom]
@@ -208,7 +210,10 @@ defmodule Ket.Analytics do
   @spec delete(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) :: :ok | {:error, term}
   def delete(table, where, opts \\ []), do: backend().delete(table, where, opts)
 
-  @doc "Updates the rows matching `where` (`set` is the `col = expr, ...` list), waited for."
+  @doc """
+  Updates the rows matching `where` (`set` is the `col = expr, ...` list), waited for. `from:` adds a FROM clause
+  (`UPDATE t SET c = o.x FROM (…) AS o WHERE …`) on the backends with synchronous updates.
+  """
   @spec update(String.t() | atom, String.t(), Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
   def update(table, set, where, opts \\ []), do: backend().update(table, set, where, opts)
@@ -271,15 +276,26 @@ defmodule Ket.Analytics do
   def jobs, do: [crontab: [Janitor.cron(), Backup.cron()]]
 
   @doc """
-  True when exports are files the database writes on this node (`export/4`, DuckDB `COPY`; capability
-  `server_export: [:file]`) that Ket then uploads; false when the database writes to the destination itself
-  (ClickHouse table functions).
+  True when Ket drives exports (`Ket.Pipelines.Export.Local`): the database cannot write every destination kind
+  itself, so it writes a file Ket uploads (`export/4`: DuckDB `COPY`, Doris rows paged through Ket) or writes the
+  kinds it can (Doris `INTO OUTFILE` to S3); false when it writes every destination itself (ClickHouse table
+  functions, capability `server_export` with all four kinds).
   """
   @spec copies_exports?() :: boolean
-  def copies_exports?, do: capabilities().server_export == [:file]
+  def copies_exports?, do: Enum.sort(capabilities().server_export) != [:azure, :file, :s3, :url]
 
-  @doc "Writes the rows of `stmt` to the local file `path` as `{format, compression}` (see `copies_exports?/0`)."
-  @spec export(Ket.Analytics.Backend.stmt(), String.t(), {atom, atom}, keyword) ::
+  @doc """
+  Writes the rows of `stmt` as `{format, compression}` to the local file `path`, or, for
+  `{:object, destination, path}`, straight to the destination when the database writes that kind itself (Doris
+  `INTO OUTFILE`: `{:ok, %{files: names}}`; else `{:error, :unsupported}`). See `copies_exports?/0`. Options:
+  `:conn`, `:timeout`, `:order` (the columns a backend that pages the rows orders them by).
+  """
+  @spec export(
+          Ket.Analytics.Backend.stmt(),
+          String.t() | {:object, map, String.t()},
+          {atom, atom},
+          keyword
+        ) ::
           {:ok, map} | {:error, term}
   def export(stmt, path, format, opts \\ []),
     do: backend().export(stmt, path, format, opts)

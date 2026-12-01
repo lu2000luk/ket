@@ -156,7 +156,7 @@ defmodule Ket.ConfigTest do
   end
 
   test "KET_ANALYTICS_DB names a Ket.Analytics backend; duckdb runs on one node with every role (11 §5)" do
-    assert Enum.sort(Ket.Analytics.names()) == [:clickhouse, :duckdb]
+    assert Enum.sort(Ket.Analytics.names()) == [:clickhouse, :doris, :duckdb]
 
     assert {:ok, c} =
              Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "duckdb", "KET_DUCKDB_THREADS" => "2"})
@@ -173,7 +173,7 @@ defmodule Ket.ConfigTest do
             "KET_ANALYTICS_DB: duckdb runs on one node with every role, but KET_ROLES is api"} =
              Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "duckdb", "KET_ROLES" => "api"})
 
-    assert {:error, ~s(KET_ANALYTICS_DB: expected clickhouse or duckdb, got "mongo")} =
+    assert {:error, ~s(KET_ANALYTICS_DB: expected clickhouse or duckdb or doris, got "mongo")} =
              Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "mongo"})
 
     # KET_CH_URL is required in production only with clickhouse

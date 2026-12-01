@@ -1,13 +1,15 @@
 defmodule Ket.Users.Jobs.Squash.Sync do
   @moduledoc """
   The daily override squash (02 §8.4) on a backend whose `UPDATE` is synchronous (capability `update: :sync`,
-  DuckDB; 11 §4.4): the steps of `Ket.Users.Jobs.Squash` with plain statements and nothing to wait for.
+  DuckDB and Doris; 11 §4.4): the steps of `Ket.Users.Jobs.Squash` with plain statements and nothing to wait for.
+  The SQL is the same on both: months as `year * 100 + month`, the rewrite an `UPDATE … FROM` join (Doris takes
+  no correlated subquery in `SET`).
 
   1. Discover the months whose events still carry a merged-away id of a pending override (latest row, `squashed =
      0`, not deleted, `created_at` before the cutoff), plus, in the current month, of *every* live override (late
      events).
-  2. Per month, one `UPDATE events SET user_id = <its override's to_user_id>` over that month's rows of those ids,
-     each in its own transaction.
+  2. Per month, one `UPDATE events SET user_id = o.to_user_id FROM (<overrides>) AS o` over that month's rows of
+     those ids, each in its own transaction.
   3. Restore the ids unmerged since the cutoff (`Ket.Users.Unmerge.restore_since/2`).
   4. `user_properties`: copy the merged ids' rows under the canonical id (versioned upsert, same versions), delete
      the old ones.
@@ -77,13 +79,15 @@ defmodule Ket.Users.Jobs.Squash.Sync do
     from = if since, do: "AND e.ts >= #{d().from_unix_ms("{since:Int64}")}", else: ""
 
     sql = """
-    SELECT DISTINCT #{d().to_unix_ms("date_trunc('month', e.ts)")} FROM #{ch.db}.events AS e
+    SELECT DISTINCT year(e.ts) * 100 + month(e.ts) FROM #{ch.db}.events AS e
     INNER JOIN (#{overrides}) AS o ON e.env_id = o.env_id AND e.user_id = o.from_user_id
     WHERE 1 = 1 #{from}
     """
 
     params = if since, do: Map.put(params, "since", since), else: params
-    for [ms] <- query!(ch, sql, params), do: ms
+
+    for [ym] <- query!(ch, sql, params),
+        do: month_start(Date.new!(div(ym, 100), rem(ym, 100), 1))
   end
 
   defp update!(ch, overrides, params, month) do
@@ -93,14 +97,14 @@ defmodule Ket.Users.Jobs.Squash.Sync do
     dialect = d()
     t = &dialect.from_unix_ms/1
 
-    set = "user_id = (SELECT o.to_user_id FROM (#{overrides}) AS o WHERE #{@match})"
-
-    where =
-      "ts >= #{t.("{m0:Int64}")} AND ts < #{t.("{m1:Int64}")} " <>
-        "AND EXISTS (SELECT 1 FROM (#{overrides}) AS o WHERE #{@match})"
-
+    where = "ts >= #{t.("{m0:Int64}")} AND ts < #{t.("{m1:Int64}")} AND #{@match}"
     params = Map.merge(params, %{"m0" => month, "m1" => month_start(next)})
-    :ok = Ket.Analytics.update("#{ch.db}.events", set, {where, params}, conn: ch.conn)
+
+    :ok =
+      Ket.Analytics.update("#{ch.db}.events", "user_id = o.to_user_id", {where, params},
+        conn: ch.conn,
+        from: "(#{overrides}) AS o"
+      )
   end
 
   # 02 §8.4: copies keep their versions, so key conflicts resolve as before; a re-run copies nothing new

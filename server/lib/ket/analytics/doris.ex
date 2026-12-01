@@ -34,9 +34,9 @@ defmodule Ket.Analytics.Doris do
   """
   @behaviour Ket.Analytics.Backend
 
-  alias Ket.Analytics.{Capabilities, Error, Result}
+  alias Ket.Analytics.{Capabilities, Error, Result, Schema}
   alias Ket.Analytics.Dialect.Doris, as: Dialect
-  alias Ket.Analytics.Doris.{Compat, Editor, Encoder, Migrator, Rollups, StreamLoad}
+  alias Ket.Analytics.Doris.{Compat, Delete, Editor, Encoder, Export, Migrator, Rollups, StreamLoad}
 
   @pools [
     {Ket.Analytics.Doris.Write, :write, 4,
@@ -338,19 +338,76 @@ defmodule Ket.Analytics.Doris do
     end
   end
 
+  # `columns:` names the select's columns (default: all, in order)
   @impl true
-  def insert_select(table, {sql, params}, opts),
-    do: exec(["INSERT INTO ", to_string(table), " ", sql], params, opts)
+  def insert_select(table, {sql, params}, opts) do
+    cols =
+      case opts[:columns] do
+        nil -> ""
+        cs -> " (" <> Enum.map_join(cs, ", ", &Dialect.quote_ident/1) <> ")"
+      end
 
-  # shortcut: one DELETE; Aggregate tables accept key-column predicates only (#198 pages key deletes)
-  @impl true
-  def delete(table, {where, params}, opts),
-    do: exec(["DELETE FROM ", to_string(table), " WHERE ", where], params, opts)
+    with :ok <- exec(["INSERT INTO ", to_string(table), cols, " ", sql], params, opts),
+         do: sync_map(table, :upsert, opts)
+  end
 
-  # Unique (merge-on-write) tables only, as 11 §4.4 lays out the pseudonymized and squashed tables
+  # by table model (`Ket.Analytics.Doris.Delete`): one DELETE on Unique tables and plain predicates, key pages
+  # otherwise; `ttl: true` skips tables whose TTL is a dynamic partition
   @impl true
-  def update(table, set, {where, params}, opts),
-    do: exec(["UPDATE ", to_string(table), " SET ", set, " WHERE ", where], params, opts)
+  def delete(table, {where, params}, opts) do
+    {pred, _} = Dialect.render(where, params)
+    c = Keyword.put_new(opts, :conn, :write)
+
+    with :ok <- Delete.run(to_string(table), pred, opts, &query({&1, %{}}, c)),
+         do: sync_map(table, :delete, opts)
+  end
+
+  # Unique (merge-on-write) tables only, as 11 §4.4 lays out the pseudonymized and squashed tables; `from:` a
+  # FROM clause (`UPDATE t SET … FROM (…) AS o WHERE …`)
+  @impl true
+  def update(table, set, {where, params}, opts) do
+    from = if opts[:from], do: [" FROM ", opts[:from]], else: []
+
+    with :ok <-
+           exec(["UPDATE ", to_string(table), " SET ", set, from, " WHERE ", where], params, opts),
+         do: sync_map(table, :upsert, opts)
+  end
+
+  # `user_overrides_map` (the dictionary stand-in, 11 §4.1) follows `user_id_overrides`: batches write it in their
+  # transaction (`Rollups`); a write outside a batch (unmerge's tombstone, the squash's mark, DSR) re-derives the
+  # rows whose version moved, and a delete drops the map rows whose override is gone
+  defp sync_map(table, kind, opts) do
+    case String.split(to_string(table), ".") do
+      [db, "user_id_overrides"] -> sync_map_sql(db <> ".", kind, opts)
+      ["user_id_overrides"] -> sync_map_sql("", kind, opts)
+      _ -> :ok
+    end
+  end
+
+  defp sync_map_sql(p, :upsert, opts) do
+    exec(
+      """
+      INSERT INTO #{p}user_overrides_map (`env_id`, `from_user_id`, `to_user_id`, `version`)
+      SELECT o.env_id, o.from_user_id, if(o.is_deleted = 1, o.from_user_id, o.to_user_id), o.version
+      FROM #{p}user_id_overrides AS o LEFT JOIN #{p}user_overrides_map AS m
+        ON m.env_id = o.env_id AND m.from_user_id = o.from_user_id
+      WHERE m.from_user_id IS NULL OR m.version < o.version
+      """,
+      %{},
+      opts
+    )
+  end
+
+  defp sync_map_sql(p, :delete, opts) do
+    exec(
+      """
+      DELETE FROM #{p}user_overrides_map WHERE NOT EXISTS (SELECT 1 FROM #{p}user_id_overrides AS o
+        WHERE o.env_id = user_overrides_map.env_id AND o.from_user_id = user_overrides_map.from_user_id)
+      """,
+      %{},
+      opts
+    )
+  end
 
   # Doris drops deleted rows in compaction by itself (merge-on-write delete bitmaps, delete predicates at base
   # compaction); 11 §4.4 [verify]: a full-compaction trigger on the pinned release would force it
@@ -514,7 +571,7 @@ defmodule Ket.Analytics.Doris do
     end
   end
 
-  # shortcut: the whole result is read, then chunked; #198 pages large exports through the sinks
+  # shortcut: the whole result is read, then chunked; exports page through `export/4` instead
   @impl true
   def stream(stmt, opts, fun) do
     format = Keyword.get(opts, :format, "JSONEachRow")
@@ -526,34 +583,16 @@ defmodule Ket.Analytics.Doris do
   end
 
   defp chunks("JSONEachRow", cols, rows),
-    do: {:ok, rows |> Stream.map(&json_line(cols, &1)) |> Stream.chunk_every(1000)}
+    do: {:ok, rows |> Stream.map(&Export.line(:jsonl, cols, &1)) |> Stream.chunk_every(1000)}
 
   defp chunks(csv, cols, rows) when csv in ["CSV", "CSVWithNames"] do
-    head = if csv == "CSVWithNames", do: [csv_line(cols)], else: []
-    {:ok, Stream.chunk_every(Stream.concat(head, Stream.map(rows, &csv_line/1)), 1000)}
+    head = if csv == "CSVWithNames", do: [Export.line(:csv, cols, cols)], else: []
+    lines = Stream.map(rows, &Export.line(:csv, cols, &1))
+    {:ok, Stream.chunk_every(Stream.concat(head, lines), 1000)}
   end
 
   defp chunks(format, _cols, _rows),
     do: {:error, %Error{kind: :failed, message: "format #{format} is not supported on doris"}}
-
-  defp json_line(cols, row),
-    do: [Jason.encode_to_iodata!(Map.new(Enum.zip(cols, Enum.map(row, &plain/1)))), "\n"]
-
-  defp csv_line(values) do
-    [Enum.map_join(values, ",", fn v -> v |> plain() |> to_string() |> csv_field() end), "\n"]
-  end
-
-  defp csv_field(s) do
-    if String.contains?(s, [",", "\"", "\n", "\r"]),
-      do: ~s(") <> String.replace(s, ~s("), ~s("")) <> ~s("),
-      else: s
-  end
-
-  defp plain(%NaiveDateTime{} = t), do: NaiveDateTime.to_string(t)
-  defp plain(%Date{} = d), do: Date.to_iso8601(d)
-  defp plain(%Decimal{} = d), do: Decimal.to_string(d, :normal)
-  defp plain(nil), do: nil
-  defp plain(v), do: v
 
   @impl true
   def estimate(stmt, opts) do
@@ -628,6 +667,51 @@ defmodule Ket.Analytics.Doris do
       {:error, e} ->
         raise error(e)
     end
+  end
+
+  # names from `DESCRIBE`, types the logical (ClickHouse) ones of the schema spec, so DSR exports leave aggregate
+  # states out on every backend
+  @impl true
+  def describe(table, opts) do
+    types =
+      case Schema.table(table |> to_string() |> String.split(".") |> List.last()) do
+        nil -> %{}
+        spec -> Map.new(spec.columns, &{&1.name, &1.type})
+      end
+
+    with {:ok, %Result{rows: rows}} <- query({"DESCRIBE #{table}", %{}}, opts),
+         do: {:ok, for([name, type | _] <- rows, do: [name, Map.get(types, name, type)])}
+  end
+
+  # Doris backs up through its own BACKUP SNAPSHOT to a repository (11 §4.1), not through Ket
+  @impl true
+  def backup(_opts), do: {:ok, :none}
+
+  # Exports (`Ket.Pipelines.Export.Local`): `{:object, dest, path}` is written by Doris itself for a Parquet export
+  # to S3/GCS (`INTO OUTFILE`, `{:ok, %{files: names}}`), else `{:error, :unsupported}` (Ket pages and uploads); a
+  # local `path` gets the rows paged through Ket (`Ket.Analytics.Doris.Export.file/5`, ordered by `:order`)
+  @impl true
+  def export(
+        {sql, params},
+        {:object, %{kind: kind, format: :parquet} = dest, path},
+        _format,
+        opts
+      )
+      when kind in [:s3, :gcs] do
+    url = String.trim_trailing(dest.url, "/") <> "/" <> Path.rootname(path)
+    creds = %{key: dest.access_key_id, secret: dest.secret_access_key, region: dest.region}
+    {rendered, _} = Dialect.render(sql, params)
+    sql = Export.outfile_sql(rendered, url, creds, dest.compression)
+
+    with {:ok, r} <- query({sql, %{}}, Keyword.put_new(opts, :conn, :batch)),
+         do: {:ok, %{files: Export.files(r)}}
+  end
+
+  def export(_stmt, {:object, _dest, _path}, _format, _opts), do: {:error, :unsupported}
+
+  def export(stmt, path, format, opts) do
+    q = &query(&1, Keyword.put_new(opts, :conn, :batch))
+    Export.file(q, stmt, path, format, Keyword.get(opts, :order, []))
   end
 
   # ---- errors ----

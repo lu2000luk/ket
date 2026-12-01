@@ -1,15 +1,20 @@
 defmodule Ket.Pipelines.Export.Local do
   @moduledoc """
-  Exports on a backend that writes export files on the Ket node (`Ket.Analytics.copies_exports?/0`: DuckDB
-  `COPY (…) TO`, 11 §4.4), driven by `Ket.Pipelines.Export`:
+  Exports on a backend where Ket drives them (`Ket.Analytics.copies_exports?/0`: DuckDB `COPY (…) TO`, Doris rows
+  paged through Ket or `INTO OUTFILE`; 11 §4.4), driven by `Ket.Pipelines.Export`:
 
     * `query/3`: each table's SELECT in that dialect. Rollups are one merged row per key there, so the merge
-      functions read `<col>__k` keys; user ids are canonicalized in a subquery before grouping, and HAVING repeats
-      the aggregates (DuckDB resolves a bare name to the column, not the select alias).
-    * `describe/3`: the SELECT's columns, typed with the ClickHouse names the filters, manifests and schema hash
-      use on every backend (`ch_type/1`).
-    * `write/5`: the file goes to a temp path and Ket uploads it (S3/GCS SigV4 `PUT`, Azure Shared Key `PUT`,
-      `http` `POST`, through `Ket.Egress`), or, for a `file` destination, to a temp name beside its path under
+      functions read `<col>__k` keys (DuckDB) or merge states (Doris); user ids are canonicalized in a subquery
+      before grouping, and HAVING repeats the aggregates (DuckDB resolves a bare name to the column, not the
+      select alias). On a `canon: :join` backend (Doris: no SQL function can hold the lookup) the canon join
+      rewrite replaces the source by its canonical rows, `src LEFT JOIN user_overrides_map` with
+      `coalesce(m.to_user_id, user_id)` (`rows/1`), so the rest of each SELECT reads plain `user_id`.
+    * `describe/4`: the SELECT's columns, typed with the ClickHouse names the filters, manifests and schema hash
+      use on every backend (`ch_type/1`; on Doris, which cannot describe a query, the names of a `LIMIT 0` read
+      typed from `Ket.Analytics.Schema`, `schema_type/2`).
+    * `write/6`: a destination the database writes itself goes straight there (Doris Parquet to S3/GCS); else
+      the file goes to a temp path and Ket uploads it (S3/GCS SigV4 `PUT`, Azure Shared Key `PUT`, `http` `POST`,
+      through `Ket.Egress`), or, for a `file` destination, to a temp name beside its path under
       `config :ket, Ket.Pipelines, file_root:` (default `user_files/` beside the DuckDB file, as ClickHouse's
       `file()` writes under its `user_files`), renamed on success. No `httpfs`: a query never downloads an
       extension.
@@ -18,6 +23,7 @@ defmodule Ket.Pipelines.Export.Local do
   `config :ket, Ket.Pipelines, max_upload_bytes:` (default 256 MB) fails the run instead of the node; switch to a
   multipart upload when windows outgrow it.
   """
+  alias Ket.Analytics.Schema
   alias Ket.Pipelines.{Export, Sign}
 
   @scalars %{
@@ -43,21 +49,60 @@ defmodule Ket.Pipelines.Export.Local do
   defp from, do: d().from_unix_ms("{from:Int64}")
   defp to, do: d().from_unix_ms("{to:Int64}")
   defp window(expr), do: "#{expr} >= #{from()} AND #{expr} < #{to()}"
-  defp sum(col), do: "CAST(sum(#{col}) AS UBIGINT) AS #{col}"
+
+  # DuckDB sums to HUGEINT, which `describe/4` would report as Int128; a schema-typed backend needs no cast
+  defp sum(col),
+    do:
+      if(described?(),
+        do: "CAST(sum(#{col}) AS UBIGINT) AS #{col}",
+        else: "sum(#{col}) AS #{col}"
+      )
+
+  # the database describes a query itself (DuckDB, which also writes the local files)
+  defp described?, do: :file in Ket.Analytics.capabilities().server_export
   defp merge(kind, col), do: "#{d().merge(kind, col)} AS #{col}"
 
+  defp join?, do: Ket.Analytics.capabilities().canon == :join
+
   # the rows of the env with canonical user ids, for grouping by them
-  defp canonical(src, canon),
-    do:
-      "(SELECT #{d().star_except(["user_id"])}, #{canon}(user_id) AS user_id FROM #{src} " <>
-        "WHERE env_id = {env:UUID}) AS c"
+  defp canonical(src, canon) do
+    if join?(),
+      do: rows(src),
+      else:
+        "(SELECT #{d().star_except(["user_id"])}, #{canon}(user_id) AS user_id FROM #{src} " <>
+          "WHERE env_id = {env:UUID}) AS c"
+  end
+
+  # a source whose user ids a SELECT canonicalizes itself (`canon_of/2`): the canonical rows on a join backend
+  defp source(src), do: if(join?(), do: rows(src), else: src)
+  defp canon_of(expr, canon), do: if(join?(), do: expr, else: "#{canon}(#{expr})")
+
+  @doc """
+  The canon join rewrite (11 §4.1, `canon: :join`): the env's rows of `src` (`db.table`) with `user_id` replaced by
+  its canonical id from `user_overrides_map`, as subquery `c` with the table's columns (user_id last).
+  """
+  @spec rows(String.t()) :: String.t()
+  def rows(src) do
+    {db, table} =
+      case String.split(src, ".") do
+        [db, t] -> {db <> ".", t}
+        [t] -> {"", t}
+      end
+
+    cols =
+      for c <- Schema.columns(table), c != "user_id", do: "t.#{d().quote_ident(c)}"
+
+    "(SELECT #{Enum.join(cols, ", ")}, #{d().canon("t.user_id", "")} AS user_id FROM #{src} AS t " <>
+      "LEFT JOIN #{db}user_overrides_map AS m ON m.env_id = t.env_id AND m.from_user_id = t.user_id " <>
+      "WHERE t.env_id = {env:UUID}) AS c"
+  end
 
   @doc "`{SELECT, watermark column}` of `table` (see `Ket.Pipelines.Export`) in the active dialect."
   @spec query(String.t(), String.t(), String.t()) :: {String.t(), String.t()}
   def query("heatmap_points", src, canon) do
     {"""
-     SELECT #{d().star_except(["user_id"])}, #{canon}(user_id) AS user_id
-     FROM #{src} WHERE env_id = {env:UUID} AND #{window("ts")}
+     SELECT #{d().star_except(["user_id"])}, #{canon_of("user_id", canon)} AS user_id
+     FROM #{source(src)} WHERE env_id = {env:UUID} AND #{window("ts")}
      """, "ts"}
   end
 
@@ -79,11 +124,11 @@ defmodule Ket.Pipelines.Export.Local do
               device_type os browser)
 
     {"""
-     SELECT env_id, session_id, #{canon}(any_value(user_id)) AS user_id, min(start_ts) AS start_ts,
+     SELECT env_id, session_id, #{canon_of("any_value(user_id)", canon)} AS user_id, min(start_ts) AS start_ts,
        max(end_ts) AS end_ts, #{Enum.map_join(~w(event_count pageview_count screen_count autocapture_count rageclick_count), ", ", &sum/1)},
        #{Enum.map_join(mins, ", ", &merge(:arg_min, &1))}, #{merge(:arg_max, "exit_url")},
        #{merge(:arg_max, "app_version")}, any_value(client_id) AS client_id, max(is_bot) AS is_bot
-     FROM #{src} WHERE env_id = {env:UUID}
+     FROM #{source(src)} WHERE env_id = {env:UUID}
      GROUP BY env_id, session_id
      HAVING #{window("max(end_ts)")}
      """, "end_ts"}
@@ -125,23 +170,60 @@ defmodule Ket.Pipelines.Export.Local do
   # the raw tables (events, feedback, ai_requests, crash_occurrences): rows received in the window
   def query(_raw, src, canon) do
     {"""
-     SELECT #{d().star_except(["user_id"])}, #{canon}(user_id) AS user_id
-     FROM #{src} WHERE env_id = {env:UUID} AND #{window("received_at")}
+     SELECT #{d().star_except(["user_id"])}, #{canon_of("user_id", canon)} AS user_id
+     FROM #{source(src)} WHERE env_id = {env:UUID} AND #{window("received_at")}
      """, "received_at"}
   end
 
-  @doc "The columns of `select` as `{name, ClickHouse type}` (a `DESCRIBE` with the parameters inlined)."
-  @spec describe(term, String.t(), map) :: {:ok, [{String.t(), String.t()}]} | {:error, term}
-  def describe(conn, select, params) do
-    case Ket.Analytics.query({"DESCRIBE (#{select})", params},
-           conn: conn,
-           inline: true,
-           read_only: true
-         ) do
-      {:ok, %{rows: rows}} -> {:ok, for([name, type | _] <- rows, do: {name, ch_type(type)})}
-      {:error, reason} -> {:error, reason}
+  @doc """
+  The columns of `select` (an export of `table`) as `{name, ClickHouse type}`: a `DESCRIBE` with the parameters
+  inlined where the database writes local files (DuckDB), else the names of a `LIMIT 0` read typed from the
+  schema spec (`schema_type/2`; Doris cannot describe a query).
+  """
+  @spec describe(term, String.t(), map, String.t()) ::
+          {:ok, [{String.t(), String.t()}]} | {:error, term}
+  def describe(conn, select, params, table) do
+    if described?() do
+      case Ket.Analytics.query({"DESCRIBE (#{select})", params},
+             conn: conn,
+             inline: true,
+             read_only: true
+           ) do
+        {:ok, %{rows: rows}} -> {:ok, for([name, type | _] <- rows, do: {name, ch_type(type)})}
+        {:error, reason} -> {:error, reason}
+      end
+    else
+      case Ket.Analytics.query({"SELECT * FROM (#{select}) AS ket_d LIMIT 0", params}, conn: conn) do
+        {:ok, %{columns: cols}} -> {:ok, Enum.map(cols, &{&1, schema_type(table, &1)})}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
+
+  @doc """
+  The ClickHouse type of export column `col` of `table` from the schema spec: the column's type, a
+  `(Simple)AggregateFunction`'s value type (`argMax(String, …)` → `String`); `String` for computed columns.
+  """
+  @spec schema_type(String.t(), String.t()) :: String.t()
+  def schema_type(table, col) do
+    base = String.replace_suffix(table, "_latest", "")
+
+    with %{columns: cols} <- Schema.table(base),
+         %{type: type} <- Enum.find(cols, &(&1.name == col)) do
+      case Regex.run(~r/\A(?:Simple)?AggregateFunction\(\w+,\s*(.+)\)\z/s, type) do
+        [_, args] -> first_arg(args, 0, "")
+        nil -> type
+      end
+    else
+      _ -> "String"
+    end
+  end
+
+  defp first_arg(<<?,, _::binary>>, 0, acc), do: String.trim(acc)
+  defp first_arg(<<>>, _d, acc), do: String.trim(acc)
+  defp first_arg(<<?(, r::binary>>, d, acc), do: first_arg(r, d + 1, acc <> "(")
+  defp first_arg(<<?), r::binary>>, d, acc), do: first_arg(r, d - 1, acc <> ")")
+  defp first_arg(<<c, r::binary>>, d, acc), do: first_arg(r, d, acc <> <<c>>)
 
   @doc "A DuckDB type as the ClickHouse type name `Ket.Pipelines.Export` reasons about."
   @spec ch_type(String.t()) :: String.t()
@@ -157,17 +239,22 @@ defmodule Ket.Pipelines.Export.Local do
 
   @doc """
   Writes the rows of `{select, params}` to `path` (relative to the destination) in the destination's format:
-  in place for a `file` destination, else to a temp file that is uploaded and removed.
+  in place for a `file` destination; by the database itself when it writes that destination (`{:ok, files}`:
+  the names it chose); else to a temp file that is uploaded and removed. `order`: the columns a paging backend
+  orders the rows by.
   """
-  @spec write(map, String.t(), {String.t(), map}, term, non_neg_integer) :: :ok | {:error, term}
+  @spec write(map, String.t(), {String.t(), map}, term, non_neg_integer, [String.t()]) ::
+          :ok | {:ok, [String.t()]} | {:error, term}
+  def write(dest, path, stmt, conn, timeout, order \ [])
+
   # a COPY that outlives its timeout keeps writing its own temp name, never the final file a retry writes
   # the path is checked by `Destination.check_target` and a random suffix, never raw input
   # sobelow_skip ["Traversal.FileModule"]
-  def write(%{kind: :file} = dest, path, stmt, conn, timeout) do
+  def write(%{kind: :file} = dest, path, stmt, conn, timeout, order) do
     final = file_path(dest, path)
     part = final <> ".part-" <> Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)
 
-    case copy(stmt, part, dest, conn, timeout) do
+    case copy(stmt, part, dest, conn: conn, timeout: timeout, order: order) do
       :ok ->
         File.rename(part, final)
 
@@ -177,9 +264,19 @@ defmodule Ket.Pipelines.Export.Local do
     end
   end
 
+  def write(dest, path, stmt, conn, timeout, order) do
+    opts = [conn: conn, timeout: timeout, order: order]
+
+    case Ket.Analytics.export(stmt, {:object, dest, path}, {dest.format, dest.compression}, opts) do
+      {:ok, %{files: files}} -> {:ok, files}
+      {:error, :unsupported} -> upload_copy(dest, path, stmt, opts)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   # the temp file is Ket's own (a random name under the system temp dir), never input
   # sobelow_skip ["Traversal.FileModule"]
-  def write(dest, path, stmt, conn, timeout) do
+  defp upload_copy(dest, path, stmt, opts) do
     tmp =
       Path.join(
         System.tmp_dir!(),
@@ -187,9 +284,9 @@ defmodule Ket.Pipelines.Export.Local do
       )
 
     try do
-      with :ok <- copy(stmt, tmp, dest, conn, timeout),
+      with :ok <- copy(stmt, tmp, dest, opts),
            :ok <- check_size(tmp),
-           do: upload(dest, path, File.read!(tmp), timeout)
+           do: upload(dest, path, File.read!(tmp), opts[:timeout])
     after
       File.rm(tmp)
     end
@@ -207,11 +304,8 @@ defmodule Ket.Pipelines.Export.Local do
       else: {:error, "export file is #{size} bytes, above the #{max}-byte upload limit"}
   end
 
-  defp copy(stmt, file, dest, conn, timeout) do
-    case Ket.Analytics.export(stmt, file, {dest.format, dest.compression},
-           conn: conn,
-           timeout: timeout
-         ) do
+  defp copy(stmt, file, dest, opts) do
+    case Ket.Analytics.export(stmt, file, {dest.format, dest.compression}, opts) do
       {:ok, _} -> :ok
       {:error, reason} -> {:error, reason}
     end

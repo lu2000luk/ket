@@ -354,21 +354,22 @@ defmodule Ket.Analytics.DuckDB.Layout do
   def ttl_expired(ttl),
     do: "CAST(#{ttl_sql(ttl)} AS TIMESTAMP) <= CAST({now:DateTime64(3)} AS TIMESTAMP)"
 
-  # a scanner: each `f(args)` is rewritten (args first), every other token is copied
+  # a scanner: each `f(args)` is rewritten by `call.(f, args)` (DuckDB's by default, Doris passes its own), every
+  # other token is copied
   @doc false
-  def ttl_sql(expr), do: scan(String.trim(expr), [])
+  def ttl_sql(expr, call \\ &call/2), do: scan(String.trim(expr), [], call)
 
-  defp scan("", acc), do: acc |> Enum.reverse() |> IO.iodata_to_binary()
+  defp scan("", acc, _call), do: acc |> Enum.reverse() |> IO.iodata_to_binary()
 
-  defp scan(s, acc) do
+  defp scan(s, acc, call) do
     case Regex.run(~r/\A([A-Za-z_]\w*)\(/, s) do
       [m, f] ->
         {inner, tail} = group(binary_part(s, byte_size(m), byte_size(s) - byte_size(m)), 0, [])
-        scan(tail, [call(f, split_top(inner)) | acc])
+        scan(tail, [call.(f, split_top(inner)) | acc], call)
 
       nil ->
         [tok] = Regex.run(~r/\A(?:'(?:[^'\\]|\\.)*'|\w+|.)/s, s)
-        scan(binary_part(s, byte_size(tok), byte_size(s) - byte_size(tok)), [tok | acc])
+        scan(binary_part(s, byte_size(tok), byte_size(s) - byte_size(tok)), [tok | acc], call)
     end
   end
 
