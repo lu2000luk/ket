@@ -23,8 +23,9 @@ defmodule Ket.AI.Router.Health do
   more than the recent ones (the 30-day uptime comes from the request rows, `Ket.AI.Observe.Read`).
 
   Param shapes (04 §5.3 self-heal, `param_shape/2`, `learn_param_shape/3`): what upstream 400s taught this node about
-  a `{provider_id, upstream_model}`'s request params (the max-tokens field, sampling params it rejects), in ETS
-  `:ket_ai_param_shapes`; node-local and lost on restart (the first request after it heals again).
+  a `{provider_id, upstream_model}`'s request params (`Ket.AI.ParamCorrections` fields), in ETS
+  `:ket_ai_param_shapes`: the node-local L1 in front of the corrections saved on the provider row (lost on restart;
+  `forget_param_shape/2` clears it on every node after an undo).
 
   As built (Milestone D, #76): one tumbling 60 s window instead of six 10 s buckets; no background `health_probe`
   (probes are the admitted live requests of a half-open target, so an idle install sends nothing upstream).
@@ -94,9 +95,14 @@ defmodule Ket.AI.Router.Health do
     {:noreply, s}
   end
 
+  def handle_info({:ai_param_shape_forget, provider_id, model}, s) do
+    :ets.delete(@shapes, {provider_id, model})
+    {:noreply, s}
+  end
+
   def handle_info(_, s), do: {:noreply, s}
 
-  @doc "What this node learned about the params of `model` on provider `provider_id`: `%{max: field, drop: [param]}`."
+  @doc "What this node learned about the params of `model` on provider `provider_id` (`Ket.AI.ParamCorrections`)."
   @spec param_shape(String.t(), String.t()) :: map()
   def param_shape(provider_id, model) do
     case :ets.lookup(@shapes, {provider_id, model}) do
@@ -114,6 +120,19 @@ defmodule Ket.AI.Router.Health do
     :ok
   rescue
     ArgumentError -> :ok
+  end
+
+  @doc "Forgets the learned param shape of `model` on `provider_id`, here at once and on every node."
+  @spec forget_param_shape(String.t(), String.t()) :: :ok
+  def forget_param_shape(provider_id, model) do
+    forget_local(provider_id, model)
+    Phoenix.PubSub.broadcast(Ket.PubSub, @topic, {:ai_param_shape_forget, provider_id, model})
+  end
+
+  defp forget_local(provider_id, model) do
+    :ets.delete(@shapes, {provider_id, model})
+  rescue
+    ArgumentError -> true
   end
 
   @doc "The health key of a target in an environment."

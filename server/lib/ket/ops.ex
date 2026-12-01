@@ -183,6 +183,7 @@ defmodule Ket.Ops do
     Ket.Ops.AI.Providers.SimulateConvert,
     Ket.Ops.AI.Providers.Templates,
     Ket.Ops.AI.Providers.Test,
+    Ket.Ops.AI.Providers.UndoCorrection,
     Ket.Ops.AI.Providers.Update,
     Ket.Ops.AI.RateLimits.Create,
     Ket.Ops.AI.RateLimits.Delete,

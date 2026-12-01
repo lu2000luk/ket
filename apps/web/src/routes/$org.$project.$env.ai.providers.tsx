@@ -1,6 +1,8 @@
 // AI providers (08 §2.5 `/ai/providers`, 04 §4.1, §18.2): the environment's effective provider set (project
 // providers plus inherited org ones), health from ai_status.get, a sheet to create (from a preset) or edit one with
-// its write-only key, settings toggles, the connection test and, for custom providers, the conversion test panel.
+// its write-only key, settings toggles, the request parameters (openai: upstream API, max-tokens field, params never
+// sent, the self-heal toggles and the corrections it saved, with undo), the connection test and, for custom
+// providers, the conversion test panel.
 
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -28,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
+import { Picker } from "@/components/ui/picker";
 import {
   Sheet,
   SheetBody,
@@ -40,6 +43,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   type ApiType,
+  DROPPABLE_PARAMS,
+  type ParamCorrection,
   type Provider,
   type ProviderPreset,
   type ProviderSettings,
@@ -623,25 +628,6 @@ function ProviderSheet({
                   disabled={readOnly}
                 />
               )}
-              {d.api_type === "openai" && (
-                <SelectField
-                  label={t("ai.set_upstream_api")}
-                  value={d.settings.upstream_api ?? "auto"}
-                  options={[
-                    ["auto", t("ai.upstream_api_auto")],
-                    ["chat", t("ai.upstream_api_chat")],
-                    ["responses", t("ai.upstream_api_responses")],
-                  ]}
-                  hint={t("ai.upstream_api_hint")}
-                  onChange={(v) =>
-                    setSetting(
-                      "upstream_api",
-                      v === "auto" ? undefined : (v as "chat" | "responses"),
-                    )
-                  }
-                  disabled={readOnly}
-                />
-              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
                   label={t("ai.set_api_version")}
@@ -685,6 +671,16 @@ function ProviderSheet({
                 rows={3}
               />
             </FieldGroup>
+
+            {(d.api_type === "openai" || d.api_type === "openrouter") && (
+              <RequestParams
+                openai={d.api_type === "openai"}
+                settings={d.settings}
+                setSetting={setSetting}
+                readOnly={readOnly}
+                provider={creating ? null : provider}
+              />
+            )}
 
             {!creating && status && (
               <FieldGroup title={t("ai.health")} description={t("ai.health_body")}>
@@ -766,6 +762,161 @@ function ProviderSheet({
         )}
       </SheetPopup>
     </Sheet>
+  );
+}
+
+// 04 §5.3: the upstream API, the max-tokens field, params never sent, the self-heal toggles and what it saved
+function RequestParams({
+  openai,
+  settings: s,
+  setSetting,
+  readOnly,
+  provider,
+}: {
+  // openrouter shares the shaping, not the upstream API choice or the self-heal
+  openai: boolean;
+  settings: ProviderSettings;
+  setSetting: (k: keyof ProviderSettings, v: unknown) => void;
+  readOnly: boolean;
+  provider: Provider | null;
+}) {
+  const heal = s.auto_correct_params !== false;
+  return (
+    <FieldGroup title={t("ai.request_params")}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {openai && (
+          <SelectField
+            label={t("ai.set_upstream_api")}
+            value={s.upstream_api ?? "auto"}
+            options={[
+              ["auto", t("ai.upstream_api_auto")],
+              ["chat", t("ai.upstream_api_chat")],
+              ["responses", t("ai.upstream_api_responses")],
+            ]}
+            hint={t("ai.upstream_api_hint")}
+            onChange={(v) => setSetting("upstream_api", v === "auto" ? undefined : v)}
+            disabled={readOnly}
+          />
+        )}
+        <SelectField
+          label={t("ai.set_max_tokens_param")}
+          value={s.max_tokens_param ?? "auto"}
+          options={[
+            ["auto", t("ai.max_tokens_param_auto")],
+            ["max_tokens", "max_tokens"],
+            ["max_completion_tokens", "max_completion_tokens"],
+          ]}
+          hint={t("ai.max_tokens_param_hint")}
+          onChange={(v) => setSetting("max_tokens_param", v === "auto" ? undefined : v)}
+          disabled={readOnly}
+        />
+      </div>
+      <div className="flex w-full flex-col gap-2">
+        <span className="font-medium text-sm">{t("ai.set_drop_params")}</span>
+        <Picker
+          multiple
+          chips
+          label={t("ai.set_drop_params")}
+          placeholder={t("ai.drop_params_none")}
+          className="w-full"
+          options={DROPPABLE_PARAMS.map((p) => ({ value: p, label: p }))}
+          value={s.drop_params ?? []}
+          onChange={(v) => setSetting("drop_params", v.length ? v : undefined)}
+          disabled={readOnly}
+        />
+      </div>
+      {openai && (
+        <>
+          <ToggleRow
+            label={t("ai.set_auto_correct")}
+            checked={heal}
+            onChange={(v) => setSetting("auto_correct_params", v ? undefined : false)}
+            disabled={readOnly}
+          />
+          <ToggleRow
+            label={t("ai.set_save_corrections")}
+            description={t("ai.set_save_corrections_hint")}
+            checked={heal && s.save_auto_corrections !== false}
+            onChange={(v) => setSetting("save_auto_corrections", v ? undefined : false)}
+            disabled={readOnly || !heal}
+          />
+          {provider && <Corrections provider={provider} readOnly={readOnly} />}
+        </>
+      )}
+    </FieldGroup>
+  );
+}
+
+/** A saved correction in words: "Sends max_completion_tokens · Drops temperature". */
+function correctionSummary(c: ParamCorrection): string {
+  return [
+    c.max_tokens_param && t("ai.correction_max", { field: c.max_tokens_param }),
+    c.drop_params?.length && t("ai.correction_drop", { params: c.drop_params.join(", ") }),
+    c.force_reasoning_effort && t("ai.correction_effort", { value: c.force_reasoning_effort }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function Corrections({ provider, readOnly }: { provider: Provider; readOnly: boolean }) {
+  const { org, project } = Route.useRouteContext();
+  // the sheet keeps the provider it opened with: the undo answer carries the fresh list
+  const [all, setAll] = useState(provider.param_corrections ?? {});
+  const undo = useOpMutation<Provider>("ai_providers.undo_correction", {
+    onSuccess: (p, input) => {
+      setAll(p.param_corrections ?? {});
+      toast.success(t("ai.correction_undone", { model: String(input.upstream_model) }));
+    },
+    onError: (e) => toast.error(e),
+  });
+  const rows = Object.entries(all).sort(([, a], [, b]) => (b.at ?? "").localeCompare(a.at ?? ""));
+  if (!rows.length) return null;
+  // an inherited org provider (read-only here) is only changed at org scope
+  const admin = !readOnly && can(project, "ai:admin");
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="font-medium text-sm">{t("ai.auto_corrections")}</span>
+      <ul className="flex flex-col divide-y rounded-lg border">
+        {rows.map(([model, c]) => (
+          <li key={model} className="flex min-h-10 items-center gap-3 px-3 py-1.5">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Mono>{model}</Mono>
+              <span className="text-meta text-muted-foreground">{correctionSummary(c)}</span>
+              {c.warning && (
+                <span className="break-words text-meta text-muted-foreground">{c.warning}</span>
+              )}
+            </div>
+            {c.at && (
+              <span
+                className="shrink-0 text-meta text-muted-foreground tabular-nums"
+                title={formatDateTime(c.at)}
+              >
+                {formatAgo(c.at)}
+              </span>
+            )}
+            {admin && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={t("ai.correction_undo_label", { model })}
+                loading={undo.isPending && undo.variables?.upstream_model === model}
+                onClick={() =>
+                  undo.mutate({
+                    org_id: org.id,
+                    project_id: project.id,
+                    id: provider.id,
+                    upstream_model: model,
+                  })
+                }
+              >
+                {t("ai.correction_undo")}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

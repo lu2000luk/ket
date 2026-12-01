@@ -156,6 +156,39 @@ describe("model helpers", () => {
     expect(modelData({}, { ...f, values: { ...values, price_input: "abc" } }, false)).toBeNull();
     expect(modelData({}, { ...f, values: { ...values, release_date: "soon" } }, false)).toBeNull();
   });
+
+  it("puts request-param overrides in the data; an empty drop list means the provider's", () => {
+    const values = {
+      price_input: "",
+      price_output: "",
+      price_cache_read: "",
+      price_cache_write_5m: "",
+      price_request: "",
+      context_window: "",
+      max_output: "",
+      name: "",
+      release_date: "",
+    };
+    const params = {
+      max_tokens_param: "max_tokens",
+      drop_params: [] as string[],
+      force_reasoning_effort: "none",
+    };
+    const f = { kind: "chat" as const, capabilities: [], values, params, other: {} };
+    expect(modelData({}, f, false)).toEqual({
+      kind: "chat",
+      capabilities: [],
+      max_tokens_param: "max_tokens",
+      force_reasoning_effort: "none",
+    });
+    const row = {
+      kind: "chat",
+      capabilities: [],
+      drop_params: ["top_p"],
+      max_tokens_param: "max_tokens",
+    };
+    expect(modelData(row, f, true)).toEqual({ drop_params: null, force_reasoning_effort: "none" });
+  });
 });
 
 const alias = {

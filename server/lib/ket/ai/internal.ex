@@ -168,11 +168,19 @@ defmodule Ket.AI.Internal do
   defp healed(adapter, p, a, raw, timeout, resp) do
     case Adapter.heal(p, a, resp.status, resp.body) do
       {:ok, healed, _warning} ->
-        with {:ok, up} <- adapter.build(p, healed, raw), do: call(up, timeout)
+        with {:ok, up} <- adapter.build(p, healed, raw),
+             {:ok, resp} <- call(up, timeout),
+             do: saved(p, healed, resp)
 
       :error ->
         {:ok, resp}
     end
+  end
+
+  # a healed call that succeeded keeps its correction (`Ket.AI.ParamCorrections`)
+  defp saved(p, healed, resp) do
+    if resp.status in 200..299, do: Adapter.healed(p, healed)
+    {:ok, resp}
   end
 
   defp adapter(p) do

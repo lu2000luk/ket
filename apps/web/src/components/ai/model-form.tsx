@@ -1,12 +1,13 @@
 // Add or edit one catalog model of a provider (04 §6.1) with ai_catalog.override: provider, upstream id, kind,
 // prices, context window and capabilities up front; the rarely set fields (name, max output, cache prices, per
-// request price, release date, any other catalog field as JSON) behind "+" chips. Editing merges only the changed
+// request price, release date, request parameters, any other catalog field as JSON) behind "+" chips. Editing merges only the changed
 // fields into the project's override (merge: true), so the untouched ones keep following the catalog; "Reset
 // override" (row menu, detail sheet) returns it to its source.
 import { useState } from "react";
 import {
   JsonField,
   ModelTextField,
+  SelectField,
   SheetForm,
   TextField,
   useEnvScope,
@@ -19,7 +20,9 @@ import { Picker } from "@/components/ui/picker";
 import {
   CAPABILITIES,
   type CatalogModel,
+  DROPPABLE_PARAMS,
   dollarsToMicros,
+  FORCED_EFFORTS,
   intOrNull,
   KINDS,
   type Kind,
@@ -43,6 +46,11 @@ const INTS = ["context_window", "max_output"] as const;
 const TEXTS = ["name", "release_date"] as const;
 type Key = (typeof MONEY)[number] | (typeof INTS)[number] | (typeof TEXTS)[number];
 const DATE = /^\d{4}(-\d{2}){0,2}$/;
+type Params = {
+  max_tokens_param: string | null;
+  drop_params: string[] | null;
+  force_reasoning_effort: string | null;
+};
 
 /** Dollars typed by a person: blank is null, invalid is undefined, else micro-USD. */
 const money = (text: string) => (text.trim() === "" ? null : (dollarsToMicros(text) ?? undefined));
@@ -54,6 +62,7 @@ export function modelData(
     kind: Kind;
     capabilities: string[];
     values: Record<Key, string>;
+    params?: Params;
     other: Record<string, unknown>;
   },
   edit: boolean,
@@ -77,6 +86,11 @@ export function modelData(
       return null;
     // a cleared field is null on an edit (clears the synced value), left out on a new model
     if (v !== null || edit) put(k, v);
+  }
+  // request params (04 §5.3): unset follows the provider; an empty drop list is unset too
+  for (const [k, v] of Object.entries(f.params ?? {})) {
+    const value = Array.isArray(v) && v.length === 0 ? null : v;
+    if (value !== null || edit) put(k, value);
   }
   return { ...out, ...f.other };
 }
@@ -104,6 +118,13 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
       release_date: d.release_date ?? "",
     };
   });
+  const [params, setParams] = useState<Params>({
+    max_tokens_param: d.max_tokens_param ?? null,
+    drop_params: d.drop_params ?? null,
+    force_reasoning_effort: d.force_reasoning_effort ?? null,
+  });
+  const setParam = <K extends keyof Params>(k: K, v: Params[K]) =>
+    setParams((x) => ({ ...x, [k]: v }));
   const [otherText, setOther] = useState("");
   const other = parseJson(otherText);
   const otherObj =
@@ -111,7 +132,7 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
       ? (other.value as Record<string, unknown>)
       : null;
   const data = otherObj
-    ? modelData(d, { kind, capabilities, values, other: otherObj }, edit)
+    ? modelData(d, { kind, capabilities, values, params, other: otherObj }, edit)
     : null;
   const set = (k: Key) => (v: string) => setValues((x) => ({ ...x, [k]: v }));
   const bad = (k: Key) =>
@@ -229,6 +250,49 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
         {chip("price_cache_write_5m", t("ai.price_cache_write_mtok"), "3.75")}
         {chip("price_request", t("ai.price_request_usd"), "0.001")}
         {chip("release_date", t("ai.release_date"), "2026-01-31")}
+        {kind === "chat" && (
+          <OptionalField
+            label={t("ai.request_params")}
+            set={Object.values(params).some(
+              (v) => v != null && (!Array.isArray(v) || v.length > 0),
+            )}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField
+                label={t("ai.set_max_tokens_param")}
+                value={params.max_tokens_param ?? "default"}
+                options={[
+                  ["default", t("ai.max_tokens_param_default")],
+                  ["max_tokens", "max_tokens"],
+                  ["max_completion_tokens", "max_completion_tokens"],
+                ]}
+                onChange={(v) => setParam("max_tokens_param", v === "default" ? null : v)}
+              />
+              <SelectField
+                label={t("ai.set_force_effort")}
+                value={params.force_reasoning_effort ?? "default"}
+                options={[
+                  ["default", t("ai.force_effort_default")],
+                  ...FORCED_EFFORTS.map((e): [string, string] => [e, e]),
+                ]}
+                onChange={(v) => setParam("force_reasoning_effort", v === "default" ? null : v)}
+              />
+            </div>
+            <div className="flex w-full flex-col gap-2">
+              <span className="font-medium text-sm">{t("ai.set_drop_params")}</span>
+              <Picker
+                multiple
+                chips
+                label={t("ai.set_drop_params")}
+                placeholder={t("ai.drop_params_provider")}
+                className="w-full"
+                options={DROPPABLE_PARAMS.map((p) => ({ value: p, label: p }))}
+                value={params.drop_params ?? []}
+                onChange={(v) => setParam("drop_params", v)}
+              />
+            </div>
+          </OptionalField>
+        )}
         <OptionalField label={t("ai.other_fields")} set={otherText !== ""}>
           <JsonField
             label={t("ai.other_fields")}

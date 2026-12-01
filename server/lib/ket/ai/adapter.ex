@@ -28,9 +28,10 @@ defmodule Ket.AI.Adapter do
   speech to `openai`/`openrouter` is passthrough, to `google` the Interactions API (`Ket.AI.Adapter.Google`).
   """
   alias Ket.AI.Adapter.{Anthropic, Google, OpenAI, OpenRouter}
-  alias Ket.AI.{Attempt, Audio, Probe, Provider, Usage}
+  alias Ket.AI.{Attempt, Audio, ParamCorrections, Probe, Provider, Usage}
   alias Ket.Error
   alias Ket.Scripts.Observe.Redact
+  require Logger
 
   @type kind ::
           :chat | :embedding | :rerank | :image | :video | :tts | :stt | :decision | :realtime
@@ -486,6 +487,22 @@ defmodule Ket.AI.Adapter do
   @spec heal(map(), Attempt.t(), pos_integer(), binary()) ::
           {:ok, Attempt.t(), String.t()} | :error
   defdelegate heal(p, a, status, body), to: OpenAI
+
+  @doc """
+  After a healed attempt succeeded: saves its correction on the provider (`Ket.AI.ParamCorrections.save/4`).
+  A no-op for an attempt the self-heal did not change.
+  """
+  @spec healed(map(), Attempt.t()) :: :ok
+  def healed(p, %Attempt{correction: {correction, warning}, upstream_model: m}) do
+    ParamCorrections.save(p, m, correction, warning)
+  rescue
+    # the upstream answered (and is billed); a failed save must not turn that into an error
+    e ->
+      Logger.warning("ai: saving the auto-correction failed: #{Exception.message(e)}")
+      :ok
+  end
+
+  def healed(_p, _a), do: :ok
 
   @doc "The upstream's `retry-after-ms` / `retry-after` (seconds) in ms, capped at 60 s; nil when absent."
   @spec retry_after_ms(list()) :: non_neg_integer() | nil

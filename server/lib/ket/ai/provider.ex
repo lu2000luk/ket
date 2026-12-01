@@ -27,6 +27,7 @@ defmodule Ket.AI.Provider do
     headers: %{},
     auth: :default,
     settings: %{},
+    param_corrections: %{},
     usable: true
   ]
 
@@ -46,6 +47,7 @@ defmodule Ket.AI.Provider do
           headers: %{String.t() => String.t()},
           auth: :default | :none,
           settings: map(),
+          param_corrections: map(),
           usable: boolean(),
           unusable_reason: String.t() | nil
         }

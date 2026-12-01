@@ -30,7 +30,8 @@ defmodule Ket.Ops.AI.CatalogModel do
           "kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, " <>
             "price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, " <>
             "price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), " <>
-            "unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats"
+            "unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats, " <>
+            "max_tokens_param, drop_params, force_reasoning_effort (openai request params)"
       }
     }
   })

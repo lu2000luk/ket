@@ -6,7 +6,7 @@ defmodule Ket.AI.ProviderRow do
   """
   use Ket.ID.Schema, prefix: "prv"
 
-  alias Ket.AI.Cost
+  alias Ket.AI.{Cost, ParamCorrections}
 
   @type t :: %__MODULE__{}
 
@@ -34,7 +34,13 @@ defmodule Ket.AI.ProviderRow do
     "prompt_cache_key" => :boolean,
     "image_route" => :string,
     # openai: which chat API goes upstream (auto: Responses for tools + reasoning on api.openai.com)
-    "upstream_api" => :string
+    "upstream_api" => :string,
+    # openai request params (04 §5.3, `Ket.AI.ParamCorrections`): the output-cap field, params never sent, and the
+    # self-heal toggles (retry a rejected param once; save what it learned)
+    "max_tokens_param" => :string,
+    "drop_params" => :params,
+    "auto_correct_params" => :boolean,
+    "save_auto_corrections" => :boolean
   }
   # set by Ket from the request or the transport; a static provider header must not override them
   @reserved_headers ~w(host content-length transfer-encoding connection keep-alive upgrade te trailer
@@ -53,6 +59,8 @@ defmodule Ket.AI.ProviderRow do
     field :headers, Ket.Types.JSON, default: %{}
     field :auth, Ecto.Enum, values: [:default, :none], default: :default
     field :settings, Ket.Types.JSON, default: %{}
+    # written by the self-heal and its undo only (`Ket.AI.ParamCorrections`), never by changeset/2
+    field :param_corrections, Ket.Types.JSON, default: %{}
     field :disabled_at, :utc_datetime_usec
     timestamps()
     field :deleted_at, :utc_datetime_usec
@@ -181,6 +189,19 @@ defmodule Ket.AI.ProviderRow do
 
   defp setting_errors(field, "upstream_api", :string, _),
     do: [{field, "upstream_api is auto, chat or responses"}]
+
+  defp setting_errors(_field, "max_tokens_param", :string, v)
+       when v in ["auto", "max_tokens", "max_completion_tokens"],
+       do: []
+
+  defp setting_errors(field, "max_tokens_param", :string, _),
+    do: [{field, "max_tokens_param is auto, max_tokens or max_completion_tokens"}]
+
+  defp setting_errors(field, "drop_params", :params, v) do
+    if is_list(v) and Enum.all?(v, &(&1 in ParamCorrections.droppable())),
+      do: [],
+      else: [{field, "drop_params lists: #{Enum.join(ParamCorrections.droppable(), ", ")}"}]
+  end
 
   defp setting_errors(_field, _k, :string, v) when is_binary(v) and byte_size(v) <= 200, do: []
   defp setting_errors(_field, _k, :boolean, v) when is_boolean(v), do: []

@@ -418,6 +418,55 @@
             "x-struct": null,
             "x-validate": null
           },
+          "param_corrections": {
+            "additionalProperties": {
+              "properties": {
+                "at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "drop_params": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "force_reasoning_effort": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max_tokens_param": {
+                  "enum": [
+                    "max_tokens",
+                    "max_completion_tokens"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "warning": {
+                  "description": "the ket-warning of the healed request",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "openai: what the param self-heal saved per upstream model (undo with ai_providers.undo_correction)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "project_id": {
             "description": "null = org-level provider",
             "nullable": true,
@@ -440,6 +489,32 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "auto_correct_params": {
+                "description": "openai: retry once with a param the upstream rejected renamed or dropped (default true)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "drop_params": {
+                "description": "openai: params never sent upstream (a model's catalog drop_params replaces this list)",
+                "items": {
+                  "enum": [
+                    "temperature",
+                    "top_p",
+                    "reasoning_effort",
+                    "frequency_penalty",
+                    "presence_penalty",
+                    "seed",
+                    "parallel_tool_calls"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
               "h2_ok": {
                 "type": "boolean",
                 "x-struct": null,
@@ -450,6 +525,17 @@
                 "enum": [
                   "images",
                   "chat"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_tokens_param": {
+                "description": "openai: the field the output cap goes out as; auto (default) = max_completion_tokens on api.openai.com, the client's field elsewhere. A model's catalog row overrides it",
+                "enum": [
+                  "auto",
+                  "max_tokens",
+                  "max_completion_tokens"
                 ],
                 "type": "string",
                 "x-struct": null,
@@ -470,6 +556,12 @@
               "region": {
                 "description": "compliance region tag (06 §5.13)",
                 "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "save_auto_corrections": {
+                "description": "openai: save what a successful retry learned on the provider (param_corrections, default true)",
+                "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -4908,6 +5000,32 @@
                       "x-struct": null,
                       "x-validate": null
                     },
+                    "auto_correct_params": {
+                      "description": "openai: retry once with a param the upstream rejected renamed or dropped (default true)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "drop_params": {
+                      "description": "openai: params never sent upstream (a model's catalog drop_params replaces this list)",
+                      "items": {
+                        "enum": [
+                          "temperature",
+                          "top_p",
+                          "reasoning_effort",
+                          "frequency_penalty",
+                          "presence_penalty",
+                          "seed",
+                          "parallel_tool_calls"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "h2_ok": {
                       "type": "boolean",
                       "x-struct": null,
@@ -4918,6 +5036,17 @@
                       "enum": [
                         "images",
                         "chat"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "max_tokens_param": {
+                      "description": "openai: the field the output cap goes out as; auto (default) = max_completion_tokens on api.openai.com, the client's field elsewhere. A model's catalog row overrides it",
+                      "enum": [
+                        "auto",
+                        "max_tokens",
+                        "max_completion_tokens"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -4938,6 +5067,12 @@
                     "region": {
                       "description": "compliance region tag (06 §5.13)",
                       "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "save_auto_corrections": {
+                      "description": "openai: save what a successful retry learned on the provider (param_corrections, default true)",
+                      "type": "boolean",
                       "x-struct": null,
                       "x-validate": null
                     },
@@ -6767,6 +6902,32 @@
                       "x-struct": null,
                       "x-validate": null
                     },
+                    "auto_correct_params": {
+                      "description": "openai: retry once with a param the upstream rejected renamed or dropped (default true)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "drop_params": {
+                      "description": "openai: params never sent upstream (a model's catalog drop_params replaces this list)",
+                      "items": {
+                        "enum": [
+                          "temperature",
+                          "top_p",
+                          "reasoning_effort",
+                          "frequency_penalty",
+                          "presence_penalty",
+                          "seed",
+                          "parallel_tool_calls"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "h2_ok": {
                       "type": "boolean",
                       "x-struct": null,
@@ -6777,6 +6938,17 @@
                       "enum": [
                         "images",
                         "chat"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "max_tokens_param": {
+                      "description": "openai: the field the output cap goes out as; auto (default) = max_completion_tokens on api.openai.com, the client's field elsewhere. A model's catalog row overrides it",
+                      "enum": [
+                        "auto",
+                        "max_tokens",
+                        "max_completion_tokens"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -6797,6 +6969,12 @@
                     "region": {
                       "description": "compliance region tag (06 §5.13)",
                       "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "save_auto_corrections": {
+                      "description": "openai: save what a successful retry learned on the provider (param_corrections, default true)",
+                      "type": "boolean",
                       "x-struct": null,
                       "x-validate": null
                     },
@@ -27179,7 +27357,7 @@
         "properties": {
           "data": {
             "additionalProperties": true,
-            "description": "kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats",
+            "description": "kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats, max_tokens_param, drop_params, force_reasoning_effort (openai request params)",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -86696,6 +86874,178 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/ai/providers/{id}/param_corrections/undo": {
+      "post": {
+        "callbacks": {},
+        "description": "Removes what the param self-heal saved for one upstream model of an openai provider (param_corrections: the\nmax-tokens field, dropped params, the reasoning_effort sent), or only `field` of it, and clears what the nodes\nlearned, so the next request goes out as the provider and catalog say. If the upstream still rejects the param,\nthe self-heal corrects it again.\n",
+        "operationId": "ai_providers.undo_correction",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "provider id (`prv_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "provider id (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "field": {
+                    "description": "undo only this field of the model's correction (default: all of them)",
+                    "enum": [
+                      "max_tokens_param",
+                      "drop_params",
+                      "force_reasoning_effort"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_model": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "upstream_model"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Providers.UndoCorrection.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "send gpt-5.1's params as configured again",
+                    "value": {
+                      "api_type": "openrouter",
+                      "auth": "default",
+                      "base_url": "https://openrouter.ai/api/v1",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "disabled": false,
+                      "disabled_in": [],
+                      "env_id": null,
+                      "has_key": true,
+                      "headers": {},
+                      "id": "prv_01h455vb4pex5vsknk084sn02q",
+                      "key": {
+                        "secret_id": "sec_01h455vb4pex5vsknk084sn02q",
+                        "secret_name": "ai_provider_openrouter_key",
+                        "values": [
+                          {
+                            "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                            "fingerprint": "9f86d081",
+                            "updated_at": "2026-03-01T10:00:00.000Z",
+                            "version": 1
+                          }
+                        ]
+                      },
+                      "name": "OpenRouter",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "overridden_by": null,
+                      "owner": "project",
+                      "param_corrections": {},
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "script_id": null,
+                      "settings": {},
+                      "slug": "openrouter",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvider"
+                }
+              }
+            },
+            "description": "Undo a saved AI param correction"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Undo a saved AI param correction",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "prv_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "upstream_model": "gpt-5.1"
+            },
+            "note": "send gpt-5.1's params as configured again"
+          }
+        ],
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/flag_overrides": {
       "get": {
         "callbacks": {},
@@ -96909,6 +97259,7 @@
                           "org_id": "org_01h455vb4pex5vsknk084sn02q",
                           "overridden_by": null,
                           "owner": "project",
+                          "param_corrections": {},
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                           "script_id": null,
                           "settings": {},
@@ -97099,6 +97450,32 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "auto_correct_params": {
+                        "description": "openai: retry once with a param the upstream rejected renamed or dropped (default true)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "drop_params": {
+                        "description": "openai: params never sent upstream (a model's catalog drop_params replaces this list)",
+                        "items": {
+                          "enum": [
+                            "temperature",
+                            "top_p",
+                            "reasoning_effort",
+                            "frequency_penalty",
+                            "presence_penalty",
+                            "seed",
+                            "parallel_tool_calls"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "h2_ok": {
                         "type": "boolean",
                         "x-struct": null,
@@ -97109,6 +97486,17 @@
                         "enum": [
                           "images",
                           "chat"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_tokens_param": {
+                        "description": "openai: the field the output cap goes out as; auto (default) = max_completion_tokens on api.openai.com, the client's field elsewhere. A model's catalog row overrides it",
+                        "enum": [
+                          "auto",
+                          "max_tokens",
+                          "max_completion_tokens"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -97129,6 +97517,12 @@
                       "region": {
                         "description": "compliance region tag (06 §5.13)",
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "save_auto_corrections": {
+                        "description": "openai: save what a successful retry learned on the provider (param_corrections, default true)",
+                        "type": "boolean",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -97232,6 +97626,7 @@
                       "org_id": "org_01h455vb4pex5vsknk084sn02q",
                       "overridden_by": null,
                       "owner": "project",
+                      "param_corrections": {},
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "script_id": null,
                       "settings": {},
@@ -113470,6 +113865,7 @@
                       "org_id": "org_01h455vb4pex5vsknk084sn02q",
                       "overridden_by": null,
                       "owner": "project",
+                      "param_corrections": {},
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "script_id": null,
                       "settings": {},
@@ -113613,6 +114009,7 @@
                       "org_id": "org_01h455vb4pex5vsknk084sn02q",
                       "overridden_by": null,
                       "owner": "project",
+                      "param_corrections": {},
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "script_id": null,
                       "settings": {},
@@ -113812,6 +114209,32 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "auto_correct_params": {
+                        "description": "openai: retry once with a param the upstream rejected renamed or dropped (default true)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "drop_params": {
+                        "description": "openai: params never sent upstream (a model's catalog drop_params replaces this list)",
+                        "items": {
+                          "enum": [
+                            "temperature",
+                            "top_p",
+                            "reasoning_effort",
+                            "frequency_penalty",
+                            "presence_penalty",
+                            "seed",
+                            "parallel_tool_calls"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "h2_ok": {
                         "type": "boolean",
                         "x-struct": null,
@@ -113822,6 +114245,17 @@
                         "enum": [
                           "images",
                           "chat"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_tokens_param": {
+                        "description": "openai: the field the output cap goes out as; auto (default) = max_completion_tokens on api.openai.com, the client's field elsewhere. A model's catalog row overrides it",
+                        "enum": [
+                          "auto",
+                          "max_tokens",
+                          "max_completion_tokens"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -113842,6 +114276,12 @@
                       "region": {
                         "description": "compliance region tag (06 §5.13)",
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "save_auto_corrections": {
+                        "description": "openai: save what a successful retry learned on the provider (param_corrections, default true)",
+                        "type": "boolean",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -113946,6 +114386,7 @@
                       "org_id": "org_01h455vb4pex5vsknk084sn02q",
                       "overridden_by": null,
                       "owner": "project",
+                      "param_corrections": {},
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "script_id": null,
                       "settings": {},

@@ -943,3 +943,71 @@ defmodule Ket.Ops.AI.Providers.SimulateConvert do
         input |> Map.from_struct() |> Map.reject(fn {_, v} -> v == nil end) |> Map.delete(:id)
       )
 end
+
+defmodule Ket.Ops.AI.Providers.UndoCorrection do
+  @moduledoc "Op `ai_providers.undo_correction` (04 §5.3, as built Milestone F)."
+  alias Ket.AI.{ParamCorrections, Providers}
+  alias Ket.Ops.AI.{Provider, Schemas}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiProvidersUndoCorrectionInput",
+      type: :object,
+      properties:
+        Schemas.scope_properties()
+        |> Map.merge(%{
+          id: Schemas.id(),
+          upstream_model: %Schema{type: :string, minLength: 1, maxLength: 256},
+          field: %Schema{
+            type: :string,
+            enum: ParamCorrections.fields(),
+            description: "undo only this field of the model's correction (default: all of them)"
+          }
+        }),
+      required: [:org_id, :id, :upstream_model],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "ai_providers.undo_correction",
+    summary: "Undo a saved AI param correction",
+    description: """
+    Removes what the param self-heal saved for one upstream model of an openai provider (param_corrections: the
+    max-tokens field, dropped params, the reasoning_effort sent), or only `field` of it, and clears what the nodes
+    learned, so the next request goes out as the provider and catalog say. If the upstream still rejects the param,
+    the self-heal corrects it again.
+    """,
+    permission: "ai:admin",
+    scope: :org,
+    input: Input,
+    output: Provider,
+    http: {:post, "/api/v1/orgs/:org_id/ai/providers/:id/param_corrections/undo"},
+    risk: :write,
+    toolset: :ai,
+    undo: :none,
+    examples: [
+      %{
+        input:
+          Map.merge(Map.take(Schemas.ids(), [:org_id, :project_id, :id]), %{
+            upstream_model: "gpt-5.1"
+          }),
+        output: Schemas.example(),
+        note: "send gpt-5.1's params as configured again"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, {_prev, changes}} <-
+           ParamCorrections.undo(t, input.id, input.upstream_model, input.field),
+         {:ok, e} <- Providers.get(t, input.id),
+         do: {:ok, Schemas.view(e), changes}
+  end
+end

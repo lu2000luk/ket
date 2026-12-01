@@ -54,6 +54,10 @@ export interface ProviderSettings {
   h2_ok?: boolean;
   image_route?: "images" | "chat";
   upstream_api?: "auto" | "chat" | "responses";
+  max_tokens_param?: "auto" | "max_tokens" | "max_completion_tokens";
+  drop_params?: string[];
+  auto_correct_params?: boolean;
+  save_auto_corrections?: boolean;
   no_train?: boolean;
   probe_path?: string;
   region?: string;
@@ -66,6 +70,31 @@ export interface ProviderSettings {
   zdr?: boolean;
 }
 
+/** Request params of an openai provider or catalog model (04 §5.3): the output-cap field, params never sent and
+ *  the reasoning_effort sent instead of the client's. */
+export interface ParamShape {
+  max_tokens_param?: "max_tokens" | "max_completion_tokens";
+  drop_params?: string[];
+  force_reasoning_effort?: string;
+}
+
+/** What the param self-heal saved for one upstream model (undo: ai_providers.undo_correction). */
+export interface ParamCorrection extends ParamShape {
+  at?: string;
+  warning?: string;
+}
+
+export const DROPPABLE_PARAMS = [
+  "temperature",
+  "top_p",
+  "reasoning_effort",
+  "frequency_penalty",
+  "presence_penalty",
+  "seed",
+  "parallel_tool_calls",
+] as const;
+export const FORCED_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"] as const;
+
 export interface Provider {
   id: string;
   slug: string;
@@ -75,6 +104,7 @@ export interface Provider {
   auth: "default" | "none";
   headers: Record<string, string>;
   settings: ProviderSettings;
+  param_corrections?: Record<string, ParamCorrection>;
   owner: "org" | "project";
   org_id: string;
   project_id: string | null;
@@ -204,6 +234,9 @@ export interface CatalogModel {
     release_date?: string;
     capabilities?: string[];
     effort_levels?: string[];
+    max_tokens_param?: ParamShape["max_tokens_param"];
+    drop_params?: string[];
+    force_reasoning_effort?: string;
     [k: string]: unknown;
   };
 }

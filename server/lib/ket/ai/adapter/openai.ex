@@ -15,14 +15,15 @@ defmodule Ket.AI.Adapter.OpenAI do
   `prompt_cache_breakpoint{ttl}`; the auto `prompt_cache_key` is set when the client sent none.
 
   Params (04 §5.3, as built): an `oa_chat` body's output cap goes out as `max_completion_tokens` to `api.openai.com`
-  (current OpenAI models reject `max_tokens`) and as the client sent it to other OpenAI-compatible servers, unless the
-  catalog row's `max_tokens_param` names the field. `heal/4` is the one-shot self-heal of a 400
-  `unsupported_parameter` / `unsupported_value`; what it learns (`Ket.AI.Router.Health.param_shape/2`) is sent
-  first from then on, by every caller of `build/3`.
+  (current OpenAI models reject `max_tokens`) and as the client sent it to other OpenAI-compatible servers, unless
+  `Ket.AI.ParamCorrections.shape/3` (learned, saved, catalog, provider settings) names the field; it also drops
+  params and replaces `reasoning_effort`. `heal/4` is the one-shot self-heal of a 400 `unsupported_parameter` /
+  `unsupported_value` (off with `settings.auto_correct_params: false`); what it learns is sent first from then on, by
+  every caller of `build/3`, and saved on the provider once the retry succeeds (`Ket.AI.Adapter.healed/2`).
   """
   @behaviour Ket.AI.Adapter
 
-  alias Ket.AI.{Adapter, Catalog, Formats, PromptCache}
+  alias Ket.AI.{Adapter, Catalog, Formats, ParamCorrections, PromptCache}
   alias Ket.AI.Router.Health
 
   @max_keys ["max_tokens", "max_completion_tokens"]
@@ -165,29 +166,26 @@ defmodule Ket.AI.Adapter.OpenAI do
 
   # --- params (04 §5.3) ---------------------------------------------------------------------------------------------
 
-  # the learned drops, then the output-cap field: learned, the catalog's, `max_completion_tokens` on api.openai.com
+  # `ParamCorrections.shape/3`: the drops and the reasoning_effort (never under strict-params), then the output-cap
+  # field (its, else `max_completion_tokens` on api.openai.com)
   defp shape(p, %{format: f, body: %{} = b} = a) when f in [:oa_chat, :oa_resp] do
-    learned = Health.param_shape(p.id, a.upstream_model)
-    b = if a.strict_params, do: b, else: Map.drop(b, Map.get(learned, :drop, []))
+    s = ParamCorrections.shape(p, a.upstream_model, catalog(p, a))
+    b = if a.strict_params, do: b, else: Map.drop(b, s.drop)
 
     b =
-      if learned[:effort] != nil and is_map_key(b, "reasoning_effort") and not a.strict_params,
-        do: Map.put(b, "reasoning_effort", learned[:effort]),
+      if s.effort != nil and is_map_key(b, "reasoning_effort") and not a.strict_params,
+        do: Map.put(b, "reasoning_effort", s.effort),
         else: b
 
-    b =
-      if f == :oa_chat,
-        do: max_field(b, learned[:max] || catalog_max(p, a) || official_max(p)),
-        else: b
-
+    b = if f == :oa_chat, do: max_field(b, s.max || official_max(p)), else: b
     %{a | body: b}
   end
 
   defp shape(_p, a), do: a
 
-  defp catalog_max(p, a) do
+  defp catalog(p, a) do
     data = a.catalog || with(%{data: d} <- Catalog.entry(p, a.upstream_model), do: d)
-    if is_map(data), do: data["max_tokens_param"]
+    if is_map(data), do: data
   end
 
   defp official_max(p), do: if(official?(p), do: "max_completion_tokens")
@@ -215,16 +213,18 @@ defmodule Ket.AI.Adapter.OpenAI do
   completions (sent as `none` when the message asks for it, as with function tools on some OpenAI models, else
   dropped; never under strict-params) gives `{:ok, attempt, warning}`: the caller retries
   once with it and sends the `ket-warning`. This node remembers the shape for the provider and model, so later
-  requests go out right first. Anything else is `:error`.
+  requests go out right first; the attempt's `correction` is saved when the retry succeeds. Anything else (or a
+  provider with `settings.auto_correct_params: false`) is `:error`.
   """
   @spec heal(map(), Ket.AI.Attempt.t(), pos_integer(), binary()) ::
           {:ok, Ket.AI.Attempt.t(), String.t()} | :error
   def heal(%{api_type: :openai} = p, %{format: f, body: %{} = b} = a, 400, resp_body)
       when f in [:oa_chat, :oa_resp] do
-    with %{code: code, param: param} = e <- Adapter.upstream_error(resp_body),
-         {:ok, b, learn, warning} <- fix(code, param, b, f, a.strict_params, e.message) do
-      Health.learn_param_shape(p.id, a.upstream_model, learn)
-      {:ok, %{a | body: b}, warning}
+    with true <- ParamCorrections.heal?(p),
+         %{code: code, param: param} = e <- Adapter.upstream_error(resp_body),
+         {:ok, b, correction, warning} <- fix(code, param, b, f, a.strict_params, e.message) do
+      Health.learn_param_shape(p.id, a.upstream_model, &ParamCorrections.merge(&1, correction))
+      {:ok, %{a | body: b, correction: {correction, warning}}, warning}
     else
       _ -> :error
     end
@@ -236,28 +236,26 @@ defmodule Ket.AI.Adapter.OpenAI do
        when param in @max_keys and is_map_key(b, param) do
     [other] = @max_keys -- [param]
 
-    {:ok, b |> Map.delete(param) |> Map.put(other, b[param]), &Map.put(&1, :max, other),
+    {:ok, b |> Map.delete(param) |> Map.put(other, b[param]), %{"max_tokens_param" => other},
      "params: #{param} sent as #{other} (the model rejects #{param})"}
   end
 
   defp fix(code, param, b, _f, false, _msg)
        when code in ["unsupported_parameter", "unsupported_value"] and param in @droppable and
               is_map_key(b, param) do
-    learn = fn s -> Map.update(s, :drop, [param], &Enum.uniq([param | &1])) end
-    {:ok, Map.delete(b, param), learn, "params: #{param} dropped (the model rejects it)"}
+    {:ok, Map.delete(b, param), %{"drop_params" => [param]},
+     "params: #{param} dropped (the model rejects it)"}
   end
 
   # "Function tools with reasoning_effort are not supported … set reasoning_effort to 'none'" (any code)
   defp fix(_code, "reasoning_effort", %{"reasoning_effort" => e} = b, :oa_chat, false, msg)
        when e != "none" do
     if is_binary(msg) and msg =~ "'none'" do
-      {:ok, Map.put(b, "reasoning_effort", "none"), &Map.put(&1, :effort, "none"),
+      {:ok, Map.put(b, "reasoning_effort", "none"), %{"force_reasoning_effort" => "none"},
        "params: reasoning_effort sent as none (the model refuses #{e} here)"}
     else
-      {:ok, Map.delete(b, "reasoning_effort"),
-       fn s ->
-         Map.update(s, :drop, ["reasoning_effort"], &Enum.uniq(["reasoning_effort" | &1]))
-       end, "params: reasoning_effort dropped (the model rejects it)"}
+      {:ok, Map.delete(b, "reasoning_effort"), %{"drop_params" => ["reasoning_effort"]},
+       "params: reasoning_effort dropped (the model rejects it)"}
     end
   end
 

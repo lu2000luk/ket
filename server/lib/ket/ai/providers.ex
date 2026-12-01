@@ -677,7 +677,8 @@ defmodule Ket.AI.Providers do
       script_id: r.script_id,
       headers: r.headers || %{},
       auth: r.auth,
-      settings: r.settings || %{}
+      settings: r.settings || %{},
+      param_corrections: r.param_corrections || %{}
     }
 
     cond do

@@ -157,6 +157,60 @@ describe("/ai/providers", () => {
       api_key: "gsk_secret",
     });
   });
+
+  it("edits the request parameters and undoes a saved auto-correction", async () => {
+    const corrected = {
+      "gpt-5.1": {
+        max_tokens_param: "max_completion_tokens",
+        drop_params: ["temperature"],
+        at: "2026-11-30T10:00:00Z",
+        warning: "params: max_tokens sent as max_completion_tokens",
+      },
+    };
+    const oai = provider({
+      slug: "oai",
+      name: "OpenAI",
+      api_type: "openai",
+      base_url: "https://api.openai.com/v1",
+      settings: {},
+      param_corrections: corrected,
+    });
+    const a = api({
+      "ai_providers.list": () => ({ providers: [oai], next: null }),
+      "ai_status.get": () => ({ status: "operational", providers: [] }),
+      "ai_providers.undo_correction": () => ({ ...oai, param_corrections: {} }),
+      "ai_providers.update": () => oai,
+    });
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/providers`, { api: a });
+    await user.click(await findByText("OpenAI"));
+    const sheet = await findByRole("dialog");
+    const group = within(sheet).getByRole("group", { name: "Request parameters" });
+    expect(within(group).getByText("Sends max_completion_tokens · Drops temperature")).toBeTruthy();
+    expect(within(group).getByText(corrected["gpt-5.1"].warning)).toBeTruthy();
+
+    await user.click(within(group).getByRole("button", { name: "Undo the correction of gpt-5.1" }));
+    await waitFor(() => expect(sent(a, "ai_providers.undo_correction")).toHaveLength(1));
+    expect(sent(a, "ai_providers.undo_correction")[0]).toEqual({
+      org_id: "org_acme",
+      project_id: "prj_app",
+      id: "prv_1",
+      upstream_model: "gpt-5.1",
+    });
+    await waitFor(() =>
+      expect(within(group).queryByText(/Sends max_completion_tokens/)).toBeNull(),
+    );
+
+    // turning auto-correct off also turns saving off
+    const save = within(group).getByRole("switch", { name: "Save auto-corrections" });
+    expect(save.getAttribute("aria-checked")).toBe("true");
+    await user.click(
+      within(group).getByRole("switch", { name: "Auto-correct rejected parameters" }),
+    );
+    expect(save.getAttribute("aria-checked")).toBe("false");
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent(a, "ai_providers.update")).toHaveLength(1));
+    expect(sent(a, "ai_providers.update")[0].settings).toEqual({ auto_correct_params: false });
+  });
 });
 
 const alias = {
