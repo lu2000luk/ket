@@ -117,7 +117,7 @@ defmodule Ket.CLI.Prompt do
     end
   end
 
-  @doc "A status line: `:ok` ✔, `:error` ✖ (stderr), `:warn` ⚠, `:info` ℹ."
+  @doc "A status line: `:ok` ✔, `:error` ✖ (stderr), `:warn` ⚠, `:info` ℹ (to `opts[:device]`, default stdout)."
   @spec status(:ok | :error | :warn | :info, iodata, opts) :: :ok
   def status(kind, message, opts \\ []) do
     {mark, color} =
@@ -128,7 +128,8 @@ defmodule Ket.CLI.Prompt do
         :info -> {"ℹ", :blue}
       end
 
-    device = if kind == :error, do: :stderr, else: :stdio
+    # opts[:device]: where non-error lines go (`ket migrate --json` keeps stdout for JSON)
+    device = if kind == :error, do: :stderr, else: Keyword.get(opts, :device, :stdio)
     IO.puts(device, [paint(mark, color, opts), " ", message])
   end
 

@@ -768,7 +768,9 @@ defmodule Ket.Config do
 
   @secret_params ~w(authToken auth_token password token secret key apikey api_key sslpassword)
 
-  defp redact_url(url) do
+  @doc "A URL with its password, bare-token userinfo and secret query params masked."
+  @spec redact_url(String.t()) :: String.t()
+  def redact_url(url) do
     uri = URI.parse(url)
 
     URI.to_string(%{
