@@ -963,6 +963,7 @@ const survey = {
       required: true,
       low_label: "Not likely",
       high_label: "Very likely",
+      logic: [{ if: "gte", value: 9, goto: "csat" }],
     },
     {
       id: "why",
@@ -971,6 +972,19 @@ const survey = {
       required: false,
     },
     { id: "csat", type: "csat", prompt: "How satisfied are you with checkout?", required: false },
+    {
+      id: "where",
+      type: "multi_choice",
+      prompt: "Where do you shop with us?",
+      required: false,
+      choices: [
+        { value: "web", label: "Website" },
+        { value: "ios", label: "iOS app" },
+        { value: "android", label: "Android app" },
+      ],
+      other: true,
+      none: true,
+    },
   ],
   archived: false,
   states: [
@@ -1079,6 +1093,7 @@ const feedbackOps: Record<string, Fixture> = {
   "surveys.results": {
     survey_id: "srv_1",
     responses: 1284,
+    test_responses: 3,
     questions: [
       {
         id: "nps",
@@ -1230,6 +1245,30 @@ export const CRASH_SHOTS: Shot[] = [
     name: "survey-questions",
     route: "/acme/app/production/surveys/srv_1?tab=questions",
     ops: feedbackOps,
+    play: async (page) => {
+      await page.locator("[data-ket-survey]").first().waitFor({ state: "attached" });
+    },
+  },
+  {
+    area: "feedback",
+    name: "survey-questions-choice",
+    route: "/acme/app/production/surveys/srv_1?tab=questions",
+    ops: feedbackOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: /Where do you shop/ }).click();
+      await page.getByRole("button", { name: "Add Logic" }).click();
+      await page.locator("[data-ket-survey]").first().waitFor({ state: "attached" });
+    },
+  },
+  {
+    area: "feedback",
+    name: "survey-test",
+    route: "/acme/app/production/surveys/srv_1",
+    ops: feedbackOps,
+    click: "Take test survey",
+    play: async (page) => {
+      await page.getByRole("dialog").locator("[data-ket-survey]").waitFor({ state: "attached" });
+    },
   },
   {
     area: "feedback",

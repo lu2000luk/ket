@@ -656,6 +656,7 @@ export const OPS = {
   "surveys.list": ["GET", "/projects/{project_id}/surveys", "List surveys"],
   "surveys.results": ["GET", "/environments/{env_id}/surveys/{survey_id}/results", "Survey results and NPS"],
   "surveys.set_state": ["PUT", "/environments/{env_id}/surveys/{survey_id}/state", "Run or target a survey in an environment"],
+  "surveys.submit_test": ["POST", "/environments/{env_id}/surveys/{survey_id}/test_responses", "Send a test response to a survey"],
   "surveys.update": ["PATCH", "/projects/{project_id}/surveys/{id}", "Change a survey"],
   "users.devices": ["GET", "/environments/{env_id}/users/{user_id}/devices", "List a user's devices"],
   "users.event_counts": ["GET", "/environments/{env_id}/users/{user_id}/event_counts", "Count a user's events"],
