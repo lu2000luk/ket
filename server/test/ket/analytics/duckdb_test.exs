@@ -7,7 +7,7 @@ defmodule Ket.Analytics.DuckDBTest do
 
   alias Ket.Analytics.Dialect.DuckDB, as: D
   alias Ket.Analytics.{DuckDB, Error, Schema}
-  alias Ket.Analytics.DuckDB.{Backup, Conn, Values}
+  alias Ket.Analytics.DuckDB.{Backup, Conn, Owner, Values}
 
   @env "0190c4d2-0000-7000-8000-0000000000e1"
   @zero "00000000-0000-0000-0000-000000000000"
@@ -395,7 +395,7 @@ defmodule Ket.Analytics.DuckDBTest do
 
     reader =
       spawn(fn ->
-        Ket.Analytics.DuckDB.Owner.read(ctx.duck, fn c ->
+        Owner.read(ctx.duck, fn c ->
           {:ok, _} = Duckdbex.query(c, "BEGIN TRANSACTION")
           {:ok, _} = Duckdbex.query(c, "SELECT count(*) FROM heatmap_points")
           send(parent, :open)
@@ -453,6 +453,21 @@ defmodule Ket.Analytics.DuckDBTest do
     {:ok, c} = Duckdbex.connection(db)
     {:ok, r} = Duckdbex.query(c, "SELECT count(*) FROM ket.heatmap_points")
     assert Duckdbex.fetch_all(r) == [[2]]
+  end
+
+  # review fix (#200): `ket doctor` / `ket schema status` open the file read-only and never create it
+  @tag :tmp_dir
+  test "server_info and pending_versions neither create nor write the file", %{tmp_dir: dir} do
+    boot = [duckdb_path: Path.join(dir, "x.duckdb")]
+    assert {:ok, %{version: "new file"}} = DuckDB.server_info(boot)
+    assert {:ok, [_ | _]} = DuckDB.pending_versions(boot)
+    refute File.exists?(boot[:duckdb_path])
+
+    DuckDB.migrate(boot)
+    before = File.read!(boot[:duckdb_path])
+    assert {:ok, []} = DuckDB.pending_versions(boot)
+    assert {:ok, %{version: "v" <> _}} = DuckDB.server_info(boot)
+    assert File.read!(boot[:duckdb_path]) == before
   end
 
   test "errors map to neutral kinds" do

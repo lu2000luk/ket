@@ -172,6 +172,71 @@ defmodule Ket.Migrate.AnalyticsMigrateTest do
     end)
   end
 
+  # review fix: a key both sides have takes the history the base table lost (min, sums), not the rebuilt value
+  test "a DuckDB target merges the source's rollup values into keys the rebuild produced", c do
+    Ch.query!(c.db.w, "DELETE FROM #{c.db.db}.events WHERE distinct_id = 'e4'", [],
+      settings: [lightweight_deletes_sync: 2]
+    )
+
+    path = Path.join(c.tmp_dir, "analytics.duckdb")
+    {0, out, _} = run(~w(migrate clickhouse duckdb --from-url #{c.ch_url} --to-url #{path} --yes))
+    assert out =~ "reseeded rollup keys"
+
+    users = "SELECT sum(event_count), min(first_seen) FROM users GROUP BY env_id, user_id"
+    %{rows: src} = Ch.query!(c.db.w, String.replace(users, "users", "#{c.db.db}.users"))
+
+    dst =
+      with_side(duck(path), :source, fn s -> DuckDB.query!({users, %{}}, conn: s.conn).rows end)
+
+    norm = fn rows ->
+      rows
+      |> Enum.map(fn [n, t] -> [Migrate.to_insert(n, "UInt64"), ms(t)] end)
+      |> Enum.sort()
+    end
+
+    assert norm.(dst) == norm.(src)
+    assert Enum.map(norm.(src), &hd/1) == [1, 1, 2, 2]
+  end
+
+  # review fix: ClickHouse -> ClickHouse copies the rollup states, history the base table no longer has included
+  test "clickhouse -> clickhouse copies the rollup states", c do
+    Ch.query!(c.db.w, "DELETE FROM #{c.db.db}.events WHERE event = 'gone'", [],
+      settings: [lightweight_deletes_sync: 2]
+    )
+
+    db2 = "a30_m_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
+    canon = "ket_canon_#{db2}"
+
+    dst = [
+      analytics_db: :clickhouse,
+      ch_url: "http://ket:ket@#{@host}:18123/#{db2}",
+      ch_canon_fn: canon
+    ]
+
+    on_exit(fn -> Q.drop(%{db: db2, canon: canon}) end)
+    assert {:ok, [_ | _]} = Migrate.migrate_target(dst)
+    from = side(ch(c.ch_url), :source)
+    to = side(dst, :target)
+
+    try do
+      assert {:ok, %{tables: tables, reseeded: reseeded}} =
+               Migrate.copy(from, to, Migrate.new_run(), %{}, batch_rows: 2)
+
+      assert tables["events"] == 6
+      assert reseeded["users"] == 4
+      v = Migrate.verify(from, to)
+      assert Enum.all?(v.tables, & &1.ok), inspect(Enum.reject(v.tables, & &1.ok))
+      assert Enum.all?(v.rollups, & &1.ok), inspect(Enum.reject(v.rollups, & &1.ok))
+      assert %{source: 4, target: 4} = Enum.find(v.rollups, &(&1.table == "users"))
+
+      q = "SELECT sum(event_count) FROM #{db2}.users"
+      assert %{rows: [[6]]} = Ch.query!(c.db.w, q)
+    after
+      Migrate.close(from)
+      Migrate.close(to)
+    end
+  end
+
   test "duckdb -> clickhouse moves the data back; the DuckDB source file is not written", c do
     path = Path.join(c.tmp_dir, "analytics.duckdb")
     {0, _, _} = run(~w(migrate clickhouse duckdb --from-url #{c.ch_url} --to-url #{path} --yes))
@@ -301,6 +366,9 @@ defmodule Ket.Migrate.AnalyticsMigrateTest do
         {:ok, 0, 0}
     end
   end
+
+  defp ms(%DateTime{} = t), do: DateTime.to_unix(t, :millisecond)
+  defp ms(%NaiveDateTime{} = t), do: t |> DateTime.from_naive!("Etc/UTC") |> ms()
 
   defp source_digest(c) do
     %{rows: rows} =

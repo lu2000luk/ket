@@ -1,6 +1,6 @@
 defmodule Ket.Analytics.FreezeTest do
   # The analytics write freeze (11 §10.5, #200): stored in the app DB, applied on this node, every write through
-  # Ket.Analytics refused while it holds, the observe writers' frozen cap, and the Ops in REST/MCP.
+  # Ket.Analytics refused while it holds, the wait for the writers in flight, and the Ops in REST/MCP.
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
@@ -62,9 +62,43 @@ defmodule Ket.Analytics.FreezeTest do
     assert Freeze.frozen?()
 
     # a broadcast from another node lifts it here
-    {:noreply, _} = Freeze.handle_info({:analytics_freeze, nil}, [])
+    {:noreply, _} = Freeze.handle_info({:analytics_freeze, nil, :other@host}, [])
     refute Freeze.frozen?()
     Repo.delete_all("analytics_freezes")
+  end
+
+  # review fix: freeze returns only once this node's batchers have no insert in flight
+  test "freeze waits for this node's analytics writers to quiesce" do
+    me = self()
+
+    writer = fn answer ->
+      spawn_link(fn ->
+        Ket.Cluster.join_group(:ket_analytics_writers)
+        send(me, :joined)
+
+        receive do
+          {:"$gen_call", from, :quiesce} ->
+            send(me, {:quiesced, answer})
+            GenServer.reply(from, answer)
+        end
+
+        receive do: (:stop -> :ok)
+      end)
+    end
+
+    pid = writer.(:ok)
+    assert_receive :joined
+    assert :ok = Freeze.freeze("cli")
+    assert_received {:quiesced, :ok}
+    send(pid, :stop)
+    :ok = Freeze.unfreeze("cli")
+
+    busy = writer.(:busy)
+    assert_receive :joined
+    assert {:error, :busy} = Freeze.freeze("cli")
+    assert_received {:quiesced, :busy}
+    assert Freeze.frozen?()
+    send(busy, :stop)
   end
 
   test "frozen drops are counted per table" do
