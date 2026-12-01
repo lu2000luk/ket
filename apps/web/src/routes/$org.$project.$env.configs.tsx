@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { kindIcon } from "@/components/brand-icons";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, Json, Page, PageHeader } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
@@ -137,7 +137,9 @@ function VarRow({ v, write, onEdit }: { v: ConfigVar; write: boolean; onEdit: ()
         <code className="font-medium">{v.key}</code>
         {v.description && <div className="text-muted-foreground text-xs">{v.description}</div>}
       </TableCell>
-      <TableCell>{v.type}</TableCell>
+      <TableCell>
+        <KindLabel set="var_type" value={type} />
+      </TableCell>
       <TableCell className="font-mono text-xs">{show(v.default) || "—"}</TableCell>
       <TableCell>
         <form
@@ -267,11 +269,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
               label={t("configs.type")}
               value={type}
               onChange={(x) => setType(x as VarType)}
-              choices={(["string", "number", "boolean", "json"] as const).map((x) => ({
-                value: x,
-                label: x,
-                icon: kindIcon(x),
-              }))}
+              choices={kindOptions("var_type")}
             />
             <Field>
               <FieldLabel>{t("configs.default")}</FieldLabel>

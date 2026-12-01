@@ -6,6 +6,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
+import { KindLabel } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
@@ -62,7 +63,8 @@ function ConnectorPage() {
     <Page>
       <PageHeader
         title={c.name}
-        description={`${c.kind} · ${c.description ?? ""}`}
+        description={c.description || undefined}
+        meta={c.kind && <KindLabel set="connector" value={c.kind} />}
         actions={
           write && (
             <Button

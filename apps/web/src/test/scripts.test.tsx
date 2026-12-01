@@ -1090,10 +1090,43 @@ describe("DB connectors", () => {
     await user.click(getAllByRole("button", { name: "Add connector" })[0]);
     const dlg = await findByRole("dialog");
     await user.click(within(dlg).getByRole("combobox", { name: "Kind" }));
-    const pg = await findByRole("option", { name: "postgres" });
+    const pg = await findByRole("option", { name: "PostgreSQL" });
     // the selected option shows its check in place of its logo
     expect(pg.querySelector("[data-brand=postgresql]")).toBeTruthy();
-    expect((await findByRole("option", { name: "http" })).querySelector("svg")).toBeTruthy();
+    expect((await findByRole("option", { name: "HTTP" })).querySelector("svg")).toBeTruthy();
+  });
+
+  it("lists kinds as logo + label in the data grid, hides an empty Description and opens a row", async () => {
+    const row = (id: string, name: string, kind: string) => ({
+      id,
+      name,
+      kind,
+      description: null,
+      updated_at: "2026-11-30T10:00:00Z",
+    });
+    const a = api({
+      "connectors.list": () => ({
+        connectors: [row("con_1", "orders_db", "postgres"), row("con_2", "legacy", "fancydb")],
+        next: null,
+      }),
+    });
+    const { findByText, getByRole, queryByRole, router, user } = renderRoute(
+      "/acme/app/production/connectors",
+      { api: a },
+    );
+    const label = (await findByText("PostgreSQL")).closest("[data-slot=kind-label]");
+    expect(label?.querySelector("[data-brand=postgresql]")).toBeTruthy();
+    // an unknown kind (a newer server) shows as is, without a logo
+    expect(
+      (await findByText("fancydb")).closest("[data-slot=kind-label]")?.querySelector("svg"),
+    ).toBeNull();
+    const table = getByRole("table", { name: "DB connectors" });
+    expect(table.closest("[data-slot=data-grid]")).toBeTruthy();
+    expect(queryByRole("columnheader", { name: "Description" })).toBeNull();
+    await user.click(await findByText("PostgreSQL"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/acme/app/production/connectors/con_1"),
+    );
   });
 });
 

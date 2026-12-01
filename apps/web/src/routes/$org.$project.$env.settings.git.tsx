@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
-import { kindIcon } from "@/components/brand-icons";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
@@ -521,8 +521,8 @@ function Remotes() {
                   <TableCell className="max-w-72 truncate font-mono text-xs">
                     {r.url}
                     {r.kind && (
-                      <Badge variant="outline" className="ms-2">
-                        {r.kind}
+                      <Badge variant="outline" className="ms-2 font-sans">
+                        <KindLabel set="git" value={r.kind} className="[&_svg]:size-3" />
                       </Badge>
                     )}
                   </TableCell>
@@ -729,11 +729,7 @@ function RemoteDialog({
                   label={t("git.kind")}
                   value={kind}
                   onChange={setKind}
-                  choices={["github", "gitlab", "gitea"].map((k) => ({
-                    value: k,
-                    label: k,
-                    icon: kindIcon(k),
-                  }))}
+                  choices={kindOptions("git")}
                 />
               </OptionalField>
               <OptionalField label={t("git.auth_secret")} set={!!remote?.auth_secret}>

@@ -4,7 +4,7 @@
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { kindIcon } from "@/components/brand-icons";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import {
   ConfirmButton,
   type FieldSpec,
@@ -54,11 +54,7 @@ const sourceFields = (create: boolean): FieldSpec[] => [
           name: "provider",
           label: t("settings.provider"),
           kind: "select" as const,
-          options: [
-            { value: "stripe", label: "Stripe", icon: kindIcon("stripe") },
-            { value: "app_store", label: "App Store", icon: kindIcon("app_store") },
-            { value: "play", label: "Google Play", icon: kindIcon("play") },
-          ],
+          options: kindOptions("revenue"),
         },
       ]
     : []),
@@ -188,7 +184,9 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell>{s.provider}</TableCell>
+                    <TableCell>
+                      {s.provider && <KindLabel set="revenue" value={s.provider} />}
+                    </TableCell>
                     <TableCell className="max-w-64 truncate font-mono text-xs" title={s.url}>
                       {s.url}
                     </TableCell>

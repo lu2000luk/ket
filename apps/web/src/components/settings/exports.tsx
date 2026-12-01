@@ -5,8 +5,8 @@ import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { DatabaseZap, Download, Plus } from "lucide-react";
 import { useState } from "react";
-import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import { Panel } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
@@ -59,10 +59,7 @@ const destinationFields = (create: boolean): FieldSpec[] => [
           name: "kind",
           label: t("exports.kind"),
           kind: "select" as const,
-          options: opts(["s3", "gcs", "azure", "http"]).map((o) => ({
-            ...o,
-            icon: kindIcon(o.value),
-          })),
+          options: kindOptions("export"),
         },
       ]
     : []),
@@ -190,7 +187,15 @@ export function Destinations({
     {
       id: "schedule",
       header: t("exports.schedule"),
-      cell: (x) => [x.kind, x.interval, x.format].filter(Boolean).join(" · "),
+      cell: (x) => (
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <KindLabel set="export" value={x.kind} />
+          <span>
+            {x.kind && "· "}
+            {[x.interval, x.format].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+      ),
     },
     {
       id: "tables",
@@ -311,8 +316,8 @@ export function DestinationDetail({
           ) : (
             <Status status="paused" label={t("exports.paused")} />
           )}
-          <span>
-            {d.kind} · {d.interval} · {d.format}
+          <span className="inline-flex items-center gap-1">
+            <KindLabel set="export" value={d.kind} /> · {d.interval} · {d.format}
           </span>
           {d.enabled && d.next_window_at && (
             <span>{t("exports.next_at", { at: when(d.next_window_at) })}</span>

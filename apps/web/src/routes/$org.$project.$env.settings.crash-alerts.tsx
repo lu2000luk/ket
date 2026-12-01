@@ -15,6 +15,7 @@ import {
 } from "@/components/crashes/alert-rule-editor";
 import { Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { KindLabel } from "@/components/kind-label";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -302,7 +303,7 @@ function ActionBadges({ rule, results }: { rule: AlertRule; results?: TestResult
               key={i}
               className="inline-flex h-5 items-center whitespace-nowrap rounded-sm border px-1.5 font-medium text-micro"
             >
-              {label}
+              <KindLabel set="alert_action" value={String(a.type)} className="[&_svg]:size-3" />
             </span>
           );
         })}

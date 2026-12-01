@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Database, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { kindIcon } from "@/components/brand-icons";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { HideWhenEmpty } from "@/components/page";
 import { ChoiceField, EnvLink, Page, PageHeader, useBase, When } from "@/components/scripts/parts";
@@ -21,15 +22,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
@@ -38,7 +30,7 @@ import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/connectors/")({ component: Connectors });
 
-const KINDS = ["postgres", "mysql", "redis", "mongodb", "sqlite", "clickhouse", "http"] as const;
+type Connector = NonNullable<Out<"connectors.list">["connectors"]>[number];
 
 function Connectors() {
   const { project } = Route.useRouteContext();
@@ -48,6 +40,41 @@ function Connectors() {
   });
   const [creating, setCreating] = useState(false);
   const canWrite = can(project, "connectors:write");
+  const navigate = useNavigate();
+  const base = useBase();
+  const rows = q.data?.connectors ?? [];
+  const columns: Column<Connector>[] = [
+    {
+      id: "name",
+      header: t("connectors.name"),
+      title: (c) => c.name,
+      cell: (c) => <EnvLink to={`/connectors/${c.id}`}>{c.name}</EnvLink>,
+    },
+    {
+      id: "kind",
+      header: t("connectors.kind"),
+      cell: (c) => <KindLabel set="connector" value={c.kind} />,
+    },
+    // an optional column nobody filled in takes no room
+    ...(rows.some((c) => c.description)
+      ? [
+          {
+            id: "description",
+            header: t("scripts.description_label"),
+            title: (c: Connector) => c.description ?? undefined,
+            cell: (c: Connector) => (
+              <span className="text-muted-foreground">{c.description || "—"}</span>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "updated",
+      header: t("scripts.updated"),
+      className: "w-0 whitespace-nowrap",
+      cell: (c) => <When at={c.updated_at} />,
+    },
+  ];
   return (
     <Page>
       <PageHeader
@@ -65,47 +92,31 @@ function Connectors() {
       />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : !q.data ? (
-        <Skeleton className="h-40 w-full" />
-      ) : (q.data.connectors ?? []).length === 0 ? (
-        <EmptyState
-          firstRun
-          icon={<Database aria-hidden />}
-          title={t("connectors.empty")}
-          action={
-            canWrite && (
-              <Button onClick={() => setCreating(true)}>
-                <Plus aria-hidden />
-                {t("connectors.new")}
-              </Button>
-            )
+      ) : (
+        <DataGrid
+          id="connectors"
+          label={t("connectors.title")}
+          columns={columns}
+          rows={q.data?.connectors}
+          rowKey={(c) => String(c.id)}
+          loading={q.isPending}
+          onOpen={(c) => void navigate({ href: `${base}/connectors/${c.id}` })}
+          empty={
+            <EmptyState
+              firstRun
+              icon={<Database aria-hidden />}
+              title={t("connectors.empty")}
+              action={
+                canWrite && (
+                  <Button onClick={() => setCreating(true)}>
+                    <Plus aria-hidden />
+                    {t("connectors.new")}
+                  </Button>
+                )
+              }
+            />
           }
         />
-      ) : (
-        <Table aria-label={t("connectors.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("connectors.name")}</TableHead>
-              <TableHead>{t("connectors.kind")}</TableHead>
-              <TableHead>{t("scripts.description_label")}</TableHead>
-              <TableHead>{t("scripts.updated")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(q.data.connectors ?? []).map((c) => (
-              <TableRow key={c.id}>
-                <TableCell>
-                  <EnvLink to={`/connectors/${c.id}`}>{c.name}</EnvLink>
-                </TableCell>
-                <TableCell>{c.kind}</TableCell>
-                <TableCell className="text-muted-foreground text-sm">{c.description}</TableCell>
-                <TableCell>
-                  <When at={c.updated_at} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
       )}
       <NewConnector open={creating} onOpenChange={setCreating} />
     </Page>
@@ -165,7 +176,7 @@ function NewConnector({
               label={t("connectors.kind")}
               value={kind}
               onChange={setKind}
-              choices={KINDS.map((k) => ({ value: k, label: k, icon: kindIcon(k) }))}
+              choices={kindOptions("connector")}
             />
             <OptionalFields>
               <OptionalField label={t("scripts.description_label")}>

@@ -5,8 +5,8 @@
 
 import { Info, Plus, X } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
-import { kindIcon } from "@/components/brand-icons";
 import { Choice } from "@/components/data/parts";
+import { kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { NewHookScript } from "@/components/scripts/hooks-list";
 import { useScope } from "@/components/scripts/parts";
@@ -26,13 +26,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useOpQuery } from "@/lib/api";
-import {
-  ACTION_TYPES,
-  type AlertRule,
-  CONDITION_TYPES,
-  FILTER_TYPES,
-  type Json,
-} from "@/lib/crashes";
+import { type AlertRule, CONDITION_TYPES, FILTER_TYPES, type Json } from "@/lib/crashes";
 import { type MessageKey, t } from "@/lib/i18n";
 import { ALERT_JOB, type Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
@@ -668,11 +662,7 @@ function ActionCard({
           label={t("alerts.action_type")}
           value={type}
           className="min-w-40"
-          options={ACTION_TYPES.map((x) => ({
-            value: x,
-            label: t(`alerts.action_${x}` as MessageKey),
-            icon: kindIcon(x === "msteams" ? "teams" : x),
-          }))}
+          options={kindOptions("alert_action")}
           onChange={(v) =>
             onChange(
               v === "email"

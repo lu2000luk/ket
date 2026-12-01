@@ -36,11 +36,11 @@ import {
 } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
-import { kindIcon } from "@/components/brand-icons";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
 import { useVocab } from "@/components/insights/vocab";
+import { kindOptions } from "@/components/kind-label";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { isMac } from "@/components/shell/hotkeys";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
@@ -114,10 +114,7 @@ export const sqlTiming = { waitMs: 2000, pollMs: 500 };
 
 const INTERVALS = ["minute", "hour", "day", "week", "month", "year"] as const;
 const intervalLabel = (i: (typeof INTERVALS)[number]) => t(`sql.interval_${i}`);
-const DIALECTS: { value: Dialect; label: string; icon: ReactNode }[] = [
-  { value: "ketql", label: "KetQL", icon: kindIcon("ketql") },
-  { value: "clickhouse", label: "ClickHouse", icon: kindIcon("clickhouse") },
-];
+const DIALECTS: { value: Dialect; label: string; icon: ReactNode }[] = kindOptions("sql_dialect");
 const DEFAULT_QUERY =
   "SELECT event, count() AS n\nFROM events\nWHERE timestamp >= now() - INTERVAL 7 DAY\nGROUP BY event\nORDER BY n DESC\nLIMIT 100";
 
