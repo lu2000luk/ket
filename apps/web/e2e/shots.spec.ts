@@ -97,7 +97,7 @@ async function mock(page: Page, shot: Shot) {
 
 for (const shot of SHOTS) {
   for (const theme of THEMES) {
-    for (const width of WIDTHS) {
+    for (const width of shot.widths ?? WIDTHS) {
       test(`${shot.area} ${shot.name} ${theme} ${width}`, { tag: `@${shot.area}` }, async ({
         page,
       }) => {

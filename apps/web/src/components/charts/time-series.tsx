@@ -32,6 +32,10 @@ export interface TimeSeriesProps {
   /** a fixed y axis (e.g. 0 and 100 for a percentage score), so small moves are not blown up */
   yMin?: number;
   yMax?: number;
+  /** a log10 y axis (values ≤ 0 leave gaps) */
+  log?: boolean;
+  /** default true: the series legend above the plot */
+  legend?: boolean;
 }
 
 // x tick steps (days) never finer than the bucket: a wide daily chart must not tick at 12am/12pm
@@ -76,6 +80,8 @@ export function TimeSeries({
   onSelect,
   yMin,
   yMax,
+  log = false,
+  legend = true,
 }: TimeSeriesProps) {
   const timeZone = safeTimeZone(tzIn);
   const box = useRef<HTMLDivElement>(null);
@@ -140,19 +146,21 @@ export function TimeSeries({
       // filled shapes (area, stacked, bars) read as amounts: their y axis starts at zero; lines may fit the data
       scales: {
         x: { time },
-        ...(yMin != null && yMax != null
-          ? { y: { range: (): uPlot.Range.MinMax => [yMin, yMax] } }
-          : mode === "line"
-            ? {}
-            : {
-                y: {
-                  range: (_u: uPlot, min: number, max: number): uPlot.Range.MinMax => {
-                    const lo = Math.min(0, min);
-                    const hi = max > lo ? max : lo + 1;
-                    return [lo, hi + (hi - lo) * 0.05];
+        ...(log
+          ? { y: { distr: 3, log: 10 } }
+          : yMin != null && yMax != null
+            ? { y: { range: (): uPlot.Range.MinMax => [yMin, yMax] } }
+            : mode === "line"
+              ? {}
+              : {
+                  y: {
+                    range: (_u: uPlot, min: number, max: number): uPlot.Range.MinMax => {
+                      const lo = Math.min(0, min);
+                      const hi = max > lo ? max : lo + 1;
+                      return [lo, hi + (hi - lo) * 0.05];
+                    },
                   },
-                },
-              }),
+                }),
       },
       ...(time && timeZone
         ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), timeZone) }
@@ -237,6 +245,7 @@ export function TimeSeries({
     yMin,
     yMax,
     interval,
+    log,
   ]);
 
   if (!canvas)
@@ -281,19 +290,21 @@ export function TimeSeries({
 
   return (
     <div className="flex flex-col gap-2">
-      <Legend
-        labels={shown.labels}
-        colors={colors}
-        nCurrent={nCurrent}
-        hidden={hidden}
-        onToggle={(k) =>
-          setHidden((h) => {
-            const n = new Set(h);
-            n.has(k) ? n.delete(k) : n.add(k);
-            return n;
-          })
-        }
-      />
+      {legend && (
+        <Legend
+          labels={shown.labels}
+          colors={colors}
+          nCurrent={nCurrent}
+          hidden={hidden}
+          onToggle={(k) =>
+            setHidden((h) => {
+              const n = new Set(h);
+              n.has(k) ? n.delete(k) : n.add(k);
+              return n;
+            })
+          }
+        />
+      )}
       <div
         className="relative rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="application"

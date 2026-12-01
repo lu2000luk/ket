@@ -325,7 +325,114 @@ function withPii(me: unknown) {
   return m;
 }
 
+// SQL result charts (15 §4): one fixture result per chart type, the viz restored from the editor draft
+const col = (name: string, type: string) => ({ name, type });
+const sqlResult = (columns: { name: string; type: string }[], rows: unknown[][]) => ({
+  columns,
+  rows,
+  sql: "SELECT …",
+  meta: { query_id: "q1", query_ms: 22, rows_read: 5460, bytes_read: 180_403 },
+});
+const EVENTS = [
+  ["$pageview", 4111, 1890],
+  ["item_viewed", 653, 412],
+  ["add_to_cart", 242, 198],
+  ["signup_completed", 200, 200],
+  ["checkout_started", 152, 140],
+  ["purchase_completed", 102, 97],
+];
+const byEvent = sqlResult(
+  [col("event", "String"), col("n", "UInt64"), col("users", "UInt64")],
+  EVENTS,
+);
+const OS = ["ios", "android", "web"];
+const daily = sqlResult(
+  [col("day", "Date"), col("os", "String"), col("n", "UInt64")],
+  Array.from({ length: 14 }, (_, d) =>
+    OS.map((os, k) => [
+      new Date((now() - (13 - d) * DAY) * 1000).toISOString().slice(0, 10),
+      os,
+      wave(d + k * 3, 400 - k * 110, 60 - k * 15),
+    ]),
+  ).flat(),
+);
+const COUNTRIES = ["IT", "DE", "FR", "US", "GB", "ES"];
+const grid = sqlResult(
+  [col("os", "String"), col("country", "String"), col("n", "UInt64")],
+  OS.flatMap((os, k) =>
+    COUNTRIES.map((c, i) => [os, c, Math.abs(wave(i * 2 + k, 120 - k * 30, 70))]),
+  ),
+);
+const sizes = sqlResult(
+  [
+    col("sessions", "Float64"),
+    col("revenue", "Float64"),
+    col("plan", "String"),
+    col("users", "UInt64"),
+  ],
+  Array.from({ length: 60 }, (_, i) => [
+    20 + ((i * 37) % 180),
+    Math.round((20 + ((i * 37) % 180)) * (1.4 + (i % 3) * 0.6) + wave(i, 0, 40)),
+    ["free", "pro", "team"][i % 3],
+    10 + ((i * 13) % 90),
+  ]),
+);
+const stamps = sqlResult(
+  [col("timestamp", "DateTime"), col("n", "UInt64")],
+  Array.from({ length: 7 * 24 }, (_, i) => {
+    const day = Math.floor(i / 24);
+    const hour = i % 24;
+    const busy = hour >= 8 && hour <= 20 ? 1 : 0.15;
+    const weekend = day >= 5 ? 0.5 : 1;
+    return [
+      new Date(Date.UTC(2026, 2, 2 + day, hour)).toISOString().slice(0, 19).replace("T", " "),
+      Math.round((40 + wave(i, 30, 25)) * busy * weekend),
+    ];
+  }),
+);
+const single = sqlResult([col("revenue", "Float64"), col("target", "Float64")], [[8420, 10000]]);
+const CHARTS: [string, unknown, Record<string, unknown>][] = [
+  ["line", daily, { type: "line", x: "day", y: ["n"], split: "os" }],
+  ["area-stacked", daily, { type: "area", x: "day", y: ["n"], split: "os", stacked: true }],
+  ["bar", byEvent, { type: "bar", x: "event", y: ["n", "users"] }],
+  ["bar-stacked", daily, { type: "bar", x: "day", y: ["n"], split: "os", stacked: true }],
+  ["bar-horizontal", byEvent, { type: "bar", x: "event", y: ["n", "users"], horizontal: true }],
+  ["bar-list", byEvent, { type: "bar_list", x: "event", y: ["n"] }],
+  ["pie", byEvent, { type: "pie", x: "event", y: ["n"] }],
+  ["donut", byEvent, { type: "donut", x: "event", y: ["n"] }],
+  [
+    "scatter",
+    sizes,
+    { type: "scatter", x: "sessions", y: ["revenue"], split: "plan", size: "users" },
+  ],
+  ["number", daily, { type: "number", x: "day", y: ["n"] }],
+  ["gauge", single, { type: "gauge", y: ["revenue"], max: 10000, format: "currency" }],
+  ["heatmap", grid, { type: "heatmap", x: "country", split: "os", y: ["n"] }],
+  ["time-heatmap", stamps, { type: "time_heatmap", x: "timestamp", y: ["n"] }],
+  ["treemap", grid, { type: "treemap", x: "country", split: "os", y: ["n"] }],
+];
+
 const BASE = "/acme/app/production";
+export const sqlChartShots = (me: unknown): Shot[] =>
+  CHARTS.map(([name, result, viz]) => ({
+    area: "insights",
+    name: `sql-chart-${name}`,
+    route: `${BASE}/sql`,
+    ops: { ...sqlOps, "sql.query": result },
+    me: withPii(me),
+    widths: [1280],
+    storage: {
+      "ket:sql:draft:env_production": JSON.stringify({ query: "SELECT …", dialect: "ketql", viz }),
+    },
+    play: async (page) => {
+      await page.getByRole("button", { name: /^Run/ }).first().click();
+      await page.getByRole("tab", { name: "Chart" }).click();
+      // the result panel grows after the run: room for all of it in the shot
+      await page.setViewportSize({ width: 1280, height: 1800 });
+      await page.waitForTimeout(800);
+    },
+  }));
+
 export const insightShots = (me: unknown): Shot[] => [
   { area: "insights", name: "list", route: `${BASE}/insights`, ops: insightsOps },
   { area: "insights", name: "list-empty", route: `${BASE}/insights`, ops: empty },
@@ -369,4 +476,5 @@ export const insightShots = (me: unknown): Shot[] => [
     ops: sqlOps,
     me: withPii(me),
   },
+  ...sqlChartShots(me),
 ];

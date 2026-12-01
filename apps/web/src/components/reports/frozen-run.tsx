@@ -25,7 +25,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { t } from "@/lib/i18n";
 import type { FunnelResult, InsightResult, TrendsResult } from "@/lib/insights/types";
 import type { FrozenTile, ReportRun } from "@/lib/reports";
-import { cellText, defaultViz, isNumericType, type SqlResult, type Viz as SqlViz } from "@/lib/sql";
+import {
+  cellText,
+  defaultViz,
+  isNumericType,
+  type SqlResult,
+  type Viz as SqlViz,
+  vizReady,
+} from "@/lib/sql";
 import { cn } from "@/lib/utils";
 
 const tilePx = (h: number) => h * ROW_PX + (h - 1) * GAP_PX;
@@ -224,8 +231,8 @@ function SqlBody({
   const viz =
     (tile.viz as SqlViz | undefined) ??
     (tile.insight_viz as SqlViz | undefined) ??
-    defaultViz(r.columns);
-  if (tile.type !== "view" && viz && viz.type !== "table" && viz.x && viz.y?.length)
+    defaultViz(r.columns, r.rows);
+  if (tile.type !== "view" && vizReady(viz))
     return <SqlChart result={r} viz={viz} label={title} height={height - 36} timeZone={timeZone} />;
   return (
     <DataTable

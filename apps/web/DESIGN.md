@@ -450,6 +450,10 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   `TimeRangePicker` / `useRange` / `rangeBounds` (window, previous window, bucket interval).
 - `components/charts/chart-frame.tsx`: `ChartFrame` (title, view as table, CSV, timezone, summary); `TimeSeries`
   draws horizontal gridlines only and the previous period dashed (`compare`); `palette.ts` is the fixed order.
+  `options.ts` builds the ECharts options (bar grouped/stacked/horizontal, categorical line/area, pie/donut, scatter,
+  treemap, gauge) that `echart.tsx` `EChart` draws in a lazy chunk; `heat-grid.tsx` `HeatGrid` is the table heatmap
+  and the weekday × hour grid; `components/sql/sql-chart.tsx` `SqlChart` + `ChartControls` pick among all of them
+  for a SQL result (one 28px control row; options in a popover).
 - `components/ui/sheet.tsx`: `Sheet` / `SheetPopup` (`side`, `size`) and `SheetHeader` (`onPrev`/`onNext`) for drawers;
   `components/ui/dialog.tsx` `DialogPopup size`; `components/ui/tabs.tsx` underline `TabsList` (`variant="segmented"`
   for view modes);
