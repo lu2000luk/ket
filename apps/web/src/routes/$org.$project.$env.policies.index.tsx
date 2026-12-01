@@ -18,6 +18,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetPopup } from "@/components/ui/sheet";
 import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { keyFromName } from "@/lib/experiments";
 import type { EnvFlag } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/policies";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/policies/")({
   validateSearch: (s: Record<string, unknown>): { status?: string } =>
@@ -48,23 +50,12 @@ function PoliciesPage() {
   const [creating, setCreating] = useState(false);
   const base = `/${org.slug}/${project.slug}/${env.slug}/policies`;
   const canWrite = can(project, "experiments:write");
-  // shortcut: one page of 200 policies (an env has a handful), add paging when one has more
-  const q = useOpQuery<{ policies: Policy[]; next: string | null }>("policies.list", {
-    env_id: env.id,
-    limit: 200,
-  });
-  const all = q.data?.policies ?? [];
-  const count = (s: PolicyStatus) =>
-    q.data ? all.filter((p) => p.status === s).length : undefined;
-  const needle = search.trim().toLowerCase();
-  const rows = all.filter(
-    (p) =>
-      (!status || p.status === status) &&
-      (needle === "" ||
-        p.key.includes(needle) ||
-        p.name.toLowerCase().includes(needle) ||
-        p.definition.candidates.some((c) => c.flag.includes(needle))),
+  const needle = useDebounced(search.trim(), 250);
+  const q = useOpPages<{ policies: Policy[]; next: string | null; total?: number | null }>(
+    "policies.list",
+    { env_id: env.id, limit: 100, ...(status ? { status } : {}), ...(needle ? { q: needle } : {}) },
   );
+  const rows = q.data?.pages.flatMap((p) => p.policies) ?? [];
   const filtered = needle !== "" || !!status;
 
   const columns: Column<Policy>[] = [
@@ -167,13 +158,10 @@ function PoliciesPage() {
       />
       <KpiStrip label={t("pol.summary")}>
         {(["learning", "active", "paused", "halted"] as const).map((s) => (
-          <KpiCard
+          <StatusCount
             key={s}
-            compare={false}
-            label={t(`pol.status_${s}` as MessageKey)}
-            value={q.isError ? null : count(s)}
-            loading={q.isPending}
-            error={q.isError}
+            envId={env.id}
+            status={s}
             selected={status === s}
             onSelect={() =>
               void navigate({ to: ".", search: status === s ? {} : { status: s }, replace: true })
@@ -191,6 +179,7 @@ function PoliciesPage() {
           rows={q.isPending ? undefined : rows}
           rowKey={(p) => p.id}
           loading={q.isPending}
+          paging={q}
           onOpen={(p) => void navigate({ href: `${base}/${encodeURIComponent(p.key)}` })}
           toolbar={
             <FilterBar
@@ -394,5 +383,35 @@ function NewPolicy({
         </form>
       </SheetPopup>
     </Sheet>
+  );
+}
+
+/** A summary card: the count of one status over every page (the list Op's `total`), whatever the chips filter. */
+function StatusCount({
+  envId,
+  status,
+  selected,
+  onSelect,
+}: {
+  envId: string;
+  status: PolicyStatus;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const q = useOpQuery<{ total?: number | null }>("policies.list", {
+    env_id: envId,
+    status,
+    limit: 1,
+  });
+  return (
+    <KpiCard
+      compare={false}
+      label={t(`pol.status_${status}` as MessageKey)}
+      value={q.isError ? null : (q.data?.total ?? undefined)}
+      loading={q.isPending}
+      error={q.isError}
+      selected={selected}
+      onSelect={onSelect}
+    />
   );
 }

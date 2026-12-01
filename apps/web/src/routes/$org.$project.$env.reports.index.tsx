@@ -1,7 +1,7 @@
 // `/reports` (02 §10.9, #157): the environment's scheduled reports in one table (what each freezes, when it runs, the
 // window it covers, where it goes, its latest run and the next one), search in the URL, row opens the report; the
 // row menu runs it now, pauses or resumes it (optimistic, rolled back on error), edits or deletes it.
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Ellipsis, Pause, Pencil, Play, Plus, Trash2, Zap } from "lucide-react";
 import { useState } from "react";
@@ -23,6 +23,7 @@ import { t } from "@/lib/i18n";
 import { deliveryLabel, describeCron, type Report, windowLabel } from "@/lib/reports";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/reports/")({
   // `?new=1` opens the New report sheet (a deep link, e.g. from the command palette)
@@ -49,7 +50,8 @@ function ReportsList() {
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const canRead = can(project, "insights:read");
   const canWrite = can(project, "insights:write");
-  const input = { env_id: env.id, limit: 100 };
+  const needle = useDebounced((search ?? "").trim(), 250);
+  const input = { env_id: env.id, limit: 100, ...(needle ? { q: needle } : {}) };
   const key = ["reports.list", input, "pages"];
   const list = useInfiniteQuery({
     queryKey: key,
@@ -62,6 +64,7 @@ function ReportsList() {
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (p) => p.next,
+    placeholderData: keepPreviousData,
   });
   const dashboards = useOpQuery<{ dashboards: Dashboard[] }>(
     "dashboards.list",
@@ -84,13 +87,7 @@ function ReportsList() {
 
   if (!canRead) return <NoAccess />;
   const open = (r: Report) => void navigate({ href: `${base}/reports/${r.id}` });
-  const needle = (search ?? "").trim().toLowerCase();
-  const rows = (list.data?.pages.flatMap((p) => p.reports) ?? []).filter(
-    (r) =>
-      !needle ||
-      r.name.toLowerCase().includes(needle) ||
-      r.description?.toLowerCase().includes(needle),
-  );
+  const rows = list.data?.pages.flatMap((p) => p.reports) ?? [];
 
   // pause / resume: optimistic in the cached pages, rolled back when the server refuses
   const toggle = (r: Report) => {
@@ -311,20 +308,7 @@ function ReportsList() {
               />
             )
           }
-          footer={
-            list.hasNextPage && (
-              <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={list.isFetchingNextPage}
-                  onClick={() => list.fetchNextPage()}
-                >
-                  {t("flags.load_more")}
-                </Button>
-              </div>
-            )
-          }
+          paging={list}
         />
       )}
 

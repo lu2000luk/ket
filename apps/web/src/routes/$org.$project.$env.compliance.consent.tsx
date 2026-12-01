@@ -5,7 +5,6 @@ import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { MaybeMasked } from "@/components/compliance/parts";
-import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import {
   Ago,
@@ -23,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
-import { formatNumber, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/compliance/consent")({
@@ -216,17 +215,7 @@ function Records() {
             </form>
           }
           empty={<EmptyState title={t("consent.records_empty")} />}
-          footer={
-            rows &&
-            rows.length > 0 && (
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
-                  {t("compliance.loaded", { n: formatNumber(rows.length) })}
-                </p>
-                <LoadMore q={q} />
-              </div>
-            )
-          }
+          paging={q}
         />
       )}
     </Section>

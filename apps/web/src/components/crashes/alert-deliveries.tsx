@@ -1,7 +1,6 @@
 // A crash alert rule's delivery history (`crash_alert_rules.deliveries`): one row per action and alert, newest
 // first, with its state, attempts and last error (a failed script run shows here too).
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
 import { KindLabel } from "@/components/kind-label";
 import { EmptyState, QueryError } from "@/components/states";
@@ -138,8 +137,8 @@ function Deliveries({ rule, envId }: { rule: AlertRule; envId: string }) {
         controls={false}
         lines={2}
         empty={<EmptyState title={t("alerts.deliveries_empty")} />}
+        paging={q}
       />
-      <LoadMore q={q} />
     </div>
   );
 }

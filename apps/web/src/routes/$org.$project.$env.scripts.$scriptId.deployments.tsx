@@ -16,6 +16,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { bpToPercent, type Deployment, formatUs, type Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
@@ -30,13 +31,13 @@ function Deployments() {
   const { project, env } = Route.useRouteContext();
   const { scriptId } = Route.useParams();
   const base = useBase();
-  const stable = useOpQuery<Out<"script_deployments.list">>("script_deployments.list", {
+  const stable = useOpAll<Out<"script_deployments.list">>("script_deployments.list", {
     env_id: env.id,
     script_id: scriptId,
     track: "stable",
     limit: 100,
   });
-  const canary = useOpQuery<Out<"script_deployments.list">>("script_deployments.list", {
+  const canary = useOpAll<Out<"script_deployments.list">>("script_deployments.list", {
     env_id: env.id,
     script_id: scriptId,
     track: "canary",

@@ -352,24 +352,11 @@ function ReleaseTable({ search }: { search: ReleaseSearch }) {
               description={t("releases.empty_body")}
             />
           }
+          paging={q}
           footer={
-            <>
-              {q.isError && (
-                <QueryError error={q.error} retry={() => void q.fetchNextPage()} className="" />
-              )}
-              {q.hasNextPage && (
-                <div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    loading={q.isFetchingNextPage}
-                    onClick={() => void q.fetchNextPage()}
-                  >
-                    {t("crashes.load_more")}
-                  </Button>
-                </div>
-              )}
-            </>
+            q.isError && (
+              <QueryError error={q.error} retry={() => void q.fetchNextPage()} className="" />
+            )
           }
         />
       )}

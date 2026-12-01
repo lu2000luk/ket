@@ -256,20 +256,7 @@ function ClusterTable({ status }: { status: ClusterStatus }) {
             description={t("fb.clusters_empty_body")}
           />
         }
-        footer={
-          q.hasNextPage && (
-            <div>
-              <Button
-                variant="outline"
-                size="sm"
-                loading={q.isFetchingNextPage}
-                onClick={() => void q.fetchNextPage()}
-              >
-                {t("fb.load_more")}
-              </Button>
-            </div>
-          )
-        }
+        paging={q}
       />
       {editing?.mode === "edit" && <EditCluster c={editing.c} onClose={() => setEditing(null)} />}
       {editing?.mode === "issue" && <LinkIssue c={editing.c} onClose={() => setEditing(null)} />}

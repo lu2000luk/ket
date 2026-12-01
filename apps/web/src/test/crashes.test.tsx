@@ -197,7 +197,7 @@ describe("crashes list (08 §2.5)", () => {
     const { findByRole, findByText, user } = renderRoute(`${BASE}/crashes`, { api: a });
     await user.click(await findByRole("button", { name: "Load more" }));
     expect(await findByText("TypeError: boom c3")).toBeTruthy();
-    expect(await findByText("2 shown")).toBeTruthy();
+    expect(await findByText("End of list, 2 rows")).toBeTruthy();
   });
 
   it("keeps loaded rows when the next page fails", async () => {

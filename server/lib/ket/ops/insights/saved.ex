@@ -363,23 +363,26 @@ defmodule Ket.Ops.Insights.List do
 
   alias Ket.Insights.Saved
   alias Ket.Ops.Insights.Insight
+  alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Ops.Page
 
     OpenApiSpex.schema(%{
       title: "InsightsListInput",
       type: :object,
-      properties: %{
-        project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
-        kind: %Schema{
-          type: :string,
-          maxLength: 32,
-          description: "only this kind (sql, trends, ...)"
-        }
-      },
+      properties:
+        Map.merge(Page.search_input("name, description or view name"), %{
+          project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+          kind: %Schema{
+            type: :string,
+            maxLength: 32,
+            description: "only this kind (sql, trends, ...)"
+          }
+        }),
       required: [:project_id],
       additionalProperties: false
     })
@@ -392,15 +395,22 @@ defmodule Ket.Ops.Insights.List do
     OpenApiSpex.schema(%{
       title: "InsightsListOutput",
       type: :object,
-      properties: %{insights: %Schema{type: :array, items: Insight}}
+      properties: %{
+        insights: %Schema{type: :array, items: Insight},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
   use Ket.Op,
     name: "insights.list",
     summary: "List saved insights",
-    description:
-      "Lists the project's saved insights, newest first; `kind` narrows to one kind (`sql` for saved queries).",
+    description: """
+    Lists the project's saved insights, newest first; `kind` narrows to one kind (`sql` for saved queries), `q`
+    searches name, description and view name, `total` counts the matches. With `limit` it pages (pass `next` as
+    `after`); without, it returns every match.
+    """,
     permission: "insights:read",
     resource_key: {:insight, :list},
     scope: :project,
@@ -430,7 +440,9 @@ defmodule Ket.Ops.Insights.List do
               created_at: "2026-03-01T10:00:00.000Z",
               updated_at: "2026-03-01T10:00:00.000Z"
             }
-          ]
+          ],
+          next: nil,
+          total: 1
         },
         note: "saved queries"
       }
@@ -447,9 +459,21 @@ defmodule Ket.Ops.Insights.List do
           i.name
         end)
       )
+      |> Enum.filter(&Ket.Repo.Page.matches?(input.q, [&1.name, &1.description, &1.view_name]))
 
-    {:ok, %{insights: Enum.map(insights, &Insight.render/1)}}
+    with {:ok, {page, next}} <- page(insights, input) do
+      {:ok, %{insights: Enum.map(page, &Insight.render/1), next: next, total: length(insights)}}
+    end
   end
+
+  # without `limit` every match (the callers that predate paging); with it, newest first by a keyset cursor
+  defp page(insights, %{limit: nil, after: nil}), do: {:ok, {insights, nil}}
+
+  defp page(insights, input),
+    do: Ket.Repo.Page.list(insights, &[-micros(&1.inserted_at), &1.id], input.limit, input.after)
+
+  defp micros(%DateTime{} = t), do: DateTime.to_unix(t, :microsecond)
+  defp micros(%NaiveDateTime{} = t), do: t |> DateTime.from_naive!("Etc/UTC") |> micros()
 end
 
 defmodule Ket.Ops.Insights.Run do

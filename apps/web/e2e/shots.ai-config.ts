@@ -734,6 +734,19 @@ const SEARCH = [
 
 const page = (key: string, rows: unknown[]) => ({ [key]: rows, next: null });
 const providers = { "ai_providers.list": page("providers", PROVIDERS), "ai_status.get": STATUS };
+// a long catalog served 50 at a time with a total, for the paging footer (owner item 3f)
+const catalogPage = (i: Record<string, unknown>) => {
+  const from = Number(i.after ?? 0);
+  const rows = Array.from({ length: Math.min(50, 137 - from) }, (_, n) => {
+    const m = CATALOG[(from + n) % CATALOG.length];
+    return {
+      ...m,
+      model: `${m.model}-${from + n}`,
+      upstream_model: `${m.upstream_model}-${from + n}`,
+    };
+  });
+  return { models: rows, next: from + 50 < 137 ? String(from + 50) : null, total: 137 };
+};
 // the catalog filtered the way the server filters it (the model fields ask per provider and typed text)
 const catalog = (i: Record<string, unknown>) =>
   page(
@@ -853,6 +866,32 @@ export const AI_CONFIG_SHOTS: Shot[] = [
     name: "catalog",
     route: `${base}/catalog`,
     ops: { ...providers, "ai_catalog.list": page("models", CATALOG) },
+  },
+  {
+    area: "ai-config",
+    name: "catalog-paged",
+    route: `${base}/catalog`,
+    widths: [1280, 768],
+    ops: { ...providers, "ai_catalog.list": catalogPage },
+    play: async (page) => {
+      await page.getByText("Showing 50 of 137").waitFor();
+      // scrolling to the end loads the next page (infinite scroll) and leaves the count line in view
+      await page.locator("#main").evaluate((m) => m.scrollTo(0, m.scrollHeight));
+      await page.getByText("Showing 100 of 137").waitFor();
+      await page.locator("#main").evaluate((m) => m.scrollTo(0, m.scrollHeight));
+      await page.getByText("End of list, 137 rows").waitFor();
+    },
+  },
+  {
+    area: "ai-config",
+    name: "catalog-pages-mode",
+    route: `${base}/catalog`,
+    widths: [1280],
+    storage: { "ket:grid:ai-catalog": JSON.stringify({ paging: "pages" }) },
+    ops: { ...providers, "ai_catalog.list": catalogPage },
+    play: async (page) => {
+      await page.getByText("1–50 of 137").waitFor();
+    },
   },
   {
     area: "ai-config",

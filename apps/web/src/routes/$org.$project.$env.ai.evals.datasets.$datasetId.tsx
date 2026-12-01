@@ -5,7 +5,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { Ago, aiBase, Mono } from "@/components/ai-obs/parts";
-import { Choice, Confirm, LoadMore } from "@/components/data/parts";
+import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
@@ -205,7 +205,7 @@ function DatasetPage() {
               }
             />
           }
-          footer={<LoadMore q={items} />}
+          paging={items}
         />
       )}
       {dialog === "add" && <AddItem refInput={ref} onClose={() => setDialog(null)} />}

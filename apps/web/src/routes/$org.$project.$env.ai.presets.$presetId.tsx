@@ -34,6 +34,7 @@ import { JsonInspector } from "@/components/ui/json-inspector";
 import { Textarea } from "@/components/ui/textarea";
 import { type Preset, type PresetTemplate, type PresetVersion, parseJson, pretty } from "@/lib/ai";
 import { ApiError, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { parseIds } from "@/lib/flags";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -415,7 +416,7 @@ const FIELDS: (keyof PresetTemplate)[] = [
 
 function Versions({ preset: p }: { preset: Preset }) {
   const { project } = Route.useRouteContext();
-  const q = useOpQuery<{ versions: PresetVersion[] }>("ai_presets.versions", {
+  const q = useOpAll<{ versions: PresetVersion[] }>("ai_presets.versions", {
     project_id: project.id,
     preset: p.id,
     limit: 50,

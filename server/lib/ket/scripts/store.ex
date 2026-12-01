@@ -32,8 +32,13 @@ defmodule Ket.Scripts.Store do
   # --- scripts -----------------------------------------------------------------------------------------------
 
   def list_scripts(project_id, opts) do
-    from(s in Script, where: s.project_id == ^project_id and is_nil(s.deleted_at))
-    |> Page.query([asc: :slug, asc: :id], opts[:limit], opts[:after])
+    q = from(s in Script, where: s.project_id == ^project_id and is_nil(s.deleted_at))
+    q = if r = opts[:runtime], do: from(s in q, where: s.runtime == ^r), else: q
+    q = if o = opts[:origin], do: from(s in q, where: s.origin == ^o), else: q
+
+    q
+    |> Page.search([:slug, :name, :description], opts[:q])
+    |> Page.counted([asc: :slug, asc: :id], opts[:limit], opts[:after])
   end
 
   @doc "A live script of the project by `scr_` id or slug."

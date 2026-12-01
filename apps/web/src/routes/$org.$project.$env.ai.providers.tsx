@@ -17,7 +17,6 @@ import {
   SelectField,
   TextField,
   ToggleRow,
-  useProviders,
 } from "@/components/ai/parts";
 import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -54,9 +53,11 @@ import {
   pretty,
 } from "@/lib/ai";
 import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/providers")({
   component: ProvidersPage,
@@ -66,21 +67,24 @@ const fmtUptime = (u: number | null) =>
   u == null ? "—" : `${(u * 100).toFixed(u >= 0.999 ? 2 : 1)}%`;
 
 function ProvidersPage() {
-  const { project, env } = Route.useRouteContext();
-  const list = useProviders();
+  const { org, project, env } = Route.useRouteContext();
   const status = useOpQuery<{ providers: ProviderStatus[] }>("ai_status.get", { env_id: env.id });
   const [open, setOpen] = useState<Provider | "new" | null>(null);
   const [search, setSearch] = useState("");
   const admin = can(project, "ai:admin");
   const health = new Map((status.data?.providers ?? []).map((s) => [s.provider_id, s]));
-  const needle = search.trim().toLowerCase();
-  const rows = (list.data?.providers ?? []).filter(
-    (p) =>
-      !needle ||
-      p.slug.includes(needle) ||
-      p.name.toLowerCase().includes(needle) ||
-      p.base_url.toLowerCase().includes(needle),
+  const needle = useDebounced(search.trim(), 250);
+  const list = useOpPages<{ providers: Provider[]; next: string | null; total?: number | null }>(
+    "ai_providers.list",
+    {
+      org_id: org.id,
+      project_id: project.id,
+      env_id: env.id,
+      limit: 100,
+      ...(needle ? { q: needle } : {}),
+    },
   );
+  const rows = list.data?.pages.flatMap((p) => p.providers) ?? [];
 
   const columns: Column<Provider>[] = [
     {
@@ -170,6 +174,7 @@ function ProvidersPage() {
           label={t("ai.providers_title")}
           columns={columns}
           rows={list.isPending ? undefined : rows}
+          paging={list}
           rowKey={(p) => p.id}
           loading={list.isPending}
           onOpen={setOpen}

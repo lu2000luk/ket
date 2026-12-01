@@ -293,7 +293,7 @@ defmodule Ket.Ops.Policies.List do
       title: "PoliciesListInput",
       type: :object,
       properties:
-        Map.merge(Page.input(), %{
+        Map.merge(Page.search_input("key or name"), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           status: %Schema{type: :string, enum: ~w(draft learning active paused halted)}
         }),
@@ -311,7 +311,11 @@ defmodule Ket.Ops.Policies.List do
     OpenApiSpex.schema(%{
       title: "PoliciesListOutput",
       type: :object,
-      properties: %{policies: %Schema{type: :array, items: Policy}, next: Page.next()}
+      properties: %{
+        policies: %Schema{type: :array, items: Policy},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -320,7 +324,7 @@ defmodule Ket.Ops.Policies.List do
     summary: "List behavior policies",
     description: """
     Lists the environment's behavior policies (or only one `status`), oldest first, `limit` per page (default
-    50); pass `next` as `after` for the following page.
+    50); pass `next` as `after` for the following page. `q` searches key and name; `total` counts the matches.
     """,
     permission: "experiments:read",
     scope: :environment,
@@ -332,7 +336,7 @@ defmodule Ket.Ops.Policies.List do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
-        output: %{policies: [Policy.example()], next: nil},
+        output: %{policies: [Policy.example()], next: nil, total: 1},
         note: "every policy"
       }
     ]
@@ -342,7 +346,7 @@ defmodule Ket.Ops.Policies.List do
     status = input.status && String.to_existing_atom(input.status)
     page = Keyword.put(Page.opts(input), :status, status)
 
-    with {:ok, {ps, next}} <- Ket.Policies.page(opts[:target].env_id, page),
-         do: {:ok, %{policies: Enum.map(ps, &Policy.render/1), next: next}}
+    with {:ok, {ps, next, total}} <- Ket.Policies.page(opts[:target].env_id, page),
+         do: {:ok, %{policies: Enum.map(ps, &Policy.render/1), next: next, total: total}}
   end
 end

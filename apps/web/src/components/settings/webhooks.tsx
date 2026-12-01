@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { type OpInput, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import {
   Ago,
@@ -155,7 +156,7 @@ export function OutgoingWebhooks({
 }) {
   const scope = scopeOf(orgId, envId);
   const navigate = useNavigate();
-  const q = useOpQuery<Schemas["WebhooksListOutput"]>("webhooks.list", { ...scope, limit: 200 });
+  const q = useOpPages<Schemas["WebhooksListOutput"]>("webhooks.list", { ...scope, limit: 200 });
   const types = useEventTypes(scope);
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<string[]>([]);
@@ -233,7 +234,8 @@ export function OutgoingWebhooks({
           id="webhooks-outgoing"
           label={t("webhooks.outgoing")}
           columns={columns}
-          rows={q.data?.endpoints}
+          rows={q.data?.pages.flatMap((p) => p.endpoints ?? [])}
+          paging={q}
           loading={q.isPending}
           rowKey={(w) => w.id ?? ""}
           controls={false}
@@ -654,7 +656,7 @@ export function IncomingWebhooks({
   canWrite: boolean;
 }) {
   const navigate = useNavigate();
-  const q = useOpQuery<Schemas["IncomingWebhooksListOutput"]>("incoming_webhooks.list", {
+  const q = useOpPages<Schemas["IncomingWebhooksListOutput"]>("incoming_webhooks.list", {
     env_id: envId,
     limit: 200,
   });
@@ -731,8 +733,9 @@ export function IncomingWebhooks({
           id="webhooks-incoming"
           label={t("webhooks.incoming")}
           columns={columns}
-          rows={q.data?.endpoints}
+          rows={q.data?.pages.flatMap((p) => p.endpoints ?? [])}
           loading={q.isPending}
+          paging={q}
           rowKey={(w) => w.id ?? ""}
           controls={false}
           onOpen={(w) => void navigate({ href: `${base}/incoming/${w.id}` })}

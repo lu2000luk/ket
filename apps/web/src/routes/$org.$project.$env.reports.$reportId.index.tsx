@@ -277,20 +277,7 @@ function ReportPage() {
                   }
                 />
               }
-              footer={
-                runs.hasNextPage && (
-                  <div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={runs.isFetchingNextPage}
-                      onClick={() => runs.fetchNextPage()}
-                    >
-                      {t("flags.load_more")}
-                    </Button>
-                  </div>
-                )
-              }
+              paging={runs}
             />
           )}
         </Section>

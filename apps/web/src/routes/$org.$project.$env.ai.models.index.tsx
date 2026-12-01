@@ -13,9 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Alias } from "@/lib/ai";
-import { useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/models/")({ component: AliasesPage });
 
@@ -27,22 +28,20 @@ function AliasesPage() {
   const [create, setCreate] = useState(false);
   const [kind, setKind] = useUrlFilter("kind");
   const [search, setSearch] = useState("");
-  const q = useOpQuery<{ aliases: Alias[] }>("ai_aliases.list", {
-    project_id: project.id,
-    limit: 200,
-  });
+  const needle = useDebounced(search.trim(), 250);
+  const q = useOpPages<{ aliases: Alias[]; next: string | null; total?: number | null }>(
+    "ai_aliases.list",
+    {
+      project_id: project.id,
+      limit: 100,
+      ...(kind ? { kind } : {}),
+      ...(needle ? { q: needle } : {}),
+    },
+  );
   const providers = useProviders();
   const slugOf = new Map((providers.data?.providers ?? []).map((p) => [p.id, p.slug]));
   const canWrite = can(project, "ai:write");
-  const needle = search.trim().toLowerCase();
-  const rows = (q.data?.aliases ?? []).filter(
-    (a) =>
-      (!kind || a.kind === kind) &&
-      (!needle ||
-        a.slug.includes(needle) ||
-        a.description?.toLowerCase().includes(needle) ||
-        a.tags.some((x) => x.toLowerCase().includes(needle))),
-  );
+  const rows = q.data?.pages.flatMap((p) => p.aliases) ?? [];
   const href = (a: Alias) => `${base}/models/${encodeURIComponent(a.slug)}`;
   const here = (a: Alias) => a.mappings.find((m) => m.env_id === env.id);
 
@@ -166,6 +165,7 @@ function AliasesPage() {
           lines={2}
           columns={columns}
           rows={q.isPending ? undefined : rows}
+          paging={q}
           rowKey={(a) => a.slug}
           loading={q.isPending}
           onOpen={(a) => void navigate({ href: href(a) })}

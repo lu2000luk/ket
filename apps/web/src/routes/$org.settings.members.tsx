@@ -32,8 +32,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatNumber, roleLabel, t } from "@/lib/i18n";
 import { can, type MeOrg } from "@/lib/session";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/settings/members")({ component: Members });
 
@@ -51,13 +53,21 @@ export const initials = (s: string) =>
 
 function Members() {
   const { org, me } = Route.useRouteContext();
-  const q = useOpQuery<Schemas["MembersListOutput"]>("members.list", {
-    org_id: org.id,
-    limit: 200,
-  });
   const { search, set } = useUrlSearch();
   const text = typeof search.q === "string" ? search.q : "";
   const role = typeof search.role === "string" ? search.role : undefined;
+  const needle = useDebounced(text.trim(), 250);
+  const q = useOpPages<Schemas["MembersListOutput"]>("members.list", {
+    org_id: org.id,
+    limit: 100,
+    ...(needle ? { q: needle } : {}),
+    ...(role ? { role } : {}),
+  });
+  // the header's count is the org's, whatever the filters
+  const count = useOpQuery<Schemas["MembersListOutput"]>("members.list", {
+    org_id: org.id,
+    limit: 1,
+  });
   const [editing, setEditing] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const manage = can(org, "members:write");
@@ -65,13 +75,8 @@ function Members() {
   const ownerMe = org.role === "owner";
   const editable = (m: Member) => manage && (ownerMe || m.role !== "owner");
   const projects = new Map(org.projects.map((p) => [p.id, p.name]));
-  const all = q.data?.members ?? [];
-  const rows = all.filter(
-    (m) =>
-      (!role || m.role === role) &&
-      (!text ||
-        `${m.name ?? ""} ${m.email ?? ""}`.toLowerCase().includes(text.trim().toLowerCase())),
-  );
+  const rows = q.data?.pages.flatMap((p) => p.members ?? []) ?? [];
+  const filtered = !!(text || role);
 
   const columns: Column<Member>[] = [
     {
@@ -192,9 +197,9 @@ function Members() {
     <SettingsPage
       title={t("settings.members")}
       meta={
-        q.data && (
+        typeof count.data?.total === "number" && (
           <span className="tabular-nums">
-            {t("settings.members_count", { n: formatNumber(all.length) })}
+            {t("settings.members_count", { n: formatNumber(count.data.total) })}
           </span>
         )
       }
@@ -208,6 +213,7 @@ function Members() {
           columns={columns}
           rows={q.data ? rows : undefined}
           loading={q.isPending}
+          paging={q}
           rowKey={(m) => m.id ?? m.email ?? ""}
           onOpen={
             manage
@@ -243,7 +249,7 @@ function Members() {
             </FilterBar>
           }
           empty={
-            all.length > 0 ? (
+            filtered ? (
               <EmptyState
                 variant="no-results"
                 title={t("settings.no_member_match")}

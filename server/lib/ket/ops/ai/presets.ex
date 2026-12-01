@@ -190,7 +190,7 @@ defmodule Ket.Ops.AI.RequestPresets.List do
     OpenApiSpex.schema(%{
       title: "AiPresetsListInput",
       type: :object,
-      properties: Map.merge(%{project_id: S.project()}, Page.input()),
+      properties: Map.merge(%{project_id: S.project()}, Page.search_input("name or description")),
       required: [:project_id],
       additionalProperties: false
     })
@@ -203,7 +203,11 @@ defmodule Ket.Ops.AI.RequestPresets.List do
     OpenApiSpex.schema(%{
       title: "AiPresetsListOutput",
       type: :object,
-      properties: %{presets: %Schema{type: :array, items: RequestPreset}, next: Page.next()}
+      properties: %{
+        presets: %Schema{type: :array, items: RequestPreset},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -214,7 +218,7 @@ defmodule Ket.Ops.AI.RequestPresets.List do
     Lists the project's request presets (04 §25.1) by name, each at its latest version with every environment's
     labels. A preset is a named request template (model or alias, provider{} preferences, params, system prompt,
     plugins, transforms, guardrails, log level) used as model "@preset/<name>" or as the body field preset next
-    to a model. Paged by `limit` and `after`.
+    to a model. Paged by `limit` and `after`; `q` searches name and description, `total` counts the matches.
     """,
     permission: "ai:read",
     scope: :project,
@@ -226,16 +230,16 @@ defmodule Ket.Ops.AI.RequestPresets.List do
     examples: [
       %{
         input: %{project_id: S.ids().project_id},
-        output: %{presets: [S.example()], next: nil},
+        output: %{presets: [S.example()], next: nil, total: 1},
         note: "every preset of the project"
       }
     ]
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <-
+    with {:ok, {rows, next, total}} <-
            RequestPresets.list(opts[:target].project_id, Page.opts(input)),
-         do: {:ok, %{presets: Enum.map(rows, &S.view/1), next: next}}
+         do: {:ok, %{presets: Enum.map(rows, &S.view/1), next: next, total: total}}
   end
 end
 

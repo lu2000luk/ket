@@ -296,24 +296,11 @@ function IssueList({ version, tab, status }: { version: string; tab: IssueTab; s
         })
       }
       empty={<EmptyState variant="no-results" title={t(`releases.none_${tab}` as MessageKey)} />}
+      paging={q}
       footer={
-        <>
-          {q.isError && (
-            <QueryError error={q.error} retry={() => void q.fetchNextPage()} className="" />
-          )}
-          {q.hasNextPage && (
-            <div>
-              <Button
-                variant="outline"
-                size="sm"
-                loading={q.isFetchingNextPage}
-                onClick={() => void q.fetchNextPage()}
-              >
-                {t("crashes.load_more")}
-              </Button>
-            </div>
-          )}
-        </>
+        q.isError && (
+          <QueryError error={q.error} retry={() => void q.fetchNextPage()} className="" />
+        )
       }
     />
   );

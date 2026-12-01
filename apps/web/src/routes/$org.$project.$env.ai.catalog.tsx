@@ -347,18 +347,7 @@ function CatalogPage() {
               }
             />
           }
-          footer={
-            list.hasNextPage ? (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={list.isFetchingNextPage}
-                onClick={() => list.fetchNextPage()}
-              >
-                {t("ai.load_more")}
-              </Button>
-            ) : undefined
-          }
+          paging={list}
         />
       )}
       {open && (
@@ -448,7 +437,9 @@ function DirectSwitch({ model: m, disabled }: { model: CatalogModel; disabled: b
       />
       {byDefault && (
         <span className="text-meta text-muted-foreground">
-          {t("ai.direct_default", { state: checked ? t("ai.on").toLowerCase() : t("ai.off").toLowerCase() })}
+          {t("ai.direct_default", {
+            state: checked ? t("ai.on").toLowerCase() : t("ai.off").toLowerCase(),
+          })}
         </span>
       )}
     </span>

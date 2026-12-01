@@ -128,14 +128,16 @@
       },
       "gpt-image-1": {
         "kind": "image",
-        "name": "GPT Image 1 [verify]",
+        "name": "GPT Image 1",
+        "verify": true,
         "price_input": 5000000,
         "price_output": 40000000,
         "cache_mode": "none"
       },
       "dall-e-3": {
         "kind": "image",
-        "name": "DALL-E 3 [verify]",
+        "name": "DALL-E 3",
+        "verify": true,
         "price_image": 40000,
         "unit_prices": {
           "image": {
@@ -158,7 +160,8 @@
       },
       "gpt-4o-mini-tts": {
         "kind": "tts",
-        "name": "GPT-4o mini TTS [verify]",
+        "name": "GPT-4o mini TTS",
+        "verify": true,
         "billing": "tokens",
         "price_input": 600000,
         "price_output": 12000000,
@@ -173,7 +176,8 @@
       },
       "gpt-4o-mini-transcribe": {
         "kind": "stt",
-        "name": "GPT-4o mini Transcribe [verify]",
+        "name": "GPT-4o mini Transcribe",
+        "verify": true,
         "billing": "tokens",
         "price_input": 1250000,
         "price_output": 5000000,
@@ -183,7 +187,8 @@
     "google": {
       "gemini-2.5-pro": {
         "kind": "chat",
-        "name": "Gemini 2.5 Pro [verify cache price]",
+        "name": "Gemini 2.5 Pro",
+        "verify": "cache price",
         "context_window": 1048576,
         "max_output": 65536,
         "price_input": 1250000,
@@ -205,7 +210,8 @@
       },
       "gemini-2.5-flash": {
         "kind": "chat",
-        "name": "Gemini 2.5 Flash [verify cache price]",
+        "name": "Gemini 2.5 Flash",
+        "verify": "cache price",
         "context_window": 1048576,
         "max_output": 65536,
         "price_input": 300000,
@@ -227,14 +233,16 @@
       },
       "gemini-embedding-001": {
         "kind": "embedding",
-        "name": "Gemini Embedding 001 [verify]",
+        "name": "Gemini Embedding 001",
+        "verify": true,
         "context_window": 2048,
         "price_input": 150000,
         "cache_mode": "none"
       },
       "gemini-2.5-flash-image": {
         "kind": "image",
-        "name": "Gemini 2.5 Flash Image [verify]",
+        "name": "Gemini 2.5 Flash Image",
+        "verify": true,
         "context_window": 32768,
         "price_input": 300000,
         "price_output": 30000000,
@@ -242,7 +250,8 @@
       },
       "gemini-2.5-flash-preview-tts": {
         "kind": "tts",
-        "name": "Gemini 2.5 Flash TTS [verify]",
+        "name": "Gemini 2.5 Flash TTS",
+        "verify": true,
         "billing": "tokens",
         "price_input": 500000,
         "price_output": 10000000,
@@ -297,7 +306,8 @@
       },
       "cohere/rerank-v3.5": {
         "kind": "rerank",
-        "name": "Cohere: Rerank 3.5 [verify]",
+        "name": "Cohere: Rerank 3.5",
+        "verify": true,
         "context_window": 4096,
         "max_documents": 1000,
         "price_search_unit": 2000,
@@ -305,7 +315,8 @@
       },
       "google/gemini-2.5-flash-image": {
         "kind": "image",
-        "name": "Google: Gemini 2.5 Flash Image [verify]",
+        "name": "Google: Gemini 2.5 Flash Image",
+        "verify": true,
         "context_window": 32768,
         "price_input": 300000,
         "price_output": 30000000,
@@ -313,7 +324,8 @@
       },
       "typesafe/jev-1.14": {
         "kind": "decision",
-        "name": "TypeSafe: Jev 1.14 [verify]",
+        "name": "TypeSafe: Jev 1.14",
+        "verify": true,
         "price_input": 42000,
         "price_output": 0,
         "cache_mode": "none",
@@ -321,7 +333,8 @@
       },
       "~typesafe/jev-latest": {
         "kind": "decision",
-        "name": "TypeSafe: Jev (latest) [verify]",
+        "name": "TypeSafe: Jev (latest)",
+        "verify": true,
         "price_input": 42000,
         "price_output": 0,
         "cache_mode": "none",
@@ -329,7 +342,8 @@
       },
       "google/veo-3.1": {
         "kind": "video",
-        "name": "Google: Veo 3.1 [verify]",
+        "name": "Google: Veo 3.1",
+        "verify": true,
         "price_video_second": 400000,
         "unit_prices": { "video_second": { "720p": 200000, "1080p": 400000 } },
         "cache_mode": "none"

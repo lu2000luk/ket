@@ -60,7 +60,7 @@ defmodule Ket.AI.AliasesTest do
 
   test "reserved aliases are listed before they exist and cannot be taken, renamed or deleted",
        c do
-    {:ok, {page, nil}} = Aliases.list(c.prj.id, limit: 50)
+    {:ok, {page, nil, _}} = Aliases.list(c.prj.id, limit: 50)
 
     assert [
              %{alias: %{slug: "default", id: nil, kind: :chat}},

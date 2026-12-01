@@ -5,7 +5,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, UsersRound } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { LoadMore, PropList } from "@/components/data/parts";
+import { PropList } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { SaveCohortDialog } from "@/components/data/save-cohort";
 import { UserAvatar } from "@/components/data/user-avatar";
@@ -200,7 +200,7 @@ function Users() {
               />
             )
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <UserPeek

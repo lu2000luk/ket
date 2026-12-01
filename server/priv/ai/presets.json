@@ -128,7 +128,8 @@
       "template": "bedrock-sigv4",
       "base_url": "https://bedrock-runtime.<region>.amazonaws.com",
       "settings": { "supports_stream": true },
-      "note": "custom: deploy the bedrock-sigv4 template (ai_providers.templates) as a js script and pass its script_id; IAM keys in project secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (+ AWS_SESSION_TOKEN). [verify] SigV4 on the /openai/v1 routes is not yet confirmed against AWS"
+      "note": "custom: deploy the bedrock-sigv4 template (ai_providers.templates) as a js script and pass its script_id; IAM keys in project secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (+ AWS_SESSION_TOKEN).",
+      "verify": "SigV4 on the /openai/v1 routes is not yet confirmed against AWS"
     },
     {
       "id": "vertex-ai",

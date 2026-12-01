@@ -8,7 +8,6 @@ import { Link } from "@tanstack/react-router";
 import { Download, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { fmtMicros } from "@/components/charts/format";
-import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Facts, Section, SidePanel } from "@/components/page";
 import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
@@ -127,9 +126,9 @@ export function UserAiConversations({ ctx, userId }: { ctx: Ctx; userId: string 
           rowKey={(c) => c.id}
           loading={q.isPending}
           empty={<EmptyState title={t("user.ai_none")} description={t("user.ai_none_body")} />}
+          paging={q}
         />
       )}
-      <LoadMore q={q} />
     </Section>
   );
 }
@@ -229,9 +228,9 @@ export function UserCrashes({ ctx, userId }: { ctx: Ctx; userId: string }) {
           empty={
             <EmptyState title={t("user.crashes_none")} description={t("user.crashes_none_body")} />
           }
+          paging={q}
         />
       )}
-      <LoadMore q={q} />
     </Section>
   );
 }

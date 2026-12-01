@@ -15,9 +15,24 @@ defmodule Ket.Ops.Flags.List do
       title: "FlagsListInput",
       type: :object,
       properties:
-        Map.merge(Page.input(), %{
+        Map.merge(Page.search_input("key, name, description or a tag"), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-          archived: %Schema{type: :boolean, description: "include archived flags"}
+          archived: %Schema{type: :boolean, description: "include archived flags"},
+          value_type: %Schema{
+            type: :string,
+            enum: ~w(boolean string number integer enum json),
+            description: "only flags of this value type"
+          },
+          enabled: %Schema{
+            type: :boolean,
+            description: "only flags on (true) or off in this environment"
+          },
+          lifecycle_status: %Schema{
+            type: :string,
+            maxLength: 32,
+            description:
+              "only flags whose lifecycle_status is this (new, active, launched, stale, ...)"
+          }
         }),
       required: [:env_id],
       additionalProperties: false
@@ -31,7 +46,11 @@ defmodule Ket.Ops.Flags.List do
     OpenApiSpex.schema(%{
       title: "FlagsListOutput",
       type: :object,
-      properties: %{flags: %Schema{type: :array, items: EnvFlag}, next: Page.next()}
+      properties: %{
+        flags: %Schema{type: :array, items: EnvFlag},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -40,7 +59,9 @@ defmodule Ket.Ops.Flags.List do
     summary: "List the flags of an environment",
     description: """
     Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,
-    `limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true. lifecycle_status is
+    `limit` per page (default 50; pass `next` as `after`); `q` searches key, name, description and tags, `total`
+    counts the matches; value_type, enabled and lifecycle_status narrow further. Archived flags only with
+    archived: true. lifecycle_status is
     the badge of the last daily lifecycle check (stale = cleanup candidate, flags.stale_report has the details).
     """,
     permission: "flags:read",
@@ -91,7 +112,8 @@ defmodule Ket.Ops.Flags.List do
               updated_by: "mem_01h455vb4pex5vsknk084sn02q"
             }
           ],
-          next: nil
+          next: nil,
+          total: 1
         },
         note: "live flags"
       }
@@ -106,10 +128,22 @@ defmodule Ket.Ops.Flags.List do
       |> then(
         &Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", &1, fn f -> f.key end)
       )
+      |> Enum.filter(
+        &Ket.Repo.Page.matches?(input.q, [&1.key, &1.name, &1.description | &1.tags || []])
+      )
 
-    with {:ok, {flags, next}} <- Ket.Repo.Page.list(flags, & &1.key, input.limit, input.after) do
-      statuses = Lifecycle.statuses(opts[:target].project_id)
-      {:ok, %{flags: Enum.map(flags, &EnvFlag.render(&1, statuses)), next: next}}
+    statuses = Lifecycle.statuses(opts[:target].project_id)
+
+    flags =
+      for f <- flags,
+          input.value_type in [nil, to_string(f.value_type)],
+          input.enabled in [nil, f.enabled],
+          input.lifecycle_status in [nil, statuses[f.id]],
+          do: f
+
+    with {:ok, {page, next}} <- Ket.Repo.Page.list(flags, & &1.key, input.limit, input.after) do
+      {:ok,
+       %{flags: Enum.map(page, &EnvFlag.render(&1, statuses)), next: next, total: length(flags)}}
     end
   end
 end

@@ -1,8 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { completeRules } from "@/components/data/rules-editor";
-import { joinCsvPages, parseValue, ruleText, ruleValue, tailUrl, userLabel } from "./data";
+import {
+  joinCsvPages,
+  joinPages,
+  parseValue,
+  ruleText,
+  ruleValue,
+  tailUrl,
+  userLabel,
+} from "./data";
 
 describe("data helpers", () => {
+  it("joins list pages: arrays concatenated, the rest from the last page", () => {
+    expect(
+      joinPages([
+        { rules: [1, 2], next: "a", total: 3 },
+        { rules: [3], next: null, total: 3 },
+      ]),
+    ).toEqual({ rules: [1, 2, 3], next: null, total: 3 });
+    expect(joinPages([])).toEqual({});
+  });
+
   it("parses typed values: JSON when it parses, else text", () => {
     expect(parseValue("42")).toBe(42);
     expect(parseValue("true")).toBe(true);

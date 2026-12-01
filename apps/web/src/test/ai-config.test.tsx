@@ -719,7 +719,9 @@ describe("/ai/settings", () => {
       api: a,
     });
     await user.click(
-      await findByRole("switch", { name: "New catalog models allow direct access in all environments" }),
+      await findByRole("switch", {
+        name: "New catalog models allow direct access in all environments",
+      }),
     );
     const envSelect = getByRole("combobox", { name: /^In / });
     expect(envSelect.textContent).toContain("Same as project (On)");

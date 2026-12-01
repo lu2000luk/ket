@@ -65,13 +65,24 @@ defmodule Ket.AI.Aliases do
 
   # --- reads ------------------------------------------------------------------------------------------------------
 
-  @doc "A page of the project's aliases by slug (reserved ones included), each with its env mappings."
-  @spec list(String.t(), keyword()) :: {:ok, {[view()], String.t() | nil}} | {:error, Error.t()}
+  @doc """
+  A page of the project's aliases by slug (reserved ones included), each with its env mappings, and the count of
+  matches; `opts[:q]` searches slug, description and tags, `opts[:kind]` narrows to one kind.
+  """
+  @spec list(String.t(), keyword()) ::
+          {:ok, {[view()], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def list(project_id, opts) do
-    with {:ok, {page, next}} <-
-           Repo.Page.list(definitions(project_id), & &1.slug, opts[:limit], opts[:after]) do
+    rows =
+      for a <- definitions(project_id),
+          opts[:kind] in [nil, to_string(a.kind)],
+          Repo.Page.matches?(opts[:q], [a.slug, a.description | a.tags || []]),
+          do: a
+
+    with {:ok, {page, next}} <- Repo.Page.list(rows, & &1.slug, opts[:limit], opts[:after]) do
       maps = mappings(Enum.map(page, & &1.id))
-      {:ok, {Enum.map(page, &%{alias: &1, mappings: Map.get(maps, &1.id, [])}), next}}
+
+      {:ok,
+       {Enum.map(page, &%{alias: &1, mappings: Map.get(maps, &1.id, [])}), next, length(rows)}}
     end
   end
 

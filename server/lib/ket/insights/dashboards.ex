@@ -94,16 +94,18 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
-  @doc "One page of the project's live dashboards, newest first (`Ket.Repo.Page`): `opts` `limit`, `after`."
-  @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  @doc """
+  One page of the project's live dashboards, newest first, and their count (`Ket.Repo.Page.counted/4`): `opts`
+  `limit`, `after`, `q` (name or description).
+  """
+  @spec page(String.t(), keyword()) ::
+          {:ok, {[t], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def page(project_id, opts),
     do:
-      Repo.Page.query(
-        live(project_id),
-        [desc: :inserted_at, desc: :id],
-        opts[:limit],
-        opts[:after]
-      )
+      project_id
+      |> live()
+      |> Repo.Page.search([:name, :description], opts[:q])
+      |> Repo.Page.counted([desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
 
   @doc "Appends a tile (or puts it at `index`); its id is generated when it has none."
   @spec add_tile(String.t(), String.t(), map, non_neg_integer() | nil) ::

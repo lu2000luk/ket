@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/lib/api";
 import { type CrashPage, LEVELS, type Occurrence, PLATFORMS, title } from "@/lib/crashes";
-import { formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
 export interface CrashSearch {
@@ -292,33 +292,15 @@ function CrashTable({ search }: { search: CrashSearch }) {
               }
             />
           }
+          paging={q}
           footer={
-            <>
-              {q.isError && (
-                <QueryError
-                  className=""
-                  error={q.error}
-                  retry={() => void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}
-                />
-              )}
-              {rows && rows.length > 0 && (
-                <div className="flex items-center gap-3">
-                  <span className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
-                    {t("crashes.loaded", { n: formatNumber(rows.length) })}
-                  </span>
-                  {q.hasNextPage && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={q.isFetchingNextPage}
-                      onClick={() => void q.fetchNextPage()}
-                    >
-                      {t("crashes.load_more")}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </>
+            q.isError && (
+              <QueryError
+                className=""
+                error={q.error}
+                retry={() => void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}
+              />
+            )
           }
         />
       )}

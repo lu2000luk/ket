@@ -6,7 +6,12 @@ defmodule Ket.AI.Presets do
   """
   @path Path.expand("../../../priv/ai/presets.json", __DIR__)
   @external_resource @path
-  @presets @path |> File.read!() |> Jason.decode!() |> Map.fetch!("presets")
+  # `verify` (a fact to re-check against the vendor's docs) stays in the file, out of every answer
+  @presets @path
+           |> File.read!()
+           |> Jason.decode!()
+           |> Map.fetch!("presets")
+           |> Enum.map(&Map.delete(&1, "verify"))
   @by_id Map.new(@presets, &{&1["id"], &1})
 
   @doc "Every preset, as stored (string keys)."

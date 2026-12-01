@@ -1,12 +1,12 @@
 // `/cohorts` (08 §2.5, 02 §10.6): the project's cohorts (cohorts.list) on the house DataGrid with this env's size
-// and last refresh; search (`?q=`, client side over the loaded pages) and a kind chip (`?kind=`). "New cohort"
+// and last refresh; search (`?q=`, the Op's `q`) and a kind chip (`?kind=`). "New cohort"
 // opens the rules builder above the list; "Import CSV" makes a static cohort (cohorts.import_csv); rows duplicate
 // and delete.
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Plus, Trash2, Upload, X } from "lucide-react";
 import { useState } from "react";
 import { CsvImportDialog } from "@/components/data/csv-import";
-import { Confirm, LoadMore } from "@/components/data/parts";
+import { Confirm } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { SaveCohortDialog } from "@/components/data/save-cohort";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -22,6 +22,7 @@ import { type Cohort, type Rule, useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/cohorts/")({ component: Cohorts });
 
@@ -38,9 +39,15 @@ function Cohorts() {
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<Cohort | null>(null);
-  const q = useOpPages<{ cohorts: Cohort[]; next?: string | null }>(
+  const needle = useDebounced(search.trim(), 250);
+  const q = useOpPages<{ cohorts: Cohort[]; next?: string | null; total?: number | null }>(
     "cohorts.list",
-    { project_id: project.id, limit: 100 },
+    {
+      project_id: project.id,
+      limit: 100,
+      ...(needle ? { q: needle } : {}),
+      ...(kind ? { kind } : {}),
+    },
     { enabled: can(project, "cohorts:read") },
   );
   const duplicate = useOpMutation<Cohort>("cohorts.duplicate", {
@@ -58,15 +65,7 @@ function Cohorts() {
     onError: (e) => toast.error(e),
   });
   if (!can(project, "cohorts:read")) return <NoAccess />;
-  const all = q.data?.pages.flatMap((p) => p.cohorts);
-  const needle = search.trim().toLowerCase();
-  const cohorts = all?.filter(
-    (c) =>
-      (!kind || c.kind === kind) &&
-      (!needle ||
-        c.name.toLowerCase().includes(needle) ||
-        (c.description ?? "").toLowerCase().includes(needle)),
-  );
+  const cohorts = q.data?.pages.flatMap((p) => p.cohorts);
   const filled = completeRules(rules);
   const mat = (c: Cohort) => c.materializations?.find((m) => m.env_id === env.id);
   const href = (c: Cohort) => `${base}/cohorts/${encodeURIComponent(c.id)}`;
@@ -200,7 +199,7 @@ function Cohorts() {
             rules={rules}
             onChange={setRules}
             scopes={["user", "behavior", "cohort"]}
-            cohorts={(all ?? []).map((c) => ({ value: c.id, label: c.name }))}
+            cohorts={(cohorts ?? []).map((c) => ({ value: c.id, label: c.name }))}
           />
           <div>
             <Button
@@ -275,7 +274,7 @@ function Cohorts() {
               />
             )
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <SaveCohortDialog

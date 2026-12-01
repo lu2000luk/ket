@@ -415,33 +415,15 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
               }
             />
           }
+          paging={q}
           footer={
-            <>
-              {q.isError && (
-                <QueryError
-                  className=""
-                  error={q.error}
-                  retry={() => void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}
-                />
-              )}
-              {list.length > 0 && (
-                <div className="flex items-center gap-3">
-                  <span className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
-                    {t("fb.loaded", { n: formatNumber(list.length) })}
-                  </span>
-                  {q.hasNextPage && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={q.isFetchingNextPage}
-                      onClick={() => void q.fetchNextPage()}
-                    >
-                      {t("fb.load_more")}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </>
+            q.isError && (
+              <QueryError
+                className=""
+                error={q.error}
+                retry={() => void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}
+              />
+            )
           }
         />
       )}

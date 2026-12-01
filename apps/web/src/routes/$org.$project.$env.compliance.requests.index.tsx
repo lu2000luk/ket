@@ -12,7 +12,7 @@ import {
   unlessAll,
   withAll,
 } from "@/components/compliance/parts";
-import { Choice, LoadMore } from "@/components/data/parts";
+import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -33,7 +33,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpPages } from "@/lib/data";
-import { formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/compliance/requests/")({
@@ -223,17 +223,7 @@ function RequestsPage() {
               />
             )
           }
-          footer={
-            rows &&
-            rows.length > 0 && (
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
-                  {t("compliance.loaded", { n: formatNumber(rows.length) })}
-                </p>
-                <LoadMore q={q} />
-              </div>
-            )
-          }
+          paging={q}
         />
       )}
       <CreateDialog open={open} onOpenChange={setOpen} />

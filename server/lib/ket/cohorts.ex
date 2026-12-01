@@ -236,11 +236,20 @@ defmodule Ket.Cohorts do
   @spec list(String.t()) :: [Cohort.t()]
   def list(project_id), do: Repo.all(from c in live(project_id), order_by: [c.inserted_at, c.id])
 
-  @doc "One page of `list/1` (`Ket.Repo.Page`): `opts` `limit`, `after`."
-  @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
-  def page(project_id, opts),
-    do:
-      Repo.Page.query(live(project_id), [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
+  @doc """
+  One page of `list/1` and the count of matches (`Ket.Repo.Page.counted/4`): `opts` `limit`, `after`, `q` (name or
+  description), `kind` ("dynamic" or "static").
+  """
+  @spec page(String.t(), keyword()) ::
+          {:ok, {[Cohort.t()], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
+  def page(project_id, opts) do
+    q = live(project_id)
+    q = if k = opts[:kind], do: from(c in q, where: c.kind == ^k), else: q
+
+    q
+    |> Repo.Page.search([:name, :description], opts[:q])
+    |> Repo.Page.counted([asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
+  end
 
   @doc "The cohort's materializations, one per env that ran it."
   @spec states(String.t()) :: [State.t()]

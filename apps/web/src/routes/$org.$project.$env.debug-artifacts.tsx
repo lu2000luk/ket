@@ -378,20 +378,7 @@ function Uploads() {
               description={t("artifacts.no_uploads_body")}
             />
           }
-          footer={
-            q.hasNextPage && (
-              <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={q.isFetchingNextPage}
-                  onClick={() => void q.fetchNextPage()}
-                >
-                  {t("crashes.load_more")}
-                </Button>
-              </div>
-            )
-          }
+          paging={q}
         />
       )}
     </Section>
@@ -580,20 +567,7 @@ function Artifacts() {
               description={t("artifacts.none_body")}
             />
           }
-          footer={
-            q.hasNextPage && (
-              <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={q.isFetchingNextPage}
-                  onClick={() => void q.fetchNextPage()}
-                >
-                  {t("crashes.load_more")}
-                </Button>
-              </div>
-            )
-          }
+          paging={q}
         />
       )}
       <Confirm

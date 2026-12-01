@@ -9,7 +9,19 @@ defmodule Ket.Ops.Scripts.List do
     @moduledoc false
     require OpenApiSpex
 
-    OpenApiSpex.schema(Schemas.project_input("ScriptsListInput", Page.input()))
+    OpenApiSpex.schema(
+      Schemas.project_input(
+        "ScriptsListInput",
+        Map.merge(Page.search_input("slug, name or description"), %{
+          runtime: %Schema{type: :string, enum: ~w(js elixir), description: "only this runtime"},
+          origin: %Schema{
+            type: :string,
+            enum: ~w(dashboard cli agent template git),
+            description: "only scripts created this way"
+          }
+        })
+      )
+    )
   end
 
   defmodule Output do
@@ -19,7 +31,11 @@ defmodule Ket.Ops.Scripts.List do
     OpenApiSpex.schema(%{
       title: "ScriptsListOutput",
       type: :object,
-      properties: %{scripts: %Schema{type: :array, items: Script}, next: Page.next()}
+      properties: %{
+        scripts: %Schema{type: :array, items: Script},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -28,7 +44,8 @@ defmodule Ket.Ops.Scripts.List do
     summary: "List scripts",
     description: """
     The project's scripts (not deleted), by slug, `limit` per page (default 50); pass `next` as `after` for the next
-    page. Versions are listed with script_versions.list and deployments per environment with
+    page. `q` searches slug, name and description, `runtime` and `origin` narrow; `total` counts the matches.
+    Versions are listed with script_versions.list and deployments per environment with
     script_deployments.list.
     """,
     permission: "scripts:read",
@@ -43,19 +60,28 @@ defmodule Ket.Ops.Scripts.List do
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj},
-        output: %{scripts: [Schemas.script_example()], next: nil},
+        output: %{scripts: [Schemas.script_example()], next: nil, total: 1},
         note: "first page"
       }
     ]
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, {ss, next}} <-
-           Store.list_scripts(opts[:target].project_id, Page.opts(input)) do
+    with {:ok, {ss, next, total}} <-
+           Store.list_scripts(
+             opts[:target].project_id,
+             [runtime: input.runtime, origin: input.origin] ++ Page.opts(input)
+           ) do
       # R-19: a key whose grants match script slugs sees only those. shortcut: filtered after paging, so a page
       # may come back short; filter in the query if keys with narrow matchers list large projects
       ss = Ket.Authz.filter_keys(actor, "scripts:read", opts[:target], "script", ss, & &1.slug)
-      {:ok, %{scripts: Enum.map(ss, &Schemas.render_script/1), next: next}}
+
+      {:ok,
+       %{
+         scripts: Enum.map(ss, &Schemas.render_script/1),
+         next: next,
+         total: Page.total(actor, total)
+       }}
     end
   end
 end

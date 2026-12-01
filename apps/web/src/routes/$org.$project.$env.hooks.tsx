@@ -43,6 +43,7 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { formatUs, type Out, parseHookId } from "@/lib/scripts";
 import { can } from "@/lib/session";
@@ -288,7 +289,7 @@ type ElixirVersion = Out<"elixir_hooks.get">;
 function ElixirHooks() {
   const { project, env } = Route.useRouteContext();
   const qc = useQueryClient();
-  const q = useOpQuery<Out<"elixir_hooks.list">>("elixir_hooks.list", {
+  const q = useOpAll<Out<"elixir_hooks.list">>("elixir_hooks.list", {
     project_id: project.id,
     limit: 100,
   });

@@ -241,14 +241,16 @@ describe("saved insights", () => {
   it("lists, filters and deletes after a confirm", async () => {
     let deleted: unknown;
     const api = apiWith({
-      "insights.list": () => ({
+      // the server's q (search reaches insights past the loaded pages)
+      "insights.list": (i) => ({
         insights: [
           saved(
             { kind: "trends", date_range: { from: "-7d" }, series: [{ event: "a" }] },
             "Signups",
           )(),
           { ...saved({ kind: "sql", query: "SELECT 1" }, "Raw")(), id: "ins_2" },
-        ],
+        ].filter((x) => !i.q || x.name.toLowerCase().includes(String(i.q))),
+        next: null,
       }),
       "insights.delete": (input) => {
         deleted = input;
@@ -258,16 +260,14 @@ describe("saved insights", () => {
     const { findByRole, user, queryByRole } = renderRoute(`${BASE}/insights`, { api });
     const table = await findByRole("table", { name: "Insights" });
     expect(
-      within(table)
-        .getByRole("link", { name: /^Signups/ })
-        .getAttribute("href"),
+      (await within(table).findByRole("link", { name: /^Signups/ })).getAttribute("href"),
     ).toBe(`${BASE}/insights/ins_9`);
     // a SQL insight opens in the SQL editor
     expect(within(table).getByRole("link", { name: /^Raw/ }).getAttribute("href")).toBe(
       `${BASE}/sql?insight=ins_2`,
     );
     await user.type(await findByRole("searchbox", { name: "Search" }), "raw");
-    expect(queryByRole("link", { name: /^Signups/ })).toBeNull();
+    await waitFor(() => expect(queryByRole("link", { name: /^Signups/ })).toBeNull());
     await user.click(await findByRole("button", { name: "Actions for Raw" }));
     await user.click(await findByRole("menuitem", { name: "Delete insight" }));
     await user.click(

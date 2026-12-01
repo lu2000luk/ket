@@ -12,7 +12,8 @@ import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { invalidateOp, useOpMutation } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type Out, type ScriptVersion, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
@@ -29,7 +30,7 @@ function Versions() {
   const base = useBase();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const q = useOpQuery<Out<"script_versions.list">>("script_versions.list", {
+  const q = useOpPages<Out<"script_versions.list">>("script_versions.list", {
     project_id: project.id,
     script_id: scriptId,
     limit: 100,
@@ -49,7 +50,7 @@ function Versions() {
   });
 
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
-  const versions = q.data?.versions;
+  const versions = q.data?.pages.flatMap((p) => p.versions ?? []);
   const live = script.data?.live?.find((d) => d.env_id === env.id && d.track !== "canary");
   const canary = script.data?.live?.find((d) => d.env_id === env.id && d.track === "canary");
   const deploy = can(project, "scripts:deploy");
@@ -165,6 +166,7 @@ function Versions() {
           columns={columns}
           rows={versions}
           loading={q.isPending}
+          paging={q}
           rowKey={(v) => v.id ?? String(v.number)}
           onOpen={(v) => void navigate({ href: `${base}${href(v)}` })}
           toolbar={

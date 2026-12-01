@@ -276,6 +276,8 @@ export interface Schemas {
     aliases?: Array<Schemas["AiAlias"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   AiAliasesResolveOutput: {
     model?: string;
@@ -490,6 +492,8 @@ export interface Schemas {
     models?: Array<Schemas["AiCatalogModel"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   /** one model of a provider in the catalog (04 §6.1), with its direct access state here (OD-57) */
   AiCatalogModel: {
@@ -894,6 +898,8 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     presets?: Array<Schemas["AiPreset"]>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   AiPresetsRenderOutput: {
     body?: { [key: string]: unknown };
@@ -1092,6 +1098,8 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     providers?: Array<Schemas["AiProvider"]>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   AiProvidersPresetsOutput: {
     presets?: Array<{
@@ -1660,6 +1668,8 @@ export interface Schemas {
   AiVirtualKeysListOutput: {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
     virtual_keys?: Array<Schemas["AiVirtualKey"]>;
   };
   /** an API key's metadata (01 §4.3); the token is never part of it */
@@ -2107,6 +2117,8 @@ export interface Schemas {
     cohorts?: Array<Schemas["Cohort"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   CohortsMaterializeOutput: {
     env_id?: string;
@@ -2720,6 +2732,8 @@ export interface Schemas {
     dashboards?: Array<Schemas["Dashboard"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   DataSubjectRequest: {
     /** erase: when the deletes were physically applied */
@@ -3060,6 +3074,8 @@ export interface Schemas {
       /** events in the last 30 days (bots excluded) */
       volume_30d?: number;
     }>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   EventsListOutput: {
     events?: Array<{
@@ -3100,6 +3116,8 @@ export interface Schemas {
       /** string, number, boolean, datetime, array, object or mixed */
       type?: string | null;
     }>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   /** One SSE `rows` event every 100 ms while rows arrive: `rows` (event, ts, uuid, distinct_id, anonymous_id, app_user_id, session_id, verified, groups, properties, truncated), `dropped` (rows over this stream's 1,000/s cap), `sampled_out` (events the edge left out of the env's sample) and `seq`. */
   EventsTailFrame: {
@@ -3218,6 +3236,8 @@ export interface Schemas {
     experiments?: Array<Schemas["Experiment"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   ExperimentsPowerOutput: {
     alpha?: number;
@@ -3795,6 +3815,8 @@ export interface Schemas {
     flags?: Array<Schemas["EnvFlag"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   FlagsListOverrideHistoryOutput: {
     changes?: Array<{
@@ -4419,6 +4441,10 @@ export interface Schemas {
   };
   InsightsListOutput: {
     insights?: Array<Schemas["Insight"]>;
+    /** pass as `after` for the next page; null on the last page */
+    next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   InsightsQueryOutput: {
     compare?: Array<{ [key: string]: unknown }> | null;
@@ -4604,6 +4630,8 @@ export interface Schemas {
     members?: Array<Schemas["OrgMember"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   MembersRemoveOutput: {
     member_id?: string;
@@ -4874,6 +4902,8 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     policies?: Array<Schemas["Policy"]>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   PoliciesModelsOutput: {
     models?: Array<Schemas["PolicyModel"]>;
@@ -5119,6 +5149,8 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     reports?: Array<Schemas["Report"]>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   ReportsRunsListOutput: {
     /** pass as `after` for the next page; null on the last page */
@@ -5627,6 +5659,8 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     scripts?: Array<Schemas["Script"]>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   ScriptsScratchCancelled: {
     done?: boolean;
@@ -5789,6 +5823,8 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     shares?: Array<Schemas["Share"]>;
+    /** rows matching the filters over all pages; null when not counted */
+    total?: number | null;
   };
   SharesViewOutput: {
     range?: string;
@@ -6465,10 +6501,14 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
+      /** only aliases of this kind */
+      kind?: string;
       /** page size (default 50) */
       limit?: number;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** search: case-insensitive substring of the slug, description or a tag */
+      q?: string;
     };
     output: Schemas["AiAliasesListOutput"]; page: "aliases";
   };
@@ -7531,6 +7571,8 @@ export interface Ops {
       limit?: number;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** search: case-insensitive substring of the name or description */
+      q?: string;
     };
     output: Schemas["AiPresetsListOutput"]; page: "presets";
   };
@@ -7868,6 +7910,8 @@ export interface Ops {
       org_id: string;
       /** Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope */
       project_id?: string;
+      /** search: case-insensitive substring of the slug, name or base URL */
+      q?: string;
     };
     output: Schemas["AiProvidersListOutput"]; page: "providers";
   };
@@ -8547,6 +8591,10 @@ export interface Ops {
       env_id: string;
       /** page size (default 50) */
       limit?: number;
+      /** search: case-insensitive substring of the key name or prefix */
+      q?: string;
+      /** true lists only revoked keys, false only live ones (default: both) */
+      revoked?: boolean;
     };
     output: Schemas["AiVirtualKeysListOutput"]; page: "virtual_keys";
   };
@@ -9150,10 +9198,14 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
+      /** only this kind */
+      kind?: "dynamic" | "static";
       /** page size (default 50) */
       limit?: number;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** search: case-insensitive substring of the name or description */
+      q?: string;
     };
     output: Schemas["CohortsListOutput"]; page: "cohorts";
   };
@@ -9895,6 +9947,8 @@ export interface Ops {
       limit?: number;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** search: case-insensitive substring of the name or description */
+      q?: string;
     };
     output: Schemas["DashboardsListOutput"]; page: "dashboards";
   };
@@ -10632,10 +10686,14 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
+      /** false leaves archived experiments out (default: every status) */
+      archived?: boolean;
       /** Environment id (`env_...`) */
       env_id: string;
       /** page size (default 50) */
       limit?: number;
+      /** search: case-insensitive substring of the key, name or hypothesis */
+      q?: string;
       status?: "draft" | "running" | "stopped" | "concluded" | "archived";
     };
     output: Schemas["ExperimentsListOutput"]; page: "experiments";
@@ -11613,10 +11671,18 @@ export interface Ops {
       after?: string;
       /** include archived flags */
       archived?: boolean;
+      /** only flags on (true) or off in this environment */
+      enabled?: boolean;
       /** Environment id (`env_...`) */
       env_id: string;
+      /** only flags whose lifecycle_status is this (new, active, launched, stale, ...) */
+      lifecycle_status?: string;
       /** page size (default 50) */
       limit?: number;
+      /** search: case-insensitive substring of the key, name, description or a tag */
+      q?: string;
+      /** only flags of this value type */
+      value_type?: "boolean" | "string" | "number" | "integer" | "enum" | "json";
     };
     output: Schemas["FlagsListOutput"]; page: "flags";
   };
@@ -12694,12 +12760,18 @@ export interface Ops {
   /** List saved insights */
   "insights.list": {
     input: {
+      /** `next` of the previous page */
+      after?: string;
       /** only this kind (sql, trends, ...) */
       kind?: string;
+      /** page size (default 50) */
+      limit?: number;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** search: case-insensitive substring of the name, description or view name */
+      q?: string;
     };
-    output: Schemas["InsightsListOutput"];
+    output: Schemas["InsightsListOutput"]; page: "insights";
   };
   /** Run an insight query */
   "insights.query": {
@@ -13444,6 +13516,10 @@ export interface Ops {
       limit?: number;
       /** Org id (`org_...`) */
       org_id: string;
+      /** search: case-insensitive substring of the name or email */
+      q?: string;
+      /** only members with this org role */
+      role?: "owner" | "admin" | "member" | "viewer";
     };
     output: Schemas["MembersListOutput"]; page: "members";
   };
@@ -13850,6 +13926,8 @@ export interface Ops {
       env_id: string;
       /** page size (default 50) */
       limit?: number;
+      /** search: case-insensitive substring of the key or name */
+      q?: string;
       status?: "draft" | "learning" | "active" | "paused" | "halted";
     };
     output: Schemas["PoliciesListOutput"]; page: "policies";
@@ -14283,6 +14361,8 @@ export interface Ops {
       env_id: string;
       /** page size (default 50) */
       limit?: number;
+      /** search: case-insensitive substring of the name or description */
+      q?: string;
     };
     output: Schemas["ReportsListOutput"]; page: "reports";
   };
@@ -14975,8 +15055,14 @@ export interface Ops {
       after?: string;
       /** page size (default 50) */
       limit?: number;
+      /** only scripts created this way */
+      origin?: "dashboard" | "cli" | "agent" | "template" | "git";
       /** Project id (`prj_...`) */
       project_id: string;
+      /** search: case-insensitive substring of the slug, name or description */
+      q?: string;
+      /** only this runtime */
+      runtime?: "js" | "elixir";
     };
     output: Schemas["ScriptsListOutput"]; page: "scripts";
   };
@@ -15290,10 +15376,16 @@ export interface Ops {
       include_revoked?: boolean;
       /** page size (default 50) */
       limit?: number;
+      /** only this mode */
+      mode?: "link" | "embed";
       /** Org id (`org_...`) */
       org_id: string;
       /** only this project's shares */
       project_id?: string;
+      /** search: case-insensitive substring of the label or target name */
+      q?: string;
+      /** only this status (revoked implies include_revoked) */
+      status?: "active" | "expired" | "revoked";
       /** only the shares of this dashboard or insight */
       target_id?: string;
     };
@@ -16129,7 +16221,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "ai_aliases.create": {"method":"POST","path":"/api/v1/projects/{project_id}/ai/aliases","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_aliases.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/ai/aliases/{alias}","pathParams":["project_id","alias"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:write","scope":"project","risk":"destructive","confirm":"destructive","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_aliases.get": {"method":"GET","path":"/api/v1/projects/{project_id}/ai/aliases/{alias}","pathParams":["project_id","alias"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "ai_aliases.list": {"method":"GET","path":"/api/v1/projects/{project_id}/ai/aliases","pathParams":["project_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"aliases","permission":"ai:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "ai_aliases.list": {"method":"GET","path":"/api/v1/projects/{project_id}/ai/aliases","pathParams":["project_id"],"query":{"after":"string","kind":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"aliases","permission":"ai:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_aliases.resolve": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/route","pathParams":["env_id"],"query":{"model":"string"},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_aliases.set_targets": {"method":"PUT","path":"/api/v1/environments/{env_id}/ai/aliases/{alias}/targets","pathParams":["env_id","alias"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_aliases.update": {"method":"PATCH","path":"/api/v1/projects/{project_id}/ai/aliases/{alias}","pathParams":["project_id","alias"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16204,7 +16296,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "ai_presets.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/ai/presets/{preset}","pathParams":["project_id","preset"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:write","scope":"project","risk":"destructive","confirm":"destructive","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_presets.delete_label": {"method":"DELETE","path":"/api/v1/environments/{env_id}/ai/presets/{preset}/labels/{label}","pathParams":["env_id","preset","label"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:write","scope":"environment","risk":"destructive","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_presets.get": {"method":"GET","path":"/api/v1/projects/{project_id}/ai/presets/{preset}","pathParams":["project_id","preset"],"query":{"version":"number"},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "ai_presets.list": {"method":"GET","path":"/api/v1/projects/{project_id}/ai/presets","pathParams":["project_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"presets","permission":"ai:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "ai_presets.list": {"method":"GET","path":"/api/v1/projects/{project_id}/ai/presets","pathParams":["project_id"],"query":{"after":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"presets","permission":"ai:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_presets.render": {"method":"POST","path":"/api/v1/environments/{env_id}/ai/presets/render","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_presets.set_label": {"method":"PUT","path":"/api/v1/environments/{env_id}/ai/presets/{preset}/labels/{label}","pathParams":["env_id","preset","label"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_presets.update": {"method":"PATCH","path":"/api/v1/projects/{project_id}/ai/presets/{preset}","pathParams":["project_id","preset"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16223,7 +16315,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "ai_providers.create": {"method":"POST","path":"/api/v1/orgs/{org_id}/ai/providers","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:admin","scope":"org","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_providers.delete": {"method":"DELETE","path":"/api/v1/orgs/{org_id}/ai/providers/{id}","pathParams":["org_id","id"],"query":{"env_id":"string","project_id":"string"},"body":false,"stream":false,"page":null,"permission":"ai:admin","scope":"org","risk":"destructive","confirm":"destructive","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_providers.get": {"method":"GET","path":"/api/v1/orgs/{org_id}/ai/providers/{id}","pathParams":["org_id","id"],"query":{"env_id":"string","project_id":"string"},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "ai_providers.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/ai/providers","pathParams":["org_id"],"query":{"after":"string","env_id":"string","limit":"number","project_id":"string"},"body":false,"stream":false,"page":"providers","permission":"ai:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "ai_providers.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/ai/providers","pathParams":["org_id"],"query":{"after":"string","env_id":"string","limit":"number","project_id":"string","q":"string"},"body":false,"stream":false,"page":"providers","permission":"ai:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_providers.presets": {"method":"GET","path":"/api/v1/orgs/{org_id}/ai/provider-presets","pathParams":["org_id"],"query":{"env_id":"string","project_id":"string"},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_providers.resolve": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/resolve","pathParams":["env_id"],"query":{"model":"string"},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_providers.simulate_convert": {"method":"POST","path":"/api/v1/orgs/{org_id}/ai/providers/{id}/simulate_convert","pathParams":["org_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16265,7 +16357,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "ai_status.get": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/status","pathParams":["env_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_virtual_keys.create": {"method":"POST","path":"/api/v1/environments/{env_id}/ai/virtual-keys","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"keys:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":true,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","reauth_required","unauthenticated"]},
   "ai_virtual_keys.get": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/virtual-keys/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"keys:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "ai_virtual_keys.list": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/virtual-keys","pathParams":["env_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"virtual_keys","permission":"keys:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "ai_virtual_keys.list": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/virtual-keys","pathParams":["env_id"],"query":{"after":"string","limit":"number","q":"string","revoked":"boolean"},"body":false,"stream":false,"page":"virtual_keys","permission":"keys:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_virtual_keys.revoke": {"method":"POST","path":"/api/v1/environments/{env_id}/ai/virtual-keys/{id}/revoke","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"keys:write","scope":"environment","risk":"destructive","confirm":"destructive","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_virtual_keys.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/ai/virtual-keys/{id}","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"keys:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "approval_requests.approve": {"method":"POST","path":"/api/v1/environments/{env_id}/approval-requests/{id}/approve","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"projects:read","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16308,7 +16400,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "cohorts.export": {"method":"GET","path":"/api/v1/environments/{env_id}/cohorts/{id}/export","pathParams":["env_id","id"],"query":{"after":"string","format":"string","limit":"number","properties":"json"},"body":false,"stream":false,"page":"members","permission":"cohorts:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "cohorts.get": {"method":"GET","path":"/api/v1/projects/{project_id}/cohorts/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"cohorts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "cohorts.import_csv": {"method":"POST","path":"/api/v1/projects/{project_id}/cohorts/import_csv","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"cohorts:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
-  "cohorts.list": {"method":"GET","path":"/api/v1/projects/{project_id}/cohorts","pathParams":["project_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"cohorts","permission":"cohorts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "cohorts.list": {"method":"GET","path":"/api/v1/projects/{project_id}/cohorts","pathParams":["project_id"],"query":{"after":"string","kind":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"cohorts","permission":"cohorts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "cohorts.materialize": {"method":"POST","path":"/api/v1/environments/{env_id}/cohorts/{id}/materialize","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"cohorts:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "cohorts.member_of": {"method":"GET","path":"/api/v1/environments/{env_id}/users/{user_id}/cohorts","pathParams":["env_id","user_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"cohorts:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "cohorts.members": {"method":"GET","path":"/api/v1/environments/{env_id}/cohorts/{id}/members","pathParams":["env_id","id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"members","permission":"cohorts:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
@@ -16366,7 +16458,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "dashboards.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/dashboards/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"destructive","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "dashboards.get": {"method":"GET","path":"/api/v1/projects/{project_id}/dashboards/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "dashboards.layout_update": {"method":"PUT","path":"/api/v1/projects/{project_id}/dashboards/{id}/layout","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
-  "dashboards.list": {"method":"GET","path":"/api/v1/projects/{project_id}/dashboards","pathParams":["project_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"dashboards","permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "dashboards.list": {"method":"GET","path":"/api/v1/projects/{project_id}/dashboards","pathParams":["project_id"],"query":{"after":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"dashboards","permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "dashboards.remove_tile": {"method":"DELETE","path":"/api/v1/projects/{project_id}/dashboards/{id}/tiles/{tile_id}","pathParams":["project_id","id","tile_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "dashboards.update": {"method":"PATCH","path":"/api/v1/projects/{project_id}/dashboards/{id}","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "dashboards.variables_update": {"method":"PUT","path":"/api/v1/projects/{project_id}/dashboards/{id}/variables","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16420,7 +16512,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "experiments.conclude": {"method":"POST","path":"/api/v1/environments/{env_id}/experiments/{id}/conclude","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":true,"deprecated":false,"sunset":null,"errors":["approval_required","confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "experiments.create": {"method":"POST","path":"/api/v1/environments/{env_id}/experiments","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "experiments.get": {"method":"GET","path":"/api/v1/environments/{env_id}/experiments/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "experiments.list": {"method":"GET","path":"/api/v1/environments/{env_id}/experiments","pathParams":["env_id"],"query":{"after":"string","limit":"number","status":"string"},"body":false,"stream":false,"page":"experiments","permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "experiments.list": {"method":"GET","path":"/api/v1/environments/{env_id}/experiments","pathParams":["env_id"],"query":{"after":"string","archived":"boolean","limit":"number","q":"string","status":"string"},"body":false,"stream":false,"page":"experiments","permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "experiments.power": {"method":"POST","path":"/api/v1/environments/{env_id}/experiments/power","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "experiments.readout": {"method":"GET","path":"/api/v1/environments/{env_id}/experiments/{id}/readout","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "experiments.restart": {"method":"POST","path":"/api/v1/environments/{env_id}/experiments/{id}/restart","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16483,7 +16575,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "flags.get": {"method":"GET","path":"/api/v1/environments/{env_id}/flags/{key}","pathParams":["env_id","key"],"query":{},"body":false,"stream":false,"page":null,"permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "flags.get_rollout_plan": {"method":"GET","path":"/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}","pathParams":["env_id","key","rule_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "flags.get_scheduled_change": {"method":"GET","path":"/api/v1/environments/{env_id}/scheduled-changes/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "flags.list": {"method":"GET","path":"/api/v1/environments/{env_id}/flags","pathParams":["env_id"],"query":{"after":"string","archived":"boolean","limit":"number"},"body":false,"stream":false,"page":"flags","permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "flags.list": {"method":"GET","path":"/api/v1/environments/{env_id}/flags","pathParams":["env_id"],"query":{"after":"string","archived":"boolean","enabled":"boolean","lifecycle_status":"string","limit":"number","q":"string","value_type":"string"},"body":false,"stream":false,"page":"flags","permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "flags.list_flag_overrides": {"method":"GET","path":"/api/v1/environments/{env_id}/flags/{key}/overrides","pathParams":["env_id","key"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"overrides","permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "flags.list_override_history": {"method":"GET","path":"/api/v1/environments/{env_id}/flag_overrides/history","pathParams":["env_id"],"query":{"after":"string","app_user_id":"string","key":"string","limit":"number","user_id":"string"},"body":false,"stream":false,"page":"changes","permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "flags.list_revisions": {"method":"GET","path":"/api/v1/environments/{env_id}/flags/{key}/revisions","pathParams":["env_id","key"],"query":{"before":"number","definition":"boolean","include_state":"boolean","limit":"number"},"body":false,"stream":false,"page":null,"permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
@@ -16551,7 +16643,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "insights.create": {"method":"POST","path":"/api/v1/projects/{project_id}/insights","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "insights.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/insights/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"destructive","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "insights.get": {"method":"GET","path":"/api/v1/projects/{project_id}/insights/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "insights.list": {"method":"GET","path":"/api/v1/projects/{project_id}/insights","pathParams":["project_id"],"query":{"kind":"string"},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "insights.list": {"method":"GET","path":"/api/v1/projects/{project_id}/insights","pathParams":["project_id"],"query":{"after":"string","kind":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"insights","permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "insights.query": {"method":"POST","path":"/api/v1/environments/{env_id}/query","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "insights.query_cancel": {"method":"DELETE","path":"/api/v1/environments/{env_id}/queries/{query_id}","pathParams":["env_id","query_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "insights.query_result": {"method":"GET","path":"/api/v1/environments/{env_id}/queries/{query_id}","pathParams":["env_id","query_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
@@ -16587,7 +16679,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "layers.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/layers/{id}","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "mcp_settings.get": {"method":"GET","path":"/api/v1/orgs/{org_id}/mcp-settings","pathParams":["org_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"mcp:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "mcp_settings.update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}/mcp-settings","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"mcp:admin","scope":"org","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
-  "members.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/members","pathParams":["org_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"members","permission":"members:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "members.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/members","pathParams":["org_id"],"query":{"after":"string","limit":"number","q":"string","role":"string"},"body":false,"stream":false,"page":"members","permission":"members:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "members.remove": {"method":"DELETE","path":"/api/v1/orgs/{org_id}/members/{member_id}","pathParams":["org_id","member_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"members:delete","scope":"org","risk":"destructive","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "members.update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}/members/{member_id}","pathParams":["org_id","member_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"members:write","scope":"org","risk":"write","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "metrics.create": {"method":"POST","path":"/api/v1/projects/{project_id}/metrics","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16619,7 +16711,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "policies.fit": {"method":"POST","path":"/api/v1/environments/{env_id}/policies/{id}/fit","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":true,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "policies.get": {"method":"GET","path":"/api/v1/environments/{env_id}/policies/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "policies.halt": {"method":"POST","path":"/api/v1/environments/{env_id}/policies/{id}/halt","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
-  "policies.list": {"method":"GET","path":"/api/v1/environments/{env_id}/policies","pathParams":["env_id"],"query":{"after":"string","limit":"number","status":"string"},"body":false,"stream":false,"page":"policies","permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "policies.list": {"method":"GET","path":"/api/v1/environments/{env_id}/policies","pathParams":["env_id"],"query":{"after":"string","limit":"number","q":"string","status":"string"},"body":false,"stream":false,"page":"policies","permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "policies.model": {"method":"GET","path":"/api/v1/environments/{env_id}/policies/{id}/model","pathParams":["env_id","id"],"query":{"version":"number"},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "policies.models": {"method":"GET","path":"/api/v1/environments/{env_id}/policies/{id}/models","pathParams":["env_id","id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"models","permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "policies.pause": {"method":"POST","path":"/api/v1/environments/{env_id}/policies/{id}/pause","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16653,7 +16745,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "reports.create": {"method":"POST","path":"/api/v1/environments/{env_id}/reports","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"environment","risk":"egress","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "reports.delete": {"method":"DELETE","path":"/api/v1/environments/{env_id}/reports/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"environment","risk":"destructive","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "reports.get": {"method":"GET","path":"/api/v1/environments/{env_id}/reports/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "reports.list": {"method":"GET","path":"/api/v1/environments/{env_id}/reports","pathParams":["env_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"reports","permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "reports.list": {"method":"GET","path":"/api/v1/environments/{env_id}/reports","pathParams":["env_id"],"query":{"after":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"reports","permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "reports.run_now": {"method":"POST","path":"/api/v1/environments/{env_id}/reports/{id}/run","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"environment","risk":"egress","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "reports.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/reports/{id}","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"environment","risk":"egress","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "retention_policies.list": {"method":"GET","path":"/api/v1/environments/{env_id}/retention-policies","pathParams":["env_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"policies","permission":"compliance:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
@@ -16704,7 +16796,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "scripts.generate_test_input": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/test_input","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.get": {"method":"GET","path":"/api/v1/projects/{project_id}/scripts/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "scripts.hooks_catalog": {"method":"GET","path":"/api/v1/projects/{project_id}/script_hooks","pathParams":["project_id"],"query":{"q":"string","registered":"boolean"},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "scripts.list": {"method":"GET","path":"/api/v1/projects/{project_id}/scripts","pathParams":["project_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"scripts","permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "scripts.list": {"method":"GET","path":"/api/v1/projects/{project_id}/scripts","pathParams":["project_id"],"query":{"after":"string","limit":"number","origin":"string","q":"string","runtime":"string"},"body":false,"stream":false,"page":"scripts","permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "scripts.pause": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/{script_id}/pause","pathParams":["env_id","script_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:deploy","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.promote": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/{script_id}/promote","pathParams":["env_id","script_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:deploy","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.resume": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/{script_id}/resume","pathParams":["env_id","script_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:deploy","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
@@ -16723,7 +16815,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "secrets.reveal": {"method":"POST","path":"/api/v1/projects/{project_id}/secrets/{name}/reveal","pathParams":["project_id","name"],"query":{},"body":true,"stream":false,"page":null,"permission":"secrets:reveal","scope":"project","risk":"write","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":true,"secretOutput":true,"approval":false,"deprecated":false,"sunset":null,"errors":["conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","reauth_required","unauthenticated"]},
   "secrets.rotate": {"method":"POST","path":"/api/v1/projects/{project_id}/secrets/{name}/rotate","pathParams":["project_id","name"],"query":{},"body":true,"stream":false,"page":null,"permission":"secrets:write","scope":"project","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "shares.create": {"method":"POST","path":"/api/v1/environments/{env_id}/shares","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"dashboards:share","scope":"environment","risk":"write","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":true,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
-  "shares.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/shares","pathParams":["org_id"],"query":{"after":"string","env_id":"string","include_revoked":"boolean","limit":"number","project_id":"string","target_id":"string"},"body":false,"stream":false,"page":"shares","permission":"dashboards:share","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "shares.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/shares","pathParams":["org_id"],"query":{"after":"string","env_id":"string","include_revoked":"boolean","limit":"number","mode":"string","project_id":"string","q":"string","status":"string","target_id":"string"},"body":false,"stream":false,"page":"shares","permission":"dashboards:share","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "shares.revoke": {"method":"POST","path":"/api/v1/environments/{env_id}/shares/{id}/revoke","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"dashboards:share","scope":"environment","risk":"destructive","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "shares.view": {"method":"POST","path":"/api/v1/shares/view","pathParams":[],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "socket_tokens.create": {"method":"POST","path":"/api/v1/environments/{env_id}/socket_tokens","pathParams":["env_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"projects:read","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":true,"approval":false,"deprecated":false,"sunset":null,"errors":["conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},

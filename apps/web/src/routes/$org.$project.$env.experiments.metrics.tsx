@@ -9,7 +9,7 @@ import { MetricSheet } from "@/components/experiments/metric-sheet";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import type { Metric } from "@/lib/experiments";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -39,7 +39,7 @@ function source(m: Metric): string {
 function Metrics() {
   const { org, project, env } = Route.useRouteContext();
   const [open, setOpen] = useState<Metric | "new" | null>(null);
-  const q = useOpQuery<{ metrics: Metric[] }>("metrics.list", {
+  const q = useOpPages<{ metrics: Metric[]; next?: string | null }>("metrics.list", {
     project_id: project.id,
     limit: 200,
   });
@@ -115,7 +115,8 @@ function Metrics() {
           id="metrics"
           label={t("exp.metrics")}
           columns={columns}
-          rows={q.isPending ? undefined : q.data.metrics}
+          rows={q.isPending ? undefined : q.data.pages.flatMap((p) => p.metrics ?? [])}
+          paging={q}
           rowKey={(m) => m.id}
           loading={q.isPending}
           onOpen={canWrite ? setOpen : undefined}

@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Ago, aiBase } from "@/components/ai-obs/parts";
-import { LoadMore } from "@/components/data/parts";
+
 import { type Column, DataGrid } from "@/components/data-grid";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -139,7 +139,7 @@ function PromptsPage() {
               }
             />
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <CreatePrompt

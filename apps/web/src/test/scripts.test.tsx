@@ -950,11 +950,16 @@ describe("review fixes (#101)", () => {
 describe("scripts list filters", () => {
   const listApi = () =>
     api({
-      "scripts.list": () => ({
+      // the server's q and runtime (search reaches scripts past the loaded pages)
+      "scripts.list": (i) => ({
         scripts: [
           SCRIPT,
           { ...SCRIPT, id: "scr_2", slug: "nightly", name: "Nightly digest", runtime: "elixir" },
-        ],
+        ].filter(
+          (s) =>
+            (!i.q || `${s.slug} ${s.name}`.toLowerCase().includes(String(i.q))) &&
+            (!i.runtime || s.runtime === i.runtime),
+        ),
         next: null,
       }),
       "script_deployments.list": (i) => ({

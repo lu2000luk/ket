@@ -58,8 +58,13 @@ defmodule Ket.Ops.Members.List do
       title: "MembersListInput",
       type: :object,
       properties:
-        Map.merge(Page.input(), %{
-          org_id: %Schema{type: :string, description: "Org id (`org_...`)"}
+        Map.merge(Page.search_input("name or email"), %{
+          org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
+          role: %Schema{
+            type: :string,
+            enum: ~w(owner admin member viewer),
+            description: "only members with this org role"
+          }
         }),
       required: [:org_id],
       additionalProperties: false
@@ -78,7 +83,8 @@ defmodule Ket.Ops.Members.List do
           type: :array,
           items: Ket.Ops.Members.Member
         },
-        next: Page.next()
+        next: Page.next(),
+        total: Page.total()
       }
     })
   end
@@ -89,7 +95,8 @@ defmodule Ket.Ops.Members.List do
     description: """
     The organization's members with their org role (owner, admin, member, viewer) and their project roles
     (project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner
-    or admin. Paged with `limit`/`after`.
+    or admin. Paged with `limit`/`after`; `q` searches name and email, `role` narrows to one org role, `total` counts
+    the matches.
     """,
     permission: "members:read",
     scope: :org,
@@ -103,7 +110,8 @@ defmodule Ket.Ops.Members.List do
         input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
         output: %{
           members: [Member.example()],
-          next: nil
+          next: nil,
+          total: 1
         },
         note: "one developer"
       }
@@ -111,7 +119,11 @@ defmodule Ket.Ops.Members.List do
 
   @impl true
   def run(_actor, input, opts) do
-    rows = Ket.Tenancy.list_org_members(opts[:target].org_id)
+    rows =
+      for r <- Ket.Tenancy.list_org_members(opts[:target].org_id),
+          input.role in [nil, to_string(r.role)],
+          Ket.Repo.Page.matches?(input.q, [r.member.name, r.member.email]),
+          do: r
 
     with {:ok, {page, next}} <-
            Ket.Repo.Page.list(
@@ -120,7 +132,7 @@ defmodule Ket.Ops.Members.List do
              input.limit,
              input.after
            ),
-         do: {:ok, %{members: Enum.map(page, &render/1), next: next}}
+         do: {:ok, %{members: Enum.map(page, &render/1), next: next, total: length(rows)}}
   end
 
   @doc false

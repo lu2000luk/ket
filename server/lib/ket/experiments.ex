@@ -567,12 +567,20 @@ defmodule Ket.Experiments do
   def get(env_id, ref),
     do: by_ref(from(e in Experiment, where: e.env_id == ^env_id), "exp", ref, "experiment")
 
-  @doc "One page of the environment's experiments, newest first (`Ket.Repo.Page`); `opts[:status]` filters."
-  @spec page(String.t(), keyword) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  @doc """
+  One page of the environment's experiments, newest first, and the count of matches (`Ket.Repo.Page.counted/4`);
+  `opts[:status]` filters, `archived: false` leaves archived ones out, `q` searches key, name and hypothesis.
+  """
+  @spec page(String.t(), keyword) ::
+          {:ok, {[Experiment.t()], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def page(env_id, opts) do
     q = from(e in Experiment, where: e.env_id == ^env_id)
     q = if s = opts[:status], do: from(e in q, where: e.status == ^s), else: q
-    Repo.Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+    q = if opts[:archived] == false, do: from(e in q, where: e.status != ^:archived), else: q
+
+    q
+    |> Repo.Page.search([:key, :name, :hypothesis], opts[:q])
+    |> Repo.Page.counted([desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
   end
 
   @doc "Starts a draft experiment: freezes and binds its rule (05 §8.1); `experiment.started` as `actor`."

@@ -3,7 +3,7 @@
 // its properties (groups.get) and facts in the sidebar.
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { EventTable } from "@/components/data/event-table";
-import { LoadMore, PropList } from "@/components/data/parts";
+import { PropList } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import {
@@ -146,7 +146,7 @@ function GroupPage() {
               loading={users.isPending}
               onOpen={(u) => void navigate({ href: href(u) })}
               empty={<EmptyState title={t("group.no_users")} />}
-              footer={<LoadMore q={users} />}
+              paging={users}
             />
           )}
         </Section>

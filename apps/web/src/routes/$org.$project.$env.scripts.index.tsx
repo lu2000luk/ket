@@ -37,10 +37,12 @@ import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/compone
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { bpToPercent, type Deployment, type Out, type Script } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/")({ component: ScriptsPage });
 
@@ -66,9 +68,18 @@ function ScriptsPage() {
   const [origin] = useUrlFilter("origin");
   const [state] = useUrlFilter("state");
 
-  const scripts = useOpQuery<Out<"scripts.list">>("scripts.list", {
+  const needle = useDebounced((q ?? "").trim(), 250);
+  const scripts = useOpPages<Out<"scripts.list">>("scripts.list", {
     project_id: project.id,
-    limit: 200,
+    limit: 100,
+    ...(needle ? { q: needle } : {}),
+    ...(runtime ? { runtime } : {}),
+    ...(origin ? { origin } : {}),
+  });
+  // the header's counts and the first-run state are the project's, whatever the filters
+  const unfiltered = useOpQuery<Out<"scripts.list">>("scripts.list", {
+    project_id: project.id,
+    limit: 1,
   });
   const active = useOpQuery<Out<"script_deployments.list">>("script_deployments.list", {
     env_id: env.id,
@@ -87,25 +98,20 @@ function ScriptsPage() {
   const canary = new Map(
     deployments.filter((d) => d.track === "canary").map((d) => [d.script_id, d]),
   );
-  const all: Row[] | undefined = scripts.data?.scripts?.map((s) => {
-    const st = stable.get(s.id);
-    const ca = canary.get(s.id);
-    return { script: s, stable: st, canary: ca, state: stateOf(st, ca) };
-  });
-  const needle = (q ?? "").trim().toLowerCase();
-  const rows = all?.filter(
-    (r) =>
-      (!runtime || r.script.runtime === runtime) &&
-      (!origin || r.script.origin === origin) &&
-      (!state || r.state === state) &&
-      (!needle ||
-        r.script.name?.toLowerCase().includes(needle) ||
-        r.script.slug?.includes(needle) ||
-        r.script.description?.toLowerCase().includes(needle)),
-  );
+  const all: Row[] | undefined = scripts.data?.pages
+    .flatMap((p) => p.scripts ?? [])
+    .map((s) => {
+      const st = stable.get(s.id);
+      const ca = canary.get(s.id);
+      return { script: s, stable: st, canary: ca, state: stateOf(st, ca) };
+    });
+  // shortcut: the deploy state comes from this env's deployments, so its chip narrows the loaded pages; search,
+  // runtime and origin are exact on the server
+  const rows = all?.filter((r) => !state || r.state === state);
   const filtered = !!(needle || runtime || origin || state);
-  const liveCount = all?.filter((r) => r.state !== "not_deployed").length ?? 0;
-  const canaryCount = all?.filter((r) => r.state === "canary").length ?? 0;
+  // live and canary counts come from the env's deployments (every one, not the loaded scripts)
+  const liveCount = new Set(deployments.map((d) => d.script_id)).size;
+  const canaryCount = canary.size;
   const writable = can(project, "scripts:write");
 
   const filters: FilterDef[] = [
@@ -257,8 +263,8 @@ function ScriptsPage() {
           </>
         }
       />
-      {/* shortcut: one page of 200 each, upgrade to paging when a project nears that many scripts */}
-      {!!(scripts.data?.next || active.data?.next || paused.data?.next) && (
+      {/* shortcut: the deployments come in one page of 200 per status; page them once an env runs that many */}
+      {!!(active.data?.next || paused.data?.next) && (
         <Alert variant="warning">
           <TriangleAlert aria-hidden />
           <AlertDescription>{t("scripts.list_truncated")}</AlertDescription>
@@ -266,7 +272,7 @@ function ScriptsPage() {
       )}
       {scripts.isError ? (
         <QueryError error={scripts.error} retry={() => scripts.refetch()} className="" />
-      ) : all && all.length === 0 ? (
+      ) : unfiltered.data?.total === 0 ? (
         <EmptyState
           firstRun
           icon={<FileCode2 aria-hidden />}
@@ -294,6 +300,7 @@ function ScriptsPage() {
           columns={columns}
           rows={rows}
           loading={scripts.isPending}
+          paging={scripts}
           rowKey={(r) => r.script.id ?? r.script.slug ?? ""}
           onOpen={(r) => void navigate({ href: `${base}/scripts/${r.script.slug ?? r.script.id}` })}
           toolbar={

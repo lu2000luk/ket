@@ -36,16 +36,30 @@ defmodule Ket.Events do
   (default: hidden ones excluded; `true` lists only hidden ones), `limit` (≤ 1000, default 100), `offset`.
   """
   @spec list_definitions(String.t(), map()) :: [EventDefinition.t()]
-  def list_definitions(project_id, filters \\ %{}) do
+  def list_definitions(project_id, filters \\ %{}),
+    do: project_id |> definitions(filters) |> page(filters) |> Repo.all()
+
+  @doc "How many definitions match the filters of `list_definitions/2` (limit and offset aside)."
+  @spec count_definitions(String.t(), map()) :: non_neg_integer()
+  def count_definitions(project_id, filters \\ %{}),
+    do: project_id |> definitions(filters) |> exclude(:order_by) |> Repo.aggregate(:count)
+
+  defp definitions(project_id, filters) do
     from(d in EventDefinition, where: d.project_id == ^project_id, order_by: d.name)
     |> filter(:name, filters)
-    |> page(filters)
-    |> Repo.all()
   end
 
   @doc "The project's property definitions by key, with the filters of `list_definitions/2` plus `pii` (boolean)."
   @spec list_properties(String.t(), map()) :: [PropertyDefinition.t()]
-  def list_properties(project_id, filters \\ %{}) do
+  def list_properties(project_id, filters \\ %{}),
+    do: project_id |> properties(filters) |> page(filters) |> Repo.all()
+
+  @doc "How many property definitions match the filters of `list_properties/2` (limit and offset aside)."
+  @spec count_properties(String.t(), map()) :: non_neg_integer()
+  def count_properties(project_id, filters \\ %{}),
+    do: project_id |> properties(filters) |> exclude(:order_by) |> Repo.aggregate(:count)
+
+  defp properties(project_id, filters) do
     q = from(d in PropertyDefinition, where: d.project_id == ^project_id, order_by: d.key)
 
     q =
@@ -55,7 +69,7 @@ defmodule Ket.Events do
         _ -> q
       end
 
-    q |> filter(:key, filters) |> page(filters) |> Repo.all()
+    filter(q, :key, filters)
   end
 
   defp filter(q, field, filters) do

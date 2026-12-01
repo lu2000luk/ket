@@ -113,10 +113,18 @@ defmodule Ket.Insights.Reports do
     end
   end
 
-  @doc "One page of the environment's live reports, newest first: `opts` `limit`, `after`."
-  @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  @doc """
+  One page of the environment's live reports, newest first, and the count of matches: `opts` `limit`, `after`, `q`
+  (name or description).
+  """
+  @spec page(String.t(), keyword()) ::
+          {:ok, {[t], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def page(env_id, opts),
-    do: Repo.Page.query(live(env_id), [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+    do:
+      env_id
+      |> live()
+      |> Repo.Page.search([:name, :description], opts[:q])
+      |> Repo.Page.counted([desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
 
   @doc "The enabled live reports whose `next_run_at` is at or before `now` (at most `limit`, oldest first)."
   @spec due(DateTime.t(), pos_integer()) :: [t]

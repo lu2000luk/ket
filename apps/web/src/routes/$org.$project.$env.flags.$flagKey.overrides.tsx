@@ -232,18 +232,7 @@ function Overrides() {
                 }
               />
             }
-            footer={
-              list.hasNextPage && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={list.isFetchingNextPage}
-                  onClick={() => list.fetchNextPage()}
-                >
-                  {t("flags.load_more")}
-                </Button>
-              )
-            }
+            paging={list}
           />
         )}
       </Section>

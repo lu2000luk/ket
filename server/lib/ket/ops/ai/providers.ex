@@ -12,7 +12,8 @@ defmodule Ket.Ops.AI.Providers.List do
     OpenApiSpex.schema(%{
       title: "AiProvidersListInput",
       type: :object,
-      properties: Map.merge(Schemas.scope_properties(), Page.input()),
+      properties:
+        Map.merge(Schemas.scope_properties(), Page.search_input("slug, name or base URL")),
       required: [:org_id],
       additionalProperties: false
     })
@@ -25,7 +26,11 @@ defmodule Ket.Ops.AI.Providers.List do
     OpenApiSpex.schema(%{
       title: "AiProvidersListOutput",
       type: :object,
-      properties: %{providers: %Schema{type: :array, items: Provider}, next: Page.next()}
+      properties: %{
+        providers: %Schema{type: :array, items: Provider},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -37,7 +42,7 @@ defmodule Ket.Ops.AI.Providers.List do
     only): the org-level providers. Project scope (project_id, optionally env_id): the effective set, the project's
     own providers (those serving env_id when given) plus the inherited org providers, each with owner, overridden_by
     (a project provider with the same slug wins) and disabled_in (envs the project turned it off in, null = all).
-    Paged by slug, `limit` (default 50) and `after`.
+    Paged by slug, `limit` (default 50) and `after`; `q` searches slug, name and base URL, `total` counts the matches.
     """,
     permission: "ai:read",
     scope: :org,
@@ -49,14 +54,17 @@ defmodule Ket.Ops.AI.Providers.List do
     examples: [
       %{
         input: %{org_id: Schemas.ids().org_id, project_id: Schemas.ids().project_id},
-        output: %{providers: [Schemas.example()], next: nil},
+        output: %{providers: [Schemas.example()], next: nil, total: 1},
         note: "the providers a project can use"
       }
     ]
 
   @impl true
   def run(_actor, input, opts) do
-    entries = Providers.list(opts[:target])
+    entries =
+      for %{row: r} = e <- Providers.list(opts[:target]),
+          Ket.Repo.Page.matches?(input.q, [r.slug, r.name, r.base_url]),
+          do: e
 
     with {:ok, {page, next}} <-
            Ket.Repo.Page.list(entries, &Providers.sort_key/1, input.limit, input.after) do

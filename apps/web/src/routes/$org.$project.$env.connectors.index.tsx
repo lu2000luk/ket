@@ -22,7 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { invalidateOp, useOpMutation } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
@@ -34,7 +35,7 @@ type Connector = NonNullable<Out<"connectors.list">["connectors"]>[number];
 
 function Connectors() {
   const { project } = Route.useRouteContext();
-  const q = useOpQuery<Out<"connectors.list">>("connectors.list", {
+  const q = useOpPages<Out<"connectors.list">>("connectors.list", {
     project_id: project.id,
     limit: 200,
   });
@@ -42,7 +43,7 @@ function Connectors() {
   const canWrite = can(project, "connectors:write");
   const navigate = useNavigate();
   const base = useBase();
-  const rows = q.data?.connectors ?? [];
+  const rows = q.data?.pages.flatMap((p) => p.connectors ?? []) ?? [];
   const columns: Column<Connector>[] = [
     {
       id: "name",
@@ -97,7 +98,8 @@ function Connectors() {
           id="connectors"
           label={t("connectors.title")}
           columns={columns}
-          rows={q.data?.connectors}
+          rows={q.data?.pages.flatMap((p) => p.connectors ?? [])}
+          paging={q}
           rowKey={(c) => String(c.id)}
           loading={q.isPending}
           onOpen={(c) => void navigate({ href: `${base}/connectors/${c.id}` })}

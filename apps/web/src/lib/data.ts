@@ -111,7 +111,12 @@ export interface Paged {
 export function useOpPages<P extends Paged>(
   name: OpName,
   input: OpInput,
-  opts: { enabled?: boolean; staleTime?: number; refetchInterval?: number | false } = {},
+  opts: {
+    enabled?: boolean;
+    staleTime?: number;
+    refetchInterval?: number | false;
+    refetchOnWindowFocus?: boolean;
+  } = {},
 ) {
   const api = useApi();
   return useInfiniteQuery({
@@ -121,6 +126,73 @@ export function useOpPages<P extends Paged>(
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next ?? null,
     // a typed filter changes the key: keep the old rows on screen (dimmed by `isPlaceholderData`), no skeleton flash
+    placeholderData: keepPreviousData,
+    ...opts,
+  });
+}
+
+/**
+ * Every page of a list Op as one result shaped like a single page (each array field joined over the pages), for
+ * short lists that act on the whole set (a drag reorder, a merged history) instead of a paged grid. The next page
+ * loads as soon as one lands; a failed page stops the chain (`isFetchNextPageError`).
+ */
+export function useOpAll<P extends object>(
+  name: OpName,
+  input: OpInput,
+  opts: { enabled?: boolean; staleTime?: number } = {},
+) {
+  const api = useApi();
+  const q = useInfiniteQuery({
+    queryKey: [name, input, "pages"] as QueryKey,
+    queryFn: ({ pageParam, signal }) =>
+      api.op<P>(name, pageParam ? { ...input, after: pageParam } : input, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => (last as Paged).next ?? null,
+    // a stable select keeps `data` identical across renders until a page changes
+    select: joinAll<P>,
+    ...opts,
+  });
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = q;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  return q;
+}
+
+function joinAll<P extends object>(d: { pages: P[] }): P {
+  return joinPages(d.pages);
+}
+
+/** Pages of one list as one page: array fields concatenated, the rest (and `next`) from the last page. */
+export function joinPages<P extends object>(pages: readonly P[]): P {
+  const out = { ...pages[pages.length - 1] } as Record<string, unknown>;
+  for (const k of Object.keys(out))
+    if (Array.isArray(out[k]))
+      out[k] = pages.flatMap((p) => ((p as Record<string, unknown>)[k] as unknown[]) ?? []);
+  return out as P;
+}
+
+/**
+ * A list Op paged by `limit`/`offset` that answers `total` (events.list_definitions, events.list_properties) as
+ * one infinite query: the next offset is the rows loaded so far, until a short page or `total` ends the list.
+ */
+export function useOffsetPages<P extends { total?: number | null }>(
+  name: OpName,
+  input: OpInput & { limit: number },
+  count: (page: P) => number,
+  opts: { enabled?: boolean } = {},
+) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: [name, input, "pages"] as QueryKey,
+    queryFn: ({ pageParam, signal }) =>
+      api.op<P>(name, pageParam ? { ...input, offset: pageParam } : input, { signal }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + count(p), 0);
+      const total = typeof last.total === "number" ? last.total : null;
+      return count(last) < input.limit || (total !== null && loaded >= total) ? undefined : loaded;
+    },
     placeholderData: keepPreviousData,
     ...opts,
   });

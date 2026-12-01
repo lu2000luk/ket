@@ -88,20 +88,32 @@ describe("flags list (08 §2.5 /flags)", () => {
     );
   });
 
-  it("filters remote config and searches", async () => {
+  it("filters remote config and searches on the server", async () => {
+    // the server's q and value_type (search reaches flags past the loaded pages)
+    const all = [flag(), flag({ key: "pricing", name: "Pricing", value_type: "json" })];
     const a = api({
-      "flags.list": () => ({
-        flags: [flag(), flag({ key: "pricing", name: "Pricing", value_type: "json" })],
-        next: null,
-      }),
+      "flags.list": (i) => {
+        const flags = all.filter(
+          (f) =>
+            (!i.q || `${f.key} ${f.name}`.toLowerCase().includes(String(i.q))) &&
+            (!i.value_type || f.value_type === i.value_type),
+        );
+        return { flags, next: null, total: flags.length };
+      },
     });
     const { findByRole, user, router } = renderRoute("/acme/app/staging/flags", { api: a });
     const table = await findByRole("table", { name: "Flags" });
     await user.type(await findByRole("searchbox", { name: "Search flags" }), "pric");
     await waitFor(() => expect(within(table).queryByText("New UI")).toBeNull());
+    expect(callsOf(a, "flags.list").some((c) => c.q === "pric" && c.env_id === "env_staging")).toBe(
+      true,
+    );
     await user.click(await findByRole("tab", { name: "Remote config" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ view: "config" }));
     expect(await findByRole("table", { name: "Remote config" })).toBeTruthy();
+    await waitFor(() =>
+      expect(callsOf(a, "flags.list").some((c) => c.value_type === "json")).toBe(true),
+    );
   });
 
   it("creates a flag and opens it", async () => {

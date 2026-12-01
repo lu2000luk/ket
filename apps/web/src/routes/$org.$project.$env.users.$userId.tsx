@@ -942,9 +942,9 @@ function UserComputed({ ctx, userId }: { ctx: Ctx; userId: string }) {
           rowKey={(d) => d.key}
           loading={q.isPending}
           empty={<EmptyState title={t("user.no_computed")} />}
+          paging={q}
         />
       )}
-      <LoadMore q={q} />
     </Section>
   );
 }
@@ -1066,10 +1066,13 @@ interface FlagLite {
 function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
   const write = can(ctx.project, "flags:write");
   const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
-  const q = useOpQuery<{ overrides: Override[] }>("flags.list_user_overrides", {
-    env_id: ctx.env.id,
-    user_id: userId,
-  });
+  const q = useOpPages<{ overrides: Override[]; next?: string | null }>(
+    "flags.list_user_overrides",
+    {
+      env_id: ctx.env.id,
+      user_id: userId,
+    },
+  );
   const flags = useOpPages<{ flags: FlagLite[]; next?: string | null }>("flags.list", {
     env_id: ctx.env.id,
     limit: 200,
@@ -1163,7 +1166,8 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
             controls={false}
             label={t("user.overrides")}
             columns={columns}
-            rows={q.data?.overrides}
+            rows={q.data?.pages.flatMap((p) => p.overrides ?? [])}
+            paging={q}
             rowKey={(o) => o.flag_key}
             loading={q.isPending}
             empty={<EmptyState title={t("user.no_overrides")} />}
