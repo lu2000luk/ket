@@ -536,6 +536,7 @@ function ModelSheet({
             [t("ai.tokenizer"), d.tokenizer ?? null],
             [t("ai.release_date"), d.release_date ?? null],
             [t("ai.effort_levels"), d.effort_levels?.length ? d.effort_levels.join(", ") : null],
+            ...paramFacts(d),
             [
               t("ai.capabilities"),
               d.capabilities?.length ? (
@@ -601,4 +602,14 @@ function ModelSheet({
       </FieldGroup>
     </SheetForm>
   );
+}
+
+/** The model's request-param override rows (04 §5.3), only those it sets. */
+function paramFacts(d: CatalogModel["data"]): [string, string][] {
+  const rows: [string, string | undefined][] = [
+    [t("ai.set_max_tokens_param"), d.max_tokens_param],
+    [t("ai.set_drop_params"), d.drop_params?.join(", ")],
+    [t("ai.set_force_effort"), d.force_reasoning_effort],
+  ];
+  return rows.filter((r): r is [string, string] => !!r[1]);
 }

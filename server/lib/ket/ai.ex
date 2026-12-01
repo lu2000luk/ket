@@ -69,6 +69,7 @@ defmodule Ket.AI do
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Audit,
       Ket.CH,
       Ket.Cluster,
       Ket.Cohorts,
@@ -166,6 +167,7 @@ defmodule Ket.AI do
       Observe,
       Observe.Read,
       Observe.Writer,
+      ParamCorrections,
       Playground,
       Plugins,
       Plugins.Healing,

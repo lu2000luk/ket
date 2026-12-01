@@ -11,9 +11,23 @@ defmodule KetWeb.AIParamHealTest do
   import ExUnit.CaptureLog
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.AI.{Adapter, AgentCall, Attempt, Provider, Providers, Spend}
+
+  alias Ket.AI.{
+    Adapter,
+    AgentCall,
+    Attempt,
+    Catalog,
+    ParamCorrections,
+    Provider,
+    ProviderRow,
+    Providers,
+    Spend
+  }
+
   alias Ket.AI.Adapter.OpenAI
   alias Ket.AI.Observe.Writer
+  alias Ket.AI.Router.Health
+  alias Ket.Audit.Entry
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
 
@@ -559,5 +573,182 @@ defmodule KetWeb.AIParamHealTest do
     {:ok, good_bin} = Ket.ID.decode(good.request_id, "air")
     assert [[uuid, "alias", "OpenAI: Unsupported parameter: 'max_tokens'"]] = ids
     assert {:ok, ^good_bin} = Ecto.UUID.dump(uuid)
+  end
+
+  # --- request parameters: settings, catalog, saved corrections (owner item 3b) --------------------------------------
+
+  test "provider settings and the catalog set the max-tokens field, drops and the effort; learned wins" do
+    generic = provider("http://vllm.local:8000/v1")
+
+    s = %{
+      "max_tokens_param" => "max_completion_tokens",
+      "drop_params" => ["temperature", "seed"]
+    }
+
+    p = %{generic | settings: s}
+    b = sent(p, %{"max_tokens" => 5, "temperature" => 1, "seed" => 3, "top_p" => 1})
+    assert b["max_completion_tokens"] == 5 and b["top_p"] == 1
+    refute Enum.any?(["max_tokens", "temperature", "seed"], &Map.has_key?(b, &1))
+    # strict-params keeps every param, renames only
+    assert sent(p, %{"temperature" => 1}, strict_params: true)["temperature"] == 1
+    # `auto` is the default rule
+    auto = %{generic | settings: %{"max_tokens_param" => "auto"}}
+    assert sent(auto, %{"max_tokens" => 5})["max_tokens"] == 5
+
+    # the catalog row replaces the provider's list (an empty one too) and its field; it forces the effort
+    cat = %{
+      "max_tokens_param" => "max_tokens",
+      "drop_params" => [],
+      "force_reasoning_effort" => "low"
+    }
+
+    b =
+      sent(p, %{"max_completion_tokens" => 5, "temperature" => 1, "reasoning_effort" => "high"},
+        catalog: cat
+      )
+
+    assert %{"max_tokens" => 5, "temperature" => 1, "reasoning_effort" => "low"} = b
+    # the effort is replaced only when the client sent one
+    refute Map.has_key?(sent(p, %{}, catalog: cat), "reasoning_effort")
+
+    # saved corrections beat the catalog; learned drops add up
+    saved = %{
+      p
+      | param_corrections: %{
+          "gpt-6-luna" => %{
+            "max_tokens_param" => "max_completion_tokens",
+            "drop_params" => ["top_p"]
+          }
+        }
+    }
+
+    b = sent(saved, %{"max_tokens" => 5, "top_p" => 1, "temperature" => 1}, catalog: cat)
+    assert b["max_completion_tokens"] == 5
+    refute Map.has_key?(b, "top_p")
+    assert b["temperature"] == 1
+  end
+
+  test "auto_correct_params false: no heal, the provider's 400 goes back" do
+    p = %{provider("https://api.openai.com/v1") | settings: %{"auto_correct_params" => false}}
+    a = %Attempt{format: :oa_chat, upstream_model: "m9", body: %{"max_tokens" => 9}}
+    assert :error = Adapter.heal(p, a, 400, @openai_400)
+    assert ParamCorrections.shape(p, "m9", nil).max == nil
+  end
+
+  defp prow(c), do: Repo.get!(ProviderRow, c.provider)
+
+  test "a successful heal is saved on the provider, audited, survives the node cache, and undo removes it",
+       c do
+    model = "gpt-6-luna;reject=max_tokens"
+    r = chat(c, model, %{max_tokens: 50})
+    assert r.status == 200
+    assert [_, _] = upstream_bodies()
+
+    assert %{
+             ^model => %{"max_tokens_param" => "max_completion_tokens", "at" => _, "warning" => w}
+           } =
+             prow(c).param_corrections
+
+    assert w =~ "max_tokens sent as max_completion_tokens"
+
+    assert [
+             %{actor_kind: "system", actor_id: "auto-corrected", op: "ai_providers.auto_correct"} =
+               a
+           ] =
+             Repo.all(from(e in Entry, where: e.resource_id == ^c.provider))
+
+    assert a.changes["param_corrections/#{model}"] == [
+             nil,
+             %{"max_tokens_param" => "max_completion_tokens"}
+           ]
+
+    # a restarted node (no L1) still sends the saved shape first; a second heal writes nothing
+    Health.forget_param_shape(c.provider, model)
+    r = chat(c, model, %{max_tokens: 60})
+    assert r.status == 200 and h(r, "ket-warning") == []
+    assert [%{"max_completion_tokens" => 60}] = upstream_bodies()
+
+    # the provider view shows it; undo (one field, then the model) clears it everywhere
+    {:ok, view} =
+      Ops.run("ai_providers.get", c.owner, %{
+        "org_id" => c.org,
+        "project_id" => c.prj,
+        "id" => c.provider
+      })
+
+    assert Map.has_key?(view.param_corrections, model)
+
+    input = %{
+      "org_id" => c.org,
+      "project_id" => c.prj,
+      "id" => c.provider,
+      "upstream_model" => model
+    }
+
+    assert {:error, %{code: :not_found}} =
+             Ops.run(
+               "ai_providers.undo_correction",
+               c.owner,
+               Map.put(input, "field", "drop_params")
+             )
+
+    {:ok, view} = Ops.run("ai_providers.undo_correction", c.owner, input)
+    assert view.param_corrections == %{}
+    assert prow(c).param_corrections == %{}
+    assert ParamCorrections.shape(row_provider(c), model, nil).max == nil
+    assert {:error, %{code: :not_found}} = Ops.run("ai_providers.undo_correction", c.owner, input)
+
+    # the upstream still rejects it: healed (and saved) again
+    r = chat(c, model, %{max_tokens: 70})
+    assert ["params: max_tokens sent as max_completion_tokens" <> _] = h(r, "ket-warning")
+    assert [_, _] = upstream_bodies()
+    assert Map.has_key?(prow(c).param_corrections, model)
+  end
+
+  defp row_provider(c),
+    do: %{id: c.provider, settings: %{}, param_corrections: prow(c).param_corrections}
+
+  test "save_auto_corrections false heals on this node only; the agent's heal saves too", c do
+    {:ok, _, _} =
+      Providers.update(
+        %{org_id: c.org, project_id: c.prj},
+        c.provider,
+        %{settings: %{"save_auto_corrections" => false}},
+        "t"
+      )
+
+    r = chat(c, "o9;reject=temperature", %{temperature: 0})
+    assert r.status == 200
+    assert ["params: temperature dropped" <> _] = h(r, "ket-warning")
+    assert prow(c).param_corrections == %{}
+
+    {:ok, _, _} =
+      Providers.update(%{org_id: c.org, project_id: c.prj}, c.provider, %{settings: %{}}, "t")
+
+    model = "gpt-6-luna;reject=max_completion_tokens"
+    {:ok, _} = Providers.set_direct(c.env, c.provider, model, true, :cancel)
+    body = %{"messages" => [%{"role" => "user", "content" => "hi"}], "max_tokens" => 100}
+    assert {:ok, _} = AgentCall.chat(c.env, "oai/" <> model, body, %{purpose: "fast"})
+    assert %{^model => %{"max_tokens_param" => "max_tokens"}} = prow(c).param_corrections
+  end
+
+  test "settings and catalog fields are validated" do
+    assert {:error, %{details: %{errors: %{"drop_params" => [_]}}}} =
+             Catalog.validate(%{"drop_params" => ["stream"]})
+
+    assert {:ok, _} =
+             Catalog.validate(%{
+               "drop_params" => ["top_p"],
+               "force_reasoning_effort" => "none"
+             })
+
+    cs =
+      ProviderRow.changeset(%ProviderRow{}, %{
+        settings: %{"drop_params" => ["model"], "max_tokens_param" => "x"}
+      })
+
+    errors = for {:settings, {m, _}} <- cs.errors, do: m
+    assert Enum.any?(errors, &(&1 =~ "drop_params lists"))
+    assert Enum.any?(errors, &(&1 =~ "max_tokens_param is auto"))
   end
 end

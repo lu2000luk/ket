@@ -58,8 +58,11 @@ defmodule Ket.AI.Catalog do
   @efforts ~w(minimal low medium high xhigh max)
   @fields Map.merge(Map.new(@ints, &{&1, :integer}), %{
             "kind" => {:enum, @kinds},
-            # the output-cap field of an OpenAI Chat body (04 §5.3): overrides the provider default
+            # request params of an openai provider (04 §5.3, `Ket.AI.ParamCorrections`): the output-cap field of a
+            # Chat body, params never sent (replaces the provider's list) and the reasoning_effort sent instead
             "max_tokens_param" => {:enum, ~w(max_tokens max_completion_tokens)},
+            "drop_params" => {:list, Ket.AI.ParamCorrections.droppable()},
+            "force_reasoning_effort" => {:enum, Ket.AI.ParamCorrections.efforts()},
             "name" => :string,
             "tokenizer" => :string,
             # ISO date (`2025-09-29`, or year / year-month) the vendor released the model

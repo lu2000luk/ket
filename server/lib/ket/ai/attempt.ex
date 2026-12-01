@@ -6,7 +6,9 @@ defmodule Ket.AI.Attempt do
   e.g. `anthropic-version`), `n` the attempt number (1-based), `prompt_cache_key` the auto OpenAI cache key of 04 §8.3
   (set by OA-format adapters when the client sent none), `api_version` the client's API version where the path
   carries one (Gemini Live `v1alpha`), `catalog` the target's catalog row data when the caller looked it up (with the
-  project's overrides), `strict_params` the client asked `ket-translation: strict-params` (no param is dropped).
+  project's overrides), `strict_params` the client asked `ket-translation: strict-params` (no param is dropped),
+  `correction` what the param self-heal changed and its warning (`Ket.AI.ParamCorrections`), saved once the healed
+  attempt succeeds.
   """
   @enforce_keys [:format, :upstream_model]
   defstruct [
@@ -17,6 +19,7 @@ defmodule Ket.AI.Attempt do
     :prompt_cache_key,
     :api_version,
     :catalog,
+    :correction,
     strict_params: false,
     op: :chat,
     stream: false,
@@ -33,6 +36,7 @@ defmodule Ket.AI.Attempt do
           prompt_cache_key: String.t() | nil,
           api_version: String.t() | nil,
           catalog: map() | nil,
+          correction: {map(), String.t()} | nil,
           strict_params: boolean(),
           op: :chat | :count_tokens | :edit | :variation | :translate,
           stream: boolean(),

@@ -1,6 +1,6 @@
 defmodule Ket.Ops.AI.Schemas do
   @moduledoc false
-  alias Ket.AI.Providers
+  alias Ket.AI.{ParamCorrections, Providers}
   alias OpenApiSpex.Schema
 
   @ts "2026-03-01T10:00:00.000Z"
@@ -93,9 +93,48 @@ defmodule Ket.Ops.AI.Schemas do
           description:
             "openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise"
         },
+        max_tokens_param: %Schema{
+          type: :string,
+          enum: ["auto", "max_tokens", "max_completion_tokens"],
+          description:
+            "openai: the field the output cap goes out as; auto (default) = max_completion_tokens on api.openai.com, the client's field elsewhere. A model's catalog row overrides it"
+        },
+        drop_params: %Schema{
+          type: :array,
+          items: %Schema{type: :string, enum: ParamCorrections.droppable()},
+          description:
+            "openai: params never sent upstream (a model's catalog drop_params replaces this list)"
+        },
+        auto_correct_params: %Schema{
+          type: :boolean,
+          description:
+            "openai: retry once with a param the upstream rejected renamed or dropped (default true)"
+        },
+        save_auto_corrections: %Schema{
+          type: :boolean,
+          description:
+            "openai: save what a successful retry learned on the provider (param_corrections, default true)"
+        },
         probe_path: %Schema{
           type: :string,
           description: "path of the test GET, overriding the apiType's"
+        }
+      }
+    }
+
+  def param_corrections,
+    do: %Schema{
+      type: :object,
+      description:
+        "openai: what the param self-heal saved per upstream model (undo with ai_providers.undo_correction)",
+      additionalProperties: %Schema{
+        type: :object,
+        properties: %{
+          max_tokens_param: %Schema{type: :string, enum: ["max_tokens", "max_completion_tokens"]},
+          drop_params: %Schema{type: :array, items: %Schema{type: :string}},
+          force_reasoning_effort: %Schema{type: :string},
+          at: %Schema{type: :string, format: :"date-time"},
+          warning: %Schema{type: :string, description: "the ket-warning of the healed request"}
         }
       }
     }
@@ -139,6 +178,7 @@ defmodule Ket.Ops.AI.Schemas do
           headers: %{},
           auth: "default",
           settings: %{},
+          param_corrections: %{},
           disabled: false,
           has_key: true,
           key: %{
@@ -172,6 +212,7 @@ defmodule Ket.Ops.AI.Schemas do
       headers: r.headers || %{},
       auth: r.auth,
       settings: r.settings || %{},
+      param_corrections: r.param_corrections || %{},
       disabled: r.disabled_at != nil,
       has_key: key != nil and key.values != [],
       key:
@@ -238,6 +279,7 @@ defmodule Ket.Ops.AI.Provider do
       headers: Schemas.headers(),
       auth: %Schema{type: :string, enum: ["default", "none"]},
       settings: Schemas.settings(),
+      param_corrections: Schemas.param_corrections(),
       disabled: %Schema{type: :boolean},
       has_key: %Schema{type: :boolean, description: "a key value exists (in some environment)"},
       key: %Schema{

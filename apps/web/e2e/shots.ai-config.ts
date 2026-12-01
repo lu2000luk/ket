@@ -63,7 +63,25 @@ const PROVIDERS = [
   }),
   provider("prv_02b2", "anthropic", "Anthropic", "anthropic", "https://api.anthropic.com"),
   provider("prv_03c3", "openai", "OpenAI", "openai", "https://api.openai.com/v1", {
-    settings: { ...settings, supports_responses: true, supports_batch: true },
+    settings: {
+      ...settings,
+      supports_responses: true,
+      supports_batch: true,
+      drop_params: ["seed"],
+    },
+    param_corrections: {
+      "gpt-5.1": {
+        max_tokens_param: "max_completion_tokens",
+        drop_params: ["temperature"],
+        at: ago(60 * 5),
+        warning: "params: max_tokens sent as max_completion_tokens (the model rejects max_tokens)",
+      },
+      "gpt-6-luna": {
+        force_reasoning_effort: "none",
+        at: ago(60 * 26),
+        warning: "params: reasoning_effort sent as none (the model refuses low here)",
+      },
+    },
   }),
   provider(
     "prv_04d4",
@@ -781,6 +799,17 @@ export const AI_CONFIG_SHOTS: Shot[] = [
   { area: "ai-config", name: "providers", route: `${base}/providers`, ops: providers },
   {
     area: "ai-config",
+    name: "provider-request-params",
+    route: `${base}/providers`,
+    ops: providers,
+    play: async (page) => {
+      await page.getByRole("table").getByText("OpenAI", { exact: true }).click();
+      const group = page.getByRole("dialog").getByRole("group", { name: "Request parameters" });
+      await group.getByText("Auto-corrections", { exact: true }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    area: "ai-config",
     name: "providers-empty",
     route: "/acme/web/dev/ai/providers",
     ops: {
@@ -835,6 +864,18 @@ export const AI_CONFIG_SHOTS: Shot[] = [
       await page.getByRole("menuitem", { name: "Edit" }).click();
       await page.getByRole("dialog").waitFor();
       await page.getByRole("button", { name: "Add Release date" }).click();
+    },
+  },
+  {
+    area: "ai-config",
+    name: "catalog-model-params",
+    route: `${base}/catalog`,
+    ops: { ...providers, "ai_catalog.list": catalog },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Actions for openrouter/openai/gpt-5-mini" }).click();
+      await page.getByRole("menuitem", { name: "Edit" }).click();
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "Add Request parameters" }).click();
     },
   },
   {

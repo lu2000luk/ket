@@ -1696,6 +1696,7 @@ defmodule KetWeb.AI.Proxy do
     case Relay.open(upstream, ttfb_ms: ttfb) do
       {:ok, %{status: s} = r} when s in 200..299 ->
         Health.record(hkey, :ok, ttft_ms: div(now_us() - t_sent, 1000))
+        Adapter.healed(ctx.target.provider, ctx.attempt)
         deliver(conn, log_attempt(ctx, %{status: s}), r, n, t_sent)
 
       {:ok, r} ->
