@@ -255,8 +255,14 @@ defmodule Ket.Ops.Shares.List do
       title: "SharesListInput",
       type: :object,
       properties:
-        Map.merge(Page.input(), %{
+        Map.merge(Page.search_input("label or target name"), %{
           org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
+          mode: %Schema{type: :string, enum: ~w(link embed), description: "only this mode"},
+          status: %Schema{
+            type: :string,
+            enum: ~w(active expired revoked),
+            description: "only this status (revoked implies include_revoked)"
+          },
           project_id: %Schema{type: :string, description: "only this project's shares"},
           env_id: %Schema{type: :string, description: "only this environment's shares"},
           target_id: %Schema{
@@ -278,7 +284,11 @@ defmodule Ket.Ops.Shares.List do
     OpenApiSpex.schema(%{
       title: "SharesListOutput",
       type: :object,
-      properties: %{shares: %Schema{type: :array, items: Share}, next: Page.next()}
+      properties: %{
+        shares: %Schema{type: :array, items: Share},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -287,8 +297,9 @@ defmodule Ket.Ops.Shares.List do
     summary: "List public links and embeds",
     description: """
     The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),
-    last view (updated at most once a minute) and who created it. Narrow by project, environment or target;
-    revoked shares only with include_revoked. Tokens and embed keys are never listed.
+    last view (updated at most once a minute) and who created it. Narrow by project, environment, target, mode or
+    status; revoked shares only with include_revoked (or status revoked). `q` searches label and target name,
+    `total` counts the matches. Tokens and embed keys are never listed.
     """,
     permission: "dashboards:share",
     scope: :org,
@@ -300,7 +311,7 @@ defmodule Ket.Ops.Shares.List do
     examples: [
       %{
         input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
-        output: %{shares: [Share.example()], next: nil},
+        output: %{shares: [Share.example()], next: nil, total: 1},
         note: "every share of the org"
       }
     ]
@@ -313,11 +324,13 @@ defmodule Ket.Ops.Shares.List do
       env_id: t.env_id,
       project_id: t.project_id,
       target_id: input.target_id,
-      include_revoked: input.include_revoked
+      include_revoked: input.include_revoked,
+      mode: input.mode,
+      status: input.status
     ]
 
-    with {:ok, {rows, next}} <- Shares.page(t.org_id, filters ++ Page.opts(input)) do
-      {:ok, %{shares: Enum.map(rows, &Share.render/1), next: next}}
+    with {:ok, {rows, next, total}} <- Shares.page(t.org_id, filters ++ Page.opts(input)) do
+      {:ok, %{shares: Enum.map(rows, &Share.render/1), next: next, total: total}}
     end
   end
 end

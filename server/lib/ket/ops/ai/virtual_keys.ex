@@ -180,7 +180,17 @@ defmodule Ket.Ops.AI.VirtualKeys.List do
     OpenApiSpex.schema(%{
       title: "AiVirtualKeysListInput",
       type: :object,
-      properties: Map.merge(%{env_id: VirtualKey.env_id()}, Page.input()),
+      properties:
+        Map.merge(
+          %{
+            env_id: VirtualKey.env_id(),
+            revoked: %Schema{
+              type: :boolean,
+              description: "true lists only revoked keys, false only live ones (default: both)"
+            }
+          },
+          Page.search_input("key name or prefix")
+        ),
       required: [:env_id],
       additionalProperties: false
     })
@@ -193,7 +203,11 @@ defmodule Ket.Ops.AI.VirtualKeys.List do
     OpenApiSpex.schema(%{
       title: "AiVirtualKeysListOutput",
       type: :object,
-      properties: %{virtual_keys: %Schema{type: :array, items: VirtualKey}, next: Page.next()}
+      properties: %{
+        virtual_keys: %Schema{type: :array, items: VirtualKey},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -203,7 +217,8 @@ defmodule Ket.Ops.AI.VirtualKeys.List do
     description: """
     Lists the environment's AI virtual keys (ket_vk_, revoked ones included) with their AI settings: allowed
     model names, raw model access, linked budget, browser origins, user token requirement, bound user, own rate
-    limits and callback hosts. Never returns the token. Paged by id with limit (default 50) and after.
+    limits and callback hosts. Never returns the token. Paged by id with limit (default 50) and after; q searches
+    the key's name and prefix, revoked narrows to revoked (true) or live (false) keys, total counts the matches.
     """,
     permission: "keys:read",
     scope: :environment,
@@ -215,18 +230,25 @@ defmodule Ket.Ops.AI.VirtualKeys.List do
     examples: [
       %{
         input: %{env_id: VirtualKey.ids().env_id},
-        output: %{virtual_keys: [VirtualKey.example()], next: nil},
+        output: %{virtual_keys: [VirtualKey.example()], next: nil, total: 1},
         note: "every virtual key"
       }
     ]
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <-
-           Budgets.list_virtual_keys(opts[:target].env_id, Page.opts(input)),
+    with {:ok, {rows, next, total}} <-
+           Budgets.list_virtual_keys(
+             opts[:target].env_id,
+             [revoked: input.revoked] ++ Page.opts(input)
+           ),
          do:
            {:ok,
-            %{virtual_keys: Enum.map(rows, fn {k, v} -> VirtualKey.view(k, v) end), next: next}}
+            %{
+              virtual_keys: Enum.map(rows, fn {k, v} -> VirtualKey.view(k, v) end),
+              next: next,
+              total: total
+            }}
   end
 end
 

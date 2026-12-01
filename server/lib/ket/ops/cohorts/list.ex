@@ -13,9 +13,9 @@ defmodule Ket.Ops.Cohorts.List do
       title: "CohortsListInput",
       type: :object,
       properties:
-        Map.put(Page.input(), :project_id, %Schema{
-          type: :string,
-          description: "Project id (`prj_...`)"
+        Map.merge(Page.search_input("name or description"), %{
+          project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+          kind: %Schema{type: :string, enum: ~w(dynamic static), description: "only this kind"}
         }),
       required: [:project_id],
       additionalProperties: false
@@ -29,7 +29,11 @@ defmodule Ket.Ops.Cohorts.List do
     OpenApiSpex.schema(%{
       title: "CohortsListOutput",
       type: :object,
-      properties: %{cohorts: %Schema{type: :array, items: Cohort}, next: Page.next()}
+      properties: %{
+        cohorts: %Schema{type: :array, items: Cohort},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -38,7 +42,8 @@ defmodule Ket.Ops.Cohorts.List do
     summary: "List cohorts",
     description: """
     Lists the project's cohorts, oldest first, `limit` per page (default 50); pass `next` as `after` for the
-    following page. Static cohorts show `id_count` instead of their id list (cohorts.get returns it).
+    following page; `q` searches name and description, `kind` narrows to dynamic or static, `total` counts the
+    matches. Static cohorts show `id_count` instead of their id list (cohorts.get returns it).
     """,
     permission: "cohorts:read",
     scope: :project,
@@ -63,7 +68,8 @@ defmodule Ket.Ops.Cohorts.List do
               updated_at: "2026-03-01T10:00:00.000Z"
             }
           ],
-          next: nil
+          next: nil,
+          total: 1
         },
         note: "all cohorts"
       }
@@ -71,7 +77,10 @@ defmodule Ket.Ops.Cohorts.List do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {cohorts, next}} <- Ket.Cohorts.page(opts[:target].project_id, Page.opts(input)),
-         do: {:ok, %{cohorts: Enum.map(cohorts, &Cohort.render(&1, false)), next: next}}
+    with {:ok, {cohorts, next, total}} <-
+           Ket.Cohorts.page(opts[:target].project_id, [kind: input.kind] ++ Page.opts(input)),
+         do:
+           {:ok,
+            %{cohorts: Enum.map(cohorts, &Cohort.render(&1, false)), next: next, total: total}}
   end
 end

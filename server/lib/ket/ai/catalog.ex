@@ -40,7 +40,12 @@ defmodule Ket.AI.Catalog do
   @external_resource @path
   @shipped_doc @path |> File.read!() |> Jason.decode!()
   @shipped_from @shipped_doc |> Map.fetch!("effective_from") |> DateTime.from_iso8601() |> elem(1)
-  @shipped Map.fetch!(@shipped_doc, "sources")
+  # `verify` marks a fact to re-check against the vendor's docs: it stays in the file, never in a served row
+  @shipped @shipped_doc
+           |> Map.fetch!("sources")
+           |> Map.new(fn {src, models} ->
+             {src, Map.new(models, fn {m, d} -> {m, Map.delete(d, "verify")} end)}
+           end)
 
   @key {__MODULE__, :base}
   @sync_url "https://openrouter.ai/api/v1/models"

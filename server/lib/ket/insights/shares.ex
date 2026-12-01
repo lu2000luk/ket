@@ -15,7 +15,7 @@ defmodule Ket.Insights.Shares do
   """
   use Ket.ID.Schema, prefix: "shl"
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, select: 3]
 
   alias Ket.{Error, Repo}
   alias Ket.Insights.{Dashboards, Saved}
@@ -209,16 +209,57 @@ defmodule Ket.Insights.Shares do
   # bound to the token's hash: an envelope copied to another row does not open
   defp aad(token), do: "share_links:" <> Base.encode16(hash(token), case: :lower)
 
-  @doc "One page of the org's shares, newest first; `opts`: `env_id`, `project_id`, `target_id`, `limit`, `after`."
-  @spec page(String.t(), keyword) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  @doc """
+  One page of the org's shares, newest first, and the count of matches; `opts`: `env_id`, `project_id`,
+  `target_id`, `mode`, `status` (active, expired, revoked), `include_revoked`, `q` (label or target name), `limit`,
+  `after`.
+  """
+  @spec page(String.t(), keyword) ::
+          {:ok, {[t], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def page(org_id, opts) do
     q = from(s in __MODULE__, where: s.org_id == ^org_id)
     q = if v = opts[:env_id], do: from(s in q, where: s.env_id == ^v), else: q
     q = if v = opts[:project_id], do: from(s in q, where: s.project_id == ^v), else: q
     q = if v = opts[:target_id], do: from(s in q, where: s.target_id == ^v), else: q
-    q = if opts[:include_revoked], do: q, else: from(s in q, where: is_nil(s.revoked_at))
-    Repo.Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+    q = if v = opts[:mode], do: from(s in q, where: s.mode == ^v), else: q
+
+    q =
+      if opts[:include_revoked] || opts[:status] == "revoked",
+        do: q,
+        else: from(s in q, where: is_nil(s.revoked_at))
+
+    q
+    |> by_status(opts[:status], DateTime.utc_now())
+    |> search(opts[:q])
+    |> Repo.Page.counted([desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
   end
+
+  defp by_status(q, "revoked", _now), do: from(s in q, where: not is_nil(s.revoked_at))
+  defp by_status(q, "expired", now), do: from(s in q, where: s.expires_at <= ^now)
+  defp by_status(q, "active", now), do: from(s in q, where: s.expires_at > ^now)
+  defp by_status(q, _, _now), do: q
+
+  # the label, or the name of the shared dashboard or insight (target ids of matching names, capped)
+  defp search(q, text) when is_binary(text) and text != "" do
+    names = fn schema ->
+      Repo.all(
+        from(r in Repo.Page.search(schema, [:name], text),
+          where: is_nil(r.deleted_at),
+          select: r.id,
+          limit: 1000
+        )
+      )
+    end
+
+    ids = names.(Dashboards) ++ names.(Saved)
+    labeled = Repo.Page.search(__MODULE__, [:label], text)
+
+    from(s in q,
+      where: s.id in subquery(select(labeled, [l], l.id)) or s.target_id in ^ids
+    )
+  end
+
+  defp search(q, _text), do: q
 
   @spec get(String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
   def get(org_id, id) do

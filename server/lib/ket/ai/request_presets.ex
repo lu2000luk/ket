@@ -40,12 +40,19 @@ defmodule Ket.AI.RequestPresets do
 
   # --- reads ------------------------------------------------------------------------------------------------------
 
-  @doc "A page of the project's presets by name, each with its latest version and labels."
-  @spec list(String.t(), keyword()) :: {:ok, {[view()], String.t() | nil}} | {:error, Error.t()}
+  @doc """
+  A page of the project's presets by name, each with its latest version and labels, and the count of matches;
+  `opts[:q]` searches name and description.
+  """
+  @spec list(String.t(), keyword()) ::
+          {:ok, {[view()], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def list(project_id, opts) do
-    with {:ok, {page, next}} <-
-           Repo.Page.query(live(project_id), [asc: :name], opts[:limit], opts[:after]) do
-      {:ok, {Enum.map(page, &view(&1, nil)), next}}
+    with {:ok, {page, next, total}} <-
+           project_id
+           |> live()
+           |> Repo.Page.search([:name, :description], opts[:q])
+           |> Repo.Page.counted([asc: :name], opts[:limit], opts[:after]) do
+      {:ok, {Enum.map(page, &view(&1, nil)), next, total}}
     end
   end
 

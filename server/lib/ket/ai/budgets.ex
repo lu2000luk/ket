@@ -788,22 +788,36 @@ defmodule Ket.AI.Budgets do
     end
   end
 
-  @doc "A page of `env_id`'s virtual keys (revoked ones too) as `{key, settings}`."
+  @doc """
+  A page of `env_id`'s virtual keys (revoked ones too) as `{key, settings}`, and the count of matches;
+  `opts[:q]` searches the key's name and display prefix, `revoked: true | false` keeps only revoked or live keys.
+  """
   @spec list_virtual_keys(String.t(), keyword()) ::
-          {:ok, {list(), String.t() | nil}} | {:error, Error.t()}
+          {:ok, {list(), String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def list_virtual_keys(env_id, opts) do
-    with {:ok, {rows, next}} <-
-           Repo.Page.query(
-             from(v in VirtualKey, where: v.env_id == ^env_id),
-             [asc: :key_id],
-             opts[:limit],
-             opts[:after]
-           ) do
+    q = from(v in VirtualKey, where: v.env_id == ^env_id)
+
+    keys =
+      Ket.Keys.Key
+      |> Repo.Page.search([:name, :display_prefix], opts[:q])
+      |> revoked(opts[:revoked])
+
+    q =
+      if opts[:q] in [nil, ""] and opts[:revoked] == nil,
+        do: q,
+        else: from(v in q, where: v.key_id in subquery(select(keys, [k], k.id)))
+
+    with {:ok, {rows, next, total}} <-
+           Repo.Page.counted(q, [asc: :key_id], opts[:limit], opts[:after]) do
       ids = Enum.map(rows, & &1.key_id)
       keys = from(k in Ket.Keys.Key, where: k.id in ^ids) |> Repo.all() |> Map.new(&{&1.id, &1})
-      {:ok, {for(v <- rows, k = keys[v.key_id], do: {k, v}), next}}
+      {:ok, {for(v <- rows, k = keys[v.key_id], do: {k, v}), next, total}}
     end
   end
+
+  defp revoked(q, true), do: from(k in q, where: not is_nil(k.revoked_at))
+  defp revoked(q, false), do: from(k in q, where: is_nil(k.revoked_at))
+  defp revoked(q, nil), do: q
 
   @doc "Changes a virtual key's settings (and `name`); returns `{key, new, old}`."
   @spec update_virtual_key(String.t(), String.t(), map()) ::

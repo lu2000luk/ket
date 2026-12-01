@@ -113,12 +113,14 @@ defmodule Ket.Ops.Events.ListDefinitions do
     @moduledoc false
     require OpenApiSpex
     alias Ket.Ops.Events.Schemas
+    alias Ket.Ops.Page
 
     OpenApiSpex.schema(%{
       title: "EventsListDefinitionsOutput",
       type: :object,
       properties: %{
-        definitions: %Schema{type: :array, items: Schemas.definition()}
+        definitions: %Schema{type: :array, items: Schemas.definition()},
+        total: Page.total()
       },
       required: [:definitions]
     })
@@ -131,7 +133,7 @@ defmodule Ket.Ops.Events.ListDefinitions do
     Lists the event names a project has seen (discovered hourly from ingested events) or declared, by name:
     description, tags, verified (the strict-schema allowlist), hidden, builtin ($-names Ket defines), first and last
     seen, and the 30-day volume (bots excluded). Filters: search (substring), verified, hidden (default excludes
-    hidden ones), limit, offset.
+    hidden ones), limit, offset; total counts every match (page on with offset while it is larger).
     """,
     permission: "events:read",
     scope: :project,
@@ -157,7 +159,8 @@ defmodule Ket.Ops.Events.ListDefinitions do
               last_seen: "2026-03-01T10:00:00.000Z",
               volume_30d: 310
             }
-          ]
+          ],
+          total: 1
         },
         note: "by name"
       }
@@ -165,8 +168,14 @@ defmodule Ket.Ops.Events.ListDefinitions do
 
   @impl true
   def run(_actor, input, opts) do
-    defs = Ket.Events.list_definitions(opts[:target].project_id, Ket.Op.params(input))
-    {:ok, %{definitions: Enum.map(defs, &Schemas.render_definition/1)}}
+    filters = Ket.Op.params(input)
+    defs = Ket.Events.list_definitions(opts[:target].project_id, filters)
+
+    {:ok,
+     %{
+       definitions: Enum.map(defs, &Schemas.render_definition/1),
+       total: Ket.Events.count_definitions(opts[:target].project_id, filters)
+     }}
   end
 end
 
@@ -381,11 +390,15 @@ defmodule Ket.Ops.Events.ListProperties do
     @moduledoc false
     require OpenApiSpex
     alias Ket.Ops.Events.Schemas
+    alias Ket.Ops.Page
 
     OpenApiSpex.schema(%{
       title: "EventsListPropertiesOutput",
       type: :object,
-      properties: %{properties: %Schema{type: :array, items: Schemas.property()}},
+      properties: %{
+        properties: %Schema{type: :array, items: Schemas.property()},
+        total: Page.total()
+      },
       required: [:properties]
     })
   end
@@ -397,7 +410,7 @@ defmodule Ket.Ops.Events.ListProperties do
     Lists the event property keys a project has seen (discovered hourly with their types: string, number, boolean,
     datetime, array, object or mixed) or declared, by key: pii tag (hash or drop, enforced at ingest),
     description, tags, hidden, first and last seen. Nested keys are dotted paths. Filters: search, pii, hidden,
-    limit, offset.
+    limit, offset; total counts every match.
     """,
     permission: "events:read",
     scope: :project,
@@ -422,7 +435,8 @@ defmodule Ket.Ops.Events.ListProperties do
               first_seen: "2026-02-01T10:00:00.000Z",
               last_seen: "2026-03-01T10:00:00.000Z"
             }
-          ]
+          ],
+          total: 1
         },
         note: "PII keys"
       }
@@ -430,8 +444,14 @@ defmodule Ket.Ops.Events.ListProperties do
 
   @impl true
   def run(_actor, input, opts) do
-    props = Ket.Events.list_properties(opts[:target].project_id, Ket.Op.params(input))
-    {:ok, %{properties: Enum.map(props, &Schemas.render_property/1)}}
+    filters = Ket.Op.params(input)
+    props = Ket.Events.list_properties(opts[:target].project_id, filters)
+
+    {:ok,
+     %{
+       properties: Enum.map(props, &Schemas.render_property/1),
+       total: Ket.Events.count_properties(opts[:target].project_id, filters)
+     }}
   end
 end
 

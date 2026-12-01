@@ -610,12 +610,19 @@ defmodule Ket.Policies do
     Repo.one!(if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q)
   end
 
-  @doc "One page of the env's policies, oldest first (`Ket.Repo.Page`): `opts` `limit`, `after`, `status`."
-  @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  @doc """
+  One page of the env's policies, oldest first, and the count of matches (`Ket.Repo.Page.counted/4`): `opts`
+  `limit`, `after`, `status`, `q` (key or name).
+  """
+  @spec page(String.t(), keyword()) ::
+          {:ok, {[Policy.t()], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
   def page(env_id, opts) do
     q = live(env_id)
     q = if opts[:status], do: from(p in q, where: p.status == ^opts[:status]), else: q
-    Repo.Page.query(q, [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
+
+    q
+    |> Repo.Page.search([:key, :name], opts[:q])
+    |> Repo.Page.counted([asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
   end
 
   defp live(env_id), do: from(p in Policy, where: p.env_id == ^env_id and is_nil(p.deleted_at))

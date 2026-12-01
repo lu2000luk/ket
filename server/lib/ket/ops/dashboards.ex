@@ -360,7 +360,8 @@ defmodule Ket.Ops.Dashboards.List do
     OpenApiSpex.schema(%{
       title: "DashboardsListInput",
       type: :object,
-      properties: Map.put(Page.input(), :project_id, Dashboard.project_schema()),
+      properties:
+        Map.put(Page.search_input("name or description"), :project_id, Dashboard.project_schema()),
       required: [:project_id],
       additionalProperties: false
     })
@@ -375,7 +376,11 @@ defmodule Ket.Ops.Dashboards.List do
     OpenApiSpex.schema(%{
       title: "DashboardsListOutput",
       type: :object,
-      properties: %{dashboards: %Schema{type: :array, items: Dashboard}, next: Page.next()}
+      properties: %{
+        dashboards: %Schema{type: :array, items: Dashboard},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -384,7 +389,7 @@ defmodule Ket.Ops.Dashboards.List do
     summary: "List dashboards",
     description: """
     Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as
-    `after` for the following page.
+    `after` for the following page. `q` searches name and description; `total` counts the matches.
     """,
     permission: "insights:read",
     resource_key: {:dashboard, :list},
@@ -397,7 +402,7 @@ defmodule Ket.Ops.Dashboards.List do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q"},
-        output: %{dashboards: [Dashboard.example()], next: nil},
+        output: %{dashboards: [Dashboard.example()], next: nil, total: 1},
         note: "the project's dashboards"
       }
     ]
@@ -406,10 +411,16 @@ defmodule Ket.Ops.Dashboards.List do
   def run(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, {rows, next}} <- Dashboards.page(t.project_id, Page.opts(input)) do
+    with {:ok, {rows, next, total}} <- Dashboards.page(t.project_id, Page.opts(input)) do
       # R-19: a key whose grants match dashboard names sees only those
       rows = Ket.Authz.filter_keys(actor, "insights:read", t, "dashboard", rows, & &1.name)
-      {:ok, %{dashboards: Enum.map(rows, &Dashboard.render/1), next: next}}
+
+      {:ok,
+       %{
+         dashboards: Enum.map(rows, &Dashboard.render/1),
+         next: next,
+         total: Page.total(actor, total)
+       }}
     end
   end
 end

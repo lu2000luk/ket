@@ -110,7 +110,11 @@ defmodule Ket.Ops.AI.Catalog.List do
     OpenApiSpex.schema(%{
       title: "AiCatalogListOutput",
       type: :object,
-      properties: %{models: %Schema{type: :array, items: CatalogModel}, next: Page.next()}
+      properties: %{
+        models: %Schema{type: :array, items: CatalogModel},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -123,7 +127,7 @@ defmodule Ket.Ops.AI.Catalog.List do
     overrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access is the
     effective state, direct_access_source says whether it is a per-model choice (ai_direct_models.set) or the
     default (ai_direct_models.get_default). Filters provider_id, kind, capability, q. Paged by the direct name,
-    `limit` (default 50) and `after`.
+    `limit` (default 50) and `after`; `total` counts the matches.
     """,
     permission: "ai:read",
     scope: :environment,
@@ -135,7 +139,7 @@ defmodule Ket.Ops.AI.Catalog.List do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", capability: "json_schema"},
-        output: %{models: [CatalogModel.example()], next: nil},
+        output: %{models: [CatalogModel.example()], next: nil, total: 1},
         note: "models with structured output"
       }
     ]
@@ -146,7 +150,7 @@ defmodule Ket.Ops.AI.Catalog.List do
     rows = Catalog.browse(opts[:target].env_id, filters)
 
     with {:ok, {page, next}} <- Ket.Repo.Page.list(rows, & &1.model, input.limit, input.after),
-         do: {:ok, %{models: page, next: next}}
+         do: {:ok, %{models: page, next: next, total: length(rows)}}
   end
 end
 

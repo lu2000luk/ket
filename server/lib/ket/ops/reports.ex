@@ -547,7 +547,7 @@ defmodule Ket.Ops.Reports.List do
     OpenApiSpex.schema(%{
       title: "ReportsListInput",
       type: :object,
-      properties: Map.put(Page.input(), :env_id, Report.env_schema()),
+      properties: Map.put(Page.search_input("name or description"), :env_id, Report.env_schema()),
       required: [:env_id],
       additionalProperties: false
     })
@@ -562,7 +562,11 @@ defmodule Ket.Ops.Reports.List do
     OpenApiSpex.schema(%{
       title: "ReportsListOutput",
       type: :object,
-      properties: %{reports: %Schema{type: :array, items: Report}, next: Page.next()}
+      properties: %{
+        reports: %Schema{type: :array, items: Report},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -571,7 +575,8 @@ defmodule Ket.Ops.Reports.List do
     summary: "List scheduled reports",
     description: """
     Lists the environment's scheduled reports with their next run and latest run, newest first, `limit` per
-    page (default 50); pass `next` as `after` for the following page.
+    page (default 50); pass `next` as `after` for the following page. `q` searches name and description; `total`
+    counts the matches.
     """,
     permission: "insights:read",
     scope: :environment,
@@ -583,7 +588,7 @@ defmodule Ket.Ops.Reports.List do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
-        output: %{reports: [Report.example()], next: nil},
+        output: %{reports: [Report.example()], next: nil, total: 1},
         note: "the environment's reports"
       }
     ]
@@ -592,9 +597,10 @@ defmodule Ket.Ops.Reports.List do
   def run(_actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, {rows, next}} <- Reports.page(t.env_id, Page.opts(input)) do
+    with {:ok, {rows, next, total}} <- Reports.page(t.env_id, Page.opts(input)) do
       last = ReportRun.latest(t.env_id, Enum.map(rows, & &1.id))
-      {:ok, %{reports: Enum.map(rows, &Report.render(&1, last[&1.id])), next: next}}
+
+      {:ok, %{reports: Enum.map(rows, &Report.render(&1, last[&1.id])), next: next, total: total}}
     end
   end
 end

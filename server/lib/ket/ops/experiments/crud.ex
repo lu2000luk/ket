@@ -239,9 +239,13 @@ defmodule Ket.Ops.Experiments.List do
       title: "ExperimentsListInput",
       type: :object,
       properties:
-        Map.merge(Page.input(), %{
+        Map.merge(Page.search_input("key, name or hypothesis"), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-          status: %Schema{type: :string, enum: ~w(draft running stopped concluded archived)}
+          status: %Schema{type: :string, enum: ~w(draft running stopped concluded archived)},
+          archived: %Schema{
+            type: :boolean,
+            description: "false leaves archived experiments out (default: every status)"
+          }
         }),
       required: [:env_id],
       additionalProperties: false
@@ -257,7 +261,11 @@ defmodule Ket.Ops.Experiments.List do
     OpenApiSpex.schema(%{
       title: "ExperimentsListOutput",
       type: :object,
-      properties: %{experiments: %Schema{type: :array, items: Experiment}, next: Page.next()}
+      properties: %{
+        experiments: %Schema{type: :array, items: Experiment},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -265,8 +273,9 @@ defmodule Ket.Ops.Experiments.List do
     name: "experiments.list",
     summary: "List experiments",
     description: """
-    Lists the environment's experiments (or only one `status`), newest first, `limit` per page (default 50); pass
-    `next` as `after` for the following page.
+    Lists the environment's experiments (or only one `status`; `archived: false` leaves archived ones out), newest
+    first, `limit` per page (default 50); pass `next` as `after` for the following page. `q` searches key, name and
+    hypothesis; `total` counts the matches.
     """,
     permission: "experiments:read",
     scope: :environment,
@@ -279,7 +288,7 @@ defmodule Ket.Ops.Experiments.List do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", status: "running"},
-        output: %{experiments: [Experiment.example("running")], next: nil},
+        output: %{experiments: [Experiment.example("running")], next: nil, total: 1},
         note: "running experiments"
       }
     ]
@@ -287,10 +296,10 @@ defmodule Ket.Ops.Experiments.List do
   @impl true
   def run(_actor, input, opts) do
     status = input.status && String.to_existing_atom(input.status)
-    page = Keyword.put(Page.opts(input), :status, status)
+    page = Page.opts(input) ++ [status: status, archived: input.archived]
 
-    with {:ok, {es, next}} <- Ket.Experiments.page(opts[:target].env_id, page),
-         do: {:ok, %{experiments: Enum.map(es, &Experiment.render/1), next: next}}
+    with {:ok, {es, next, total}} <- Ket.Experiments.page(opts[:target].env_id, page),
+         do: {:ok, %{experiments: Enum.map(es, &Experiment.render/1), next: next, total: total}}
   end
 end
 

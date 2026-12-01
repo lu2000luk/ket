@@ -49,6 +49,58 @@ defmodule Ket.Repo.Page do
     end
   end
 
+  @doc "`query/4` plus the number of rows of `queryable` over all pages: `{:ok, {rows, next, total}}`."
+  @spec counted(Ecto.Queryable.t(), keyword(atom()), pos_integer() | nil, String.t() | nil) ::
+          {:ok, {[term()], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
+  def counted(queryable, order, limit, cursor) do
+    with {:ok, {rows, next}} <- query(queryable, order, limit, cursor),
+         do: {:ok, {rows, next, Ket.Repo.aggregate(queryable, :count)}}
+  end
+
+  @doc """
+  `queryable` narrowed to the rows where one of the text `fields` (of the first binding) contains `q`, ignoring
+  ASCII case; a nil or blank `q` keeps every row. `%`, `_` and backslashes in `q` match themselves.
+  """
+  @spec search(Ecto.Queryable.t(), [atom()], String.t() | nil) :: Ecto.Query.t()
+  def search(queryable, fields, q) do
+    case needle(q) do
+      nil ->
+        Ecto.Queryable.to_query(queryable)
+
+      n ->
+        pattern = "%" <> String.replace(n, ~r/[\\%_]/, "\\\\\\0") <> "%"
+
+        any =
+          Enum.reduce(fields, dynamic([_r], false), fn f, acc ->
+            dynamic(
+              [r],
+              ^acc or
+                fragment("lower(coalesce(?, '')) LIKE ? ESCAPE '\\'", field(r, ^f), ^pattern)
+            )
+          end)
+
+        where(queryable, ^any)
+    end
+  end
+
+  @doc "Whether one of `texts` (nils skipped) contains `q`, ignoring case; a nil or blank `q` matches everything."
+  @spec matches?(String.t() | nil, [String.t() | nil]) :: boolean()
+  def matches?(q, texts) do
+    case needle(q) do
+      nil -> true
+      n -> Enum.any?(texts, &(is_binary(&1) and String.contains?(String.downcase(&1), n)))
+    end
+  end
+
+  defp needle(q) when is_binary(q) do
+    case String.trim(q) do
+      "" -> nil
+      t -> String.downcase(t)
+    end
+  end
+
+  defp needle(_), do: nil
+
   defp limit(nil), do: @default
   defp limit(n), do: n |> min(@max) |> max(1)
 

@@ -78,7 +78,8 @@
       },
       {
         "match": "gpt-5*",
-        "note": "reasoning models: non-default sampling is rejected [verify]",
+        "note": "reasoning models: non-default sampling is rejected",
+        "verify": true,
         "flags": {
           "sampling": ["stop", "seed", "logprobs", "top_logprobs"],
           "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]
@@ -86,7 +87,8 @@
       },
       {
         "match": "gpt-6*",
-        "note": "reasoning models like GPT-5; chat completions refuse function tools with an effort, so Ket sends those to api.openai.com as Responses [verify]",
+        "note": "reasoning models like GPT-5; chat completions refuse function tools with an effort, so Ket sends those to api.openai.com as Responses",
+        "verify": true,
         "flags": {
           "sampling": ["stop", "seed", "logprobs", "top_logprobs"],
           "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]
@@ -138,7 +140,8 @@
       },
       {
         "match": "claude-sonnet-5*",
-        "note": "current models: sampling rejected, adaptive thinking with effort [verify]",
+        "note": "current models: sampling rejected, adaptive thinking with effort",
+        "verify": true,
         "flags": {
           "sampling": ["stop"],
           "effort_levels": ["low", "medium", "high", "xhigh", "max"],
@@ -149,7 +152,8 @@
       },
       {
         "match": "claude-opus-5*",
-        "note": "Opus 5.5 migration guide: non-default temperature/top_p/top_k rejected, effort low..max, thinking cannot be disabled, forced tool_choice rejected with thinking on [verify]",
+        "note": "Opus 5.5 migration guide: non-default temperature/top_p/top_k rejected, effort low..max, thinking cannot be disabled, forced tool_choice rejected with thinking on",
+        "verify": true,
         "flags": {
           "sampling": ["stop"],
           "effort_levels": ["low", "medium", "high", "xhigh", "max"],
@@ -188,12 +192,14 @@
       },
       {
         "match": "gemini-2.5-pro*",
-        "note": "thinking cannot be turned off [verify]",
+        "note": "thinking cannot be turned off",
+        "verify": true,
         "flags": { "thinking_required": true }
       },
       {
         "match": "gemini-3*",
-        "note": "thinkingLevel; function-call turns need thought signatures [verify]",
+        "note": "thinkingLevel; function-call turns need thought signatures",
+        "verify": true,
         "flags": {
           "effort_levels": ["low", "high"],
           "thinking_required": true,

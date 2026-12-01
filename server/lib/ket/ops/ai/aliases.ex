@@ -294,8 +294,11 @@ defmodule Ket.Ops.AI.Aliases.List do
       type: :object,
       properties:
         Map.merge(
-          %{project_id: %Schema{type: :string, description: "Project id (`prj_...`)"}},
-          Page.input()
+          %{
+            project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+            kind: %Schema{type: :string, maxLength: 32, description: "only aliases of this kind"}
+          },
+          Page.search_input("slug, description or a tag")
         ),
       required: [:project_id],
       additionalProperties: false
@@ -309,7 +312,11 @@ defmodule Ket.Ops.AI.Aliases.List do
     OpenApiSpex.schema(%{
       title: "AiAliasesListOutput",
       type: :object,
-      properties: %{aliases: %Schema{type: :array, items: Alias}, next: Page.next()}
+      properties: %{
+        aliases: %Schema{type: :array, items: Alias},
+        next: Page.next(),
+        total: Page.total()
+      }
     })
   end
 
@@ -320,7 +327,7 @@ defmodule Ket.Ops.AI.Aliases.List do
     Lists the project's model aliases (04 §6.2) with each environment's mapping (targets, strategy, retry,
     timeouts, client-abort action). The reserved aliases default (requests without a model) and ket.decider (Ket's
     decision model) are always listed, with id null until first written. Paged by slug, `limit` (default 50) and
-    `after`.
+    `after`; `q` searches slug, description and tags, `kind` narrows to one kind, `total` counts the matches.
     """,
     permission: "ai:read",
     scope: :project,
@@ -332,16 +339,16 @@ defmodule Ket.Ops.AI.Aliases.List do
     examples: [
       %{
         input: %{project_id: S.ids().project_id},
-        output: %{aliases: [S.example()], next: nil},
+        output: %{aliases: [S.example()], next: nil, total: 1},
         note: "every alias of the project"
       }
     ]
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <-
-           Aliases.list(opts[:target].project_id, Page.opts(input)),
-         do: {:ok, %{aliases: Enum.map(rows, &S.view/1), next: next}}
+    with {:ok, {rows, next, total}} <-
+           Aliases.list(opts[:target].project_id, [kind: input.kind] ++ Page.opts(input)),
+         do: {:ok, %{aliases: Enum.map(rows, &S.view/1), next: next, total: total}}
   end
 end
 

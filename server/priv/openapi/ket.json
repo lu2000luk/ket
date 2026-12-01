@@ -158,6 +158,14 @@
             "x-struct": null,
             "x-validate": null
           },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "virtual_keys": {
             "items": {
               "$ref": "#/components/schemas/AiVirtualKey"
@@ -1883,6 +1891,14 @@
             "type": "string",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "CohortsListOutput",
@@ -2106,6 +2122,14 @@
             "type": "string",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "FlagsListOutput",
@@ -2223,6 +2247,14 @@
               "$ref": "#/components/schemas/Script"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -2776,6 +2808,21 @@
               "$ref": "#/components/schemas/Insight"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -5682,6 +5729,14 @@
             "description": "pass as `after` for the next page; null on the last page",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -8919,6 +8974,14 @@
             "type": "array",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "AiPresetsListOutput",
@@ -9882,6 +9945,14 @@
               "x-validate": null
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -11161,6 +11232,14 @@
               "x-validate": null
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -12505,6 +12584,14 @@
             "type": "string",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "MembersListOutput",
@@ -12822,6 +12909,14 @@
             "type": "string",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "AiCatalogListOutput",
@@ -12914,6 +13009,14 @@
               "$ref": "#/components/schemas/Report"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -16572,6 +16675,14 @@
             "type": "string",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "AiAliasesListOutput",
@@ -17772,6 +17883,14 @@
             "description": "pass as `after` for the next page; null on the last page",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -21726,6 +21845,14 @@
             "type": "array",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "SharesListOutput",
@@ -25613,6 +25740,14 @@
             "type": "array",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "AiProvidersListOutput",
@@ -27331,6 +27466,14 @@
               "$ref": "#/components/schemas/Policy"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "rows matching the filters over all pages; null when not counted",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -44131,7 +44274,7 @@
     "/api/v1/environments/{env_id}/ai/catalog": {
       "get": {
         "callbacks": {},
-        "description": "Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer\nmicro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's\noverrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access is the\neffective state, direct_access_source says whether it is a per-model choice (ai_direct_models.set) or the\ndefault (ai_direct_models.get_default). Filters provider_id, kind, capability, q. Paged by the direct name,\n`limit` (default 50) and `after`.\n",
+        "description": "Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer\nmicro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's\noverrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access is the\neffective state, direct_access_source says whether it is a per-model choice (ai_direct_models.set) or the\ndefault (ai_direct_models.get_default). Filters provider_id, kind, capability, q. Paged by the direct name,\n`limit` (default 50) and `after`; `total` counts the matches.\n",
         "operationId": "ai_catalog.list",
         "parameters": [
           {
@@ -44277,7 +44420,8 @@
                           "upstream_model": "anthropic/claude-sonnet-4.5"
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -46090,7 +46234,7 @@
     "/api/v1/environments/{env_id}/reports": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's scheduled reports with their next run and latest run, newest first, `limit` per\npage (default 50); pass `next` as `after` for the following page.\n",
+        "description": "Lists the environment's scheduled reports with their next run and latest run, newest first, `limit` per\npage (default 50); pass `next` as `after` for the following page. `q` searches name and description; `total`\ncounts the matches.\n",
         "operationId": "reports.list",
         "parameters": [
           {
@@ -46127,6 +46271,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or description",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or description",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -46175,7 +46332,8 @@
                           },
                           "updated_at": "2026-03-01T10:00:00.000000Z"
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -46923,7 +47081,7 @@
     "/api/v1/environments/{env_id}/flags": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,\n`limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true. lifecycle_status is\nthe badge of the last daily lifecycle check (stale = cleanup candidate, flags.stale_report has the details).\n",
+        "description": "Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,\n`limit` per page (default 50; pass `next` as `after`); `q` searches key, name, description and tags, `total`\ncounts the matches; value_type, enabled and lifecycle_status narrow further. Archived flags only with\narchived: true. lifecycle_status is\nthe badge of the last daily lifecycle check (stale = cleanup candidate, flags.stale_report has the details).\n",
         "operationId": "flags.list",
         "parameters": [
           {
@@ -46963,6 +47121,31 @@
             }
           },
           {
+            "description": "only flags on (true) or off in this environment",
+            "in": "query",
+            "name": "enabled",
+            "required": false,
+            "schema": {
+              "description": "only flags on (true) or off in this environment",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only flags whose lifecycle_status is this (new, active, launched, stale, ...)",
+            "in": "query",
+            "name": "lifecycle_status",
+            "required": false,
+            "schema": {
+              "description": "only flags whose lifecycle_status is this (new, active, launched, stale, ...)",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "page size (default 50)",
             "in": "query",
             "name": "limit",
@@ -46972,6 +47155,39 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the key, name, description or a tag",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the key, name, description or a tag",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only flags of this value type",
+            "in": "query",
+            "name": "value_type",
+            "required": false,
+            "schema": {
+              "description": "only flags of this value type",
+              "enum": [
+                "boolean",
+                "string",
+                "number",
+                "integer",
+                "enum",
+                "json"
+              ],
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -47031,7 +47247,8 @@
                           "version": 1
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -49624,7 +49841,7 @@
     "/api/v1/projects/{project_id}/insights": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's saved insights, newest first; `kind` narrows to one kind (`sql` for saved queries).",
+        "description": "Lists the project's saved insights, newest first; `kind` narrows to one kind (`sql` for saved queries), `q`\nsearches name, description and view name, `total` counts the matches. With `limit` it pages (pass `next` as\n`after`); without, it returns every match.\n",
         "operationId": "insights.list",
         "parameters": [
           {
@@ -49640,6 +49857,18 @@
             }
           },
           {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "only this kind (sql, trends, ...)",
             "in": "query",
             "name": "kind",
@@ -49647,6 +49876,33 @@
             "schema": {
               "description": "only this kind (sql, trends, ...)",
               "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name, description or view name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name, description or view name",
+              "maxLength": 200,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -49676,7 +49932,9 @@
                           "updated_at": "2026-03-01T10:00:00.000Z",
                           "view_name": "active_users"
                         }
-                      ]
+                      ],
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -49720,6 +49978,10 @@
             "note": "saved queries"
           }
         ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "insights"
+        },
         "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
@@ -51631,7 +51893,7 @@
     "/api/v1/environments/{env_id}/ai/virtual-keys": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's AI virtual keys (ket_vk_, revoked ones included) with their AI settings: allowed\nmodel names, raw model access, linked budget, browser origins, user token requirement, bound user, own rate\nlimits and callback hosts. Never returns the token. Paged by id with limit (default 50) and after.\n",
+        "description": "Lists the environment's AI virtual keys (ket_vk_, revoked ones included) with their AI settings: allowed\nmodel names, raw model access, linked budget, browser origins, user token requirement, bound user, own rate\nlimits and callback hosts. Never returns the token. Paged by id with limit (default 50) and after; q searches\nthe key's name and prefix, revoked narrows to revoked (true) or live (false) keys, total counts the matches.\n",
         "operationId": "ai_virtual_keys.list",
         "parameters": [
           {
@@ -51671,6 +51933,31 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "search: case-insensitive substring of the key name or prefix",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the key name or prefix",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true lists only revoked keys, false only live ones (default: both)",
+            "in": "query",
+            "name": "revoked",
+            "required": false,
+            "schema": {
+              "description": "true lists only revoked keys, false only live ones (default: both)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -51682,6 +51969,7 @@
                     "summary": "every virtual key",
                     "value": {
                       "next": null,
+                      "total": 1,
                       "virtual_keys": [
                         {
                           "allow_raw_models": false,
@@ -54025,7 +54313,7 @@
     "/api/v1/environments/{env_id}/policies": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's behavior policies (or only one `status`), oldest first, `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
+        "description": "Lists the environment's behavior policies (or only one `status`), oldest first, `limit` per page (default\n50); pass `next` as `after` for the following page. `q` searches key and name; `total` counts the matches.\n",
         "operationId": "policies.list",
         "parameters": [
           {
@@ -54062,6 +54350,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the key or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the key or name",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -54149,7 +54450,8 @@
                           "status": "draft",
                           "updated_at": "2026-03-01T10:00:00.000Z"
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -55316,7 +55618,7 @@
     "/api/v1/projects/{project_id}/scripts": {
       "get": {
         "callbacks": {},
-        "description": "The project's scripts (not deleted), by slug, `limit` per page (default 50); pass `next` as `after` for the next\npage. Versions are listed with script_versions.list and deployments per environment with\nscript_deployments.list.\n",
+        "description": "The project's scripts (not deleted), by slug, `limit` per page (default 50); pass `next` as `after` for the next\npage. `q` searches slug, name and description, `runtime` and `origin` narrow; `total` counts the matches.\nVersions are listed with script_versions.list and deployments per environment with\nscript_deployments.list.\n",
         "operationId": "scripts.list",
         "parameters": [
           {
@@ -55356,6 +55658,54 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "only scripts created this way",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "description": "only scripts created this way",
+              "enum": [
+                "dashboard",
+                "cli",
+                "agent",
+                "template",
+                "git"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the slug, name or description",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the slug, name or description",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this runtime",
+            "in": "query",
+            "name": "runtime",
+            "required": false,
+            "schema": {
+              "description": "only this runtime",
+              "enum": [
+                "js",
+                "elixir"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -55380,7 +55730,8 @@
                           "slug": "welcome-mail",
                           "updated_at": "2026-11-20T10:00:00.000000Z"
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -73803,7 +74154,7 @@
     "/api/v1/environments/{env_id}/experiments": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's experiments (or only one `status`), newest first, `limit` per page (default 50); pass\n`next` as `after` for the following page.\n",
+        "description": "Lists the environment's experiments (or only one `status`; `archived: false` leaves archived ones out), newest\nfirst, `limit` per page (default 50); pass `next` as `after` for the following page. `q` searches key, name and\nhypothesis; `total` counts the matches.\n",
         "operationId": "experiments.list",
         "parameters": [
           {
@@ -73831,6 +74182,18 @@
             }
           },
           {
+            "description": "false leaves archived experiments out (default: every status)",
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "description": "false leaves archived experiments out (default: every status)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "page size (default 50)",
             "in": "query",
             "name": "limit",
@@ -73840,6 +74203,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the key, name or hypothesis",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the key, name or hypothesis",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -73931,7 +74307,8 @@
                           "updated_at": "2026-03-01T10:00:00.000Z"
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -78025,7 +78402,7 @@
     "/api/v1/projects/{project_id}/event-definitions": {
       "get": {
         "callbacks": {},
-        "description": "Lists the event names a project has seen (discovered hourly from ingested events) or declared, by name:\ndescription, tags, verified (the strict-schema allowlist), hidden, builtin ($-names Ket defines), first and last\nseen, and the 30-day volume (bots excluded). Filters: search (substring), verified, hidden (default excludes\nhidden ones), limit, offset.\n",
+        "description": "Lists the event names a project has seen (discovered hourly from ingested events) or declared, by name:\ndescription, tags, verified (the strict-schema allowlist), hidden, builtin ($-names Ket defines), first and last\nseen, and the 30-day volume (bots excluded). Filters: search (substring), verified, hidden (default excludes\nhidden ones), limit, offset; total counts every match (page on with offset while it is larger).\n",
         "operationId": "events.list_definitions",
         "parameters": [
           {
@@ -78121,7 +78498,8 @@
                           "verified": true,
                           "volume_30d": 310
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -78299,7 +78677,7 @@
     "/api/v1/orgs/{org_id}/shares": {
       "get": {
         "callbacks": {},
-        "description": "The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),\nlast view (updated at most once a minute) and who created it. Narrow by project, environment or target;\nrevoked shares only with include_revoked. Tokens and embed keys are never listed.\n",
+        "description": "The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),\nlast view (updated at most once a minute) and who created it. Narrow by project, environment, target, mode or\nstatus; revoked shares only with include_revoked (or status revoked). `q` searches label and target name,\n`total` counts the matches. Tokens and embed keys are never listed.\n",
         "operationId": "shares.list",
         "parameters": [
           {
@@ -78365,12 +78743,58 @@
             }
           },
           {
+            "description": "only this mode",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "description": "only this mode",
+              "enum": [
+                "link",
+                "embed"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "only this project's shares",
             "in": "query",
             "name": "project_id",
             "required": false,
             "schema": {
               "description": "only this project's shares",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the label or target name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the label or target name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this status (revoked implies include_revoked)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "description": "only this status (revoked implies include_revoked)",
+              "enum": [
+                "active",
+                "expired",
+                "revoked"
+              ],
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -78423,7 +78847,8 @@
                           "target_type": "dashboard",
                           "token_hint": "x9Qa"
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -78478,7 +78903,7 @@
     "/api/v1/projects/{project_id}/ai/aliases": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's model aliases (04 §6.2) with each environment's mapping (targets, strategy, retry,\ntimeouts, client-abort action). The reserved aliases default (requests without a model) and ket.decider (Ket's\ndecision model) are always listed, with id null until first written. Paged by slug, `limit` (default 50) and\n`after`.\n",
+        "description": "Lists the project's model aliases (04 §6.2) with each environment's mapping (targets, strategy, retry,\ntimeouts, client-abort action). The reserved aliases default (requests without a model) and ket.decider (Ket's\ndecision model) are always listed, with id null until first written. Paged by slug, `limit` (default 50) and\n`after`; `q` searches slug, description and tags, `kind` narrows to one kind, `total` counts the matches.\n",
         "operationId": "ai_aliases.list",
         "parameters": [
           {
@@ -78506,6 +78931,19 @@
             }
           },
           {
+            "description": "only aliases of this kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "description": "only aliases of this kind",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "page size (default 50)",
             "in": "query",
             "name": "limit",
@@ -78515,6 +78953,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the slug, description or a tag",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the slug, description or a tag",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -78576,7 +79027,8 @@
                           "usage_description": "Strong reasoning, slow, use for multi-step analysis"
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -97239,7 +97691,7 @@
     "/api/v1/orgs/{org_id}/ai/providers": {
       "get": {
         "callbacks": {},
-        "description": "Lists AI providers (baseUrl, apiType, headers, settings, key fingerprints; never the key). Org scope (org_id\nonly): the org-level providers. Project scope (project_id, optionally env_id): the effective set, the project's\nown providers (those serving env_id when given) plus the inherited org providers, each with owner, overridden_by\n(a project provider with the same slug wins) and disabled_in (envs the project turned it off in, null = all).\nPaged by slug, `limit` (default 50) and `after`.\n",
+        "description": "Lists AI providers (baseUrl, apiType, headers, settings, key fingerprints; never the key). Org scope (org_id\nonly): the org-level providers. Project scope (project_id, optionally env_id): the effective set, the project's\nown providers (those serving env_id when given) plus the inherited org providers, each with owner, overridden_by\n(a project provider with the same slug wins) and disabled_in (envs the project turned it off in, null = all).\nPaged by slug, `limit` (default 50) and `after`; `q` searches slug, name and base URL, `total` counts the matches.\n",
         "operationId": "ai_providers.list",
         "parameters": [
           {
@@ -97303,6 +97755,19 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "search: case-insensitive substring of the slug, name or base URL",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the slug, name or base URL",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -97349,7 +97814,8 @@
                           "slug": "openrouter",
                           "updated_at": "2026-03-01T10:00:00.000Z"
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -98127,7 +98593,7 @@
     "/api/v1/projects/{project_id}/cohorts": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's cohorts, oldest first, `limit` per page (default 50); pass `next` as `after` for the\nfollowing page. Static cohorts show `id_count` instead of their id list (cohorts.get returns it).\n",
+        "description": "Lists the project's cohorts, oldest first, `limit` per page (default 50); pass `next` as `after` for the\nfollowing page; `q` searches name and description, `kind` narrows to dynamic or static, `total` counts the\nmatches. Static cohorts show `id_count` instead of their id list (cohorts.get returns it).\n",
         "operationId": "cohorts.list",
         "parameters": [
           {
@@ -98155,6 +98621,22 @@
             }
           },
           {
+            "description": "only this kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "description": "only this kind",
+              "enum": [
+                "dynamic",
+                "static"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "page size (default 50)",
             "in": "query",
             "name": "limit",
@@ -98164,6 +98646,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or description",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or description",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -98192,7 +98687,8 @@
                           "updated_at": "2026-03-01T10:00:00.000Z"
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -108646,7 +109142,7 @@
     "/api/v1/projects/{project_id}/dashboards": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page.\n",
+        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. `q` searches name and description; `total` counts the matches.\n",
         "operationId": "dashboards.list",
         "parameters": [
           {
@@ -108683,6 +109179,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or description",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or description",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -108727,7 +109236,8 @@
                           }
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -110367,7 +110877,7 @@
     "/api/v1/projects/{project_id}/property-definitions": {
       "get": {
         "callbacks": {},
-        "description": "Lists the event property keys a project has seen (discovered hourly with their types: string, number, boolean,\ndatetime, array, object or mixed) or declared, by key: pii tag (hash or drop, enforced at ingest),\ndescription, tags, hidden, first and last seen. Nested keys are dotted paths. Filters: search, pii, hidden,\nlimit, offset.\n",
+        "description": "Lists the event property keys a project has seen (discovered hourly with their types: string, number, boolean,\ndatetime, array, object or mixed) or declared, by key: pii tag (hash or drop, enforced at ingest),\ndescription, tags, hidden, first and last seen. Nested keys are dotted paths. Filters: search, pii, hidden,\nlimit, offset; total counts every match.\n",
         "operationId": "events.list_properties",
         "parameters": [
           {
@@ -110462,7 +110972,8 @@
                           "tags": [],
                           "type": "string"
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
@@ -112949,7 +113460,7 @@
     "/api/v1/orgs/{org_id}/members": {
       "get": {
         "callbacks": {},
-        "description": "The organization's members with their org role (owner, admin, member, viewer) and their project roles\n(project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner\nor admin. Paged with `limit`/`after`.\n",
+        "description": "The organization's members with their org role (owner, admin, member, viewer) and their project roles\n(project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner\nor admin. Paged with `limit`/`after`; `q` searches name and email, `role` narrows to one org role, `total` counts\nthe matches.\n",
         "operationId": "members.list",
         "parameters": [
           {
@@ -112989,6 +113500,37 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or email",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or email",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only members with this org role",
+            "in": "query",
+            "name": "role",
+            "required": false,
+            "schema": {
+              "description": "only members with this org role",
+              "enum": [
+                "owner",
+                "admin",
+                "member",
+                "viewer"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -113015,7 +113557,8 @@
                           "role": "member"
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "total": 1
                     }
                   }
                 },
@@ -118039,7 +118582,7 @@
     "/api/v1/projects/{project_id}/ai/presets": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's request presets (04 §25.1) by name, each at its latest version with every environment's\nlabels. A preset is a named request template (model or alias, provider{} preferences, params, system prompt,\nplugins, transforms, guardrails, log level) used as model \"@preset/<name>\" or as the body field preset next\nto a model. Paged by `limit` and `after`.\n",
+        "description": "Lists the project's request presets (04 §25.1) by name, each at its latest version with every environment's\nlabels. A preset is a named request template (model or alias, provider{} preferences, params, system prompt,\nplugins, transforms, guardrails, log level) used as model \"@preset/<name>\" or as the body field preset next\nto a model. Paged by `limit` and `after`; `q` searches name and description, `total` counts the matches.\n",
         "operationId": "ai_presets.list",
         "parameters": [
           {
@@ -118076,6 +118619,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or description",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or description",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -118121,7 +118677,8 @@
                           "updated_at": "2026-03-01T10:00:00.000Z",
                           "version": 1
                         }
-                      ]
+                      ],
+                      "total": 1
                     }
                   }
                 },
