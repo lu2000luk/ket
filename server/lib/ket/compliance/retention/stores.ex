@@ -40,7 +40,11 @@ defmodule Ket.Compliance.Retention.Stores do
 
   # per-user rollups of `events` (AggregatingMergeTree: no TTL possible) => their merge key; a row goes when the
   # key's merged max(last_seen) is past the cutoff, so unmerged partial rows of an active key stay
-  @rollups %{"users" => "(env_id, user_id)", "user_devices" => "(env_id, user_id, device_id)"}
+  @rollups %{
+    "users" => "(env_id, user_id)",
+    "user_devices" => "(env_id, user_id, device_id)",
+    "user_platforms" => "(env_id, user_id, os, lib)"
+  }
 
   # kinds whose tables keep a fixed TTL (days): policies below it are enforced by a daily DELETE
   @fixed %{"script_invocations" => 30}
@@ -93,7 +97,7 @@ defmodule Ket.Compliance.Retention.Stores do
     do: Map.has_key?(@ch, kind) or kind in ~w(audit_entries user_kv computed dsr_records)
 
   @doc """
-  The daily sweep of the per-user rollups (`users`, `user_devices`): deletes every key whose last event is older
+  The daily sweep of the per-user rollups (`users`, `user_devices`, `user_platforms`): deletes every key whose last event is older
   than its stamped `retention_days`, since aggregating tables cannot carry a TTL.
   """
   @spec sweep_rollups(keyword()) :: :ok | {:error, Error.t()}

@@ -1,7 +1,7 @@
 import { act, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderRoute } from "@/test/render";
-import { checkout, dataApi, inputs, WRITE } from "./data-fixtures";
+import { adaProfile, checkout, dataApi, inputs, WRITE } from "./data-fixtures";
 
 const base = "/acme/app/production";
 
@@ -25,6 +25,21 @@ describe("/events/explore (events.list)", () => {
     expect((await findByRole("tree", { name: "Details of checkout" })).textContent).toContain(
       "amount: 42",
     );
+  });
+
+  it("shows the event's user's platforms in the event sheet", async () => {
+    const api = dataApi({
+      "events.list": () => ({ events: [checkout], next: null }),
+      "cohorts.list": () => ({ cohorts: [], next: null }),
+      "users.get": () => adaProfile,
+    });
+    const { findByRole, user } = renderRoute(`${base}/events/explore`, { api });
+    const table = await findByRole("table", { name: "Event explorer" });
+    await user.click(within(table).getByRole("button", { name: /Details of checkout/ }));
+    const sheet = await findByRole("dialog");
+    await waitFor(() => expect(sheet.textContent).toContain("User OS"));
+    expect(sheet.textContent).toContain("iOSmacOSServer");
+    expect(inputs(api, "users.get")[0]).toEqual({ env_id: "env_production", user_id: "usr_ada" });
   });
 
   it("derives the device facts from a raw user agent, flags the country and hides empty facts", async () => {

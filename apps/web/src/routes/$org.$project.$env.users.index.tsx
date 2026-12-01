@@ -25,6 +25,7 @@ import {
   SheetPopup,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { PlatformsInline } from "@/components/users/platforms";
 import { useOpQuery } from "@/lib/api";
 import { type Cohort, type Rule, type UserSummary, useOpPages, userLabel } from "@/lib/data";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
@@ -104,7 +105,11 @@ function Users() {
       cell: (u) => formatNumber(u.event_count),
     },
     { id: "country", header: t("users.country"), cell: (u) => u.country ?? "—" },
-    { id: "os", header: t("users.os"), cell: (u) => u.os ?? "—" },
+    {
+      id: "os",
+      header: t("users.os"),
+      cell: (u) => (u.os?.length ? <PlatformsInline os={u.os} /> : "—"),
+    },
     {
       id: "app_version",
       header: t("users.app_version"),
@@ -258,7 +263,10 @@ function UserPeek({
                   ],
                   [t("user.app_user_id"), u.app_user_id],
                   [t("users.country"), u.country],
-                  [t("users.os"), u.os],
+                  [
+                    t("users.os"),
+                    u.os?.length ? <PlatformsInline key="os" os={u.os} max={4} /> : null,
+                  ],
                   [t("users.app_version"), u.app_version],
                 ]}
               />

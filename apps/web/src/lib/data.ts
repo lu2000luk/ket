@@ -5,6 +5,25 @@ import { useEffect, useState } from "react";
 import { type OpInput, type OpName, useApi } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 
+/** One platform of a user (02 §9.7): an OS name, its type and the latest client on it. */
+export interface UserOs {
+  name: string;
+  type: "mobile" | "desktop" | "server" | "other";
+  last_use: string;
+  first_use: string;
+  event_count: number;
+  os_version: string | null;
+  associated_client: {
+    kind: "browser" | "app" | "server" | "unknown";
+    lib: string | null;
+    lib_version: string | null;
+    browser: string | null;
+    browser_version: string | null;
+    app_version: string | null;
+    device_model: string | null;
+  };
+}
+
 export interface UserSummary {
   user_id: string;
   app_user_id: string | null;
@@ -12,7 +31,8 @@ export interface UserSummary {
   last_seen: string | null;
   event_count: number;
   country: string | null;
-  os: string | null;
+  /** latest use first */
+  os: UserOs[];
   app_version: string | null;
   properties: Record<string, unknown>;
 }

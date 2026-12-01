@@ -5,9 +5,11 @@ defmodule Ket.Users.Read do
   (`{env:UUID}`); ids, names and values are bound params, only validated filters (`Ket.Query.Filter`) reach SQL.
   Users are canonical (merged identities count once, `ket_canon`), newest activity first.
 
-    * `list/2` reads the `users` aggregate (first/last seen, events, latest app user id, country, OS, app version)
-      with each user's current properties; `filters` are `user` and `cohort` scope filters, `search` matches the app
-      user id (substring), an exact anonymous / app user id or `usr_` id, and the `email` / `name` properties.
+    * `list/2` reads the `users` aggregate (first/last seen, events, latest app user id, and the latest non-empty
+      country, OS and app version) with each user's current properties and `os` list (`user_platforms` through
+      `Ket.Query.Platforms`: one entry per OS name, latest use first); `filters` are `user` and `cohort` scope
+      filters (`$os_name` / `$os_type` match any of the user's platforms), `search` matches the app user id
+      (substring), an exact anonymous / app user id or `usr_` id, and the `email` / `name` properties.
     * `get/3`: the same aggregate for one user plus properties, the merged ids and the distinct ids seen.
     * `devices/3`, `event_counts/3`: `user_devices` and `user_event_counts`.
     * `events/2`: `events` rows, newest first, optionally of one user (`users.timeline`), by event names, any
@@ -19,7 +21,7 @@ defmodule Ket.Users.Read do
   cannot reach them, and the dashboard needs them to tell users apart.
   """
   alias Ket.Error
-  alias Ket.Query.{Ctx, Filter, Limits, Params, Validate}
+  alias Ket.Query.{Ctx, Filter, Limits, Params, Platforms, Validate}
 
   @max_page 1000
   @max_ids 100
@@ -42,10 +44,17 @@ defmodule Ket.Users.Read do
          {:ok, search} <- search(env_id, opts[:search], opts[:mask]),
          {sql, params} = list_sql(ctx, filters, search, cursor, limit),
          {:ok, rows} <- query(ctx, opts, sql, params),
-         {:ok, props} <- props_of(ctx, opts, Enum.map(rows, &hd/1)) do
+         {:ok, props} <- props_of(ctx, opts, Enum.map(rows, &hd/1)),
+         {:ok, platforms} <- platforms_of(ctx, opts, Enum.map(rows, &hd/1)) do
       users =
-        for [u | _] = row <- rows,
-            do: Map.put(summary(row), :properties, mask(Map.get(props, u, %{}), opts[:mask]))
+        for [u | _] = row <- rows do
+          row
+          |> summary()
+          |> Map.merge(%{
+            properties: mask(Map.get(props, u, %{}), opts[:mask]),
+            os: Map.get(platforms, u, [])
+          })
+        end
 
       {:ok, %{users: users, next: if(length(rows) == limit, do: encode(List.last(rows)))}}
     end
@@ -153,7 +162,7 @@ defmodule Ket.Users.Read do
       last_seen: ls,
       event_count: n,
       country: blank(country),
-      os: blank(os),
+      last_os: blank(os),
       app_version: blank(ver)
     }
   end
@@ -175,13 +184,17 @@ defmodule Ket.Users.Read do
          {:ok, props} <- props_of(ctx, opts, [canon]),
          {:ok, merged} <- query(ctx, opts, merged_sql(ctx), params),
          {:ok, ids} <- user_ids(ctx, opts, u),
-         {:ok, distinct} <- query(ctx, opts, distinct_sql(ctx), Map.put(params, "ids", ids)) do
+         {:ok, distinct} <- query(ctx, opts, distinct_sql(ctx), Map.put(params, "ids", ids)),
+         {:ok, platforms} <- platforms_of(ctx, opts, [canon]) do
       props = Map.get(props, canon, %{})
 
       if List.last(row) == 0 and props == %{} and merged == [] do
         {:error, Error.new(:not_found, "user not found")}
       else
-        {:ok, profile(row, props, merged, distinct, opts[:mask])}
+        {:ok,
+         row
+         |> profile(props, merged, distinct, opts[:mask])
+         |> Map.put(:os, Map.get(platforms, canon, []))}
       end
     end
   end
@@ -246,7 +259,7 @@ defmodule Ket.Users.Read do
       last_seen: if(seen?, do: ls),
       event_count: if(seen?, do: n, else: 0),
       country: blank(country),
-      os: blank(os),
+      last_os: blank(os),
       app_version: blank(ver),
       initial_referring_domain: blank(ref),
       initial_utm_source: blank(utm),
@@ -531,6 +544,43 @@ defmodule Ket.Users.Read do
        |> Map.new(fn {u, kvs} -> {u, Map.new(kvs)} end)}
     end
   end
+
+  # the `os` lists of canonical users (`Ket.Query.Platforms`), at most 20 raw platforms each
+  defp platforms_of(_ctx, _opts, []), do: {:ok, %{}}
+
+  defp platforms_of(ctx, opts, uuids) do
+    sql = """
+    SELECT toString(#{ctx.canon_fn}(user_id)) AS u, os, lib, min(first_seen), max(last_seen) AS ls,
+           sum(event_count), argMaxMerge(os_version), argMaxMerge(device_type), argMaxMerge(device_model),
+           argMaxMerge(browser), argMaxMerge(browser_version), argMaxMerge(lib_version), argMaxMerge(app_version)
+    FROM #{ctx.database}.user_platforms
+    WHERE env_id = {env:UUID} AND #{ctx.canon_fn}(user_id) IN {us:Array(UUID)}
+    GROUP BY u, os, lib ORDER BY ls DESC LIMIT 20 BY u
+    """
+
+    with {:ok, rows} <- query(ctx, opts, sql, %{"env" => ctx.env_id, "us" => uuids}) do
+      {:ok,
+       rows
+       |> Enum.group_by(&hd/1, &platform_row/1)
+       |> Map.new(fn {u, rs} -> {u, Platforms.entries(rs)} end)}
+    end
+  end
+
+  defp platform_row([_u, os, lib, fs, ls, n, osv, dt, dm, br, brv, libv, av]),
+    do: %{
+      os: os,
+      lib: blank(lib),
+      first_seen: fs,
+      last_seen: ls,
+      event_count: n,
+      os_version: blank(osv),
+      device_type: blank(dt),
+      device_model: blank(dm),
+      browser: blank(br),
+      browser_version: blank(brv),
+      lib_version: blank(libv),
+      app_version: blank(av)
+    }
 
   # OD-26: PII-tagged values masked
   defp mask(props, nil), do: props

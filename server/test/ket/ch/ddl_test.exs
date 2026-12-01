@@ -20,7 +20,7 @@ defmodule Ket.CH.DDLTest do
   @zero "00000000-0000-0000-0000-000000000000"
   @session "01890a5d-ac96-774b-bcce-b302099a8057"
 
-  @tables ~w(user_id_overrides events user_properties users user_event_counts user_devices group_properties
+  @tables ~w(user_id_overrides events user_properties users user_event_counts user_devices user_platforms group_properties
              cohort_members user_kv_changes sessions event_hourly web_hourly crash_occurrences feedback
              ai_requests flag_exposures ingest_warnings heatmap_points group_activity revenue_events
              user_behavior_vectors script_invocations script_logs flag_eval_counts policy_assignments
@@ -290,7 +290,7 @@ defmodule Ket.CH.DDLTest do
 
   defp views,
     do:
-      ~w(user_id_overrides_latest users_mv user_event_counts_mv user_devices_mv sessions_mv event_hourly_mv
+      ~w(user_id_overrides_latest users_mv user_event_counts_mv user_devices_mv user_platforms_mv sessions_mv event_hourly_mv
            web_hourly_mv group_activity_mv schema_migrations user_overrides_dict ai_spend_daily_mv ai_spend_15m_mv
            release_health_daily_mv)
 

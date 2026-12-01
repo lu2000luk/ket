@@ -7,7 +7,7 @@ defmodule Ket.Query.Filter do
   events (or users) that lack the property match them. Positive predicates never yield NULL.
   """
   alias Ket.Error
-  alias Ket.Query.{Ctx, Groups, Params, Prop}
+  alias Ket.Query.{Ctx, Groups, Params, Platforms, Prop}
 
   @negated %{"neq" => "eq", "nin" => "in", "not_contains" => "contains", "is_not_set" => "is_set"}
   @numeric ~w(gt gte lt lte)
@@ -176,7 +176,13 @@ defmodule Ket.Query.Filter do
 
   def sql(%{scope: "user"} = f, ctx, params) do
     {op, neg} = positive(f.op)
-    {sub, params} = user_prop_sql(ctx, params, f.prop)
+
+    # `$os_name` / `$os_type`: any of the user's platforms (`user_platforms`), not a stored property
+    {sub, params} =
+      if f.prop in Platforms.props(),
+        do: Platforms.filter_sql(ctx, params, f.prop),
+        else: user_prop_sql(ctx, params, f.prop)
+
     {pred, params} = pos(op, {"sx", "1", Prop.numeric("sx")}, f.value, params)
 
     in_sql =

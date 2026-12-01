@@ -25,7 +25,9 @@ defmodule Ket.Ingest.Enrich do
       is dropped with `invalid_device_id`, a `session_id` that is not a UUIDv7 or whose start is more than 1 h after
       the event or 25 h before it warns `invalid_session_id` (kept);
     * geo from a trusted proxy's country header (`Ket.Ingest.Region`, publishable keys only): it wins over the IP
-      database; a different database country drops that database's region and city;
+      database; a different database country drops that database's region and city. An explicit `$geo_country` /
+      `$geoip_country_code` property (two letters, any case) fills the country only when neither gives one (no
+      database, no address, or `$geoip_disable`), so an end user cannot override the trusted sources;
     * governance (step 8, §13, `Ket.Ingest.EnvConfig`), here on both formats (the KPK path hands decoded JSON text,
       so one Elixir implementation serves both and the NIF stays a decoder): a `blocked_events` name or one outside
       `event_allowlist` is dropped (`blocked_event`); keys outside `property_allowlist` leave `properties` (`$`
@@ -82,6 +84,8 @@ defmodule Ket.Ingest.Enrich do
   @click_ids ~w(gclid gbraid wbraid fbclid msclkid ttclid li_fat_id twclid)
   @ua_fields [:browser, :browser_version, :os, :os_version, :device_type]
   @geo_fields [:country_code, :region, :city]
+  # an ISO 3166-1 alpha-2 country the app or a server SDK states (kept in `properties`)
+  @country_keys ~w($geo_country $geoip_country_code)
   # not scanned for PII at the top level of props: request facts, ids and technical context (versions look like IPv4
   # addresses); the same names nested in app data are scanned
   @scan_skip MapSet.new(
@@ -364,17 +368,42 @@ defmodule Ket.Ingest.Enrich do
     Bots.code(if flagged? and reason in [nil, "datacenter"], do: "automation", else: reason)
   end
 
-  # a trusted proxy's country wins; a database answer for another country keeps none of its region and city
-  defp geo(%{"$geoip_disable" => true}, _ip, _req), do: %{}
+  # a trusted proxy's country, then the IP database (an answer for another country keeps none of its region and
+  # city); an explicit country property (client-controlled) only fills a missing country, also under `$geoip_disable`
+  defp geo(props, ip, req) do
+    case located(props, ip, req) do
+      %{country_code: c} = g when is_binary(c) ->
+        g
 
-  defp geo(props, ip, %{header_country: c, geo_db: db}) when is_binary(c) do
-    case geo_columns(props, ip, db) do
-      %{country_code: ^c} = g -> g
-      _ -> %{country_code: c}
+      g ->
+        case explicit_country(props) do
+          nil -> g
+          c -> Map.put(g, :country_code, c)
+        end
     end
   end
 
-  defp geo(props, ip, req), do: geo_columns(props, ip, req.geo_db)
+  defp located(%{"$geoip_disable" => true}, _ip, _req), do: %{}
+
+  defp located(props, ip, %{header_country: c, geo_db: db}) when is_binary(c),
+    do: same_country(geo_columns(props, ip, db), c)
+
+  defp located(props, ip, req), do: geo_columns(props, ip, req.geo_db)
+
+  defp same_country(%{country_code: c} = g, c), do: g
+  defp same_country(_g, c), do: %{country_code: c}
+
+  defp explicit_country(props) do
+    Enum.find_value(@country_keys, fn k ->
+      with <<_::binary-2>> = v <- props[k],
+           u = String.upcase(v, :ascii),
+           true <- Regex.match?(~r/\A[A-Z]{2}\z/, u) do
+        country(u)
+      else
+        _ -> nil
+      end
+    end)
+  end
 
   defp country(<<c::binary-2>>) when c not in ["XX", "T1"], do: c
   defp country(<<c::binary-2, "-", _::binary>>) when c not in ["XX", "T1"], do: c

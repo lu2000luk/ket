@@ -67,7 +67,10 @@ defmodule Ket.Ops.Users.Get do
     summary: "Get a user's profile",
     description: """
     Reads one end user (a `usr_` id; a merged-away id resolves to its canonical user): first and last seen,
-    non-bot event count, latest app user id, country, OS and app version, first referring domain and UTM source,
+    non-bot event count, latest app user id, latest non-empty country and app version, the `os` list (one entry per
+    OS name such as android, ios, win32, macos, linux or server: type mobile / desktop / server / other, last use,
+    OS version and the associated browser, app or server SDK with its versions and device model; `last_os` is the
+    deprecated latest raw OS string), first referring domain and UTM source,
     current properties, the ids merged into it (with the distinct id and reason) and the distinct ids seen on its
     events. not_found when the user has no events and no properties. Without pii:read, PII-tagged property values
     are "[pii]". Devices, event counts and events have their own Ops (users.devices, users.event_counts,
@@ -95,7 +98,8 @@ defmodule Ket.Ops.Users.Get do
           last_seen: "2026-03-01T10:00:00.000Z",
           event_count: 340,
           country: "DE",
-          os: "iOS",
+          os: Schemas.example_os(),
+          last_os: "iOS",
           app_version: "2.1.0",
           initial_referring_domain: "news.example.com",
           initial_utm_source: nil,

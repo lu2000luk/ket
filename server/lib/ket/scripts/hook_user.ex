@@ -1,9 +1,9 @@
 defmodule Ket.Scripts.HookUser do
   @moduledoc """
-  The ctx `user` of an invocation (03 §7 `HookUser`): `id`, `appId`, `anonymousId`, `verified`, the profile cached at
-  the user's shard owner (`props`, `counts`, `lastSeenAt`; `propsLoaded: false` when it is not there within the
-  wait, 5 ms by default) and the per-user flag overrides (`flags`: flag key -> variant, from the reserved `$flags.`
-  User Store namespace). `counts` given by the caller (the triggering event's `userTriggerCount`) win over the
+  The ctx `user` of an invocation (03 §7 `HookUser`): `id`, `appId`, `anonymousId`, `verified`, the profile cached
+  at the user's shard owner (`props`, `counts`, `lastSeenAt`, `os`; `propsLoaded: false` when it is not there
+  within the wait, 5 ms by default) and the per-user flag overrides (`flags`: flag key -> variant, from the
+  reserved `$flags.` User Store namespace). `counts` given by the caller (the triggering event's `userTriggerCount`) win over the
   profile's. Never fails: a part that cannot be read is left at its default.
   """
 
@@ -29,6 +29,7 @@ defmodule Ket.Scripts.HookUser do
       propsLoaded: false,
       counts: %{},
       devices: [],
+      os: [],
       flags: overrides(env_id, id)
     }
 
@@ -43,7 +44,9 @@ defmodule Ket.Scripts.HookUser do
           props: Map.get(p, :props) || %{},
           propsLoaded: true,
           counts: Map.get(p, :event_counts) || %{},
-          lastSeenAt: Map.get(p, :last_seen)
+          lastSeenAt: Map.get(p, :last_seen),
+          # `[]` until the profile source provides the platforms (02 §9.7)
+          os: script_os(Map.get(p, :os) || [])
         }
 
       _ ->
@@ -54,6 +57,38 @@ defmodule Ket.Scripts.HookUser do
   catch
     :exit, _ -> %{}
   end
+
+  @doc """
+  The `os` list of a profile (`Ket.Query.Platforms.entries/1` maps: snake_case keys, `DateTime` uses) in the script
+  shape `UserOs` (03 §7): camelCase keys, uses as epoch ms.
+  """
+  @spec script_os([map()]) :: [map()]
+  def script_os(entries) do
+    for e <- entries do
+      c = e.associated_client
+
+      %{
+        name: e.name,
+        type: e.type,
+        lastUse: ms(e.last_use),
+        firstUse: ms(e.first_use),
+        eventCount: e.event_count,
+        osVersion: e.os_version,
+        associatedClient: %{
+          kind: c.kind,
+          lib: c.lib,
+          libVersion: c.lib_version,
+          browser: c.browser,
+          browserVersion: c.browser_version,
+          appVersion: c.app_version,
+          deviceModel: c.device_model
+        }
+      }
+    end
+  end
+
+  defp ms(%DateTime{} = t), do: DateTime.to_unix(t, :millisecond)
+  defp ms(n), do: n
 
   defp overrides(env_id, id) do
     case Ket.UserKV.list(env_id, id, "$flags.") do

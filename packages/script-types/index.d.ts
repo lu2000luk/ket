@@ -264,6 +264,14 @@ declare global {
     // ───────── Users & KV ─────────
     interface Device { readonly id: string; readonly os: string | null; readonly osVersion: string | null; readonly browser: string | null;
                        readonly deviceType: DeviceType; readonly lastSeenAt: EpochMs }
+    type OsName = Open<"android" | "ios" | "win32" | "macos" | "linux" | "chromeos" | "windows_phone" | "server" | "unknown">;
+    /** One platform of a user (02 §9.7): an OS name with its type, last use and the latest client seen on it. */
+    interface UserOs { readonly name: OsName; readonly type: "mobile" | "desktop" | "server" | "other"; readonly lastUse: EpochMs;
+                       readonly firstUse: EpochMs; readonly eventCount: number; readonly osVersion: string | null;
+                       readonly associatedClient: { readonly kind: "browser" | "app" | "server" | "unknown"; readonly lib: string | null;
+                                                    readonly libVersion: string | null; readonly browser: string | null;
+                                                    readonly browserVersion: string | null; readonly appVersion: string | null;
+                                                    readonly deviceModel: string | null } }
     type UserRef = User | { readonly id: string } | { readonly appId: string };
     interface User {
       readonly id: string;                       // usr_… (derivable, always synchronous)
@@ -278,6 +286,9 @@ declare global {
       readonly props: Readonly<UserProps>;       // customer properties, verbatim keys ({} when propsLoaded is false)
       readonly propsLoaded: boolean;             // false when the profile was not ready within the prefetch wait (5 ms)
       readonly devices: ReadonlyArray<Device>;   // most recent 10
+      /** The user's platforms, one per OS name, latest use first. Replaces the scalar OS of the profile (users.get `os`);
+       *  loaded with the profile, [] when propsLoaded is false. */
+      readonly os: ReadonlyArray<UserOs>;
       readonly kv: UserKV;
       inCohort(key: CohortKey): Promise<boolean>;
       eventCount(name: EventName, opts?: { sinceMs?: EpochMs }): Promise<number>;

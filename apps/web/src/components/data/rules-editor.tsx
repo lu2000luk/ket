@@ -2,7 +2,7 @@
 // typed as text and converted per operator (`ruleValue`): lists comma separated, numbers parsed, JSON when it parses.
 // Compact (28 px controls): it sits in list toolbars and editors alike; each rule is one row.
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FILTER_OPS, OPS_NONE, type Rule, ruleText, ruleValue } from "@/lib/data";
@@ -12,6 +12,8 @@ import { Choice, type Option } from "./parts";
 export type RuleScope = "event" | "user" | "cohort" | "behavior" | "group";
 
 const BEHAVIOR_OPS = ["gte", "gt", "lt", "lte", "eq", "first"];
+// user-scope properties Ket derives (02 §9.7): any of the user's platforms, e.g. `$os_name` android, `$os_type` desktop
+const USER_VIRTUAL_PROPS = ["$os_name", "$os_type"];
 
 function blank(scope: RuleScope): Rule {
   if (scope === "cohort") return { scope, op: "in", value: "" };
@@ -38,6 +40,7 @@ export function RulesEditor({
 }) {
   // the raw text of each value field, so "1," stays editable while it is typed
   const [texts, setTexts] = useState<string[]>(() => rules.map((r) => ruleText(r.value)));
+  const userProps = useId();
   const scopeOptions = scopes.map((s) => ({
     value: s,
     label: t(`rules.scope_${s}` as MessageKey),
@@ -57,6 +60,13 @@ export function RulesEditor({
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="sr-only">{label}</legend>
+      {scopes.includes("user") && (
+        <datalist id={userProps}>
+          {USER_VIRTUAL_PROPS.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+      )}
       {rules.map((r, i) => {
         const n = i + 1;
         const scope = r.scope as RuleScope;
@@ -93,6 +103,7 @@ export function RulesEditor({
                 aria-label={t("rules.prop_label", { n })}
                 placeholder={t("rules.prop")}
                 className="w-40"
+                list={scope === "user" ? userProps : undefined}
                 value={r.prop ?? ""}
                 onChange={(e) => update(i, { prop: e.target.value })}
               />

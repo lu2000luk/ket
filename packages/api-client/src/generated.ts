@@ -6074,7 +6074,9 @@ export interface Schemas {
   UserProfile: {
     /** latest app user id */
     app_user_id?: string | null;
+    /** latest non-empty app version */
     app_version?: string | null;
+    /** latest non-empty country */
     country?: string | null;
     /** distinct ids seen on the user's events, latest first (at most 100) */
     distinct_ids?: Array<{
@@ -6088,6 +6090,8 @@ export interface Schemas {
     first_seen?: string | null;
     initial_referring_domain?: string | null;
     initial_utm_source?: string | null;
+    /** deprecated: the latest raw OS string (the scalar `os` before the list); use `os` */
+    last_os?: string | null;
     last_seen?: string | null;
     /** ids merged into this user (at most 100) */
     merged_ids?: Array<{
@@ -6096,7 +6100,26 @@ export interface Schemas {
       reason?: string;
       user_id?: string;
     }>;
-    os?: string | null;
+    /** the user's platforms, one per OS name, latest use first (at most 20) */
+    os?: Array<{
+      /** the latest client on this OS: a browser, an app SDK or a server SDK */
+      associated_client?: {
+        app_version?: string | null;
+        browser?: string | null;
+        browser_version?: string | null;
+        device_model?: string | null;
+        kind?: "browser" | "app" | "server" | "unknown";
+        lib?: string | null;
+        lib_version?: string | null;
+      };
+      event_count?: number;
+      first_use?: string;
+      last_use?: string;
+      /** android, ios, win32, macos, linux, chromeos, windows_phone, another OS lower-cased, server or unknown */
+      name?: string;
+      os_version?: string | null;
+      type?: "mobile" | "desktop" | "server" | "other";
+    }>;
     properties?: { [key: string]: unknown };
     /** canonical `usr_` id */
     user_id?: string;
@@ -6144,13 +6167,36 @@ export interface Schemas {
     users?: Array<{
       /** latest app user id */
       app_user_id?: string | null;
+      /** latest non-empty app version */
       app_version?: string | null;
+      /** latest non-empty country */
       country?: string | null;
       /** non-bot events, merged ids included */
       event_count?: number;
       first_seen?: string | null;
+      /** deprecated: the latest raw OS string (the scalar `os` before the list); use `os` */
+      last_os?: string | null;
       last_seen?: string | null;
-      os?: string | null;
+      /** the user's platforms, one per OS name, latest use first (at most 20) */
+      os?: Array<{
+        /** the latest client on this OS: a browser, an app SDK or a server SDK */
+        associated_client?: {
+          app_version?: string | null;
+          browser?: string | null;
+          browser_version?: string | null;
+          device_model?: string | null;
+          kind?: "browser" | "app" | "server" | "unknown";
+          lib?: string | null;
+          lib_version?: string | null;
+        };
+        event_count?: number;
+        first_use?: string;
+        last_use?: string;
+        /** android, ios, win32, macos, linux, chromeos, windows_phone, another OS lower-cased, server or unknown */
+        name?: string;
+        os_version?: string | null;
+        type?: "mobile" | "desktop" | "server" | "other";
+      }>;
       properties?: { [key: string]: unknown };
       /** canonical `usr_` id */
       user_id?: string;
@@ -16084,7 +16130,7 @@ export interface Ops {
       after?: string;
       /** Environment id (`env_...`) */
       env_id: string;
-      /** scope user (a user property) or cohort (in / nin a `coh_` id), all must match */
+      /** scope user (a user property, or `$os_name` / `$os_type` over the user's platforms) or cohort (in / nin a `coh_` id), all must match */
       filters?: Array<{
         /** scope group: the group type name; `prop` is then a property of that group */
         group_type?: string | null;
