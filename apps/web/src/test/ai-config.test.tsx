@@ -354,6 +354,54 @@ describe("/ai/catalog", () => {
     expect(await findByText(/Turn direct access on first/)).toBeTruthy();
     expect(within(sheet).queryByRole("button", { name: /^Save for/ })).toBeNull();
   });
+
+  it("marks models that follow the default and resets an explicit choice to it", async () => {
+    const model = (upstream: string, over: Record<string, unknown>) => ({
+      model: `openrouter/${upstream}`,
+      provider_id: "prv_1",
+      provider_slug: "openrouter",
+      upstream_model: upstream,
+      origin: "sync",
+      overridden: false,
+      on_client_abort: null,
+      effective_from: null,
+      data: { kind: "chat", name: upstream },
+      ...over,
+    });
+    const a = api({
+      "ai_providers.list": () => ({ providers: [provider()], next: null }),
+      "ai_catalog.list": () => ({
+        models: [
+          model("by-default", { direct_access: true, direct_access_source: "default" }),
+          model("blocked", { direct_access: false, direct_access_source: "explicit" }),
+        ],
+        next: null,
+      }),
+      "ai_direct_models.set": (i) => ({ ...i, explicit: false, updated_at: null }),
+    });
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/catalog`, { api: a });
+    const table = await findByRole("table", { name: "Catalog" });
+    await within(table).findByText("by-default");
+    const rows = within(table).getAllByRole("row");
+    const row = (name: string) => rows.find((r) => within(r).queryByText(name)) as HTMLElement;
+    expect(within(row("by-default")).getByText("Default (on)")).toBeTruthy();
+    expect(within(row("blocked")).queryByText(/^Default/)).toBeNull();
+    // only an explicit choice can be reset
+    await user.click(within(row("by-default")).getByRole("button", { name: /^Actions for/ }));
+    await findByText("Edit", { selector: "[role=menuitem] *, [role=menuitem]" });
+    expect(document.body.textContent).not.toContain("Reset direct access to default");
+    await user.keyboard("{Escape}");
+    await user.click(within(row("blocked")).getByRole("button", { name: /^Actions for/ }));
+    await user.click(await findByText("Reset direct access to default"));
+    await waitFor(() =>
+      expect(sent(a, "ai_direct_models.set")[0]).toEqual({
+        env_id: "env_production",
+        provider_id: "prv_1",
+        upstream_model: "blocked",
+        enabled: null,
+      }),
+    );
+  });
 });
 
 const rule = (id: string, name: string) => ({
@@ -624,6 +672,7 @@ describe("/ai/settings", () => {
         confidence_threshold: 0.6,
       }),
       "ai_settings.update": (i) => ({ ...settings, ...i }),
+      "ai_direct_models.get_default": () => ({ project: false, env: null, effective: false }),
     });
     const { findByRole, getByRole, getByLabelText, user } = renderRoute(`${BASE}/settings`, {
       api: a,
@@ -640,5 +689,48 @@ describe("/ai/settings", () => {
       files_retention_days: 0,
     });
     expect(sent(a, "ai_satisfaction.update_settings")).toHaveLength(0);
+    expect(sent(a, "ai_direct_models.set_default")).toHaveLength(0);
+  });
+
+  it("sets the direct access default for the project and overrides it for this env", async () => {
+    const a = api({
+      "ai_settings.get": () => ({
+        env_id: "env_production",
+        log_level: "metadata",
+        body_retention_days: 30,
+        redact_patterns: [],
+        drain_max_ms: null,
+        store_media: false,
+        media_retention_days: 30,
+        media_max_bytes: 536_870_912,
+        files_retention_days: null,
+        video_job_ttl_min: 120,
+      }),
+      "ai_satisfaction.get_settings": () => ({
+        env_id: "env_production",
+        enabled: false,
+        judge_sample: 0.05,
+        confidence_threshold: 0.6,
+      }),
+      "ai_direct_models.get_default": () => ({ project: false, env: null, effective: false }),
+      "ai_direct_models.set_default": (i) => ({ project: true, env: null, effective: true, ...i }),
+    });
+    const { findByRole, findByText, getByRole, user } = renderRoute(`${BASE}/settings`, {
+      api: a,
+    });
+    await user.click(
+      await findByRole("switch", { name: "New catalog models allow direct access in all environments" }),
+    );
+    const envSelect = getByRole("combobox", { name: /^In / });
+    expect(envSelect.textContent).toContain("Same as project (On)");
+    await user.click(envSelect);
+    await user.click(await findByText("Off", { selector: "[role=option], [role=option] *" }));
+    await user.click(getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(sent(a, "ai_direct_models.set_default")).toHaveLength(2));
+    expect(sent(a, "ai_direct_models.set_default")).toEqual([
+      { project_id: "prj_app", enabled: true },
+      { project_id: "prj_app", env_id: "env_production", enabled: false },
+    ]);
+    expect(sent(a, "ai_settings.update")).toHaveLength(0);
   });
 });

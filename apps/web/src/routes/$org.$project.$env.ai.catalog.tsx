@@ -1,6 +1,7 @@
 // Model catalog (04 §6.1, §18.2): every model of the environment's providers with kind, context, prices and
 // capabilities; filters by kind, capability and provider (URL chips) and search; the per-model direct access
-// toggle (ai_direct_models.set); a sheet with the full row and the client-abort action; "Add model" and the row's
+// toggle (ai_direct_models.set), marked "Default" while it follows the project/env default, with "Reset direct
+// access to default" in the row menu (set enabled: null); a sheet with the full row and the client-abort action; "Add model" and the row's
 // Edit / Reset override (ai_catalog.override), "Add models to provider" (ai_catalog.import from models.dev) and
 // "Sync now" (ai_catalog.sync).
 import { createFileRoute } from "@tanstack/react-router";
@@ -61,6 +62,11 @@ function CatalogPage() {
   const reset = useOpMutation("ai_catalog.override", {
     onSuccess: (_r, i) =>
       toast.success(t("ai.override_reset", { model: String(i.upstream_model) })),
+    onError: (e) => toast.error(e),
+  });
+  const resetDirect = useOpMutation("ai_direct_models.set", {
+    onSuccess: (_r, i) =>
+      toast.success(t("ai.direct_reset_done", { model: String(i.upstream_model) })),
     onError: (e) => toast.error(e),
   });
   const input = {
@@ -210,6 +216,21 @@ function CatalogPage() {
                     <Pencil aria-hidden />
                     {t("ai.edit")}
                   </MenuItem>
+                  {m.direct_access_source === "explicit" && (
+                    <MenuItem
+                      onClick={() =>
+                        resetDirect.mutate({
+                          env_id: env.id,
+                          provider_id: m.provider_id,
+                          upstream_model: m.upstream_model,
+                          enabled: null,
+                        })
+                      }
+                    >
+                      <RotateCcw aria-hidden />
+                      {t("ai.direct_reset")}
+                    </MenuItem>
+                  )}
                   {m.origin === "override" ? (
                     // declared only here: resetting deletes the model, so it asks first
                     <MenuItem onClick={() => setDialog({ kind: "remove", model: m })}>
@@ -409,20 +430,28 @@ function DirectSwitch({ model: m, disabled }: { model: CatalogModel; disabled: b
   const { env } = Route.useRouteContext();
   const set = useOpMutation("ai_direct_models.set", { onError: (e) => toast.error(e) });
   const checked = set.isPending ? !!set.variables?.enabled : m.direct_access;
+  const byDefault = !set.isPending && m.direct_access_source === "default";
   return (
-    <Switch
-      aria-label={t("ai.direct_access_for", { model: m.model })}
-      checked={checked}
-      disabled={disabled || set.isPending}
-      onCheckedChange={(enabled) =>
-        set.mutate({
-          env_id: env.id,
-          provider_id: m.provider_id,
-          upstream_model: m.upstream_model,
-          enabled,
-        })
-      }
-    />
+    <span className="inline-flex items-center gap-2">
+      <Switch
+        aria-label={t("ai.direct_access_for", { model: m.model })}
+        checked={checked}
+        disabled={disabled || set.isPending}
+        onCheckedChange={(enabled) =>
+          set.mutate({
+            env_id: env.id,
+            provider_id: m.provider_id,
+            upstream_model: m.upstream_model,
+            enabled,
+          })
+        }
+      />
+      {byDefault && (
+        <span className="text-meta text-muted-foreground">
+          {t("ai.direct_default", { state: checked ? t("ai.on").toLowerCase() : t("ai.off").toLowerCase() })}
+        </span>
+      )}
+    </span>
   );
 }
 

@@ -2,7 +2,7 @@ defmodule Ket.AI.Snapshot do
   @moduledoc """
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
-  models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
+  models (OD-57: the explicit per-model choices plus the project/env default for catalog models, `direct_state/3`), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
   catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, its AI settings
   (`Ket.AI.Settings`, custom redaction patterns compiled), its compiled guardrails (`Ket.AI.Guardrails.load/1`, §14), its
   labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1), its compiled routing rules
@@ -58,6 +58,8 @@ defmodule Ket.AI.Snapshot do
   @type t :: %{
           providers: %{String.t() => Provider.t()},
           direct: %{{String.t(), String.t()} => AbortPolicy.compiled()},
+          direct_off: MapSet.t({String.t(), String.t()}),
+          direct_default: boolean(),
           drain_max_ms: pos_integer() | nil,
           aliases: %{String.t() => map()},
           overrides: map(),
@@ -171,10 +173,13 @@ defmodule Ket.AI.Snapshot do
     prj = project_id && Tenancy.get_project(project_id)
     aliases = per_project(project_id, &Aliases.compiled(&1, env_id), %{})
     overrides = Catalog.overrides(project_id)
+    {direct_on, direct_off} = direct_models(env_id)
 
     %{
       providers: providers,
-      direct: direct_models(env_id),
+      direct: direct_on,
+      direct_off: direct_off,
+      direct_default: Settings.direct_default(prj && prj.settings, env_settings),
       aliases: aliases,
       overrides: overrides,
       decider: decider(aliases, providers, overrides),
@@ -195,14 +200,48 @@ defmodule Ket.AI.Snapshot do
     }
   end
 
+  # {explicitly on => compiled abort policy, explicitly off}
   defp direct_models(env_id) do
-    from(d in DirectModel,
-      where: d.env_id == ^env_id,
-      select: {{d.provider_id, d.upstream_model}, d.on_client_abort}
-    )
-    |> Repo.all()
-    |> Map.new(fn {k, policy} -> {k, AbortPolicy.compile(policy)} end)
+    rows =
+      from(d in DirectModel,
+        where: d.env_id == ^env_id,
+        select: {{d.provider_id, d.upstream_model}, d.enabled, d.on_client_abort}
+      )
+      |> Repo.all()
+
+    {for({k, true, policy} <- rows, into: %{}, do: {k, AbortPolicy.compile(policy)}),
+     for({k, false, _} <- rows, into: MapSet.new(), do: k)}
   end
+
+  @doc """
+  Direct access to `{provider_id, upstream_model}` in `snap` (OD-57, 04 §2.2): `{source, abort}`. `source` is
+  `:explicit` (a per-model choice, on or off) or `:default` (the project/env "new catalog models allow direct
+  access" default, which covers only models in the catalog: `in_catalog?`, a boolean or a 0-arity fun called only when
+  the default applies); `abort` is the compiled client-abort policy, nil when access is off.
+  """
+  @spec direct_state(t(), {String.t(), String.t()}, boolean() | (-> boolean())) ::
+          {:explicit | :default, AbortPolicy.compiled() | nil}
+  def direct_state(snap, key, in_catalog?) do
+    case Map.fetch(snap.direct, key) do
+      {:ok, abort} ->
+        {:explicit, abort}
+
+      :error ->
+        cond do
+          MapSet.member?(Map.get(snap, :direct_off, MapSet.new()), key) ->
+            {:explicit, nil}
+
+          Map.get(snap, :direct_default, false) and in_catalog?(in_catalog?) ->
+            {:default, :cancel}
+
+          true ->
+            {:default, nil}
+        end
+    end
+  end
+
+  defp in_catalog?(f) when is_function(f, 0), do: f.()
+  defp in_catalog?(b), do: b
 
   # `fun.(project_id)`, or `empty` for an env without a project
   defp per_project(nil, _fun, empty), do: empty
@@ -402,22 +441,25 @@ defmodule Ket.AI.Snapshot do
   defp direct(snap, model, _key_kind) do
     with [slug, upstream] when upstream != "" <- String.split(model, "/", parts: 2),
          %Provider{} = p <- Map.get(snap.providers, slug) do
-      case Map.fetch(snap.direct, {p.id, upstream}) do
-        :error ->
+      # the catalog lookup is needed only when the default decides
+      in_catalog? = fn -> Catalog.entry(p, upstream, Map.get(snap, :overrides, %{})) != nil end
+
+      case direct_state(snap, {p.id, upstream}, in_catalog?) do
+        {_, nil} ->
           {:error,
            Error.new(
              :model_not_allowed,
              "direct access to #{model} is off in this environment (ai_direct_models.set)"
            )}
 
-        {:ok, _} when not p.usable ->
+        {_, _} when not p.usable ->
           {:error,
            Error.new(
              :no_healthy_target,
              "provider #{slug} cannot serve this environment: #{p.unusable_reason}"
            )}
 
-        {:ok, abort} ->
+        {_, abort} ->
           {:ok, [direct_target(snap, p, upstream, abort)]}
       end
     else

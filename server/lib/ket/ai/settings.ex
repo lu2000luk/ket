@@ -128,6 +128,42 @@ defmodule Ket.AI.Settings do
         do: {n, mp}
   end
 
+  @doc """
+  "New catalog models allow direct access" (OD-57, 04 §2.2): the env's override ?? the project's value ?? false.
+  Both are `"direct_access_default"` under `"ai"` in that scope's `settings` JSON.
+  """
+  @spec direct_default(map() | nil, map() | nil) :: boolean()
+  def direct_default(project_settings, env_settings) do
+    case direct_default_at(env_settings) do
+      nil -> direct_default_at(project_settings) || false
+      v -> v
+    end
+  end
+
+  @doc "The direct-access default stored at one scope (a project's or an env's `settings`), nil when unset."
+  @spec direct_default_at(map() | nil) :: boolean() | nil
+  def direct_default_at(%{"ai" => %{"direct_access_default" => v}}) when is_boolean(v), do: v
+  def direct_default_at(_), do: nil
+
+  @doc "`settings` with the direct-access default set to `v` (nil removes it: the scope inherits)."
+  @spec put_direct_default(map() | nil, boolean() | nil) :: map()
+  def put_direct_default(settings, v) do
+    settings = settings || %{}
+
+    ai =
+      case settings do
+        %{"ai" => %{} = ai} -> ai
+        _ -> %{}
+      end
+
+    ai =
+      if v == nil,
+        do: Map.delete(ai, "direct_access_default"),
+        else: Map.put(ai, "direct_access_default", v)
+
+    Map.put(settings, "ai", ai)
+  end
+
   @doc "After the outermost commit: the env's AI snapshot (and so these settings) reloads on every node."
   @spec changed(String.t()) :: :ok
   def changed(env_id) do

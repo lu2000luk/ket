@@ -123,6 +123,8 @@ defmodule Ket.Ops do
     Ket.Ops.AI.Decide.Run,
     Ket.Ops.AI.DirectModels.List,
     Ket.Ops.AI.DirectModels.Set,
+    Ket.Ops.AI.DirectModels.GetDefault,
+    Ket.Ops.AI.DirectModels.SetDefault,
     Ket.Ops.AI.Endpoints.List,
     Ket.Ops.AI.EvalDatasets.AddItems,
     Ket.Ops.AI.EvalDatasets.Create,

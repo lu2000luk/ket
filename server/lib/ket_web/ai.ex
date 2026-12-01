@@ -314,7 +314,7 @@ defmodule KetWeb.AI do
 
     direct =
       for(
-        {{prv_id, model}, _} <- snap.direct,
+        {prv_id, model} <- Catalog.direct_pairs(snap),
         p = by_id[prv_id],
         p != nil and p.usable,
         id = "#{p.slug}/#{model}",

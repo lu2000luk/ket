@@ -445,7 +445,7 @@ defmodule Ket.AI.Catalog do
         filters[:kind] in [nil, e.data["kind"] || "chat"],
         filters[:capability] in [nil | e.data["capabilities"] || []],
         q == nil or String.contains?(String.downcase(m <> " " <> (e.data["name"] || "")), q) do
-      view(p, m, e, snap.direct)
+      view(p, m, e, snap)
     end
     |> Enum.sort_by(& &1.model)
   end
@@ -469,13 +469,35 @@ defmodule Ket.AI.Catalog do
              )}
 
           e ->
-            {:ok, view(p, model, e, snap.direct)}
+            {:ok, view(p, model, e, snap)}
         end
     end
   end
 
-  defp view(p, m, e, direct) do
-    abort = Map.get(direct, {p.id, m})
+  @doc """
+  Every `{provider_id, upstream_model}` with direct access on in `snap` (OD-57): the explicit ones, plus, with the
+  project/env default on, every catalog model of its providers without an explicit "off".
+  """
+  @spec direct_pairs(map()) :: [{String.t(), String.t()}]
+  def direct_pairs(snap) do
+    defaults =
+      if Map.get(snap, :direct_default, false) do
+        overrides = Map.get(snap, :overrides, %{})
+
+        for {_slug, p} <- snap.providers,
+            {m, _e} <- models(p, overrides),
+            match?({_, abort} when abort != nil, Snapshot.direct_state(snap, {p.id, m}, true)),
+            do: {p.id, m}
+      else
+        []
+      end
+
+    Enum.uniq(Map.keys(snap.direct) ++ defaults)
+  end
+
+  defp view(p, m, e, snap) do
+    # the entry exists: every viewed model is in the catalog
+    {source, abort} = Snapshot.direct_state(snap, {p.id, m}, true)
 
     %{
       provider_id: p.id,
@@ -486,6 +508,7 @@ defmodule Ket.AI.Catalog do
       overridden: e.overridden,
       effective_from: e.effective_from,
       direct_access: abort != nil,
+      direct_access_source: Atom.to_string(source),
       on_client_abort: AbortPolicy.label(abort),
       data: e.data
     }
