@@ -17,9 +17,9 @@ defmodule Ket.Compliance.DSR.CH do
   `IN PARTITION` split when C-S3 / OXU-346 measures the need). Opts: `before` (unix ms) limits tables with a known
   timestamp column to rows at or before it (SweepLate); `conn`.
 
-  Deletes are `Ket.Analytics.delete/3` (ClickHouse: lightweight, waited for; DuckDB: transactional, in slices,
-  marking the table for the physical purge's rewrite); pseudonymization is `Ket.Analytics.update/4` (a mutation
-  waited for on ClickHouse, a plain `UPDATE` on DuckDB).
+  Deletes are `Ket.Analytics.delete/3` (ClickHouse: lightweight, waited for; DuckDB: transactional, in slices);
+  pseudonymization is `Ket.Analytics.update/4` (a mutation waited for on ClickHouse, a plain `UPDATE` on DuckDB).
+  Both pass `mark: true`: on DuckDB the physical purge then rebuilds the database file.
 
   Connection: `opts[:conn]`, else `config :ket, Ket.Compliance.DSR, conn:`, else `:write`.
   shortcut: one statement per local table, like retention (06 §5.5.2); a sharded cluster needs it per shard.
@@ -112,7 +112,7 @@ defmodule Ket.Compliance.DSR.CH do
   defp delete_rows(_opts, _table, 0, _cond, _params), do: :ok
 
   defp delete_rows(opts, table, _n, cond, params),
-    do: write(fn -> Ket.Analytics.delete(table, {cond, params}, conn: conn(opts)) end)
+    do: write(fn -> Ket.Analytics.delete(table, {cond, params}, conn: conn(opts), mark: true) end)
 
   @doc """
   Replaces the ids of `subjects` (one env) in `tables`' subject columns with their pseudonyms (`pseudonym/3`) and
@@ -155,7 +155,10 @@ defmodule Ket.Compliance.DSR.CH do
       end
 
     write(fn ->
-      Ket.Analytics.update(table, sets, {cond, Map.merge(params, hashes)}, conn: conn(opts))
+      Ket.Analytics.update(table, sets, {cond, Map.merge(params, hashes)},
+        conn: conn(opts),
+        mark: true
+      )
     end)
   end
 

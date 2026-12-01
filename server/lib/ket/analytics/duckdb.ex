@@ -12,8 +12,8 @@ defmodule Ket.Analytics.DuckDB do
     * Deletes run in slices of `:chunk` rows (default 100k), one writer call each, so a large TTL delete
       interleaves with ingest instead of holding the writer.
     * TTLs are `Ket.Analytics.Janitor` deletes; backups are file copies (`Ket.Analytics.DuckDB.Backup`).
-    * A DELETE marks its table in `ket_purge_pending`; `purge_physical/2` of such a table rewrites it
-      (`Ket.Analytics.DuckDB.Compact`, #195), so erased rows leave the file.
+    * A DSR delete or update (`mark: true`) marks its table in `ket_purge_pending`; `purge_physical/2` of a table
+      then rebuilds the database into a fresh file (`Ket.Analytics.DuckDB.Compact`, #195), so erased rows leave it.
     * Exports are `COPY (select) TO <file>` (`export/4`, `Ket.Analytics.DuckDB.Export`); the caller uploads the
       file (no `httpfs`: a query never downloads an extension).
 
@@ -214,69 +214,67 @@ defmodule Ket.Analytics.DuckDB do
     limit = Integer.to_string(Keyword.get(opts, :chunk, 100_000))
     sub = ["SELECT rowid FROM ", t, " WHERE ", where, " LIMIT ", limit]
     {sql, params} = Dialect.render(["DELETE FROM ", t, " WHERE rowid IN (", sub, ")"], params)
-    delete_chunks(name, sql, params, opts)
+    with :ok <- mark(name, opts), do: delete_chunks(sql, params, opts)
   end
 
-  # until a slice deletes nothing; DuckDB's DELETE returns the count. A slice that removed rows marks the table
-  # for the physical purge's rewrite in the same writer call.
-  defp delete_chunks(name, sql, params, opts) do
-    fun = fn conn ->
-      with {:ok, %Result{rows: [[n]]}} = ok when is_integer(n) and n > 0 <-
-             Conn.query(conn, sql, params, :write),
-           :ok <- mark_pending(conn, name),
-           do: ok
-    end
-
-    case write(opts, fun) do
-      {:ok, %Result{rows: [[n]]}} when is_integer(n) and n > 0 ->
-        delete_chunks(name, sql, params, opts)
-
-      {:ok, _} ->
-        :ok
-
-      error ->
-        error
-    end
-  end
-
-  @pending "ket_purge_pending"
-
-  defp mark_pending(_conn, @pending), do: :ok
-  defp mark_pending(_conn, "ket_insert_tokens"), do: :ok
-
-  defp mark_pending(conn, name) do
-    sql =
-      "INSERT INTO #{@pending} VALUES ($1, CAST(now() AS TIMESTAMP)) ON CONFLICT (table_name) DO NOTHING"
-
-    case Conn.query(conn, sql, [name], :write) do
+  # until a slice deletes nothing; DuckDB's DELETE returns the count
+  defp delete_chunks(sql, params, opts) do
+    case write(opts, &Conn.query(&1, sql, params, :write)) do
+      {:ok, %Result{rows: [[n]]}} when is_integer(n) and n > 0 -> delete_chunks(sql, params, opts)
       {:ok, _} -> :ok
       error -> error
+    end
+  end
+
+  # `mark: true` (DSR deletes and pseudonymizations): the table goes into `ket_purge_pending` BEFORE the write, so
+  # a write that commits is always followed by the physical purge's rebuild (`Compact`); idempotent
+  defp mark(name, opts) do
+    if opts[:mark] do
+      sql =
+        "INSERT INTO ket_purge_pending VALUES ($1, CAST(now() AS TIMESTAMP)) ON CONFLICT (table_name) DO NOTHING"
+
+      write(opts, &ok(Conn.query(&1, sql, [name], :write)))
+    else
+      :ok
     end
   end
 
   @impl true
   def update(table, set, {where, params}, opts) do
-    sql = ["UPDATE ", Writer.q(Writer.bare(table)), " SET ", set, " WHERE ", where]
-    {sql, params} = Dialect.render(sql, params)
-    write(opts, &ok(Conn.query(&1, sql, params, :write)))
+    name = Writer.bare(table)
+
+    {sql, params} =
+      Dialect.render(["UPDATE ", Writer.q(name), " SET ", set, " WHERE ", where], params)
+
+    with :ok <- mark(name, opts), do: write(opts, &ok(Conn.query(&1, sql, params, :write)))
   end
 
-  # `:all` (the Janitor, hourly): a CHECKPOINT, which drops row groups whose rows are all deleted. A table (the
-  # weekly physical purge, 06 §5.6.3): rewritten when a DELETE marked it (`Compact`), so the erased rows leave the
-  # file's blocks. An open read transaction refuses a CHECKPOINT: the rows are already invisible and DuckDB
-  # reclaims them at its next one.
+  # `:all` (the Janitor, hourly): a CHECKPOINT, which drops row groups whose rows are all deleted; an open read
+  # transaction refuses it and DuckDB reclaims them at its next one. A table (the weekly physical purge,
+  # 06 §5.6.3): the database is rebuilt into a fresh file while a DSR write left a mark (`Compact`), so the erased
+  # values leave the file; the first table's call clears every mark, the others find none.
   @impl true
-  def purge_physical(:all, opts), do: checkpoint(opts)
-
-  def purge_physical(table, opts) do
-    with {:ok, _} <- write(opts, &Compact.run(&1, Writer.bare(table))), do: checkpoint(opts)
-  end
-
-  defp checkpoint(opts) do
+  def purge_physical(:all, opts) do
     case write(opts, &Conn.query(&1, "CHECKPOINT", [], :write)) do
       {:ok, _} -> :ok
       {:error, %Error{message: m} = e} -> if m =~ "other transactions", do: :ok, else: {:error, e}
       error -> error
+    end
+  end
+
+  def purge_physical(_table, opts) do
+    case Compact.run(owner(Keyword.get(opts, :conn, :write))) do
+      {:ok, _} ->
+        :ok
+
+      {:error, %Error{}} = e ->
+        e
+
+      {:error, %{__exception__: true} = e} ->
+        {:error, %Error{kind: :failed, message: Exception.message(e)}}
+
+      error ->
+        error
     end
   end
 

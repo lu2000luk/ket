@@ -7,7 +7,7 @@ defmodule Ket.Analytics.DuckDBTest do
 
   alias Ket.Analytics.Dialect.DuckDB, as: D
   alias Ket.Analytics.{DuckDB, Error, Schema}
-  alias Ket.Analytics.DuckDB.{Backup, Conn, Values}
+  alias Ket.Analytics.DuckDB.{Backup, Conn, Owner, Values}
 
   @env "0190c4d2-0000-7000-8000-0000000000e1"
   @zero "00000000-0000-0000-0000-000000000000"
@@ -375,15 +375,56 @@ defmodule Ket.Analytics.DuckDBTest do
              )
 
     assert q(ctx.duck, "SELECT x FROM heatmap_points") == [[2]]
+    # only DSR writes (`mark: true`) ask for the physical purge's rebuild
+    assert q(ctx.duck, "SELECT count(*) FROM ket_purge_pending") == [[0]]
+  end
+
+  test "the physical purge rebuilds the file: an erased value leaves its bytes; data, views, macros stay",
+       ctx do
+    {:ok, _} = Owner.write(ctx.duck, &Conn.query(&1, "SET force_compression = 'uncompressed'"))
+    secret = for n <- 1..300, do: List.replace_at(heat(n, 1), 6, "/SECRETMARKER#{n}")
+    assert :ok = insert(ctx, :heatmap_points, secret ++ [heat(301, 2)], columns: @heat)
+    {:ok, _} = Owner.write(ctx.duck, &Conn.query(&1, "CHECKPOINT"))
+
+    bytes = fn ->
+      wal =
+        case File.read(ctx.duck_path <> ".wal"),
+          do: (
+            {:ok, b} -> b
+            _ -> ""
+          )
+
+      File.read!(ctx.duck_path) <> wal
+    end
+
+    assert bytes.() =~ "SECRETMARKER", "the marker is in the file before the purge"
+
+    assert :ok = DuckDB.delete(:heatmap_points, {"x = 1", %{}}, conn: ctx.duck, mark: true)
+    assert q(ctx.duck, "SELECT table_name FROM ket_purge_pending") == [["heatmap_points"]]
+    assert :ok = DuckDB.purge_physical(:heatmap_points, conn: ctx.duck)
+    {:ok, _} = Owner.write(ctx.duck, &Conn.query(&1, "CHECKPOINT"))
+
+    refute bytes.() =~ "SECRETMARKER"
+    refute File.exists?(ctx.duck_path <> ".rebuild")
+    assert q(ctx.duck, "SELECT count(*) FROM ket_purge_pending") == [[0]]
+    assert q(ctx.duck, "SELECT x FROM heatmap_points") == [[2]]
+
+    assert [[_]] =
+             q(ctx.duck, "SELECT ket_canon({u:UUID})::VARCHAR", %{"u" => Ecto.UUID.dump!(u(1))})
+
+    # nothing pending: no rebuild, and the new file takes writes
+    assert :ok = DuckDB.purge_physical(:heatmap_points, conn: ctx.duck)
+    assert :ok = insert(ctx, :heatmap_points, [heat(302, 3)], columns: @heat)
+    assert q(ctx.duck, "SELECT x FROM heatmap_points ORDER BY x") == [[2], [3]]
   end
 
   test "a read past its timeout returns on time, while DuckDB still runs the statement", ctx do
     started = System.monotonic_time(:millisecond)
 
     assert {:error, %Error{kind: :timeout}} =
-             DuckDB.query({"SELECT sum(i) FROM range(5000000000) t(i)", %{}},
+             DuckDB.query({"SELECT sum(i) FROM range(300000000) t(i)", %{}},
                conn: ctx.duck,
-               timeout: 100
+               timeout: 20
              )
 
     assert System.monotonic_time(:millisecond) - started < 1_000
@@ -395,7 +436,7 @@ defmodule Ket.Analytics.DuckDBTest do
 
     reader =
       spawn(fn ->
-        Ket.Analytics.DuckDB.Owner.read(ctx.duck, fn c ->
+        Owner.read(ctx.duck, fn c ->
           {:ok, _} = Duckdbex.query(c, "BEGIN TRANSACTION")
           {:ok, _} = Duckdbex.query(c, "SELECT count(*) FROM heatmap_points")
           send(parent, :open)
