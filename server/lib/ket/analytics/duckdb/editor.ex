@@ -148,9 +148,10 @@ defmodule Ket.Analytics.DuckDB.Editor do
   defp halt(error), do: {:halt, error}
 
   defp table(t, st) do
-    if (t["catalog_name"] || "") == "" and readable?(lower(t["schema_name"]), lower(t["table_name"]), st),
-      do: :ok,
-      else: refuse(t)
+    if (t["catalog_name"] || "") == "" and
+         readable?(lower(t["schema_name"]), lower(t["table_name"]), st),
+       do: :ok,
+       else: refuse(t)
   end
 
   defp lower(nil), do: ""

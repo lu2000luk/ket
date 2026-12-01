@@ -225,6 +225,5 @@ defmodule Ket.Insights.SQLDuckDBTest do
 
   # on the fixture's owner (`Ket.Analytics.editor_check/2` uses the node's, which tests do not start)
   defp owner_check(ctx, schema, sql),
-    do:
-      Owner.read(ctx.fx.r, &Editor.check(&1, sql, schema))
+    do: Owner.read(ctx.fx.r, &Editor.check(&1, sql, schema))
 end
