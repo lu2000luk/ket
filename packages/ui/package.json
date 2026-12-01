@@ -1,7 +1,7 @@
 {
   "name": "@ket/ui",
   "version": "0.1.0",
-  "description": "Ket UI shared by the SDKs and customer apps: the feedback widget (a framework-free Shadow DOM embed and React bindings, DOM screenshots with masking, annotation and redaction) and the cookie consent banner (<ket-consent-banner>, a React wrapper and a shadcn registry item)",
+  "description": "Ket UI shared by the SDKs and customer apps: the feedback widget and the survey renderer (framework-free Shadow DOM embed and React bindings, DOM screenshots with masking, annotation and redaction) and the cookie consent banner (<ket-consent-banner>, a React wrapper and a shadcn registry item)",
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": [
@@ -15,6 +15,10 @@
     "./feedback/react": {
       "types": "./dist/feedback/react.d.ts",
       "default": "./dist/feedback/react.js"
+    },
+    "./survey": {
+      "types": "./dist/survey/index.d.ts",
+      "default": "./dist/survey/index.js"
     },
     "./consent-banner": {
       "types": "./dist/consent-banner/index.d.ts",

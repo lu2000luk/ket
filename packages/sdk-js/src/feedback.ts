@@ -35,7 +35,7 @@ export function item(api: KetPluginApi, f: FeedbackInput, screenshot?: string) {
     sentiment: f.sentiment,
     rating: f.rating,
     rating_scale: f.rating === undefined ? undefined : f.ratingScale,
-    message: f.message,
+    message: f.message || undefined,
     email: f.email,
     url: f.url ?? (typeof location === "undefined" ? undefined : cleanUrl(location.href)),
     links: {
@@ -62,7 +62,8 @@ export function item(api: KetPluginApi, f: FeedbackInput, screenshot?: string) {
 }
 
 export async function send(api: KetPluginApi, f: FeedbackInput): Promise<FeedbackResult> {
-  if (typeof f?.message !== "string" || !f.message.trim())
+  // a survey response carries its answers in metadata; its text comes from an open-text answer
+  if (typeof f?.message !== "string" || (!f.message.trim() && f.source !== "survey"))
     throw new FeedbackError("a message is required", 400, "invalid_input");
   const st = api.state();
   const shot = f.screenshot;

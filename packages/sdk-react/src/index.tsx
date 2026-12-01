@@ -166,6 +166,7 @@ function serverKet(o?: KetOptions): Ket {
       open: async () => {},
       close: noop,
     },
+    surveys: { check: async () => null, show: async () => false, close: noop },
     showReportDialog: async () => {},
   };
 }
