@@ -4033,15 +4033,22 @@
         "x-validate": null
       },
       "AiDirectModel": {
-        "description": "direct access to `<provider slug>/<upstream_model>` in one environment (OD-57)",
+        "description": "the direct access choice for `<provider slug>/<upstream_model>` in one environment (OD-57)",
         "properties": {
           "enabled": {
+            "description": "whether direct access is on",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
           "env_id": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "explicit": {
+            "description": "false: no per-model choice, the model follows the project/env default",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -24311,6 +24318,45 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.SettingsOut",
         "x-validate": null
       },
+      "AiDirectDefault": {
+        "description": "\"new catalog models allow direct access\" at project and environment scope (OD-57)",
+        "properties": {
+          "effective": {
+            "description": "env ?? project",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env": {
+            "description": "the environment's override; null inherits the project's",
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project": {
+            "description": "the project's value (default false)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiDirectDefault",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.DirectDefault",
+        "x-validate": null
+      },
       "FlagsListFlagOverridesOutput": {
         "properties": {
           "allow_user_overrides": {
@@ -27363,7 +27409,18 @@
             "x-validate": null
           },
           "direct_access": {
+            "description": "the effective direct access state",
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "direct_access_source": {
+            "description": "explicit: a per-model choice (ai_direct_models.set); default: follows get_default",
+            "enum": [
+              "explicit",
+              "default"
+            ],
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -43279,7 +43336,7 @@
     "/api/v1/environments/{env_id}/ai/direct-models": {
       "get": {
         "callbacks": {},
-        "description": "Lists the `<provider slug>/<upstream_model>` names that may be requested directly in this environment (the\nper-model direct access toggle, default off, OD-57), with their client-abort behaviour. Paged by provider then\nmodel, `limit` (default 50) and `after`; `provider_id` narrows to one provider.\n",
+        "description": "Lists the explicit per-model direct access choices of this environment (OD-57): `<provider slug>/<upstream_model>`\nnames set on (enabled) or off, with their client-abort behaviour. Models without a choice follow the default of\nai_direct_models.get_default (ai_catalog.list shows the effective state). Paged by provider then model, `limit`\n(default 50) and `after`; `provider_id` narrows to one provider.\n",
         "operationId": "ai_direct_models.list",
         "parameters": [
           {
@@ -43345,6 +43402,7 @@
                         {
                           "enabled": true,
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "explicit": true,
                           "on_client_abort": "cancel",
                           "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
                           "updated_at": "2026-03-01T10:00:00.000Z",
@@ -43404,7 +43462,7 @@
       },
       "put": {
         "callbacks": {},
-        "description": "Turns direct access to `<provider slug>/<upstream_model>` on or off in this environment (default off, OD-57).\nWhile on, a request naming that model goes straight to the provider instead of through an alias. The provider\nmust be usable in the environment (a project provider serving it, or an org provider the project has not\ndisabled or overridden). on_client_abort sets what happens when the app's client disconnects mid-stream: cancel\n(default, upstream closed, usage estimated), drain (read to the end, exact usage), or {when: \"<KEX>\"} evaluated\nat abort time, true → drain. Variables: request.model/format/stream/est_input_tokens/messages_length/has_tools,\nrequest.properties.<k>, client, key.id/kind, provider.slug/api_type, upstream_model, stream.elapsed_ms,\nstream.output_tokens_est (04 §3.6). Left out, the stored value is kept.\n",
+        "description": "Sets direct access to `<provider slug>/<upstream_model>` in this environment (OD-57): true on, false off, null\nremoves the choice so the model follows the default (ai_direct_models.set_default, off unless set). While on, a\nrequest naming that model goes straight to the provider instead of through an alias. The provider\nmust be usable in the environment (a project provider serving it, or an org provider the project has not\ndisabled or overridden). on_client_abort sets what happens when the app's client disconnects mid-stream: cancel\n(default, upstream closed, usage estimated), drain (read to the end, exact usage), or {when: \"<KEX>\"} evaluated\nat abort time, true → drain. Variables: request.model/format/stream/est_input_tokens/messages_length/has_tools,\nrequest.properties.<k>, client, key.id/kind, provider.slug/api_type, upstream_model, stream.elapsed_ms,\nstream.output_tokens_est (04 §3.6). Left out, the stored value is kept.\n",
         "operationId": "ai_direct_models.set",
         "parameters": [
           {
@@ -43427,7 +43485,8 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "true turns direct access on, false off",
+                    "description": "true on, false off (even with the default on), null resets to the default",
+                    "nullable": true,
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
@@ -43504,6 +43563,7 @@
                     "value": {
                       "enabled": true,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "explicit": true,
                       "on_client_abort": "cancel",
                       "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
                       "updated_at": "2026-03-01T10:00:00.000Z",
@@ -43515,11 +43575,24 @@
                     "value": {
                       "enabled": true,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "explicit": true,
                       "on_client_abort": {
                         "when": "stream.output_tokens_est > 2000 || request.properties.resumable == \"1\""
                       },
                       "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
                       "updated_at": "2026-03-01T10:00:00.000Z",
+                      "upstream_model": "anthropic/claude-sonnet-5-5"
+                    }
+                  },
+                  "example3": {
+                    "summary": "reset to the default (here off)",
+                    "value": {
+                      "enabled": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "explicit": false,
+                      "on_client_abort": null,
+                      "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": null,
                       "upstream_model": "anthropic/claude-sonnet-5-5"
                     }
                   }
@@ -43529,7 +43602,7 @@
                 }
               }
             },
-            "description": "Turn direct access to an AI model on or off"
+            "description": "Turn direct access to an AI model on, off or back to the default"
           },
           "default": {
             "content": {
@@ -43542,7 +43615,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Turn direct access to an AI model on or off",
+        "summary": "Turn direct access to an AI model on, off or back to the default",
         "tags": [
           "ai"
         ],
@@ -43579,6 +43652,14 @@
               "upstream_model": "anthropic/claude-sonnet-5-5"
             },
             "note": "drain long or resumable generations, cancel the rest"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+              "upstream_model": "anthropic/claude-sonnet-5-5"
+            },
+            "note": "reset to the default (here off)"
           }
         ],
         "x-ket-permission": "ai:admin",
@@ -44050,7 +44131,7 @@
     "/api/v1/environments/{env_id}/ai/catalog": {
       "get": {
         "callbacks": {},
-        "description": "Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer\nmicro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's\noverrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access shows the\nper-model toggle (ai_direct_models.set). Filters provider_id, kind, capability, q. Paged by the direct name,\n`limit` (default 50) and `after`.\n",
+        "description": "Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer\nmicro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's\noverrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access is the\neffective state, direct_access_source says whether it is a per-model choice (ai_direct_models.set) or the\ndefault (ai_direct_models.get_default). Filters provider_id, kind, capability, q. Paged by the direct name,\n`limit` (default 50) and `after`.\n",
         "operationId": "ai_catalog.list",
         "parameters": [
           {
@@ -44185,6 +44266,7 @@
                             "price_output": 15000000
                           },
                           "direct_access": false,
+                          "direct_access_source": "default",
                           "effective_from": "2026-03-01T10:00:00.000Z",
                           "model": "openrouter/anthropic/claude-sonnet-4.5",
                           "on_client_abort": null,
@@ -92881,6 +92963,7 @@
                         "price_output": 15000000
                       },
                       "direct_access": false,
+                      "direct_access_source": "default",
                       "effective_from": "2026-03-01T10:00:00.000Z",
                       "model": "openrouter/anthropic/claude-sonnet-4.5",
                       "on_client_abort": null,
@@ -106944,7 +107027,7 @@
     "/api/v1/environments/{env_id}/ai/resolve": {
       "get": {
         "callbacks": {},
-        "description": "Resolves `<slug>/<upstream_model>` the way the proxy does in this environment: the provider with that slug in\nthe effective set (project provider first, then org; org providers the project disabled are absent), then the\nmodel's direct access toggle (ai_direct_models.set). Errors: unknown_model (404), model_not_allowed (403, toggle\noff), no_healthy_target (503, provider disabled or without a key value here).\n",
+        "description": "Resolves `<slug>/<upstream_model>` the way the proxy does in this environment: the provider with that slug in\nthe effective set (project provider first, then org; org providers the project disabled are absent), then the\nmodel's direct access: its explicit choice (ai_direct_models.set), else the default for catalog models\n(ai_direct_models.get_default). Errors: unknown_model (404), model_not_allowed (403, access off),\nno_healthy_target (503, provider disabled or without a key value here).\n",
         "operationId": "ai_providers.resolve",
         "parameters": [
           {
@@ -119244,6 +119327,229 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/direct-models/default": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads \"new catalog models allow direct access\" (OD-57): the project's value (default false) and, with env_id,\nthat environment's override (null inherits) and the effective value. While effective, every catalog model\nwithout an explicit per-model choice (ai_direct_models.set) can be requested directly as\n`<provider slug>/<upstream_model>`; an explicit off still blocks. vk keys also need allow_raw_models.\n",
+        "operationId": "ai_direct_models.get_default",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Environment id (`env_...`) of the project: its override",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "Environment id (`env_...`) of the project: its override",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "on for the project, inherited by the environment",
+                    "value": {
+                      "effective": true,
+                      "env": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "project": true,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiDirectDefault"
+                }
+              }
+            },
+            "description": "Read the direct access default for new catalog models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the direct access default for new catalog models",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "on for the project, inherited by the environment"
+          }
+        ],
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Sets \"new catalog models allow direct access\" (OD-57) for the project or, with env_id, an environment override;\nnull clears it at that scope (an env then inherits the project's, the project falls back to off). While on,\nevery catalog model without an explicit per-model choice can be requested directly as\n`<provider slug>/<upstream_model>`; an explicit off (ai_direct_models.set enabled false) still blocks, an\nexplicit on stays on, and enabled null there resets a model to this default. vk keys also need\nallow_raw_models. Proxy nodes apply the change within seconds.\n",
+        "operationId": "ai_direct_models.set_default",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "true or false; null clears the value at this scope (env inherits, project off)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "Environment id (`env_...`) of the project: its override",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.DirectModels.SetDefault.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "allow every catalog model directly in the project",
+                    "value": {
+                      "effective": true,
+                      "env": null,
+                      "env_id": null,
+                      "project": true,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  },
+                  "example2": {
+                    "summary": "but not in this environment",
+                    "value": {
+                      "effective": false,
+                      "env": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "project": true,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiDirectDefault"
+                }
+              }
+            },
+            "description": "Set the direct access default for new catalog models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the direct access default for new catalog models",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": true,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "allow every catalog model directly in the project"
+          },
+          {
+            "input": {
+              "enabled": false,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "but not in this environment"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "ai:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
       }

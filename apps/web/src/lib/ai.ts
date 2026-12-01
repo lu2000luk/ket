@@ -216,6 +216,8 @@ export interface CatalogModel {
   origin: "shipped" | "sync" | "override";
   overridden: boolean;
   direct_access: boolean;
+  /** explicit: a per-model choice; default: follows ai_direct_models.get_default */
+  direct_access_source?: "explicit" | "default";
   on_client_abort: "cancel" | "drain" | "when" | null;
   effective_from: string | null;
   data: {

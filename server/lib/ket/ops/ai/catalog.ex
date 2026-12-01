@@ -16,7 +16,13 @@ defmodule Ket.Ops.AI.CatalogModel do
       origin: %Schema{type: :string, enum: ["shipped", "sync", "override"]},
       overridden: %Schema{type: :boolean},
       effective_from: %Schema{type: :string, format: :"date-time", nullable: true},
-      direct_access: %Schema{type: :boolean},
+      direct_access: %Schema{type: :boolean, description: "the effective direct access state"},
+      direct_access_source: %Schema{
+        type: :string,
+        enum: ["explicit", "default"],
+        description:
+          "explicit: a per-model choice (ai_direct_models.set); default: follows get_default"
+      },
       on_client_abort: %Schema{
         type: :string,
         enum: ["cancel", "drain", "when"],
@@ -49,6 +55,7 @@ defmodule Ket.Ops.AI.CatalogModel do
           overridden: false,
           effective_from: "2026-03-01T10:00:00.000Z",
           direct_access: false,
+          direct_access_source: "default",
           on_client_abort: nil,
           data: %{
             kind: "chat",
@@ -113,8 +120,9 @@ defmodule Ket.Ops.AI.Catalog.List do
     description: """
     Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer
     micro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's
-    overrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access shows the
-    per-model toggle (ai_direct_models.set). Filters provider_id, kind, capability, q. Paged by the direct name,
+    overrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access is the
+    effective state, direct_access_source says whether it is a per-model choice (ai_direct_models.set) or the
+    default (ai_direct_models.get_default). Filters provider_id, kind, capability, q. Paged by the direct name,
     `limit` (default 50) and `after`.
     """,
     permission: "ai:read",

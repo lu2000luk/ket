@@ -1,10 +1,12 @@
 // AI settings (04 §12, §17.1, §24, §25.6, §13): the environment's logging level, body retention and custom
 // redaction patterns, the drain limit for client aborts, media/file/video retention and the satisfaction
-// estimator's sampling. One save bar writes the changed parts (ai_settings.update, ai_satisfaction.update_settings).
+// estimator's sampling, and whether new catalog models allow direct access (the project's value plus this env's
+// override, OD-57). One save bar writes the changed parts (ai_settings.update, ai_satisfaction.update_settings,
+// ai_direct_models.set_default).
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { SaveError, TextField, ToggleRow } from "@/components/ai/parts";
+import { SaveError, SelectField, TextField, ToggleRow } from "@/components/ai/parts";
 import { Page, PageHeader, Section } from "@/components/page";
 import { SettingsGrid } from "@/components/settings/kit";
 import { PageSkeleton, QueryError } from "@/components/states";
@@ -21,6 +23,15 @@ export const Route = createFileRoute("/$org/$project/$env/ai/settings")({
   component: SettingsPage,
 });
 
+interface DirectDefault {
+  project: boolean;
+  env: boolean | null;
+  effective: boolean;
+}
+
+type EnvChoice = "inherit" | "on" | "off";
+const envChoice = (v: boolean | null): EnvChoice => (v == null ? "inherit" : v ? "on" : "off");
+
 interface Satisfaction {
   enabled: boolean;
   judge_sample: number;
@@ -28,18 +39,28 @@ interface Satisfaction {
 }
 
 function SettingsPage() {
-  const { env } = Route.useRouteContext();
+  const { project, env } = Route.useRouteContext();
   const s = useOpQuery<AiSettings>("ai_settings.get", { env_id: env.id });
   const sat = useOpQuery<Satisfaction>("ai_satisfaction.get_settings", { env_id: env.id });
+  const direct = useOpQuery<DirectDefault>("ai_direct_models.get_default", {
+    project_id: project.id,
+    env_id: env.id,
+  });
   return (
     <Page>
       <PageHeader title={t("ai.settings_title")} />
       {s.isError ? (
         <QueryError error={s.error} retry={() => s.refetch()} className="" />
-      ) : s.isPending || sat.isPending ? (
+      ) : s.isPending || sat.isPending || direct.isPending ? (
         <PageSkeleton />
       ) : (
-        <SettingsForm key={env.id} settings={s.data} satisfaction={sat.data} satError={sat.error} />
+        <SettingsForm
+          key={env.id}
+          settings={s.data}
+          satisfaction={sat.data}
+          satError={sat.error}
+          direct={direct.data}
+        />
       )}
     </Page>
   );
@@ -53,10 +74,12 @@ function SettingsForm({
   settings: s,
   satisfaction,
   satError,
+  direct,
 }: {
   settings: AiSettings;
   satisfaction?: Satisfaction;
   satError: unknown;
+  direct?: DirectDefault;
 }) {
   const { project, env } = Route.useRouteContext();
   const admin = can(project, "ai:admin");
@@ -86,6 +109,13 @@ function SettingsForm({
   const touch = (k: string) => setChanged((c) => (c.has(k) ? c : new Set(c).add(k)));
   const dirty = changed.size > 0;
   const [satDirty, setSatDirty] = useState(false);
+  const [projDirect, setProjDirect] = useState(direct?.project ?? false);
+  const [envDirect, setEnvDirect] = useState<EnvChoice>(envChoice(direct?.env ?? null));
+  const [savedDirect, setSavedDirect] = useState({
+    project: direct?.project ?? false,
+    env: envChoice(direct?.env ?? null),
+  });
+  const directDirty = projDirect !== savedDirect.project || envDirect !== savedDirect.env;
   const d =
     <T,>(f: (v: T) => void, field?: string) =>
     (v: T) => {
@@ -116,7 +146,8 @@ function SettingsForm({
 
   const save = useOpMutation("ai_settings.update");
   const saveSat = useOpMutation("ai_satisfaction.update_settings");
-  const pending = save.isPending || saveSat.isPending;
+  const saveDirect = useOpMutation("ai_direct_models.set_default");
+  const pending = save.isPending || saveSat.isPending || saveDirect.isPending;
 
   async function submit() {
     try {
@@ -149,6 +180,15 @@ function SettingsForm({
           confidence_threshold: Number(confidence),
         });
       setSatDirty(false);
+      if (projDirect !== savedDirect.project)
+        await saveDirect.mutateAsync({ project_id: project.id, enabled: projDirect });
+      if (envDirect !== savedDirect.env)
+        await saveDirect.mutateAsync({
+          project_id: project.id,
+          env_id: env.id,
+          enabled: envDirect === "inherit" ? null : envDirect === "on",
+        });
+      setSavedDirect({ project: projDirect, env: envDirect });
       toast.success(t("ai.settings_saved", { env: env.name }));
     } catch {
       // the error shows in the save bar
@@ -290,6 +330,38 @@ function SettingsForm({
           </div>
         </Section>
 
+        {direct && (
+          <Section data-slot="settings-section" title={t("ai.direct_defaults")} bordered>
+            <div className="flex flex-col gap-5 p-4">
+              <ToggleRow
+                label={t("ai.direct_default_project")}
+                description={t("ai.direct_default_project_hint")}
+                checked={projDirect}
+                onChange={setProjDirect}
+                disabled={!admin}
+              />
+              <div className="max-w-64">
+                <SelectField
+                  label={t("ai.direct_default_env", { env: env.name })}
+                  value={envDirect}
+                  options={[
+                    [
+                      "inherit",
+                      t("ai.direct_default_inherit", {
+                        state: projDirect ? t("ai.on") : t("ai.off"),
+                      }),
+                    ],
+                    ["on", t("ai.on")],
+                    ["off", t("ai.off")],
+                  ]}
+                  onChange={setEnvDirect}
+                  disabled={!admin}
+                />
+              </div>
+            </div>
+          </Section>
+        )}
+
         <Section data-slot="settings-section" title={t("ai.media_files")} bordered>
           <div className="flex flex-col gap-5 p-4">
             <ToggleRow
@@ -379,15 +451,19 @@ function SettingsForm({
       {admin && (
         <div className="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur">
           <div className="me-auto min-w-0">
-            {save.error || saveSat.error ? (
-              <SaveError error={save.error ?? saveSat.error} />
+            {save.error || saveSat.error || saveDirect.error ? (
+              <SaveError error={save.error ?? saveSat.error ?? saveDirect.error} />
             ) : (
               <span className="text-meta text-muted-foreground">
-                {dirty || satDirty ? t("ai.unsaved") : t("ai.all_saved")}
+                {dirty || satDirty || directDirty ? t("ai.unsaved") : t("ai.all_saved")}
               </span>
             )}
           </div>
-          <Button type="submit" disabled={!valid || !(dirty || satDirty)} loading={pending}>
+          <Button
+            type="submit"
+            disabled={!valid || !(dirty || satDirty || directDirty)}
+            loading={pending}
+          >
             {t("ai.save_settings")}
           </Button>
         </div>

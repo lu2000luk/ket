@@ -691,8 +691,9 @@ defmodule Ket.Ops.AI.Providers.Resolve do
     description: """
     Resolves `<slug>/<upstream_model>` the way the proxy does in this environment: the provider with that slug in
     the effective set (project provider first, then org; org providers the project disabled are absent), then the
-    model's direct access toggle (ai_direct_models.set). Errors: unknown_model (404), model_not_allowed (403, toggle
-    off), no_healthy_target (503, provider disabled or without a key value here).
+    model's direct access: its explicit choice (ai_direct_models.set), else the default for catalog models
+    (ai_direct_models.get_default). Errors: unknown_model (404), model_not_allowed (403, access off),
+    no_healthy_target (503, provider disabled or without a key value here).
     """,
     permission: "ai:read",
     scope: :environment,

@@ -383,7 +383,116 @@ defmodule Ket.AI.ProvidersTest do
     assert {:ok, %{models: models}} =
              run("ai_direct_models.list", c.dev, %{"env_id" => c.prod.id})
 
-    assert Enum.map(models, & &1.provider_id) |> Enum.uniq() == [org_p.id]
+    # an explicit off is a row of its own
+    assert [%{upstream_model: "gpt-x", enabled: false, explicit: true}] =
+             Enum.filter(models, &(&1.provider_id == own_id))
+  end
+
+  test "the project/env default allows catalog models without a choice; explicit on/off and reset win",
+       c do
+    {:ok, own} = project_provider(c, c.padmin, %{"api_key" => "sk-x"})
+
+    for m <- ["cat-a", "cat-b"] do
+      assert {:ok, _} =
+               run("ai_catalog.override", c.owner, %{
+                 "project_id" => c.p.id,
+                 "provider_id" => own.id,
+                 "upstream_model" => m,
+                 "data" => %{"kind" => "chat"}
+               })
+    end
+
+    set_default = fn params ->
+      run("ai_direct_models.set_default", c.owner, Map.put(params, "project_id", c.p.id))
+    end
+
+    catalog = fn env ->
+      {:ok, %{models: ms}} = run("ai_catalog.list", c.dev, %{"env_id" => env.id})
+      Map.new(ms, &{&1.upstream_model, {&1.direct_access, &1.direct_access_source}})
+    end
+
+    # default off, as before
+    assert {:ok, %{project: false, env: nil, effective: false}} =
+             run("ai_direct_models.get_default", c.dev, %{
+               "project_id" => c.p.id,
+               "env_id" => c.prod.id
+             })
+
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.prod.id, "router/cat-a")
+
+    assert %{"cat-a" => {false, "default"}} = catalog.(c.prod)
+
+    # on for the project: catalog models are allowed, unknown ones still are not
+    assert {:error, %{code: :forbidden}} =
+             run("ai_direct_models.set_default", c.dev, %{
+               "project_id" => c.p.id,
+               "enabled" => true
+             })
+
+    assert {:ok, %{project: true, env_id: nil, effective: true}} =
+             set_default.(%{"enabled" => true})
+
+    assert {:ok, %{upstream_model: "cat-a", on_client_abort: :cancel}} =
+             Providers.resolve_model(c.prod.id, "router/cat-a")
+
+    assert {:ok, [%{route_reason: :direct}]} =
+             Snapshot.resolve(Snapshot.get(c.prod.id), "router/cat-b", :sk)
+
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.prod.id, "router/not-in-catalog")
+
+    assert %{"cat-a" => {true, "default"}, "cat-b" => {true, "default"}} = catalog.(c.prod)
+
+    # an explicit off still blocks, an explicit on stays on
+    set = fn model, enabled ->
+      run("ai_direct_models.set", c.owner, %{
+        "env_id" => c.prod.id,
+        "provider_id" => own.id,
+        "upstream_model" => model,
+        "enabled" => enabled
+      })
+    end
+
+    assert {:ok, %{enabled: false, explicit: true}} = set.("cat-a", false)
+
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.prod.id, "router/cat-a")
+
+    assert %{"cat-a" => {false, "explicit"}, "cat-b" => {true, "default"}} = catalog.(c.prod)
+    assert {:ok, %{enabled: true, explicit: true}} = set.("cat-b", true)
+
+    # the env override turns the default off here only; the explicit on survives
+    assert {:ok, %{project: true, env: false, effective: false}} =
+             set_default.(%{"env_id" => c.prod.id, "enabled" => false})
+
+    assert %{"cat-a" => {false, "explicit"}, "cat-b" => {true, "explicit"}} = catalog.(c.prod)
+    assert %{"cat-a" => {true, "default"}} = catalog.(c.stg)
+
+    # reset to the default removes the choice
+    assert {:ok, %{enabled: false, explicit: false, updated_at: nil}} = set.("cat-a", nil)
+
+    assert {:ok, %{project: true, env: nil}} =
+             set_default.(%{"env_id" => c.prod.id, "enabled" => nil})
+
+    assert %{"cat-a" => {true, "default"}} = catalog.(c.prod)
+    assert {:ok, %{enabled: true, explicit: false}} = set.("cat-b", nil)
+    assert {:ok, %{models: []}} = run("ai_direct_models.list", c.dev, %{"env_id" => c.prod.id})
+
+    # another project and an env of another project are out of scope
+    assert {:error, %{code: :not_found}} =
+             set_default.(%{"env_id" => c.other_prod.id, "enabled" => true})
+
+    # the project provider (and its default) does not reach another project
+    assert {:error, %{code: :unknown_model}} =
+             Providers.resolve_model(c.other_prod.id, "router/cat-a")
+
+    # audited at each scope
+    assert Repo.exists?(
+             from(e in Entry,
+               where: e.op == "ai_direct_models.set_default" and e.project_id == ^c.p.id
+             )
+           )
   end
 
   test "a project disables an org provider for itself or one environment, without editing it",

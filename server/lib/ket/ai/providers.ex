@@ -28,6 +28,7 @@ defmodule Ket.AI.Providers do
   alias Ket.Scripts.Store
 
   alias Ket.AI.{
+    Catalog,
     DirectModel,
     Presets,
     Probe,
@@ -634,10 +635,10 @@ defmodule Ket.AI.Providers do
   def resolve_model(env_id, model) when is_binary(model) do
     with [slug, upstream] when upstream != "" <- String.split(model, "/", parts: 2),
          {:ok, p} <- lookup(env_id, slug) do
-      dm = Repo.get_by(DirectModel, env_id: env_id, provider_id: p.id, upstream_model: upstream)
+      abort = direct_abort(env_id, p, upstream)
 
       cond do
-        dm == nil ->
+        abort == nil ->
           {:error,
            Error.new(
              :model_not_allowed,
@@ -652,7 +653,7 @@ defmodule Ket.AI.Providers do
            )}
 
         true ->
-          {:ok, %{provider: p, upstream_model: upstream, on_client_abort: dm.on_client_abort}}
+          {:ok, %{provider: p, upstream_model: upstream, on_client_abort: abort}}
       end
     else
       {:error, _} = e ->
@@ -661,6 +662,27 @@ defmodule Ket.AI.Providers do
       _ ->
         {:error, Error.new(:unknown_model, "#{inspect(model)} is not a <provider>/<model> name")}
     end
+  end
+
+  # the stored abort policy when direct access is on (an explicit choice, else the default for catalog models), nil off
+  defp direct_abort(env_id, p, upstream) do
+    case Repo.get_by(DirectModel, env_id: env_id, provider_id: p.id, upstream_model: upstream) do
+      %DirectModel{enabled: true, on_client_abort: abort} -> abort
+      %DirectModel{} -> nil
+      nil -> if default_direct?(env_id, p, upstream), do: :cancel
+    end
+  end
+
+  @doc """
+  Whether a model without an explicit choice has direct access in `env_id`: the project/env default is on and the
+  model is in the catalog of provider `p` (OD-57, 04 §2.2).
+  """
+  @spec default_direct?(String.t(), Provider.t(), String.t()) :: boolean()
+  def default_direct?(env_id, p, upstream) do
+    snap = Snapshot.get(env_id)
+
+    Map.get(snap, :direct_default, false) and
+      Catalog.entry(p, upstream, Map.get(snap, :overrides, %{})) != nil
   end
 
   defp compile(%{row: r, owner: owner}, env_id, names) do
@@ -738,7 +760,7 @@ defmodule Ket.AI.Providers do
 
   defp test_env(_row, _env_id), do: :ok
 
-  # --- direct access toggle (OD-57) --------------------------------------------------------------------------------
+  # --- direct access choice (OD-57) --------------------------------------------------------------------------------
 
   @doc "A page of `env_id`'s direct models (optionally of one provider), by provider then model."
   @spec list_direct(String.t(), String.t() | nil, keyword()) ::
@@ -754,10 +776,18 @@ defmodule Ket.AI.Providers do
   end
 
   @doc """
-  Turns direct access to `<provider slug>/<upstream_model>` on (upsert, with `on_client_abort`) or off in
-  `env_id`. The provider must be in the environment's effective set. Returns `{row_or_nil, previous_or_nil}`.
+  Sets the explicit direct-access choice for `<provider slug>/<upstream_model>` in `env_id`: `true` on, `false`
+  off (an upsert, keeping `on_client_abort` unless given), `nil` removes the choice so the model follows the
+  project/env default. The provider must be in the environment's effective set. Returns
+  `{row_or_nil, previous_or_nil}`.
   """
-  @spec set_direct(String.t(), String.t(), String.t(), boolean(), Ket.AI.AbortPolicy.t() | nil) ::
+  @spec set_direct(
+          String.t(),
+          String.t(),
+          String.t(),
+          boolean() | nil,
+          Ket.AI.AbortPolicy.t() | nil
+        ) ::
           {:ok, {DirectModel.t() | nil, DirectModel.t() | nil}} | {:error, Error.t()}
   def set_direct(env_id, provider_id, model, enabled, on_client_abort) do
     with :ok <- valid_model(model),
@@ -765,9 +795,9 @@ defmodule Ket.AI.Providers do
       prev =
         Repo.get_by(DirectModel, env_id: env_id, provider_id: provider_id, upstream_model: model)
 
-      if enabled,
-        do: enable_direct(env_id, provider_id, model, on_client_abort, prev),
-        else: disable_direct(env_id, prev)
+      if enabled == nil,
+        do: reset_direct(env_id, prev),
+        else: put_direct({env_id, provider_id, model}, enabled, on_client_abort, prev)
     else
       :not_visible ->
         {:error, Error.new(:not_found, "no provider #{inspect(provider_id)} in this environment")}
@@ -777,17 +807,18 @@ defmodule Ket.AI.Providers do
     end
   end
 
-  defp enable_direct(env_id, provider_id, model, on_client_abort, prev) do
+  defp put_direct({env_id, provider_id, model}, enabled, on_client_abort, prev) do
     row = %DirectModel{
       env_id: env_id,
       provider_id: provider_id,
       upstream_model: model,
+      enabled: enabled,
       on_client_abort: on_client_abort || (prev && prev.on_client_abort) || :cancel,
       updated_at: DateTime.utc_now()
     }
 
     Repo.insert!(row,
-      on_conflict: {:replace, [:on_client_abort, :updated_at]},
+      on_conflict: {:replace, [:enabled, :on_client_abort, :updated_at]},
       conflict_target: [:env_id, :provider_id, :upstream_model]
     )
 
@@ -795,9 +826,9 @@ defmodule Ket.AI.Providers do
     {:ok, {row, prev}}
   end
 
-  defp disable_direct(_env_id, nil), do: {:ok, {nil, nil}}
+  defp reset_direct(_env_id, nil), do: {:ok, {nil, nil}}
 
-  defp disable_direct(env_id, prev) do
+  defp reset_direct(env_id, prev) do
     Repo.delete!(prev)
     direct_changed(env_id)
     {:ok, {nil, prev}}

@@ -290,6 +290,7 @@ const model = (
   origin: "sync",
   overridden: false,
   direct_access: false,
+  direct_access_source: "default",
   on_client_abort: "cancel",
   effective_from: ago(60 * 24),
   data: { kind: "chat", ...data },
@@ -310,7 +311,7 @@ const CATALOG = [
       price_cache_read: 300_000,
       capabilities: ["tools", "vision", "pdf", "json_schema", "reasoning"],
     },
-    { direct_access: true },
+    { direct_access: true, direct_access_source: "explicit" },
   ),
   model("prv_01a1", "openrouter", "openai/gpt-5-mini", {
     name: "GPT-5 mini",
@@ -346,12 +347,18 @@ const CATALOG = [
     },
     { direct_access: true },
   ),
-  model("prv_03c3", "openai", "gpt-image-1", {
-    kind: "image",
-    name: "GPT Image 1",
-    price_input: 5_000_000,
-    price_image: 40_000,
-  }),
+  model(
+    "prv_03c3",
+    "openai",
+    "gpt-image-1",
+    {
+      kind: "image",
+      name: "GPT Image 1",
+      price_input: 5_000_000,
+      price_image: 40_000,
+    },
+    { direct_access_source: "explicit", on_client_abort: null },
+  ),
   model(
     "prv_04d4",
     "local-vllm",
@@ -849,6 +856,18 @@ export const AI_CONFIG_SHOTS: Shot[] = [
   },
   {
     area: "ai-config",
+    name: "catalog-direct-reset",
+    route: `${base}/catalog`,
+    ops: { ...providers, "ai_catalog.list": page("models", CATALOG) },
+    play: async (page) => {
+      await page
+        .getByRole("button", { name: "Actions for openrouter/anthropic/claude-sonnet-4.5" })
+        .click();
+      await page.getByRole("menuitem", { name: "Reset direct access to default" }).waitFor();
+    },
+  },
+  {
+    area: "ai-config",
     name: "catalog-add-model",
     route: `${base}/catalog`,
     ops: { ...providers, "ai_catalog.list": catalog },
@@ -1020,6 +1039,13 @@ export const AI_CONFIG_SHOTS: Shot[] = [
         enabled: true,
         judge_sample: 0.05,
         confidence_threshold: 0.6,
+      },
+      "ai_direct_models.get_default": {
+        project_id: "prj_app",
+        env_id: "env_production",
+        project: true,
+        env: null,
+        effective: true,
       },
     },
   },
