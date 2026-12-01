@@ -277,6 +277,29 @@ describe("AI pages", () => {
     );
   });
 
+  it("offers the effort levels of the model a conversation goes to, its default marked", async () => {
+    const { screen, user } = renderRoute(`${BASE}/conversations/cnv_2`, { api: api() });
+    const effort = await screen.findByRole("combobox", { name: t("aio.effort") });
+    // pinned to openai/gpt-4.1-mini, which the catalog does not list: every level, with the hint
+    expect(screen.getByText(t("aio.effort_levels_unknown"))).toBeTruthy();
+    await user.type(
+      screen.getByPlaceholderText(t("aio.model_placeholder")),
+      "anthropic/claude-opus-5-5",
+    );
+    await user.tab();
+    await waitFor(() => expect(screen.queryByText(t("aio.effort_levels_unknown"))).toBeNull());
+    await user.click(effort);
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(names).toEqual([
+      t("aio.effort_default"),
+      "low",
+      t("aio.effort_is_default", { level: "medium" }),
+      "high",
+      "xhigh",
+      "max",
+    ]);
+  });
+
   it("creates a basic prompt with its text", async () => {
     const {
       screen,

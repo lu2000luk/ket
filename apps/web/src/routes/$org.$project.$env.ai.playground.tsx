@@ -9,16 +9,11 @@
 //   the request log, continues the conversation, is scored (ai_evals.score), added to a dataset, or saved as a prompt
 //   version or a request preset;
 // - decide: a smartDecide form (classify, boolean, pickModel) on ai_decide.run, showing the choice and confidence.
-import { useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, CornerDownLeft, Play, Plus, Trash2, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import {
-  catalogQuery,
-  ModelCombobox,
-  readRecent,
-  rememberRecent,
-} from "@/components/ai/model-combobox";
+import { effortOptions, useCatalogRows } from "@/components/ai/effort";
+import { ModelCombobox, readRecent, rememberRecent } from "@/components/ai/model-combobox";
 import { Cost, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -46,14 +41,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  type CatalogModel,
-  PRESET_NAME,
-  type Preset,
-  type Provider,
-  perMtok,
-  shortTokens,
-} from "@/lib/ai";
+import { type CatalogModel, PRESET_NAME, type Preset, perMtok, shortTokens } from "@/lib/ai";
 import {
   type Dataset,
   type Evaluator,
@@ -63,7 +51,7 @@ import {
   type PromptVersion,
   type TemplateMessage,
 } from "@/lib/ai-obs";
-import { ApiError, opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import {
   EMPTY_PARAMS,
@@ -156,34 +144,18 @@ const col = (key: number, model = ""): Col => ({
   ran: null,
 });
 
-/** The catalog rows of the chosen direct names (aliases and unknown names map to null). */
+/** The catalog data of the chosen direct names with their effective efforts (aliases and unknown names: null). */
 function useCatalogData(names: string[]): Map<string, CatalogModel["data"] | null> {
-  const { org, project, env } = Route.useRouteContext();
-  const api = useApi();
-  const providers = useOpQuery<{ providers: Provider[] }>(
-    "ai_providers.list",
-    { org_id: org.id, project_id: project.id, env_id: env.id, limit: 200 },
-    { enabled: names.some((n) => n.includes("/")), retry: false, staleTime: 60_000 },
-  );
-  const list = providers.data?.providers ?? [];
-  const results = useQueries({
-    queries: names.map((n) => {
-      const filter = catalogQuery(n, undefined, list);
-      return {
-        ...opQuery<{ models: CatalogModel[] }>(api, "ai_catalog.list", {
-          env_id: env.id,
-          limit: 50,
-          ...filter,
-        }),
-        // only a `<slug>/<model>` of a known provider can be a catalog row
-        enabled: !!filter.provider_id,
-        retry: false,
-        staleTime: 60_000,
-      };
-    }),
-  });
+  const rows = useCatalogRows(names);
   return new Map(
-    names.map((n, i) => [n, results[i]?.data?.models.find((m) => m.model === n)?.data ?? null]),
+    names.map((n) => {
+      const r = rows.get(n);
+      const efforts = {
+        effort_levels: r?.effort_levels ?? undefined,
+        default_effort: r?.default_effort ?? undefined,
+      };
+      return [n, r ? { ...r.data, ...efforts } : null];
+    }),
   );
 }
 
@@ -615,20 +587,14 @@ function ParamsForm({
               className="w-full"
               label={t("aio.reasoning_effort")}
               value={form.reasoning_effort}
-              options={[
-                { value: "", label: t("aio.effort_default") },
-                // a loaded level no chosen model lists stays visible, not silently replaced
-                ...[
-                  ...support.efforts,
-                  ...(form.reasoning_effort && !support.efforts.includes(form.reasoning_effort)
-                    ? [form.reasoning_effort]
-                    : []),
-                ].map((e) => ({ value: e, label: e })),
-              ]}
+              options={effortOptions(support.efforts, support.defaultEffort, form.reasoning_effort)}
               onChange={set("reasoning_effort")}
             />
             {ignored(support.notFor.efforts) && (
               <FieldDescription>{ignored(support.notFor.efforts)}</FieldDescription>
+            )}
+            {!support.effortsKnown && (
+              <FieldDescription>{t("aio.effort_levels_unknown")}</FieldDescription>
             )}
           </Field>
         )}

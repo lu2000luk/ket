@@ -189,6 +189,37 @@ describe("model helpers", () => {
     };
     expect(modelData(row, f, true)).toEqual({ drop_params: null, force_reasoning_effort: "none" });
   });
+
+  it("puts the effort levels and default in the data; cleared levels follow the param matrix again", () => {
+    const values = {
+      price_input: "",
+      price_output: "",
+      price_cache_read: "",
+      price_cache_write_5m: "",
+      price_request: "",
+      context_window: "",
+      max_output: "",
+      name: "",
+      release_date: "",
+    };
+    const params = {
+      max_tokens_param: null,
+      drop_params: null,
+      force_reasoning_effort: null,
+      effort_levels: ["low", "high"],
+      default_effort: "high",
+    };
+    const f = { kind: "chat" as const, capabilities: ["reasoning"], values, params, other: {} };
+    expect(modelData({}, f, false)).toEqual({
+      kind: "chat",
+      capabilities: ["reasoning"],
+      effort_levels: ["low", "high"],
+      default_effort: "high",
+    });
+    const row = { kind: "chat", capabilities: ["reasoning"], effort_levels: ["low"] };
+    const cleared = { ...f, params: { ...params, effort_levels: [], default_effort: null } };
+    expect(modelData(row, cleared, true)).toEqual({ effort_levels: null });
+  });
 });
 
 const alias = {

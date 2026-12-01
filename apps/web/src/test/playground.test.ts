@@ -18,6 +18,7 @@ import {
 const sonnet: CatalogModel["data"] = {
   capabilities: ["reasoning", "sampling_params"],
   effort_levels: ["low", "high"],
+  default_effort: "high",
   max_output: 64_000,
 };
 const mini: CatalogModel["data"] = {
@@ -33,7 +34,13 @@ describe("parameter support", () => {
       ["oai/mini", mini],
     ]);
     expect(s.sampling).toBe(true);
-    expect(s.efforts).toEqual(["low", "high", "minimal"]);
+    // the union of the models' levels, lowest first; their defaults differ, so none is marked
+    expect(s.efforts).toEqual(["minimal", "low", "high"]);
+    expect(s).toMatchObject({ effortsKnown: true, defaultEffort: null });
+    expect(paramSupport([["ant/sonnet", sonnet]])).toMatchObject({
+      efforts: ["low", "high"],
+      defaultEffort: "high",
+    });
     expect(s.json).toBe(true);
     expect(s.maxOutput).toBe(64_000);
     expect(s.notFor).toEqual({ sampling: ["oai/mini"], efforts: [], json: ["ant/sonnet"] });
@@ -43,7 +50,8 @@ describe("parameter support", () => {
     const s = paramSupport([["support-chat", null]]);
     expect(s).toMatchObject({
       sampling: true,
-      efforts: ["low", "medium", "high"],
+      efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      effortsKnown: false,
       json: true,
       maxOutput: null,
       unknown: true,
@@ -66,11 +74,11 @@ describe("parameter support", () => {
       response_format: { type: "json_object" },
       reasoning_effort: "xhigh",
     });
-    expect(paramSupport([["x/r", { capabilities: ["reasoning"] }]]).efforts).toEqual([
-      "low",
-      "medium",
-      "high",
-    ]);
+    // a reasoning model with unknown levels: every level, flagged for the hint
+    expect(paramSupport([["x/r", { capabilities: ["reasoning"] }]])).toMatchObject({
+      efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      effortsKnown: false,
+    });
   });
 });
 

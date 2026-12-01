@@ -1173,11 +1173,13 @@ const ANSWERS = [
   "Refund started for the duplicate payment. Anything else I can help with?",
 ];
 
+// `effort_levels` / `default_effort` are the effective ones ai_catalog.list serves (the row's, else the matrix's)
 const playModel = (
   provider_id: string,
   provider_slug: string,
   upstream_model: string,
   data: Record<string, unknown>,
+  efforts: { effort_levels?: string[] | null; default_effort?: string | null } = {},
 ) => ({
   model: `${provider_slug}/${upstream_model}`,
   provider_id,
@@ -1188,6 +1190,9 @@ const playModel = (
   direct_access: true,
   on_client_abort: null,
   effective_from: null,
+  effort_levels: (data.effort_levels as string[] | undefined) ?? null,
+  default_effort: null,
+  ...efforts,
   data: { kind: "chat", ...data },
 });
 
@@ -1198,9 +1203,23 @@ const PLAY_CATALOG = [
     max_output: 64_000,
     price_input: 3_000_000,
     price_output: 15_000_000,
+    // Sonnet 4.5 takes thinking budgets, not effort levels
     capabilities: ["tools", "vision", "reasoning", "budget_tokens", "sampling_params"],
-    effort_levels: ["low", "medium", "high"],
   }),
+  playModel(
+    "prv_ant",
+    "anthropic",
+    "claude-opus-5-5",
+    {
+      name: "Claude Opus 5.5",
+      context_window: 1_000_000,
+      max_output: 128_000,
+      price_input: 4_000_000,
+      price_output: 20_000_000,
+      capabilities: ["tools", "vision", "reasoning"],
+    },
+    { effort_levels: ["low", "medium", "high", "xhigh", "max"], default_effort: "medium" },
+  ),
   playModel("prv_oai", "openai", "gpt-5-mini", {
     name: "GPT-5 mini",
     context_window: 400_000,

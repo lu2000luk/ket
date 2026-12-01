@@ -27,6 +27,7 @@ defmodule Ket.AI.Catalog do
     AbortPolicy,
     CatalogEntry,
     CatalogOverride,
+    ParamMatrix,
     Presets,
     ProviderRow,
     Providers,
@@ -60,7 +61,7 @@ defmodule Ket.AI.Catalog do
   @cache_modes ~w(explicit_markers automatic implicit none)
   @capabilities ~w(tools vision pdf audio video json_schema reasoning forced_tool_choice sampling_params
     mid_conversation_system budget_tokens mid_conversation_effort thinking_required supports_rerank)
-  @efforts ~w(minimal low medium high xhigh max)
+  @efforts ~w(none minimal low medium high xhigh max)
   @fields Map.merge(Map.new(@ints, &{&1, :integer}), %{
             "kind" => {:enum, @kinds},
             # request params of an openai provider (04 §5.3, `Ket.AI.ParamCorrections`): the output-cap field of a
@@ -75,7 +76,10 @@ defmodule Ket.AI.Catalog do
             "cache_mode" => {:enum, @cache_modes},
             "billing" => {:enum, ~w(tokens chars seconds)},
             "capabilities" => {:list, @capabilities},
+            # reasoning efforts the model accepts (none: no effort leaves the default; absent: the param matrix, else
+            # any, passed through) and the one it uses when the request sets none (04 §5.3)
             "effort_levels" => {:list, @efforts},
+            "default_effort" => {:enum, @efforts},
             "formats" => {:list, nil},
             "unit_prices" => :map
           })
@@ -516,6 +520,19 @@ defmodule Ket.AI.Catalog do
       direct_access_source: Atom.to_string(source),
       on_client_abort: AbortPolicy.label(abort),
       data: e.data
+    }
+    |> Map.merge(effort_view(p.api_type, m, e.data))
+  end
+
+  # the effective reasoning efforts (04 §5.3): the row's, else the param matrix's; nil when unknown (every level is
+  # sent) or when efforts become thinking budgets
+  defp effort_view(api_type, m, data) do
+    f = ParamMatrix.flags(api_type, m, data)
+    known = f.effort_levels not in [[], ParamMatrix.efforts()]
+
+    %{
+      effort_levels: if(known, do: Enum.map(f.effort_levels, &Atom.to_string/1)),
+      default_effort: f.default_effort && Atom.to_string(f.default_effort)
     }
   end
 

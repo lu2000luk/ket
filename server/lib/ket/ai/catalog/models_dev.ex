@@ -14,6 +14,8 @@ defmodule Ket.AI.Catalog.ModelsDev do
     * `limit.context` / `limit.output` → `context_window` / `max_output`;
     * capabilities from `tool_call` (tools), `reasoning`, `structured_output` (json_schema), `temperature`
       (sampling_params) and `modalities.input` (image → vision, pdf, audio, video);
+    * `reasoning_options` `{type: "effort", values}` → `effort_levels` (the known levels, lowest first; a toggle or
+      budget option leaves it out, so the param matrix decides);
     * `release_date`, `name`; `cache_mode` explicit_markers with a cache-write price, implicit with only a read one.
   """
   alias Ket.AI.Catalog
@@ -165,6 +167,7 @@ defmodule Ket.AI.Catalog.ModelsDev do
       "price_cache_write_5m" => usd(cost["cache_write"]),
       "cache_mode" => cache_mode(cost),
       "capabilities" => caps(m, ins),
+      "effort_levels" => efforts(m["reasoning_options"]),
       "release_date" => date(m["release_date"])
     }
     |> Map.reject(fn {_, v} -> is_nil(v) end)
@@ -203,6 +206,23 @@ defmodule Ket.AI.Catalog.ModelsDev do
     |> Enum.uniq()
     |> Enum.sort()
   end
+
+  @efforts ~w(none minimal low medium high xhigh max)
+
+  defp efforts(opts) when is_list(opts) do
+    values =
+      Enum.find_value(opts, [], fn
+        %{"type" => "effort", "values" => v} when is_list(v) -> v
+        _ -> nil
+      end)
+
+    case Enum.filter(@efforts, &(&1 in values)) do
+      [] -> nil
+      l -> l
+    end
+  end
+
+  defp efforts(_), do: nil
 
   defp cache_mode(cost) do
     cond do

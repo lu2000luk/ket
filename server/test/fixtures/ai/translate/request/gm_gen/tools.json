@@ -211,7 +211,7 @@
         ],
         "model": "gpt-5.5",
         "reasoning": {
-          "effort": "minimal"
+          "effort": "low"
         },
         "store": false,
         "text": {
@@ -258,7 +258,7 @@
       },
       "notes": {
         "clamped": [
-          "reasoning.max_tokens=minimal"
+          "reasoning.max_tokens=low"
         ],
         "dropped": [],
         "warnings": []

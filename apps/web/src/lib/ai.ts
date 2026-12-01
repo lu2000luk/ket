@@ -94,6 +94,8 @@ export const DROPPABLE_PARAMS = [
   "parallel_tool_calls",
 ] as const;
 export const FORCED_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh"] as const;
+/** Every reasoning effort level, lowest first (03 §7 `ReasoningEffort`). */
+export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 export interface Provider {
   id: string;
@@ -220,6 +222,10 @@ export interface CatalogModel {
   direct_access_source?: "explicit" | "default";
   on_client_abort: "cancel" | "drain" | "when" | null;
   effective_from: string | null;
+  /** the efforts the model takes (its row, else the param matrix); null: not known, or thinking budgets */
+  effort_levels?: string[] | null;
+  /** the effort the model uses when a request sets none */
+  default_effort?: string | null;
   data: {
     kind?: Kind;
     name?: string;
@@ -236,6 +242,7 @@ export interface CatalogModel {
     release_date?: string;
     capabilities?: string[];
     effort_levels?: string[];
+    default_effort?: string;
     max_tokens_param?: ParamShape["max_tokens_param"];
     drop_params?: string[];
     force_reasoning_effort?: string;

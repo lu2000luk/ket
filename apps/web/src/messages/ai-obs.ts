@@ -666,6 +666,9 @@ export const aiObsEn = {
   "aio.top_p": "Top P",
   "aio.reasoning_effort": "Reasoning effort",
   "aio.effort_default": "Default",
+  "aio.effort_is_default": "{level} (model default)",
+  "aio.effort_levels_unknown":
+    "No effort levels listed for this model: any level is sent, as a thinking budget where the model takes one",
   "aio.json_output": "JSON output",
   "aio.seed": "Seed",
   "aio.stop": "Stop sequences",

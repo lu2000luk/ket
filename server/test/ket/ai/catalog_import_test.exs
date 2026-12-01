@@ -101,8 +101,17 @@ defmodule Ket.AI.CatalogImportTest do
              "price_cache_write_5m" => 80_000,
              "cache_mode" => "explicit_markers",
              "capabilities" => ["json_schema", "reasoning", "sampling_params", "tools", "vision"],
+             "effort_levels" => ["none", "high"],
              "release_date" => "2026-11-16"
            }
+
+    # reasoning_options: effort values become effort_levels (lowest first); toggle and budget options do not
+    assert cm["tencent/hy3"]["effort_levels"] == ["none", "low", "high"]
+
+    assert doc["anthropic"].models["claude-haiku-5-5"]["effort_levels"] ==
+             ~w(low medium high xhigh max)
+
+    refute Map.has_key?(doc["anthropic"].models["claude-sonnet-4-5-20250929"], "effort_levels")
 
     ss = doc["stepping-stone"].models
 

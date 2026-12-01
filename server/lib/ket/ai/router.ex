@@ -9,7 +9,7 @@ defmodule Ket.AI.Router do
     3. conversation (`Ket.AI.Conversations`, 04 §9): the sync hooks `ai.conversation.started` (first request) and
        `ai.conversation.newMessage` run with the ConversationContext and their effects persist; then the conversation's
        overrides apply (3b): `model_override` replaces the alias (reason `conversation`), `effort_override` sets the
-       format's effort field (clamped to the target's catalog `effort_levels`), `params_override` sets params;
+       format's effort field (clamped to the target's levels, `Ket.AI.ParamMatrix.levels/3`), `params_override` sets params;
     4. hook `ai.onRequest.initialPickModel` (`Ket.AI.Hooks`): its pick replaces the alias and the rest of a returned
        list is a fallback chain; its effects set params, tags, log mode and abort behaviour;
     5. filter each alias's targets: OpenRouter `provider{}` preferences (`only`, `ignore`, `zdr`,
@@ -46,6 +46,7 @@ defmodule Ket.AI.Router do
     Conversations,
     Decide,
     Hooks,
+    ParamMatrix,
     RequestPresets,
     RoutingRules,
     Snapshot,
@@ -742,35 +743,22 @@ defmodule Ket.AI.Router do
   defp obj(%{} = m), do: m
   defp obj(_), do: %{}
 
-  @an_efforts ~w(low medium high max)
-
+  # the catalog row's levels, else the param matrix's (`ParamMatrix.levels/3`); unknown levels keep the override
   defp clamp(snap, [t | _], level) do
     data =
       with %{data: d} <-
              Catalog.entry(t.provider, t.upstream_model, Map.get(snap, :overrides, %{})),
            do: d
 
-    levels =
-      case data do
-        %{"effort_levels" => [_ | _] = l} -> l
-        _ -> if t.provider.api_type == :anthropic, do: @an_efforts
-      end
+    levels = ParamMatrix.levels(t.provider.api_type, t.upstream_model, data)
 
-    nearest(levels, level)
+    with {:ok, e} <- ParamMatrix.effort(level),
+         c when c != nil <- ParamMatrix.clamp_effort(e, levels),
+         do: Atom.to_string(c),
+         else: (_ -> level)
   end
 
   defp clamp(_snap, _targets, level), do: level
-
-  defp nearest(nil, level), do: level
-
-  defp nearest(levels, level) do
-    if level in levels do
-      level
-    else
-      rank = fn l -> Enum.find_index(Conversations.efforts(), &(&1 == l)) || 0 end
-      Enum.min_by(levels, &abs(rank.(&1) - rank.(level)))
-    end
-  end
 
   # stages 5 to 7
   defp order_all(snap, input, st) do

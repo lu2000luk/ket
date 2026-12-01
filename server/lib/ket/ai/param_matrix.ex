@@ -7,7 +7,8 @@ defmodule Ket.AI.ParamMatrix do
   and the translator read the same data.
 
   Flags: `sampling` (the params of `sampling_params/0` the model accepts), `effort_levels` (subset of `efforts/0`;
-  empty: no effort knob), `thinking_required`, `budget_tokens` (Anthropic `budget_tokens` / Gemini `thinkingBudget`),
+  empty: no effort knob; all of them: unknown, passed through), `default_effort` (what the model uses when the
+  request sets none, `nil` when unknown), `thinking_required`, `budget_tokens` (Anthropic `budget_tokens` / Gemini `thinkingBudget`),
   `forced_tool_choice`, `mid_conversation_system`, `audio_input`, `video_input`, `file_input` (with the catalog's
   `audio` / `video` / `pdf` capabilities the per-target checks of 04 §25.5), `thought_signatures` (Gemini 3 function-call
   turns), `default_max_tokens` (`non_stream` / `stream`), `max_output`.
@@ -16,6 +17,7 @@ defmodule Ket.AI.ParamMatrix do
   shortcut: when `Ket.AI.Catalog` lands, it generates this file from its per-model capability flags.
   """
   alias Ket.AI.Translate
+  alias Ket.Error
 
   @path Path.expand("../../../priv/ai/param_matrix.json", __DIR__)
   @external_resource @path
@@ -44,6 +46,7 @@ defmodule Ket.AI.ParamMatrix do
   @type flags :: %{
           sampling: [atom()],
           effort_levels: [atom()],
+          default_effort: atom() | nil,
           thinking_required: boolean(),
           budget_tokens: boolean(),
           forced_tool_choice: boolean(),
@@ -92,6 +95,75 @@ defmodule Ket.AI.ParamMatrix do
     |> to_flags()
   end
 
+  @doc """
+  `flags/2` with the catalog row's `effort_levels` / `default_effort` (`catalog`, the row's data, may be nil) over
+  the matrix's when the row sets them (04 §5.3: catalog first, then the matrix, then any level passed through).
+  """
+  @spec flags(atom(), String.t() | nil, map() | nil) :: flags()
+  def flags(api_type, model, catalog) do
+    f = flags(api_type, model)
+    c = if is_map(catalog), do: catalog, else: %{}
+
+    f =
+      case Enum.flat_map(List.wrap(c["effort_levels"]), &List.wrap(Map.get(@effort_strings, &1))) do
+        [] -> f
+        l -> %{f | effort_levels: l}
+      end
+
+    case Map.fetch(@effort_strings, c["default_effort"] || "") do
+      {:ok, d} -> %{f | default_effort: d}
+      :error -> f
+    end
+  end
+
+  @doc "The effort levels of `model` (`flags/3`): empty is no effort knob, all of `efforts/0` unknown."
+  @spec levels(atom(), String.t() | nil, map() | nil) :: [atom()]
+  def levels(api_type, model, catalog), do: flags(api_type, model, catalog).effort_levels
+
+  # where a passthrough body of each format carries its effort (Gemini bodies are forwarded as raw bytes)
+  @effort_paths %{
+    oa_chat: ["reasoning_effort"],
+    oa_resp: ["reasoning", "effort"],
+    an_msg: ["output_config", "effort"]
+  }
+
+  @doc """
+  Checks the effort of a passthrough `body` of `format` against `levels` (04 §5.3): `{:ok, body, nil}` when it is
+  listed (or absent, unknown, or `levels` is empty or all of `efforts/0`), `{:ok, body, "reasoning_effort=<level>"}`
+  set to the nearest listed level, or under `strict` (`ket-translation: strict-params`) `{:error, invalid_input}`.
+  """
+  @spec check_body(map(), atom(), [atom()], boolean(), String.t()) ::
+          {:ok, map(), String.t() | nil} | {:error, Error.t()}
+  def check_body(body, format, levels, strict, model) do
+    path = Map.get(@effort_paths, format)
+
+    with [_ | _] <- path,
+         {:ok, e} <- effort(dig(body, path)),
+         false <- levels == [] or e in levels do
+      c = clamp_effort(e, levels)
+
+      if strict,
+        do: {:error, effort_error(e, levels, model)},
+        else: {:ok, put_in(body, path, Atom.to_string(c)), "reasoning_effort=#{c}"}
+    else
+      _ -> {:ok, body, nil}
+    end
+  end
+
+  defp dig(v, []), do: v
+  defp dig(%{} = m, [k | rest]), do: dig(Map.get(m, k), rest)
+  defp dig(_v, _path), do: nil
+
+  @doc "The strict-params refusal of effort `e` on `model`, which takes `levels`."
+  @spec effort_error(atom(), [atom()], String.t()) :: Error.t()
+  def effort_error(e, levels, model),
+    do:
+      Error.new(
+        :invalid_input,
+        "reasoning effort #{e} is not supported by #{model} (it takes #{Enum.join(levels, ", ")}); " <>
+          "without strict-params Ket sends #{clamp_effort(e, levels)}"
+      )
+
   defp matches?("*", _model), do: true
 
   defp matches?(pattern, model) do
@@ -104,6 +176,7 @@ defmodule Ket.AI.ParamMatrix do
     %{
       sampling: Enum.flat_map(m["sampling"], &known(&1, @sampling)),
       effort_levels: Enum.flat_map(m["effort_levels"], &known(&1, @efforts)),
+      default_effort: Map.get(@effort_strings, m["default_effort"] || ""),
       thinking_required: m["thinking_required"] == true,
       budget_tokens: m["budget_tokens"] == true,
       forced_tool_choice: m["forced_tool_choice"] != false,
@@ -149,7 +222,8 @@ defmodule Ket.AI.ParamMatrix do
       for {type, list} <- Enum.sort(@rows), row <- list do
         f = flags(type, pattern_model(row["match"]))
 
-        "| `#{type}` | `#{row["match"]}` | #{join(f.sampling)} | #{join(f.effort_levels)} | " <>
+        "| `#{type}` | `#{row["match"]}` | #{join(f.sampling)} | #{levels_cell(f.effort_levels)} | " <>
+          "#{join(List.wrap(f.default_effort))} | " <>
           "#{yn(f.thinking_required)} | #{yn(f.budget_tokens)} | #{yn(f.forced_tool_choice)} | " <>
           "#{yn(f.mid_conversation_system)} | #{yn(f.audio_input)} | #{yn(f.video_input)} | " <>
           "#{yn(f.file_input)} | #{f.max_output || "—"} | " <>
@@ -178,8 +252,11 @@ defmodule Ket.AI.ParamMatrix do
       `strict-params` (or `provider.require_parameters: true`) the request fails with `400 unsupported_feature`
       instead. OpenRouter targets get `provider.require_parameters` forwarded.
     - Reasoning efforts are **clamped** to the nearest level the model lists (`x-ket-clamped-params:
-      reasoning_effort=low`). Disabling thinking on a model that requires it becomes its lowest effort. On models
-      without levels, efforts map to thinking-token budgets (#{budgets_text()}) and budgets map to the nearest effort.
+      reasoning_effort=low`), translated or passed through; with `strict-params` an effort the model does not list
+      is `400 invalid_input` instead. A catalog row's `effort_levels` / `default_effort` replace the ones below.
+      Disabling thinking on a model that requires it becomes its lowest effort. On models without levels, efforts
+      map to thinking-token budgets (#{budgets_text()}) and budgets map to the nearest effort. "any" passes every
+      level through.
     - A forced `tool_choice` on a model that rejects it is `400 unsupported_feature` in `strict`; in `lenient` it
       becomes `auto` with `strict: true` tools and `x-ket-clamped-params: tool_choice=auto`.
     - Lossy features (cells marked "no" below) are `400 unsupported_feature` unless the mode is `lenient`, which
@@ -199,14 +276,16 @@ defmodule Ket.AI.ParamMatrix do
 
     Later rows override earlier ones for models they match.
 
-    | apiType | Model | Sampling params | Effort levels | Thinking required | Budget tokens | Forced tool_choice | Mid-conversation system | Audio input | Video input | File input | Max output | Note |
-    |---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | apiType | Model | Sampling params | Effort levels | Default effort | Thinking required | Budget tokens | Forced tool_choice | Mid-conversation system | Audio input | Video input | File input | Max output | Note |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
     #{Enum.join(rows, "\n")}
     """
   end
 
   defp pattern_model("*"), do: ""
   defp pattern_model(p), do: String.trim_trailing(p, "*")
+
+  defp levels_cell(l), do: if(l == @efforts, do: "any", else: join(l))
 
   defp join([]), do: "—"
   defp join(atoms), do: Enum.map_join(atoms, ", ", &"`#{&1}`")

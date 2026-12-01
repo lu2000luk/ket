@@ -1,7 +1,7 @@
 // The AI playground's pure helpers (08 §2.5 `/ai/playground`, 04 §15.2 as built Milestone F): which request
 // parameters the chosen models support (their catalog capabilities), the parameter form to and from request fields,
 // the message editor to and from template messages, and `{{variable}}` filling.
-import type { CatalogModel } from "@/lib/ai";
+import { type CatalogModel, EFFORTS } from "@/lib/ai";
 import type { TemplateMessage } from "@/lib/ai-obs";
 
 export type Turn = { role: "user" | "assistant"; content: string };
@@ -10,8 +10,12 @@ export type Turn = { role: "user" | "assistant"; content: string };
 export interface ParamSupport {
   /** temperature, top P, seed, stop and the penalties */
   sampling: boolean;
-  /** reasoning effort levels; empty: no reasoning model chosen */
+  /** reasoning effort levels, lowest first; empty: no reasoning model chosen */
   efforts: string[];
+  /** false: a chosen model's levels are not known, so every level is offered */
+  effortsKnown: boolean;
+  /** the default effort the chosen reasoning models share, if known */
+  defaultEffort: string | null;
   /** JSON output (`response_format`) */
   json: boolean;
   /** the smallest known output limit, for the max tokens field */
@@ -22,8 +26,6 @@ export interface ParamSupport {
   notFor: { sampling: string[]; efforts: string[]; json: string[] };
 }
 
-const DEFAULT_EFFORTS = ["low", "medium", "high"];
-
 /**
  * The parameters to offer for `models` (name → catalog data or null). A model the catalog does not describe (an
  * alias, a free name) may take anything, so it gets every control; only models known not to take a field hide it.
@@ -32,11 +34,15 @@ export function paramSupport(models: [string, CatalogModel["data"] | null][]): P
   const out: ParamSupport = {
     sampling: false,
     efforts: [],
+    effortsKnown: models.length > 0,
+    defaultEffort: null,
     json: false,
     maxOutput: null,
     unknown: models.length === 0,
     notFor: { sampling: [], efforts: [], json: [] },
   };
+  const levels = new Set<string>();
+  const defaults = new Set<string | null>();
   for (const [name, d] of models) {
     const caps = d?.capabilities;
     if (!caps) {
@@ -45,10 +51,11 @@ export function paramSupport(models: [string, CatalogModel["data"] | null][]): P
     }
     if (caps.includes("sampling_params")) out.sampling = true;
     else out.notFor.sampling.push(name);
-    if (caps.includes("reasoning"))
-      for (const e of d.effort_levels?.length ? d.effort_levels : DEFAULT_EFFORTS)
-        if (!out.efforts.includes(e)) out.efforts.push(e);
-    if (!caps.includes("reasoning")) out.notFor.efforts.push(name);
+    if (caps.includes("reasoning")) {
+      if (d.effort_levels?.length) for (const e of d.effort_levels) levels.add(e);
+      else out.effortsKnown = false;
+      defaults.add(d.default_effort ?? null);
+    } else out.notFor.efforts.push(name);
     if (caps.includes("json_schema")) out.json = true;
     else out.notFor.json.push(name);
     if (d.max_output != null) out.maxOutput = Math.min(out.maxOutput ?? d.max_output, d.max_output);
@@ -56,8 +63,12 @@ export function paramSupport(models: [string, CatalogModel["data"] | null][]): P
   if (out.unknown) {
     out.sampling = true;
     out.json = true;
-    for (const e of DEFAULT_EFFORTS) if (!out.efforts.includes(e)) out.efforts.push(e);
+    out.effortsKnown = false;
   }
+  if (!out.effortsKnown) for (const e of EFFORTS) levels.add(e);
+  out.efforts = EFFORTS.filter((e) => levels.has(e));
+  const [only] = defaults;
+  out.defaultEffort = defaults.size === 1 && only ? only : null;
   return out;
 }
 

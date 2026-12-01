@@ -7,8 +7,9 @@ defmodule Ket.AI.Translate do
 
   Modes (`ket-translation`, §2.2, OD-64): `:strict` (default), `:lenient` (default for `ket.auto`) and
   `:strict_params`. Sampling params the target does not take are dropped in `:strict` and `:lenient` (listed in
-  `x-ket-dropped-params`) and refused in `:strict_params` or with `provider.require_parameters`; efforts are always
-  clamped (`x-ket-clamped-params`); lossy features (`capabilities/0` cells `:no`) are `400 unsupported_feature`
+  `x-ket-dropped-params`) and refused in `:strict_params` or with `provider.require_parameters`; efforts are
+  clamped to the target's levels (`x-ket-clamped-params`; the catalog row's `effort_levels` over the matrix's), and
+  refused (`400 invalid_input`) in `:strict_params`; lossy features (`capabilities/0` cells `:no`) are `400 unsupported_feature`
   unless the mode is `:lenient`, which drops them with a `ket-warning`.
 
   Multimodal inputs (04 §25.5, #170): audio, video and document parts are checked per target by `accepts?/3` (the
@@ -38,7 +39,9 @@ defmodule Ket.AI.Translate do
           required(:api_type) => atom(),
           required(:upstream_model) => String.t(),
           required(:slug) => String.t(),
-          optional(:capabilities) => [String.t()] | nil
+          optional(:capabilities) => [String.t()] | nil,
+          # the catalog row's data (`effort_levels`, `default_effort` replace the matrix's)
+          optional(:catalog) => map() | nil
         }
 
   @doc "The chat formats this module translates between."
@@ -157,7 +160,7 @@ defmodule Ket.AI.Translate do
   def encode(ir, egress, target, notes \\ %{dropped: [], clamped: [], warnings: []}) do
     ctx = %{
       api_type: target.api_type,
-      flags: ParamMatrix.flags(target.api_type, target.upstream_model)
+      flags: ParamMatrix.flags(target.api_type, target.upstream_model, target[:catalog])
     }
 
     case guard(fn -> {codec(egress).encode_request(ir, ctx), []} end) do
@@ -248,7 +251,7 @@ defmodule Ket.AI.Translate do
       to: to,
       target: target,
       mode: mode,
-      flags: ParamMatrix.flags(target.api_type, target.upstream_model),
+      flags: ParamMatrix.flags(target.api_type, target.upstream_model, target[:catalog]),
       notes: %{dropped: [], clamped: [], warnings: []}
     }
 
@@ -653,8 +656,14 @@ defmodule Ket.AI.Translate do
 
   defp reasoning(st) do
     r = st.ir.reasoning
-    st = effort(st, r.effort)
-    budget(st, st.ir.reasoning.max_tokens)
+    adjusted = effort(st, r.effort)
+
+    # strict-params: an effort the model does not list is the client's 400, not a silent clamp
+    if st.mode == :strict_params and length(adjusted.notes.clamped) > length(st.notes.clamped),
+      do:
+        {:error,
+         ParamMatrix.effort_error(r.effort, st.flags.effort_levels, st.target.upstream_model)},
+      else: budget(adjusted, adjusted.ir.reasoning.max_tokens)
   end
 
   defp set_reasoning(st, fields),

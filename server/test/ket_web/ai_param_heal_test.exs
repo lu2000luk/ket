@@ -314,6 +314,68 @@ defmodule KetWeb.AIParamHealTest do
     assert ["params: temperature dropped" <> _] = h(r, "ket-warning")
   end
 
+  # --- reasoning effort levels (04 §5.3) ---------------------------------------------------------------------------
+
+  test "a passthrough effort is clamped to the target's levels and noted; strict-params refuses it",
+       c do
+    test_pid = self()
+    handler = "effort-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler,
+      [:ket, :ai, :request],
+      fn _, _, meta, pid -> send(pid, {:ai_request, meta}) end,
+      test_pid
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    r = chat(c, "gpt-5.2", %{reasoning_effort: "max"})
+    assert r.status == 200, r.body
+    assert h(r, "x-ket-clamped-params") == ["reasoning_effort=xhigh"]
+    assert [%{"reasoning_effort" => "xhigh"}] = upstream_bodies()
+    assert_receive {:ai_request, %{clamped_params: ["reasoning_effort=xhigh"]}}, 5_000
+
+    r = chat(c, "gpt-5.2", %{reasoning_effort: "max"}, [{"ket-translation", "strict-params"}])
+    assert r.status == 400 and r.body =~ "invalid_input" and r.body =~ "xhigh"
+    assert upstream_bodies() == []
+
+    # a listed effort and an unknown model pass unchanged
+    r = chat(c, "gpt-5.2", %{reasoning_effort: "none"}, [{"ket-translation", "strict-params"}])
+    assert r.status == 200 and h(r, "x-ket-clamped-params") == []
+    r = chat(c, "my-local-model", %{reasoning_effort: "max"})
+    assert r.status == 200 and h(r, "x-ket-clamped-params") == []
+    assert [%{"reasoning_effort" => "none"}, %{"reasoning_effort" => "max"}] = upstream_bodies()
+
+    # the catalog row's levels win over the param matrix
+    {:ok, _} =
+      Catalog.override(c.prj, c.provider, "my-local-model", %{"effort_levels" => ["low", "high"]})
+
+    r = chat(c, "my-local-model", %{reasoning_effort: "max"})
+    assert r.status == 200 and h(r, "x-ket-clamped-params") == ["reasoning_effort=high"]
+    assert [%{"reasoning_effort" => "high"}] = upstream_bodies()
+  end
+
+  test "an alias's default effort is checked against each target model", c do
+    {:ok, _} =
+      Ket.AI.Aliases.create(c.prj, %{
+        slug: "think",
+        default_params: %{"reasoning_effort" => "none"}
+      })
+
+    {:ok, _} =
+      Ket.AI.Aliases.set_targets(c.env, "think", %{
+        targets: [%{provider_id: c.provider, upstream_model: "gpt-5"}],
+        retry: %{max_attempts: 1}
+      })
+
+    r = post(c, %{model: "think", messages: [%{role: "user", content: "hi"}]}, [])
+    assert r.status == 200, r.body
+    # gpt-5 has no none: the nearest level it takes
+    assert [%{"model" => "gpt-5", "reasoning_effort" => "minimal"}] = upstream_bodies()
+    assert h(r, "x-ket-clamped-params") == ["reasoning_effort=minimal"]
+  end
+
   # --- the agent ----------------------------------------------------------------------------------------------------
 
   test "the agent's model call heals, and an unhealable 400 names the provider's message", c do
