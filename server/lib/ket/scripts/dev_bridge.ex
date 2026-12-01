@@ -29,7 +29,7 @@ defmodule Ket.Scripts.DevBridge do
   """
   @spec run(map(), String.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
   def run(target, op, args, opts \\ %{}) do
-    read_only = target.env.kind == :production
+    read_only = Ket.Tenancy.env_behaviour?(target.env, "bridge_read_only")
 
     with :ok <- allowed(op),
          :ok <- runtime(),

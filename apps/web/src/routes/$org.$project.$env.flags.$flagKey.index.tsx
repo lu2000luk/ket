@@ -52,7 +52,7 @@ import {
   statePatch,
 } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/")({
@@ -373,7 +373,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
         title={t("flags.review_title", { key: f.key, env: env.name })}
         envId={env.id}
         envName={env.name}
-        production={env.kind === "production"}
+        production={envSwitch(env, "confirm_changes")}
         flagKey={f.key}
         preview={{ changes: patch }}
         confirmLabel={t("flags.save_to", { env: env.name })}

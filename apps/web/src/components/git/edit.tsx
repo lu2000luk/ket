@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, invalidateOp, useApi, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { type Out, shortSha } from "@/lib/scripts";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { EmptyRepo, formatSize, Markdown } from "./browser";
@@ -504,7 +504,11 @@ export function CommitDialog({
   const info = refInfo(repo.data, refs.data?.refs, refName);
   const env = info.env;
   const production =
-    !!env && project.environments.find((e) => e.slug === env.slug)?.kind === "production";
+    !!env &&
+    envSwitch(
+      project.environments.find((e) => e.slug === env.slug),
+      "confirm_changes",
+    );
   const branches = branchesOf(refs.data?.refs).map((r) =>
     (r.name ?? "").slice("refs/heads/".length),
   );

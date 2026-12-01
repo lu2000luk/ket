@@ -3179,6 +3179,21 @@ export interface Schemas {
     version?: number;
   };
   Environment: {
+    /** the behaviour switches in effect: the ones set on the environment over its kind's defaults */
+    behaviour?: {
+      /** the agent may run in auto mode (no approval per change) */
+      agent_auto_mode?: boolean;
+      /** the local dev bridge only reads */
+      bridge_read_only?: boolean;
+      /** agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes */
+      confirm_changes?: boolean;
+      /** the agent deploys a version here only after a deploy to a non-production environment */
+      deploy_elsewhere_first?: boolean;
+      /** PII redaction of secrets cannot be turned off */
+      lock_secret_redaction?: boolean;
+      /** the dashboard and MCP confirmations mark the environment as production */
+      production_warnings?: boolean;
+    };
     config_version?: number;
     id?: string;
     identity_link_env_id?: string | null;
@@ -3191,6 +3206,21 @@ export interface Schemas {
     updated_at?: string;
   };
   EnvironmentDetail: {
+    /** the behaviour switches in effect: the ones set on the environment over its kind's defaults */
+    behaviour?: {
+      /** the agent may run in auto mode (no approval per change) */
+      agent_auto_mode?: boolean;
+      /** the local dev bridge only reads */
+      bridge_read_only?: boolean;
+      /** agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes */
+      confirm_changes?: boolean;
+      /** the agent deploys a version here only after a deploy to a non-production environment */
+      deploy_elsewhere_first?: boolean;
+      /** PII redaction of secrets cannot be turned off */
+      lock_secret_redaction?: boolean;
+      /** the dashboard and MCP confirmations mark the environment as production */
+      production_warnings?: boolean;
+    };
     config_version?: number;
     id?: string;
     identity_link_env_id?: string | null;
@@ -10884,6 +10914,21 @@ export interface Ops {
   /** Create an environment in a project */
   "environments.create": {
     input: {
+      /** behaviour switches to set (production defaults to the strict values, every other kind to the relaxed ones); null falls back to the kind's */
+      behaviour?: {
+        /** the agent may run in auto mode (no approval per change) */
+        agent_auto_mode?: boolean | null;
+        /** the local dev bridge only reads */
+        bridge_read_only?: boolean | null;
+        /** agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes */
+        confirm_changes?: boolean | null;
+        /** the agent deploys a version here only after a deploy to a non-production environment */
+        deploy_elsewhere_first?: boolean | null;
+        /** PII redaction of secrets cannot be turned off */
+        lock_secret_redaction?: boolean | null;
+        /** the dashboard and MCP confirmations mark the environment as production */
+        production_warnings?: boolean | null;
+      };
       kind: "production" | "staging" | "development" | "custom";
       name: string;
       /** Project id (`prj_...`) */
@@ -10959,9 +11004,24 @@ export interface Ops {
     };
     output: Schemas["Environment"];
   };
-  /** Rename an environment, change its kind or retention */
+  /** Rename an environment, change its kind, behaviour or retention */
   "environments.update": {
     input: {
+      /** behaviour switches to set (production defaults to the strict values, every other kind to the relaxed ones); null falls back to the kind's */
+      behaviour?: {
+        /** the agent may run in auto mode (no approval per change) */
+        agent_auto_mode?: boolean | null;
+        /** the local dev bridge only reads */
+        bridge_read_only?: boolean | null;
+        /** agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes */
+        confirm_changes?: boolean | null;
+        /** the agent deploys a version here only after a deploy to a non-production environment */
+        deploy_elsewhere_first?: boolean | null;
+        /** PII redaction of secrets cannot be turned off */
+        lock_secret_redaction?: boolean | null;
+        /** the dashboard and MCP confirmations mark the environment as production */
+        production_warnings?: boolean | null;
+      };
       /** Environment id (`env_...`) */
       env_id: string;
       kind?: "production" | "staging" | "development" | "custom";

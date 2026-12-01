@@ -92,13 +92,16 @@ defmodule Ket.Scripts.Scratch do
   defp source(_),
     do: {:error, Error.new(:invalid_input, "source must be 1 byte to 1 MiB of script text")}
 
-  defp confirmed(%{env: %{kind: :production}}, true, false),
-    do:
-      {:error,
-       Error.new(
-         :confirmation_required,
-         "a scratch run with allow_writes in a production environment needs confirm: true"
-       )}
+  defp confirmed(%{env: %{} = env}, true, false) do
+    if Ket.Tenancy.env_behaviour?(env, "confirm_changes"),
+      do:
+        {:error,
+         Error.new(
+           :confirmation_required,
+           "a scratch run with allow_writes in this environment needs confirm: true"
+         )},
+      else: :ok
+  end
 
   defp confirmed(_target, _writes, _confirm), do: :ok
 

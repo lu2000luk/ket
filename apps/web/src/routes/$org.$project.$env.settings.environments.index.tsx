@@ -4,14 +4,21 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { EnvKind, envKinds, SettingsForm, SettingsPage, useSave } from "@/components/settings/kit";
+import {
+  EnvKind,
+  envKinds,
+  envSwitchFields,
+  SettingsForm,
+  SettingsPage,
+  useSave,
+} from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
-import { can } from "@/lib/session";
+import { can, ENV_SWITCHES, switchDefaults } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/settings/environments/")({
   component: Environments,
@@ -109,7 +116,7 @@ function Environments() {
           <SheetBody>
             <SettingsForm
               layout="plain"
-              value={{ kind: "development" }}
+              value={{ kind: "development", ...switchDefaults("custom") }}
               pending={create.isPending}
               saveLabel={t("settings.create")}
               fields={[
@@ -130,16 +137,30 @@ function Environments() {
                   placeholder: "365",
                   optional: true,
                 },
+                // a custom environment states every behaviour switch; the built-in kinds imply them
+                ...envSwitchFields((d) => d.kind === "custom"),
               ]}
-              onSave={(c) =>
+              onSave={(c) => {
+                const rest = Object.fromEntries(
+                  Object.entries(c).filter(
+                    ([k]) => !(ENV_SWITCHES as readonly string[]).includes(k),
+                  ),
+                );
+                const behaviour = Object.fromEntries(
+                  ENV_SWITCHES.map((k) => [
+                    k,
+                    (c[k] as boolean | undefined) ?? switchDefaults("custom")[k],
+                  ]),
+                );
                 create.mutate({
                   project_id: project.id,
                   kind: "development",
-                  ...c,
+                  ...rest,
+                  ...(c.kind === "custom" ? { behaviour } : {}),
                   // the slug derives from the name unless set; an underivable one comes back as the server's error
                   slug: c.slug ?? envSlug(String(c.name ?? "")),
-                })
-              }
+                });
+              }}
             />
           </SheetBody>
         </SheetPopup>

@@ -9255,6 +9255,50 @@
       },
       "EnvironmentDetail": {
         "properties": {
+          "behaviour": {
+            "description": "the behaviour switches in effect: the ones set on the environment over its kind's defaults",
+            "properties": {
+              "agent_auto_mode": {
+                "description": "the agent may run in auto mode (no approval per change)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "bridge_read_only": {
+                "description": "the local dev bridge only reads",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "confirm_changes": {
+                "description": "agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deploy_elsewhere_first": {
+                "description": "the agent deploys a version here only after a deploy to a non-production environment",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "lock_secret_redaction": {
+                "description": "PII redaction of secrets cannot be turned off",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "production_warnings": {
+                "description": "the dashboard and MCP confirmations mark the environment as production",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "config_version": {
             "type": "integer",
             "x-struct": null,
@@ -22655,6 +22699,50 @@
       },
       "Environment": {
         "properties": {
+          "behaviour": {
+            "description": "the behaviour switches in effect: the ones set on the environment over its kind's defaults",
+            "properties": {
+              "agent_auto_mode": {
+                "description": "the agent may run in auto mode (no approval per change)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "bridge_read_only": {
+                "description": "the local dev bridge only reads",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "confirm_changes": {
+                "description": "agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deploy_elsewhere_first": {
+                "description": "the agent deploys a version here only after a deploy to a non-production environment",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "lock_secret_redaction": {
+                "description": "PII redaction of secrets cannot be turned off",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "production_warnings": {
+                "description": "the dashboard and MCP confirmations mark the environment as production",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "config_version": {
             "type": "integer",
             "x-struct": null,
@@ -51796,6 +51884,14 @@
                   "example1": {
                     "summary": "a protected production environment",
                     "value": {
+                      "behaviour": {
+                        "agent_auto_mode": false,
+                        "bridge_read_only": true,
+                        "confirm_changes": true,
+                        "deploy_elsewhere_first": true,
+                        "lock_secret_redaction": true,
+                        "production_warnings": true
+                      },
                       "config_version": 3,
                       "id": "env_01h455vb4pex5vsknk084sn02q",
                       "identity_link_env_id": null,
@@ -51857,7 +51953,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes an environment's display name, kind (production, staging, development, custom: production gets the\nstricter confirmation rules) and/or raw event retention in days. A shorter retention drops older data at the\nnext cleanup. The slug stays. Needs project admin.\n",
+        "description": "Changes an environment's display name, kind (production, staging, development, custom), behaviour switches\nand/or raw event retention in days. The kind sets the default of each switch (production strict, the rest\nrelaxed); behaviour sets switches explicitly (confirm_changes, production_warnings, agent_auto_mode,\ndeploy_elsewhere_first, bridge_read_only, lock_secret_redaction; null returns one to the kind's value). A shorter\nretention drops older data at the next cleanup. The slug stays. Needs project admin.\n",
         "operationId": "environments.update",
         "parameters": [
           {
@@ -51879,6 +51975,57 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "behaviour": {
+                    "additionalProperties": false,
+                    "description": "behaviour switches to set (production defaults to the strict values, every other kind to the relaxed ones); null falls back to the kind's",
+                    "properties": {
+                      "agent_auto_mode": {
+                        "description": "the agent may run in auto mode (no approval per change)",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "bridge_read_only": {
+                        "description": "the local dev bridge only reads",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "confirm_changes": {
+                        "description": "agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "deploy_elsewhere_first": {
+                        "description": "the agent deploys a version here only after a deploy to a non-production environment",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "lock_secret_redaction": {
+                        "description": "PII redaction of secrets cannot be turned off",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "production_warnings": {
+                        "description": "the dashboard and MCP confirmations mark the environment as production",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "kind": {
                     "enum": [
                       "production",
@@ -51921,6 +52068,14 @@
                   "example1": {
                     "summary": "keep two years",
                     "value": {
+                      "behaviour": {
+                        "agent_auto_mode": false,
+                        "bridge_read_only": true,
+                        "confirm_changes": true,
+                        "deploy_elsewhere_first": true,
+                        "lock_secret_redaction": true,
+                        "production_warnings": true
+                      },
                       "config_version": 3,
                       "id": "env_01h455vb4pex5vsknk084sn02q",
                       "identity_link_env_id": null,
@@ -51939,7 +52094,7 @@
                 }
               }
             },
-            "description": "Rename an environment, change its kind or retention"
+            "description": "Rename an environment, change its kind, behaviour or retention"
           },
           "default": {
             "content": {
@@ -51952,7 +52107,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Rename an environment, change its kind or retention",
+        "summary": "Rename an environment, change its kind, behaviour or retention",
         "tags": [
           "projects"
         ],
@@ -54702,6 +54857,14 @@
                     "value": {
                       "environments": [
                         {
+                          "behaviour": {
+                            "agent_auto_mode": false,
+                            "bridge_read_only": true,
+                            "confirm_changes": true,
+                            "deploy_elsewhere_first": true,
+                            "lock_secret_redaction": true,
+                            "production_warnings": true
+                          },
                           "config_version": 3,
                           "id": "env_01h455vb4pex5vsknk084sn02q",
                           "identity_link_env_id": null,
@@ -54767,7 +54930,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an environment (production, staging, development or custom) in a project. The slug is unique per\nproject and may use lowercase letters, digits and dashes. Data never crosses environments.\n",
+        "description": "Creates an environment (production, staging, development or custom) in a project. The slug is unique per\nproject and may use lowercase letters, digits and dashes. Data never crosses environments. behaviour sets the\nswitches the kind implies (confirm_changes, production_warnings, agent_auto_mode, deploy_elsewhere_first,\nbridge_read_only, lock_secret_redaction); unset ones follow the kind (production strict, the rest relaxed).\n",
         "operationId": "environments.create",
         "parameters": [
           {
@@ -54789,6 +54952,57 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "behaviour": {
+                    "additionalProperties": false,
+                    "description": "behaviour switches to set (production defaults to the strict values, every other kind to the relaxed ones); null falls back to the kind's",
+                    "properties": {
+                      "agent_auto_mode": {
+                        "description": "the agent may run in auto mode (no approval per change)",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "bridge_read_only": {
+                        "description": "the local dev bridge only reads",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "confirm_changes": {
+                        "description": "agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "deploy_elsewhere_first": {
+                        "description": "the agent deploys a version here only after a deploy to a non-production environment",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "lock_secret_redaction": {
+                        "description": "PII redaction of secrets cannot be turned off",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "production_warnings": {
+                        "description": "the dashboard and MCP confirmations mark the environment as production",
+                        "nullable": true,
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "kind": {
                     "enum": [
                       "production",
@@ -54842,6 +55056,14 @@
                   "example1": {
                     "summary": "a staging environment",
                     "value": {
+                      "behaviour": {
+                        "agent_auto_mode": true,
+                        "bridge_read_only": false,
+                        "confirm_changes": false,
+                        "deploy_elsewhere_first": false,
+                        "lock_secret_redaction": false,
+                        "production_warnings": false
+                      },
                       "config_version": 0,
                       "id": "env_01h455vb4pex5vsknk084sn02q",
                       "identity_link_env_id": null,

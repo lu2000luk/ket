@@ -329,7 +329,7 @@ defmodule Ket.Ops.PiiRules.Update do
     old = Policy.rules(env.settings)
     new = Rules.merge(old, input)
 
-    with :ok <- Rules.validate(new, env.kind),
+    with :ok <- Rules.validate(new, Policy.lock_kind(env)),
          {:ok, env} <-
            Ket.Tenancy.update_environment(env, %{
              settings: Map.put(env.settings || %{}, "pii", new)
@@ -471,8 +471,9 @@ defmodule Ket.Ops.PiiRules.Test do
     env = opts[:target].env
     rules = Rules.merge(Policy.rules(env.settings), input.rules || %{})
 
-    with :ok <- Rules.validate(rules, env.kind) do
-      policy = Policy.compile(Map.put(env.settings || %{}, "pii", rules), env.id, env.kind)
+    with :ok <- Rules.validate(rules, Policy.lock_kind(env)) do
+      policy =
+        Policy.compile(Map.put(env.settings || %{}, "pii", rules), env.id, Policy.lock_kind(env))
 
       # a throwaway pepper: the env's real hash tokens would make this Op an HMAC oracle for compliance:read
       policy = %{policy | pepper: :crypto.strong_rand_bytes(32)}

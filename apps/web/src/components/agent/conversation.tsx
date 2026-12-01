@@ -22,7 +22,7 @@ import {
 import { opQuery, useApi, useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useActiveInsertTarget, withInsertTarget } from "@/lib/insert-target";
-import { can, type MeEnv, type MeProject } from "@/lib/session";
+import { can, envSwitch, type MeEnv, type MeProject } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Composer, type SendOptions } from "./composer";
@@ -267,7 +267,7 @@ export function Conversation({
       sending={create.isPending || message.isPending}
       stopping={cancel.isPending}
       canWrite={canWrite}
-      production={env.kind === "production"}
+      production={!envSwitch(env, "agent_auto_mode")}
       settings={settings.data}
       context={context}
       runMode={run?.mode}

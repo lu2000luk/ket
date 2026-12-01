@@ -75,7 +75,7 @@ export const agentEn = {
   "agent.mode_hint.propose": "Every change waits for your approval",
   "agent.mode_hint.auto": "Plain changes apply; risky ones wait for you",
   "agent.mode_hint.dry_run": "Changes are simulated, never applied",
-  "agent.auto_production": "Auto is not available in production",
+  "agent.auto_production": "Auto mode is off in this environment",
   "agent.viewer_only": "Your role can ask questions only",
   "agent.plan_first": "Plan first",
   "agent.plan_first_hint": "The agent writes a plan before it changes anything",

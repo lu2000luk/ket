@@ -263,6 +263,23 @@ export const enSettings = {
     "Branch globs (only *) that refuse force pushes and deletes. One per line.",
   "settings.protected_patterns": "Protected branches",
   "settings.protection": "Protection",
+  "settings.behaviour": "Behaviour",
+  "settings.switch_confirm_changes": "Ask for confirmation",
+  "settings.switch_confirm_changes_help":
+    "Deploys, promotions and flag changes ask first; agents and MCP clients confirm every change.",
+  "settings.switch_production_warnings": "Production warnings",
+  "settings.switch_production_warnings_help":
+    "Marks the environment as production in the dashboard and in MCP confirmations.",
+  "settings.switch_agent_auto_mode": "Allow agent auto mode",
+  "settings.switch_agent_auto_mode_help": "The agent may apply changes without asking.",
+  "settings.switch_deploy_elsewhere_first": "Agents deploy elsewhere first",
+  "settings.switch_deploy_elsewhere_first_help":
+    "The agent deploys a version here only after it was deployed to a non-production environment.",
+  "settings.switch_bridge_read_only": "Read-only dev bridge",
+  "settings.switch_bridge_read_only_help":
+    "Scripts run with ket dev can read here but change nothing.",
+  "settings.switch_lock_secret_redaction": "Always redact secrets",
+  "settings.switch_lock_secret_redaction_help": "PII rules can't turn off secret redaction.",
   "settings.provider": "Provider",
   "settings.queued": "Queued",
   "settings.region_map": "Built-in region defaults",

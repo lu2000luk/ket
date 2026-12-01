@@ -217,7 +217,16 @@ defmodule Ket.Accounts do
                 role: prole,
                 permissions: granted(perms, Enum.reject([role, prole], &is_nil/1)),
                 environments:
-                  for(e <- envs, do: %{id: e.id, slug: e.slug, name: e.name, kind: e.kind})
+                  for(
+                    e <- envs,
+                    do: %{
+                      id: e.id,
+                      slug: e.slug,
+                      name: e.name,
+                      kind: e.kind,
+                      behaviour: Ket.Tenancy.env_behaviour(e)
+                    }
+                  )
               }
             end
         }

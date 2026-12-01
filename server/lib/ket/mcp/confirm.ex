@@ -312,9 +312,13 @@ defmodule Ket.MCP.Confirm do
 
   defp where(%{env_id: id}) when is_binary(id) do
     case Tenancy.get_environment(id) do
-      %{kind: :production} = e -> "PRODUCTION (#{e.slug})"
-      %{} = e -> "#{e.name} (#{e.kind})"
-      nil -> id
+      %{} = e ->
+        if Tenancy.env_behaviour?(e, "production_warnings"),
+          do: "PRODUCTION (#{e.slug})",
+          else: "#{e.name} (#{e.kind})"
+
+      nil ->
+        id
     end
   end
 

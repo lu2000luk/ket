@@ -369,7 +369,7 @@ defmodule Ket.Agent.Run do
       run: st.run,
       actor: %{st.actor | request_id: "#{st.run.id}:#{st.run.last_seq}"},
       index: st.index,
-      production: st.env == nil or st.env.kind == :production,
+      production: st.env == nil or Ket.Tenancy.env_behaviour?(st.env, "confirm_changes"),
       results: st.results,
       evidence: st.evidence,
       next_ref: map_size(st.results) + 1,

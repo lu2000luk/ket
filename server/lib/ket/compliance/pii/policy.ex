@@ -105,9 +105,18 @@ defmodule Ket.Compliance.PII.Policy do
     }
   end
 
-  @doc "`compile/3` of an environment struct."
+  @doc "`compile/3` of an environment struct, secrets locked where its `lock_secret_redaction` switch is on."
   @spec for_env(map()) :: t()
-  def for_env(env), do: compile(env.settings, env.id, env.kind)
+  def for_env(env), do: compile(env.settings, env.id, lock_kind(env))
+
+  @doc """
+  The kind `compile/3` and `validate/2` take for `env`: `:production` (secret redaction locked on) where its
+  `lock_secret_redaction` switch is on (`Ket.Tenancy.EnvBehaviour`, default: production environments).
+  """
+  @spec lock_kind(map()) :: :production | :custom
+  def lock_kind(env),
+    do:
+      if(Ket.Tenancy.env_behaviour?(env, "lock_secret_redaction"), do: :production, else: :custom)
 
   @doc "The raw `settings[\"pii\"]` map (`%{}` when unset)."
   @spec rules(map() | nil) :: map()
