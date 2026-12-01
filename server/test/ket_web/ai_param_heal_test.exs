@@ -15,6 +15,7 @@ defmodule KetWeb.AIParamHealTest do
   alias Ket.AI.{
     Adapter,
     AgentCall,
+    Aliases,
     Attempt,
     Catalog,
     ParamCorrections,
@@ -358,13 +359,13 @@ defmodule KetWeb.AIParamHealTest do
 
   test "an alias's default effort is checked against each target model", c do
     {:ok, _} =
-      Ket.AI.Aliases.create(c.prj, %{
+      Aliases.create(c.prj, %{
         slug: "think",
         default_params: %{"reasoning_effort" => "none"}
       })
 
     {:ok, _} =
-      Ket.AI.Aliases.set_targets(c.env, "think", %{
+      Aliases.set_targets(c.env, "think", %{
         targets: [%{provider_id: c.provider, upstream_model: "gpt-5"}],
         retry: %{max_attempts: 1}
       })
