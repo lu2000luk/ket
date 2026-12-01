@@ -10615,12 +10615,14 @@
             "x-validate": null
           },
           "app_version": {
+            "description": "latest non-empty app version",
             "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "country": {
+            "description": "latest non-empty country",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -10686,6 +10688,14 @@
             "x-struct": null,
             "x-validate": null
           },
+          "last_os": {
+            "deprecated": true,
+            "description": "deprecated: the latest raw OS string (the scalar `os` before the list); use `os`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "last_seen": {
             "format": "date-time",
             "nullable": true,
@@ -10729,8 +10739,110 @@
             "x-validate": null
           },
           "os": {
-            "nullable": true,
-            "type": "string",
+            "description": "the user's platforms, one per OS name, latest use first (at most 20)",
+            "items": {
+              "properties": {
+                "associated_client": {
+                  "description": "the latest client on this OS: a browser, an app SDK or a server SDK",
+                  "properties": {
+                    "app_version": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "browser": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "browser_version": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "device_model": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "kind": {
+                      "enum": [
+                        "browser",
+                        "app",
+                        "server",
+                        "unknown"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "lib": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "lib_version": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event_count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "first_use": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_use": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "android, ios, win32, macos, linux, chromeos, windows_phone, another OS lower-cased, server or unknown",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "mobile",
+                    "desktop",
+                    "server",
+                    "other"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -19236,12 +19348,14 @@
                   "x-validate": null
                 },
                 "app_version": {
+                  "description": "latest non-empty app version",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
                 "country": {
+                  "description": "latest non-empty country",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -19260,6 +19374,14 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "last_os": {
+                  "deprecated": true,
+                  "description": "deprecated: the latest raw OS string (the scalar `os` before the list); use `os`",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "last_seen": {
                   "format": "date-time",
                   "nullable": true,
@@ -19268,8 +19390,110 @@
                   "x-validate": null
                 },
                 "os": {
-                  "nullable": true,
-                  "type": "string",
+                  "description": "the user's platforms, one per OS name, latest use first (at most 20)",
+                  "items": {
+                    "properties": {
+                      "associated_client": {
+                        "description": "the latest client on this OS: a browser, an app SDK or a server SDK",
+                        "properties": {
+                          "app_version": {
+                            "nullable": true,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "browser": {
+                            "nullable": true,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "browser_version": {
+                            "nullable": true,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "device_model": {
+                            "nullable": true,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "kind": {
+                            "enum": [
+                              "browser",
+                              "app",
+                              "server",
+                              "unknown"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "lib": {
+                            "nullable": true,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "lib_version": {
+                            "nullable": true,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "event_count": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "first_use": {
+                        "format": "date-time",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "last_use": {
+                        "format": "date-time",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "description": "android, ios, win32, macos, linux, chromeos, windows_phone, another OS lower-cased, server or unknown",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "os_version": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "mobile",
+                          "desktop",
+                          "server",
+                          "other"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
                   "x-struct": null,
                   "x-validate": null
                 },
@@ -69596,7 +69820,7 @@
     "/api/v1/environments/{env_id}/users/search": {
       "post": {
         "callbacks": {},
-        "description": "Lists the environment's end users, most recently active first, as canonical `usr_` ids (merged identities\ncount once): first and last seen, non-bot event count, latest app user id, country, OS and app version, and\ntheir current properties. `filters` keep users by user property (any insight filter operator) or cohort\nmembership (scope cohort, op in or nin, value a `coh_` id); all must match. `search` finds a user by app user\nid (substring, any case), exact anonymous or app user id, `usr_` id, or the email / name properties. `limit`\nper page (default 100, at most 1000); pass `next` as `after` for the following page (null at the end).\nWithout pii:read, PII-tagged property values are \"[pii]\".\n",
+        "description": "Lists the environment's end users, most recently active first, as canonical `usr_` ids (merged identities\ncount once): first and last seen, non-bot event count, latest app user id, latest non-empty country and app\nversion, the `os` list (one entry per OS name: name, type mobile / desktop / server / other, last use and the\nassociated browser, app or server SDK), and their current properties. `filters` keep users by user property\n(any insight filter operator; `$os_name` such as android and `$os_type` such as desktop match any of the\nuser's platforms) or cohort membership (scope cohort, op in or nin, value a `coh_` id); all must match.\n`search` finds a user by app user id (substring, any case), exact anonymous or app user id, `usr_` id, or the email / name properties. `limit`\nper page (default 100, at most 1000); pass `next` as `after` for the following page (null at the end).\nWithout pii:read, PII-tagged property values are \"[pii]\".\n",
         "operationId": "users.list",
         "parameters": [
           {
@@ -69626,7 +69850,7 @@
                     "x-validate": null
                   },
                   "filters": {
-                    "description": "scope user (a user property) or cohort (in / nin a `coh_` id), all must match",
+                    "description": "scope user (a user property, or `$os_name` / `$os_type` over the user's platforms) or cohort (in / nin a `coh_` id), all must match",
                     "items": {
                       "additionalProperties": false,
                       "properties": {
@@ -69743,8 +69967,44 @@
                           "country": "DE",
                           "event_count": 340,
                           "first_seen": "2026-02-01T10:00:00.000Z",
+                          "last_os": "iOS",
                           "last_seen": "2026-03-01T10:00:00.000Z",
-                          "os": "iOS",
+                          "os": [
+                            {
+                              "associated_client": {
+                                "app_version": "2.1.0",
+                                "browser": null,
+                                "browser_version": null,
+                                "device_model": "iPhone17,1",
+                                "kind": "app",
+                                "lib": "ket-swift",
+                                "lib_version": "1.2.0"
+                              },
+                              "event_count": 300,
+                              "first_use": "2026-02-01T10:00:00.000Z",
+                              "last_use": "2026-03-01T10:00:00.000Z",
+                              "name": "ios",
+                              "os_version": "19.1",
+                              "type": "mobile"
+                            },
+                            {
+                              "associated_client": {
+                                "app_version": "2.1.0",
+                                "browser": "Safari",
+                                "browser_version": "18.2",
+                                "device_model": null,
+                                "kind": "browser",
+                                "lib": "web",
+                                "lib_version": "1.0.0"
+                              },
+                              "event_count": 40,
+                              "first_use": "2026-02-01T10:05:00.000Z",
+                              "last_use": "2026-02-20T09:00:00.000Z",
+                              "name": "macos",
+                              "os_version": "15.2",
+                              "type": "desktop"
+                            }
+                          ],
                           "properties": {
                             "plan": "pro"
                           },
@@ -69764,8 +70024,101 @@
                           "country": "DE",
                           "event_count": 340,
                           "first_seen": "2026-02-01T10:00:00.000Z",
+                          "last_os": "iOS",
                           "last_seen": "2026-03-01T10:00:00.000Z",
-                          "os": "iOS",
+                          "os": [
+                            {
+                              "associated_client": {
+                                "app_version": "2.1.0",
+                                "browser": null,
+                                "browser_version": null,
+                                "device_model": "iPhone17,1",
+                                "kind": "app",
+                                "lib": "ket-swift",
+                                "lib_version": "1.2.0"
+                              },
+                              "event_count": 300,
+                              "first_use": "2026-02-01T10:00:00.000Z",
+                              "last_use": "2026-03-01T10:00:00.000Z",
+                              "name": "ios",
+                              "os_version": "19.1",
+                              "type": "mobile"
+                            },
+                            {
+                              "associated_client": {
+                                "app_version": "2.1.0",
+                                "browser": "Safari",
+                                "browser_version": "18.2",
+                                "device_model": null,
+                                "kind": "browser",
+                                "lib": "web",
+                                "lib_version": "1.0.0"
+                              },
+                              "event_count": 40,
+                              "first_use": "2026-02-01T10:05:00.000Z",
+                              "last_use": "2026-02-20T09:00:00.000Z",
+                              "name": "macos",
+                              "os_version": "15.2",
+                              "type": "desktop"
+                            }
+                          ],
+                          "properties": {
+                            "plan": "pro"
+                          },
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ]
+                    }
+                  },
+                  "example3": {
+                    "summary": "users who use iOS",
+                    "value": {
+                      "next": null,
+                      "users": [
+                        {
+                          "app_user_id": "42",
+                          "app_version": "2.1.0",
+                          "country": "DE",
+                          "event_count": 340,
+                          "first_seen": "2026-02-01T10:00:00.000Z",
+                          "last_os": "iOS",
+                          "last_seen": "2026-03-01T10:00:00.000Z",
+                          "os": [
+                            {
+                              "associated_client": {
+                                "app_version": "2.1.0",
+                                "browser": null,
+                                "browser_version": null,
+                                "device_model": "iPhone17,1",
+                                "kind": "app",
+                                "lib": "ket-swift",
+                                "lib_version": "1.2.0"
+                              },
+                              "event_count": 300,
+                              "first_use": "2026-02-01T10:00:00.000Z",
+                              "last_use": "2026-03-01T10:00:00.000Z",
+                              "name": "ios",
+                              "os_version": "19.1",
+                              "type": "mobile"
+                            },
+                            {
+                              "associated_client": {
+                                "app_version": "2.1.0",
+                                "browser": "Safari",
+                                "browser_version": "18.2",
+                                "device_model": null,
+                                "kind": "browser",
+                                "lib": "web",
+                                "lib_version": "1.0.0"
+                              },
+                              "event_count": 40,
+                              "first_use": "2026-02-01T10:05:00.000Z",
+                              "last_use": "2026-02-20T09:00:00.000Z",
+                              "name": "macos",
+                              "os_version": "15.2",
+                              "type": "desktop"
+                            }
+                          ],
                           "properties": {
                             "plan": "pro"
                           },
@@ -69828,6 +70181,20 @@
               "search": "42"
             },
             "note": "pro users whose app user id contains 42"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "filters": [
+                {
+                  "op": "eq",
+                  "prop": "$os_name",
+                  "scope": "user",
+                  "value": "ios"
+                }
+              ]
+            },
+            "note": "users who use iOS"
           }
         ],
         "x-ket-page": {
@@ -123203,7 +123570,7 @@
     "/api/v1/environments/{env_id}/users/{user_id}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one end user (a `usr_` id; a merged-away id resolves to its canonical user): first and last seen,\nnon-bot event count, latest app user id, country, OS and app version, first referring domain and UTM source,\ncurrent properties, the ids merged into it (with the distinct id and reason) and the distinct ids seen on its\nevents. not_found when the user has no events and no properties. Without pii:read, PII-tagged property values\nare \"[pii]\". Devices, event counts and events have their own Ops (users.devices, users.event_counts,\nusers.timeline).\n",
+        "description": "Reads one end user (a `usr_` id; a merged-away id resolves to its canonical user): first and last seen,\nnon-bot event count, latest app user id, latest non-empty country and app version, the `os` list (one entry per\nOS name such as android, ios, win32, macos, linux or server: type mobile / desktop / server / other, last use,\nOS version and the associated browser, app or server SDK with its versions and device model; `last_os` is the\ndeprecated latest raw OS string), first referring domain and UTM source,\ncurrent properties, the ids merged into it (with the distinct id and reason) and the distinct ids seen on its\nevents. not_found when the user has no events and no properties. Without pii:read, PII-tagged property values\nare \"[pii]\". Devices, event counts and events have their own Ops (users.devices, users.event_counts,\nusers.timeline).\n",
         "operationId": "users.get",
         "parameters": [
           {
@@ -123254,6 +123621,7 @@
                       "first_seen": "2026-02-01T10:00:00.000Z",
                       "initial_referring_domain": "news.example.com",
                       "initial_utm_source": null,
+                      "last_os": "iOS",
                       "last_seen": "2026-03-01T10:00:00.000Z",
                       "merged_ids": [
                         {
@@ -123263,7 +123631,42 @@
                           "user_id": "usr_01h455vb4pex5vsknk084sn02r"
                         }
                       ],
-                      "os": "iOS",
+                      "os": [
+                        {
+                          "associated_client": {
+                            "app_version": "2.1.0",
+                            "browser": null,
+                            "browser_version": null,
+                            "device_model": "iPhone17,1",
+                            "kind": "app",
+                            "lib": "ket-swift",
+                            "lib_version": "1.2.0"
+                          },
+                          "event_count": 300,
+                          "first_use": "2026-02-01T10:00:00.000Z",
+                          "last_use": "2026-03-01T10:00:00.000Z",
+                          "name": "ios",
+                          "os_version": "19.1",
+                          "type": "mobile"
+                        },
+                        {
+                          "associated_client": {
+                            "app_version": "2.1.0",
+                            "browser": "Safari",
+                            "browser_version": "18.2",
+                            "device_model": null,
+                            "kind": "browser",
+                            "lib": "web",
+                            "lib_version": "1.0.0"
+                          },
+                          "event_count": 40,
+                          "first_use": "2026-02-01T10:05:00.000Z",
+                          "last_use": "2026-02-20T09:00:00.000Z",
+                          "name": "macos",
+                          "os_version": "15.2",
+                          "type": "desktop"
+                        }
+                      ],
                       "properties": {
                         "plan": "pro"
                       },

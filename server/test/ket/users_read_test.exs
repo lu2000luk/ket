@@ -72,17 +72,20 @@ defmodule Ket.UsersReadTest do
   defp usr(n), do: Ket.ID.encode("usr", Ecto.UUID.dump!(F.uuid(n)))
 
   # events with the columns these reads use: {id, user_n, event, ts, opts}; opts app, device (n), os, country,
-  # props, bot, env (uuid), distinct (default the id's user)
+  # props, bot, env (uuid), distinct (default the id's user), lib, device_type, browser, app_version
   defp insert(c, rows) do
     selects =
       for {id, user, event, ts, o} <- rows do
-        props = o |> Keyword.get(:props, %{}) |> Jason.encode!()
+        defaults = [env: c.env.uuid, distinct: "d#{id}", device: 0, bot: 0, props: %{}]
+        o = Keyword.merge(defaults, o)
+        s = &(o[&1] || "")
 
         """
-        SELECT toUUID('#{o[:env] || c.env.uuid}'), toDateTime64('#{ts}', 3, 'UTC'), '#{event}',
-          reinterpretAsUUID(sipHash128('#{id}')), '#{o[:distinct] || "d#{id}"}', toUUID('#{uid(user)}'),
-          '#{o[:app] || ""}', toUUID('#{F.uuid(o[:device] || 0)}'), '#{o[:os] || ""}', '#{o[:country] || ""}',
-          #{o[:bot] || 0}, 365, toDateTime64('#{ts}', 3, 'UTC'), CAST('#{props}' AS JSON)
+        SELECT toUUID('#{o[:env]}'), toDateTime64('#{ts}', 3, 'UTC'), '#{event}',
+          reinterpretAsUUID(sipHash128('#{id}')), '#{o[:distinct]}', toUUID('#{uid(user)}'),
+          '#{s.(:app)}', toUUID('#{F.uuid(o[:device])}'), '#{s.(:os)}', '#{s.(:country)}',
+          #{o[:bot]}, 365, toDateTime64('#{ts}', 3, 'UTC'), CAST('#{Jason.encode!(o[:props])}' AS JSON),
+          '#{s.(:lib)}', '#{s.(:device_type)}', '#{s.(:browser)}', '#{s.(:app_version)}'
         """
       end
 
@@ -90,7 +93,7 @@ defmodule Ket.UsersReadTest do
       c.fx.w,
       """
       INSERT INTO #{c.fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, app_user_id, device_id, os,
-        country_code, is_bot, retention_days, received_at, properties)
+        country_code, is_bot, retention_days, received_at, properties, lib, device_type, browser, app_version)
       #{Enum.join(selects, "UNION ALL\n")}
       """,
       [],
@@ -134,11 +137,20 @@ defmodule Ket.UsersReadTest do
       # user 1 (ada, app id u-ada; user 2 merged into it), user 3 (bob), user 4 (only a bot event later)
       insert(c, [
         {"e1", 1, "signup", "2026-03-01 10:00:00",
-         app: "u-ada", device: 1, os: "iOS", country: "DE", props: %{plan: "pro"}},
-        {"e2", 2, "view", "2026-03-04 10:00:00", device: 2, os: "Android", distinct: "anon-2"},
-        {"e3", 3, "view", "2026-03-03 10:00:00", app: "u-bob", device: 3, os: "macOS"},
+         app: "u-ada",
+         device: 1,
+         os: "iOS",
+         country: "DE",
+         props: %{plan: "pro"},
+         lib: "ket-swift",
+         device_type: "mobile",
+         app_version: "2.1.0"},
+        {"e2", 2, "view", "2026-03-04 10:00:00",
+         device: 2, os: "Android", distinct: "anon-2", lib: "android"},
+        {"e3", 3, "view", "2026-03-03 10:00:00",
+         app: "u-bob", device: 3, os: "macOS", lib: "web", browser: "Safari"},
         {"e4", 3, "checkout", "2026-03-05 10:00:00",
-         app: "u-bob", device: 3, props: %{plan: "free"}},
+         app: "u-bob", device: 3, props: %{plan: "free"}, lib: "ket-node"},
         {"e5", 4, "view", "2026-03-02 10:00:00", os: "Linux"},
         {"e6", 4, "view", "2026-03-09 10:00:00", bot: 1},
         {"x1", 9, "view", "2026-03-08 10:00:00", env: c.other.uuid, app: "u-ada"}
@@ -171,8 +183,30 @@ defmodule Ket.UsersReadTest do
       assert {ada.first_seen, ada.last_seen} ==
                {~U[2026-03-01 10:00:00.000Z], ~U[2026-03-04 10:00:00.000Z]}
 
-      # the latest event wins: user 2's merged event has no country
-      assert {ada.os, ada.country} == {"Android", nil}
+      # the latest non-empty value wins: user 2's merged event has no country or app version
+      assert {ada.last_os, ada.country, ada.app_version} == {"Android", "DE", "2.1.0"}
+
+      # the os list: one entry per OS name, latest use first, merged ids included
+      assert for(o <- ada.os, do: {o.name, o.type, o.event_count}) == [
+               {"android", "mobile", 1},
+               {"ios", "mobile", 1}
+             ]
+
+      assert hd(ada.os).last_use == ~U[2026-03-04 10:00:00.000Z]
+
+      assert %{kind: "app", lib: "ket-swift", app_version: "2.1.0"} =
+               List.last(ada.os).associated_client
+
+      bob = hd(us)
+
+      assert for(o <- bob.os, do: {o.name, o.type}) == [
+               {"server", "server"},
+               {"macos", "desktop"}
+             ]
+
+      assert %{kind: "browser", browser: "Safari"} = List.last(bob.os).associated_client
+      # a bot's events are no platform
+      assert for(o <- List.last(us).os, do: o.name) == ["linux"]
 
       # env isolation
       assert {:ok, %{users: [%{user_id: u9}]}} = run(c, "users.list", %{"env_id" => c.other.id})
@@ -208,6 +242,19 @@ defmodule Ket.UsersReadTest do
       assert last == usr(4)
 
       assert {:error, %Error{code: :invalid_input}} = run(c, "users.list", %{"after" => "!!"})
+
+      # "uses android", "has desktop", "has a server SDK", "never on iOS"
+      for {prop, op, value, users} <- [
+            {"$os_name", "eq", "android", [usr(1)]},
+            {"$os_type", "eq", "desktop", [usr(3), usr(4)]},
+            {"$os_type", "in", ["server"], [usr(3)]},
+            {"$os_name", "neq", "ios", [usr(3), usr(4)]},
+            {"$os_name", "is_set", nil, [usr(3), usr(1), usr(4)]}
+          ] do
+        f = [%{"scope" => "user", "prop" => prop, "op" => op, "value" => value}]
+        assert {:ok, %{users: found}} = run(c, "users.list", %{"filters" => f})
+        assert Enum.map(found, & &1.user_id) == users, "#{prop} #{op} #{inspect(value)}"
+      end
 
       event_filter = [%{"scope" => "event", "prop" => "plan", "op" => "eq", "value" => "pro"}]
 

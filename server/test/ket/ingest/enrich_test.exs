@@ -99,6 +99,24 @@ defmodule Ket.Ingest.EnrichTest do
       refute Map.has_key?(cols, :country_code)
       assert props == %{}
     end
+
+    test "an explicit $geo_country / $geoip_country_code wins; region and city only when they agree" do
+      {props, cols, _} = one(%{"$geo_country" => "br"})
+      assert {cols.country_code, cols[:region], cols[:city]} == {"BR", nil, nil}
+      assert props == %{"$geo_country" => "br"}
+
+      {_, cols, _} = one(%{"$geoip_country_code" => "GB"})
+      assert {cols.country_code, cols.city} == {"GB", "London"}
+
+      {_, cols, _} = one(%{"$geo_country" => "DE", "$geoip_disable" => true})
+      assert cols.country_code == "DE"
+
+      # not an ISO code: the IP database answers
+      for bad <- ["Brazil", "1A", "XX", 7] do
+        {_, cols, _} = one(%{"$geo_country" => bad})
+        assert cols.country_code == "GB", inspect(bad)
+      end
+    end
   end
 
   describe "UA and bots (02 §3.5)" do

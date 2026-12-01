@@ -35,6 +35,7 @@ defmodule Ket.Query do
       Limits,
       Params,
       Plan,
+      Platforms,
       Prop,
       Range,
       Result,

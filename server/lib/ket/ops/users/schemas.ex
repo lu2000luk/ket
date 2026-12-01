@@ -13,11 +13,101 @@ defmodule Ket.Ops.Users.Schemas do
       first_seen: %Schema{type: :string, format: :"date-time", nullable: true},
       last_seen: %Schema{type: :string, format: :"date-time", nullable: true},
       event_count: %Schema{type: :integer, description: "non-bot events, merged ids included"},
-      country: %Schema{type: :string, nullable: true},
-      os: %Schema{type: :string, nullable: true},
-      app_version: %Schema{type: :string, nullable: true},
+      country: %Schema{type: :string, nullable: true, description: "latest non-empty country"},
+      os: %Schema{
+        type: :array,
+        items: os_entry(),
+        description: "the user's platforms, one per OS name, latest use first (at most 20)"
+      },
+      last_os: %Schema{
+        type: :string,
+        nullable: true,
+        deprecated: true,
+        description:
+          "deprecated: the latest raw OS string (the scalar `os` before the list); use `os`"
+      },
+      app_version: %Schema{
+        type: :string,
+        nullable: true,
+        description: "latest non-empty app version"
+      },
       properties: %Schema{type: :object, additionalProperties: true}
     }
+  end
+
+  @doc false
+  # one entry of a user's `os` list (`Ket.Query.Platforms.entries/1`)
+  def os_entry do
+    nullable = %Schema{type: :string, nullable: true}
+
+    %Schema{
+      type: :object,
+      properties: %{
+        name: %Schema{
+          type: :string,
+          description:
+            "android, ios, win32, macos, linux, chromeos, windows_phone, another OS lower-cased, server or unknown"
+        },
+        type: %Schema{type: :string, enum: ["mobile", "desktop", "server", "other"]},
+        last_use: %Schema{type: :string, format: :"date-time"},
+        first_use: %Schema{type: :string, format: :"date-time"},
+        event_count: %Schema{type: :integer},
+        os_version: nullable,
+        associated_client: %Schema{
+          type: :object,
+          description: "the latest client on this OS: a browser, an app SDK or a server SDK",
+          properties: %{
+            kind: %Schema{type: :string, enum: ["browser", "app", "server", "unknown"]},
+            lib: nullable,
+            lib_version: nullable,
+            browser: nullable,
+            browser_version: nullable,
+            app_version: nullable,
+            device_model: nullable
+          }
+        }
+      }
+    }
+  end
+
+  @doc false
+  def example_os do
+    [
+      %{
+        name: "ios",
+        type: "mobile",
+        last_use: "2026-03-01T10:00:00.000Z",
+        first_use: "2026-02-01T10:00:00.000Z",
+        event_count: 300,
+        os_version: "19.1",
+        associated_client: %{
+          kind: "app",
+          lib: "ket-swift",
+          lib_version: "1.2.0",
+          browser: nil,
+          browser_version: nil,
+          app_version: "2.1.0",
+          device_model: "iPhone17,1"
+        }
+      },
+      %{
+        name: "macos",
+        type: "desktop",
+        last_use: "2026-02-20T09:00:00.000Z",
+        first_use: "2026-02-01T10:05:00.000Z",
+        event_count: 40,
+        os_version: "15.2",
+        associated_client: %{
+          kind: "browser",
+          lib: "web",
+          lib_version: "1.0.0",
+          browser: "Safari",
+          browser_version: "18.2",
+          app_version: "2.1.0",
+          device_model: nil
+        }
+      }
+    ]
   end
 
   @doc false

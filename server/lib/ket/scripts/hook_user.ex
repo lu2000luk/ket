@@ -1,9 +1,9 @@
 defmodule Ket.Scripts.HookUser do
   @moduledoc """
-  The ctx `user` of an invocation (03 §7 `HookUser`): `id`, `appId`, `anonymousId`, `verified`, the profile cached at
-  the user's shard owner (`props`, `counts`, `lastSeenAt`; `propsLoaded: false` when it is not there within the
-  wait, 5 ms by default) and the per-user flag overrides (`flags`: flag key -> variant, from the reserved `$flags.`
-  User Store namespace). `counts` given by the caller (the triggering event's `userTriggerCount`) win over the
+  The ctx `user` of an invocation (03 §7 `HookUser`): `id`, `appId`, `anonymousId`, `verified`, the profile cached
+  at the user's shard owner (`props`, `counts`, `lastSeenAt`, `os`; `propsLoaded: false` when it is not there
+  within the wait, 5 ms by default) and the per-user flag overrides (`flags`: flag key -> variant, from the
+  reserved `$flags.` User Store namespace). `counts` given by the caller (the triggering event's `userTriggerCount`) win over the
   profile's. Never fails: a part that cannot be read is left at its default.
   """
 
@@ -29,6 +29,7 @@ defmodule Ket.Scripts.HookUser do
       propsLoaded: false,
       counts: %{},
       devices: [],
+      os: [],
       flags: overrides(env_id, id)
     }
 
@@ -43,7 +44,9 @@ defmodule Ket.Scripts.HookUser do
           props: Map.get(p, :props) || %{},
           propsLoaded: true,
           counts: Map.get(p, :event_counts) || %{},
-          lastSeenAt: Map.get(p, :last_seen)
+          lastSeenAt: Map.get(p, :last_seen),
+          # the platforms list in the script shape (`UserOs`), when the profile source provides it
+          os: Map.get(p, :os) || []
         }
 
       _ ->

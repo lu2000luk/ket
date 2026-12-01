@@ -19,7 +19,7 @@ defmodule Ket.Compliance.DSR.Stores do
     use Ket.Compliance.DSR.Store,
       name: "ch:users",
       tables:
-        ~w(users user_properties user_event_counts user_devices user_id_overrides user_kv_changes
+        ~w(users user_properties user_event_counts user_devices user_platforms user_id_overrides user_kv_changes
            user_behavior_vectors)
 
     alias Ket.Users.Identity

@@ -226,6 +226,7 @@ defmodule Ket.Scripts.FlagHook do
       propsLoaded: Map.has_key?(u, "counts"),
       counts: map(u["counts"]),
       devices: [],
+      os: [],
       lastSeenAt: u["lastSeen"],
       flags:
         for(
