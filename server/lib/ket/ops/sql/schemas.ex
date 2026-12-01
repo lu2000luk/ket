@@ -153,7 +153,7 @@ defmodule Ket.Ops.SQL.Common do
   def input(input),
     do: input |> Ket.Op.params() |> Map.drop([:refresh, :async, :wait_ms, :format])
 
-  # the database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
   defp database(url) do
     case url && URI.parse(url).path do
       p when p in [nil, "", "/"] -> "ket"

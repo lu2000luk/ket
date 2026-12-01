@@ -1,7 +1,7 @@
 defmodule Ket.AI.Evals.Results do
   @moduledoc """
-  ClickHouse `ai_eval_results` (04 §15.3): `write/1` inserts score rows (RowBinary, pool `Ket.CH.Write`), `list/3`
-  pages a run's or an online eval's rows (pool `Ket.CH.Read`). `config :ket, Ket.AI.Evals, write_conn: ...,
+  ClickHouse `ai_eval_results` (04 §15.3): `write/1` inserts score rows (RowBinary, pool `:write`), `list/3`
+  pages a run's or an online eval's rows (pool `:read`). `config :ket, Ket.AI.Evals, write_conn: ...,
   read_conn: ...` picks other pools (tests).
   """
   alias Ket.Error
@@ -42,10 +42,11 @@ defmodule Ket.AI.Evals.Results do
 
   def write(rows) do
     now = DateTime.utc_now()
-    data = rows |> Enum.map(&encode(&1, now)) |> Ch.RowBinary.encode_rows(@types)
+    data = rows |> Enum.map(&encode(&1, now)) |> Ket.Analytics.encode(@types)
 
-    Ket.CH.insert_rowbinary("ai_eval_results", @columns, data,
-      conn: conn(:write_conn, Ket.CH.Write)
+    Ket.Analytics.insert_encoded("ai_eval_results", data,
+      columns: @columns,
+      conn: conn(:write_conn, :write)
     )
   end
 
@@ -145,7 +146,7 @@ defmodule Ket.AI.Evals.Results do
     do: {:error, Error.new(:unavailable, "ClickHouse did not answer the results query")}
 
   defp query(sql, params) do
-    case Ch.query(conn(:read_conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(:read_conn, :read)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, e}
     end

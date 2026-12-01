@@ -165,6 +165,16 @@ defmodule Ket.Query.Paths do
     %{f0: f0, ft0: ft0, f: f, ft: ft, c: c, p: p, keep: keep, last: last} = anchors(o, s, e)
     {group, group_by} = grouping(o.per, ctx)
 
+    # per path: its nodes (k 0, with `last` on the final one) and its edges (k 1)
+    edges =
+      String.trim_trailing("""
+      arrayConcat(
+                       arrayMap(i -> (toUInt8(0), toUInt32(i), p[i], '', toUInt8(i = length(p) AND #{last})),
+                                range(1, length(p) + 1)),
+                       arrayMap(i -> (toUInt8(1), toUInt32(i), p[i], p[i + 1], toUInt8(0)),
+                                range(1, length(p))))
+      """)
+
     sql = """
     WITH #{with_sql}
     SELECT k, lvl, s, d, toUInt64(sum(c)) AS cnt, toUInt64(sum(dc)) AS dc FROM (
@@ -175,11 +185,7 @@ defmodule Ket.Query.Paths do
         FROM (
           SELECT x.1 AS k, x.2 AS lvl, x.3 AS src, x.4 AS dst, count() AS c, sum(x.5) AS dc
           FROM (
-            SELECT arrayJoin(arrayConcat(
-                     arrayMap(i -> (toUInt8(0), toUInt32(i), p[i], '', toUInt8(i = length(p) AND #{last})),
-                              range(1, length(p) + 1)),
-                     arrayMap(i -> (toUInt8(1), toUInt32(i), p[i], p[i + 1], toUInt8(0)),
-                              range(1, length(p))))) AS x
+            SELECT #{Ket.Analytics.dialect().unnest(edges)} AS x
             FROM (
               SELECT #{c} AS c, #{p} AS p FROM (
                 SELECT d, #{f} AS f, #{ft} AS ft FROM (
@@ -378,8 +384,7 @@ defmodule Ket.Query.Paths do
   end
 
   defp tbl(ctx, %{sampling: nil}), do: "#{ctx.database}.events"
-  # the fraction is a validated float: SAMPLE needs a literal, not a param
-  defp tbl(ctx, %{sampling: x}), do: "#{ctx.database}.events SAMPLE #{x}"
+  defp tbl(ctx, %{sampling: x}), do: Ket.Analytics.dialect().sample("#{ctx.database}.events", x)
 
   defp where(%{paths: o} = ast, prep, ctx, params) do
     range =

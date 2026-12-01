@@ -4,7 +4,7 @@ defmodule Ket.QueryFixture do
 
   # A throwaway ClickHouse database migrated with the real migrations, a writer connection and a read pool
   # with the production settings (`readonly = 2`, 01 §6.2). Drop with `drop/1` in `on_exit`.
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
 
   @path Path.expand("../../priv/ch/migrations", __DIR__)
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")

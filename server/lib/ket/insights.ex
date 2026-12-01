@@ -23,7 +23,7 @@ defmodule Ket.Insights do
   period picks its own top values too.
   """
   use Boundary,
-    deps: [Ket.Query, Ket.Error, Ket.ID, Ket.Repo, Ket.Types.Icon, Ket.Types.JSON, Ket.Vault],
+    deps: [Ket.Analytics, Ket.Query, Ket.Error, Ket.ID, Ket.Repo, Ket.Types.Icon, Ket.Types.JSON, Ket.Vault],
     exports: [
       Async,
       Cache,
@@ -62,7 +62,7 @@ defmodule Ket.Insights do
 
   @doc """
   Runs an insight. `opts`: the `Ket.Query.Ctx` fields (`:env_id` is required) plus `:conn` (default
-  `Ket.CH.Read`), `:cache` (`true`, `:refresh` to skip the read and store the new result, default `false`;
+  `:read`), `:cache` (`true`, `:refresh` to skip the read and store the new result, default `false`;
   `Ket.Insights.Cache`), `:config_version` (the env's, part of the cache key) and `:executor` (default
   `Ket.Query.execute/2`; tests stub ClickHouse with it).
 
@@ -73,7 +73,7 @@ defmodule Ket.Insights do
   @spec run(map | Ket.Query.Ast.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def run(ast, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
-    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+    conn = Keyword.get(exec, :conn, :read)
     executor = Keyword.get(exec, :executor, &Query.execute/2)
 
     with {:ok, ast, prep, ctx} <- Query.prepare(ast, ctx_opts),
@@ -139,7 +139,7 @@ defmodule Ket.Insights do
   @spec run_async(map, keyword, non_neg_integer) ::
           {:ok, map} | {:error, Error.t()} | {:running, String.t()}
   def run_async(ast, opts, wait_ms) do
-    conn = Keyword.get(opts, :conn, Ket.CH.Read)
+    conn = Keyword.get(opts, :conn, :read)
 
     with {:ok, ctx} <- Query.Ctx.new(env_id: opts[:env_id]) do
       Async.start(ctx.env_id, :insights, &run(ast, Keyword.put(opts, :request_id, &1)), wait_ms,
@@ -182,10 +182,10 @@ defmodule Ket.Insights do
     params = Params.new(ctx.env_id, prep.timezone, ctx.now)
     {with_sql, params} = Range.with_sql(prep.range, prep.interval, :current, params)
 
-    case Ch.query(
-           conn,
-           "WITH #{with_sql} SELECT toUnixTimestamp(from_fill), toUnixTimestamp(from_ts)",
-           params.map,
+    case Ket.Analytics.query(
+           {"WITH #{with_sql} SELECT toUnixTimestamp(from_fill), toUnixTimestamp(from_ts)",
+            params.map},
+           conn: conn,
            settings: [readonly: 2]
          ) do
       {:ok, %{rows: [[ts, ts]]}} -> {:ok, ts}
@@ -214,7 +214,7 @@ defmodule Ket.Insights do
   @spec web(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def web(query, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
-    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+    conn = Keyword.get(exec, :conn, :read)
     executor = Keyword.get(exec, :executor, &Query.execute/2)
 
     with {:ok, q, prep, ctx} <-
@@ -240,7 +240,7 @@ defmodule Ket.Insights do
   @spec web_live(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def web_live(query, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
-    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+    conn = Keyword.get(exec, :conn, :read)
     executor = Keyword.get(exec, :executor, &Query.execute/2)
 
     with {:ok, compiled, ctx} <- Query.Web.compile_live(query, ctx_opts),
@@ -258,7 +258,7 @@ defmodule Ket.Insights do
   @spec release_adoption(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def release_adoption(query, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
-    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+    conn = Keyword.get(exec, :conn, :read)
     executor = Keyword.get(exec, :executor, &Query.execute/2)
 
     with {:ok, compiled, prep, ctx} <- Query.Web.compile_releases(query, ctx_opts),
@@ -285,7 +285,7 @@ defmodule Ket.Insights do
   @spec run_compiled([Ket.Query.Compiled.t()], map, Ket.Query.Ctx.t(), keyword) ::
           {:ok, [Result.t()]} | {:error, Error.t()}
   def run_compiled(compiled, prep, ctx, opts) do
-    conn = Keyword.get(opts, :conn, Ket.CH.Read)
+    conn = Keyword.get(opts, :conn, :read)
     executor = Keyword.get(opts, :executor, &Query.execute/2)
 
     execute_all(
@@ -392,11 +392,7 @@ defmodule Ket.Insights do
     end
   end
 
-  defp kill(conn, id) do
-    Ch.query(conn, "KILL QUERY WHERE query_id = {id:String} ASYNC", %{"id" => id})
-  catch
-    :exit, _ -> :ok
-  end
+  defp kill(conn, id), do: Ket.Analytics.cancel(id, conn: conn)
 
   # unique per statement across nodes: a script's calls share one request id, a client may send its own, other
   # nodes (and test VMs) count unique_integer from the same start, and ClickHouse rejects a running id
@@ -463,12 +459,12 @@ defmodule Ket.Insights do
         FROM (SELECT arrayJoin(range(946684800, 2208988800, 604800)) AS x)
         """
 
-        case Ch.query(conn, sql, %{"tz" => tz}, settings: [readonly: 2]) do
+        case Ket.Analytics.query({sql, %{"tz" => tz}}, conn: conn, settings: [readonly: 2]) do
           {:ok, %{rows: [[n]]}} ->
             :persistent_term.put(key, n == 0)
             {:ok, %{ctx | rollup_tz_ok: n == 0}}
 
-          {:error, %Ch.Error{}} ->
+          {:error, %Ket.Analytics.Error{}} ->
             {:error, Error.new(:invalid_input, "unknown timezone", %{timezone: tz})}
 
           {:error, e} ->

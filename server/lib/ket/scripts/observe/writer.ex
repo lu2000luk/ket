@@ -19,7 +19,7 @@ defmodule Ket.Scripts.Observe.Writer do
   memory queued captures take during a failure storm. The per-env `capture_ok_rate` (`Ket.Scripts.Observe.Settings`) is cached
   here for 30 s; a miss answers 0 and loads it in this process, so dispatch never reads the app DB.
 
-  Options: `conn` (default `Ket.CH.Write`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`,
+  Options: `conn` (default `:write`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`,
   `max_capture_tasks`, `max_captures_per_min`; also read from
   `config :ket, Ket.Scripts.Observe`. Telemetry `[:ket, :scripts, :observe, :flush]` (`%{rows}`, `%{table,
   result}`).
@@ -299,7 +299,7 @@ defmodule Ket.Scripts.Observe.Writer do
   defp conn(opts),
     do:
       Keyword.get(opts, :conn) ||
-        Keyword.get(Application.get_env(:ket, Ket.Scripts.Observe, []), :conn, Ket.CH.Write)
+        Keyword.get(Application.get_env(:ket, Ket.Scripts.Observe, []), :conn, :write)
 
   # --- inserts --------------------------------------------------------------------------------------------------
 
@@ -313,8 +313,8 @@ defmodule Ket.Scripts.Observe.Writer do
 
   defp insert_table(st, table, cols, types, rows) do
     ordered = Enum.reverse(rows)
-    data = Ch.RowBinary.encode_rows(ordered, types)
-    result = Ket.CH.insert_rowbinary(table, cols, data, conn: conn(st.opts))
+    data = Ket.Analytics.encode(ordered, types)
+    result = Ket.Analytics.insert_encoded(table, data, columns: cols, conn: conn(st.opts))
     n = length(rows)
 
     :telemetry.execute([:ket, :scripts, :observe, :flush], %{rows: n}, %{

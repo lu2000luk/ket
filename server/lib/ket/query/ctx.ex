@@ -5,7 +5,7 @@ defmodule Ket.Query.Ctx do
     * `:env_id` - `env_...` id or UUID string; every compiled statement is scoped to it (bound param `{env:UUID}`)
     * `:now` - the query clock (UTC), fixed per request so both periods of a comparison agree
     * `:timezone` - project timezone (01 §4.9); an AST's `date_range.timezone` overrides it
-    * `:database`, `:canon_fn` - the migrated database and `ket_canon` function name (`Ket.CH.Migrator` options;
+    * `:database`, `:canon_fn` - the migrated database and `ket_canon` function name (ClickHouse migrator options;
       `canon_fn` defaults to `Ket.Query.canon_fn/0`)
     * `:rollup_tz_ok` - the timezone has whole-hour offsets for the whole range of dates, so hourly rollups can
       answer day-and-longer buckets (set by `Ket.Insights` from ClickHouse; false = raw events)

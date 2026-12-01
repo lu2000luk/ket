@@ -50,7 +50,7 @@ defmodule Ket.Users.Jobs.Squash do
   Returns `{:ok, %{partitions: [id], statements: n, overrides: n}}`, `{:snooze, s}` or `{:error, reason}`.
   """
   def run(opts \\ []) do
-    ch = Conn.ch(opts, Ket.CH.Batch)
+    ch = Conn.ch(opts, :batch)
     at = opts[:at] || DateTime.utc_now()
     cutoff = at |> DateTime.add(-3600) |> DateTime.to_unix(:millisecond)
     deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :wait_ms, 1_800_000)
@@ -225,5 +225,5 @@ defmodule Ket.Users.Jobs.Squash do
   end
 
   defp query!(ch, sql, params \\ %{}, settings \\ []),
-    do: Ch.query!(ch.conn, sql, params, settings: settings).rows
+    do: Ket.Analytics.query!({sql, params}, conn: ch.conn, settings: settings).rows
 end

@@ -1,7 +1,7 @@
 defmodule Ket.Query.Params do
   @moduledoc """
   Bound query parameters. Every user-supplied value (event names, property values, ids) goes through `bind/3`
-  and reaches ClickHouse as a typed `{pN:Type}` parameter, never as SQL text.
+  and reaches the database as a typed `{pN:Type}` parameter (rendered by the dialect), never as SQL text.
   """
   defstruct n: 0, map: %{}
 
@@ -25,10 +25,10 @@ defmodule Ket.Query.Params do
       map: %{"env" => env_id, "tz" => tz, "now" => DateTime.to_unix(now, :millisecond)}
     }
 
-  @doc "Binds `value` and returns its placeholder."
+  @doc "Binds `value` and returns its placeholder (`Ket.Analytics.Dialect.param/2`)."
   @spec bind(t, term, String.t()) :: {String.t(), t}
   def bind(%__MODULE__{n: n, map: map} = p, value, type) when type in @types do
     name = "p#{n}"
-    {"{#{name}:#{type}}", %{p | n: n + 1, map: Map.put(map, name, value)}}
+    {Ket.Analytics.dialect().param(name, type), %{p | n: n + 1, map: Map.put(map, name, value)}}
   end
 end

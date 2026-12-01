@@ -11,7 +11,7 @@ defmodule Ket.Users.Subject do
        `user_id_overrides.from_distinct_id`), and their `user_devices` device ids.
 
   Returns plain lists (`usr_` ids, strings, device UUID strings); `Ket.Compliance.Subject` wraps them. ClickHouse:
-  `opts[:conn]`, else `config :ket, Ket.Users, ch:`, else `Ket.CH.Read`.
+  `opts[:conn]`, else `config :ket, Ket.Users, ch:`, else `:read`.
   """
   alias Ket.Error
   alias Ket.Users.Identity
@@ -137,9 +137,9 @@ defmodule Ket.Users.Subject do
   end
 
   defp query(opts, sql, params) do
-    conn = opts[:conn] || Application.get_env(:ket, Ket.Users, [])[:ch] || Ket.CH.Read
+    conn = opts[:conn] || Application.get_env(:ket, Ket.Users, [])[:ch] || :read
 
-    case Ch.query(conn, sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

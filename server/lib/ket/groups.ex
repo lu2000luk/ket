@@ -16,7 +16,9 @@ defmodule Ket.Groups do
   A type's `name` never changes (ingest matches events by it); `update_type/3` sets its dashboard labels
   `display_name` and `display_name_plural`, creating the type when it is new. Reads over ClickHouse beyond `get/5` are in `Ket.Groups.Read`.
   """
-  use Boundary, deps: [Ket.Error, Ket.ID, Ket.Query, Ket.Repo, Ket.Tenancy], exports: [Type]
+  use Boundary,
+    deps: [Ket.Analytics, Ket.Error, Ket.ID, Ket.Query, Ket.Repo, Ket.Tenancy],
+    exports: [Type]
 
   import Ecto.Query
   require Logger
@@ -239,7 +241,7 @@ defmodule Ket.Groups do
 
   @doc """
   One group's current properties (`%{key => value}`) in `env_id`, from `group_properties`. `opts`: `:conn`
-  (default `Ket.CH.Read`), `:database` (default `ket`). `not_found` for an unknown type or a group without
+  (default `:read`), `:database` (default `ket`). `not_found` for an unknown type or a group without
   properties.
   """
   @spec get(String.t(), String.t(), String.t(), String.t(), keyword) ::
@@ -259,7 +261,7 @@ defmodule Ket.Groups do
 
       params = %{"e" => env, "t" => i, "k" => key}
 
-      case Ch.query(opts[:conn] || Ket.CH.Read, sql, params) do
+      case Ket.Analytics.query({sql, params}, conn: opts[:conn] || :read) do
         {:ok, %{rows: []}} ->
           {:error, Error.new(:not_found, "group not found")}
 

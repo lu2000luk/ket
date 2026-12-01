@@ -31,10 +31,19 @@ defmodule Ket.Cohorts do
   `export/3` (members with user properties, JSON or CSV pages).
 
   ClickHouse: `opts` `:conn`, `:database`, `:canon_fn`, `:now`, else `config :ket, Ket.Cohorts, ch:, database:,
-  canon_fn:` (tests), else `Ket.CH.Batch` (writes) / `Ket.CH.Read` (reads) and the `KET_CH_URL` database.
+  canon_fn:` (tests), else `:batch` (writes) / `:read` (reads) and the `KET_CH_URL` database.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.Groups, Ket.ID, Ket.Query, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [
+      Ket.Analytics,
+      Ket.Error,
+      Ket.Groups,
+      Ket.ID,
+      Ket.Query,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.JSON
+    ],
     exports: []
 
   import Ecto.Query, only: [from: 2]
@@ -575,7 +584,7 @@ defmodule Ket.Cohorts do
     """
 
     # no trailing newline: ClickHouse would read it as the first byte of the data
-    data = Ch.RowBinary.encode_rows(rows, ["UUID"])
+    data = Ket.Analytics.encode(rows, ["UUID"])
     with {:ok, _} <- query(ch, String.trim_trailing(sql), data, encode: false), do: :ok
   end
 
@@ -648,9 +657,9 @@ defmodule Ket.Cohorts do
   end
 
   defp query(ch, sql, params, opts) do
-    case Ch.query(ch.conn, sql, params, [timeout: 610_000] ++ opts) do
+    case Ket.Analytics.query({sql, params}, [conn: ch.conn] ++ [timeout: 610_000] ++ opts) do
       {:ok, _} = ok -> ok
-      {:error, %Ch.Error{code: code}} -> {:error, Executor.map_error(code)}
+      {:error, %Ket.Analytics.Error{} = e} -> {:error, Executor.map_error(e)}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch
@@ -981,7 +990,7 @@ defmodule Ket.Cohorts do
 
   defp conn_ctx(env_id, mode, opts) do
     cfg = Application.get_env(:ket, __MODULE__, [])
-    pool = if mode == :read, do: Ket.CH.Read, else: Ket.CH.Batch
+    pool = if mode == :read, do: :read, else: :batch
 
     with {:ok, ctx} <-
            Ctx.new(
@@ -994,7 +1003,7 @@ defmodule Ket.Cohorts do
     end
   end
 
-  # the database `Ket.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
   defp database do
     case Application.get_env(:ket, :boot, [])[:ch_url] |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"

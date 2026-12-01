@@ -217,38 +217,13 @@ defmodule Ket.Insights.Async do
 
   defp owner(_), do: nil
 
-  @doc "Progress from ClickHouse for every statement whose query id starts with `prefix`, read on `conn`."
+  @doc "Progress of every statement whose query id starts with `prefix`, read on `conn`."
   @spec ch_progress(term, String.t()) :: map
-  def ch_progress(conn, prefix) do
-    sql = """
-    SELECT sum(read_rows), sum(total_rows_approx), max(elapsed) FROM system.processes
-    WHERE startsWith(query_id, {p:String})
-    """
-
-    case Ch.query(conn, sql, %{"p" => prefix}) do
-      {:ok, %{rows: [[read, total, elapsed]]}} ->
-        %{
-          read_rows: read,
-          total_rows_approx: total,
-          fraction: if(total > 0, do: Float.round(min(read / total, 1.0), 4)),
-          ch_elapsed_s: elapsed
-        }
-
-      _ ->
-        %{}
-    end
-  catch
-    :exit, _ -> %{}
-  end
+  def ch_progress(conn, prefix), do: Ket.Analytics.progress(prefix, conn: conn)
 
   @doc "Kills every statement whose query id starts with `prefix`."
   @spec ch_kill(term, String.t()) :: :ok
-  def ch_kill(conn, prefix) do
-    Ch.query(conn, "KILL QUERY WHERE startsWith(query_id, {p:String}) ASYNC", %{"p" => prefix})
-    :ok
-  catch
-    :exit, _ -> :ok
-  end
+  def ch_kill(conn, prefix), do: Ket.Analytics.cancel(prefix, conn: conn, prefix: true)
 
   @impl true
   def init(_) do

@@ -38,6 +38,7 @@ defmodule Ket.Ops do
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Actor,
       Ket.Agent,
       Ket.AI,

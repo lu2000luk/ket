@@ -16,7 +16,7 @@ defmodule Ket.Compliance.DSR.CH do
   `IN PARTITION` split when C-S3 / OXU-346 measures the need). Opts: `before` (unix ms) limits tables with a known
   timestamp column to rows at or before it (SweepLate); `conn`.
 
-  Connection: `opts[:conn]`, else `config :ket, Ket.Compliance.DSR, conn:`, else `Ket.CH.Write`.
+  Connection: `opts[:conn]`, else `config :ket, Ket.Compliance.DSR, conn:`, else `:write`.
   shortcut: one statement per local table, like retention (06 §5.5.2); a sharded cluster needs it per shard.
   """
   alias Ket.Compliance.{ExportSink, Subject}
@@ -399,7 +399,7 @@ defmodule Ket.Compliance.DSR.CH do
   end
 
   defp query(opts, sql, params) do
-    case Ch.query(conn(opts), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(opts)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
@@ -412,5 +412,5 @@ defmodule Ket.Compliance.DSR.CH do
 
   @doc false
   def conn(opts),
-    do: opts[:conn] || Application.get_env(:ket, Ket.Compliance.DSR, [])[:conn] || Ket.CH.Write
+    do: opts[:conn] || Application.get_env(:ket, Ket.Compliance.DSR, [])[:conn] || :write
 end

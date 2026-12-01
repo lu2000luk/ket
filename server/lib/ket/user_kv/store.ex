@@ -7,8 +7,8 @@ defmodule Ket.UserKV.Store do
   A flush reads the user's `(key, version)` pairs and writes the differences (changed and deleted keys); shortcut: one
   extra narrow SELECT per flushing user instead of dirty-key tracking, fine up to the 1,000 keys limit. After the commit
   the changes of non-reserved keys go to ClickHouse `user_kv_changes` (best effort: a failed insert is logged and not
-  retried; the table is a change log). The ClickHouse connection is `config :ket, Ket.UserKV, ch: pool` (default
-  `Ket.CH.Write` when that pool runs).
+  retried; the table is a change log). The analytics connection is `config :ket, Ket.UserKV, ch: pool` (default
+  `:write` when the analytics pools run).
   """
   @behaviour Ket.Shard.Store
 
@@ -154,7 +154,7 @@ defmodule Ket.UserKV.Store do
 
   defp ch_pool do
     case Application.get_env(:ket, Ket.UserKV, [])[:ch] do
-      nil -> if Process.whereis(Ket.CH.Write), do: Ket.CH.Write
+      nil -> if Ket.Analytics.running?(), do: :write
       pool -> pool
     end
   end
@@ -166,15 +166,17 @@ defmodule Ket.UserKV.Store do
       for {env, ts, user, key, value, ver, actor} <- changes,
           do: [uuid(env), ts, uuid(user), key, value, ver, actor]
 
-    sql =
-      "INSERT INTO user_kv_changes (env_id, ts, user_id, key, value, version, actor) FORMAT RowBinary"
+    cols = ~w(env_id ts user_id key value version actor)
 
-    case Ch.query(pool, sql, rows, types: @types) do
-      {:ok, _} ->
+    case Ket.Analytics.insert("user_kv_changes", rows, conn: pool, columns: cols, types: @types) do
+      :ok ->
         :ok
 
-      {:error, e} ->
+      {:error, e} when is_exception(e) ->
         Logger.warning("ket user_kv: change log insert failed: #{Exception.message(e)}")
+
+      {:error, _} ->
+        Logger.warning("ket user_kv: change log insert failed: analytics pool unavailable")
     end
   rescue
     e -> Logger.warning("ket user_kv: change log insert failed: #{Exception.message(e)}")

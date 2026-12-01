@@ -1,0 +1,57 @@
+defmodule Ket.Analytics.Backend do
+  @moduledoc """
+  An analytics database backend (11 §3.2). `Ket.Analytics` picks one from `KET_ANALYTICS_DB` and forwards every
+  call; no other context talks to a database driver.
+
+  `conn` options take a pool atom (`:read`, `:write`, `:batch`) or a backend connection (tests pass their own).
+  Statements are `{sql, params}` with params by name; the SQL comes from `Ket.Analytics.Dialect` helpers, so it is
+  in the backend's own dialect. Write options: `:columns` (insert order), `:types` (logical types, the
+  ClickHouse type names of `Ket.Analytics.Schema`), `:token` (idempotency token: a replayed insert with the same
+  token and rows is dropped), `:settings` (backend settings, ignored by a backend without them).
+  """
+  alias Ket.Analytics.{Capabilities, Error, Result}
+
+  @type conn :: :read | :write | :batch | GenServer.server()
+  @type stmt :: {iodata, map | list}
+  @type table :: String.t() | atom
+  @type rows :: [list]
+
+  # lifecycle; `boot` is the parsed `config :ket, :boot`
+  @callback name() :: :clickhouse | :duckdb | :doris
+  @callback configured?(boot :: keyword) :: boolean
+  @callback child_specs(boot :: keyword) :: [Supervisor.child_spec()]
+  @callback migrate(boot :: keyword) :: [pos_integer]
+  @callback pending?(boot :: keyword) :: boolean
+  @callback running?() :: boolean
+  @callback ping(conn, timeout) :: :ok | {:error, term}
+  @callback capabilities() :: Capabilities.t()
+  @callback dialect() :: module
+  @callback database(boot :: keyword) :: String.t()
+
+  # writes
+  @callback encode(rows, types :: [String.t()]) :: iodata
+  @callback row_env(encoded_row :: binary) :: binary
+  @callback insert(table, rows, opts :: keyword) :: :ok | {:error, term}
+  @callback insert_encoded(table, iodata, opts :: keyword) :: :ok | {:error, term}
+  @callback insert_select(table, stmt, opts :: keyword) :: :ok | {:error, term}
+  @callback delete(table, where :: stmt, opts :: keyword) :: :ok | {:error, term}
+  @callback update(table, set :: String.t(), where :: stmt, opts :: keyword) ::
+              :ok | {:error, term}
+  @callback purge_physical(table, opts :: keyword) :: :ok | {:error, term}
+
+  # reads
+  @callback query(stmt, opts :: keyword) :: {:ok, Result.t()} | {:error, Error.t() | term}
+  @callback query!(stmt, opts :: keyword) :: Result.t()
+  @callback stream(stmt, opts :: keyword, (Enumerable.t() -> term)) ::
+              {:ok, term} | {:error, term}
+  @callback estimate(stmt, opts :: keyword) :: {:ok, map} | {:error, term}
+  @callback cancel(query_id :: String.t(), opts :: keyword) :: :ok
+  @callback progress(query_id_prefix :: String.t(), opts :: keyword) :: map
+
+  # SQL editor isolation (02 §10.7.4)
+  @callback editor_ensure(env_id :: String.t(), opts :: keyword) ::
+              {:ok, keyword} | {:error, term}
+  @callback editor_drop(env_id :: String.t(), opts :: keyword) :: :ok | {:error, term}
+  @callback editor_forget(env_id :: String.t(), opts :: keyword) :: :ok
+  @callback editor_check(sql :: String.t(), env_id :: String.t()) :: :ok | {:error, term}
+end

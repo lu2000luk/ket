@@ -4,7 +4,7 @@ defmodule Ket.Ingest.BatcherTest do
   # hence async: false).
   use ExUnit.Case, async: false
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Ingest.{Batcher, Rows}
   alias Ket.Ingest.WAL.Log, as: RealLog
   alias Ket.IngestWALLogFake, as: Log

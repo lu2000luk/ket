@@ -9,7 +9,7 @@ defmodule KetWeb.AIEvalsTest do
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
   alias Ket.AI.{Catalog, Providers}
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Scripts.Bridge.Registry, as: BridgeRegistry
   alias Ket.Scripts.{Dispatch, ElixirHooks}
   alias Ket.Tenancy.{Member, Membership}

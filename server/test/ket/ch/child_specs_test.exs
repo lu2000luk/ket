@@ -1,8 +1,6 @@
 defmodule Ket.CH.ChildSpecsTest do
   use ExUnit.Case, async: true
 
-  alias Ket.CH.Repo, as: CHRepo
-
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
 
   test "the pool specs start under one supervisor and each pool answers" do
@@ -22,6 +20,12 @@ defmodule Ket.CH.ChildSpecsTest do
       assert {:ok, %{rows: [[1]]}} = Ch.query(pool, "SELECT 1")
     end
 
-    assert %{rows: [[1]]} = CHRepo.query!("SELECT 1")
+    # the same pools through the seam, by pool atom (#191: no ecto_ch repo any more)
+    for pool <- [:write, :read, :batch] do
+      assert {:ok, %Ket.Analytics.Result{rows: [[1]]}} =
+               Ket.Analytics.query({"SELECT 1", %{}}, conn: pool)
+
+      assert Ket.Analytics.ping(pool) == :ok
+    end
   end
 end

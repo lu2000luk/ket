@@ -1,8 +1,8 @@
 defmodule Ket.AI.Observe.Read do
   @moduledoc """
   ClickHouse reads behind the `ai_requests.*` and `ai_spend.query` Ops (04 §18.1) and the body lifecycle: every
-  value is a bound parameter. `opts`: `:conn` (default `Ket.CH.Read`; deletes use `:write_conn`, default
-  `Ket.CH.Write`), `:mask_pii` (true: `app_user_id` and body strings are masked, OD-26).
+  value is a bound parameter. `opts`: `:conn` (default `:read`; deletes use `:write_conn`, default
+  `:write`), `:mask_pii` (true: `app_user_id` and body strings are masked, OD-26).
   """
   alias Ket.AI.Redact
   alias Ket.Error
@@ -691,7 +691,7 @@ defmodule Ket.AI.Observe.Read do
   end
 
   defp query(opts, sql, params) do
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
     end
@@ -700,10 +700,8 @@ defmodule Ket.AI.Observe.Read do
   end
 
   defp write(opts, sql, params) do
-    case Ch.query(
-           Keyword.get(opts, :write_conn, Keyword.get(opts, :conn, Ket.CH.Write)),
-           sql,
-           params
+    case Ket.Analytics.query({sql, params},
+           conn: Keyword.get(opts, :write_conn, Keyword.get(opts, :conn, :write))
          ) do
       {:ok, _} -> :ok
       {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}

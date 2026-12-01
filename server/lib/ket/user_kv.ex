@@ -21,7 +21,7 @@ defmodule Ket.UserKV do
   Not done yet: the 24 h age limit of idem keys.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Shard],
+    deps: [Ket.Analytics, Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Shard],
     exports: [Store, Sweeper]
 
   import Ecto.Query, only: [from: 2]

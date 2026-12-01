@@ -49,7 +49,6 @@ defmodule Ket.MixProject do
       {:ecto_libsql, "~> 0.9.1"},
       # clickhouse (§6)
       {:ch, "~> 0.9.3"},
-      {:ecto_ch, "~> 0.11.1"},
       # jobs, cluster, cache, processes
       {:oban, "~> 2.24.2"},
       {:libcluster, "~> 3.6.0"},
