@@ -1,7 +1,9 @@
 // One AI conversation (08 §2.5 `/ai/conversations/$conversationId`, 04 §9, §13.5): totals (turns, tokens, cost,
 // mean satisfaction), the turn timeline from ai_requests.list `conversation_id` (oldest first, model switches marked,
 // each turn's satisfaction estimate from ai_satisfaction.get_estimates, a click opens the request), and the
-// override editor (ai_conversations.set_override / clear_override) in the sidebar.
+// override editor (ai_conversations.set_override / clear_override) in the sidebar. A conversation derived from the
+// request log ("Store conversations" off) has no overrides: the facts say how it was identified and where it is
+// pinned.
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRightLeft } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -12,7 +14,9 @@ import {
   Cost,
   DetailLayout,
   FactsPanel,
+  IdentifiedBy,
   Mono,
+  Pinned,
   QLink,
   RequestDrawer,
 } from "@/components/ai-obs/parts";
@@ -98,7 +102,9 @@ function ConversationPage() {
         title={c.external_id ?? c.id}
         meta={
           <>
-            {c.ended_at ? (
+            {c.stored === false ? (
+              <StatusBadge tone="neutral" label={t("aio.not_stored")} />
+            ) : c.ended_at ? (
               <StatusBadge status="closed" label={t("aio.ended")} />
             ) : (
               <StatusBadge status="active" />
@@ -224,7 +230,9 @@ function ConversationPage() {
         }
         side={
           <>
-            <Overrides c={c} envId={env.id} canWrite={can(project, "ai:write")} />
+            {c.stored !== false && (
+              <Overrides c={c} envId={env.id} canWrite={can(project, "ai:write")} />
+            )}
             <FactsPanel
               title={t("aio.details")}
               items={[
@@ -246,7 +254,25 @@ function ConversationPage() {
                     </QLink>
                   ) : null,
                 ],
-                [t("aio.messages"), formatNumber(c.messages ?? 0)],
+                [t("aio.identified_by"), <IdentifiedBy key="idb" value={c.identified_by} />],
+                [
+                  t("aio.pinned_to"),
+                  c.provider || c.upstream_model ? <Pinned key="pin" c={c} /> : null,
+                ],
+                [
+                  t("aio.cache_hits"),
+                  t("aio.cache_hits_of", {
+                    hits: formatNumber(c.cache_hits ?? 0),
+                    turns: formatNumber(c.turns ?? 0),
+                  }),
+                ],
+                [
+                  t("aio.cache_saved"),
+                  c.cache_savings_micros != null ? (
+                    <Cost key="sv" micros={c.cache_savings_micros} />
+                  ) : null,
+                ],
+                [t("aio.messages"), c.messages == null ? null : formatNumber(c.messages)],
                 [t("aio.tok_input"), formatNumber(c.usage?.input_tokens ?? 0)],
                 [t("aio.tok_output"), formatNumber(c.usage?.output_tokens ?? 0)],
                 [t("aio.tok_cache_read"), formatNumber(c.usage?.cache_read_tokens ?? 0)],

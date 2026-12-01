@@ -89,7 +89,8 @@ export interface Conversation {
   last_seen_at?: string;
   ended_at?: string | null;
   turns?: number;
-  messages?: number;
+  /** null when derived from the request log */
+  messages?: number | null;
   model_override?: string | null;
   effort_override?: string | null;
   params_override?: Record<string, unknown>;
@@ -102,6 +103,36 @@ export interface Conversation {
     tokens?: number;
     cost_micros?: number;
   };
+  /** false: derived from the request log ("Store conversations" off) */
+  stored?: boolean;
+  identified_by?: "explicit" | "cache_key" | "history" | null;
+  /** the target it is pinned to (its last turn's) */
+  provider_id?: string | null;
+  provider?: string | null;
+  upstream_model?: string | null;
+  key_id?: string | null;
+  alias_id?: string | null;
+  /** turns that read the provider's prompt cache */
+  cache_hits?: number;
+  cache_savings_micros?: number | null;
+}
+
+/** ai_spend.cache: prompt-cache effect of one alias / provider / model. */
+export interface CacheRow {
+  group?: string | null;
+  requests?: number;
+  cache_hits?: number;
+  input_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  savings_micros?: number;
+  cost_micros?: number;
+}
+
+/** Share of prompt tokens read from the cache (null without prompt tokens). */
+export function tokenHitRatio(r: CacheRow): number | null {
+  const prompt = (r.input_tokens ?? 0) + (r.cache_read_tokens ?? 0) + (r.cache_write_tokens ?? 0);
+  return prompt > 0 ? (r.cache_read_tokens ?? 0) / prompt : null;
 }
 
 export interface SatGroup {

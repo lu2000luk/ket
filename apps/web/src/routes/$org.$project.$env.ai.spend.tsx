@@ -1,7 +1,8 @@
 // AI spend and usage (04 §10, 08 §2.5 `/ai` spend dashboards, #79/#165): live counters for this hour, day, week
 // and month (ai_spend.current), one large chart over the range (ai_spend.query) of cost, requests or tokens — the
 // total with the previous period dashed, or stacked by key / user / alias / model / provider / app (top 5 + other) —
-// and the ranked breakdown of the same grouping. `?group=`, `?metric=` and `?range=` live in the URL.
+// and the ranked breakdown of the same grouping, with prompt-cache hits and savings per alias / provider / model
+// (ai_spend.cache, owner item 3i). `?group=`, `?metric=` and `?range=` live in the URL.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { aiBase, Cost, Mono, QLink, ShareBar, useBounds } from "@/components/ai-obs/parts";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
@@ -17,12 +18,14 @@ import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
+  type CacheRow,
   fmtCost,
   fmtCostExact,
   groupColumns,
   groupTotals,
   type SpendRow,
   type SpendWindow,
+  tokenHitRatio,
 } from "@/lib/ai-obs";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -37,6 +40,9 @@ type Metric = (typeof METRICS)[number];
 const metricValue = (m: Metric) => (r: SpendRow | SpendWindow) =>
   m === "cost" ? (r.cost_micros ?? 0) : m === "requests" ? (r.requests ?? 0) : (r.tokens ?? 0);
 const fmtOf = (m: Metric) => (m === "cost" ? (n: number) => fmtCost(n) : formatKpi);
+/** Groups ai_spend.cache reports prompt-cache hits for. */
+const CACHE_GROUPS: Group[] = ["alias", "provider", "model"];
+const pct = (n: number | null) => (n == null ? "–" : `${Math.round(n * 100)}%`);
 /** ai_spend.query returns at most this many rows; a full page means totals are partial. */
 const SPEND_ROW_CAP = 10_000;
 
@@ -74,6 +80,14 @@ function SpendPage() {
     { env_id: env.id, period: b.interval, from: b.prevFrom, to: b.prevTo },
     { ...live, enabled: group === "none" },
   );
+
+  const cacheOn = CACHE_GROUPS.includes(group);
+  const cache = useOpQuery<{ rows?: CacheRow[] }>(
+    "ai_spend.cache",
+    { env_id: env.id, group_by: group, from: b.from, to: b.to },
+    { ...live, enabled: cacheOn },
+  );
+  const cacheOf = new Map((cache.data?.rows ?? []).map((r) => [r.group ?? "", r]));
 
   const tz = q.data?.timezone ?? current.data?.timezone ?? project.timezone;
   const rows = q.data?.rows ?? [];
@@ -158,6 +172,30 @@ function SpendPage() {
       unit: "USD",
       cell: (g) => <Cost micros={g.cost} />,
     },
+    ...(cacheOn
+      ? ([
+          {
+            id: "cache_hits",
+            header: t("aio.cache_hits"),
+            numeric: true,
+            cell: (g) => {
+              const c = cacheOf.get(g.group);
+              return c?.requests ? pct((c.cache_hits ?? 0) / c.requests) : "–";
+            },
+            title: (g) => {
+              const c = cacheOf.get(g.group);
+              return c ? `${t("aio.token_hit_ratio")}: ${pct(tokenHitRatio(c))}` : "";
+            },
+          },
+          {
+            id: "cache_saved",
+            header: t("aio.cache_saved"),
+            numeric: true,
+            unit: "USD",
+            cell: (g) => <Cost micros={cacheOf.get(g.group)?.savings_micros ?? null} />,
+          },
+        ] satisfies Column<(typeof totals)[number]>[])
+      : []),
   ];
 
   return (

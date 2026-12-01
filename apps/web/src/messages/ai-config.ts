@@ -759,4 +759,10 @@ export const aiConfigEn = {
   "ai.import_status_overwrite": "Overwrites",
   "ai.import_status_duplicate": "Duplicate",
   "ai.import_status_invalid": "Invalid",
+  "ai.store_conversations": "Store conversations",
+  "ai.store_conversations_project": "Keep conversation history",
+  "ai.store_conversations_hint":
+    "Off keeps no conversation rows, per-user history or bodies. Turns still stay on one provider for its prompt cache.",
+  "ai.vk_store_conversations": "Store conversations",
+  "ai.vk_store_inherit": "Environment setting",
 } as const;

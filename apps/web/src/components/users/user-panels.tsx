@@ -56,21 +56,29 @@ interface Conversation {
   id: string;
   external_id?: string | null;
   turns: number;
-  messages: number;
+  messages: number | null;
   usage?: { tokens?: number; cost_micros?: number };
   model_override?: string | null;
   first_seen_at: string;
   last_seen_at: string;
   ended_at?: string | null;
+  /** false: rebuilt from the request log ("Store conversations" off) */
+  stored?: boolean;
 }
 
 export function UserAiConversations({ ctx, userId }: { ctx: Ctx; userId: string }) {
-  const q = useOpPages<{ conversations: Conversation[]; next?: string | null }>(
+  const q = useOpPages<{
+    conversations: Conversation[];
+    next?: string | null;
+    source?: "stored" | "requests";
+  }>(
     "ai_conversations.list",
     { env_id: ctx.env.id, user_id: userId, limit: 50 },
     { enabled: userId.startsWith("usr_") },
   );
   const rows = q.data?.pages.flatMap((p) => p.conversations);
+  // "Store conversations" off: the list is rebuilt from the request log (owner item 3i)
+  const derived = q.data?.pages[0]?.source === "requests";
   const columns: Column<Conversation>[] = [
     {
       id: "conversation",
@@ -91,7 +99,9 @@ export function UserAiConversations({ ctx, userId }: { ctx: Ctx; userId: string 
       id: "status",
       header: t("user.ai_status"),
       cell: (c) =>
-        c.ended_at ? (
+        c.stored === false ? (
+          <span className="text-muted-foreground">–</span>
+        ) : c.ended_at ? (
           <StatusBadge tone="neutral" label={t("user.ai_ended")} />
         ) : (
           <StatusBadge tone="success" label={t("user.ai_open")} />
@@ -113,7 +123,18 @@ export function UserAiConversations({ ctx, userId }: { ctx: Ctx; userId: string 
     { id: "last", header: t("users.last_seen"), cell: (c) => <Ago iso={c.last_seen_at} /> },
   ];
   return (
-    <Section title={t("user.tab_ai")}>
+    <Section>
+      {derived && (
+        <p className="text-meta text-muted-foreground">
+          {t("user.ai_storage_off")}{" "}
+          <Link
+            to={`${baseOf(ctx)}/ai/settings` as "/"}
+            className="text-foreground underline-offset-4 hover:underline"
+          >
+            {t("user.ai_storage_settings")}
+          </Link>
+        </p>
+      )}
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (

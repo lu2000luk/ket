@@ -373,6 +373,8 @@ export interface VirtualKey {
   allow_raw_models: boolean;
   allowed_origins: string[];
   callback_hosts: string[];
+  /** overrides the env's "Store conversations"; null inherits */
+  store_conversations?: boolean | null;
   bound_user_id: string | null;
   require_user_token: boolean;
   budget_id: string | null;
