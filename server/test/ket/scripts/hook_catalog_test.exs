@@ -13,7 +13,8 @@ defmodule Ket.Scripts.HookCatalogTest do
               ai.onRequest.onError ai.provider.convertRequest ai.provider.convertResponse ai.provider.convertStream
               ai.provider.convertError ai.onResponse ai.satisfactionEstimated ai.budgetExceeded ai.eval.score
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
-              messaging.beforeSend journeys.step insights.transform policies.target policies.decide)
+              messaging.beforeSend journeys.step insights.transform policies.target policies.decide
+              dataset.preprocess)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
@@ -21,7 +22,7 @@ defmodule Ket.Scripts.HookCatalogTest do
             policies.decide)
 
   @sync_only ~w(ai.provider.convertRequest ai.provider.convertResponse ai.provider.convertStream
-                ai.provider.convertError insights.transform)
+                ai.provider.convertError insights.transform dataset.preprocess)
 
   defp reason(hook_id) do
     assert {:error, %Ket.Error{code: :invalid_input, details: %{reason: r}}} = C.parse_id(hook_id)

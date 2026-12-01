@@ -2,6 +2,7 @@
 // ai_spend.*, ai_conversations.*, ai_satisfaction.*, ai_prompts.*, ai_playground.run, ai_eval*.*, ai_files.*,
 // ai_batches.*, ai_jobs.*, ai_status.get, ai_endpoints.list) and the pure helpers behind them.
 import type { Columns } from "@/components/charts/data";
+import type { DatasetJob, DatasetOrigin } from "@/lib/datasets";
 import { locale } from "@/lib/i18n";
 
 export interface Usage {
@@ -262,6 +263,10 @@ export interface Dataset {
   description?: string | null;
   item_count?: number;
   updated_at?: string;
+  /** where the items came from (Hugging Face, a preprocess) */
+  origin?: DatasetOrigin | null;
+  /** the last job writing into it (a Hugging Face import, a preprocess) */
+  job?: DatasetJob | null;
 }
 
 export interface DatasetItem {

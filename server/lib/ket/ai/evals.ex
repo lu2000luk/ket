@@ -36,6 +36,9 @@ defmodule Ket.AI.Evals do
   @doc "Most items one `add_items/4` or import takes."
   def max_items_per_add, do: @max_items_per_add
 
+  @doc "Most items a dataset holds."
+  def max_items_per_dataset, do: @max_items_per_dataset
+
   # --- datasets ---------------------------------------------------------------------------------------------------
 
   @doc "A page of the project's datasets by slug."
@@ -234,12 +237,18 @@ defmodule Ket.AI.Evals do
         end
 
       {k, v}, {:ok, item} when k in ["input", "expected"] ->
-        {:cont, {:ok, Map.put(item, k, v)}}
+        {:cont, {:ok, Map.put(item, k, unguard(v))}}
 
       {k, v}, {:ok, item} ->
         {:cont, {:ok, Map.update(item, "variables", %{k => v}, &Map.put_new(&1, k, v))}}
     end)
   end
+
+  # the CSV export prefixes a cell that starts like a formula with ' (spreadsheet formula injection): undo it
+  defp unguard("'" <> rest = v),
+    do: if(String.starts_with?(rest, ["=", "+", "-", "@", "\t", "\r"]), do: rest, else: v)
+
+  defp unguard(v), do: v
 
   # RFC 4180: quoted fields with "" escapes and line breaks inside quotes
   @doc false

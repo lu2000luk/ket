@@ -117,8 +117,8 @@ defmodule Ket.Ops.Scripts.ScratchRun do
     (SSE on GET .../scratch_runs/:run_id/stream). The script can do what the caller may do here (`capabilities`).
     It is read-only unless `allow_writes`: every write then fails with forbidden_capability, details.reason
     scratch_read_only. In production, `allow_writes` needs `confirm: true`. Writes are audited as the caller with
-    via scratchpad and the run id. `context` ({kind, id}: user, event, flag, cohort, insight, crash, session) is
-    loaded by utils.scratchpad.current(); utils.scratchpad.user(id) etc. load others, `args` is
+    via scratchpad and the run id. `context` ({kind, id}: user, event, flag, cohort, insight, crash, session,
+    dataset) is loaded by utils.scratchpad.current(); utils.scratchpad.user(id) etc. load others, `args` is
     utils.scratchpad.args(). Limits: timeout_ms (default 10000, at most 30000), 30 runs per minute
     and 3 at once per caller. Events are kept 10 minutes.
     """,

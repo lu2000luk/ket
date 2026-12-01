@@ -1,5 +1,9 @@
 defmodule Ket.AI.EvalDataset do
-  @moduledoc "An eval dataset (`ai_eval_datasets`, `dst_`, 04 §15.3): a project-level slug holding `Ket.AI.EvalItem`s."
+  @moduledoc """
+  An eval dataset (`ai_eval_datasets`, `dst_`, 04 §15.3): a project-level slug holding `Ket.AI.EvalItem`s. `origin`
+  says where its items came from (`%{"kind" => "huggingface" | "preprocess", ...}`, `Ket.AI.Evals.Datasets`), `job`
+  is its last background job (`%{"kind", "status", "done", "total", ...}`).
+  """
   use Ket.ID.Schema, prefix: "dst"
 
   @type t :: %__MODULE__{}
@@ -10,6 +14,8 @@ defmodule Ket.AI.EvalDataset do
     field :name, :string
     field :description, :string
     field :item_count, :integer, default: 0
+    field :origin, Ket.Types.JSON
+    field :job, Ket.Types.JSON
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
@@ -19,7 +25,7 @@ defmodule Ket.AI.EvalItem do
   @moduledoc """
   One dataset item (`ai_eval_items`, `dsi_`): `input` `%{"messages" => [%{role, content}], "variables" => %{}}`
   (messages for a model subject, variables for a prompt subject, both allowed), the `expected` output text (or nil),
-  free `metadata` and its `source` (`manual`, `csv`, `jsonl`).
+  free `metadata` and its `source` (`manual`, `csv`, `jsonl`, `huggingface`, `preprocess`).
   """
   use Ecto.Schema
 

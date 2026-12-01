@@ -5127,6 +5127,49 @@
         "x-struct": "Elixir.Ket.Ops.Artifacts.List.Output",
         "x-validate": null
       },
+      "AiEvalDatasetsPreprocessOutput": {
+        "properties": {
+          "after": {
+            "description": "dry run: what the hook returned",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "before": {
+            "description": "dry run: the sample in the import format",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dataset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiEvalDataset"
+              }
+            ],
+            "description": "the new dataset (not on a dry run)",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDatasetsPreprocessOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Preprocess.Output",
+        "x-validate": null
+      },
       "ScriptHandlersStatsOutput": {
         "description": "{hooks: {hook_id: {counts: {status: n}, p50: {deployment_id: {p50_us, samples}}}}}",
         "properties": {},
@@ -5713,6 +5756,61 @@
         "title": "ScriptsTypecheckOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.Typecheck.Output",
+        "x-validate": null
+      },
+      "AiEvalDatasetsExportOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "size": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "format": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the download (jsonl, csv) or the dataset's Hugging Face page",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDatasetsExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Export.Output",
         "x-validate": null
       },
       "InsightFilter": {
@@ -15896,8 +15994,24 @@
             "x-struct": null,
             "x-validate": null
           },
+          "job": {
+            "additionalProperties": true,
+            "description": "the last job writing into it: {kind: hf_import | preprocess, status: queued | running | done | failed, total, done, added, skipped, error, started_at, finished_at}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "name": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "origin": {
+            "additionalProperties": true,
+            "description": "where the items came from: {kind: huggingface, dataset, config, split, public, url} or {kind: preprocess, from, from_slug, script}",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -23810,6 +23924,146 @@
         "title": "AiEvalDatasetsAddItemsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.AddItems.Output",
+        "x-validate": null
+      },
+      "AiEvalDatasetsHfPreviewOutput": {
+        "properties": {
+          "config": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "features": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hf_dataset": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mapping": {
+            "additionalProperties": false,
+            "description": "Hugging Face columns per item field: input (one user message) or messages (a list of {role, content} or {from, value}), expected, variables (prompt variables) and metadata (column names)",
+            "properties": {
+              "expected": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "input": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "messages": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "metadata": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 50,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "variables": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 50,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "num_rows": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "public": {
+            "description": "readable without a token",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "up to 5 sample rows (long text cut at 2000 characters)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "split": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "splits": {
+            "items": {
+              "properties": {
+                "config": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "split": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDatasetsHfPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.HfPreview.Output",
         "x-validate": null
       },
       "InsightsWebOutput": {
@@ -32222,7 +32476,7 @@
     "/api/v1/environments/{env_id}/scratch_runs": {
       "post": {
         "callbacks": {},
-        "description": "Runs `source` once in this environment as the caller, without saving it (a scratchpad): no version, no\ndeployment, only an audit row. Returns `run_id` at once; read the live events with scripts.scratch_stream\n(SSE on GET .../scratch_runs/:run_id/stream). The script can do what the caller may do here (`capabilities`).\nIt is read-only unless `allow_writes`: every write then fails with forbidden_capability, details.reason\nscratch_read_only. In production, `allow_writes` needs `confirm: true`. Writes are audited as the caller with\nvia scratchpad and the run id. `context` ({kind, id}: user, event, flag, cohort, insight, crash, session) is\nloaded by utils.scratchpad.current(); utils.scratchpad.user(id) etc. load others, `args` is\nutils.scratchpad.args(). Limits: timeout_ms (default 10000, at most 30000), 30 runs per minute\nand 3 at once per caller. Events are kept 10 minutes.\n",
+        "description": "Runs `source` once in this environment as the caller, without saving it (a scratchpad): no version, no\ndeployment, only an audit row. Returns `run_id` at once; read the live events with scripts.scratch_stream\n(SSE on GET .../scratch_runs/:run_id/stream). The script can do what the caller may do here (`capabilities`).\nIt is read-only unless `allow_writes`: every write then fails with forbidden_capability, details.reason\nscratch_read_only. In production, `allow_writes` needs `confirm: true`. Writes are audited as the caller with\nvia scratchpad and the run id. `context` ({kind, id}: user, event, flag, cohort, insight, crash, session,\ndataset) is loaded by utils.scratchpad.current(); utils.scratchpad.user(id) etc. load others, `args` is\nutils.scratchpad.args(). Limits: timeout_ms (default 10000, at most 30000), 30 runs per minute\nand 3 at once per caller. Events are kept 10 minutes.\n",
         "operationId": "scripts.scratch_run",
         "parameters": [
           {
@@ -32280,7 +32534,8 @@
                           "cohort",
                           "insight",
                           "crash",
-                          "session"
+                          "session",
+                          "dataset"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -45136,7 +45391,9 @@
                       "id": "dst_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-03-01T10:00:00.000Z",
                       "item_count": 120,
+                      "job": null,
                       "name": "Support tickets",
+                      "origin": null,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "slug": "support-tickets",
                       "updated_at": "2026-03-01T10:00:00.000Z"
@@ -45231,7 +45488,9 @@
                       "id": "dst_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-03-01T10:00:00.000Z",
                       "item_count": 120,
+                      "job": null,
                       "name": "Support tickets",
+                      "origin": null,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "slug": "support-tickets",
                       "updated_at": "2026-03-01T10:00:00.000Z"
@@ -45352,7 +45611,9 @@
                       "id": "dst_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-03-01T10:00:00.000Z",
                       "item_count": 120,
+                      "job": null,
                       "name": "Tickets (EN)",
+                      "origin": null,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "slug": "support-tickets",
                       "updated_at": "2026-03-01T10:00:00.000Z"
@@ -63474,6 +63735,256 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ai/eval-datasets/{dataset}/hf-import": {
+      "post": {
+        "callbacks": {},
+        "description": "Appends rows of a Hugging Face dataset split to an eval dataset in the background: the first `limit` rows\nfrom `offset`, or a random sample. Each row becomes an item through `mapping` (get one from\nai_eval_datasets.hf_preview); rows that make no valid item are skipped. One job per dataset at a time; poll\nai_eval_datasets.get for `job` (status, done, added, skipped). The dataset's `origin` then names the source.\n",
+        "operationId": "ai_eval_datasets.hf_import",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hf_dataset": {
+                    "description": "Hugging Face dataset id, e.g. openai/gsm8k",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "rows to take (default 1000)",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mapping": {
+                    "additionalProperties": false,
+                    "description": "Hugging Face columns per item field: input (one user message) or messages (a list of {role, content} or {from, value}), expected, variables (prompt variables) and metadata (column names)",
+                    "properties": {
+                      "expected": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "input": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "messages": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "metadata": {
+                        "items": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 50,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "variables": {
+                        "items": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 50,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "offset": {
+                    "description": "first row (default 0)",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "description": "first: rows from offset in order (default); random: a seeded random sample past offset",
+                    "enum": [
+                      "first",
+                      "random"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "seed": {
+                    "description": "random sample seed (default: a new one)",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "split": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token_secret": {
+                    "description": "name of a project secret holding a Hugging Face token (this environment's value): private and gated datasets, higher rate limits",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "hf_dataset",
+                  "config",
+                  "split",
+                  "mapping"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.HfImport.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "200 random test questions",
+                    "value": {
+                      "description": "real tickets with the answer we want",
+                      "id": "dst_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-03-01T10:00:00.000Z",
+                      "item_count": 0,
+                      "job": {
+                        "added": 0,
+                        "done": 0,
+                        "error": null,
+                        "finished_at": null,
+                        "kind": "hf_import",
+                        "skipped": 0,
+                        "started_at": "2026-03-01T10:00:00.000Z",
+                        "status": "queued",
+                        "total": 200
+                      },
+                      "name": "Support tickets",
+                      "origin": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "slug": "support-tickets",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDataset"
+                }
+              }
+            },
+            "description": "Import a Hugging Face dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a Hugging Face dataset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": "main",
+              "dataset": "gsm8k",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "hf_dataset": "openai/gsm8k",
+              "limit": 200,
+              "mapping": {
+                "expected": "answer",
+                "input": "question",
+                "metadata": [],
+                "variables": []
+              },
+              "sample": "random",
+              "split": "test"
+            },
+            "note": "200 random test questions"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/ai/providers/{id}/test": {
       "post": {
         "callbacks": {},
@@ -70206,6 +70717,226 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ai/eval-datasets/{dataset}/preprocess": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends a dataset's items in batches (1 to 200) to the dataset.preprocess hook of one deployed script, which\nreturns each batch transformed: map, filter or split. dry_run: true runs the first `sample` items and returns\nthem before and after, writing nothing. Otherwise the result goes to a new dataset (target_slug, default\n<slug>-v2) filled in the background: poll ai_eval_datasets.get on it for `job`. Entries use the import format\n({input | messages, variables?, expected?, metadata?}). Write the hook in the scratchpad first.\n",
+        "operationId": "ai_eval_datasets.preprocess",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "args": {
+                    "additionalProperties": true,
+                    "description": "passed to the hook as ctx.args",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "batch_size": {
+                    "description": "entries per call (default 50)",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "dry_run": {
+                    "description": "run on a sample and write nothing",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "description": "dry run: first n items (default 10)",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script": {
+                    "description": "slug of the deployed script whose dataset.preprocess hook runs",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target_name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target_slug": {
+                    "description": "the new dataset (default <slug>-v2, the next free)",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "script"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Preprocess.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "dry run: keep only the final number of the answer",
+                    "value": {
+                      "after": [
+                        {
+                          "expected": "18",
+                          "input": "Janet's ducks..."
+                        }
+                      ],
+                      "before": [
+                        {
+                          "expected": "... #### 18",
+                          "id": "dsi_01h455vb4pex5vsknk084sn02q",
+                          "input": "Janet's ducks..."
+                        }
+                      ],
+                      "dataset": null
+                    }
+                  },
+                  "example2": {
+                    "summary": "apply into gsm8k-v2",
+                    "value": {
+                      "after": [],
+                      "before": [],
+                      "dataset": {
+                        "description": "real tickets with the answer we want",
+                        "id": "dst_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-03-01T10:00:00.000Z",
+                        "item_count": 0,
+                        "job": {
+                          "added": 0,
+                          "done": 0,
+                          "error": null,
+                          "finished_at": null,
+                          "kind": "preprocess",
+                          "skipped": 0,
+                          "started_at": "2026-03-01T10:00:00.000Z",
+                          "status": "queued",
+                          "total": 200
+                        },
+                        "name": "gsm8k (preprocessed)",
+                        "origin": {
+                          "from": "dst_01h455vb4pex5vsknk084sn02q",
+                          "from_slug": "gsm8k",
+                          "kind": "preprocess",
+                          "script": "clean-gsm8k"
+                        },
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "slug": "gsm8k-v2",
+                        "updated_at": "2026-03-01T10:00:00.000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsPreprocessOutput"
+                }
+              }
+            },
+            "description": "Preprocess an AI eval dataset with a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preprocess an AI eval dataset with a script",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "dataset": "gsm8k",
+              "dry_run": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "sample": 1,
+              "script": "clean-gsm8k"
+            },
+            "note": "dry run: keep only the final number of the answer"
+          },
+          {
+            "input": {
+              "batch_size": 100,
+              "dataset": "gsm8k",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "script": "clean-gsm8k"
+            },
+            "note": "apply into gsm8k-v2"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/preview": {
       "post": {
         "callbacks": {},
@@ -75612,6 +76343,171 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/ai/hf-datasets/preview": {
+      "get": {
+        "callbacks": {},
+        "description": "Looks at a Hugging Face dataset before an import (dataset viewer API): its configs and splits, the columns of\none split with their types, 5 sample rows, the row count and a suggested column mapping (input or messages,\nexpected, scalar columns as metadata). Pass the mapping, adjusted, to ai_eval_datasets.hf_import.\n",
+        "operationId": "ai_eval_datasets.hf_preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: the first config",
+            "in": "query",
+            "name": "config",
+            "required": false,
+            "schema": {
+              "description": "default: the first config",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Hugging Face dataset id, e.g. openai/gsm8k",
+            "in": "query",
+            "name": "hf_dataset",
+            "required": true,
+            "schema": {
+              "description": "Hugging Face dataset id, e.g. openai/gsm8k",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: test, else validation, else train, else the first",
+            "in": "query",
+            "name": "split",
+            "required": false,
+            "schema": {
+              "description": "default: test, else validation, else train, else the first",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "name of a project secret holding a Hugging Face token (this environment's value): private and gated datasets, higher rate limits",
+            "in": "query",
+            "name": "token_secret",
+            "required": false,
+            "schema": {
+              "description": "name of a project secret holding a Hugging Face token (this environment's value): private and gated datasets, higher rate limits",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a public dataset",
+                    "value": {
+                      "config": "main",
+                      "features": [
+                        {
+                          "name": "question",
+                          "type": "string"
+                        },
+                        {
+                          "name": "answer",
+                          "type": "string"
+                        }
+                      ],
+                      "hf_dataset": "openai/gsm8k",
+                      "mapping": {
+                        "expected": "answer",
+                        "input": "question",
+                        "messages": null,
+                        "metadata": [],
+                        "variables": []
+                      },
+                      "num_rows": 1319,
+                      "public": true,
+                      "rows": [
+                        {
+                          "answer": "... #### 18",
+                          "question": "Janet's ducks lay 16 eggs per day..."
+                        }
+                      ],
+                      "split": "test",
+                      "splits": [
+                        {
+                          "config": "main",
+                          "split": "train"
+                        },
+                        {
+                          "config": "main",
+                          "split": "test"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsHfPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview a Hugging Face dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a Hugging Face dataset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "hf_dataset": "openai/gsm8k"
+            },
+            "note": "a public dataset"
+          }
+        ],
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/issues": {
       "get": {
         "callbacks": {},
@@ -78294,7 +79190,9 @@
                           "id": "dst_01h455vb4pex5vsknk084sn02q",
                           "inserted_at": "2026-03-01T10:00:00.000Z",
                           "item_count": 120,
+                          "job": null,
                           "name": "Support tickets",
+                          "origin": null,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                           "slug": "support-tickets",
                           "updated_at": "2026-03-01T10:00:00.000Z"
@@ -78433,7 +79331,9 @@
                       "id": "dst_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-03-01T10:00:00.000Z",
                       "item_count": 1,
+                      "job": null,
                       "name": "Support tickets",
+                      "origin": null,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "slug": "support-tickets",
                       "updated_at": "2026-03-01T10:00:00.000Z"
@@ -93367,7 +94267,9 @@
                         "id": "dst_01h455vb4pex5vsknk084sn02q",
                         "inserted_at": "2026-03-01T10:00:00.000Z",
                         "item_count": 121,
+                        "job": null,
                         "name": "Support tickets",
+                        "origin": null,
                         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                         "slug": "support-tickets",
                         "updated_at": "2026-03-01T10:00:00.000Z"
@@ -107702,7 +108604,9 @@
                         "id": "dst_01h455vb4pex5vsknk084sn02q",
                         "inserted_at": "2026-03-01T10:00:00.000Z",
                         "item_count": 121,
+                        "job": null,
                         "name": "Support tickets",
+                        "origin": null,
                         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                         "slug": "support-tickets",
                         "updated_at": "2026-03-01T10:00:00.000Z"
@@ -108886,7 +109790,9 @@
                         "id": "dst_01h455vb4pex5vsknk084sn02q",
                         "inserted_at": "2026-03-01T10:00:00.000Z",
                         "item_count": 119,
+                        "job": null,
                         "name": "Support tickets",
+                        "origin": null,
                         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                         "slug": "support-tickets",
                         "updated_at": "2026-03-01T10:00:00.000Z"
@@ -130020,6 +130926,129 @@
         "x-ket-permission": "sql:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/export": {
+      "post": {
+        "callbacks": {},
+        "description": "A download of a dataset's items in the import format: jsonl (one {input | messages, variables?, expected?,\nmetadata?} per line) or csv (input, messages, variables, expected, metadata), a signed link valid one hour\n(the link is the credential). huggingface: for a dataset imported from a public Hugging Face dataset, that\nsplit's parquet files. Transform the file elsewhere, then import it with ai_eval_datasets.import.\n",
+        "operationId": "ai_eval_datasets.export",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "description": "huggingface: the public source dataset's parquet files",
+                    "enum": [
+                      "jsonl",
+                      "csv",
+                      "huggingface"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "JSONL download",
+                    "value": {
+                      "expires_at": "2026-03-01T11:00:00.000Z",
+                      "files": null,
+                      "format": "jsonl",
+                      "items": 120,
+                      "url": "https://ket.example.com/api/v1/objects/eyJr..."
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsExportOutput"
+                }
+              }
+            },
+            "description": "Export an AI eval dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export an AI eval dataset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "dataset": "support-tickets",
+              "format": "jsonl",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "JSONL download"
+          }
+        ],
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/git/remotes/{id}/sync": {

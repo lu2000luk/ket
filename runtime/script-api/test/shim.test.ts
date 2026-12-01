@@ -926,6 +926,30 @@ describe("policy serving", () => {
   });
 });
 
+describe("dataset.preprocess (04 §15.3)", () => {
+  test("ai.dataset.preprocess registers the hook and returns the transformed batch", async () => {
+    const { env } = fake();
+    g.ai.dataset.preprocess = (ctx: G) =>
+      ctx.entries
+        .filter((e: G) => e.expected)
+        .map((e: G) => ({ ...e, expected: e.expected.trim() }));
+    const m = (await entry(env).e.manifest()) as G;
+    expect(m.hooks.map((h: G) => h.id)).toContain("dataset.preprocess");
+    const out = (await entry(env).e.invoke({
+      ...call("dataset.preprocess"),
+      ctx: {
+        user: null,
+        project: { timezone: "UTC" },
+        entries: [
+          { id: "dsi_1", input: "a", expected: " x " },
+          { id: "dsi_2", input: "b" },
+        ],
+      },
+    })) as G;
+    expect(out.result).toEqual([{ id: "dsi_1", input: "a", expected: "x" }]);
+  });
+});
+
 describe("policy hooks and evaluation", () => {
   test("target/decide register the keyed hooks; results and check reach their Ops", async () => {
     const { env, seen } = fake((op) =>

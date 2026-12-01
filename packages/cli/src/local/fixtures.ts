@@ -339,6 +339,18 @@ const BY_SCHEMA: Record<string, (over?: Over) => Obj> = {
         o,
       ),
     ),
+  DatasetPreprocessContext: (o) =>
+    base(
+      merge(
+        {
+          dataset: { id: "dst_local", slug: "dataset", name: "dataset" },
+          entries: [{ id: "dsi_local", input: "Say hi", expected: "Hi!" }],
+          batch: { index: 0, size: 1, dryRun: true },
+          args: {},
+        },
+        o,
+      ),
+    ),
   FlagContext: (o) => flag("flag", o),
   ScheduleContext: (o) => schedule("nightly", o),
   JobContext: (o) => job("job", {}, o),

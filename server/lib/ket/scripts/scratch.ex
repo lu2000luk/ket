@@ -32,7 +32,7 @@ defmodule Ket.Scripts.Scratch do
   @max_running 3
   # 2 tokens per run at 1 token/s, burst 60: 30 runs, then one every 2 s (30/min)
   @rate {1, 60}
-  @kinds ~w(user event flag cohort insight crash session)
+  @kinds ~w(user event flag cohort insight crash session dataset)
   # bridge capabilities that are named differently as permissions (01 §4.5)
   @as_perm %{"kv" => "users", "policies" => "experiments"}
   # ops without a catalog capability that a scratch run gates on the caller's permission
@@ -304,10 +304,40 @@ defmodule Ket.Scripts.Scratch do
     end
   end
 
+  # an eval dataset with its first 200 entries in the import format (04 §15.3: what dataset.preprocess sees)
+  defp load("dataset", id, call) do
+    with {:ok, d} <- Dispatch.run_op("ai_eval_datasets.get", call, %{"dataset" => id}),
+         {:ok, %{items: items, next: next}} <-
+           Dispatch.run_op("ai_eval_datasets.list_items", call, %{"dataset" => id, "limit" => 200}) do
+      {:ok, %{dataset: d, entries: Enum.map(items, &entry/1), truncated: next != nil}}
+    end
+  end
+
   defp load("session", id, call) do
     with {:ok, %{events: events, next: next}} <-
            Dispatch.run_op("events.list", call, %{"session_id" => id, "limit" => 1000}) do
       {:ok, %{id: id, events: Enum.reverse(events), truncated: next != nil}}
     end
+  end
+
+  # the import format (as Ket.AI.Evals.Datasets.portable/1; Ket.AI depends on this boundary, not the reverse)
+  defp entry(i) do
+    input = i.input || %{}
+
+    text =
+      case input["messages"] do
+        [%{"role" => "user", "content" => c}] when is_binary(c) -> %{"input" => c}
+        nil -> %{}
+        ms -> %{"messages" => ms}
+      end
+
+    text
+    |> Map.merge(%{
+      "id" => i.id,
+      "variables" => input["variables"],
+      "expected" => i.expected,
+      "metadata" => if(i.metadata in [nil, %{}], do: nil, else: i.metadata)
+    })
+    |> Map.reject(fn {_, v} -> is_nil(v) end)
   end
 end

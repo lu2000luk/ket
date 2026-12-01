@@ -29,6 +29,14 @@ describe("scratchpad helpers", () => {
     expect(prefill({ kind: "crash", id: 'a"b' }).split("\n")[0]).toBe(
       'const x = await utils.scratchpad.crash("a\\"b");',
     );
+    // a dataset gets the dataset.preprocess template (04 §15.3)
+    expect(parseContext({ kind: "dataset", id: "dst_1" })).toEqual({
+      kind: "dataset",
+      id: "dst_1",
+    });
+    const tpl = prefill({ kind: "dataset", id: "dst_1" });
+    expect(tpl).toContain('await utils.scratchpad.dataset("dst_1")');
+    expect(tpl).toContain("ai.dataset.preprocess = (ctx) => preprocess(ctx.entries)");
   });
 
   it("keeps the newest 20 recent scratches, deduplicated by source", () => {
