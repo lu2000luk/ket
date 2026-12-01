@@ -1,6 +1,6 @@
 # The `ket` command
 
-Every Ket image and release runs `ket` commands (plan 11 §9). The image's entrypoint `bin/ket-entry` sends the
+Every Ket image and release runs `ket` commands (plan 11 §9); a [single-file binary](binaries.md) runs them as `./ket-server <command>`. The image's entrypoint `bin/ket-entry` sends the
 release commands (`start`, `start_iex`, `daemon`, `daemon_iex`, `eval`, `rpc`, `remote`, `stop`, `restart`, `pid`,
 `version`) to `bin/ket` and every other command to `Ket.CLI`, so:
 
@@ -14,10 +14,10 @@ A one-off container needs the same env (and volume) as the server: pass `--env-f
 
 | Command | What it does |
 |---|---|
-| `ket migrate <from> <to> [flags]` | copies an install between app-DB kinds (`turso`, `sqlite`, `postgres`) or analytics kinds (`clickhouse`, `duckdb`, `doris`); `ket help migrate` lists the flags (plan 11 §10) |
-| `ket schema up` | applies the app DB and ClickHouse migrations under the boot migration lock (what boot does with `KET_AUTO_MIGRATE=true`) |
+| `ket migrate <from> <to> [flags]` | copies an install between app-DB kinds (`turso`, `sqlite`, `postgres`) or analytics kinds (`clickhouse`, `duckdb`, `doris`); see [Moving data with `ket migrate`](migrate.md) |
+| `ket schema up` | applies the app DB and analytics backend migrations under the boot migration lock (what boot does with `KET_AUTO_MIGRATE=true`) |
 | `ket schema status` | the pending versions per store; exit 1 when a store is unreachable |
-| `ket doctor [--offline] [--json]` | checks the config, data directories, open-files limit, free disk, cgroup delegation, the build tools, and (online) the app DB, ClickHouse version, clock skew and pending migrations; exit 1 on any error |
+| `ket doctor [--offline] [--json]` | checks the config, data directories, open-files limit, free disk, cgroup delegation, the build tools, and (online) the app DB, the analytics backend (ClickHouse version and cluster, DuckDB version and file, Doris version), clock skew against ClickHouse or Doris and pending migrations; exit 1 on any error |
 | `ket secrets put <NAME>` / `list` / `rm <NAME>` | manages `KET_SECRETS_DIR`: the value of `put` comes from stdin (a masked prompt on a terminal), never argv; files are mode 0600; `list` prints names only |
 | `ket admin create <email>` | creates an org owner with a password (prompted twice, or `--password-file F`, or one line on stdin); `--org SLUG` (created when missing; default the only org, or `default`), `--name`, `--reset` (new password for an existing member) |
 | `ket analytics freeze` / `unfreeze` / `status` | the analytics write freeze of the running node (plan 11 §10.5), over Erlang distribution: run it where the node runs (`docker exec`) |
@@ -30,7 +30,7 @@ Exit codes: 0 ok, 1 failed, 2 usage error.
 
 Commands read the same env as the server. A command that does not need the config (`help`, `version`, `setup`,
 `secrets`) works even when the config is incomplete; the others print the config error and exit 1. Commands start
-only what they need (the app DB pool, the ClickHouse client), never the listeners or roles.
+only what they need (the app DB pool, the analytics client), never the listeners or roles.
 
 - `KET_DATA_DIR` (default `/var/lib/ket`) is the base of the default paths: `app.db` (when `KET_APP_DB_URL` is
   unset), `wal/`, `objects/`, `geoip/`, `symcache/`. A path var you set wins.

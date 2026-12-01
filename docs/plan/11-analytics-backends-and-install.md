@@ -593,6 +593,11 @@ As built (track I, #204):
 - `--version X` with `--bill` uses that tag for the run without editing the file; `upgrade` rewrites only the `[image] tag` line of the bill after a successful run; without `--version` it moves to the CLI's own version only when that is not older than the bill's tag (else it asks for `--version`). The pending-migration check runs `schema status` in a `docker run --rm` of the new image with the Ket container's network, volumes and settings. `status`, `upgrade` and `uninstall` read `./bill.toml` when present. `uninstall --dry-run` prints the commands; without `--volumes` it asks one confirmation (`--yes` skips it).
 - `.github/workflows/setup-cli.yml` also runs the package's typecheck, tests and `scriptc coverage` per runner before building; each zip holds the binary, `LICENSE` and `SHA256SUMS`.
 
+As built (track I, #206): the operator docs are `docs/guides/self-hosting/` (index `README.md`: analytics-backends,
+setup-cli, binaries, cli, migrate) and `docs/reference/bill-toml.md`, linked from `docs/guides/README.md`. They mark
+Doris "tested by fakes" and list what this build lacks (DuckDB/Doris SQL editor, the `ket_funnel` jar and its
+`/_ket/doris/ket-udf.jar` route, `needs_rewrite` listing).
+
 ## 13. Dashboard
 
 - Instance health and settings pages (08 §6, `/admin/health`, instance settings) show the analytics backend, its version, capabilities (§3.3), freeze state, last Janitor and backup runs; the Op `instance.analytics_info` (permission `instance:admin`) serves it (R-3).
