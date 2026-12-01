@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { render } from "../scripts/gen-env.ts";
@@ -32,7 +33,7 @@ import {
 import { ketEnv, planInstall } from "../src/plan.ts";
 import { type AskCtx, ask, halfMemory, summary } from "../src/questions.ts";
 import { genKeyBase, genKeyring, genLibsqlAuth } from "../src/secrets.ts";
-import { memTerm, type Term } from "../src/term.ts";
+import { memTerm, nodeTerm, type Term } from "../src/term.ts";
 import { makeUi, SetupError } from "../src/tui.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -142,7 +143,7 @@ test("plan: every analytics × app-DB combination, managed and existing", () => 
   }
 });
 
-test("plan: managed Doris gets fixed addresses on its own subnet and a root password over stdin", () => {
+test("plan: managed Doris gets fixed addresses on its own subnet and its root password from the secrets volume", () => {
   const steps = planInstall(answers("doris", true, "sqlite", false), "1.0.0");
   const net = steps[0];
   assert.ok(
@@ -151,7 +152,8 @@ test("plan: managed Doris gets fixed addresses on its own subnet and a root pass
       net.args.includes("172.28.0.128/25"),
   );
   const pw = steps.find((s) => s.kind === "docker" && s.label.startsWith("Doris root"));
-  assert.ok(pw && pw.kind === "docker" && pw.input?.includes("PASSWORD('s3cr3tdoris')"));
+  assert.ok(pw && pw.kind === "docker" && pw.args.at(-1)?.includes("$(cat /s/KET_DORIS_PASSWORD)"));
+  assert.ok(pw.input === undefined && !pw.args.join(" ").includes("s3cr3t"));
   const env = ketEnv(answers("doris", true, "sqlite", false));
   assert.equal(env.KET_DORIS_URL, "mysql://172.28.0.10:9030/ket");
   assert.equal(env.KET_DORIS_HTTP_URL, "http://172.28.0.10:8030");
@@ -700,4 +702,32 @@ test("bill: every combination round-trips through bill.toml without a secret val
   const c = answers("clickhouse", true, "sqlite", false);
   c.storage = { kind: "bind", source: "/srv/ket" };
   assert.deepEqual(fromBill(toBill(c, "1", "d")).storage, c.storage);
+});
+
+test("tui: a hidden line typed key by key on a TTY stdin under a piped stdout keeps every key", async () => {
+  const stdin = new PassThrough() as PassThrough & {
+    isTTY: boolean;
+    setRawMode: (on: boolean) => void;
+  };
+  const raw: boolean[] = [];
+  stdin.isTTY = true;
+  stdin.setRawMode = (on) => {
+    raw.push(on);
+  };
+  let out = "";
+  const t = nodeTerm(stdin as unknown as typeof process.stdin, {
+    isTTY: false,
+    write: (s: string | Uint8Array) => {
+      out += String(s);
+      return true;
+    },
+  });
+  const line = t.line(true);
+  for (const k of ["a", "b", "x", "\u007f", "c", "\r"]) stdin.write(k);
+  assert.equal(await line, "abc");
+  assert.deepEqual(raw, [true, false]);
+  stdin.write("next\n");
+  assert.equal(await t.line(), "next");
+  assert.equal(out, "");
+  stdin.destroy();
 });

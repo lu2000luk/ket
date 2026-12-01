@@ -21,9 +21,13 @@ export interface Term {
   raw(on: boolean): void;
 }
 
-export function nodeTerm(): Term {
+/** `stdin`/`stdout`: the process's own; tests pass streams. */
+export function nodeTerm(
+  stdin: typeof process.stdin = process.stdin,
+  stdout: Pick<typeof process.stdout, "isTTY" | "write"> = process.stdout,
+): Term {
   // stdin and stdout both: a piped stdout means a log, keys would draw into it
-  const tty = process.stdin.isTTY === true && process.stdout.isTTY === true;
+  const tty = stdin.isTTY === true && stdout.isTTY === true;
   const color = tty && (process.env.NO_COLOR ?? "") === "" && process.env.TERM !== "dumb";
   const keys: Key[] = [];
   const keyWaiters: ((k: Key) => void)[] = [];
@@ -36,7 +40,7 @@ export function nodeTerm(): Term {
   let hidden = false;
   const setRaw = (on: boolean): void => {
     try {
-      process.stdin.setRawMode(on);
+      stdin.setRawMode(on);
     } catch {
       // no raw mode: the line is echoed as before
     }
@@ -56,7 +60,7 @@ export function nodeTerm(): Term {
         buf = buf.slice(0, -1);
       } else if (ch === "\u0003" || ch === "\u0004") {
         setRaw(false);
-        process.stdout.write("\n");
+        stdout.write("\n");
         process.exit(130);
       } else {
         buf += ch;
@@ -80,15 +84,17 @@ export function nodeTerm(): Term {
     if (started) return;
     started = true;
     if (tty) {
-      emitKeypressEvents(process.stdin);
-      process.stdin.on("keypress", (str, key) => {
+      emitKeypressEvents(stdin);
+      stdin.on("keypress", (str, key) => {
         pushKey({ name: key?.name ?? "", ch: str ?? "", ctrl: key?.ctrl === true });
       });
     } else {
       const dec = new TextDecoder();
-      process.stdin.on("data", (chunk: Uint8Array) => {
+      stdin.on("data", (chunk: Uint8Array) => {
         const s = dec.decode(chunk, { stream: true });
-        buf += hidden ? hiddenChars(s) : s;
+        // hiddenChars changes buf: read it only after the call
+        const rest = hidden ? hiddenChars(s) : s;
+        buf += rest;
         let i = buf.indexOf("\n");
         while (i >= 0) {
           pushLine(buf.slice(0, i).replace(/\r$/, ""));
@@ -96,22 +102,22 @@ export function nodeTerm(): Term {
           i = buf.indexOf("\n");
         }
       });
-      process.stdin.on("end", () => {
+      stdin.on("end", () => {
         eof = true;
         if (buf !== "") pushLine(buf);
         buf = "";
         while (lineWaiters.length > 0) pushLine(null);
       });
     }
-    process.stdin.resume();
+    stdin.resume();
   };
 
   return {
     tty,
     color,
-    echo: process.stdin.isTTY !== true,
+    echo: stdin.isTTY !== true,
     write: (s) => {
-      process.stdout.write(s);
+      stdout.write(s);
     },
     key: () => {
       start();
@@ -123,7 +129,7 @@ export function nodeTerm(): Term {
       const l = lines.shift();
       if (l !== undefined) return Promise.resolve(l);
       if (eof) return Promise.resolve(null);
-      if (hide === true && !tty && process.stdin.isTTY === true && buf === "") {
+      if (hide === true && !tty && stdin.isTTY === true && buf === "") {
         hidden = true;
         setRaw(true);
       }
@@ -132,7 +138,7 @@ export function nodeTerm(): Term {
     raw: (on) => {
       if (!tty) return;
       try {
-        process.stdin.setRawMode(on);
+        stdin.setRawMode(on);
       } catch {
         // a console that refuses raw mode still delivers keys line by line
       }
