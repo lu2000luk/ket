@@ -7,6 +7,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRightLeft } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { EffortField } from "@/components/ai/effort";
 import { ModelCombobox } from "@/components/ai/model-combobox";
 import {
   Ago,
@@ -20,7 +21,7 @@ import {
   QLink,
   RequestDrawer,
 } from "@/components/ai-obs/parts";
-import { Choice, PropList } from "@/components/data/parts";
+import { PropList } from "@/components/data/parts";
 import { formatKpi, KpiCard, KpiStrip } from "@/components/kpi";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, ListSkeleton, PageSkeleton, QueryError } from "@/components/states";
@@ -47,8 +48,6 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/$org/$project/$env/ai/conversations/$conversationId")({
   component: ConversationPage,
 });
-
-const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 /** Turns oldest first, each flagged when its upstream model differs from the turn before. */
 export function timeline(requests: AiRequest[]) {
@@ -365,19 +364,16 @@ function Overrides({ c, envId, canWrite }: { c: Conversation; envId: string; can
             onChange={setModel}
           />
         </Field>
-        <Field>
-          <FieldLabel>{t("aio.effort")}</FieldLabel>
-          <Choice
-            label={t("aio.effort")}
-            value={effort || "unset"}
-            className="w-full"
-            options={[
-              { value: "unset", label: t("aio.unset") },
-              ...EFFORTS.map((x) => ({ value: x, label: x })),
-            ]}
-            onChange={(v) => setEffort(v === "unset" ? "" : v)}
-          />
-        </Field>
+        {/* the levels of the model the next turn goes to: the override, else the pinned target */}
+        <EffortField
+          label={t("aio.effort")}
+          model={
+            model.trim() ||
+            (c.provider && c.upstream_model ? `${c.provider}/${c.upstream_model}` : "")
+          }
+          value={effort}
+          onChange={setEffort}
+        />
         <div className="grid grid-cols-2 gap-3">
           <Field>
             <FieldLabel>{t("aio.temperature")}</FieldLabel>

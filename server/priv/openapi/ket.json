@@ -29184,8 +29184,24 @@
         "properties": {
           "data": {
             "additionalProperties": true,
-            "description": "kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats, max_tokens_param, drop_params, force_reasoning_effort (openai request params)",
+            "description": "kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, default_effort, formats, max_tokens_param, drop_params, force_reasoning_effort (openai request params)",
             "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default_effort": {
+            "description": "the effort the model uses when a request sets none (data.default_effort, else the matrix)",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -29209,6 +29225,27 @@
             "format": "date-time",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "effort_levels": {
+            "description": "the reasoning efforts the model takes, lowest first (data.effort_levels, else the param matrix); null: not known (any effort is sent) or efforts become thinking budgets",
+            "items": {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -46076,9 +46113,11 @@
                             "price_input": 3000000,
                             "price_output": 15000000
                           },
+                          "default_effort": null,
                           "direct_access": false,
                           "direct_access_source": "default",
                           "effective_from": "2026-03-01T10:00:00.000Z",
+                          "effort_levels": null,
                           "model": "openrouter/anthropic/claude-sonnet-4.5",
                           "on_client_abort": null,
                           "origin": "sync",
@@ -97540,9 +97579,11 @@
                         "price_input": 3000000,
                         "price_output": 15000000
                       },
+                      "default_effort": null,
                       "direct_access": false,
                       "direct_access_source": "default",
                       "effective_from": "2026-03-01T10:00:00.000Z",
+                      "effort_levels": null,
                       "model": "openrouter/anthropic/claude-sonnet-4.5",
                       "on_client_abort": null,
                       "origin": "sync",

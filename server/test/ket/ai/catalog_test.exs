@@ -234,12 +234,32 @@ defmodule Ket.AI.CatalogTest do
     {:ok, _} =
       Catalog.override(c.prj.id, ant, "claude-sonnet-4-5", %{
         "price_input" => 1,
-        "effort_levels" => nil
+        "cache_min_tokens" => nil
       })
 
-    assert {:ok, %{origin: "shipped", overridden: true, data: d}} = get.(ant, "claude-sonnet-4-5")
+    assert {:ok, %{origin: "shipped", overridden: true, data: d} = sonnet} =
+             get.(ant, "claude-sonnet-4-5")
+
     assert d["price_input"] == 1 and d["price_output"] == 15_000_000
-    refute Map.has_key?(d, "effort_levels")
+    refute Map.has_key?(d, "cache_min_tokens")
+
+    # effective efforts: the row's, else the param matrix's; nil for budget-only (Sonnet 4.5) or unknown models
+    assert %{effort_levels: nil, default_effort: nil} = sonnet
+    {:ok, _} = Catalog.override(c.prj.id, ant, "claude-opus-5-5", %{"kind" => "chat"})
+
+    assert {:ok, %{effort_levels: ~w(low medium high xhigh max), default_effort: "medium"}} =
+             get.(ant, "claude-opus-5-5")
+
+    {:ok, _} =
+      Catalog.override(c.prj.id, ant, "claude-opus-5-5", %{
+        "effort_levels" => ["low", "high"],
+        "default_effort" => "high"
+      })
+
+    assert {:ok, %{effort_levels: ["low", "high"], default_effort: "high"}} =
+             get.(ant, "claude-opus-5-5")
+
+    assert {:ok, %{effort_levels: nil}} = get.(oai, "llama-3.3-70b")
 
     assert {:error, %{code: :invalid_input, details: %{errors: errs}}} =
              Catalog.override(c.prj.id, ant, "x", %{

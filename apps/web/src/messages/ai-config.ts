@@ -353,6 +353,10 @@ export const aiConfigEn = {
   "ai.max_output": "Max output",
   "ai.tokenizer": "Tokenizer",
   "ai.effort_levels": "Effort levels",
+  "ai.default_effort": "Default effort",
+  "ai.default_effort_unknown": "Not known",
+  "ai.reasoning_effort": "Reasoning effort",
+  "ai.effort_levels_any": "Any (passed through)",
   "ai.direct_abort_body":
     "For direct <provider>/<model> calls in this environment; aliases set their own.",
   "ai.save_abort": "Save for {env}",

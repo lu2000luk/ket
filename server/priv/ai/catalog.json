@@ -23,8 +23,7 @@
           "budget_tokens",
           "forced_tool_choice",
           "sampling_params"
-        ],
-        "effort_levels": ["low", "medium", "high"]
+        ]
       },
       "claude-sonnet-4-5": {
         "kind": "chat",
@@ -46,8 +45,7 @@
           "budget_tokens",
           "forced_tool_choice",
           "sampling_params"
-        ],
-        "effort_levels": ["low", "medium", "high"]
+        ]
       },
       "claude-haiku-4-5": {
         "kind": "chat",
@@ -69,8 +67,7 @@
           "budget_tokens",
           "forced_tool_choice",
           "sampling_params"
-        ],
-        "effort_levels": ["low", "medium", "high"]
+        ]
       }
     },
     "openai": {

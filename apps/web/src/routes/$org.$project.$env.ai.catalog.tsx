@@ -555,7 +555,9 @@ function ModelSheet({
             ]),
             [t("ai.tokenizer"), d.tokenizer ?? null],
             [t("ai.release_date"), d.release_date ?? null],
-            [t("ai.effort_levels"), d.effort_levels?.length ? d.effort_levels.join(", ") : null],
+            // the effective levels: the row's, else the param matrix's
+            [t("ai.effort_levels"), m.effort_levels?.length ? m.effort_levels.join(", ") : null],
+            [t("ai.default_effort"), m.default_effort ?? null],
             ...paramFacts(d),
             [
               t("ai.capabilities"),

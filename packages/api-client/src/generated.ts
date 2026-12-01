@@ -497,13 +497,17 @@ export interface Schemas {
   };
   /** one model of a provider in the catalog (04 §6.1), with its direct access state here (OD-57) */
   AiCatalogModel: {
-    /** kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats, max_tokens_param, drop_params, force_reasoning_effort (openai request params) */
+    /** kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, default_effort, formats, max_tokens_param, drop_params, force_reasoning_effort (openai request params) */
     data?: { [key: string]: unknown };
+    /** the effort the model uses when a request sets none (data.default_effort, else the matrix) */
+    default_effort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
     /** the effective direct access state */
     direct_access?: boolean;
     /** explicit: a per-model choice (ai_direct_models.set); default: follows get_default */
     direct_access_source?: "explicit" | "default";
     effective_from?: string | null;
+    /** the reasoning efforts the model takes, lowest first (data.effort_levels, else the param matrix); null: not known (any effort is sent) or efforts become thinking budgets */
+    effort_levels?: Array<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"> | null;
     /** the direct name `<slug>/<upstream_model>` */
     model?: string;
     /** when: a KEX policy, its source in ai_direct_models.list */

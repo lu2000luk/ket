@@ -41,6 +41,7 @@
     "video_input": false,
     "file_input": true,
     "thought_signatures": false,
+    "default_effort": null,
     "default_max_tokens": { "non_stream": 16000, "stream": 64000 },
     "max_output": null
   },
@@ -78,22 +79,98 @@
       },
       {
         "match": "gpt-5*",
-        "note": "reasoning models: non-default sampling is rejected",
+        "note": "reasoning models: non-default sampling is rejected; efforts per model below (developers.openai.com/api/docs/models/<id>, 2026-12-01), any other GPT-5 passes every effort through",
         "verify": true,
         "flags": {
           "sampling": ["stop", "seed", "logprobs", "top_logprobs"],
-          "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]
+          "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+        }
+      },
+      { "match": "gpt-5", "flags": { "effort_levels": ["minimal", "low", "medium", "high"] } },
+      { "match": "gpt-5-20*", "flags": { "effort_levels": ["minimal", "low", "medium", "high"] } },
+      { "match": "gpt-5-pro*", "flags": { "effort_levels": ["high"], "default_effort": "high" } },
+      {
+        "match": "gpt-5.1",
+        "flags": { "effort_levels": ["none", "low", "medium", "high"], "default_effort": "none" }
+      },
+      {
+        "match": "gpt-5.1-20*",
+        "flags": { "effort_levels": ["none", "low", "medium", "high"], "default_effort": "none" }
+      },
+      {
+        "match": "gpt-5.2",
+        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+      },
+      {
+        "match": "gpt-5.2-20*",
+        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+      },
+      { "match": "gpt-5.2-pro*", "flags": { "effort_levels": ["medium", "high", "xhigh"] } },
+      {
+        "match": "gpt-5.4",
+        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+      },
+      {
+        "match": "gpt-5.4-20*",
+        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+      },
+      {
+        "match": "gpt-5.5",
+        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "medium" }
+      },
+      {
+        "match": "gpt-5.5-20*",
+        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "medium" }
+      },
+      {
+        "match": "gpt-5.6-sol*",
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "default_effort": "medium"
         }
       },
       {
         "match": "gpt-6*",
-        "note": "reasoning models like GPT-5; chat completions refuse function tools with an effort, so Ket sends those to api.openai.com as Responses",
+        "note": "reasoning models like GPT-5; chat completions refuse function tools with an effort, so Ket sends those to api.openai.com as Responses; efforts listed only where the model page lists them",
         "verify": true,
         "flags": {
           "sampling": ["stop", "seed", "logprobs", "top_logprobs"],
-          "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]
+          "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
         }
       },
+      {
+        "match": "gpt-6-sol*",
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "default_effort": "medium"
+        }
+      },
+      { "match": "gpt-6-luna*", "flags": { "default_effort": "medium" } },
+      { "match": "gpt-6.1-sol*", "flags": { "default_effort": "medium" } },
+      {
+        "match": "grok-4.3*",
+        "note": "xAI (docs.grok.com/docs/guides/reasoning, 2026-12-01)",
+        "flags": { "effort_levels": ["none", "low", "medium", "high"], "default_effort": "low" }
+      },
+      {
+        "match": "grok-4.5*",
+        "note": "xhigh is served as high",
+        "flags": { "effort_levels": ["low", "medium", "high"], "default_effort": "high" }
+      },
+      {
+        "match": "grok-4.6*",
+        "flags": { "effort_levels": ["low", "medium", "high", "xhigh"], "default_effort": "high" }
+      },
+      {
+        "match": "grok-4.7*",
+        "flags": { "effort_levels": ["low", "medium", "high", "xhigh"], "default_effort": "high" }
+      },
+      {
+        "match": "deepseek-flash*",
+        "note": "DeepSeek V4 (api-docs.deepseek.com/guides/thinking_mode, 2026-12-01): thinking on/off is the separate thinking field",
+        "flags": { "effort_levels": ["low", "high", "max"] }
+      },
+      { "match": "deepseek-v4-pro*", "flags": { "effort_levels": ["low", "high", "max"] } },
       {
         "match": "o1*",
         "flags": {
@@ -133,10 +210,49 @@
         }
       },
       { "match": "claude-opus-4*", "flags": { "max_output": 32000 } },
-      { "match": "claude-sonnet-4-5*", "flags": { "effort_levels": ["low", "medium", "high"] } },
       {
         "match": "claude-opus-4-5*",
-        "flags": { "effort_levels": ["low", "medium", "high"], "max_output": 64000 }
+        "note": "effort low..high (platform.claude.com/docs/en/build-with-claude/effort, 2026-12-01); Sonnet 4.5, Haiku 4.5 and older reject effort",
+        "flags": { "effort_levels": ["low", "medium", "high"], "default_effort": "high", "max_output": 64000 }
+      },
+      {
+        "match": "claude-opus-4-6*",
+        "note": "adaptive thinking; effort without xhigh",
+        "flags": {
+          "effort_levels": ["low", "medium", "high", "max"],
+          "default_effort": "high",
+          "max_output": 128000
+        }
+      },
+      {
+        "match": "claude-sonnet-4-6*",
+        "flags": {
+          "effort_levels": ["low", "medium", "high", "max"],
+          "default_effort": "high",
+          "max_output": 128000
+        }
+      },
+      {
+        "match": "claude-opus-4-7*",
+        "note": "sampling and budget_tokens removed",
+        "flags": {
+          "sampling": ["stop"],
+          "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "default_effort": "high",
+          "budget_tokens": false,
+          "max_output": 128000
+        }
+      },
+      {
+        "match": "claude-opus-4-8*",
+        "flags": {
+          "sampling": ["stop"],
+          "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "default_effort": "high",
+          "budget_tokens": false,
+          "mid_conversation_system": true,
+          "max_output": 128000
+        }
       },
       {
         "match": "claude-sonnet-5*",
@@ -145,10 +261,16 @@
         "flags": {
           "sampling": ["stop"],
           "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "default_effort": "high",
           "budget_tokens": false,
           "mid_conversation_system": true,
           "max_output": 128000
         }
+      },
+      {
+        "match": "claude-sonnet-5-5*",
+        "note": "thinking: disabled is a 400 (between_tools is the off switch), so none becomes the lowest effort",
+        "flags": { "thinking_required": true }
       },
       {
         "match": "claude-opus-5*",
@@ -158,8 +280,35 @@
           "sampling": ["stop"],
           "effort_levels": ["low", "medium", "high", "xhigh", "max"],
           "budget_tokens": false,
+          "default_effort": "high",
           "thinking_required": true,
           "forced_tool_choice": false,
+          "mid_conversation_system": true,
+          "max_output": 128000
+        }
+      },
+      { "match": "claude-opus-5-5*", "flags": { "default_effort": "medium" } },
+      {
+        "match": "claude-fable-5*",
+        "note": "thinking always on, effort low..max",
+        "flags": {
+          "sampling": ["stop"],
+          "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "default_effort": "high",
+          "budget_tokens": false,
+          "thinking_required": true,
+          "mid_conversation_system": true,
+          "max_output": 128000
+        }
+      },
+      {
+        "match": "claude-mythos-5*",
+        "flags": {
+          "sampling": ["stop"],
+          "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "default_effort": "high",
+          "budget_tokens": false,
+          "thinking_required": true,
           "mid_conversation_system": true,
           "max_output": 128000
         }
@@ -168,7 +317,8 @@
         "match": "claude-haiku-5*",
         "flags": {
           "sampling": ["stop"],
-          "effort_levels": ["low", "medium", "high"],
+          "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "default_effort": "medium",
           "budget_tokens": false,
           "mid_conversation_system": true,
           "max_output": 64000
@@ -178,8 +328,8 @@
     "google": [
       {
         "match": "*",
+        "note": "thinking levels per model below (aistudio.google.com/docs/thinking, docs.cloud.google.com/vertex-ai/generative-ai/docs/thinking, 2026-12-01); any other Gemini passes every level through",
         "flags": {
-          "effort_levels": ["low", "high"],
           "mid_conversation_system": false,
           "video_input": true,
           "max_output": 65536
@@ -202,6 +352,7 @@
         "verify": true,
         "flags": {
           "effort_levels": ["low", "high"],
+          "default_effort": "high",
           "thinking_required": true,
           "thought_signatures": true
         }
@@ -209,6 +360,52 @@
       {
         "match": "gemini-3-flash*",
         "flags": { "effort_levels": ["minimal", "low", "medium", "high"] }
+      },
+      {
+        "match": "gemini-3.1-pro*",
+        "flags": { "effort_levels": ["low", "medium", "high"] }
+      },
+      {
+        "match": "gemini-3.1-flash-lite*",
+        "flags": { "effort_levels": ["minimal", "low", "medium", "high"], "default_effort": "minimal" }
+      },
+      {
+        "match": "gemini-3.5-flash*",
+        "flags": { "effort_levels": ["minimal", "low", "medium", "high"], "default_effort": "medium" }
+      },
+      {
+        "match": "gemini-3.6-flash*",
+        "flags": { "effort_levels": ["minimal", "low", "medium", "high"], "default_effort": "medium" }
+      },
+      {
+        "match": "gemini-3.7-flash*",
+        "flags": { "effort_levels": ["low", "medium", "high"], "default_effort": "medium" }
+      },
+      {
+        "match": "gemini-3.8-flash*",
+        "flags": { "effort_levels": ["low", "medium", "high"], "default_effort": "medium" }
+      },
+      {
+        "match": "gemini-4*",
+        "note": "thinkingLevel only (thinkingBudget rejected), thinking cannot be turned off",
+        "verify": true,
+        "flags": { "thinking_required": true, "thought_signatures": true }
+      },
+      {
+        "match": "gemini-4-neon*",
+        "flags": { "effort_levels": ["low", "medium", "high", "xhigh"], "default_effort": "high" }
+      },
+      {
+        "match": "gemini-4-hydrogen*",
+        "flags": { "effort_levels": ["low", "medium", "high", "xhigh"], "default_effort": "high" }
+      },
+      {
+        "match": "gemini-4-carbon*",
+        "flags": { "effort_levels": ["low", "medium", "high"], "default_effort": "medium" }
+      },
+      {
+        "match": "gemini-4-argon*",
+        "flags": { "effort_levels": ["low", "medium", "high"], "default_effort": "medium" }
       }
     ]
   }

@@ -143,12 +143,14 @@
         ],
         "model": "gpt-5.5",
         "reasoning": {
-          "effort": "minimal"
+          "effort": "low"
         },
         "store": false
       },
       "notes": {
-        "clamped": [],
+        "clamped": [
+          "reasoning_effort=low"
+        ],
         "dropped": [],
         "warnings": []
       }

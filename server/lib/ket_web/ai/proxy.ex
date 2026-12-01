@@ -167,6 +167,7 @@ defmodule KetWeb.AI.Proxy do
     Evals,
     Guardrails,
     IR,
+    ParamMatrix,
     Plugins,
     Prompts,
     PromptTemplating,
@@ -563,10 +564,47 @@ defmodule KetWeb.AI.Proxy do
          {:ok, body} <- decision_body(base, kind_egress, t, ctx.snap),
          req = target_req(base, body, t, ctx.plan.params),
          :ok <- images_ok(base, kind_egress, ctx.snap),
-         {:ok, req, warnings} <- fit(kind_egress, req, ctx.mode == :lenient) do
-      {:ok, Map.merge(ctx, target_fields(ctx, t, adapter, kind_egress, req, warnings))}
+         {:ok, req, warnings} <- fit(kind_egress, req, ctx.mode == :lenient),
+         {:ok, fields} <-
+           native_effort(ctx, t, target_fields(ctx, t, adapter, kind_egress, req, warnings)) do
+      {:ok, Map.merge(ctx, fields)}
     end
   end
+
+  # 04 §5.3: a passthrough body's effort (the client's, an alias default, a rule or the target override) is checked
+  # against this target's levels; translated targets get the same from `Translate.adjust/5`
+  defp native_effort(
+         ctx,
+         t,
+         %{native: true, req: %{op: :chat, kind: :chat, body: %{} = b} = req} = f
+       ) do
+    levels = ParamMatrix.levels(t.provider.api_type, t.upstream_model, f.attempt.catalog)
+
+    case ParamMatrix.check_body(
+           b,
+           req.format,
+           levels,
+           ctx.mode == :strict_params,
+           t.upstream_model
+         ) do
+      {:ok, _b, nil} ->
+        {:ok, f}
+
+      {:ok, b, note} ->
+        {:ok,
+         %{
+           f
+           | req: %{req | body: b},
+             attempt: %{f.attempt | body: b},
+             notes: %{dropped: [], clamped: [note], warnings: []}
+         }}
+
+      {:error, _} = e ->
+        e
+    end
+  end
+
+  defp native_effort(_ctx, _t, f), do: {:ok, f}
 
   # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
   defp target_req(%{op: :chat} = base, body, t, params),
@@ -1676,7 +1714,8 @@ defmodule KetWeb.AI.Proxy do
       api_type: p.api_type,
       upstream_model: t.upstream_model,
       slug: p.slug,
-      capabilities: entry && entry.data["capabilities"]
+      capabilities: entry && entry.data["capabilities"],
+      catalog: entry && entry.data
     }
   end
 

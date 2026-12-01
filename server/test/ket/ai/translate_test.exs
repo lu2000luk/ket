@@ -447,6 +447,178 @@ defmodule Ket.AI.TranslateTest do
     assert out.reasoning.max_tokens == ParamMatrix.budget(:high) and out.reasoning.effort == nil
   end
 
+  test "parameter matrix: per-model effort levels and defaults from the vendors' docs" do
+    lv = &ParamMatrix.flags(&1, &2).effort_levels
+    df = &ParamMatrix.flags(&1, &2).default_effort
+
+    assert lv.(:openai, "gpt-5") == [:minimal, :low, :medium, :high]
+
+    assert lv.(:openai, "gpt-5.1") == [:none, :low, :medium, :high] and
+             df.(:openai, "gpt-5.1") == :none
+
+    assert lv.(:openai, "gpt-5.2") == [:none, :low, :medium, :high, :xhigh]
+    assert lv.(:openai, "gpt-5-pro") == [:high]
+    assert :max in lv.(:openai, "gpt-6-sol") and df.(:openai, "gpt-6-sol") == :medium
+    # a model the docs do not list: every level is passed through
+    assert lv.(:openai, "gpt-5.9-new") == ParamMatrix.efforts()
+    assert lv.(:openai, "gpt-4o") == []
+    assert lv.(:openai, "grok-4.7") == [:low, :medium, :high, :xhigh]
+
+    assert lv.(:anthropic, "claude-haiku-5-5") == [:low, :medium, :high, :xhigh, :max]
+    assert df.(:anthropic, "claude-haiku-5-5") == :medium
+
+    assert df.(:anthropic, "claude-opus-5-5") == :medium and
+             df.(:anthropic, "claude-opus-5") == :high
+
+    assert lv.(:anthropic, "claude-opus-4-6") == [:low, :medium, :high, :max]
+    # Sonnet 4.5 and Haiku 4.5 reject effort: thinking budgets only
+    assert lv.(:anthropic, "claude-sonnet-4-5") == [] and
+             lv.(:anthropic, "claude-haiku-4-5") == []
+
+    assert ParamMatrix.flags(:anthropic, "claude-sonnet-5-5").thinking_required
+
+    assert lv.(:google, "gemini-3.1-flash-lite") == [:minimal, :low, :medium, :high]
+    assert df.(:google, "gemini-3.1-flash-lite") == :minimal
+    assert lv.(:google, "gemini-4-neon") == [:low, :medium, :high, :xhigh]
+    assert lv.(:google, "gemini-9") == ParamMatrix.efforts()
+
+    # the catalog row's levels and default replace the matrix's; an empty or unknown list does not
+    c = %{"effort_levels" => ["low", "high", "bogus"], "default_effort" => "high"}
+
+    assert %{effort_levels: [:low, :high], default_effort: :high} =
+             ParamMatrix.flags(:openai, "gpt-5", c)
+
+    assert ParamMatrix.levels(:openai, "gpt-5", %{"effort_levels" => []}) == lv.(:openai, "gpt-5")
+    assert ParamMatrix.levels(:openai, "gpt-5", nil) == lv.(:openai, "gpt-5")
+  end
+
+  test "check_body: a passthrough effort is clamped to the target's levels, refused under strict-params" do
+    levels = [:none, :low, :medium, :high, :xhigh]
+
+    assert {:ok, %{"reasoning_effort" => "xhigh"}, "reasoning_effort=xhigh"} =
+             ParamMatrix.check_body(
+               %{"reasoning_effort" => "max"},
+               :oa_chat,
+               levels,
+               false,
+               "gpt-5.2"
+             )
+
+    assert {:ok, %{"reasoning" => %{"effort" => "low", "summary" => "auto"}},
+            "reasoning_effort=low"} =
+             ParamMatrix.check_body(
+               %{"reasoning" => %{"effort" => "minimal", "summary" => "auto"}},
+               :oa_resp,
+               levels,
+               false,
+               "gpt-5.2"
+             )
+
+    assert {:ok, %{"output_config" => %{"effort" => "high"}}, "reasoning_effort=high"} =
+             ParamMatrix.check_body(
+               %{"output_config" => %{"effort" => "max"}},
+               :an_msg,
+               [:low, :medium, :high],
+               false,
+               "claude-opus-4-5"
+             )
+
+    assert {:error, %{code: :invalid_input, message: msg}} =
+             ParamMatrix.check_body(
+               %{"reasoning_effort" => "max"},
+               :oa_chat,
+               levels,
+               true,
+               "gpt-5.2"
+             )
+
+    assert msg =~ "gpt-5.2" and msg =~ "xhigh"
+
+    # listed, absent, unknown models (every level) and budget-only models (no levels) pass unchanged
+    for {body, lv} <- [
+          {%{"reasoning_effort" => "low"}, levels},
+          {%{"model" => "x"}, levels},
+          {%{"reasoning_effort" => "max"}, ParamMatrix.efforts()},
+          {%{"reasoning_effort" => "max"}, []},
+          {%{"reasoning" => "odd"}, levels}
+        ],
+        do: assert({:ok, ^body, nil} = ParamMatrix.check_body(body, :oa_chat, lv, true, "m"))
+
+    assert {:ok, %{"x" => 1}, nil} =
+             ParamMatrix.check_body(%{"x" => 1}, :gm_gen, levels, true, "m")
+  end
+
+  test "adjust: an effort the target does not list is clamped, or invalid_input under strict-params" do
+    max = ir(%{reasoning: %{effort: :max, max_tokens: nil, summary: nil, exclude: nil}})
+    t = target(:openai, "gpt-5.2")
+
+    assert {:ok, out, notes} = Translate.adjust(max, :an_msg, :oa_chat, t, :strict)
+    assert out.reasoning.effort == :xhigh and notes.clamped == ["reasoning_effort=xhigh"]
+
+    assert {:error, %{code: :invalid_input}} =
+             Translate.adjust(max, :an_msg, :oa_chat, t, :strict_params)
+
+    # a listed effort passes strict-params
+    assert {:ok, %{reasoning: %{effort: :max}}, %{clamped: []}} =
+             Translate.adjust(
+               max,
+               :oa_chat,
+               :an_msg,
+               target(:anthropic, "claude-opus-5-5"),
+               :strict_params
+             )
+
+    # the catalog row's levels win over the matrix
+    t = Map.put(t, :catalog, %{"effort_levels" => ["low", "medium"]})
+
+    assert {:ok, %{reasoning: %{effort: :medium}}, _} =
+             Translate.adjust(max, :an_msg, :oa_chat, t, :lenient)
+  end
+
+  test "encode: each format's effort field, xhigh and max included" do
+    r = &%{effort: &1, max_tokens: nil, summary: nil, exclude: nil}
+
+    enc = fn e, to, t ->
+      Translate.request_ir(
+        ir(%{reasoning: r.(e)}),
+        [],
+        %{format: :oa_chat, stream: false},
+        to,
+        t,
+        :strict
+      )
+    end
+
+    assert {:ok, %{body: %{"reasoning_effort" => "xhigh"}}} =
+             enc.(:xhigh, :oa_chat, target(:openai, "gpt-5.2"))
+
+    assert {:ok, %{body: %{"reasoning" => %{"effort" => "max"}}}} =
+             enc.(:max, :oa_resp, target(:openai, "gpt-6-sol"))
+
+    assert {:ok,
+            %{
+              body: %{
+                "thinking" => %{"type" => "adaptive"},
+                "output_config" => %{"effort" => "max"}
+              }
+            }} =
+             enc.(:max, :an_msg, target(:anthropic, "claude-opus-5-5"))
+
+    # budget-only Claude: the effort becomes budget_tokens, no output_config.effort
+    assert {:ok, %{body: %{"thinking" => %{"type" => "enabled", "budget_tokens" => _}} = b}} =
+             enc.(:high, :an_msg, target(:anthropic, "claude-sonnet-4-5"))
+
+    refute Map.has_key?(b, "output_config")
+
+    assert {:ok,
+            %{body: %{"generationConfig" => %{"thinkingConfig" => %{"thinkingLevel" => "xhigh"}}}}} =
+             enc.(:xhigh, :gm_gen, target(:google, "gemini-4-neon"))
+
+    assert {:ok,
+            %{body: %{"generationConfig" => %{"thinkingConfig" => %{"thinkingBudget" => 16_384}}}}} =
+             enc.(:high, :gm_gen, target(:google, "gemini-2.5-flash"))
+  end
+
   test "adjust: forced tool_choice on a model that rejects it (strict → 400, lenient → auto + strict tools)" do
     tool = %{
       name: "f",

@@ -29,6 +29,21 @@ defmodule Ket.Ops.AI.CatalogModel do
         nullable: true,
         description: "when: a KEX policy, its source in ai_direct_models.list"
       },
+      effort_levels: %Schema{
+        type: :array,
+        items: %Schema{type: :string, enum: ~w(none minimal low medium high xhigh max)},
+        nullable: true,
+        description:
+          "the reasoning efforts the model takes, lowest first (data.effort_levels, else the param matrix); " <>
+            "null: not known (any effort is sent) or efforts become thinking budgets"
+      },
+      default_effort: %Schema{
+        type: :string,
+        enum: ~w(none minimal low medium high xhigh max),
+        nullable: true,
+        description:
+          "the effort the model uses when a request sets none (data.default_effort, else the matrix)"
+      },
       data: %Schema{
         type: :object,
         additionalProperties: true,
@@ -36,7 +51,8 @@ defmodule Ket.Ops.AI.CatalogModel do
           "kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, " <>
             "price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, " <>
             "price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), " <>
-            "unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats, " <>
+            "unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, default_effort, " <>
+            "formats, " <>
             "max_tokens_param, drop_params, force_reasoning_effort (openai request params)"
       }
     }
@@ -57,6 +73,8 @@ defmodule Ket.Ops.AI.CatalogModel do
           direct_access: false,
           direct_access_source: "default",
           on_client_abort: nil,
+          effort_levels: nil,
+          default_effort: nil,
           data: %{
             kind: "chat",
             context_window: 1_000_000,

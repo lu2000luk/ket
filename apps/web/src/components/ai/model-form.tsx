@@ -1,6 +1,7 @@
 // Add or edit one catalog model of a provider (04 §6.1) with ai_catalog.override: provider, upstream id, kind,
 // prices, context window and capabilities up front; the rarely set fields (name, max output, cache prices, per
-// request price, release date, request parameters, any other catalog field as JSON) behind "+" chips. Editing merges only the changed
+// request price, release date, reasoning effort levels and default, request parameters, any other catalog field as
+// JSON) behind "+" chips. Editing merges only the changed
 // fields into the project's override (merge: true), so the untouched ones keep following the catalog; "Reset
 // override" (row menu, detail sheet) returns it to its source.
 import { useState } from "react";
@@ -22,6 +23,7 @@ import {
   type CatalogModel,
   DROPPABLE_PARAMS,
   dollarsToMicros,
+  EFFORTS,
   FORCED_EFFORTS,
   intOrNull,
   KINDS,
@@ -51,6 +53,8 @@ type Params = {
   drop_params: string[] | null;
   force_reasoning_effort: string | null;
 };
+// 04 §5.3: the levels the model takes (none: the param matrix decides, else any is passed through) and its default
+type Efforts = { effort_levels: string[] | null; default_effort: string | null };
 
 /** Dollars typed by a person: blank is null, invalid is undefined, else micro-USD. */
 const money = (text: string) => (text.trim() === "" ? null : (dollarsToMicros(text) ?? undefined));
@@ -62,7 +66,7 @@ export function modelData(
     kind: Kind;
     capabilities: string[];
     values: Record<Key, string>;
-    params?: Params;
+    params?: Params & Partial<Efforts>;
     other: Record<string, unknown>;
   },
   edit: boolean,
@@ -125,6 +129,10 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
   });
   const setParam = <K extends keyof Params>(k: K, v: Params[K]) =>
     setParams((x) => ({ ...x, [k]: v }));
+  const [efforts, setEfforts] = useState<Efforts>({
+    effort_levels: d.effort_levels ?? null,
+    default_effort: d.default_effort ?? null,
+  });
   const [otherText, setOther] = useState("");
   const other = parseJson(otherText);
   const otherObj =
@@ -132,7 +140,11 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
       ? (other.value as Record<string, unknown>)
       : null;
   const data = otherObj
-    ? modelData(d, { kind, capabilities, values, params, other: otherObj }, edit)
+    ? modelData(
+        d,
+        { kind, capabilities, values, params: { ...params, ...efforts }, other: otherObj },
+        edit,
+      )
     : null;
   const set = (k: Key) => (v: string) => setValues((x) => ({ ...x, [k]: v }));
   const bad = (k: Key) =>
@@ -250,6 +262,45 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
         {chip("price_cache_write_5m", t("ai.price_cache_write_mtok"), "3.75")}
         {chip("price_request", t("ai.price_request_usd"), "0.001")}
         {chip("release_date", t("ai.release_date"), "2026-01-31")}
+        {kind === "chat" && (
+          <OptionalField
+            label={t("ai.reasoning_effort")}
+            set={!!efforts.effort_levels?.length || efforts.default_effort !== null}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex w-full flex-col gap-2">
+                <span className="font-medium text-sm">{t("ai.effort_levels")}</span>
+                <Picker
+                  multiple
+                  chips
+                  label={t("ai.effort_levels")}
+                  placeholder={t("ai.effort_levels_any")}
+                  className="w-full"
+                  options={EFFORTS.map((e) => ({ value: e, label: e }))}
+                  value={efforts.effort_levels ?? []}
+                  // kept lowest first, as the server lists them
+                  onChange={(v) =>
+                    setEfforts((x) => ({
+                      ...x,
+                      effort_levels: EFFORTS.filter((e) => v.includes(e)),
+                    }))
+                  }
+                />
+              </div>
+              <SelectField
+                label={t("ai.default_effort")}
+                value={efforts.default_effort ?? "unknown"}
+                options={[
+                  ["unknown", t("ai.default_effort_unknown")],
+                  ...EFFORTS.map((e): [string, string] => [e, e]),
+                ]}
+                onChange={(v) =>
+                  setEfforts((x) => ({ ...x, default_effort: v === "unknown" ? null : v }))
+                }
+              />
+            </div>
+          </OptionalField>
+        )}
         {kind === "chat" && (
           <OptionalField
             label={t("ai.request_params")}
