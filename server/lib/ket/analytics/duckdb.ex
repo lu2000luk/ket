@@ -306,7 +306,10 @@ defmodule Ket.Analytics.DuckDB do
   def update(table, set, {where, params}, opts) do
     name = Writer.bare(table)
     from = if opts[:from], do: [" FROM ", opts[:from]], else: []
-    {sql, params} = Dialect.render(["UPDATE ", Writer.q(name), " SET ", set, from, " WHERE ", where], params)
+
+    {sql, params} =
+      Dialect.render(["UPDATE ", Writer.q(name), " SET ", set, from, " WHERE ", where], params)
+
     with :ok <- mark(name, opts), do: write(opts, &ok(Conn.query(&1, sql, params, :write)))
   end
 

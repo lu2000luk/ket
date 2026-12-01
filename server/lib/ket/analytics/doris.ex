@@ -36,7 +36,17 @@ defmodule Ket.Analytics.Doris do
 
   alias Ket.Analytics.{Capabilities, Error, Result, Schema}
   alias Ket.Analytics.Dialect.Doris, as: Dialect
-  alias Ket.Analytics.Doris.{Compat, Delete, Editor, Encoder, Export, Migrator, Rollups, StreamLoad}
+
+  alias Ket.Analytics.Doris.{
+    Compat,
+    Delete,
+    Editor,
+    Encoder,
+    Export,
+    Migrator,
+    Rollups,
+    StreamLoad
+  }
 
   @pools [
     {Ket.Analytics.Doris.Write, :write, 4,

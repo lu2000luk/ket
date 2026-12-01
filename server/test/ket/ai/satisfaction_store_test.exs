@@ -16,6 +16,7 @@ defmodule Ket.AI.SatisfactionStoreTest do
   alias Ket.AI.Satisfaction.{Jobs, Judge, Settings, Store, Writer}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Test.AIRecorded
 
   @fixture Path.expand("../../../../bench/fixtures/ai/satisfaction_labelled.json", __DIR__)
 
@@ -311,16 +312,16 @@ defmodule Ket.AI.SatisfactionStoreTest do
 
   test "a judge call is one request row, counted once", c do
     map!(c, "ket.judge", "gpt")
-    Ket.Test.AIRecorded.attach()
+    AIRecorded.attach()
 
     assert {:ok, %{satisfaction: 4}} =
              Judge.run(c.env, {"how do I sort", "use sorted()", "thanks!"},
                parent_request_id: "air_parent"
              )
 
-    row = Ket.Test.AIRecorded.recorded_once("judge")
+    row = AIRecorded.recorded_once("judge")
     assert row.properties == %{"parent_request_id" => "air_parent"}
-    assert Ket.Test.AIRecorded.env_requests(c.env) == 1
+    assert AIRecorded.env_requests(c.env) == 1
   end
 
   test "the sampled judge rates the previous exchange through ket.judge; settings gate it", c do

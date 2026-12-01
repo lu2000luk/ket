@@ -247,7 +247,8 @@ defmodule Ket.Agent.Anomalies do
       "width" => width
     }
 
-    with {:ok, %{rows: rows}} <- Ket.Analytics.query({sql, params}, conn: ctx.conn, settings: [readonly: 2]) do
+    with {:ok, %{rows: rows}} <-
+           Ket.Analytics.query({sql, params}, conn: ctx.conn, settings: [readonly: 2]) do
       by_metric =
         Enum.reduce(rows, %{}, fn [m, k, v], acc ->
           Map.update(acc, m, %{k => num(v)}, &Map.put(&1, k, num(v)))

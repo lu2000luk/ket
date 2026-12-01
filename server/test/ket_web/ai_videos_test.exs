@@ -11,9 +11,10 @@ defmodule KetWeb.AIVideosTest do
   import Ecto.Query
 
   alias Ket.{Actor, Keys, Ops, Repo, Secrets, Tenancy}
-  alias Ket.AI.{Aliases, Budgets, Catalog, Job, Providers, Relay, Snapshot, Videos}
+  alias Ket.AI.{Aliases, Budgets, Catalog, Job, Providers, Relay, Snapshot, Spend, Videos}
   alias Ket.AI.Jobs.{Video, VideoCallback}
   alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Test.AIRecorded
 
   @moduletag :tmp_dir
   @fixture Path.expand("../../../bench/fixtures/ai/videos/poll_shapes.json", __DIR__)
@@ -272,7 +273,7 @@ defmodule KetWeb.AIVideosTest do
 
   test "submit, poll to completed, content: one request row at the end, the reservation released",
        c do
-    Ket.Test.AIRecorded.attach()
+    AIRecorded.attach()
     allow(c, "or", "veo")
 
     price(c, "or", "veo", %{
@@ -334,8 +335,8 @@ defmodule KetWeb.AIVideosTest do
     assert provider_id == c.providers["or"]
     assert [%{index: 0, mime: "video/mp4"}] = meta.outputs
     # the job's one row (the submit wrote none), counted once at its final cost
-    assert Ket.Test.AIRecorded.recorded_once(nil).request_id == rid
-    assert %{requests: 1, cost_micros: 100_000} = Ket.AI.Spend.current(c.env.id, :env, nil).day
+    assert AIRecorded.recorded_once(nil).request_id == rid
+    assert %{requests: 1, cost_micros: 100_000} = Spend.current(c.env.id, :env, nil).day
     assert_receive {:budget, :release, %{micros: 1_800_000}, %{request_id: ^rid}}
     assert Videos.reserved(c.env.id) == 0
 

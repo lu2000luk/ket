@@ -23,7 +23,16 @@ defmodule Ket.Insights do
   period picks its own top values too.
   """
   use Boundary,
-    deps: [Ket.Analytics, Ket.Query, Ket.Error, Ket.ID, Ket.Repo, Ket.Types.Icon, Ket.Types.JSON, Ket.Vault],
+    deps: [
+      Ket.Analytics,
+      Ket.Query,
+      Ket.Error,
+      Ket.ID,
+      Ket.Repo,
+      Ket.Types.Icon,
+      Ket.Types.JSON,
+      Ket.Vault
+    ],
     exports: [
       Async,
       Cache,

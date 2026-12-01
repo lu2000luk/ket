@@ -13,7 +13,15 @@ defmodule Ket.Events do
   Bounds: at most 10,000 event and 10,000 property definitions per project; discovery skips new names past them.
   """
   use Boundary,
-    deps: [Ket.Analytics, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.Icon, Ket.Types.JSON],
+    deps: [
+      Ket.Analytics,
+      Ket.Error,
+      Ket.ID,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.Icon,
+      Ket.Types.JSON
+    ],
     exports: [Builtin, EventDefinition, PropertyDefinition, Jobs.Discover]
 
   import Ecto.Query
