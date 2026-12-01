@@ -5,7 +5,7 @@
 (including DuckDB), the dashboard, workerd, esbuild, tsc and `ket-symbolizer`. It does not bundle ClickHouse or
 Doris: with a binary, use DuckDB or point it at a database server.
 
-Requirements: Linux with glibc 2.35 or newer (Debian 12, Ubuntu 22.04, RHEL 9 and later), `libssl3` and
+Requirements: Linux with glibc 2.35 or newer (Debian 12, Ubuntu 22.04, RHEL 10 and later; RHEL 9 and its rebuilds have 2.34), `libssl3` and
 `libstdc++6`; musl distributions (Alpine) are not supported. macOS on Apple silicon. Windows runs Ket through Docker.
 
 ## Getting one

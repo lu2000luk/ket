@@ -157,5 +157,5 @@ run `ket secrets put <NAME>` in a one-off container that mounts the volume writa
 
 `ket migrate` between app DB kinds offers to rewrite the `[app_db]` table when a `bill.toml` is in its working
 directory: for Postgres and Turso targets `kind`, `managed = false` and the `url` secret ref. For a SQLite target it
-writes `managed = false` and `path = "…"`, which ket-setup does not accept: keep only `kind = "sqlite"` there. An
-analytics `ket migrate` does not touch the file: edit `[analytics]` yourself.
+writes only `kind = "sqlite"` (ket-setup's SQLite is always `/var/lib/ket/app.db` in the data volume; it warns when
+the migrated file is elsewhere). An analytics `ket migrate` does not touch the file: edit `[analytics]` yourself.

@@ -10,7 +10,7 @@ DB (accounts, settings, scripts) is separate: SQLite file, Turso or Postgres (`K
 | Nodes of Ket | any number, any roles | exactly one node with every role | any number, any roles |
 | Containers for a full install | Ket + ClickHouse | Ket only | Ket + Doris FE + Doris BE |
 | Tested against | the real server (CI and dev deps) | the real engine (in-process) | fakes only (see below) |
-| SQL editor | yes | not in this build | not in this build |
+| SQL editor | yes (per-env users, row policies) | yes (Ket checks each statement, see below) | yes (per-env users, row policies) |
 | Pick it when | production; the reference for every result | trying Ket, small single-server installs, tests | you already run Doris |
 
 Switching later is possible with [`ket migrate`](migrate.md).
@@ -58,7 +58,9 @@ Limits:
   100 000 rows, and the WAL buffers ingest meanwhile.
 - A query that hits its timeout returns `timeout` on time, but DuckDB has no interrupt: the statement finishes in
   the background. Reads run 4 at a time; more wait their turn within their timeout.
-- No SQL editor on DuckDB in this build (its requests answer `unsupported_feature`).
+- The SQL editor has no database users on DuckDB: each env gets a schema of views, and Ket checks every statement on
+  DuckDB's parse tree (one `SELECT` over that env's views; no other schema, file, settings or table-reading
+  function). The isolation is Ket's check, not a database boundary.
 - Restore a backup: stop Ket, replace the file with a copy from `backups/`, start Ket.
 
 ## Apache Doris
@@ -87,10 +89,11 @@ Ket's tables are distributed by a hash of their most distinct key column (`BUCKE
 (ingest warnings, script logs and invocations, AI eval results, policy assignments) use dynamic day partitions;
 other retention runs in Ket's hourly Janitor.
 
-Not in this build on Doris: the SQL editor (`unavailable`), the `ket_funnel` UDAF jar (the image does not carry it
-and Ket does not serve `/_ket/doris/ket-udf.jar` yet; without the jar nothing is registered and funnel insights fail
-with `capability_missing`), key-paged deletes on Aggregate tables, exports and the canonical-user join rewrite.
-Physical purge is left to Doris's own compaction.
+Funnels run through the `ket_funnel` UDAF: the image builds its jar and Ket serves it at `/_ket/doris/ket-udf.jar`;
+at boot Ket registers the function (again when the jar's md5 changes). A build without the jar registers nothing,
+and funnel insights then fail with Doris's unknown-function error naming `ket_funnel`. A ClickHouse function with no
+Doris equivalent is refused with `capability_missing`. The SQL editor runs as a per-env Doris user with row
+policies. Physical purge is left to Doris's own compaction.
 
 ### Tested by fakes
 
