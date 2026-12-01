@@ -470,6 +470,7 @@ function ProviderSheet({
                     ...(presets.data?.presets ?? []).map((p): [string, string] => [p.id, p.name]),
                   ]}
                   onChange={(v) => pickPreset(v === "blank" ? "" : v)}
+                  iconOf={kindIcon}
                   hint={preset?.note}
                 />
                 {template && (
