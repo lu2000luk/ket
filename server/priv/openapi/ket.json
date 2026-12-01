@@ -22476,6 +22476,51 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Status.Output",
         "x-validate": null
       },
+      "AnalyticsFreezeOutput": {
+        "properties": {
+          "by": {
+            "description": "who froze them (`cli` or `<actor kind>:<id>`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "frozen": {
+            "description": "analytics writes are held",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queues": {
+            "description": "the background job queues a freeze pauses",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "since": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "frozen",
+          "by",
+          "since",
+          "queues"
+        ],
+        "title": "AnalyticsFreezeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Analytics.FreezeOutput",
+        "x-validate": null
+      },
       "AgentEventsListOutput": {
         "properties": {
           "events": {
@@ -38318,6 +38363,176 @@
         "x-ket-permission": "alerts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/analytics/freeze": {
+      "get": {
+        "callbacks": {},
+        "description": "Whether the analytics write freeze holds on the node answering, who set it and since when, and the job\nqueues it pauses. Every node follows the same stored freeze. Needs instance admin.\n",
+        "operationId": "analytics.freeze_status",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "frozen from the command line",
+                    "value": {
+                      "by": "cli",
+                      "frozen": true,
+                      "queues": [
+                        "cohorts",
+                        "compliance",
+                        "exports",
+                        "ch_maint",
+                        "rollups"
+                      ],
+                      "since": "2026-11-25T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsFreezeOutput"
+                }
+              }
+            },
+            "description": "Whether analytics writes are frozen"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Whether analytics writes are frozen",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "frozen from the command line"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Holds every write to the analytics database on every node, so `ket migrate` can copy it while Ket keeps\nrunning: the ingest batchers stop flushing (the write-ahead log keeps accepting events and drains them after\nthe freeze, into the new backend once KET_ANALYTICS_DB is switched), the queues that write analytics\n(cohorts, compliance, exports, ch_maint, rollups) pause, and other analytics writes are refused. Insights keep\nreading. The freeze is stored, so nodes that start later are frozen too; freezing twice keeps the first.\nLift it with analytics.unfreeze. Needs instance admin.\n",
+        "operationId": "analytics.freeze",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "freeze before a backend migration",
+                    "value": {
+                      "by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "frozen": true,
+                      "queues": [
+                        "cohorts",
+                        "compliance",
+                        "exports",
+                        "ch_maint",
+                        "rollups"
+                      ],
+                      "since": "2026-11-25T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsFreezeOutput"
+                }
+              }
+            },
+            "description": "Freeze analytics writes (before ket migrate)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Freeze analytics writes (before ket migrate)",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "freeze before a backend migration"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/dashboards/{id}/variables": {
@@ -78384,7 +78599,7 @@
     "/api/v1/environments/{env_id}/sql": {
       "post": {
         "callbacks": {},
-        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.\n`dialect: \"ketql\"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. `dialect: \"clickhouse\"` (or the active backend's `duckdb`/`doris`) runs SQL unchanged.\nBind values as `{name:Type}` parameters with `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nNeeds pii:read too (values are unmasked); audited by query hash.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
+        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.\n`dialect: \"ketql\"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. The active backend's own dialect (`clickhouse`, `duckdb`, `doris`) runs SQL unchanged. Bind\nvalues as `{name:Type}` parameters with `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nNeeds pii:read too (values are unmasked); audited by query hash.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
         "operationId": "sql.query",
         "parameters": [
           {
@@ -86615,6 +86830,23 @@
           "200": {
             "content": {
               "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "resume writes after an aborted migration",
+                    "value": {
+                      "by": null,
+                      "frozen": false,
+                      "queues": [
+                        "cohorts",
+                        "compliance",
+                        "exports",
+                        "ch_maint",
+                        "rollups"
+                      ],
+                      "since": null
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/AnalyticsFreezeOutput"
                 }
@@ -86638,6 +86870,25 @@
           "projects"
         ],
         "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "resume writes after an aborted migration"
+          }
+        ],
         "x-ket-idempotent": true,
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "write",
@@ -99036,7 +99287,8 @@
                       "dialect": {
                         "enum": [
                           "ketql",
-                          "clickhouse"
+                          "clickhouse",
+                          "duckdb"
                         ],
                         "type": "string",
                         "x-struct": null,
