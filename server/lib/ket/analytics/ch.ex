@@ -97,6 +97,39 @@ defmodule Ket.Analytics.CH do
   end
 
   @impl true
+  def pending_versions(boot) do
+    with_default_conn(boot[:ch_url], fn conn, opts ->
+      Migrator.pending(conn, database: opts[:database])
+    end)
+  end
+
+  @impl true
+  def server_info(boot) do
+    with_default_conn(boot[:ch_url], fn conn, _opts ->
+      %{rows: [[version, now]]} =
+        Ch.query!(conn, "SELECT version(), toUnixTimestamp64Milli(now64(3))", [], timeout: 5_000)
+
+      %{version: version, now: DateTime.from_unix!(now, :millisecond)}
+    end)
+  end
+
+  # the database may not exist yet: connect to `default`
+  defp with_default_conn(url, fun) do
+    opts = Ket.CH.conn_opts(url)
+    {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
+
+    try do
+      {:ok, fun.(conn, opts)}
+    rescue
+      e -> {:error, Exception.message(e)}
+    catch
+      :exit, reason -> {:error, {:exit, reason}}
+    after
+      GenServer.stop(conn)
+    end
+  end
+
+  @impl true
   def running?, do: Process.whereis(Ket.CH.Write) != nil
 
   @impl true

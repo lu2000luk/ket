@@ -358,6 +358,16 @@ If `BEGIN WITH LABEL` + multi-table `INSERT … SELECT` is not available on the 
 - Burrito binary (§11): `Ket.Application.start/2` checks `Burrito.Util.Args.argv()`: empty or `start` → normal boot; a Ket command → `Ket.CLI.main/1` then `System.halt/1`; `remote`/`rpc`/`eval` are mapped to the same functions the release script uses (`:erl_call`-free: `Ket.CLI.Remote` connects as a hidden node with the cookie from `KET_ERLANG_COOKIE` or the release cookie in the data dir).
 - `mix release` gains `releases: [ket: [include_executables_for: [:unix], overlays: ["rel/overlays"], steps: [:assemble] ++ burrito_steps()]]`; `burrito_steps/0` is empty unless `BURRITO_TARGET` is set, so the Docker build is unchanged.
 
+As built (track I, #199):
+
+- `bin/ket eval` keeps a config error instead of halting (config/runtime.exs sees `RELEASE_COMMAND=eval`, stores it under `:ket, :config_error` and skips the disk preflight), so `help`, `version`, `setup` and `secrets` work on an unconfigured install; `schema`, `admin` and `analytics` print the error and exit 1; `doctor` reports it as its first check. Exit codes: 0 ok, 1 failed, 2 usage.
+- Added: `ket secrets rm <NAME>`, `ket version`, `ket admin create … --org SLUG --name NAME --password-file F --reset` (`Ket.Accounts.create_admin/3`: owner of the named org, created when missing; default the only org, or a new org `default`; audited `admin.create` by `system`/`cli`). Secret names are `KET_[A-Z0-9_]+`; `put` writes `<dir>/.<NAME>.tmp` with mode 0600 and renames it.
+- `KET_SECRETS_DIR` files are read by `Ket.Config.with_secrets_dir/1` before `from_env/2` (a set or non-blank env var wins; one trailing newline stripped). `KET_DATA_DIR` (absolute) fills the unset `KET_APP_DB_URL` (`file:<dir>/app.db`), `KET_WAL_DIR`, `KET_STORAGE_URL`, `KET_GEOIP_DB`, `KET_GEOIP_ASN_DB` and `KET_SYMCACHE_DIR`; the image sets `KET_DATA_DIR=/var/lib/ket` instead of `KET_APP_DB_URL`. #193 adds `analytics.duckdb` under it (`boot[:data_dir]`).
+- `ket migrate` parses and validates §10.1 here (`Ket.CLI.Migrate.parse/1`: kinds, same family, `--resume`/`--restart` exclusive) and calls `engine.run(%{from, to, family, opts}, cli_opts)` on `config :ket, :migrate_engine` (default `Ket.Migrate`, #200/#201), which returns the exit code; until then it exits 2.
+- `ket analytics freeze|unfreeze|status` call `Ket.Analytics.Freeze.freeze("cli")`, `unfreeze("cli")` and `status()` on the running node through `Ket.CLI.Remote` (#200 provides the module; an older node answers "no such function").
+- `ket doctor` checks: config, `Ket.Config.preflight/2`, open files (warn below 65 536), free disk under `KET_DATA_DIR` and `KET_WAL_DIR` (error < 1 GiB, warn < 5 GiB), cgroup v2 delegation when a sidecar mode is `process`, esbuild/tsc/ket-symbolizer, and online the app DB, ClickHouse version and cluster, clock skew (warn > 2 s, error > `KET_INGEST_SKEW_THRESHOLD_MS`) and pending schema versions. The 08 §7 "backups on the same disk" warning waits for a backup target setting (none exists yet).
+- The Burrito half of §9.2 (argv mapping in `Ket.Application`, `burrito_steps/0`) is #202.
+
 ## 10. `ket migrate`
 
 ### 10.1 Usage

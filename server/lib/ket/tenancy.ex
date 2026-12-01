@@ -121,6 +121,24 @@ defmodule Ket.Tenancy do
   def update_member(%Member{} = m, attrs),
     do: m |> Ecto.Changeset.change(Map.take(attrs, [:name, :password_hash])) |> Repo.update()
 
+  @doc "Inserts a member (`email`, `name`, `password_hash`); a taken email is a changeset error on `email`."
+  @spec create_member(map()) :: result(struct())
+  def create_member(attrs) do
+    %Member{}
+    |> Ecto.Changeset.change(Map.take(attrs, [:email, :name, :password_hash]))
+    |> Ecto.Changeset.validate_required([:email, :name])
+    |> Ecto.Changeset.unique_constraint(:email)
+    |> Repo.insert()
+  end
+
+  @doc "Gives `member_id` the org `role` in `org_id` (an existing membership's role is replaced)."
+  @spec put_membership(String.t(), String.t(), String.t()) :: result(struct())
+  def put_membership(org_id, member_id, role) do
+    %Membership{org_id: org_id, member_id: member_id}
+    |> Membership.changeset(%{role: role})
+    |> Repo.insert(on_conflict: {:replace, [:role]}, conflict_target: [:org_id, :member_id])
+  end
+
   @doc "Whether any member exists (first-run setup, 08 §5.3)."
   def any_member?, do: Repo.exists?(Member)
 

@@ -22,6 +22,9 @@ defmodule Ket.Analytics.Backend do
   @callback child_specs(boot :: keyword) :: [Supervisor.child_spec()]
   @callback migrate(boot :: keyword) :: [pos_integer]
   @callback pending?(boot :: keyword) :: boolean
+  @callback pending_versions(boot :: keyword) :: {:ok, [pos_integer]} | {:error, term}
+  @callback server_info(boot :: keyword) ::
+              {:ok, %{version: String.t(), now: DateTime.t()}} | {:error, term}
   @callback running?() :: boolean
   @callback ping(conn, timeout) :: :ok | {:error, term}
   @callback capabilities() :: Capabilities.t()

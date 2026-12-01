@@ -15,6 +15,8 @@ COPY server/priv priv
 # the bundled docs for /docs, /llms.txt and the docs MCP (R-4, 07 §7); docs/plan is in .dockerignore
 COPY docs priv/docs
 COPY server/native native
+# bin/ket-entry (11 §9.2), the entrypoint below
+COPY server/rel rel
 # workerd config template and host worker are compiled into Ket.Scripts.Runtime.Proc
 COPY runtime/capnp /src/runtime/capnp
 COPY runtime/host /src/runtime/host
@@ -22,7 +24,7 @@ COPY runtime/host /src/runtime/host
 COPY packages/script-types /src/packages/script-types
 # the custom AI provider script templates (04 §4.4, #84) are compiled into Ket.AI.Templates
 COPY templates/ai-providers /src/templates/ai-providers
-RUN mix release --path /out && ls /out/lib/ket-*/priv/docs/guides/*.md > /dev/null
+RUN mix release --path /out && ls /out/lib/ket-*/priv/docs/guides/*.md > /dev/null && chmod 755 /out/bin/ket-entry
 # ket-symbolizer, the crash symbolication sidecar of jobs nodes (06 §2.5), from its pinned Cargo.lock
 COPY native/symbolizer /src/native/symbolizer
 RUN cd /src/native/symbolizer && cargo build --release --locked && cp target/release/ket-symbolizer /usr/local/bin/ket-symbolizer
@@ -51,11 +53,13 @@ USER ket
 # the image runs as non-root, which cannot delegate a cgroup subtree (workerd, ket-symbolizer); see README
 # "Resource limits for scripts"
 ENV LANG=C.UTF-8 KET_WORKERD_MODE=nocgroup KET_SYMBOLIZER_MODE=nocgroup KET_TSC_BIN=/opt/tsc/lib/tsc
-# container defaults so `docker run` needs only KET_SECRET_KEY_BASE and the ClickHouse credentials: the app DB is the
-# embedded libSQL file and ClickHouse is the compose service name; never default a secret
-ENV KET_PUBLIC_URL=http://localhost:8080 KET_APP_DB_URL=file:/var/lib/ket/app.db KET_CH_URL=http://clickhouse:8123/ket
+# container defaults so `docker run` needs only KET_SECRET_KEY_BASE and the ClickHouse credentials: KET_DATA_DIR puts the
+# embedded libSQL app DB (file:/var/lib/ket/app.db), WAL, objects, GeoIP and symcache in the volume, and ClickHouse
+# is the compose service name; never default a secret
+ENV KET_PUBLIC_URL=http://localhost:8080 KET_DATA_DIR=/var/lib/ket KET_CH_URL=http://clickhouse:8123/ket
 # public listener (KET_HTTP_PORT) and admin/health port (KET_ADMIN_PORT); app DB, WAL, objects and GeoIP live in the volume
 EXPOSE 8080 9090
 VOLUME /var/lib/ket
-ENTRYPOINT ["/opt/ket/bin/ket"]
+# any `ket` command: `docker run <image> doctor`, `... migrate clickhouse duckdb`, `... eval EXPR`, `... remote`
+ENTRYPOINT ["/opt/ket/bin/ket-entry"]
 CMD ["start"]

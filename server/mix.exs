@@ -10,7 +10,11 @@ defmodule Ket.MixProject do
       compilers: [:boundary] ++ Mix.compilers(),
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
-      deps: deps()
+      deps: deps(),
+      # overlays: bin/ket-entry, the image entrypoint that runs any `ket` command (11 §9.2)
+      releases: [
+        ket: [include_executables_for: [:unix], overlays: ["rel/overlays"], steps: [:assemble]]
+      ]
     ]
   end
 
