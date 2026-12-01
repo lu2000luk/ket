@@ -71,7 +71,8 @@ function ProvidersPage() {
   const status = useOpQuery<{ providers: ProviderStatus[] }>("ai_status.get", { env_id: env.id });
   const [open, setOpen] = useState<Provider | "new" | null>(null);
   const [search, setSearch] = useState("");
-  const admin = can(project, "ai:admin");
+  // an inherited org provider (read-only here) is only changed at org scope
+  const admin = !readOnly && can(project, "ai:admin");
   const health = new Map((status.data?.providers ?? []).map((s) => [s.provider_id, s]));
   const needle = search.trim().toLowerCase();
   const rows = (list.data?.providers ?? []).filter(
@@ -672,8 +673,9 @@ function ProviderSheet({
               />
             </FieldGroup>
 
-            {d.api_type === "openai" && (
+            {(d.api_type === "openai" || d.api_type === "openrouter") && (
               <RequestParams
+                openai={d.api_type === "openai"}
                 settings={d.settings}
                 setSetting={setSetting}
                 readOnly={readOnly}
@@ -766,11 +768,14 @@ function ProviderSheet({
 
 // 04 §5.3: the upstream API, the max-tokens field, params never sent, the self-heal toggles and what it saved
 function RequestParams({
+  openai,
   settings: s,
   setSetting,
   readOnly,
   provider,
 }: {
+  // openrouter shares the shaping, not the upstream API choice or the self-heal
+  openai: boolean;
   settings: ProviderSettings;
   setSetting: (k: keyof ProviderSettings, v: unknown) => void;
   readOnly: boolean;
@@ -780,18 +785,20 @@ function RequestParams({
   return (
     <FieldGroup title={t("ai.request_params")}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          label={t("ai.set_upstream_api")}
-          value={s.upstream_api ?? "auto"}
-          options={[
-            ["auto", t("ai.upstream_api_auto")],
-            ["chat", t("ai.upstream_api_chat")],
-            ["responses", t("ai.upstream_api_responses")],
-          ]}
-          hint={t("ai.upstream_api_hint")}
-          onChange={(v) => setSetting("upstream_api", v === "auto" ? undefined : v)}
-          disabled={readOnly}
-        />
+        {openai && (
+          <SelectField
+            label={t("ai.set_upstream_api")}
+            value={s.upstream_api ?? "auto"}
+            options={[
+              ["auto", t("ai.upstream_api_auto")],
+              ["chat", t("ai.upstream_api_chat")],
+              ["responses", t("ai.upstream_api_responses")],
+            ]}
+            hint={t("ai.upstream_api_hint")}
+            onChange={(v) => setSetting("upstream_api", v === "auto" ? undefined : v)}
+            disabled={readOnly}
+          />
+        )}
         <SelectField
           label={t("ai.set_max_tokens_param")}
           value={s.max_tokens_param ?? "auto"}
@@ -819,21 +826,24 @@ function RequestParams({
           disabled={readOnly}
         />
       </div>
-      <ToggleRow
-        label={t("ai.set_auto_correct")}
-        description={t("ai.set_auto_correct_hint")}
-        checked={heal}
-        onChange={(v) => setSetting("auto_correct_params", v ? undefined : false)}
-        disabled={readOnly}
-      />
-      <ToggleRow
-        label={t("ai.set_save_corrections")}
-        description={t("ai.set_save_corrections_hint")}
-        checked={heal && s.save_auto_corrections !== false}
-        onChange={(v) => setSetting("save_auto_corrections", v ? undefined : false)}
-        disabled={readOnly || !heal}
-      />
-      {provider && <Corrections provider={provider} />}
+      {openai && (
+        <>
+          <ToggleRow
+            label={t("ai.set_auto_correct")}
+            checked={heal}
+            onChange={(v) => setSetting("auto_correct_params", v ? undefined : false)}
+            disabled={readOnly}
+          />
+          <ToggleRow
+            label={t("ai.set_save_corrections")}
+            description={t("ai.set_save_corrections_hint")}
+            checked={heal && s.save_auto_corrections !== false}
+            onChange={(v) => setSetting("save_auto_corrections", v ? undefined : false)}
+            disabled={readOnly || !heal}
+          />
+          {provider && <Corrections provider={provider} readOnly={readOnly} />}
+        </>
+      )}
     </FieldGroup>
   );
 }
@@ -849,7 +859,7 @@ function correctionSummary(c: ParamCorrection): string {
     .join(" · ");
 }
 
-function Corrections({ provider }: { provider: Provider }) {
+function Corrections({ provider, readOnly }: { provider: Provider; readOnly: boolean }) {
   const { org, project } = Route.useRouteContext();
   // the sheet keeps the provider it opened with: the undo answer carries the fresh list
   const [all, setAll] = useState(provider.param_corrections ?? {});
@@ -871,9 +881,10 @@ function Corrections({ provider }: { provider: Provider }) {
           <li key={model} className="flex min-h-10 items-center gap-3 px-3 py-1.5">
             <div className="flex min-w-0 flex-1 flex-col">
               <Mono>{model}</Mono>
-              <span className="truncate text-meta text-muted-foreground" title={c.warning}>
-                {correctionSummary(c)}
-              </span>
+              <span className="text-meta text-muted-foreground">{correctionSummary(c)}</span>
+              {c.warning && (
+                <span className="break-words text-meta text-muted-foreground">{c.warning}</span>
+              )}
             </div>
             {c.at && (
               <span

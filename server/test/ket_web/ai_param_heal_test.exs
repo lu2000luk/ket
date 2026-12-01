@@ -705,6 +705,33 @@ defmodule KetWeb.AIParamHealTest do
     assert Map.has_key?(prow(c).param_corrections, model)
   end
 
+  test "an org provider's correction is undone at org scope only", c do
+    {:ok, %{row: org_p}} =
+      Providers.create(
+        %{org_id: c.org, project_id: nil},
+        %{slug: "orgoai", api_type: :openai, base_url: c.up <> "/v1", api_key: "up"},
+        "t"
+      )
+
+    saved = %{"m1" => %{"max_tokens_param" => "max_tokens"}}
+    org_p |> Ecto.Changeset.change(param_corrections: saved) |> Repo.update!()
+    input = %{"org_id" => c.org, "id" => org_p.id, "upstream_model" => "m1"}
+
+    assert {:error, %{code: :invalid_input}} =
+             Ops.run("ai_providers.undo_correction", c.owner, Map.put(input, "project_id", c.prj))
+
+    assert Repo.get!(ProviderRow, org_p.id).param_corrections == saved
+    assert {:ok, %{param_corrections: pc}} = Ops.run("ai_providers.undo_correction", c.owner, input)
+    assert pc == %{}
+  end
+
+  test "a failed save leaves the healed response alone" do
+    # settings that make the save raise stand in for a DB error
+    p = Map.put(provider("https://api.openai.com/v1"), :settings, ["bad"])
+    a = %Attempt{correction: {%{"drop_params" => ["top_p"]}, "w"}, upstream_model: "m1"}
+    assert capture_log(fn -> assert :ok = Adapter.healed(p, a) end) =~ "auto-correction failed"
+  end
+
   defp row_provider(c),
     do: %{id: c.provider, settings: %{}, param_corrections: prow(c).param_corrections}
 

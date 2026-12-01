@@ -187,11 +187,10 @@ export const aiConfigEn = {
     "Auto sends max_completion_tokens to api.openai.com and the client's field elsewhere.",
   "ai.set_drop_params": "Never send",
   "ai.drop_params_none": "Nothing",
+  "ai.drop_params_provider": "As the provider",
   "ai.set_force_effort": "Reasoning effort sent",
   "ai.force_effort_default": "As requested",
   "ai.set_auto_correct": "Auto-correct rejected parameters",
-  "ai.set_auto_correct_hint":
-    "When the model rejects a parameter, retry once with it renamed or dropped.",
   "ai.set_save_corrections": "Save auto-corrections",
   "ai.set_save_corrections_hint":
     "Later requests go out corrected on every server, also after a restart.",

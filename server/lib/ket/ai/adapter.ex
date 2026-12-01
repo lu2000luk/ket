@@ -31,6 +31,7 @@ defmodule Ket.AI.Adapter do
   alias Ket.AI.{Attempt, Audio, ParamCorrections, Probe, Provider, Usage}
   alias Ket.Error
   alias Ket.Scripts.Observe.Redact
+  require Logger
 
   @type kind ::
           :chat | :embedding | :rerank | :image | :video | :tts | :stt | :decision | :realtime
@@ -492,8 +493,14 @@ defmodule Ket.AI.Adapter do
   A no-op for an attempt the self-heal did not change.
   """
   @spec healed(map(), Attempt.t()) :: :ok
-  def healed(p, %Attempt{correction: {correction, warning}, upstream_model: m}),
-    do: ParamCorrections.save(p, m, correction, warning)
+  def healed(p, %Attempt{correction: {correction, warning}, upstream_model: m}) do
+    ParamCorrections.save(p, m, correction, warning)
+  rescue
+    # the upstream answered (and is billed); a failed save must not turn that into an error
+    e ->
+      Logger.warning("ai: saving the auto-correction failed: #{Exception.message(e)}")
+      :ok
+  end
 
   def healed(_p, _a), do: :ok
 

@@ -186,6 +186,7 @@ describe("/ai/providers", () => {
     const sheet = await findByRole("dialog");
     const group = within(sheet).getByRole("group", { name: "Request parameters" });
     expect(within(group).getByText("Sends max_completion_tokens · Drops temperature")).toBeTruthy();
+    expect(within(group).getByText(corrected["gpt-5.1"].warning)).toBeTruthy();
 
     await user.click(within(group).getByRole("button", { name: "Undo the correction of gpt-5.1" }));
     await waitFor(() => expect(sent(a, "ai_providers.undo_correction")).toHaveLength(1));

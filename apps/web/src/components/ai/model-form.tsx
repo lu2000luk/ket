@@ -250,45 +250,49 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
         {chip("price_cache_write_5m", t("ai.price_cache_write_mtok"), "3.75")}
         {chip("price_request", t("ai.price_request_usd"), "0.001")}
         {chip("release_date", t("ai.release_date"), "2026-01-31")}
-        <OptionalField
-          label={t("ai.request_params")}
-          set={Object.values(params).some((v) => v != null && (!Array.isArray(v) || v.length > 0))}
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField
-              label={t("ai.set_max_tokens_param")}
-              value={params.max_tokens_param ?? "default"}
-              options={[
-                ["default", t("ai.max_tokens_param_default")],
-                ["max_tokens", "max_tokens"],
-                ["max_completion_tokens", "max_completion_tokens"],
-              ]}
-              onChange={(v) => setParam("max_tokens_param", v === "default" ? null : v)}
-            />
-            <SelectField
-              label={t("ai.set_force_effort")}
-              value={params.force_reasoning_effort ?? "default"}
-              options={[
-                ["default", t("ai.force_effort_default")],
-                ...FORCED_EFFORTS.map((e): [string, string] => [e, e]),
-              ]}
-              onChange={(v) => setParam("force_reasoning_effort", v === "default" ? null : v)}
-            />
-          </div>
-          <div className="flex w-full flex-col gap-2">
-            <span className="font-medium text-sm">{t("ai.set_drop_params")}</span>
-            <Picker
-              multiple
-              chips
-              label={t("ai.set_drop_params")}
-              placeholder={t("ai.max_tokens_param_default")}
-              className="w-full"
-              options={DROPPABLE_PARAMS.map((p) => ({ value: p, label: p }))}
-              value={params.drop_params ?? []}
-              onChange={(v) => setParam("drop_params", v)}
-            />
-          </div>
-        </OptionalField>
+        {kind === "chat" && (
+          <OptionalField
+            label={t("ai.request_params")}
+            set={Object.values(params).some(
+              (v) => v != null && (!Array.isArray(v) || v.length > 0),
+            )}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField
+                label={t("ai.set_max_tokens_param")}
+                value={params.max_tokens_param ?? "default"}
+                options={[
+                  ["default", t("ai.max_tokens_param_default")],
+                  ["max_tokens", "max_tokens"],
+                  ["max_completion_tokens", "max_completion_tokens"],
+                ]}
+                onChange={(v) => setParam("max_tokens_param", v === "default" ? null : v)}
+              />
+              <SelectField
+                label={t("ai.set_force_effort")}
+                value={params.force_reasoning_effort ?? "default"}
+                options={[
+                  ["default", t("ai.force_effort_default")],
+                  ...FORCED_EFFORTS.map((e): [string, string] => [e, e]),
+                ]}
+                onChange={(v) => setParam("force_reasoning_effort", v === "default" ? null : v)}
+              />
+            </div>
+            <div className="flex w-full flex-col gap-2">
+              <span className="font-medium text-sm">{t("ai.set_drop_params")}</span>
+              <Picker
+                multiple
+                chips
+                label={t("ai.set_drop_params")}
+                placeholder={t("ai.drop_params_provider")}
+                className="w-full"
+                options={DROPPABLE_PARAMS.map((p) => ({ value: p, label: p }))}
+                value={params.drop_params ?? []}
+                onChange={(v) => setParam("drop_params", v)}
+              />
+            </div>
+          </OptionalField>
+        )}
         <OptionalField label={t("ai.other_fields")} set={otherText !== ""}>
           <JsonField
             label={t("ai.other_fields")}

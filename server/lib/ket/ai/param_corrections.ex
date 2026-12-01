@@ -144,6 +144,7 @@ defmodule Ket.AI.ParamCorrections do
           {:ok, {map(), map()}} | {:error, Error.t()}
   def undo(target, id, model, field) do
     with {:ok, %{row: row}} <- Providers.get(target, id),
+         :ok <- own(target, row),
          {:ok, prev} <- saved(row, model),
          :ok <- field_saved(prev, field) do
       all = row.param_corrections || %{}
@@ -159,6 +160,12 @@ defmodule Ket.AI.ParamCorrections do
       {:ok, {prev, %{"param_corrections/#{model}" => [fields(prev), fields(kept)]}}}
     end
   end
+
+  # same rule as Providers.update: an inherited org provider is only changed at org scope
+  defp own(%{project_id: pid}, %{project_id: nil}) when not is_nil(pid),
+    do: {:error, Error.new(:invalid_input, "an org provider is changed at org scope")}
+
+  defp own(_target, _row), do: :ok
 
   defp saved(row, model) do
     case Map.get(row.param_corrections || %{}, model) do
