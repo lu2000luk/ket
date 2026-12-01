@@ -1116,8 +1116,8 @@ declare global {
        *  (ket-cache-key, prompt_cache_key) or its opening messages (history). */
       readonly identifiedBy: "explicit" | "cache_key" | "history";
       /** false when "Store conversations" is off (env, key or ket-store-conversation): no row or history is kept;
-       *  the state lives in proxy memory for 30 idle minutes, so overrides last that long on the node that served
-       *  it, and ai.conversation.ended never fires (04 §9). */
+       *  the state lives in proxy memory for 30 idle minutes (shared by every node), so overrides last that long,
+       *  and ai.conversation.ended never fires (04 §9). */
       readonly stored: boolean;
       messages(opts?: { last?: number }): Promise<AiMessage[]>;   // only if body logging is on
       /** Sticky override. From a sync hook that runs before routing (newMessage, started, initialPickModel) it also applies to this

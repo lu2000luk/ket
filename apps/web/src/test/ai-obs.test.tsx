@@ -176,6 +176,16 @@ describe("AI pages", () => {
         },
       ),
     );
+
+    // a usr_ id filters by that user
+    const box = screen.getByLabelText(t("aio.search_conversation"));
+    await user.clear(box);
+    await user.type(box, "usr_9");
+    await waitFor(() =>
+      expect(a.calls.filter((c) => c.name === "ai_conversations.list").at(-1)?.input).toMatchObject(
+        { user_id: "usr_9" },
+      ),
+    );
   });
 
   it("says when conversations are rebuilt from the request log, and filters by provider", async () => {

@@ -174,7 +174,7 @@ defmodule Ket.AI.Settings do
   @doc """
   "Store conversations" (04 §9, owner item 3i): the env's override ?? the project's value ?? true. Both are
   `"store_conversations"` under `"ai"` in that scope's `settings` JSON. Off: no `ai_conversations` rows and no
-  `shard_state` entries; a conversation's state lives in node memory for the idle timeout (`Ket.AI.Conversations`).
+  `shard_state` entries; a conversation's state lives only in memory at its shard owner for the idle timeout (`Ket.AI.Conversations`).
   """
   @spec store_conversations(map() | nil, map() | nil) :: boolean()
   def store_conversations(project_settings, env_settings) do

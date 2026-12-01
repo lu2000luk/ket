@@ -235,7 +235,30 @@ defmodule Ket.AI.PromptCacheTest do
     assert {:cache_key, k} = Sticky.key(:an_msg, a, [])
     assert Sticky.key(:an_msg, b, []) == {:cache_key, k}
     # without a marker the history hash decides as before
-    assert {:hash, _} = Sticky.key(:an_msg, %{a | "system" => "long rules"}, [])
+    assert {:hash, h} = Sticky.key(:an_msg, %{a | "system" => "long rules"}, [])
+
+    # a marker only on the latest turn moves every turn: the history hash stays the key
+    marked = fn text ->
+      %{"type" => "text", "text" => text, "cache_control" => %{"type" => "ephemeral"}}
+    end
+
+    t1 = %{
+      "system" => "long rules",
+      "messages" => [%{"role" => "user", "content" => [marked.("one")]}]
+    }
+
+    assert {:hash, _} = Sticky.key(:an_msg, t1, [])
+
+    t2 = %{
+      "system" => "long rules",
+      "messages" => [
+        %{"role" => "user", "content" => "one"},
+        %{"role" => "assistant", "content" => "yo"},
+        %{"role" => "user", "content" => [marked.("more")]}
+      ]
+    }
+
+    assert {:hash, ^h} = Sticky.key(:an_msg, t2, [])
   end
 
   test "a continuing conversation goes to its previous target, cold, unless it is unhealthy or not a candidate" do

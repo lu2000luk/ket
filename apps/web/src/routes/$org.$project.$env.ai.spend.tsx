@@ -182,9 +182,14 @@ function SpendPage() {
               const c = cacheOf.get(g.group);
               return c?.requests ? pct((c.cache_hits ?? 0) / c.requests) : "–";
             },
-            title: (g) => {
+          },
+          {
+            id: "cache_tokens",
+            header: t("aio.token_hit_ratio"),
+            numeric: true,
+            cell: (g) => {
               const c = cacheOf.get(g.group);
-              return c ? `${t("aio.token_hit_ratio")}: ${pct(tokenHitRatio(c))}` : "";
+              return c ? pct(tokenHitRatio(c)) : "–";
             },
           },
           {

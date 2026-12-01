@@ -24,8 +24,6 @@ defmodule Ket.AI.PromptCache do
   @max_breakpoints 4
   @rpm :ket_ai_prompt_rpm
   @max_rpm 50_000
-  @conversations :ket_ai_conversations_mem
-  @max_conversations 100_000
 
   @doc false
   # per-key request rates live apart so client-chosen keys cannot evict warm keys or Gemini cache names
@@ -35,18 +33,6 @@ defmodule Ket.AI.PromptCache do
         {Cachex,
          [@rpm, [hooks: [hook(module: Cachex.Limit.Scheduled, args: {@max_rpm, [], []})]]]},
         id: @rpm
-      )
-
-  # unstored conversations (`Ket.AI.Conversations`, storage off): client-chosen keys, so apart from the warm set too
-  def child_spec(:conversations),
-    do:
-      Supervisor.child_spec(
-        {Cachex,
-         [
-           @conversations,
-           [hooks: [hook(module: Cachex.Limit.Scheduled, args: {@max_conversations, [], []})]]
-         ]},
-        id: @conversations
       )
 
   def child_spec(_),
@@ -59,9 +45,6 @@ defmodule Ket.AI.PromptCache do
 
   @doc "The shared Cachex name."
   def cache, do: @cache
-
-  @doc "The Cachex of unstored conversations' entries (`Ket.AI.Conversations`, \"Store conversations\" off)."
-  def conversations, do: @conversations
 
   @doc "The Cachex of per-key request rates (`Ket.AI.Router.Sticky`)."
   def rpm_cache, do: @rpm

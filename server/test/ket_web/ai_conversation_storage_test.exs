@@ -17,7 +17,6 @@ defmodule KetWeb.AIConversationStorageTest do
     Catalog,
     Conversation,
     Conversations,
-    PromptCache,
     Providers,
     Snapshot
   }
@@ -25,6 +24,7 @@ defmodule KetWeb.AIConversationStorageTest do
   alias Ket.AI.Conversations.Writer, as: ConvWriter
   alias Ket.AI.Observe.Writer
   alias Ket.QueryFixture, as: F
+  alias Ket.Shard.Store.DB.Row, as: ShardRow
   alias Ket.Tenancy.{Member, Membership}
 
   setup_all do
@@ -187,7 +187,14 @@ defmodule KetWeb.AIConversationStorageTest do
       if stored do
         match?({:ok, %{turns: ^n}}, Conversations.get(c.env, cnv))
       else
-        match?({:ok, %{turns: ^n}}, Cachex.get(PromptCache.conversations(), {c.env, {:cnv, cnv}}))
+        match?(
+          %{entry: %{turns: ^n}},
+          Conversations.open(
+            %{env_id: c.env, id: cnv, key_hash: "", external_id: nil, user_id: nil},
+            store: false,
+            now: System.system_time(:millisecond)
+          )
+        )
       end
     end)
   end
@@ -300,6 +307,9 @@ defmodule KetWeb.AIConversationStorageTest do
 
     :ok = ConvWriter.flush()
     refute Repo.exists?(from x in Conversation, where: x.env_id == ^c.env)
+    # the entry is volatile state at the shard owner: never flushed
+    :ok = Ket.Shard.flush()
+    refute Repo.exists?(from x in ShardRow, where: x.env_id == ^c.env)
 
     # the request log holds the turns, at metadata level (no conversation bodies)
     :ok = Writer.flush()
@@ -363,7 +373,11 @@ defmodule KetWeb.AIConversationStorageTest do
   test "ai_spend.cache: prompt-cache hits and savings per provider and alias", c do
     order!(c, "m-a;cached=4", "m-b")
     for i <- 1..3, do: chat(c, [%{role: "user", content: "q#{i}"}], [])
-    :ok = Writer.flush()
+    # the request row is pushed after the request telemetry: wait for the third
+    eventually(fn ->
+      :ok = Writer.flush()
+      match?({:ok, %{rows: [%{requests: 3}]}}, op(c, "ai_spend.cache", %{}))
+    end)
 
     assert {:ok, %{group_by: "provider", rows: [row]}} = op(c, "ai_spend.cache", %{})
     assert %{group: prv, requests: 3, cache_hits: 3, cache_read_tokens: 12} = row

@@ -296,7 +296,8 @@ export const aiConfigEn = {
   "ai.abort_needs_direct": "Turn direct access on first; the action is stored with it.",
   "ai.caching": "Caching",
   "ai.sticky": "Sticky routing",
-  "ai.sticky_hint": "Keep a conversation on one target so the provider's prompt cache stays warm.",
+  "ai.sticky_hint":
+    "Keeps a continuing conversation, or requests sharing a cache key, on its previous target so the provider's prompt cache hits.",
   "ai.response_cache": "Response cache",
   "ai.response_cache_hint": "Answer identical requests from the cache.",
   "ai.cache_ttl": "TTL (s)",

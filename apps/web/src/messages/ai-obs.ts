@@ -172,7 +172,6 @@ export const aiObsEn = {
   "aio.files_empty": "No files yet",
   "aio.files_empty_body":
     "Files feed batches, vision and file inputs. Upload a JSONL file to start a batch.",
-  "aio.filter_user": "Filter by user id",
   "aio.finish_reason": "Finish reason",
   "aio.first_version": "First version",
   "aio.first_version_hint": "With a model, the prompt starts with a first version.",
@@ -649,7 +648,7 @@ export const aiObsEn = {
   "aio.cache_hits_of": "{hits} of {turns}",
   "aio.cache_saved": "Cache savings",
   "aio.token_hit_ratio": "Cached tokens",
-  "aio.search_conversation": "Search conversation id",
+  "aio.search_conversation": "Search conversation or user id",
   "aio.storage_off": "Store conversations is off: rebuilt from the request log, last 30 days",
   "aio.storage_settings": "AI settings",
   "aio.conversations_none_found": "No conversations match",

@@ -22,15 +22,15 @@ defmodule Ket.AI.Conversations do
 
   Storage (owner item 3i, 04 §9 as built): with "Store conversations" off (`Ket.AI.Settings`, a virtual key's
   `store_conversations`, or `ket-store-conversation: false`) a conversation is still identified (sticky routing,
-  the prompt cache, the request rows' `conversation_id`), but its entry lives only in this node's memory
-  (`Ket.AI.PromptCache.conversations/0`, expiring after `conversation_idle_ms` idle): no `ai_conversations` row, no
-  `shard_state`. Hooks see it (`stored: false`); their overrides last while it stays in memory on the node that
-  served it; `ai.conversation.ended` never fires for it. `list/2` and `get/2` then read conversations derived from
+  the prompt cache, the request rows' `conversation_id`), but its entry lives only in memory at the same shard owner
+  (the volatile `:cm` field, so every node reads it; expiring after `conversation_idle_ms` idle, or earlier on idle
+  eviction or a handoff): no `ai_conversations` row, no `shard_state`. Hooks see it (`stored: false`); their
+  overrides last while it stays in memory; `ai.conversation.ended` never fires for it. `list/2` and `get/2` then read conversations derived from
   the request log (`Ket.AI.Observe.Read.conversations/3`).
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AI.{Conversation, Hooks, PromptCache, Snapshot}
+  alias Ket.AI.{Conversation, Hooks, Snapshot}
   alias Ket.AI.Conversations.Writer
   alias Ket.AI.Observe.Read
   alias Ket.{Error, Repo}
@@ -203,7 +203,7 @@ defmodule Ket.AI.Conversations do
   @doc """
   Reads the entry of `ident` at its owner: `ident` plus `entry` (a fresh one for a new conversation), `state`
   (`ok`, `new`, or `timeout` when the owner did not answer within `conversation_timeout_ms`) and `store`.
-  `opts`: `store: false` reads the node-memory entry instead (storage off), `now`.
+  `opts`: `store: false` reads the volatile entry instead (storage off), `now`.
   """
   @spec open(ident() | nil, keyword()) :: map() | nil
   def open(ident, opts \\ [])
@@ -213,10 +213,8 @@ defmodule Ket.AI.Conversations do
     now = Keyword.get(opts, :now, now_ms())
     store = Keyword.get(opts, :store, true)
 
-    found =
-      if store,
-        do: read(ident, cfg(:conversation_timeout_ms, @timeout_ms)),
-        else: mem_read(ident)
+    timeout = cfg(:conversation_timeout_ms, @timeout_ms)
+    found = if store, do: read(ident, timeout), else: mem_read(ident, timeout)
 
     {state, entry} =
       case found do
@@ -228,29 +226,44 @@ defmodule Ket.AI.Conversations do
     Map.merge(ident, %{entry: entry, state: state, store: store})
   end
 
-  # --- node memory (storage off) ----------------------------------------------------------------------------------
+  # --- volatile owner entry (storage off) -------------------------------------------------------------------------
 
-  defp mem_read(ident) do
-    case Cachex.get(PromptCache.conversations(), key(ident)) do
-      {:ok, %{} = e} -> {:ok, e}
-      _ -> {:ok, nil}
+  # the entry sits at the same shard owner under the volatile `:cm` (`Ket.Shard.State`): every node sees it, it is
+  # never flushed (no `shard_state` row) and is dropped by idle eviction or a handoff
+  defp mem_read(ident, timeout) do
+    Ket.Shard.read(key(ident), {__MODULE__, :peek_mem, [now_ms()]}, timeout: timeout)
+  catch
+    _, _ -> :timeout
+  end
+
+  defp mem_update(conv, op, args),
+    do: Ket.Shard.cast(key(conv), {__MODULE__, op, [ident(conv) | args] ++ [now_ms()]})
+
+  @doc false
+  def peek_mem(state, now), do: {{:ok, live_mem(state, now)}, state}
+
+  defp live_mem(state, now) do
+    case Map.get(state, :cm) do
+      %{last_seen_ms: seen} = e -> if now - seen < cfg(:conversation_idle_ms, @idle_ms), do: e
+      _ -> nil
     end
   end
 
-  # read-modify-write of one key (Cachex locks it), idle expiry renewed on every change
-  defp mem_update(conv, fun) do
-    cache = PromptCache.conversations()
-    k = key(conv)
-    fresh = new_entry(ident(conv), now_ms())
-
-    Cachex.get_and_update(cache, k, fn
-      %{} = e -> {:commit, fun.(e)}
-      _ -> {:commit, fun.(fresh)}
-    end)
-
-    Cachex.expire(cache, k, cfg(:conversation_idle_ms, @idle_ms))
-    :ok
+  @doc false
+  def change_mem(state, ident, changes, now) do
+    e = put_changes(live_mem(state, now) || new_entry(ident, now), changes)
+    {:ok, Map.put(state, :cm, %{e | last_seen_ms: now})}
   end
+
+  @doc false
+  def add_mem(state, ident, delta, now),
+    do:
+      {:ok,
+       Map.put(
+         state,
+         :cm,
+         counted(live_mem(state, now) || new_entry(ident, now), ident, delta, now)
+       )}
 
   defp stored?(conv), do: Map.get(conv, :store, true) != false
 
@@ -366,13 +379,13 @@ defmodule Ket.AI.Conversations do
   def persist(conv, changes) do
     if stored?(conv),
       do: Ket.Shard.cast(key(conv), {__MODULE__, :change, [ident(conv), changes, now_ms()]}),
-      else: mem_update(conv, &put_changes(&1, changes))
+      else: mem_update(conv, :change_mem, [changes])
 
     %{conv | entry: put_changes(conv.entry, changes)}
   end
 
   @doc """
-  After the response (cast to the owner, or the node-memory entry with storage off): counters (`usage` normalized,
+  After the response (cast to the owner; its volatile entry with storage off): counters (`usage` normalized,
   `cost_micros`), `messages` (the request's conversation length), `target` (`{prv_id, upstream_model}`),
   `provider` (its slug), `key_id`, `alias_id`, `user_id` (the request's verified `usr_` id), `message_id`, and
   optional entry `changes`.
@@ -382,8 +395,7 @@ defmodule Ket.AI.Conversations do
     if stored?(conv) do
       Ket.Shard.cast(key(conv), {__MODULE__, :add, [ident(conv), delta, now_ms()]})
     else
-      now = now_ms()
-      mem_update(conv, &counted(&1, ident(conv), delta, now))
+      mem_update(conv, :add_mem, [delta])
     end
   end
 

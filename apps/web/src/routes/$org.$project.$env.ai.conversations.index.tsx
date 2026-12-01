@@ -1,5 +1,5 @@
 // AI conversations (08 §2.5 `/ai/conversations`, 04 §9): the env's conversations last seen first through
-// ai_conversations.list, searched by id (`?q=`) and filtered by provider, alias and the user / key scopes links set;
+// ai_conversations.list, searched by id or usr_ id (`?q=`) and filtered by provider, alias and the user / key scopes links set;
 // each row shows how the conversation was identified, the provider/model it is pinned to and its prompt-cache hits.
 // With "Store conversations" off the list is rebuilt from the request log (owner item 3i). A row opens the timeline.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -70,7 +70,8 @@ function ConversationsPage() {
     env_id: env.id,
     limit: 50,
     ...filterInput,
-    ...(qParam ? { q: qParam } : {}),
+    // a typed or pasted usr_ id finds that user's conversations
+    ...(qParam ? (qParam.startsWith("usr_") ? { user_id: qParam } : { q: qParam }) : {}),
   });
   const rows = q.data?.pages.flatMap((p) => p.conversations ?? []);
   const derived = q.data?.pages[0]?.source === "requests";

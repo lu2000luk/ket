@@ -365,7 +365,7 @@ defmodule Ket.AI.ConversationsTest do
     assert %{source: "cache_key"} = id.(%{"prompt_cache_key" => "pk"}, [], {"usr_a", "k"})
   end
 
-  test "storage off: the entry lives in node memory, no row and no shard state (owner item 3i)",
+  test "storage off: the entry is volatile state at the owner, no row and no shard state (owner item 3i)",
        c do
     ident = Conversations.explicit(c.env, "mem-1", nil)
     conv = Conversations.open(ident, store: false)
@@ -380,6 +380,14 @@ defmodule Ket.AI.ConversationsTest do
 
     fx = [%{"t" => "ai.conversation.set_model", "model" => "cheaper"}]
     conv = Conversations.persist(conv, Conversations.changes(fx))
+    # both are casts to the owner
+    eventually(fn ->
+      match?(
+        %{entry: %{turns: 1, model_override: m}} when m != nil,
+        Conversations.open(ident, store: false)
+      )
+    end)
+
     again = Conversations.open(ident, store: false)
 
     assert %{
@@ -392,6 +400,8 @@ defmodule Ket.AI.ConversationsTest do
 
     :ok = Writer.flush()
     refute Repo.get(Ket.AI.Conversation, ident.id)
+    :ok = Ket.Shard.flush()
+    assert {:ok, {%{}, 0}} = DB.load(nil, Conversations.key(ident))
     # nothing reached the owner either: the stored side starts fresh
     assert %{state: "new"} = Conversations.open(ident)
   end

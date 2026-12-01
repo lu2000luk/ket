@@ -4,8 +4,8 @@ defmodule Ket.AI.Router.Sticky do
 
     * `key/3`: `session_id` (body, ≤ 256 bytes) > `x-session-id` > `ket-conversation-id` (headers) → `{:explicit, k}`;
       else a cache key the client chose → `{:cache_key, k}`: the `ket-cache-key` header, the body's
-      `prompt_cache_key`, or (Anthropic) the hash of the prompt through its first `cache_control` breakpoint (tools,
-      system, messages); else `sha256(canonical first system|developer message ‖ canonical first non-system
+      `prompt_cache_key`, or (Anthropic) the hash of the tools and system through their first `cache_control`
+      breakpoint (a marker only in the messages moves every turn, so it is not a key); else `sha256(canonical first system|developer message ‖ canonical first non-system
       message)` → `{:hash, k}`. Canonical = the JSON of that one message with sorted keys. A cache key outranks the
       history hash (owner item 3i): requests that share a cached prefix belong on one target even when they are
       different conversations. Gemini bodies are not decoded on the hot path (§19 L1), so they only get explicit keys.
@@ -75,13 +75,13 @@ defmodule Ket.AI.Router.Sticky do
     end
   end
 
-  # Anthropic: the prompt through its first cache_control marker, in cache order (tools, system, messages)
+  # Anthropic: the tools and system through their first cache_control marker (cache order). A marker in the messages
+  # is not a key: clients move it to the latest turn, so its hash changes every turn and never warms, and hashing
+  # the history would encode every image on the hot path; those requests keep the history hash.
   defp breakpoint(:an_msg, body) do
-    parts =
-      list(body["tools"]) ++
-        system_blocks(body["system"]) ++ Enum.flat_map(list(body["messages"]), &message_parts/1)
+    parts = list(body["tools"]) ++ system_blocks(body["system"])
 
-    case Enum.find_index(parts, &marked?/1) do
+    case Enum.find_index(parts, &match?(%{"cache_control" => %{}}, &1)) do
       nil -> nil
       i -> :crypto.hash(:sha256, ["bp:", canonical(Enum.take(parts, i + 1))])
     end
@@ -97,16 +97,6 @@ defmodule Ket.AI.Router.Sticky do
   defp system_blocks(_), do: []
 
   # a message's content blocks, each tagged with its role so a marker splits the history between messages
-  defp message_parts(%{"content" => c} = m) when is_list(c),
-    do: Enum.map(c, &%{"role" => m["role"], "block" => &1})
-
-  defp message_parts(m) when is_map(m), do: [m]
-  defp message_parts(_), do: []
-
-  defp marked?(%{"cache_control" => %{}}), do: true
-  defp marked?(%{"block" => %{"cache_control" => %{}}}), do: true
-  defp marked?(_), do: false
-
   defp header(headers, name) do
     case List.keyfind(headers, name, 0) do
       {_, v} -> v

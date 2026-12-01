@@ -18,6 +18,7 @@ import {
   SheetPopup,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Tip } from "@/components/ui/tooltip";
 import {
   type AiRequest,
   type Conversation,
@@ -446,9 +447,15 @@ export function RequestDrawer({
 export function IdentifiedBy({ value }: { value?: Conversation["identified_by"] }) {
   if (!value) return <span className="text-muted-foreground">–</span>;
   return (
-    <span title={t(`aio.ident_${value}_hint` as MessageKey)} className="text-muted-foreground">
-      {t(`aio.ident_${value}` as MessageKey)}
-    </span>
+    <Tip label={t(`aio.ident_${value}_hint` as MessageKey)}>
+      <span
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the hint must reach keyboard and touch users
+        tabIndex={0}
+        className="rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {t(`aio.ident_${value}` as MessageKey)}
+      </span>
+    </Tip>
   );
 }
 
