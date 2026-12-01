@@ -23,6 +23,22 @@ defmodule Ket.Ops.AI.Eval do
         name: %Schema{type: :string},
         description: %Schema{type: :string, nullable: true},
         item_count: %Schema{type: :integer},
+        origin: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description:
+            "where the items came from: {kind: huggingface, dataset, config, split, public, url} or " <>
+              "{kind: preprocess, from, from_slug, script}"
+        },
+        job: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description:
+            "the last job writing into it: {kind: hf_import | preprocess, status: queued | running | done | " <>
+              "failed, total, done, added, skipped, error, started_at, finished_at}"
+        },
         inserted_at: %Schema{type: :string, format: :"date-time"},
         updated_at: %Schema{type: :string, format: :"date-time"}
       }
@@ -253,6 +269,8 @@ defmodule Ket.Ops.AI.Eval do
         :name,
         :description,
         :item_count,
+        :origin,
+        :job,
         :inserted_at,
         :updated_at
       ])
@@ -334,11 +352,26 @@ defmodule Ket.Ops.AI.Eval do
           name: "Support tickets",
           description: "real tickets with the answer we want",
           item_count: 120,
+          origin: nil,
+          job: nil,
           inserted_at: @at,
           updated_at: @at
         },
         extra
       )
+
+  def job_example(kind),
+    do: %{
+      "kind" => kind,
+      "status" => "queued",
+      "total" => 200,
+      "done" => 0,
+      "added" => 0,
+      "skipped" => 0,
+      "error" => nil,
+      "started_at" => @at,
+      "finished_at" => nil
+    }
 
   def item_example,
     do: %{

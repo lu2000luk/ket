@@ -645,6 +645,7 @@ export const scratchpad = {
   insight: loader("insight"),
   crash: loader("crash"),
   session: loader("session"),
+  dataset: loader("dataset"),
 };
 
 const duration = (ms: number) => (n: number) => n * ms;
@@ -833,6 +834,7 @@ export const ai = defs(
       },
     ),
     eval: defs({}, { score: "ai.eval.score" }),
+    dataset: defs({}, { preprocess: "dataset.preprocess" }),
     prompts: {
       async get(
         slug: string,

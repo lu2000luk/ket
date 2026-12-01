@@ -579,6 +579,7 @@ Timeouts are default / max and apply to the sync variant.
 | `ai.satisfactionEstimated` | `ai.satisfactionEstimated` | satisfaction estimate written (AI) | — | 5 s / 30 s | logged | — | v1 |
 | `ai.budgetExceeded` | `ai.budgetExceeded` | budget threshold crossed (AI budgets); the budget's own action applies regardless | — | 5 s / 30 s | logged | — | v1 |
 | `ai.eval.score` | `ai.eval.score` | an evaluator scored a sampled request (AI evals) | — | 5 s / 30 s | logged | `ai.conversation.*` | later |
+| `dataset.preprocess` | `ai.dataset.preprocess` | an eval dataset preprocess (dry run or apply) sends a batch of 1–200 entries to the chosen script (04 §15.3; added Milestone F, owner item 3g) | the batch is written to the new dataset | 10 s / 60 s | **fail-closed**: the preprocess stops with the error | returns `DatasetEntry[] \| undefined` (undefined keeps the batch). No `.background` | v1 |
 | `flags.evaluate:<key>` | `flags.flag(k).evaluate` | server-side eval of a flag whose env rules contain a `script` rule (flags) | the evaluation result | 20 ms / 50 ms | **fail-open**: rule result without the script rule | returns variant key `\| undefined`. Cached per (user, flag, cfg_v) 60 s in shard | v1 |
 | `schedules.cron:<name>` | `schedules.cron(name, expr).run` | minute scheduler (Oban) | the job finishes (**always durable**) | 60 s / 15 min | retried; missed runs not backfilled (opt-in `catchUp: true`) | — | v1 |
 | `jobs.run:<name>` | `jobs.job(name).run` | `jobs.enqueue` (Oban) | the job finishes (**always durable**) | 30 s / 15 min | retried → discarded (dead letter) | — | v1 |
@@ -1224,6 +1225,22 @@ declare global {
     }
     /** A score in 0..1 (passed when ≥ 0.5), a pass/fail boolean, or both with a reason; undefined leaves the item unscored. */
     type EvalScore = number | boolean | { score?: number; passed?: boolean; reason?: string };
+    /** A dataset item in Ket's import format (04 §15.3): `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`. */
+    interface DatasetEntry {
+      /** The source item's `dsi_…` id (sent to the hook; ignored in what it returns). */
+      readonly id?: string;
+      readonly input?: string; readonly messages?: ReadonlyArray<AiMessage>; readonly variables?: Readonly<JsonObject>;
+      readonly expected?: string | null; readonly metadata?: Readonly<JsonObject>;
+    }
+    /** dataset.preprocess (04 §15.3): a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess. */
+    interface DatasetPreprocessContext extends BaseContext {
+      readonly dataset: { readonly id: string; readonly slug: string; readonly name: string };
+      readonly entries: ReadonlyArray<DatasetEntry>;
+      /** `dryRun`: the entries come from the dry run's sample and nothing is written. */
+      readonly batch: { readonly index: number; readonly size: number; readonly dryRun: boolean };
+      /** The `args` the preprocess was started with ({} when none). */
+      readonly args: Readonly<JsonObject>;
+    }
     /** Model kinds the proxy serves (04 §24.1). */
     type AiModelKind = "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";
     /** The client-facing request shape a request arrived in (04 §2.1, §24). */
@@ -1304,6 +1321,8 @@ declare global {
       get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
       get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
       eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
+      /** Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess. */
+      dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // 04 §15.3
       /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
       models(): ModelRegistry;
       /** AI prompts of the project (04 §15.1); needs ai: ["prompts"]. Works whatever the AI request templating setting. */
@@ -1958,7 +1977,7 @@ declare global {
     }
 
     // ───────── scratchpad (§22) ─────────
-    type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session";
+    type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session" | "dataset";
     interface ScratchContext { readonly kind: ScratchKind; readonly id: string; readonly data: JsonValue }
     /** Page context of a scratch run, loaded through the read Ops with the caller's permissions. */
     interface ScratchpadUtils {
@@ -1975,6 +1994,8 @@ declare global {
       crash(id: string): Promise<JsonObject>;
       /** The session's events, oldest first (at most 1000; `truncated` past that). */
       session(id: string): Promise<{ id: string; events: JsonObject[]; truncated: boolean }>;
+      /** An eval dataset (`dst_…` id or slug) with its first 200 entries in the import format (`truncated` past that). */
+      dataset(id: string): Promise<{ dataset: JsonObject; entries: DatasetEntry[]; truncated: boolean }>;
     }
 
     interface KetError extends Error { readonly code: "deadline_exceeded" | "forbidden_capability" | "unknown_model" | "unknown_client" | "conflict"
@@ -3209,7 +3230,7 @@ Owner: "a js scratchpad ... write a script and run it with your user capabilitie
 - **Op `scripts.scratch_run`** (env-scoped, permission `scripts:test`, risk `read` unless writes are allowed): input `{env_id, source, lang: ts|js, context?: {kind, id}, allow_writes?: bool, timeout_ms? (≤ 30 000), args?}`. The source is bundled in memory by the §9.2 pipeline (esm.sh imports allowed, pinned for the run only) and invoked once on the pool as entrypoint `scratch` — no `script_versions` row, no deployment, nothing stored except an audit row and a short-lived log buffer.
 - **Capabilities = the caller's permissions.** The bridge ceiling for a scratch invocation is the member's (or key's) permission set in that env, intersected with the bridge op catalog. Without `allow_writes` only read ops are allowed (every write op answers `forbidden` with `details.reason: "scratch_read_only"`); with `allow_writes` writes are allowed and, in a `production` env, the Op needs `confirm: true` (the dashboard asks). Writes are audited as the member with `via: "scratchpad"` and the run id.
 - **Live logs**: `scripts.scratch_run` returns `{run_id}` at once; `GET /api/v1/environments/:env_id/scratch_runs/:run_id/stream` (SSE, also an Op `scripts.scratch_stream`) streams `log` (console.*), `call` (each bridge op with duration and outcome, args redacted like §14), `result` (the return value, JSON, ≤ 1 MiB) and `error` events, then `done` with CPU/wall time. The buffer is kept 10 min on the running node for reconnects (`Last-Event-ID`); `scripts.scratch_cancel` kills the invocation.
-- **Page context**: `utils.scratchpad.user(id)`, `.event(uuid)`, `.flag(key)`, `.cohort(id)`, `.insight(id)`, `.crash(id)`, `.session(id)` load the entity through the normal read Ops (so the caller's permissions apply), and `utils.scratchpad.current()` returns the `context` the run was started with (`{kind, id, data}`). Typed in `@ket/script-types` under `ScratchpadUtils`; only available to the `scratch` entrypoint.
+- **Page context**: `utils.scratchpad.user(id)`, `.event(uuid)`, `.flag(key)`, `.cohort(id)`, `.insight(id)`, `.crash(id)`, `.session(id)` and (added Milestone F, owner item 3g) `.dataset(id)` (an eval dataset with its first 200 entries in the import format, what `dataset.preprocess` sees) load the entity through the normal read Ops (so the caller's permissions apply), and `utils.scratchpad.current()` returns the `context` the run was started with (`{kind, id, data}`). Typed in `@ket/script-types` under `ScratchpadUtils`; only available to the `scratch` entrypoint.
 - **Limits**: CPU and wall time (default 10 s, max 30 s), memory per the pool, egress per §5.5, per-member rate limit (30 runs/min) and at most 3 concurrent runs per member; `ket_scripts_scratch_runs_total{outcome}`.
 - **Save as script**: Op `scripts.scratch_promote` creates a script draft from the source (the dashboard opens it in the editor).
 - `ket scratch <file>` in `@ket/cli` runs a local file the same way against an instance.

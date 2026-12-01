@@ -36,6 +36,9 @@ defmodule Ket.AI.Evals do
   @doc "Most items one `add_items/4` or import takes."
   def max_items_per_add, do: @max_items_per_add
 
+  @doc "Most items a dataset holds."
+  def max_items_per_dataset, do: @max_items_per_dataset
+
   # --- datasets ---------------------------------------------------------------------------------------------------
 
   @doc "A page of the project's datasets by slug."

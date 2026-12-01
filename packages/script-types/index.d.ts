@@ -549,6 +549,22 @@ declare global {
     }
     /** A score in 0..1 (passed when ≥ 0.5), a pass/fail boolean, or both with a reason; undefined leaves the item unscored. */
     type EvalScore = number | boolean | { score?: number; passed?: boolean; reason?: string };
+    /** A dataset item in Ket's import format (04 §15.3): `input` is one user message, `messages` a whole exchange; prompt `variables`, the `expected` output and free `metadata`. */
+    interface DatasetEntry {
+      /** The source item's `dsi_…` id (sent to the hook; ignored in what it returns). */
+      readonly id?: string;
+      readonly input?: string; readonly messages?: ReadonlyArray<AiMessage>; readonly variables?: Readonly<JsonObject>;
+      readonly expected?: string | null; readonly metadata?: Readonly<JsonObject>;
+    }
+    /** dataset.preprocess (04 §15.3): a batch (1–200) of a dataset's entries, from the preprocess dry run or apply of the dataset page or Op ai_eval_datasets.preprocess. */
+    interface DatasetPreprocessContext extends BaseContext {
+      readonly dataset: { readonly id: string; readonly slug: string; readonly name: string };
+      readonly entries: ReadonlyArray<DatasetEntry>;
+      /** `dryRun`: the entries come from the dry run's sample and nothing is written. */
+      readonly batch: { readonly index: number; readonly size: number; readonly dryRun: boolean };
+      /** The `args` the preprocess was started with ({} when none). */
+      readonly args: Readonly<JsonObject>;
+    }
     /** Model kinds the proxy serves (04 §24.1). */
     type AiModelKind = "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";
     /** The client-facing request shape a request arrived in (04 §2.1, §24). */
@@ -629,6 +645,8 @@ declare global {
       get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
       get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
       eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
+      /** Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess. */
+      dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // 04 §15.3
       /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
       models(): ModelRegistry;
       /** AI prompts of the project (04 §15.1); needs ai: ["prompts"]. Works whatever the AI request templating setting. */
@@ -1283,7 +1301,7 @@ declare global {
     }
 
     // ───────── scratchpad (§22) ─────────
-    type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session";
+    type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session" | "dataset";
     interface ScratchContext { readonly kind: ScratchKind; readonly id: string; readonly data: JsonValue }
     /** Page context of a scratch run, loaded through the read Ops with the caller's permissions. */
     interface ScratchpadUtils {
@@ -1300,6 +1318,8 @@ declare global {
       crash(id: string): Promise<JsonObject>;
       /** The session's events, oldest first (at most 1000; `truncated` past that). */
       session(id: string): Promise<{ id: string; events: JsonObject[]; truncated: boolean }>;
+      /** An eval dataset (`dst_…` id or slug) with its first 200 entries in the import format (`truncated` past that). */
+      dataset(id: string): Promise<{ dataset: JsonObject; entries: DatasetEntry[]; truncated: boolean }>;
     }
 
     interface KetError extends Error { readonly code: "deadline_exceeded" | "forbidden_capability" | "unknown_model" | "unknown_client" | "conflict"

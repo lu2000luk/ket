@@ -195,7 +195,12 @@ defmodule Ket.Scripts.HookCatalog do
      "each assignment batch of up to 1000 users (05 §8.6)", "the batch is written",
      {30_000, 900_000}, :retry, "PolicyDecideContext",
      "Record<string, PolicyAssignment | null> | undefined", [],
-     keyed: true, always_durable: true, fanout: :pick}
+     keyed: true, always_durable: true, fanout: :pick},
+    {40, "dataset.preprocess", "ai.dataset.preprocess", :ai,
+     "an eval dataset preprocess (dry run or apply) sends a batch of 1-200 entries to the chosen script " <>
+       "(04 §15.3)", "the batch is written to the new dataset", {10_000, 60_000}, :closed,
+     "DatasetPreprocessContext", "DatasetEntry[] | undefined", [],
+     no_background: true, fanout: :pick}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script)
