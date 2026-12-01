@@ -1,12 +1,13 @@
 // One dashboard tile (02 §10.9 "Tiles and views"): a saved insight drawn at the tile's size under the dashboard's
 // variables, one number of it (stat, with the previous period's delta and a sparkline for trends), an SQL view tile
-// (until transforms run: its untransformed table), or markdown text. Each tile loads, fails and retries on its own
+// (until transforms run: its untransformed table), markdown text, or an action button that runs a script's job. Each tile loads, fails and retries on its own
 // (DESIGN.md "States": per-widget errors), and its menu opens, refreshes, resizes, moves and removes it.
 
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
+  ChartColumn,
   Ellipsis,
   Pencil,
   RefreshCw,
@@ -19,6 +20,7 @@ import { DataTable } from "@/components/charts/chart-frame";
 import { toColumns } from "@/components/charts/data";
 import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
+import { ActionTileBody } from "@/components/dashboards/action-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
 import { isRange, type Range } from "@/components/filter-bar";
 import { renderMarkdown } from "@/components/git/highlight";
@@ -85,6 +87,12 @@ export interface TileContext {
   sqlVariables: Record<string, unknown>;
   /** bumps on "Refresh all" */
   refresh: number;
+  /** the dashboard whose action tiles run (none on a view: its actions do not run) */
+  dashboardId?: string;
+  /** the environment asks for confirmations: action tiles ask before running unless set otherwise */
+  confirmActions?: boolean;
+  /** jobs:write: action tiles may run */
+  canRunActions?: boolean;
 }
 
 export interface TileActions {
@@ -95,6 +103,10 @@ export interface TileActions {
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
   onEditText: () => void;
+  /** edits an action tile's job, button and form */
+  onEditAction?: () => void;
+  /** edits a SQL insight tile's chart */
+  onEditChart?: () => void;
 }
 
 /** A tile's grid placement: below `lg` tiles stack (stats and KPIs two by two) at their content's height; from `lg`
@@ -162,7 +174,7 @@ export function DashboardTile({
   const bodyPx = tilePx(tile.h) - HEADER_PX - GAP_PX;
   // a widget's own refresh only where its menu exists anyway (the Overview's widgets stay menu-free)
   const onRefresh =
-    tile.type === "text" || (tile.type === "widget" && !actions.canWrite)
+    tile.type === "text" || tile.type === "action" || (tile.type === "widget" && !actions.canWrite)
       ? undefined
       : () => setRefreshing((n) => n + 1);
   const menu =
@@ -191,6 +203,16 @@ export function DashboardTile({
 
   const body = (() => {
     if (tile.type === "text") return <Markdown text={tile.text ?? ""} />;
+    if (tile.type === "action")
+      return (
+        <ActionTileBody
+          tile={tile}
+          dashboardId={ctx.dashboardId ?? ""}
+          envId={ctx.envId}
+          confirmByDefault={!!ctx.confirmActions}
+          canRun={!!ctx.canRunActions && !!ctx.dashboardId}
+        />
+      );
     if (!insight)
       return insightsLoading ? (
         <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
@@ -215,8 +237,8 @@ export function DashboardTile({
     );
   })();
 
-  // a stat, and a text tile without a title, have no header: the menu floats top right
-  if (tile.type === "stat" || (tile.type === "text" && !tile.title))
+  // a stat, and a text or action tile without a title, have no header: the menu floats top right
+  if (tile.type === "stat" || ((tile.type === "text" || tile.type === "action") && !tile.title))
     return (
       <Panel
         className={cn("relative flex flex-col overflow-hidden", span)}
@@ -224,7 +246,7 @@ export function DashboardTile({
         data-tile={tile.id}
       >
         <div className="absolute end-2 top-2 z-10">{menu}</div>
-        {tile.type === "text" ? (
+        {tile.type === "text" || tile.type === "action" ? (
           <div className="min-h-0 flex-1 overflow-auto p-4 pe-12">{body}</div>
         ) : (
           body
@@ -309,6 +331,18 @@ function TileMenu({
               <MenuItem onClick={actions.onEditText}>
                 <Pencil aria-hidden />
                 {t("dash.edit_text")}
+              </MenuItem>
+            )}
+            {tile.type === "action" && actions.onEditAction && (
+              <MenuItem onClick={actions.onEditAction}>
+                <Pencil aria-hidden />
+                {t("dash.edit_action")}
+              </MenuItem>
+            )}
+            {actions.onEditChart && (
+              <MenuItem onClick={actions.onEditChart}>
+                <ChartColumn aria-hidden />
+                {t("dash.edit_chart_ellipsis")}
               </MenuItem>
             )}
             <MenuSeparator />

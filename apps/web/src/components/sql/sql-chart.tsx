@@ -544,12 +544,15 @@ export function ChartControls({
   viz: raw,
   onChange,
   onReset,
+  actions,
 }: {
   result: SqlResult;
   viz: Viz;
   onChange: (v: Viz) => void;
   /** shown as "Use the default chart" when the viz was picked by hand */
   onReset?: () => void;
+  /** buttons at the end of the row (save, add to dashboard) */
+  actions?: ReactNode;
 }) {
   const v = normalizeViz(raw);
   const cols = result.columns;
@@ -670,6 +673,7 @@ export function ChartControls({
           </Tip>
         )}
       </div>
+      {actions && <div className="ms-auto flex flex-wrap items-end gap-2">{actions}</div>}
     </div>
   );
 }

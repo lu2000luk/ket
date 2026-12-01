@@ -36,7 +36,10 @@ import {
 } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
-import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import {
+  AddToDashboardDialog,
+  type DashboardCandidate,
+} from "@/components/dashboards/add-to-dashboard";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
@@ -84,7 +87,6 @@ import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
-import type { SavedInsight } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import {
   type Dialect,
@@ -104,6 +106,7 @@ import {
   VIZ_TYPES,
   type Viz,
   vizFits,
+  vizKey,
   vizReady,
 } from "@/lib/sql";
 import { errorMessage, toast } from "@/lib/toast";
@@ -214,7 +217,7 @@ function SqlWorkspace() {
   );
   const [saveOpen, setSaveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<{ candidate: DashboardCandidate; viz?: Viz } | null>(null);
   const [tab, setTab] = useState<string>("schema");
   const [resultTab, setResultTab] = useState<string>("table");
 
@@ -435,6 +438,83 @@ function SqlWorkspace() {
   const update = useOpMutation<Insight>("insights.update");
   const setIcon = useOpMutation<Insight>("insights.update");
   const remove = useOpMutation("insights.delete");
+  const saveChart = useOpMutation<Insight>("insights.update");
+  // the saved insight's chart, to show the chart's unsaved state against
+  const savedViz = current && isSqlInsight(current) ? knownViz(current.query.viz) : null;
+  const chartDirty = !!savedViz && vizKey(savedViz) !== vizKey(viz);
+
+  /** Saves the chart alone into the saved insight's viz (the query text keeps its own Save). */
+  function saveChartViz(active: Viz) {
+    if (!current || !isSqlInsight(current)) return;
+    saveChart.mutate(
+      { project_id: project.id, id: current.id, query: { ...current.query, viz: active } },
+      {
+        onSuccess: (i) => {
+          setCurrent(i);
+          setViz(active);
+          qc.setQueryData(["insights.get", { project_id: project.id, id: i.id }], i);
+          toast.success(t("sql.chart_saved"));
+        },
+        onError: (e) => toast.error(e),
+      },
+    );
+  }
+
+  /** The chart row's buttons: save the chart (as a new insight, or into the open one) and add it to a dashboard. */
+  const chartActions = (active: Viz) => (
+    <>
+      {current ? (
+        chartDirty && (
+          <>
+            <span className="self-center text-meta text-muted-foreground" aria-live="polite">
+              {t("sql.chart_unsaved")}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => savedViz && setViz(savedViz)}>
+              {t("sql.chart_discard")}
+            </Button>
+            <Button size="sm" loading={saveChart.isPending} onClick={() => saveChartViz(active)}>
+              <Save aria-hidden />
+              {t("sql.save")}
+            </Button>
+          </>
+        )
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setViz(active);
+            setSaveOpen(true);
+          }}
+        >
+          <Save aria-hidden />
+          {t("sql.save_as_insight")}
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          setAdding(
+            current
+              ? {
+                  candidate: current as unknown as DashboardCandidate,
+                  viz: chartDirty ? active : undefined,
+                }
+              : {
+                  candidate: {
+                    name: "",
+                    query: { ...savedQuery(), viz: active } as DashboardCandidate["query"],
+                  },
+                },
+          )
+        }
+      >
+        <LayoutDashboard aria-hidden />
+        {t("dash.add_to_ellipsis")}
+      </Button>
+    </>
+  );
 
   function savedQuery(): SqlInsightQuery {
     const types = Object.fromEntries(paramDefs.map((p) => [p.name, p.type]));
@@ -584,7 +664,11 @@ function SqlWorkspace() {
                   <Ellipsis aria-hidden />
                 </MenuTrigger>
                 <MenuPopup align="end">
-                  <MenuItem onClick={() => setAdding(true)}>
+                  <MenuItem
+                    onClick={() =>
+                      setAdding({ candidate: current as unknown as DashboardCandidate })
+                    }
+                  >
                     <LayoutDashboard aria-hidden />
                     {t("dash.add_to_ellipsis")}
                   </MenuItem>
@@ -893,7 +977,12 @@ function SqlWorkspace() {
               </TabsPanel>
               <TabsPanel value="chart" className="p-3">
                 {result ? (
-                  <ChartPanel result={result} viz={viz} setViz={setViz} />
+                  <ChartPanel
+                    result={result}
+                    viz={viz}
+                    setViz={setViz}
+                    actions={canWrite ? chartActions : undefined}
+                  />
                 ) : (
                   <ResultNote text={t("sql.run_hint")} />
                 )}
@@ -964,9 +1053,10 @@ function SqlWorkspace() {
         </AlertDialogPopup>
       </AlertDialog>
       <AddToDashboardDialog
-        insight={adding && current ? (current as unknown as SavedInsight) : null}
+        insight={adding?.candidate ?? null}
+        viz={adding?.viz as Record<string, unknown> | undefined}
         projectId={project.id}
-        onClose={() => setAdding(false)}
+        onClose={() => setAdding(null)}
       />
     </Page>
   );
@@ -1075,10 +1165,13 @@ function ChartPanel({
   result,
   viz,
   setViz,
+  actions,
 }: {
   result: SqlResult;
   viz: Viz;
   setViz(v: Viz): void;
+  /** the row's buttons for the chart as drawn */
+  actions?: (active: Viz) => ReactNode;
 }) {
   // "table" means no chart picked yet: draw the default for the result's shape
   const picked = viz.type !== "table";
@@ -1092,6 +1185,7 @@ function ChartPanel({
         viz={active}
         onChange={setViz}
         onReset={picked ? () => setViz({ type: "table" }) : undefined}
+        actions={actions?.(active)}
       />
       {vizReady(active) ? (
         <SqlChart result={result} viz={active} label={vizLabel(active)} />

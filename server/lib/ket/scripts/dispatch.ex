@@ -377,7 +377,8 @@ defmodule Ket.Scripts.Dispatch do
   limits. `:trigger_id` must be stable across the job's retries (the job or message id): the idempotency key, and
   with it every bridge write, dedupes on it. `:none` without handlers, `{:ok, %{results, effects}}` when none
   failed, otherwise `{:error, %Ket.Error{code: :hook_failed}}` (the job fails and Oban retries), and
-  `{:error, %Ket.Error{code: :unavailable}}` on a node without the dispatcher.
+  `{:error, %Ket.Error{code: :unavailable}}` on a node without the dispatcher. `:inv_id` names the invocation
+  (only with `:script`, whose one handler it is).
   """
   @spec run_job(String.t(), String.t(), (-> map()), keyword()) ::
           :none | {:ok, map()} | {:error, Error.t()}
@@ -834,7 +835,9 @@ defmodule Ket.Scripts.Dispatch do
   defp invoke(h, t, ctx, s) do
     t0 = System.monotonic_time(:microsecond)
     remaining = s.deadline - now_ms()
-    inv = Ket.ID.generate("inv")
+
+    # `:inv_id`: a caller that links to the invocation (a dashboard action) names it; one handler per run there
+    inv = s.opts[:inv_id] || Ket.ID.generate("inv")
 
     {out, resp} =
       cond do

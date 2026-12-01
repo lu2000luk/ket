@@ -16845,6 +16845,65 @@
         "x-struct": "Elixir.Ket.Ops.AI.Request",
         "x-validate": null
       },
+      "DashboardsRunActionOutput": {
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "why the job failed (error)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inv_id": {
+            "description": "the invocation (script_invocations.get)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "job": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "what the job returned (ok)",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "script",
+          "job",
+          "args",
+          "inv_id"
+        ],
+        "title": "DashboardsRunActionOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.RunAction.Output",
+        "x-validate": null
+      },
       "FindingsPage": {
         "properties": {
           "findings": {
@@ -88229,6 +88288,148 @@
         "x-ket-permission": "audit:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/dashboards/{id}/tiles/{tile_id}/run": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs an action tile of a dashboard: the tile's script job (`jobs.run:<job>` of a script deployed in env_id)\nwith `params` as the job's args (each declared param, else its default; required ones must be given). Waits\nfor the job and returns status ok with what it returned, or status error with why it failed, and the inv_id\nof the invocation. Needs insights:read on the project as well.\n",
+        "operationId": "dashboards.run_action",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): where the job runs",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): where the job runs",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the action tile's `id`",
+            "in": "path",
+            "name": "tile_id",
+            "required": true,
+            "schema": {
+              "description": "the action tile's `id`",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "the tile's params by name; a missing one takes its default",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.RunAction.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "run a refund button",
+                    "value": {
+                      "args": {
+                        "notify": true,
+                        "order_id": "ord_123"
+                      },
+                      "error": null,
+                      "inv_id": "inv_01jdc5m2v0ewsr4r3ph1yt8q9k",
+                      "job": "refund",
+                      "result": {
+                        "refunded": 1200
+                      },
+                      "script": "billing",
+                      "status": "ok"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsRunActionOutput"
+                }
+              }
+            },
+            "description": "Run a dashboard action"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a dashboard action",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "params": {
+                "notify": true,
+                "order_id": "ord_123"
+              },
+              "tile_id": "t1a2b3c4d"
+            },
+            "note": "run a refund button"
+          }
+        ],
+        "x-ket-permission": "jobs:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/c/v1/users/{app_user_id}/values": {

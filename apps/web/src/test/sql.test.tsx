@@ -547,3 +547,99 @@ describe("SQL editor", () => {
     );
   });
 });
+
+describe("SQL editor chart actions", () => {
+  async function chart(r: ReturnType<typeof renderRoute>) {
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("table");
+    await r.user.click(r.getByRole("tab", { name: "Chart" }));
+    await r.findByRole("figure");
+  }
+
+  it("saves the drawn chart as a new insight", async () => {
+    const api = setup(
+      {
+        "insights.create": (i) => insight({ id: "ins_new", name: i.name, query: i.query }),
+        "insights.get": () => insight({ id: "ins_new", name: "Top" }),
+      },
+      writer(),
+    );
+    const r = renderRoute(PATH, { api });
+    await chart(r);
+    await r.user.click(r.getByRole("button", { name: "Save as insight" }));
+    const dialog = await r.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Top" } });
+    await r.user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(r.router.state.location.search).toEqual({ insight: "ins_new" }));
+    expect(api.calls.find((c) => c.name === "insights.create")?.input).toMatchObject({
+      name: "Top",
+      query: { kind: "sql", viz: { x: "event", y: ["n"] } },
+    });
+  });
+
+  it("adds an unsaved result to a dashboard as a new insight", async () => {
+    const api = setup(
+      {
+        "dashboards.list": () => ({
+          dashboards: [{ id: "dsh_1", name: "Growth", tiles: [], variables: {} }],
+          next: null,
+        }),
+        "insights.create": (i) => insight({ id: "ins_new", name: i.name, query: i.query }),
+        "dashboards.add_tile": () => ({ id: "dsh_1", name: "Growth", tiles: [], variables: {} }),
+      },
+      writer(),
+    );
+    const r = renderRoute(PATH, { api });
+    await chart(r);
+    await r.user.click(r.getByRole("button", { name: "Add to dashboard…" }));
+    const dialog = await r.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Insight name"), {
+      target: { value: "Top events" },
+    });
+    await r.user.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "dashboards.add_tile")?.input).toEqual({
+        project_id: "prj_app",
+        id: "dsh_1",
+        tile: { type: "insight", insight_id: "ins_new" },
+      }),
+    );
+    expect(api.calls.find((c) => c.name === "insights.create")?.input).toMatchObject({
+      name: "Top events",
+      query: { kind: "sql", query: expect.any(String), viz: { x: "event", y: ["n"] } },
+    });
+    expect(await r.findByRole("button", { name: "Open" })).toBeTruthy();
+  });
+
+  it("an open insight's chart shows unsaved changes, resets and saves alone", async () => {
+    const api = setup(
+      {
+        "insights.get": () => insight(),
+        "insights.update": (i) => insight({ query: i.query }),
+      },
+      writer(),
+    );
+    const r = renderRoute(`${PATH}?insight=ins_1`, { api });
+    await r.findByRole("heading", { name: /Signups by plan/ });
+    await chart(r);
+    const panel = r.getByRole("tabpanel", { name: "Chart" });
+    expect(within(panel).queryByText("Unsaved chart")).toBeNull();
+    await r.user.click(within(panel).getByRole("combobox", { name: "Chart" }));
+    await r.user.click(await r.findByRole("option", { name: "Pie" }));
+    expect(await within(panel).findByText("Unsaved chart")).toBeTruthy();
+    await r.user.click(within(panel).getByRole("button", { name: "Reset" }));
+    expect(within(panel).queryByText("Unsaved chart")).toBeNull();
+    await r.user.click(within(panel).getByRole("combobox", { name: "Chart" }));
+    await r.user.click(await r.findByRole("option", { name: "Pie" }));
+    await r.user.click(within(panel).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "insights.update")?.input).toEqual({
+        project_id: "prj_app",
+        id: "ins_1",
+        query: { ...insight().query, viz: { type: "pie", x: "event", y: ["n"] } },
+      }),
+    );
+    await waitFor(() => expect(within(panel).queryByText("Unsaved chart")).toBeNull());
+  });
+});
