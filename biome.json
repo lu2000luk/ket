@@ -18,6 +18,7 @@
       "!packages/script-types/test/env",
       "!server/priv/ua_inspector",
       "!server/test/fixtures",
+      "!server/test/support/golden",
       "!bench/fixtures",
       "!native/symbolizer/tests/fixtures",
       "!server/priv/openapi",

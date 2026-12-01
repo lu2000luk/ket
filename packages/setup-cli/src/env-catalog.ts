@@ -117,6 +117,81 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
     ]
   },
   {
+    "group": "Analytics database (R-25)",
+    "vars": [
+      {
+        "name": "KET_ANALYTICS_DB",
+        "def": "clickhouse",
+        "help": "clickhouse (default), duckdb (embedded, one node: the whole system in one container) or doris; the KET_CH_* vars apply only to clickhouse, the KET_DUCKDB_* vars only to duckdb, the KET_DORIS_* vars only to doris"
+      }
+    ]
+  },
+  {
+    "group": "DuckDB (KET_ANALYTICS_DB=duckdb, 11 §5)",
+    "vars": [
+      {
+        "name": "KET_DUCKDB_PATH",
+        "def": "/var/lib/ket/analytics.duckdb",
+        "help": "the database file, on the durable volume (not a tmpfs)"
+      },
+      {
+        "name": "KET_DUCKDB_MEMORY_LIMIT",
+        "def": "",
+        "help": "DuckDB memory_limit (default: half the container's memory limit) and threads (default: CPU count)"
+      },
+      {
+        "name": "KET_DUCKDB_THREADS",
+        "def": "",
+        "help": ""
+      },
+      {
+        "name": "KET_DUCKDB_BACKUPS",
+        "def": "2",
+        "help": "daily backup copies kept next to the file in backups/ (0 = no backups)"
+      }
+    ]
+  },
+  {
+    "group": "Apache Doris (KET_ANALYTICS_DB=doris, 11 §7.4)",
+    "vars": [
+      {
+        "name": "KET_DORIS_URL",
+        "def": "mysql://ket:ket@doris-fe:9030/ket",
+        "help": "FE over the MySQL protocol; required with doris"
+      },
+      {
+        "name": "KET_DORIS_READ_URL",
+        "def": "",
+        "help": "optional second FE for reads"
+      },
+      {
+        "name": "KET_DORIS_HTTP_URL",
+        "def": "",
+        "help": "Stream Load endpoint (default: the KET_DORIS_URL host on 8030); the BEs it redirects to must be reachable"
+      },
+      {
+        "name": "KET_DORIS_USER",
+        "def": "",
+        "help": "replace the userinfo of KET_DORIS_URL(S), so credentials need no URL escaping"
+      },
+      {
+        "name": "KET_DORIS_PASSWORD",
+        "def": "",
+        "help": ""
+      },
+      {
+        "name": "KET_DORIS_REPLICATION",
+        "def": "1",
+        "help": "replication_num of every Ket table (3 on a production Doris cluster)"
+      },
+      {
+        "name": "KET_DORIS_UDF_URL",
+        "def": "",
+        "help": "where Doris BEs fetch the ket_funnel UDAF jar (default: <KET_PUBLIC_URL>/_ket/doris/ket-udf.jar)"
+      }
+    ]
+  },
+  {
     "group": "ClickHouse",
     "vars": [
       {
@@ -163,6 +238,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_AI_RESP_CACHE_MB",
         "def": "256",
         "help": "L1 response cache size per node, MB"
+      },
+      {
+        "name": "KET_MCP_PROFILE",
+        "def": "full",
+        "help": "MCP server (/mcp): full | docs-only (a node that serves only the bundled docs); public docs need no token"
+      },
+      {
+        "name": "KET_MCP_PUBLIC_DOCS",
+        "def": "false",
+        "help": ""
       },
       {
         "name": "KET_VALKEY_URL",
@@ -368,6 +453,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_SCRIPTS_ALLOW_HTTP",
         "def": "false",
         "help": "script net.fetch may send plain http:// (in-house services); https only otherwise"
+      },
+      {
+        "name": "KET_HOOK_CACHE_MAX_MB",
+        "def": "64",
+        "help": "node-local cache of sync hook results declared with deps (03 §6.4), MB"
       },
       {
         "name": "KET_ESBUILD_BIN",

@@ -24,7 +24,16 @@ import {
 import { type OpName, useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { DIALECT_LABEL, RAW_DIALECTS, type RawDialect } from "@/lib/sql";
-import { CodeBlock, ConfirmButton, Facts, Loaded, Section, StatusBadge, useSave, when } from "./kit";
+import {
+  CodeBlock,
+  ConfirmButton,
+  Facts,
+  Loaded,
+  Section,
+  StatusBadge,
+  useSave,
+  when,
+} from "./kit";
 
 const bytes = (n: number) => `${formatNumber(Math.round(n / 1048576))} MiB`;
 

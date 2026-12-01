@@ -31,7 +31,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tip } from "@/components/ui/tooltip";
 import {
   Table,
   TableBody,
@@ -40,6 +39,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tip } from "@/components/ui/tooltip";
 import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { formatUs, type Out } from "@/lib/scripts";
