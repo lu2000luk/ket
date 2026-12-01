@@ -136,20 +136,39 @@ const comparable = (e: DatasetEntry) => {
 
 /**
  * The dry run as rows: each sampled entry with what became of it (matched by the `id` a handler keeps), then the
- * returned entries no sampled id names (added). Without ids the rows pair by position.
+ * returned entries no sampled id names (added). Without ids see pairByContent.
  */
 export function diffRows(before: DatasetEntry[], after: DatasetEntry[]): DiffRow[] {
   const keepsIds = after.some((a) => a.id && before.some((b) => b.id === a.id));
-  if (!keepsIds) {
-    const n = Math.max(before.length, after.length);
-    return Array.from({ length: n }, (_, i) => row(before[i], after[i] ? [after[i]] : []));
-  }
+  if (!keepsIds) return pairByContent(before, after);
   const by = new Map<string, DatasetEntry[]>();
   for (const a of after) if (a.id) by.set(a.id, [...(by.get(a.id) ?? []), a]);
   const known = new Set(before.map((b) => b.id));
   return [
     ...before.map((b) => row(b, (b.id && by.get(b.id)) || [])),
     ...after.filter((a) => !a.id || !known.has(a.id)).map((a) => row(undefined, [a])),
+  ];
+}
+
+/**
+ * Without ids: an entry whose input (or messages) is unchanged pairs with its source; the rest pair by position only
+ * when as many are left on both sides (a map), else they show as removed and added (a filter or split that changed them).
+ */
+function pairByContent(before: DatasetEntry[], after: DatasetEntry[]): DiffRow[] {
+  const key = (e: DatasetEntry) => JSON.stringify(e.input ?? e.messages ?? null);
+  const used = new Set<number>();
+  const match = before.map((b) => {
+    const i = after.findIndex((a, j) => !used.has(j) && key(a) === key(b));
+    if (i >= 0) used.add(i);
+    return i;
+  });
+  const restAfter = after.map((_, j) => j).filter((j) => !used.has(j));
+  const restBefore = match.flatMap((i, k) => (i < 0 ? [k] : []));
+  if (restAfter.length === restBefore.length) restBefore.forEach((k, n) => (match[k] = restAfter[n]));
+  const paired = new Set(match);
+  return [
+    ...before.map((b, k) => row(b, match[k] >= 0 ? [after[match[k]]] : [])),
+    ...after.filter((_, j) => !paired.has(j)).map((a) => row(undefined, [a])),
   ];
 }
 
@@ -187,6 +206,33 @@ export function jsonlChunks(text: string, n = 1000): string[] {
   for (let i = 0; i < lines.length; i += n) out.push(`${lines.slice(i, i + n).join("\n")}\n`);
   return out;
 }
+
+/** `a` split into [the start it shares with `b`, the part that differs, the shared end]. */
+export function changedSpan(a: string, b: string): [string, string, string] {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return [a.slice(0, i), a.slice(i, a.length - j), a.slice(a.length - j)];
+}
+
+/** The first line (1-based) of JSONL text that is not a JSON object, or null when every line is one. */
+export function badJsonlLine(text: string): number | null {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    try {
+      const v: unknown = JSON.parse(lines[i]);
+      if (!v || typeof v !== "object" || Array.isArray(v)) return i + 1;
+    } catch {
+      return i + 1;
+    }
+  }
+  return null;
+}
+
+/** The import's byte limit per call (a CSV is sent whole). */
+export const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 
 /** The slug a copy of `slug` gets: `<slug>-v2`, or one more than its own `-vN`. */
 export function nextSlug(slug: string, taken: string[] = []): string {

@@ -581,7 +581,10 @@ defmodule Ket.AI.Evals.Datasets do
 
   defp csv_field(nil), do: ""
 
+  # a leading = + - @ tab or CR makes spreadsheets run the cell as a formula: prefix it with '
   defp csv_field(s) do
+    s = if String.starts_with?(s, ["=", "+", "-", "@", "\t", "\r"]), do: "'" <> s, else: s
+
     if String.contains?(s, [",", "\"", "\n", "\r"]),
       do: "\"" <> String.replace(s, "\"", "\"\"") <> "\"",
       else: s

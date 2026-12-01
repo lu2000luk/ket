@@ -201,7 +201,11 @@ function DatasetPage() {
             {canWrite && (
               <>
                 <HideWhenEmpty>
-                  <ImportMenu onFile={() => setDialog("import")} onHf={() => setDialog("hf")} />
+                  <ImportMenu
+                    disabled={active}
+                    onFile={() => setDialog("import")}
+                    onHf={() => setDialog("hf")}
+                  />
                 </HideWhenEmpty>
                 <Button onClick={() => setDialog("add")}>
                   <Plus aria-hidden />
@@ -273,6 +277,7 @@ function DatasetPage() {
                 canWrite ? (
                   <ImportMenu
                     size="sm"
+                    disabled={active}
                     onFile={() => setDialog("import")}
                     onHf={() => setDialog("hf")}
                   />

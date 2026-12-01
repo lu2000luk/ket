@@ -237,12 +237,18 @@ defmodule Ket.AI.Evals do
         end
 
       {k, v}, {:ok, item} when k in ["input", "expected"] ->
-        {:cont, {:ok, Map.put(item, k, v)}}
+        {:cont, {:ok, Map.put(item, k, unguard(v))}}
 
       {k, v}, {:ok, item} ->
         {:cont, {:ok, Map.update(item, "variables", %{k => v}, &Map.put_new(&1, k, v))}}
     end)
   end
+
+  # the CSV export prefixes a cell that starts like a formula with ' (spreadsheet formula injection): undo it
+  defp unguard("'" <> rest = v),
+    do: if(String.starts_with?(rest, ["=", "+", "-", "@", "\t", "\r"]), do: rest, else: v)
+
+  defp unguard(v), do: v
 
   # RFC 4180: quoted fields with "" escapes and line breaks inside quotes
   @doc false

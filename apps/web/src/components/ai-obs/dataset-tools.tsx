@@ -28,8 +28,11 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import type { Dataset } from "@/lib/ai-obs";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { formatBytes } from "@/lib/crashes";
 import {
+  badJsonlLine,
   cellText,
+  changedSpan,
   type DatasetEntry,
   type DiffRow,
   diffCounts,
@@ -40,6 +43,7 @@ import {
   example,
   type HfPreview,
   jsonlChunks,
+  MAX_IMPORT_BYTES,
   mappingOf,
   mappingOk,
   nextSlug,
@@ -61,14 +65,16 @@ export function ImportMenu({
   onFile,
   onHf,
   size,
+  disabled,
 }: {
   onFile: () => void;
   onHf: () => void;
   size?: "sm" | "default";
+  disabled?: boolean;
 }) {
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="outline" size={size} />}>
+      <MenuTrigger render={<Button variant="outline" size={size} disabled={disabled} />}>
         <Upload aria-hidden />
         {t("aio.import")}
       </MenuTrigger>
@@ -187,7 +193,10 @@ export function HfImportDialog({ scope, onClose }: { scope: Scope; onClose: () =
                   value={hfId}
                   placeholder="openai/gsm8k"
                   className="font-mono"
-                  onChange={(e) => setHfId(e.target.value)}
+                  onChange={(e) => {
+                    setHfId(e.target.value);
+                    setPreview(null);
+                  }}
                 />
               </Field>
               <Button
@@ -199,11 +208,22 @@ export function HfImportDialog({ scope, onClose }: { scope: Scope; onClose: () =
                 {t("aio.ds_load")}
               </Button>
             </div>
-            <OptionalFields>
-              <OptionalField label={t("aio.ds_token")} set={!!token}>
-                <TokenField project={project} env={env} value={token} onChange={setToken} />
-              </OptionalField>
-            </OptionalFields>
+            {/* the server needs secrets:read to send a secret's value to Hugging Face */}
+            {can(project, "secrets:read") && (
+              <OptionalFields>
+                <OptionalField label={t("aio.ds_token")} set={!!token}>
+                  <TokenField
+                    project={project}
+                    env={env}
+                    value={token}
+                    onChange={(v) => {
+                      setToken(v);
+                      setPreview(null);
+                    }}
+                  />
+                </OptionalField>
+              </OptionalFields>
+            )}
           </form>
 
           {preview && (
@@ -372,12 +392,10 @@ function TokenField({
   value: string | null;
   onChange: (v: string | null) => void;
 }) {
-  const readable = can(project, "secrets:read");
-  const secrets = useOpQuery<{ secrets: { name: string }[] }>(
-    "secrets.list",
-    { project_id: project.id, limit: 200 },
-    { enabled: readable },
-  );
+  const secrets = useOpQuery<{ secrets: { name: string }[] }>("secrets.list", {
+    project_id: project.id,
+    limit: 200,
+  });
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("HF_TOKEN");
   const [secret, setSecret] = useState("");
@@ -426,24 +444,14 @@ function TokenField({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          {readable ? (
-            <Picker
-              className="w-56"
-              label={t("aio.ds_token")}
-              placeholder={t("aio.ds_pick_secret")}
-              value={value}
-              onChange={onChange}
-              options={(secrets.data?.secrets ?? []).map((s) => ({ value: s.name, label: s.name }))}
-            />
-          ) : (
-            <Input
-              aria-label={t("aio.ds_secret_name")}
-              className="w-56 font-mono"
-              placeholder="HF_TOKEN"
-              value={value ?? ""}
-              onChange={(e) => onChange(e.target.value || null)}
-            />
-          )}
+          <Picker
+            className="w-56"
+            label={t("aio.ds_token")}
+            placeholder={t("aio.ds_pick_secret")}
+            value={value}
+            onChange={onChange}
+            options={(secrets.data?.secrets ?? []).map((s) => ({ value: s.name, label: s.name }))}
+          />
           {can(project, "secrets:write") && (
             <Button variant="ghost" onClick={() => setAdding(true)}>
               {t("aio.ds_new_token")}
@@ -668,7 +676,11 @@ export function DryRun({ rows }: { rows: DiffRow[] }) {
             <span className={cn("font-medium text-meta", KIND_TONE[r.kind])}>
               {t(`aio.ds_kind_${r.kind}` as MessageKey)}
             </span>
-            <EntryCell entry={r.before} strike={r.kind === "removed"} />
+            <EntryCell
+              entry={r.before}
+              other={r.kind === "changed" ? r.after[0] : undefined}
+              strike={r.kind === "removed"}
+            />
             <div className="flex min-w-0 flex-col gap-1">
               {r.after.length === 0 ? (
                 <span className="text-meta text-muted-foreground">—</span>
@@ -700,24 +712,32 @@ function EntryCell({
   strike?: boolean;
 }) {
   if (!entry) return <span className="text-meta text-muted-foreground">—</span>;
-  const input = entryInput(entry);
-  const expected = entry.expected ?? "";
-  const mark = (changed: boolean) => (changed ? "rounded-xs bg-info/16 px-0.5" : "");
   return (
-    <div className={cn("flex min-w-0 flex-col text-meta", strike && "line-through opacity-64")}>
-      <span className={cn("truncate", mark(!!other && entryInput(other) !== input))} title={input}>
-        {input || "—"}
-      </span>
-      <span
-        className={cn(
-          "truncate text-muted-foreground",
-          mark(!!other && (other.expected ?? "") !== expected),
-        )}
-        title={expected}
-      >
-        → {expected || "—"}
+    <div
+      className={cn(
+        "flex min-w-0 flex-col whitespace-pre-wrap break-words text-meta",
+        strike && "line-through opacity-64",
+      )}
+    >
+      <Marked text={entryInput(entry)} other={other && entryInput(other)} />
+      <span className="text-muted-foreground">
+        → <Marked text={entry.expected ?? ""} other={other && (other.expected ?? "")} />
       </span>
     </div>
+  );
+}
+
+/** The text, its part that differs from `other` highlighted. */
+function Marked({ text, other }: { text: string; other?: string }) {
+  if (!text) return <span>—</span>;
+  if (other == null || other === text) return <span>{text}</span>;
+  const [head, mid, tail] = changedSpan(text, other);
+  return (
+    <span>
+      {head}
+      {mid && <mark className="rounded-xs bg-info/16 px-0.5 text-inherit">{mid}</mark>}
+      {tail}
+    </span>
   );
 }
 
@@ -751,7 +771,12 @@ export function ExternalDialog({ scope, onClose }: { scope: Scope; onClose: () =
         format,
       });
       if (format === "huggingface")
-        setLinks((r.files ?? []).map((f, i) => ({ label: `${i}.parquet`, url: f.url })));
+        setLinks(
+          (r.files ?? []).map((f, i) => ({
+            label: `${i}.parquet${f.size != null ? ` (${formatBytes(f.size)})` : ""}`,
+            url: f.url,
+          })),
+        );
       else {
         setLinks([{ label: `${dataset.slug}.${format}`, url: r.url }]);
         window.location.assign(r.url);
@@ -769,6 +794,11 @@ export function ExternalDialog({ scope, onClose }: { scope: Scope; onClose: () =
     try {
       const text = await file.text();
       const format = /\.csv$/i.test(file.name) ? "csv" : "jsonl";
+      // checked before the dataset exists, so a bad file leaves nothing behind
+      const bad = format === "jsonl" ? badJsonlLine(text) : null;
+      if (bad) throw new Error(t("aio.ds_bad_line", { n: bad }));
+      if (format === "csv" && new Blob([text]).size > MAX_IMPORT_BYTES)
+        throw new Error(t("aio.ds_csv_too_big"));
       const d = await api.op<Dataset>("ai_eval_datasets.create", {
         project_id: project.id,
         slug,
@@ -776,14 +806,20 @@ export function ExternalDialog({ scope, onClose }: { scope: Scope; onClose: () =
       });
       const chunks = format === "csv" ? [text] : jsonlChunks(text);
       let n = 0;
-      for (const data of chunks) {
-        const r = await api.op<{ item_ids?: string[] }>("ai_eval_datasets.import", {
-          project_id: project.id,
-          dataset: d.id,
-          format,
-          data,
-        });
-        n += r.item_ids?.length ?? 0;
+      try {
+        for (const data of chunks) {
+          const r = await api.op<{ item_ids?: string[] }>("ai_eval_datasets.import", {
+            project_id: project.id,
+            dataset: d.id,
+            format,
+            data,
+          });
+          n += r.item_ids?.length ?? 0;
+        }
+      } catch (e) {
+        // a half-filled copy would hold the slug: drop it (soft delete frees the slug for the retry)
+        await api.op("ai_eval_datasets.delete", { project_id: project.id, dataset: d.id }).catch(() => {});
+        throw e;
       }
       toast.success(t("aio.imported", { n }));
       onClose();

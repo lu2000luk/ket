@@ -39,6 +39,13 @@ defmodule Ket.Ops.AI.EvalDatasets.Tools do
 
   def mapping_example,
     do: %{input: "question", messages: nil, expected: "answer", variables: [], metadata: []}
+
+  # a token secret's value leaves the install (sent to Hugging Face), so using one needs secrets:read
+  def token_allowed(actor, input, target) do
+    if is_nil(Map.get(input, :token_secret)) or Ket.Authz.can?(actor, "secrets:read", target),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "token_secret needs secrets:read")}
+  end
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.HfPreview do
@@ -144,12 +151,14 @@ defmodule Ket.Ops.AI.EvalDatasets.HfPreview do
     ]
 
   @impl true
-  def run(_actor, input, opts),
-    do:
-      Datasets.hf_preview(
-        opts[:target],
-        Map.take(input, [:hf_dataset, :config, :split, :token_secret])
-      )
+  def run(actor, input, opts) do
+    with :ok <- Tools.token_allowed(actor, input, opts[:target]),
+         do:
+           Datasets.hf_preview(
+             opts[:target],
+             Map.take(input, [:hf_dataset, :config, :split, :token_secret])
+           )
+  end
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.HfImport do
@@ -234,13 +243,14 @@ defmodule Ket.Ops.AI.EvalDatasets.HfImport do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     attrs =
       input
       |> Map.take([:hf_dataset, :config, :split, :limit, :offset, :sample, :seed, :token_secret])
       |> Map.put(:mapping, Eval.strings(input.mapping))
 
-    with {:ok, d} <- Datasets.hf_import(opts[:target], input.dataset, attrs),
+    with :ok <- Tools.token_allowed(actor, input, opts[:target]),
+         {:ok, d} <- Datasets.hf_import(opts[:target], input.dataset, attrs),
          do:
            {:ok, Eval.dataset(d),
             %{hf_dataset: [nil, input.hf_dataset], split: [nil, "#{input.config}/#{input.split}"]}}

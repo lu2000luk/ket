@@ -301,6 +301,18 @@ defmodule Ket.AI.EvalDatasetsTest do
       assert {:error, %{code: :not_found}} =
                run(c, "ai_eval_datasets.hf_import", %{params | "token_secret" => "NOPE"})
 
+      # a token secret leaves the install: a developer (ai:write, no secrets:read) may not pick one
+      dev = Repo.insert!(%Member{email: "d#{System.unique_integer([:positive])}@b.c"})
+      Repo.insert!(%Membership{org_id: c.org.id, member_id: dev.id, role: "developer"})
+      dev = %{c.actor | id: dev.id}
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("ai_eval_datasets.hf_preview", dev, %{
+                 "env_id" => c.env.id,
+                 "hf_dataset" => "acme/qa",
+                 "token_secret" => "HF_TOKEN"
+               })
+
       assert {:error, %{code: :invalid_input}} =
                run(c, "ai_eval_datasets.hf_import", %{
                  params
@@ -489,7 +501,8 @@ defmodule Ket.AI.EvalDatasetsTest do
             %{"role" => "user", "content" => "u"}
           ]
         },
-        %{"variables" => %{"ticket" => "x"}, "metadata" => %{"k" => 1}}
+        %{"variables" => %{"ticket" => "x"}, "metadata" => %{"k" => 1}},
+        %{"input" => "=HYPERLINK(\"http://x/\",\"y\")", "expected" => "-1"}
       ]
 
       {:ok, _} = Evals.add_items(c.p.id, "qa", items)
