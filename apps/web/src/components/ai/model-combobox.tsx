@@ -2,7 +2,7 @@
 // models this environment already has, with kind, context and prices beside each. Free text always stays allowed
 // (a model not in the catalog yet, a variant). With `providerId` it suggests that provider's upstream ids (alias
 // targets, the Add model form); without, aliases and `<provider>/<model>` direct names, and a typed `<slug>/` narrows
-// to that provider.
+// to that provider. With `recentKey` the member's recent picks (this browser, `rememberRecent`) come first.
 import { keepPreviousData } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { useState } from "react";
@@ -22,7 +22,33 @@ import { cn } from "@/lib/utils";
 export interface ModelSuggestion {
   value: string;
   alias?: boolean;
+  recent?: boolean;
   model?: CatalogModel;
+}
+
+const RECENT_MAX = 6;
+const recentStore = (key: string) => `ket:ai:recent-models:${key}`;
+
+/** The recent model names under `key`, newest first (empty when storage is unavailable). */
+export function readRecent(key: string | undefined): string[] {
+  if (!key) return [];
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(recentStore(key)) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts `values` first in the recent list under `key` (de-duplicated, at most 6). */
+export function rememberRecent(key: string, values: string[]): string[] {
+  const next = [...new Set([...values, ...readRecent(key)])].slice(0, RECENT_MAX);
+  try {
+    localStorage.setItem(recentStore(key), JSON.stringify(next));
+  } catch {
+    // private mode or blocked storage: recents are a convenience
+  }
+  return next;
 }
 
 /** The catalog query input for what was typed: a `<slug>/` prefix of a known provider narrows to it. */
@@ -42,24 +68,30 @@ export function catalogQuery(
   return typed ? { q: typed } : {};
 }
 
-/** Suggestions in display order: matching aliases first (free mode), then the catalog rows as the server sent them. */
+/**
+ * Suggestions in display order: matching recent picks first, then matching aliases (free mode), then the catalog rows
+ * as the server sent them; each name once.
+ */
 export function suggestions(
   typed: string,
   scoped: boolean,
   models: CatalogModel[],
   aliases: Pick<Alias, "slug">[],
+  recent: string[] = [],
 ): ModelSuggestion[] {
   const needle = typed.toLowerCase();
+  const hit = (v: string) => v.toLowerCase().includes(needle);
+  const mine = recent.filter(hit).map((value): ModelSuggestion => ({ value, recent: true }));
   const own = scoped
     ? []
     : aliases
-        .filter((a) => a.slug.toLowerCase().includes(needle))
+        .filter((a) => hit(a.slug))
         .map((a): ModelSuggestion => ({ value: a.slug, alias: true }));
-  const seen = new Set(own.map((o) => o.value));
-  const rows = models
-    .map((m): ModelSuggestion => ({ value: scoped ? m.upstream_model : m.model, model: m }))
-    .filter((s) => !seen.has(s.value));
-  return [...own, ...rows];
+  const rows = models.map(
+    (m): ModelSuggestion => ({ value: scoped ? m.upstream_model : m.model, model: m }),
+  );
+  const seen = new Set<string>();
+  return [...mine, ...own, ...rows].filter((s) => !seen.has(s.value) && seen.add(s.value));
 }
 
 export function ModelCombobox({
@@ -73,6 +105,7 @@ export function ModelCombobox({
   invalid,
   size,
   className,
+  recentKey,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -87,6 +120,8 @@ export function ModelCombobox({
   invalid?: boolean;
   size?: "sm" | "default";
   className?: string;
+  /** list the recent picks stored under this key first (`rememberRecent`) */
+  recentKey?: string;
 }) {
   const { org, project, env } = useRouteContext({ from: "/$org/$project/$env" });
   const [open, setOpen] = useState(false);
@@ -117,7 +152,14 @@ export function ModelCombobox({
     { project_id: project.id, limit: 200 },
     { enabled: !scoped && open, retry: false },
   );
-  const items = suggestions(typed, scoped, catalog.data?.models ?? [], aliases.data?.aliases ?? []);
+  const recent = open && !scoped ? readRecent(recentKey) : [];
+  const items = suggestions(
+    typed,
+    scoped,
+    catalog.data?.models ?? [],
+    aliases.data?.aliases ?? [],
+    recent,
+  );
   const example =
     placeholder ??
     (scoped && providerId && !value.trim() ? catalog.data?.models[0]?.upstream_model : undefined);
@@ -169,7 +211,9 @@ function SuggestionRow({ s }: { s: ModelSuggestion }) {
     <span className="flex min-w-0 flex-1 items-center gap-3">
       <span className="min-w-0 flex-1 truncate font-mono text-xs">{s.value}</span>
       <span className="flex shrink-0 items-center gap-2 text-muted-foreground text-xs tabular-nums">
-        {s.alias ? (
+        {s.recent ? (
+          t("ai.recent")
+        ) : s.alias ? (
           t("ai.alias")
         ) : (
           <>

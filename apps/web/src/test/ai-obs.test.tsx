@@ -1,6 +1,6 @@
 // AI observability pages (OXU-344 part 2) against the mocked API, with the screenshot harness' fixtures.
 import { waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   bestPerColumn,
   cleanTargets,
@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
 import { encodeFile } from "@/routes/$org.$project.$env.ai.jobs";
 import { listInput } from "@/routes/$org.$project.$env.ai.requests.index";
 import { barHeight } from "@/routes/$org.$project.$env.ai.status";
-import { env, me, mockApi, org, project, signedIn } from "@/test/api";
+import { env, ev, me, mockApi, org, project, type StreamHandler, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
 
@@ -26,6 +26,7 @@ const BASE = "/acme/app/production/ai";
 function api(
   over: Record<string, (i: OpInput) => unknown> = {},
   perms = ["ai:read", "ai:write", "ai:admin", "pii:read"],
+  streams: Record<string, StreamHandler> = {},
 ) {
   const m = me({
     orgs: [org("acme", [project("app", [env("production", "production"), env("staging")], perms)])],
@@ -33,6 +34,7 @@ function api(
   return mockApi({
     requests: signedIn(m),
     ops: { ...aiObsOps, ...over } as Partial<Record<OpName, (i: OpInput) => unknown>>,
+    streams,
   });
 }
 
@@ -173,18 +175,96 @@ describe("AI pages", () => {
     );
   });
 
-  it("runs the playground on the typed targets", async () => {
+  it("runs the playground on the picked models", async () => {
     const { screen, user, api: a } = renderRoute(`${BASE}/playground`, { api: api() });
-    await user.type(await screen.findByLabelText(t("aio.target_n", { n: 1 })), "support-chat");
-    await user.type(screen.getByLabelText(t("aio.user_message")), "Hello");
-    await user.click(screen.getByRole("button", { name: t("aio.run", { n: 1 }) }));
+    await user.type(await screen.findByLabelText(t("aio.model_n", { n: 1 })), "support-chat");
+    await user.type(
+      screen.getByLabelText(t("aio.message_n", { n: 1, role: t("aio.role_user") })),
+      "Hello",
+    );
+    await user.click(screen.getByRole("button", { name: t("aio.run_col") }));
     await waitFor(() =>
       expect(a.calls.find((c) => c.name === "ai_playground.run")?.input).toMatchObject({
         targets: ["support-chat"],
+        messages: [{ role: "user", content: "Hello" }],
+        stream: true,
       }),
     );
     const results = screen.getByRole("region", { name: t("aio.results") });
     expect(await within(results).findByText(/double charge/)).toBeTruthy();
+    expect(within(results).getByRole("link", { name: t("aio.open_in_log") })).toBeTruthy();
+    // the model is remembered for the picker's recents
+    expect(localStorage.getItem("ket:ai:recent-models:prj_app")).toBe('["support-chat"]');
+  });
+
+  it("streams each model's answer before the run returns", async () => {
+    // the run id is random: all-zero bytes make it known
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((b) => b);
+    const path = "/environments/env_production/ai/playground/runs/0000000000000000/stream";
+    const m = api({ "ai_playground.run": () => new Promise(() => undefined) }, undefined, {
+      [path]: async function* () {
+        yield ev("ready", { run_id: "0000000000000000" });
+        yield ev("delta", { index: 0, text: "Hel" });
+        yield ev("result", {
+          index: 0,
+          model: "support-chat",
+          ok: true,
+          text: "Hello there",
+          request_id: "air_1",
+        });
+      },
+    });
+    const { screen, user, api: a } = renderRoute(`${BASE}/playground`, { api: m });
+    await user.type(await screen.findByLabelText(t("aio.model_n", { n: 1 })), "support-chat");
+    await user.type(
+      screen.getByLabelText(t("aio.message_n", { n: 1, role: t("aio.role_user") })),
+      "Hi",
+    );
+    await user.click(screen.getByRole("button", { name: t("aio.run_col") }));
+    expect(await screen.findByText("Hello there")).toBeTruthy();
+    expect(a.calls.find((c) => c.name === "ai_playground.run")?.input).toMatchObject({
+      run_id: "0000000000000000",
+      stream: true,
+    });
+    vi.restoreAllMocks();
+  });
+
+  it("continues the conversation with an answer and fills variables on run", async () => {
+    const { screen, user, api: a } = renderRoute(`${BASE}/playground`, { api: api() });
+    await user.type(await screen.findByLabelText(t("aio.model_n", { n: 1 })), "support-chat");
+    await user.type(
+      screen.getByLabelText(t("aio.message_n", { n: 1, role: t("aio.role_user") })),
+      "Hi {{{{name}}",
+    );
+    const run = screen.getByRole("button", { name: t("aio.run_col") });
+    expect(run).toHaveProperty("disabled", true);
+    await user.type(screen.getByLabelText("name"), "Ada");
+    await user.click(run);
+    await user.click(await screen.findByRole("button", { name: t("aio.continue") }));
+    expect(
+      (
+        screen.getByLabelText(
+          t("aio.message_n", { n: 2, role: t("aio.role_assistant") }),
+        ) as HTMLTextAreaElement
+      ).value,
+    ).toMatch(/double charge/);
+    expect(a.calls.find((c) => c.name === "ai_playground.run")?.input).toMatchObject({
+      messages: [{ role: "user", content: "Hi Ada" }],
+    });
+  });
+
+  it("loads a preset into the editor", async () => {
+    const { screen, user } = renderRoute(`${BASE}/playground`, { api: api() });
+    await user.click(await screen.findByRole("combobox", { name: /^Load/ }));
+    await user.click(await screen.findByRole("option", { name: /^support-bot/ }));
+    await waitFor(() =>
+      expect((screen.getByLabelText(t("aio.model_n", { n: 1 })) as HTMLInputElement).value).toBe(
+        "anthropic/claude-sonnet-4-5",
+      ),
+    );
+    expect((screen.getByLabelText(t("aio.temperature")) as HTMLInputElement).value).toBe("0.2");
+    expect(screen.getByText("top_k")).toBeTruthy();
+    expect(screen.getByDisplayValue(/Acme's support assistant/)).toBeTruthy();
   });
 
   it("compares an eval run's subjects", async () => {
@@ -215,14 +295,17 @@ describe("AI pages", () => {
     ).toBeTruthy();
   });
 
-  it("blocks playground runs with an out-of-range temperature or non-object variables", async () => {
+  it("blocks playground runs with an out-of-range temperature", async () => {
     const { screen, user } = renderRoute(`${BASE}/playground`, { api: api() });
-    await user.type(await screen.findByLabelText(t("aio.target_n", { n: 1 })), "support-chat");
-    await user.type(screen.getByLabelText(t("aio.user_message")), "Hello");
-    const run = screen.getByRole("button", { name: t("aio.run", { n: 1 }) });
+    await user.type(await screen.findByLabelText(t("aio.model_n", { n: 1 })), "support-chat");
+    await user.type(
+      screen.getByLabelText(t("aio.message_n", { n: 1, role: t("aio.role_user") })),
+      "Hello",
+    );
+    const run = screen.getByRole("button", { name: t("aio.run_col") });
     await user.type(screen.getByLabelText(t("aio.temperature")), "abc");
     expect(run).toHaveProperty("disabled", true);
-    expect(screen.getByText(t("aio.override_invalid"))).toBeTruthy();
+    expect(screen.getByText(t("aio.range", { min: 0, max: 2 }))).toBeTruthy();
     await user.clear(screen.getByLabelText(t("aio.temperature")));
     expect(run).toHaveProperty("disabled", false);
   });

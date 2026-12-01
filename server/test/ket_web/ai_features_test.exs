@@ -629,12 +629,12 @@ defmodule KetWeb.AIFeaturesTest do
   # --- playground ---------------------------------------------------------------------------------------------------
 
   test "ai_playground.run compares models side by side", c do
-    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic("run-1"))
+    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(c.env, "run-0001"))
 
-    assert {:ok, %{run_id: "run-1", results: [oa, an, gm, bad]}} =
+    assert {:ok, %{run_id: "run-0001", results: [oa, an, gm, bad]}} =
              Ops.run("ai_playground.run", c.actor, %{
                "env_id" => c.env,
-               "run_id" => "run-1",
+               "run_id" => "run-0001",
                "targets" => ["oai/gpt", "ant/claude", "gem/gemini;echo=1", "nope/x"],
                "messages" => [%{"role" => "user", "content" => "Say hi"}],
                "params" => %{"max_tokens" => 10}
@@ -646,8 +646,8 @@ defmodule KetWeb.AIFeaturesTest do
     assert %{ok: true, format: "gm_gen", text: "Say hi"} = gm
     assert %{ok: false, error: %{code: "unknown_model"}} = bad
 
-    for _ <- 1..4, do: assert_receive({:ai_playground, "run-1", _}, 5_000)
-    assert_receive {:ai_playground_done, "run-1"}
+    for _ <- 1..4, do: assert_receive({:ai_playground, "run-0001", _}, 5_000)
+    assert_receive {:ai_playground_done, "run-0001"}
 
     paths = for _ <- 1..3, do: upstream().path
     assert "/v1/chat/completions" in paths and "/v1/messages" in paths
@@ -660,5 +660,164 @@ defmodule KetWeb.AIFeaturesTest do
 
     assert {:error, %{code: :invalid_input}} =
              Ops.run("ai_playground.run", c.actor, %{"env_id" => c.env, "targets" => ["oai/gpt"]})
+
+    # run ids follow the stream's pattern
+    assert {:error, %{code: :invalid_input}} =
+             Ops.run("ai_playground.run", c.actor, %{
+               "env_id" => c.env,
+               "run_id" => "run:1",
+               "targets" => ["oai/gpt"],
+               "messages" => [%{"role" => "user", "content" => "Say hi"}]
+             })
+  end
+
+  test "ai_playground.stream needs ai:write on the run's environment, and a run is followed only there",
+       c do
+    {:ok, other} =
+      Tenancy.create_environment(%{project_id: c.project, slug: "stg", name: "S", kind: :staging})
+
+    viewer = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Membership{org_id: c.org, member_id: viewer.id, role: "viewer"})
+    v = %Actor{kind: :member, id: viewer.id, org_id: c.org, request_id: "req-v"}
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("ai_playground.stream", v, %{"env_id" => c.env, "run_id" => "run-0002"})
+
+    # following the same id in another environment sees nothing of this run
+    assert {:ok, _} =
+             Ops.run(
+               "ai_playground.stream",
+               c.actor,
+               %{"env_id" => other.id, "run_id" => "run-0002"}, subscribe: true)
+
+    assert {:ok, _} =
+             Ops.run("ai_playground.run", c.actor, %{
+               "env_id" => c.env,
+               "run_id" => "run-0002",
+               "targets" => ["oai/gpt"],
+               "messages" => [%{"role" => "user", "content" => "Say hi"}]
+             })
+
+    refute_received {:ai_playground, "run-0002", _}
+    refute_received {:ai_playground_done, "run-0002"}
+  end
+
+  test "ai_playground.run with stream true publishes each model's text as it arrives", c do
+    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(c.env, "run-s0001"))
+
+    assert {:ok, %{results: [oa, an, gm]}} =
+             Ops.run("ai_playground.run", c.actor, %{
+               "env_id" => c.env,
+               "run_id" => "run-s0001",
+               "stream" => true,
+               "targets" => ["oai/gpt;chunks=2", "ant/claude", "gem/gemini"],
+               "messages" => [%{"role" => "user", "content" => "Say hi"}],
+               "params" => %{"max_tokens" => 10}
+             })
+
+    deltas = collect_deltas("run-s0001", %{})
+
+    for {r, i} <- Enum.with_index([oa, an, gm]) do
+      assert %{index: ^i, ok: true, status: 200} = r
+      assert r.text != "" and r.text == IO.iodata_to_binary(Enum.reverse(deltas[i] || []))
+      assert is_integer(r.ttft_ms) and is_integer(r.usage.output)
+      assert "air_" <> _ = r.request_id
+    end
+
+    assert %{format: "oa_chat"} = oa
+    assert %{format: "an_msg", finish_reason: "end_turn"} = an
+    assert %{format: "gm_gen"} = gm
+
+    metas = for _ <- 1..3, do: elem(event(), 1)
+    assert Enum.all?(metas, & &1.stream)
+
+    assert Enum.sort(Enum.map(metas, & &1.request_id)) ==
+             Enum.sort(Enum.map([oa, an, gm], & &1.request_id))
+  end
+
+  test "ai_playground.stream follows a run over SSE", c do
+    exp = DateTime.utc_now() |> DateTime.add(86_400) |> DateTime.truncate(:second)
+
+    {:ok, pat, _} =
+      Keys.issue(%{kind: :pat, org_id: c.org, member_id: c.actor.id, name: "p", expires_at: exp})
+
+    path = "/api/v1/environments/#{c.env}/ai/playground/runs/run-sse-1/stream"
+    auth = {"authorization", "Bearer " <> pat}
+    {:ok, conn} = Mint.HTTP.connect(:http, "127.0.0.1", c.port, mode: :passive)
+
+    {:ok, conn, _} =
+      Mint.HTTP.request(conn, "GET", path, [{"accept", "text/event-stream"}, auth], nil)
+
+    # the run starts once the stream is ready, so no event is missed
+    {conn, body} = recv_until(conn, "event: ready", "")
+
+    assert {:ok, %{results: [r]}} =
+             Ops.run("ai_playground.run", c.actor, %{
+               "env_id" => c.env,
+               "run_id" => "run-sse-1",
+               "stream" => true,
+               "targets" => ["oai/gpt"],
+               "messages" => [%{"role" => "user", "content" => "Say hi"}]
+             })
+
+    {conn, body} = recv_until(conn, "event: done", body)
+    Mint.HTTP.close(conn)
+    events = sse_events(body)
+    assert hd(events)["event"] == "ready"
+    texts = for %{"event" => "delta", "data" => d} <- events, do: d["text"]
+    assert texts != [] and Enum.join(texts) == r.text
+
+    assert [%{"index" => 0, "ok" => true}] =
+             for(%{"event" => "result", "data" => d} <- events, do: d)
+
+    assert List.last(events)["event"] == "done"
+
+    # without accept: text/event-stream the route answers the run id as JSON
+    assert %{status: 200, body: json} = request(c, "GET", path, [auth], nil)
+    assert %{"run_id" => "run-sse-1"} = Jason.decode!(json)
+  end
+
+  defp collect_deltas(run, acc) do
+    receive do
+      {:ai_playground_delta, ^run, i, text} ->
+        collect_deltas(run, Map.update(acc, i, [text], &[text | &1]))
+    after
+      0 -> acc
+    end
+  end
+
+  defp recv_until(conn, marker, buf) do
+    if String.contains?(buf, marker) do
+      {conn, buf}
+    else
+      {:ok, conn, responses} = Mint.HTTP.recv(conn, 0, 10_000)
+
+      buf =
+        Enum.reduce(responses, buf, fn
+          {:data, _, d}, b -> b <> d
+          _, b -> b
+        end)
+
+      recv_until(conn, marker, buf)
+    end
+  end
+
+  defp sse_events(body) do
+    body
+    |> String.split("
+
+",
+      trim: true
+    )
+    |> Enum.flat_map(fn block ->
+      lines = String.split(block, "
+")
+
+      case {Enum.find(lines, &String.starts_with?(&1, "event: ")),
+            Enum.find(lines, &String.starts_with?(&1, "data: "))} do
+        {"event: " <> e, "data: " <> d} -> [%{"event" => e, "data" => Jason.decode!(d)}]
+        _ -> []
+      end
+    end)
   end
 end

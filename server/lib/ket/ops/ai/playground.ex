@@ -39,10 +39,16 @@ defmodule Ket.Ops.AI.Playground.Run do
         },
         run_id: %Schema{
           type: :string,
-          maxLength: 64,
-          description: "client-chosen id for the ai_playground:<run_id> stream; default generated"
+          pattern: "^[A-Za-z0-9_-]{8,64}$",
+          description:
+            "client-chosen id of the run's stream (ai_playground.stream); default generated"
         },
-        timeout_ms: %Schema{type: :integer, minimum: 1000, maximum: 300_000}
+        timeout_ms: %Schema{type: :integer, minimum: 1000, maximum: 300_000},
+        stream: %Schema{
+          type: :boolean,
+          description:
+            "stream each model and publish its text as it arrives on the run's stream (ai_playground.stream)"
+        }
       },
       required: [:env_id, :targets],
       additionalProperties: false
@@ -57,7 +63,13 @@ defmodule Ket.Ops.AI.Playground.Run do
       title: "AiPlaygroundResult",
       type: :object,
       properties: %{
+        index: %Schema{type: :integer, description: "position in targets"},
         model: %Schema{type: :string},
+        request_id: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the call's row in the AI request log (ai_requests.get)"
+        },
         provider_id: %Schema{type: :string, nullable: true},
         upstream_model: %Schema{type: :string, nullable: true},
         format: %Schema{type: :string, nullable: true},
@@ -66,6 +78,11 @@ defmodule Ket.Ops.AI.Playground.Run do
         text: %Schema{type: :string, nullable: true},
         finish_reason: %Schema{type: :string, nullable: true},
         latency_ms: %Schema{type: :integer, nullable: true},
+        ttft_ms: %Schema{
+          type: :integer,
+          nullable: true,
+          description: "time to the first token when streamed"
+        },
         usage: %Schema{type: :object, additionalProperties: true, nullable: true},
         cost_micros: %Schema{type: :integer, nullable: true},
         error: %Schema{type: :object, additionalProperties: true, nullable: true}
@@ -95,7 +112,9 @@ defmodule Ket.Ops.AI.Playground.Run do
     and returns each answer with usage, cache tokens, cost (when the provider reports it) and latency (04 §15.2).
     Give messages ([{role, content}]) or prompt {slug, label | version, variables} to render a managed prompt.
     Calls are real provider requests: they count toward the environment's spend and budgets
-    (origin ket_feature, purpose playground). Results are also streamed on topic ai_playground:<run_id>.
+    (origin ket_feature, purpose playground); each result names its request_id in the AI request log.
+    With stream true each model is streamed and its text published as it arrives on the run's stream
+    (ai_playground.stream with the same run_id); the answer still holds every full result.
     """,
     permission: "ai:write",
     scope: :environment,
@@ -116,7 +135,9 @@ defmodule Ket.Ops.AI.Playground.Run do
           run_id: "9f2c41d07a3b55e1",
           results: [
             %{
+              index: 0,
               model: "oai/gpt-5-mini",
+              request_id: "air_01h455vb4pex5vsknk084sn02q",
               provider_id: "prv_01h455vb4pex5vsknk084sn02q",
               upstream_model: "gpt-5-mini",
               format: "oa_chat",
@@ -125,6 +146,7 @@ defmodule Ket.Ops.AI.Playground.Run do
               text: "Hi!",
               finish_reason: "stop",
               latency_ms: 420,
+              ttft_ms: nil,
               usage: %{"input" => 9, "output" => 2, "cache_read" => 0},
               cost_micros: nil,
               error: nil
@@ -149,7 +171,8 @@ defmodule Ket.Ops.AI.Playground.Run do
              input.targets,
              messages,
              Guardrail.strings(input.params || %{}),
-             timeout_ms: input.timeout_ms || 60_000
+             timeout_ms: input.timeout_ms || 60_000,
+             stream: input.stream == true
            ) do
       {:ok, Keyword.put(opts, :result, out)}
     end
@@ -202,5 +225,80 @@ defmodule Ket.Ops.AI.Playground.Run do
        ),
        do: {:ok, Enum.map(msgs, &Map.take(&1, ["role", "content"]))},
        else: {:error, Ket.Error.new(:invalid_input, "messages are [{role, content: text}]")}
+  end
+end
+
+defmodule Ket.Ops.AI.Playground.Stream do
+  @moduledoc """
+  Op `ai_playground.stream` (04 §15.2, as built Milestone F): authorizes following a playground run. As a call it
+  answers the run id; `GET .../ai/playground/runs/:run_id/stream` with `accept: text/event-stream` streams the run
+  live (`KetWeb.PlaygroundStream`, which runs this Op with `opts[:subscribe]`).
+  """
+  alias Ket.AI.Playground
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiPlaygroundStreamInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        run_id: %Schema{
+          type: :string,
+          pattern: "^[A-Za-z0-9_-]{8,64}$",
+          description: "the run_id the caller passes to ai_playground.run"
+        }
+      },
+      required: [:env_id, :run_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiPlaygroundStreamOutput",
+      type: :object,
+      properties: %{run_id: %Schema{type: :string}}
+    })
+  end
+
+  use Ket.Op,
+    name: "ai_playground.stream",
+    summary: "Follow a playground run live",
+    description: """
+    Streams a playground run as Server-Sent Events: open it with a run_id of your choice, wait for the ready
+    event, then call ai_playground.run with that run_id and stream true. Events: delta {index, text} as a model
+    writes, result (one full result, with its index) as each model finishes, then done. The stream ends after
+    done or 6 minutes. A stream, so it is not available to models.
+    """,
+    permission: "ai:write",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/ai/playground/runs/:run_id/stream"},
+    risk: :read,
+    toolset: :ai,
+    exposure: [:rest],
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", run_id: "9f2c41d07a3b55e1"},
+        output: %{run_id: "9f2c41d07a3b55e1"},
+        note: "the run to follow"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    if opts[:subscribe],
+      do:
+        Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(opts[:target].env_id, input.run_id))
+
+    {:ok, %{run_id: input.run_id}}
   end
 end

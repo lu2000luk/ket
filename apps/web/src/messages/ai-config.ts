@@ -227,6 +227,7 @@ export const aiConfigEn = {
   // models and aliases
   "ai.models_title": "Models",
   "ai.alias": "Alias",
+  "ai.recent": "Recent",
   "ai.alias_new": "New alias",
   "ai.alias_new_body":
     "The name clients send as model. Targets are set per environment on the alias page.",

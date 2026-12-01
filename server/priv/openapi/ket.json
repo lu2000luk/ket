@@ -5830,6 +5830,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "index": {
+            "description": "position in targets",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "latency_ms": {
             "nullable": true,
             "type": "integer",
@@ -5852,6 +5858,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "request_id": {
+            "description": "the call's row in the AI request log (ai_requests.get)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "status": {
             "nullable": true,
             "type": "integer",
@@ -5861,6 +5874,13 @@
           "text": {
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ttft_ms": {
+            "description": "time to the first token when streamed",
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -20022,6 +20042,19 @@
         "title": "CrashIssue",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Issues.IssueView",
+        "x-validate": null
+      },
+      "AiPlaygroundStreamOutput": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPlaygroundStreamOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Playground.Stream.Output",
         "x-validate": null
       },
       "AgentEvent": {
@@ -108621,7 +108654,7 @@
     "/api/v1/environments/{env_id}/ai/playground/runs": {
       "post": {
         "callbacks": {},
-        "description": "Sends one conversation to 1 to 4 models side by side (aliases or <provider>/<model> with direct access on)\nand returns each answer with usage, cache tokens, cost (when the provider reports it) and latency (04 §15.2).\nGive messages ([{role, content}]) or prompt {slug, label | version, variables} to render a managed prompt.\nCalls are real provider requests: they count toward the environment's spend and budgets\n(origin ket_feature, purpose playground). Results are also streamed on topic ai_playground:<run_id>.\n",
+        "description": "Sends one conversation to 1 to 4 models side by side (aliases or <provider>/<model> with direct access on)\nand returns each answer with usage, cache tokens, cost (when the provider reports it) and latency (04 §15.2).\nGive messages ([{role, content}]) or prompt {slug, label | version, variables} to render a managed prompt.\nCalls are real provider requests: they count toward the environment's spend and budgets\n(origin ket_feature, purpose playground); each result names its request_id in the AI request log.\nWith stream true each model is streamed and its text published as it arrives on the run's stream\n(ai_playground.stream with the same run_id); the answer still holds every full result.\n",
         "operationId": "ai_playground.run",
         "parameters": [
           {
@@ -108671,9 +108704,15 @@
                     "x-validate": null
                   },
                   "run_id": {
-                    "description": "client-chosen id for the ai_playground:<run_id> stream; default generated",
-                    "maxLength": 64,
+                    "description": "client-chosen id of the run's stream (ai_playground.stream); default generated",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stream": {
+                    "description": "stream each model and publish its text as it arrives on the run's stream (ai_playground.stream)",
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -108725,12 +108764,15 @@
                           "error": null,
                           "finish_reason": "stop",
                           "format": "oa_chat",
+                          "index": 0,
                           "latency_ms": 420,
                           "model": "oai/gpt-5-mini",
                           "ok": true,
                           "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                          "request_id": "air_01h455vb4pex5vsknk084sn02q",
                           "status": 200,
                           "text": "Hi!",
+                          "ttft_ms": null,
                           "upstream_model": "gpt-5-mini",
                           "usage": {
                             "cache_read": 0,
@@ -125212,6 +125254,95 @@
           "items": "runs"
         },
         "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/playground/runs/{run_id}/stream": {
+      "get": {
+        "callbacks": {},
+        "description": "Streams a playground run as Server-Sent Events: open it with a run_id of your choice, wait for the ready\nevent, then call ai_playground.run with that run_id and stream true. Events: delta {index, text} as a model\nwrites, result (one full result, with its index) as each model finishes, then done. The stream ends after\ndone or 6 minutes. A stream, so it is not available to models.\n",
+        "operationId": "ai_playground.stream",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the run_id the caller passes to ai_playground.run",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "the run_id the caller passes to ai_playground.run",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the run to follow",
+                    "value": {
+                      "run_id": "9f2c41d07a3b55e1"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiPlaygroundStreamOutput"
+                }
+              }
+            },
+            "description": "Follow a playground run live"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Follow a playground run live",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "run_id": "9f2c41d07a3b55e1"
+            },
+            "note": "the run to follow"
+          }
+        ],
+        "x-ket-permission": "ai:write",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }

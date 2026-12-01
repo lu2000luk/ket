@@ -13,7 +13,7 @@ import type { Me, MeEnv, MeOrg, MeProject } from "@/lib/session";
 
 type Handler = (input: OpInput) => unknown;
 /** An SSE route's events (by path below `/api/v1`); an async generator can wait on the test between events. */
-type StreamHandler = (opts: SseOpts) => Iterable<StreamEvent> | AsyncIterable<StreamEvent>;
+export type StreamHandler = (opts: SseOpts) => Iterable<StreamEvent> | AsyncIterable<StreamEvent>;
 
 /** One SSE event for a stream handler. */
 export const ev = (event: string, data: unknown, id: string | null = null): StreamEvent => ({

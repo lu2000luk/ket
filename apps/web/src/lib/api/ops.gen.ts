@@ -89,6 +89,7 @@ export const OPS = {
   "ai_online_evals.list": ["GET", "/environments/{env_id}/ai/online-evals", "List AI online evals"],
   "ai_online_evals.update": ["PATCH", "/environments/{env_id}/ai/online-evals/{id}", "Update an AI online eval"],
   "ai_playground.run": ["POST", "/environments/{env_id}/ai/playground/runs", "Compare AI models in the playground"],
+  "ai_playground.stream": ["GET", "/environments/{env_id}/ai/playground/runs/{run_id}/stream", "Follow a playground run live"],
   "ai_presets.create": ["POST", "/projects/{project_id}/ai/presets", "Create an AI request preset"],
   "ai_presets.delete": ["DELETE", "/projects/{project_id}/ai/presets/{preset}", "Delete an AI request preset"],
   "ai_presets.delete_label": ["DELETE", "/environments/{env_id}/ai/presets/{preset}/labels/{label}", "Remove an AI preset label"],

@@ -1,5 +1,6 @@
 // Mocked Ops of the AI observability pages (OXU-344 part 2) for the screenshot harness and the Vitest page tests:
 // realistic, deterministic rows (times relative to now so lists read "3 minutes ago"), typed with the page shapes.
+import type { Page } from "@playwright/test";
 import type {
   AiFile,
   AiRequest,
@@ -861,19 +862,119 @@ export const aiObsOps: Record<string, AiFixture> = {
   }),
   "ai_playground.run": (i) => ({
     run_id: "apr_1",
-    results: ((i.targets as string[] | undefined) ?? ["support-chat"]).map((model, k) => ({
-      model,
-      ok: true,
-      text: "Sorry about the double charge! I've started a refund for one of them.",
-      status: 200,
-      latency_ms: 900 + k * 400,
-      cost_micros: 3100 + k * 900,
-      finish_reason: "stop",
-      upstream_model: model,
-      usage: { input: 212, output: 41 },
-    })),
+    results: ((i.targets as string[] | undefined) ?? ["support-chat"]).map((model, k) =>
+      model.includes("broken")
+        ? {
+            index: k,
+            model,
+            ok: false,
+            status: 400,
+            text: null,
+            latency_ms: 310,
+            ttft_ms: null,
+            request_id: `air_play_${k}`,
+            error: {
+              code: "upstream_error",
+              message: "The provider answered 400: max_tokens is larger than this model allows",
+            },
+          }
+        : {
+            index: k,
+            model,
+            ok: true,
+            text: ANSWERS[k % ANSWERS.length],
+            status: 200,
+            latency_ms: 900 + k * 400,
+            ttft_ms: 240 + k * 90,
+            request_id: `air_play_${k}`,
+            cost_micros: 3100 + k * 900,
+            finish_reason: "stop",
+            upstream_model: model,
+            usage: { input: 212, output: 41 + k * 17 },
+          },
+    ),
+  }),
+  "ai_providers.list": () => ({
+    providers: [
+      { id: "prv_ant", slug: "anthropic", name: "Anthropic", api_type: "anthropic" },
+      { id: "prv_oai", slug: "openai", name: "OpenAI", api_type: "openai" },
+    ],
+    next: null,
+  }),
+  "ai_catalog.list": (i) => ({
+    models: PLAY_CATALOG.filter(
+      (m) =>
+        (!i.provider_id || m.provider_id === i.provider_id) &&
+        (!i.q || m.model.includes(String(i.q))),
+    ),
+    next: null,
+  }),
+  "ai_presets.list": () => ({
+    presets: [
+      {
+        id: "rps_support",
+        name: "support-bot",
+        description: null,
+        note: null,
+        version: 3,
+        latest_version: 3,
+        template: {
+          model: "anthropic/claude-sonnet-4-5",
+          system: "You are Acme's support assistant. Be concise and friendly.",
+          params: { temperature: 0.2, max_tokens: 1024, top_k: 40 },
+        },
+        labels: [],
+        updated_at: ago(90),
+      },
+    ],
+    next: null,
   }),
 };
+
+const ANSWERS = [
+  "Sorry about the double charge! I've started a refund for one of them; it shows up on your statement in 3 to 5 business days.",
+  "I see two charges of $49.00 on March 3. One is a duplicate: I've refunded it, and you'll get a confirmation email shortly.",
+  "Refund started for the duplicate payment. Anything else I can help with?",
+];
+
+const playModel = (
+  provider_id: string,
+  provider_slug: string,
+  upstream_model: string,
+  data: Record<string, unknown>,
+) => ({
+  model: `${provider_slug}/${upstream_model}`,
+  provider_id,
+  provider_slug,
+  upstream_model,
+  origin: "shipped",
+  overridden: false,
+  direct_access: true,
+  on_client_abort: null,
+  effective_from: null,
+  data: { kind: "chat", ...data },
+});
+
+const PLAY_CATALOG = [
+  playModel("prv_ant", "anthropic", "claude-sonnet-4-5", {
+    name: "Claude Sonnet 4.5",
+    context_window: 200_000,
+    max_output: 64_000,
+    price_input: 3_000_000,
+    price_output: 15_000_000,
+    capabilities: ["tools", "vision", "reasoning", "budget_tokens", "sampling_params"],
+    effort_levels: ["low", "medium", "high"],
+  }),
+  playModel("prv_oai", "openai", "gpt-5-mini", {
+    name: "GPT-5 mini",
+    context_window: 400_000,
+    max_output: 128_000,
+    price_input: 250_000,
+    price_output: 2_000_000,
+    capabilities: ["tools", "vision", "json_schema", "reasoning"],
+    effort_levels: ["minimal", "low", "medium", "high"],
+  }),
+];
 
 const R = "/acme/app/production/ai";
 const empty = (key: string) => () => page(key, []);
@@ -884,6 +985,34 @@ export interface AiShot {
   ops: Record<string, AiFixture>;
   waitFor?: string;
   click?: string;
+  storage?: Record<string, string>;
+  sse?: Record<string, string>;
+  play?: (page: Page) => Promise<void>;
+}
+
+const sse = (events: [string, unknown][]) =>
+  events
+    .map(
+      ([e, d]) => `event: ${e}
+data: ${JSON.stringify(d)}
+
+`,
+    )
+    .join("");
+
+/** Picks two models, writes a message and runs: the stream sends deltas, then the run answers. */
+async function playgroundRun(page: Page, models: string[]) {
+  for (const [k, m] of models.entries()) {
+    if (k > 1) await page.getByRole("button", { name: "Add model" }).click();
+    const input = page.getByLabel(`Model ${k + 1}`, { exact: true });
+    await input.fill(m);
+    await input.press("Escape");
+  }
+  await page
+    .getByLabel("Message 1 (User)")
+    .fill("I was charged twice for my March order. Can you help?");
+  await page.getByRole("button", { name: /^Run/ }).click();
+  await page.getByText("Request log").first().waitFor();
 }
 
 /** The screenshot manifest's AI observability routes (area `ai-obs`). */
@@ -906,6 +1035,67 @@ export const AI_OBS_SHOTS: AiShot[] = [
   { name: "prompts", route: `${R}/prompts`, ops: aiObsOps },
   { name: "prompt", route: `${R}/prompts/prm_1`, ops: aiObsOps },
   { name: "playground", route: `${R}/playground`, ops: aiObsOps },
+  {
+    name: "playground-run",
+    route: `${R}/playground`,
+    ops: aiObsOps,
+    sse: {
+      "/stream": sse([
+        ["ready", { run_id: "r" }],
+        ["delta", { index: 0, text: "Sorry about the double charge! " }],
+        ["done", { run_id: "r" }],
+      ]),
+    },
+    play: (page) =>
+      playgroundRun(page, [
+        "anthropic/claude-sonnet-4-5",
+        "openai/gpt-5-mini",
+        "support-chat",
+        "broken/model",
+      ]),
+  },
+  {
+    name: "playground-params",
+    route: `${R}/playground`,
+    ops: aiObsOps,
+    play: async (page) => {
+      await page.getByLabel("Model 1", { exact: true }).fill("anthropic/claude-sonnet-4-5");
+      await page.getByLabel("Model 2", { exact: true }).fill("openai/gpt-5-mini");
+      await page.getByLabel("Model 2", { exact: true }).press("Escape");
+      await page.getByText("Reasoning effort").first().waitFor();
+      await page.getByRole("button", { name: "Add Stop sequences" }).click();
+    },
+  },
+  {
+    name: "playground-load",
+    route: `${R}/playground`,
+    ops: aiObsOps,
+    storage: {
+      "ket:ai:recent-models:prj_app": JSON.stringify([
+        "anthropic/claude-sonnet-4-5",
+        "support-chat",
+      ]),
+    },
+    play: async (page) => {
+      await page.getByRole("combobox", { name: /^Load/ }).click();
+      await page.getByRole("listbox").waitFor();
+    },
+  },
+  {
+    name: "playground-recent",
+    route: `${R}/playground`,
+    ops: aiObsOps,
+    storage: {
+      "ket:ai:recent-models:prj_app": JSON.stringify([
+        "anthropic/claude-sonnet-4-5",
+        "support-chat",
+      ]),
+    },
+    play: async (page) => {
+      await page.getByLabel("Model 1", { exact: true }).click();
+      await page.getByRole("listbox").waitFor();
+    },
+  },
   { name: "playground-decide", route: `${R}/playground?mode=decide`, ops: aiObsOps },
   { name: "evals-runs", route: `${R}/evals`, ops: aiObsOps },
   { name: "evals-datasets", route: `${R}/evals?view=datasets`, ops: aiObsOps },

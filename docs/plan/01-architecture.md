@@ -972,7 +972,7 @@ Risks
 
 Forbidden: `:global` registration in hot paths, unbounded mailboxes (every GenServer that receives external traffic has a load-shedding check on `Process.info(self(), :message_queue_len)`), DB polling loops other than the anti-entropy poll.
 
-PubSub topic names: `"<kind>:<id>"` — `cfg:<env_id>`, `keys:<hash8>`, `tail:<env_id>:<stream>` (streams `events`, `crashes`, `ai`, …), `agent:<agr_id>`, `deploy:<env_id>`, `cmp:<env_id>` (computed invalidation), `query:<query_id>` (progress), `scv:<scv_id>` (script version events), `uflag:<env_id>:<usr_id>` (per-user flag/offer change), `ai_health:<prv_id>`, `ai_spend:<env_id>`, `ai_playground:<run_id>`, `iss:<iss_id>`, `art:<art_id>`, `job:<job_id>` (script test streams). Browser channel topics (Phoenix Channels) reuse the same names, authorized per topic kind.
+PubSub topic names: `"<kind>:<id>"` — `cfg:<env_id>`, `keys:<hash8>`, `tail:<env_id>:<stream>` (streams `events`, `crashes`, `ai`, …), `agent:<agr_id>`, `deploy:<env_id>`, `cmp:<env_id>` (computed invalidation), `query:<query_id>` (progress), `scv:<scv_id>` (script version events), `uflag:<env_id>:<usr_id>` (per-user flag/offer change), `ai_health:<prv_id>`, `ai_spend:<env_id>`, `ai_playground:<env_id>:<run_id>`, `iss:<iss_id>`, `art:<art_id>`, `job:<job_id>` (script test streams). Browser channel topics (Phoenix Channels) reuse the same names, authorized per topic kind.
 
 ### 7.3 `Ket.Shard` — owner-routed user state
 
