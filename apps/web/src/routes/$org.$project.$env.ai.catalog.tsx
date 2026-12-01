@@ -447,11 +447,8 @@ function DirectSwitch({ model: m, disabled }: { model: CatalogModel; disabled: b
         }
       />
       {byDefault && (
-        <span
-          className="text-meta text-muted-foreground"
-          title={t("ai.direct_default_title", { state: checked ? t("ai.on") : t("ai.off") })}
-        >
-          {t("ai.direct_default")}
+        <span className="text-meta text-muted-foreground">
+          {t("ai.direct_default", { state: checked ? t("ai.on").toLowerCase() : t("ai.off").toLowerCase() })}
         </span>
       )}
     </span>

@@ -384,8 +384,8 @@ describe("/ai/catalog", () => {
     await within(table).findByText("by-default");
     const rows = within(table).getAllByRole("row");
     const row = (name: string) => rows.find((r) => within(r).queryByText(name)) as HTMLElement;
-    expect(within(row("by-default")).getByText("Default")).toBeTruthy();
-    expect(within(row("blocked")).queryByText("Default")).toBeNull();
+    expect(within(row("by-default")).getByText("Default (on)")).toBeTruthy();
+    expect(within(row("blocked")).queryByText(/^Default/)).toBeNull();
     // only an explicit choice can be reset
     await user.click(within(row("by-default")).getByRole("button", { name: /^Actions for/ }));
     await findByText("Edit", { selector: "[role=menuitem] *, [role=menuitem]" });
@@ -719,7 +719,7 @@ describe("/ai/settings", () => {
       api: a,
     });
     await user.click(
-      await findByRole("switch", { name: "New catalog models allow direct access" }),
+      await findByRole("switch", { name: "New catalog models allow direct access in all environments" }),
     );
     const envSelect = getByRole("combobox", { name: /^In / });
     expect(envSelect.textContent).toContain("Same as project (On)");

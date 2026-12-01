@@ -4,7 +4,7 @@ defmodule Ket.AI.ProvidersTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Secrets, Tenancy}
-  alias Ket.AI.{Media, Provider, Providers, Redacted, Snapshot}
+  alias Ket.AI.{Catalog, Media, Provider, Providers, Redacted, Snapshot}
   alias Ket.Audit.Entry
   alias Ket.Ops.AI.Schemas
   alias Ket.Scripts.Store
@@ -461,6 +461,12 @@ defmodule Ket.AI.ProvidersTest do
 
     assert %{"cat-a" => {false, "explicit"}, "cat-b" => {true, "default"}} = catalog.(c.prod)
     assert {:ok, %{enabled: true, explicit: true}} = set.("cat-b", true)
+
+    # /v1/models lists the effective pairs: explicit off excluded, default and explicit on included
+    pairs = Catalog.direct_pairs(Snapshot.get(c.prod.id))
+    assert {own.id, "cat-b"} in pairs
+    refute {own.id, "cat-a"} in pairs
+    refute {own.id, "not-in-catalog"} in pairs
 
     # the env override turns the default off here only; the explicit on survives
     assert {:ok, %{project: true, env: false, effective: false}} =

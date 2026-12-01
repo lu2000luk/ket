@@ -216,10 +216,10 @@ defmodule Ket.AI.Snapshot do
   @doc """
   Direct access to `{provider_id, upstream_model}` in `snap` (OD-57, 04 §2.2): `{source, abort}`. `source` is
   `:explicit` (a per-model choice, on or off) or `:default` (the project/env "new catalog models allow direct
-  access" default, which covers only models in the catalog: `in_catalog?`); `abort` is the compiled client-abort
-  policy, nil when access is off.
+  access" default, which covers only models in the catalog: `in_catalog?`, a boolean or a 0-arity fun called only when
+  the default applies); `abort` is the compiled client-abort policy, nil when access is off.
   """
-  @spec direct_state(t(), {String.t(), String.t()}, boolean()) ::
+  @spec direct_state(t(), {String.t(), String.t()}, boolean() | (-> boolean())) ::
           {:explicit | :default, AbortPolicy.compiled() | nil}
   def direct_state(snap, key, in_catalog?) do
     case Map.fetch(snap.direct, key) do
@@ -228,12 +228,20 @@ defmodule Ket.AI.Snapshot do
 
       :error ->
         cond do
-          MapSet.member?(Map.get(snap, :direct_off, MapSet.new()), key) -> {:explicit, nil}
-          in_catalog? and Map.get(snap, :direct_default, false) -> {:default, :cancel}
-          true -> {:default, nil}
+          MapSet.member?(Map.get(snap, :direct_off, MapSet.new()), key) ->
+            {:explicit, nil}
+
+          Map.get(snap, :direct_default, false) and in_catalog?(in_catalog?) ->
+            {:default, :cancel}
+
+          true ->
+            {:default, nil}
         end
     end
   end
+
+  defp in_catalog?(f) when is_function(f, 0), do: f.()
+  defp in_catalog?(b), do: b
 
   # `fun.(project_id)`, or `empty` for an env without a project
   defp per_project(nil, _fun, empty), do: empty
@@ -433,7 +441,8 @@ defmodule Ket.AI.Snapshot do
   defp direct(snap, model, _key_kind) do
     with [slug, upstream] when upstream != "" <- String.split(model, "/", parts: 2),
          %Provider{} = p <- Map.get(snap.providers, slug) do
-      in_catalog? = Catalog.entry(p, upstream, Map.get(snap, :overrides, %{})) != nil
+      # the catalog lookup is needed only when the default decides
+      in_catalog? = fn -> Catalog.entry(p, upstream, Map.get(snap, :overrides, %{})) != nil end
 
       case direct_state(snap, {p.id, upstream}, in_catalog?) do
         {_, nil} ->
