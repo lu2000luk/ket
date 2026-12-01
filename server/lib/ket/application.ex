@@ -61,6 +61,7 @@ defmodule Ket.Application do
   # admin first: liveness must answer (and readiness report `migrations: pending`) while boot migrates
   def children(boot) do
     # after Ket.PubSub: the result cache subscribes to overrides changes
+    # after Oban: a stored analytics write freeze pauses this node's queues at start (11 §10.5)
     admin(boot) ++
       Ket.Telemetry.child_specs(boot) ++
       Ket.Boot.child_specs(boot) ++
@@ -68,6 +69,7 @@ defmodule Ket.Application do
       keys(boot) ++
       [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
+      [{Ket.Analytics.Freeze, load: boot[:app_db_url] != nil}] ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
   end
 

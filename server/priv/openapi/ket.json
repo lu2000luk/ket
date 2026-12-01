@@ -86592,6 +86592,58 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/admin/analytics/unfreeze": {
+      "post": {
+        "callbacks": {},
+        "description": "Lifts the analytics write freeze set by analytics.freeze or `ket analytics freeze`: the ingest batchers drain\nwhat the write-ahead log held, the paused queues resume and analytics writes are accepted again, on every\nnode. Unfreezing an install that is not frozen is a no-op. After `ket migrate` to another backend, switch\nKET_ANALYTICS_DB and restart instead, so the held events go to the new backend. Needs instance admin.\n",
+        "operationId": "analytics.unfreeze",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsFreezeOutput"
+                }
+              }
+            },
+            "description": "Lift the analytics write freeze"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Lift the analytics write freeze",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/incoming-webhooks/{id}": {
       "delete": {
         "callbacks": {},

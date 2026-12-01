@@ -7,8 +7,9 @@ defmodule Ket.CLI.Doctor do
   limit (`/proc/self/limits`, warn below #{65_536}); free disk under `KET_DATA_DIR` and `KET_WAL_DIR` (error below
   1 GiB, warn below 5 GiB); cgroup v2 delegation for `KET_WORKERD_MODE=process` / `KET_SYMBOLIZER_MODE=process`;
   the esbuild, tsc and ket-symbolizer binaries. Online checks (skipped by `--offline`): the app DB answers
-  `SELECT 1`; ClickHouse answers, with its version, cluster setting and clock skew against this host (warn above
-  2 s, error above the ingest skew threshold); pending schema versions per store (`ket schema up` applies them).
+  `SELECT 1`; the analytics backend answers (ClickHouse with its version, cluster setting and clock skew against
+  this host, warn above 2 s, error above the ingest skew threshold; DuckDB with its version; Doris with its version
+  and clock skew); pending schema versions per store (`ket schema up` applies them).
   """
 
   alias Ket.CLI.Prompt
@@ -78,12 +79,12 @@ defmodule Ket.CLI.Doctor do
         do: [app_db(boot, opts)],
         else: [{"app DB", :warn, "KET_APP_DB_URL is not set"}]
 
-    ch =
-      if boot[:ch_url],
-        do: clickhouse(boot),
-        else: [{"ClickHouse", :warn, "KET_CH_URL is not set"}]
+    analytics =
+      if Ket.Analytics.configured?(boot),
+        do: analytics(boot),
+        else: [{"analytics DB", :warn, "#{missing_var(boot)} is not set"}]
 
-    app ++ ch ++ schema(boot, app)
+    app ++ analytics ++ schema(boot, app)
   end
 
   defp preflight(boot) do
@@ -233,11 +234,19 @@ defmodule Ket.CLI.Doctor do
     e -> {"app DB", :error, "unreachable: " <> Exception.message(e)}
   end
 
-  defp clickhouse(boot) do
-    Ket.CLI.ensure_started([:ch])
+  defp missing_var(boot) do
+    case boot[:analytics_db] do
+      :doris -> "KET_DORIS_URL"
+      _ -> "KET_CH_URL"
+    end
+  end
 
-    case Ket.Analytics.server_info(boot) do
-      {:ok, %{version: version, now: now}} ->
+  # the backend's version and, for a server backend, the clock skew against this host
+  defp analytics(boot) do
+    Ket.CLI.ensure_started([:ch, :myxql])
+
+    case {Ket.Analytics.backend(boot).name(), Ket.Analytics.server_info(boot)} do
+      {:clickhouse, {:ok, %{version: version, now: now}}} ->
         skew = abs(DateTime.diff(DateTime.utc_now(), now, :millisecond))
         cluster = boot[:ch_cluster] || "none"
         threshold = boot[:ingest_skew_threshold_ms] || 60_000
@@ -248,10 +257,21 @@ defmodule Ket.CLI.Doctor do
           skew_check(skew, threshold)
         ]
 
-      {:error, reason} ->
-        [{"ClickHouse", :error, "unreachable: #{format(reason)}"}]
+      {:duckdb, {:ok, %{version: version}}} ->
+        [{"DuckDB", :ok, "#{version}, #{boot[:duckdb_path]}"}]
+
+      {:doris, {:ok, %{version: version, now: now}}} ->
+        skew = abs(DateTime.diff(DateTime.utc_now(), now, :millisecond))
+        [{"Doris", :ok, version}, skew_check(skew, boot[:ingest_skew_threshold_ms] || 60_000)]
+
+      {name, {:error, reason}} ->
+        [{label(name), :error, "unreachable: #{format(reason)}"}]
     end
   end
+
+  defp label(:clickhouse), do: "ClickHouse"
+  defp label(:duckdb), do: "DuckDB"
+  defp label(:doris), do: "Doris"
 
   defp major(version) do
     case Integer.parse(version) do

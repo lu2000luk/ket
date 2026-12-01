@@ -1798,6 +1798,15 @@ export interface Schemas {
     total?: number | null;
     virtual_keys?: Array<Schemas["AiVirtualKey"]>;
   };
+  AnalyticsFreezeOutput: {
+    /** who froze them (`cli` or `<actor kind>:<id>`) */
+    by: string | null;
+    /** analytics writes are held */
+    frozen: boolean;
+    /** the background job queues a freeze pauses */
+    queues: Array<string>;
+    since: string | null;
+  };
   /** an API key's metadata (01 §4.3); the token is never part of it */
   ApiKey: {
     client_id?: string | null;
@@ -9166,6 +9175,30 @@ export interface Ops {
       store_conversations?: boolean | null;
     };
     output: Schemas["AiVirtualKey"];
+  };
+  /** Freeze analytics writes (before ket migrate) */
+  "analytics.freeze": {
+    input: {
+      /** Org id (`org_...`) the call is audited under */
+      org_id: string;
+    };
+    output: Schemas["AnalyticsFreezeOutput"];
+  };
+  /** Whether analytics writes are frozen */
+  "analytics.freeze_status": {
+    input: {
+      /** Org id (`org_...`) the call is audited under */
+      org_id: string;
+    };
+    output: Schemas["AnalyticsFreezeOutput"];
+  };
+  /** Lift the analytics write freeze */
+  "analytics.unfreeze": {
+    input: {
+      /** Org id (`org_...`) the call is audited under */
+      org_id: string;
+    };
+    output: Schemas["AnalyticsFreezeOutput"];
   };
   /** Approve a pending change */
   "approval_requests.approve": {

@@ -21,7 +21,7 @@ defmodule Ket.Analytics.DuckDB do
   """
   @behaviour Ket.Analytics.Backend
 
-  alias Ket.Analytics.{Capabilities, Error, Result, Schema}
+  alias Ket.Analytics.{Backend, Capabilities, Error, Result, Schema}
   alias Ket.Analytics.Dialect.DuckDB, as: Dialect
 
   alias Ket.Analytics.DuckDB.{
@@ -87,6 +87,29 @@ defmodule Ket.Analytics.DuckDB do
         Owner.close(h)
       end
     end
+  end
+
+  @impl true
+  def pending_versions(boot) do
+    if File.exists?(owner_opts(boot)[:path]),
+      do: {:ok, with_conn(boot, &Migrator.pending(&1, database: @schema))},
+      else: {:ok, for({v, _, _} <- Migrator.migrations(migrations_path()), do: v)}
+  rescue
+    e -> {:error, Exception.message(e)}
+  end
+
+  defp migrations_path, do: Application.app_dir(:ket, "priv/duckdb/migrations")
+
+  @impl true
+  def server_info(boot) do
+    {:ok, %Result{rows: [[version]]}} =
+      with_conn(boot, &Conn.query(&1, "SELECT version()", [], :read))
+
+    {:ok, %{version: version, now: DateTime.utc_now()}}
+  rescue
+    e -> {:error, Exception.message(e)}
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
   end
 
   @impl true
@@ -632,6 +655,10 @@ defmodule Ket.Analytics.DuckDB do
   end
 
   # names from the database, types the logical ones of the schema spec (`verify_columns/4`, DSR exports)
+  @impl true
+  def verify_columns(table, columns, types, opts),
+    do: Backend.verify_described(describe(table, opts), columns, types)
+
   @impl true
   def describe(table, opts) do
     name = Writer.bare(table)

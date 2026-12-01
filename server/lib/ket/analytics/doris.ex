@@ -148,6 +148,54 @@ defmodule Ket.Analytics.Doris do
   end
 
   @impl true
+  def pending_versions(boot) do
+    case boot[:doris_url] do
+      nil -> {:ok, []}
+      url -> admin_call(boot, url, &pending_or_all(&1, boot))
+    end
+  end
+
+  # a fresh install (no database, no bookkeeping table) lacks every version
+  defp pending_or_all(conn, boot) do
+    Migrator.pending(conn, database: database(boot))
+  rescue
+    _ in MyXQL.Error ->
+      for {v, _, _} <- Migrator.migrations(Application.app_dir(:ket, "priv/doris/migrations")),
+          do: v
+  end
+
+  @impl true
+  def server_info(boot) do
+    case boot[:doris_url] do
+      nil ->
+        {:error, "KET_DORIS_URL is not set"}
+
+      url ->
+        admin_call(boot, url, fn conn ->
+          %{rows: [[version, now]]} =
+            MyXQL.query!(conn, "SELECT version(), unix_timestamp(now(3)) * 1000", [],
+              query_type: :text,
+              timeout: 5_000
+            )
+
+          %{version: version, now: DateTime.from_unix!(trunc(to_num(now)), :millisecond)}
+        end)
+    end
+  end
+
+  defp to_num(%Decimal{} = d), do: Decimal.to_float(d)
+  defp to_num(n) when is_number(n), do: n
+  defp to_num(s) when is_binary(s), do: s |> Float.parse() |> elem(0)
+
+  defp admin_call(boot, url, fun) do
+    {:ok, with_admin(boot, url, fun)}
+  rescue
+    e -> {:error, Exception.message(e)}
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  @impl true
   def running?, do: Process.whereis(Ket.Analytics.Doris.Write) != nil
 
   @impl true
@@ -652,6 +700,20 @@ defmodule Ket.Analytics.Doris do
   # isolation is the env's Doris user, its view database and the row policies, not the statement text
   @impl true
   def editor_check(_sql, _env_id), do: :ok
+
+  @impl true
+  def describe(table, opts) do
+    c = conn(Keyword.get(opts, :conn, :read))
+
+    case text(c.sql, "DESCRIBE `#{table}`", @timeout) do
+      {:ok, r} -> {:ok, for([name, type | _] <- r.rows, do: [name, type])}
+      {:error, e} -> {:error, error(e)}
+    end
+  end
+
+  # Doris is backed up by its own BACKUP SNAPSHOT tooling, not by Ket
+  @impl true
+  def backup(_opts), do: {:ok, :none}
 
   @impl true
   def verify_columns(table, columns, _types, opts) do

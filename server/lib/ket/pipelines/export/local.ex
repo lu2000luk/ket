@@ -245,7 +245,7 @@ defmodule Ket.Pipelines.Export.Local do
   """
   @spec write(map, String.t(), {String.t(), map}, term, non_neg_integer, [String.t()]) ::
           :ok | {:ok, [String.t()]} | {:error, term}
-  def write(dest, path, stmt, conn, timeout, order \ [])
+  def write(dest, path, stmt, conn, timeout, order \\ [])
 
   # a COPY that outlives its timeout keeps writing its own temp name, never the final file a retry writes
   # the path is checked by `Destination.check_target` and a random suffix, never raw input
