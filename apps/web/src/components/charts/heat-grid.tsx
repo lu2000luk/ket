@@ -173,3 +173,40 @@ export function weekdayNames(locale: string): string[] {
   const f = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   return WEEKDAYS.map((_, i) => f.format(new Date(Date.UTC(2024, 0, 1 + i))));
 }
+
+/** A calendar heatmap (weekday rows Monday first × week columns) of daily values; `times` are epoch seconds, days
+ * without a value stay null. `weeks` holds each column's Monday as epoch seconds (UTC midnight of that day). */
+export function calendarWeeks(
+  times: number[],
+  values: (number | null)[],
+  timeZone?: string,
+): { weeks: number[]; values: (number | null)[][] } {
+  let f: Intl.DateTimeFormat;
+  try {
+    f = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+  } catch {
+    f = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
+  }
+  // each time's calendar day in the zone, as a UTC-midnight day number
+  const days = times.map((ts) =>
+    Math.floor(Date.parse(f.format(new Date(ts * 1000))) / 86_400_000),
+  );
+  if (days.length === 0) return { weeks: [], values: WEEKDAYS.map(() => []) };
+  const monday = (d: number) => d - ((new Date(d * 86_400_000).getUTCDay() + 6) % 7);
+  const first = monday(Math.min(...days));
+  const n = Math.floor((monday(Math.max(...days)) - first) / 7) + 1;
+  const grid: (number | null)[][] = WEEKDAYS.map(() => Array<number | null>(n).fill(null));
+  days.forEach((d, i) => {
+    const v = values[i];
+    if (v == null || Number.isNaN(d)) return;
+    const row = (new Date(d * 86_400_000).getUTCDay() + 6) % 7;
+    const col = Math.floor((d - first) / 7);
+    grid[row][col] = (grid[row][col] ?? 0) + v;
+  });
+  return { weeks: Array.from({ length: n }, (_, w) => (first + w * 7) * 86_400), values: grid };
+}

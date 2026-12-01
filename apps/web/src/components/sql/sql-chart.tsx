@@ -29,7 +29,7 @@ import {
   safeTimeZone,
   valueFormat,
 } from "@/components/charts/format";
-import { HeatGrid, weekdayHour, weekdayNames } from "@/components/charts/heat-grid";
+import { calendarWeeks, HeatGrid, weekdayHour, weekdayNames } from "@/components/charts/heat-grid";
 import {
   cartesianOption,
   gaugeOption,
@@ -220,6 +220,26 @@ export function SqlChart({
         </div>
       );
     case "heatmap":
+      // one date column and one value, no rows: a calendar (weekday × week)
+      if (!viz.split && data.time && data.ys.length === 1) {
+        const cal = calendarWeeks(data.xs, data.ys[0], tz);
+        const day = new Intl.DateTimeFormat(locale, {
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        });
+        const every = Math.max(1, Math.ceil(cal.weeks.length / 12));
+        return (
+          <HeatGrid
+            rows={weekdayNames(locale)}
+            cols={cal.weeks.map((w) => day.format(new Date(w * 1000)))}
+            values={cal.values}
+            columnTicks={(c) => c % every === 0}
+            label={label}
+            format={fmt}
+          />
+        );
+      }
       return (
         <HeatGrid
           rows={data.names}
@@ -600,7 +620,7 @@ export function ChartControls({
         <Pick
           label={t(splitKey)}
           value={v.split ?? NONE}
-          options={v.type === "heatmap" ? splitOptions : [none, ...splitOptions]}
+          options={[none, ...splitOptions]}
           onChange={(s) => set({ split: s === NONE ? undefined : s })}
         />
       )}

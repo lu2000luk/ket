@@ -264,7 +264,6 @@ export function vizReady(v: Viz | null | undefined): v is Viz {
   if (v.type === "time_heatmap") return !!v.x;
   if (!v.y?.length) return false;
   if (v.type === "number" || v.type === "gauge") return true;
-  if (v.type === "heatmap") return !!v.x && !!v.split;
   return !!v.x;
 }
 

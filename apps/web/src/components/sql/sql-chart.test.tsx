@@ -179,6 +179,27 @@ describe("<SqlChart>", () => {
     expect(screen.getByRole("cell", { name: "android · DE: –" })).toBeTruthy();
   });
 
+  it("heatmap of one date column and a value: a weekday × week calendar", () => {
+    draw(
+      res(
+        [
+          ["day", "Date"],
+          ["pageviews", "UInt64"],
+        ],
+        [
+          ["2026-11-02", 55],
+          ["2026-11-03", 97],
+          ["2026-11-10", 7],
+        ],
+      ),
+      { type: "heatmap", x: "day", y: ["pageviews"] },
+    );
+    // Nov 2 2026 is a Monday: the first week's Monday and Tuesday, then the next week's Tuesday
+    expect(screen.getAllByRole("cell", { name: /: 55$/ })).toHaveLength(1);
+    expect(screen.getAllByRole("cell", { name: /: 7$/ })).toHaveLength(1);
+    expect(screen.getAllByRole("row").length).toBeGreaterThanOrEqual(7);
+  });
+
   it("time heatmap: weekday × hour in the time zone, rows counted without a measure", () => {
     // 2026-03-02 is a Monday; 15:00 UTC is 16:00 in Rome
     draw(

@@ -297,7 +297,7 @@ describe("sql helpers", () => {
   it("checks what a viz needs and retargets it to another type", () => {
     expect(vizReady({ type: "table" })).toBe(false);
     expect(vizReady({ type: "number", y: ["n"] })).toBe(true);
-    expect(vizReady({ type: "heatmap", x: "a", y: ["n"] })).toBe(false);
+    expect(vizReady({ type: "heatmap", x: "a", y: ["n"] })).toBe(true);
     expect(vizReady({ type: "time_heatmap", x: "t" })).toBe(true);
     expect(vizReady({ type: "bar", x: "a", y: [] })).toBe(false);
     const cols = [
