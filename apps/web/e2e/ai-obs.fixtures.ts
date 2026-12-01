@@ -463,6 +463,105 @@ const DATASETS: Dataset[] = [
   item_count: item_count as number,
   updated_at: ago(i * 1440 + 90),
 }));
+// the golden set came from Hugging Face; a preprocess copy of it is filling up (owner item 3g)
+DATASETS[0].origin = {
+  kind: "huggingface",
+  dataset: "acme-cx/support-tickets",
+  config: "default",
+  split: "test",
+  public: true,
+  url: "https://huggingface.co/datasets/acme-cx/support-tickets",
+};
+DATASETS.push({
+  id: "eds_4",
+  slug: "support-golden-v2",
+  name: "Support golden set (preprocessed)",
+  description: null,
+  item_count: 64,
+  updated_at: ago(1),
+  origin: {
+    kind: "preprocess",
+    from: "eds_1",
+    from_slug: "support-golden",
+    script: "clean-tickets",
+  },
+  job: { kind: "preprocess", status: "running", total: 120, done: 72, added: 64, skipped: 8 },
+});
+
+const HF_PREVIEW = {
+  hf_dataset: "openai/gsm8k",
+  splits: [
+    { config: "main", split: "train" },
+    { config: "main", split: "test" },
+    { config: "socratic", split: "test" },
+  ],
+  config: "main",
+  split: "test",
+  features: [
+    { name: "question", type: "string" },
+    { name: "answer", type: "string" },
+    { name: "difficulty", type: "int64" },
+  ],
+  rows: [
+    {
+      question:
+        "Janet's ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. How much does she make every day at the farmers' market?",
+      answer:
+        "Janet sells 16 - 3 - 4 = 9 duck eggs a day. She makes 9 * 2 = $18 every day. #### 18",
+      difficulty: 2,
+    },
+  ],
+  num_rows: 1319,
+  mapping: {
+    input: "question",
+    messages: null,
+    expected: "answer",
+    variables: [],
+    metadata: ["difficulty"],
+  },
+  public: true,
+};
+
+// a function: ITEMS is defined further down
+const preprocessDry = () => ({
+  dataset: null,
+  before: ITEMS_PORTABLE(),
+  after: [
+    {
+      id: "edi_1",
+      input: "I was charged twice for October, can you refund one?",
+      expected: "REFUND",
+    },
+    {
+      id: "edi_2",
+      input: "How do I export my data to CSV?",
+      expected: "Settings → Data → Export, CSV format.",
+    },
+    {
+      id: "edi_3",
+      input: "Il pagamento non va a buon fine",
+      expected: "Explain prepaid cards are not supported.",
+    },
+    {
+      id: "edi_3",
+      input: "con la carta prepagata",
+      expected: "Explain prepaid cards are not supported.",
+    },
+    {
+      id: "edi_5",
+      input: "Can I change the billing email without losing my invoices?",
+      expected: "Yes; invoices stay on the account.",
+    },
+  ],
+});
+
+function ITEMS_PORTABLE() {
+  return ITEMS.map((i) => ({
+    id: i.id,
+    input: i.input?.messages?.[0]?.content as string,
+    ...(i.expected ? { expected: i.expected } : {}),
+  }));
+}
 
 const ITEMS: DatasetItem[] = [
   [
@@ -932,6 +1031,43 @@ export const aiObsOps: Record<string, AiFixture> = {
   "ai_eval_datasets.get": (i) =>
     DATASETS.find((d) => d.id === i.dataset || d.slug === i.dataset) ?? DATASETS[0],
   "ai_eval_datasets.list_items": () => page("items", ITEMS),
+  "ai_eval_datasets.hf_preview": () => HF_PREVIEW,
+  "ai_eval_datasets.hf_import": (i) => ({
+    ...DATASETS[0],
+    job: { kind: "hf_import", status: "queued", total: i.limit ?? 1000, done: 0 },
+  }),
+  "ai_eval_datasets.preprocess": (i) =>
+    i.dry_run ? preprocessDry() : { dataset: DATASETS[3], before: [], after: [] },
+  "ai_eval_datasets.export": (i) => ({
+    format: i.format,
+    url: `https://ket.example.com/api/v1/objects/${String(i.format)}-token`,
+    expires_at: ago(-60),
+    items: 120,
+    files:
+      i.format === "huggingface"
+        ? [
+            {
+              url: "https://huggingface.co/datasets/acme-cx/support-tickets/resolve/refs%2Fconvert%2Fparquet/default/test/0000.parquet",
+              size: 41_908,
+            },
+          ]
+        : null,
+  }),
+  "script_handlers.list": () => ({
+    version: 3,
+    hooks: [
+      {
+        hook: "dataset.preprocess",
+        family: "ai",
+        variant: "sync",
+        handlers: [{ script: "clean-tickets" }, { script: "split-multilingual" }],
+      },
+    ],
+  }),
+  "secrets.list": () => ({
+    secrets: [{ name: "HF_TOKEN" }, { name: "SLACK_WEBHOOK" }],
+    next: null,
+  }),
   "ai_evaluators.list": () => page("evaluators", EVALUATORS),
   "ai_online_evals.list": () => page("online_evals", ONLINE),
   "ai_files.list": () => ({ files: FILES, next: null }),
@@ -1262,6 +1398,44 @@ export const AI_OBS_SHOTS: AiShot[] = [
   },
   { name: "eval-run", route: `${R}/evals/runs/evr_1`, ops: aiObsOps },
   { name: "eval-dataset", route: `${R}/evals/datasets/eds_1`, ops: aiObsOps },
+  { name: "eval-dataset-copy", route: `${R}/evals/datasets/eds_4`, ops: aiObsOps },
+  {
+    name: "eval-dataset-import-menu",
+    route: `${R}/evals/datasets/eds_1`,
+    ops: aiObsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Import", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Hugging Face" }).waitFor();
+    },
+  },
+  {
+    name: "eval-dataset-hf",
+    route: `${R}/evals/datasets/eds_1`,
+    ops: aiObsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Import", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Hugging Face" }).click();
+      await page.getByLabel("Hugging Face dataset").fill("openai/gsm8k");
+      await page.getByRole("button", { name: "Load" }).click();
+      await page.getByRole("list", { name: "Columns" }).waitFor();
+    },
+  },
+  {
+    name: "eval-dataset-preprocess",
+    route: `${R}/evals/datasets/eds_1`,
+    ops: aiObsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Preprocess", exact: true }).click();
+      await page.getByRole("button", { name: "Dry run" }).click();
+      await page.getByRole("list", { name: "Dry run on the first 10 items" }).waitFor();
+    },
+  },
+  {
+    name: "eval-dataset-external",
+    route: `${R}/evals/datasets/eds_1`,
+    ops: aiObsOps,
+    click: "External preprocess",
+  },
   { name: "jobs-batches", route: `${R}/jobs`, ops: aiObsOps },
   { name: "jobs-files", route: `${R}/jobs?view=files`, ops: aiObsOps },
   { name: "jobs-videos", route: `${R}/jobs?view=videos`, ops: aiObsOps },

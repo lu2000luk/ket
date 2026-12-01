@@ -441,6 +441,100 @@ describe("AI pages", () => {
     expect(await screen.findByText("support-reply@production")).toBeTruthy();
   });
 
+  describe("eval dataset tools (owner item 3g)", () => {
+    const DS = `${BASE}/evals/datasets/eds_1`;
+    const input = (a: { calls: { name: string; input: unknown }[] }, name: string) =>
+      a.calls.filter((c) => c.name === name).map((c) => c.input);
+
+    it("imports a Hugging Face split with the suggested column mapping", async () => {
+      const { screen, user, api: a } = renderRoute(DS, { api: api() });
+      await user.click(await screen.findByRole("button", { name: t("aio.import") }));
+      await user.click(await screen.findByRole("menuitem", { name: t("aio.ds_import_hf") }));
+      await user.type(screen.getByLabelText(t("aio.ds_hf_dataset")), "openai/gsm8k");
+      await user.click(screen.getByRole("button", { name: t("aio.ds_load") }));
+      const cols = await screen.findByRole("list", { name: t("aio.ds_columns") });
+      expect(within(cols).getByText("difficulty")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: /^Import .* rows$/ }));
+      await waitFor(() =>
+        expect(input(a, "ai_eval_datasets.hf_import")[0]).toMatchObject({
+          dataset: "eds_1",
+          hf_dataset: "openai/gsm8k",
+          config: "main",
+          split: "test",
+          limit: 1000,
+          sample: "first",
+          mapping: { input: "question", expected: "answer", metadata: ["difficulty"] },
+        }),
+      );
+    });
+
+    it("dry-runs a deployed script, shows the diff, then applies into a new dataset", async () => {
+      const { screen, user, api: a, router } = renderRoute(DS, {
+        api: api({}, ["ai:read", "ai:write", "scripts:read"]),
+      });
+      await user.click(await screen.findByRole("button", { name: t("aio.ds_preprocess") }));
+      const dryRun = await screen.findByRole("button", { name: t("aio.ds_dry_run") });
+      // the first deployed handler is picked once the handler list loads
+      await waitFor(() => expect(dryRun).toHaveProperty("disabled", false));
+      await user.click(dryRun);
+      const diff = await screen.findByRole("list", { name: t("aio.ds_dry_run_result") });
+      expect(within(diff).getByText(t("aio.ds_kind_split"))).toBeTruthy();
+      expect(within(diff).getByText(t("aio.ds_kind_removed"))).toBeTruthy();
+      expect(input(a, "ai_eval_datasets.preprocess")[0]).toMatchObject({
+        script: "clean-tickets",
+        batch_size: 50,
+        dry_run: true,
+        sample: 10,
+      });
+      await user.click(screen.getByRole("button", { name: t("aio.ds_apply") }));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(`${BASE}/evals/datasets/eds_4`),
+      );
+      expect(input(a, "ai_eval_datasets.preprocess")[1]).not.toHaveProperty("dry_run");
+    });
+
+    it("shows a copy's origin and running job; delete sits in the ⋯ menu", async () => {
+      const { screen, user } = renderRoute(`${BASE}/evals/datasets/eds_4`, { api: api() });
+      expect(await screen.findByText("Preprocessing 60%")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "support-golden" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: t("aio.ds_preprocess") })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(screen.queryByRole("button", { name: t("aio.delete") })).toBeNull();
+      await user.click(screen.getByRole("button", { name: t("page.more_actions") }));
+      expect(await screen.findByRole("menuitem", { name: t("aio.delete_dataset") })).toBeTruthy();
+    });
+
+    it("uploads an externally processed JSONL as a new dataset, 1000 lines a call", async () => {
+      const {
+        screen,
+        user,
+        api: a,
+      } = renderRoute(DS, {
+        api: api({
+          "ai_eval_datasets.create": (i) => ({ id: "eds_9", slug: i.slug, item_count: 0 }),
+          "ai_eval_datasets.import": (i) => ({
+            item_ids: String(i.data)
+              .trim()
+              .split("\n")
+              .map((_, k) => `edi_${k}`),
+          }),
+        }),
+      });
+      await user.click(await screen.findByRole("button", { name: t("aio.ds_external") }));
+      expect(await screen.findByText(/support-golden\.out\.jsonl/)).toBeTruthy();
+      const lines = Array.from({ length: 1500 }, (_, i) => `{"input":"q${i}"}`).join("\n");
+      await user.upload(
+        screen.getByLabelText(t("aio.choose_file")),
+        new File([lines], "out.jsonl", { type: "application/jsonl" }),
+      );
+      await user.click(screen.getByRole("button", { name: t("aio.ds_import_as_new") }));
+      await waitFor(() => expect(input(a, "ai_eval_datasets.import")).toHaveLength(2));
+      expect(input(a, "ai_eval_datasets.create")[0]).toMatchObject({ slug: "support-golden-v2" });
+    });
+  });
+
   it("lists batches, files and video jobs", async () => {
     const { screen } = renderRoute(`${BASE}/jobs`, { api: api() });
     expect(await screen.findByText("batch_5eg")).toBeTruthy();

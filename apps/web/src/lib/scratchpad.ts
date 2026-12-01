@@ -26,6 +26,7 @@ export const CONTEXT_KINDS = [
   "insight",
   "crash",
   "session",
+  "dataset",
 ] as const;
 export type ContextKind = (typeof CONTEXT_KINDS)[number];
 export interface ScratchContext {
@@ -50,11 +51,37 @@ const VAR: Record<ContextKind, string> = {
   insight: "i",
   crash: "x",
   session: "s",
+  dataset: "d",
 };
+
+/**
+ * The dataset preprocess template (04 §15.3): a `dataset.preprocess` handler tried on the dataset's first entries,
+ * returned before and after. Promote it to a script and register it as `ai.dataset.preprocess` to apply it.
+ */
+export function datasetTemplate(id: string): string {
+  return `// dataset.preprocess: gets a batch of entries ({ input | messages, variables, expected, metadata })
+// and returns them transformed: map, filter (fewer) or split (more). Undefined keeps the batch.
+function preprocess(entries) {
+  return entries
+    .filter((e) => e.expected)
+    .map((e) => ({ ...e, expected: e.expected.trim() }));
+}
+
+const { dataset, entries } = await utils.scratchpad.dataset(${JSON.stringify(id)});
+const sample = entries.slice(0, 10);
+console.log(dataset.slug, sample.length, "entries");
+return { before: sample, after: preprocess(sample) };
+
+// To apply it: promote this scratch to a script, then register the function:
+//   ai.dataset.preprocess = (ctx) => preprocess(ctx.entries);
+// deploy it, and pick the script under Preprocess on the dataset page.
+`;
+}
 
 /** The prefilled first lines, e.g. `const u = await utils.scratchpad.user("usr_…")`. */
 export function prefill(ctx?: Partial<ScratchContext>): string {
   if (!ctx?.kind || !ctx.id) return 'console.log("hello");\nreturn { ok: true };\n';
+  if (ctx.kind === "dataset") return datasetTemplate(ctx.id);
   const v = VAR[ctx.kind];
   return `const ${v} = await utils.scratchpad.${ctx.kind}(${JSON.stringify(ctx.id)});\nconsole.log(${v});\nreturn ${v};\n`;
 }
