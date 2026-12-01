@@ -99,9 +99,19 @@ defmodule Ket.Analytics.CH do
   @impl true
   def pending_versions(boot) do
     with_default_conn(boot[:ch_url], fn conn, opts ->
-      Migrator.pending(conn, database: opts[:database])
+      try do
+        Migrator.pending(conn, database: opts[:database])
+      rescue
+        e in Ch.Error ->
+          if missing_schema?(e), do: Migrator.versions(), else: reraise(e, __STACKTRACE__)
+      end
     end)
   end
+
+  @doc "Whether `e` is UNKNOWN_TABLE (60) or UNKNOWN_DATABASE (81): a fresh install, not a connection failure."
+  @spec missing_schema?(Exception.t()) :: boolean
+  def missing_schema?(%Ch.Error{code: code}), do: code in [60, 81]
+  def missing_schema?(_), do: false
 
   @impl true
   def server_info(boot) do
