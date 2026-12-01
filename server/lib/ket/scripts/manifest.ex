@@ -5,7 +5,9 @@ defmodule Ket.Scripts.Manifest do
 
   Every hook id (sync or `.background`) must parse in `Ket.Scripts.HookCatalog`; options must be in range for the
   family and variant (`timeoutMs` up to the variant's max, `durable` only on `.background` ids, `onError: "closed"`
-  only where the family allows it, route/compute options only on their families); capabilities per
+  only where the family allows it, route/compute options only on their families, `deps` (at most 16 ctx paths the
+  family's ctx has, `HookCatalog` `dep_roots`) and `cacheTtlMs` (1 s..7 d, with `deps`) only on the sync variant of a
+  cacheable family, 03 §6.4); capabilities per
   `Ket.Scripts.Capabilities`; schedules need a unique name and a valid cron. Unknown options and options that are
   stored but not enforced yet are warnings.
 
@@ -14,9 +16,15 @@ defmodule Ket.Scripts.Manifest do
   """
   alias Ket.Scripts.{Capabilities, HookCatalog, Schedules}
 
-  @known ~w(timeoutMs durable maxAttempts priority when sample prefetch onError catchUp needs auth cors rateLimit ttlMs)
+  @known ~w(timeoutMs durable maxAttempts priority when sample prefetch onError catchUp needs auth cors rateLimit ttlMs
+            deps cacheTtlMs)
   @name ~r/^[A-Za-z0-9_.\-]{1,64}$/
   @max_hooks 500
+  # 03 §6.4 (R-27): hook output cache
+  @max_deps 16
+  @min_cache_ttl_ms 1_000
+  @max_cache_ttl_ms 604_800_000
+  @segment ~r/\A[^.\s]{1,128}\z/u
 
   @spec check(term()) :: {:ok, map(), [map()], [map()]} | {:error, [map()]}
   def check(%{} = raw) do
@@ -133,7 +141,9 @@ defmodule Ket.Scripts.Manifest do
   end
 
   defp options(id, ctx, opts) do
-    ctx = Map.put(ctx, :durable, ctx.v.durable? or opts["durable"] == true)
+    ctx =
+      Map.merge(ctx, %{durable: ctx.v.durable? or opts["durable"] == true, opts: opts})
+
     {default, max} = timeouts(ctx)
     ctx = Map.put(ctx, :max, max)
 
@@ -206,7 +216,79 @@ defmodule Ket.Scripts.Manifest do
   defp valid?("cors", c, ctx), do: ctx.fam == "http.route" and cors?(c)
   defp valid?("rateLimit", r, ctx), do: ctx.fam == "http.route" and rate?(r)
   defp valid?("ttlMs", t, ctx), do: is_integer(t) and t >= 1 and ctx.fam == "computed.compute"
+  defp valid?("deps", d, ctx), do: deps_problem(d, ctx) == nil
+
+  defp valid?("cacheTtlMs", t, ctx),
+    do:
+      is_integer(t) and t in @min_cache_ttl_ms..@max_cache_ttl_ms and
+        Map.has_key?(ctx.opts, "deps")
+
   defp valid?(_, _, _), do: false
+
+  # nil when `deps` is a valid list for this family and variant, else what is wrong with it
+  defp deps_problem(d, ctx) do
+    {:ok, f} = HookCatalog.family(ctx.fam)
+
+    cond do
+      not f.cacheable? ->
+        "deps: #{ctx.fam} has no cacheable result (http.route and ai.provider.* hooks never cache)"
+
+      ctx.v.variant != :sync ->
+        "deps is only for sync registrations: a .background result is ignored"
+
+      not is_list(d) ->
+        "deps must be a list of ctx paths"
+
+      length(d) > @max_deps ->
+        "deps takes at most #{@max_deps} paths"
+
+      true ->
+        Enum.find_value(d, &path_problem(&1, f.dep_roots, ctx.fam))
+    end
+  end
+
+  @doc """
+  Whether `path` is a `deps` path (03 §6.4 `HookDep`) of a ctx with the roots `roots` (`HookCatalog` `dep_roots`):
+  nil when it is, else the reason.
+  """
+  @spec path_problem(term(), [String.t()], String.t()) :: String.t() | nil
+  def path_problem(path, roots, fam) when is_binary(path) and byte_size(path) <= 256 do
+    [root | rest] = String.split(path, ".", parts: 2)
+
+    cond do
+      root not in roots ->
+        "deps: #{inspect(path)} is not a ctx path of #{fam} (roots: #{Enum.join(roots, ", ")})"
+
+      shape?(root, rest) ->
+        nil
+
+      true ->
+        "deps: #{inspect(path)} is not a valid path (see HookDep)"
+    end
+  end
+
+  def path_problem(path, _roots, _fam),
+    do: "deps: #{inspect(path)} must be a string of at most 256 bytes"
+
+  @user ~w(props flags kv)
+  @user_whole ~w(props flags kv cohorts counts)
+
+  # `user`, `user.props[.k]`, `user.flags[.key]`, `user.kv[.k]`, `user.cohorts`, `user.counts`
+  defp shape?("user", []), do: true
+
+  defp shape?("user", [sub]) do
+    case String.split(sub, ".", parts: 2) do
+      [w] -> w in @user_whole
+      [w, key] -> w in @user and key != ""
+    end
+  end
+
+  defp shape?(root, []) when root in ~w(config env conversation), do: true
+  defp shape?("config", [key]), do: key != ""
+  defp shape?(root, [rest]) when root in ~w(conversation request input), do: segments?(rest)
+  defp shape?(_, _), do: false
+
+  defp segments?(rest), do: rest |> String.split(".") |> Enum.all?(&Regex.match?(@segment, &1))
 
   defp needs?(n), do: is_list(n) and Enum.all?(n, &(&1 == "messages"))
 
@@ -230,6 +312,10 @@ defmodule Ket.Scripts.Manifest do
     do: "rateLimit is {perSecond > 0, burst?, by?: ip|key|user} on http.route"
 
   defp message("ttlMs", _), do: "ttlMs is a positive integer on computed.compute"
+  defp message("deps", ctx), do: deps_problem(ctx.opts["deps"], ctx)
+
+  defp message("cacheTtlMs", _),
+    do: "cacheTtlMs is #{@min_cache_ttl_ms}..#{@max_cache_ttl_ms} ms and needs deps"
 
   defp prefetch?(%{} = p) do
     Enum.all?(p, fn

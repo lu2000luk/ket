@@ -19,7 +19,7 @@ defmodule Ket.Scripts.Observe.Read do
   toString(inv_id), toUnixTimestamp64Milli(ts), toString(script_id), toString(version_id),
   toString(deployment_id), hook, toString(hook_class), toString(runtime), trigger_id, toString(user_id),
   toString(status), error_name, error_message, error_frame, wall_us, queue_us, cpu_us, bridge_calls, bridge_us,
-  effects, attempt, cold, node, proc, log_lines, ctx_ref, request_id
+  effects, attempt, cold, node, proc, log_lines, ctx_ref, request_id, cache
   """
 
   @doc "The invoke statuses stored in `script_invocations.status`."
@@ -438,7 +438,8 @@ defmodule Ket.Scripts.Observe.Read do
          proc,
          lines,
          ref,
-         rid
+         rid,
+         cache
        ]) do
     %{
       raw_id: inv,
@@ -466,7 +467,8 @@ defmodule Ket.Scripts.Observe.Read do
       proc: proc,
       log_lines: lines,
       ctx_ref: if(ref == "", do: nil, else: ref),
-      request_id: if(rid == "", do: nil, else: rid)
+      request_id: if(rid == "", do: nil, else: rid),
+      cache: if(cache == "", do: nil, else: cache)
     }
   end
 

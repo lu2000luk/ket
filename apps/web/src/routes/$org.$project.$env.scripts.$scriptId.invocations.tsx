@@ -1,7 +1,9 @@
 // /scripts/$scriptId/invocations (08 §2.5, 03 §14): one view of the script's runs, after Vercel/Cloudflare/Axiom
 // log explorers. One filter bar (search, hook/status/duration chips, Replayable and All logs toggles, a Live
 // stream), the run list, and a drawer per run with its facts, error, logs, bridge calls, ctx, result and replay.
-// "All logs" swaps the list for the log lines across runs; each line opens its run.
+// "All logs" swaps the list for the log lines across runs; each line opens its run. Below the runs, the hooks it
+// declares with deps (03 §6.4): their deps, TTL and hook output cache hit rate, and clearing the cache.
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { History, Play, Rocket, Search, SquareTerminal } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -30,10 +32,19 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip } from "@/components/ui/tooltip";
-import { useOpMutation, useOpQuery } from "@/lib/api";
-import { formatDateTime, t } from "@/lib/i18n";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { formatUs, type Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/$scriptId/invocations")({
   component: Invocations,
@@ -88,6 +99,7 @@ function Invocations() {
   const [live, setLive] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
+  const cached = useCachedHooks();
   const after = cursors.at(-1);
   const filterKey = [show, replayable, status, hook, slow, level, q].join("|");
   // any filter change starts again from the first page
@@ -295,6 +307,7 @@ function Invocations() {
           footer={pager}
         />
       )}
+      {!logsView && cached.length > 0 && <CachedHooks hooks={cached} />}
       <Sheet open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
         <SheetPopup size="lg">
           {open && (
@@ -311,6 +324,132 @@ function Invocations() {
 }
 
 const opt = (v: string) => ({ value: v, label: v });
+
+interface CachedHook {
+  hook: string;
+  deps: string[];
+  ttlMs: number | null;
+}
+
+/** The installed hooks of this script declared with deps (script_handlers.list), in registry order. */
+function useCachedHooks(): CachedHook[] {
+  const { env } = Route.useRouteContext();
+  const script = useScript();
+  const q = useOpQuery<{
+    hooks?: { hook: string; handlers?: Record<string, unknown>[] }[];
+  }>("script_handlers.list", { env_id: env.id });
+  const id = script.data?.id;
+  return (q.data?.hooks ?? []).flatMap((h) =>
+    (h.handlers ?? [])
+      .filter((x) => x.script_id === id && Array.isArray(x.deps))
+      .map((x) => ({
+        hook: h.hook,
+        deps: x.deps as string[],
+        ttlMs: typeof x.cache_ttl_ms === "number" ? x.cache_ttl_ms : null,
+      })),
+  );
+}
+
+const DAY_MS = 86_400_000;
+const formatTtl = (ms: number | null) =>
+  ms === null
+    ? t("invocations.cache_ttl_default")
+    : ms % DAY_MS === 0
+      ? t("invocations.cache_days", { n: ms / DAY_MS })
+      : ms % 3_600_000 === 0
+        ? t("invocations.cache_hours", { n: ms / 3_600_000 })
+        : ms % 60_000 === 0
+          ? t("invocations.cache_minutes", { n: ms / 60_000 })
+          : t("invocations.cache_seconds", { n: Math.round(ms / 1000) });
+
+function CachedHooks({ hooks }: { hooks: CachedHook[] }) {
+  const { project, env } = Route.useRouteContext();
+  const script = useScript();
+  const qc = useQueryClient();
+  const stats = useOpQuery<{
+    hooks?: Record<string, { cache?: Record<string, number> }>;
+  }>("script_handlers.stats", { env_id: env.id }, { staleTime: 0, refetchInterval: 10_000 });
+  const clear = useOpMutation<{ cleared: number }>("script_cache.clear", {
+    onSuccess: async (r) => {
+      toast.success(t("invocations.cache_cleared", { n: r.cleared }));
+      await invalidateOp(qc, "script_handlers.stats");
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  return (
+    <div className="flex flex-col gap-3">
+      {can(project, "scripts:deploy") && (
+        <div className="flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            loading={clear.isPending}
+            onClick={() => clear.mutate({ env_id: env.id, script_id: script.data?.id })}
+          >
+            {t("invocations.cache_clear")}
+          </Button>
+        </div>
+      )}
+      {stats.isError && <QueryError error={stats.error} retry={() => stats.refetch()} />}
+      <div className="overflow-x-auto">
+        <Table aria-label={t("invocations.cache")}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("invocations.hook")}</TableHead>
+              <TableHead>{t("invocations.cache_deps")}</TableHead>
+              <TableHead>{t("invocations.cache_ttl")}</TableHead>
+              <TableHead className="text-end">{t("invocations.cache_hits")}</TableHead>
+              <TableHead className="text-end">{t("invocations.cache_misses")}</TableHead>
+              <TableHead className="text-end">{t("invocations.cache_hit_rate")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {hooks.map((h) => {
+              const c = stats.data?.hooks?.[h.hook]?.cache ?? {};
+              const hit = c.hit ?? 0;
+              const miss = c.miss ?? 0;
+              return (
+                <TableRow key={h.hook}>
+                  <TableCell className="max-w-64 truncate font-mono text-xs" title={h.hook}>
+                    {h.hook}
+                  </TableCell>
+                  <TableCell className="max-w-96">
+                    {h.deps.length === 0 ? (
+                      <span className="text-muted-foreground text-xs">
+                        {t("invocations.cache_no_deps")}
+                      </span>
+                    ) : (
+                      <ul className="flex flex-wrap gap-1">
+                        {h.deps.map((d) => (
+                          <li
+                            key={d}
+                            className="max-w-full truncate rounded bg-muted px-1.5 font-mono text-muted-foreground text-xs"
+                            title={d}
+                          >
+                            {d}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                    {formatTtl(h.ttlMs)}
+                  </TableCell>
+                  <TableCell className="text-end tabular-nums">{formatNumber(hit)}</TableCell>
+                  <TableCell className="text-end tabular-nums">{formatNumber(miss)}</TableCell>
+                  <TableCell className="text-end tabular-nums">
+                    {hit + miss === 0 ? "—" : `${Math.round((hit / (hit + miss)) * 100)} %`}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
 
 function columns(open: (id: string | null) => void): Column<Row>[] {
   return [
@@ -353,6 +492,9 @@ function columns(open: (id: string | null) => void): Column<Row>[] {
                 className="size-3.5 text-muted-foreground"
               />
             </Tip>
+          )}
+          {r.cache === "hit" && (
+            <span className="text-muted-foreground text-xs">{t("invocations.cache_hit")}</span>
           )}
         </span>
       ),
@@ -477,6 +619,7 @@ function InvocationDetail({
           t("invocations.node"),
           `${inv.node ?? "—"}${inv.cold ? ` (${t("invocations.cold")})` : ""}`,
         ],
+        ...(inv.cache ? ([[t("invocations.cache"), String(inv.cache)]] as [string, ReactNode][]) : []),
       ]
     : [];
 

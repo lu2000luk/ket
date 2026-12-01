@@ -49,6 +49,14 @@ defmodule Ket.Scripts.Dispatch do
   under 2 ms plus the hook's p50 (`Ket.Scripts.Dispatch.Stats`), status `rejected`. The breaker (rule 5) opens on 5
   consecutive failures or over 50 % failures of at least 20 calls in 10 s.
 
+  Hook output cache (03 §6.4, R-27, `Ket.Scripts.Dispatch.Cache`): a sync handler with `deps` on a cacheable
+  family answers from the cache when its key (version key, hook, registration index, env, fingerprint of the
+  declared ctx paths) has an entry: no invocation, the cached result, its effects re-applied, an `ok` record with
+  `cache: :hit`. A miss invokes and stores a successful result whose invocation had no refused bridge call. Opt
+  `cache: false`, a ctx with `invocation.dryRun`, a node without the cache or an unreadable path bypass it
+  (`cache: :bypass`). Such a handler's bridge is read-only (`cached: true` in the bridge context) whether it hits
+  or not.
+
   The bridge context of each invocation carries its hook, the variant's op allowlist and per-invocation limits
   (03 §5.3, §5.4), the event chain and depth, the script slug, the deployment, the idempotency key and the app user.
 
@@ -78,7 +86,7 @@ defmodule Ket.Scripts.Dispatch do
   alias Ket.Flags.Hash
   alias Ket.Scripts.{BranchRouting, ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
   alias Ket.Scripts.Bridge.Events
-  alias Ket.Scripts.Dispatch.{Breaker, DurableBuffer, Effects, Registry, Result, Stats}
+  alias Ket.Scripts.Dispatch.{Breaker, Cache, DurableBuffer, Effects, Registry, Result, Stats}
   alias Ket.Scripts.Jobs.Invoke
 
   @background Ket.Scripts.Dispatch.Background
@@ -106,7 +114,9 @@ defmodule Ket.Scripts.Dispatch do
         do: [],
         else: [Observe.Writer]
 
-    Supervisor.init([{Task.Supervisor, name: @background, max_children: bound} | writer],
+    # the hook output cache (03 §6.4) lives where the handlers run
+    Supervisor.init(
+      [{Task.Supervisor, name: @background, max_children: bound} | Cache.children()] ++ writer,
       strategy: :one_for_one
     )
   end
@@ -750,10 +760,77 @@ defmodule Ket.Scripts.Dispatch do
 
   defp call(h, ctx, s) do
     case admit(h, ctx, s) do
-      {:ok, t} -> invoke(h, t, ctx, s)
+      {:ok, t} -> cached(h, t, ctx, s)
       {:skip, status, t} -> skip(h, t, s, status)
     end
   end
+
+  # 03 §6.4: a sync handler with `deps` answers from the hook output cache while its ctx paths are unchanged
+  defp cached(%{deps: deps} = h, t, ctx, %{variant: :sync, sink: :return} = s)
+       when is_list(deps) do
+    if s.family.cacheable?,
+      do: lookup(h, t, ctx, s, cache_key(h, t, ctx, s)),
+      else: invoke(h, t, ctx, s)
+  end
+
+  defp cached(h, t, ctx, s), do: invoke(h, t, ctx, s)
+
+  defp lookup(h, t, ctx, s, {:ok, key}) do
+    case Cache.get(key) do
+      {result, effects} ->
+        hit(h, t, Map.put(s, :cache, :hit), result, effects)
+
+      nil ->
+        Cache.count(s.env_id, s.hook, :miss)
+        invoke(h, t, ctx, Map.merge(s, %{cache: :miss, cache_key: key}))
+    end
+  end
+
+  defp lookup(h, t, ctx, s, :bypass) do
+    Cache.count(s.env_id, s.hook, :bypass)
+    invoke(h, t, ctx, Map.put(s, :cache, :bypass))
+  end
+
+  defp cache_key(h, t, ctx, s) do
+    with false <- s.opts[:cache] == false,
+         false <- match?(%{"invocation" => %{"dryRun" => true}}, ctx),
+         true <- Cache.running?(),
+         {:ok, key} <- Cache.key(h, t, ctx, s) do
+      {:ok, key}
+    else
+      _ -> :bypass
+    end
+  end
+
+  # the cached effects go through the same validation and sink as an invocation's
+  defp hit(h, t, s, result, effects) do
+    t0 = System.monotonic_time(:microsecond)
+
+    case Effects.apply(s.allowed, effects, s.sink) do
+      {:ok, effects} ->
+        Cache.count(s.env_id, s.hook, :hit)
+        record(h, t, s, :ok, System.monotonic_time(:microsecond) - t0, %{})
+        {:ok, result, effects}
+
+      {:error, status} ->
+        record(h, t, s, status, 0, %{})
+        {:error, status}
+    end
+  end
+
+  # never cached: a failure, or an invocation that a bridge call was refused in (03 §6.4)
+  defp store(%{cache_key: key} = s, h, {:ok, result, effects}, {:ok, %{} = resp}) do
+    refused? =
+      Enum.any?(List.wrap(resp["spans"]), fn
+        %{"status" => st} -> st in ["forbidden_capability", "read_only_cached_hook"]
+        _ -> false
+      end)
+
+    unless refused?,
+      do: Cache.put(key, s.env_id, h[:script_id], {result, effects}, Cache.ttl_ms(h))
+  end
+
+  defp store(_s, _h, _out, _resp), do: :ok
 
   # --- .background -------------------------------------------------------------------------------------------
 
@@ -857,6 +934,7 @@ defmodule Ket.Scripts.Dispatch do
       end
 
     Breaker.record({t.deployment_id, s.hook}, status)
+    store(s, h, out, resp)
 
     record(h, t, s, status, System.monotonic_time(:microsecond) - t0, %{
       inv_id: inv,
@@ -903,7 +981,9 @@ defmodule Ket.Scripts.Dispatch do
         script_id: h[:script_id],
         deployment_id: t.deployment_id,
         idempotency_key: idem,
-        app_user: s.user
+        app_user: s.user,
+        # 03 §6.4: a hook with deps gets read ops only, so a cache hit never skips a side effect
+        cached: is_list(h[:deps])
       })
 
     if elixir?(t) do
@@ -980,7 +1060,14 @@ defmodule Ket.Scripts.Dispatch do
   end
 
   defp record(h, t, s, status, us, extra) do
-    Stats.record(s.env_id, s.hook, t.deployment_id, status, us)
+    # a cache hit's duration says nothing about the script: it stays out of the p50 (rule 6)
+    Stats.record(
+      s.env_id,
+      s.hook,
+      t.deployment_id,
+      status,
+      if(s[:cache] == :hit, do: 0, else: us)
+    )
 
     Observe.record(
       Map.merge(extra, %{
@@ -1003,6 +1090,7 @@ defmodule Ket.Scripts.Dispatch do
         user: s.user,
         request_id: s.opts[:request_id],
         attempt: s.opts[:attempt],
+        cache: s[:cache],
         duration_us: us
       })
     )
@@ -1041,7 +1129,8 @@ defmodule Ket.Scripts.Dispatch do
   The installed registry of `env_id`: `%{version, hooks: [%{hook, family, variant, handlers: [summary]}]}` (no
   compiled prefilter functions), or nil. A summary has `script`, `script_id`, `priority`, `stable` and `canary`
   (`deployment_id`, `version_key`, `scv_id`, `capabilities`), `canary_bp`, `timeout_ms`, `durable`, `fail_mode`,
-  `sample`, `prefilter` (whether one is set), `ttl_ms`, `auth`, `cors` and `rate_limit`.
+  `sample`, `prefilter` (whether one is set), `ttl_ms`, `auth`, `cors`, `rate_limit` and, for cached hooks (03
+  §6.4), `deps` and `cache_ttl_ms`.
   """
   @spec installed(String.t()) :: map() | nil
   def installed(env_id) do
@@ -1069,7 +1158,7 @@ defmodule Ket.Scripts.Dispatch do
     h
     |> Map.take(
       ~w(script script_id priority canary_bp timeout_ms durable fail_mode sample ttl_ms auth cors
-                    rate_limit schedule)a
+                    rate_limit schedule deps cache_ttl_ms)a
     )
     |> Map.merge(%{
       stable: Map.take(h.stable, @target),
@@ -1135,7 +1224,8 @@ defmodule Ket.Scripts.Dispatch do
 
   @doc """
   Per-hook metrics of `env_id` summed over the scripts nodes: `%{hook_id => %{counts: %{status => n},
-  p50: %{deployment_id => %{p50_us, samples}}}}` (the largest p50 of the nodes).
+  cache: %{hit | miss | bypass => n}, p50: %{deployment_id => %{p50_us, samples}}}}` (the largest p50 of the
+  nodes; `cache` counts the hook output cache lookups of handlers with `deps`, 03 §6.4).
   """
   @spec stats(String.t()) :: map()
   def stats(env_id) do
@@ -1148,6 +1238,7 @@ defmodule Ket.Scripts.Dispatch do
       Map.merge(acc, per_node, fn _hook, a, b ->
         %{
           counts: Map.merge(a.counts, b.counts, fn _, x, y -> x + y end),
+          cache: Map.merge(a.cache, b.cache, fn _, x, y -> x + y end),
           p50: Map.merge(a.p50, b.p50, fn _, x, y -> if x.p50_us >= y.p50_us, do: x, else: y end)
         }
       end)

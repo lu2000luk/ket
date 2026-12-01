@@ -156,6 +156,8 @@ export class LocalRuntime {
       trace: newTrace(),
       hook,
       capabilities: s.manifest.capabilities ?? {},
+      // 03 §6.4: a handler with deps gets a read-only bridge here too (the cache itself never applies locally)
+      readOnly: !background && Array.isArray(handler?.options?.deps),
       opsAllowed: fam
         ? background
           ? fam.ops_allowed.background

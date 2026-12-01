@@ -82,7 +82,9 @@ defmodule Ket.Error do
     invalid_client_metadata: 400,
     access_denied: 403,
     # an agent guard (07 §5.9): the step the call needs first has not happened in this run
-    precondition_failed: 412
+    precondition_failed: 412,
+    # a write from a script hook with deps, whose result is cached (03 §6.4)
+    read_only_cached_hook: 403
   }
 
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."

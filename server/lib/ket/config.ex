@@ -78,6 +78,7 @@ defmodule Ket.Config do
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
     mcp_profile: [type: {:in, [:full, :docs_only]}, default: :full],
     mcp_public_docs: [type: :boolean, default: false],
+    hook_cache_max_mb: [type: :pos_integer, default: 64],
     valkey_url: [type: {:or, [:string, nil]}]
   ]
 
@@ -173,6 +174,8 @@ defmodule Ket.Config do
     # MCP (07 §4.4, OD-71): `docs-only` nodes serve only the docs profile; public docs need no token
     {:mcp_profile, "KET_MCP_PROFILE", :mcp_profile, false},
     {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
+    # hook output cache (03 §6.4): node-local size bound
+    {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)
     {:valkey_url, "KET_VALKEY_URL", :url, false},
     # alert email (06 §2.10): smtp[s]://[user:pass@]host[:port][?from=address] (Ket.Alerts.SMTP)

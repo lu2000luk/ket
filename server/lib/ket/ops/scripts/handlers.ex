@@ -51,8 +51,8 @@ defmodule Ket.Ops.ScriptHandlers.List do
     The hook handlers installed in the environment, as the dispatcher runs them: per hook id (for example
     crash.report or http.route:GET /x/:id) its family, variant (sync or background) and handlers in run order, each
     with the script, priority, stable and canary targets (deployment, version key, capabilities), canary share in
-    basis points, timeout, durable, fail mode, sampling, whether a `when` prefilter is set, and the route or compute
-    options. `version` is the registry version; null when nothing is installed.
+    basis points, timeout, durable, fail mode, sampling, whether a `when` prefilter is set, the route or compute
+    options, and for cached hooks their deps and cache_ttl_ms. `version` is the registry version; null when nothing is installed.
     """,
     permission: "scripts:read",
     scope: :environment,
@@ -175,7 +175,7 @@ defmodule Ket.Ops.ScriptHandlers.Stats do
     OpenApiSpex.schema(
       Schemas.object(
         "ScriptHandlersStatsOutput",
-        "{hooks: {hook_id: {counts: {status: n}, p50: {deployment_id: {p50_us, samples}}}}}"
+        "{hooks: {hook_id: {counts: {status: n}, cache: {hit, miss, bypass}, p50: {deployment_id: {p50_us, samples}}}}}"
       )
     )
   end
@@ -186,8 +186,9 @@ defmodule Ket.Ops.ScriptHandlers.Stats do
     description: """
     Invocation counts per hook id and status (ok, error, timeout, rejected, shed, circuit_open, killed, filtered,
     effect_rejected, invalid_result) since the scripts nodes started, summed over them, and the median duration
-    per deployment that the dispatcher uses to reject calls whose remaining deadline is too short. Take two reads
-    for a rate.
+    per deployment that the dispatcher uses to reject calls whose remaining deadline is too short, and for hooks
+    declared with deps the hook output cache lookups (hit, miss, bypass; hit rate = hit / (hit + miss)). Take two
+    reads for a rate.
     """,
     permission: "scripts:read",
     scope: :environment,
@@ -203,7 +204,13 @@ defmodule Ket.Ops.ScriptHandlers.Stats do
           hooks: %{
             "crash.report" => %{
               counts: %{"ok" => 120, "error" => 2},
+              cache: %{},
               p50: %{"dpl_01h455vb4pex5vsknk084sn02q" => %{p50_us: 850, samples: 122}}
+            },
+            "ai.onRequest.initialPickModel" => %{
+              counts: %{"ok" => 1040},
+              cache: %{"hit" => 1000, "miss" => 40},
+              p50: %{"dpl_01h455vb4pex5vsknk084sn02q" => %{p50_us: 3100, samples: 40}}
             }
           }
         },

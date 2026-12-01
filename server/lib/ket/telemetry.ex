@@ -227,6 +227,11 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :scripts, :dispatch],
         tags: [:class, :status]
       ),
+      # 03 §6.4: hook output cache lookups (outcome: hit, miss, bypass)
+      counter("ket.scripts.hook_cache.total",
+        event_name: [:ket, :scripts, :hook_cache],
+        tags: [:outcome]
+      ),
       counter("ket.scripts.shed.total",
         event_name: [:ket, :scripts, :dispatch],
         keep: &(&1.status == :shed)

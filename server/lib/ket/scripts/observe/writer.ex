@@ -37,7 +37,7 @@ defmodule Ket.Scripts.Observe.Writer do
 
   @inv_columns ~w(env_id ts inv_id script_id version_id deployment_id hook hook_class runtime trigger_id user_id
     status error_name error_message error_frame wall_us queue_us cpu_us bridge_calls bridge_us effects attempt
-    cold node proc log_lines ctx_ref request_id)
+    cold node proc log_lines ctx_ref request_id cache)
   @inv_types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -66,7 +66,8 @@ defmodule Ket.Scripts.Observe.Writer do
     "UInt8",
     "UInt16",
     "String",
-    "String"
+    "String",
+    "LowCardinality(String)"
   ]
   @log_columns ~w(env_id ts inv_id script_id version_id seq level message attrs)
   @log_types [
@@ -381,7 +382,8 @@ defmodule Ket.Scripts.Observe.Writer do
           proc: 0,
           log_lines: 0,
           ctx_ref: "",
-          request_id: ""
+          request_id: "",
+          cache: ""
         })
       end
 
@@ -417,7 +419,8 @@ defmodule Ket.Scripts.Observe.Writer do
       min(r.proc, 255),
       min(r.log_lines, 65_535),
       r.ctx_ref,
-      r.request_id |> to_string() |> binary_slice(0, 256)
+      r.request_id |> to_string() |> binary_slice(0, 256),
+      Map.get(r, :cache, "")
     ]
   end
 
