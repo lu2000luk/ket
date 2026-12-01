@@ -1,0 +1,436 @@
+# 19 — UI Kit: custom UIs from HTML or React, stored in git, compiled on the server, loaded lazily
+
+Status: v1 plan · 2026-12-01. Owner ruling R-38 (10-decisions Part 2). Roadmap **Milestone G** (09, #373–#383). This file is binding for custom end-user UIs (surveys with templates and an input kit, the consent banner, the feedback widget, the crash report dialog, in-app messages and React email templates), their sources in the project repo, the server compiler, the lazy delivery contract of the SDKs, the `ui_kit` agent workspace and the UI Kit dashboard area. Where it disagrees with 06 §3.5–§3.6 and §5.3 (built-in widgets, banner and their look), 02 §14.4 (SDK size budgets) or 08 (page map), this file wins; those sections point here.
+
+**Merge order.** This plan builds on `plan/g` (R-28/R-29: #211 templates with repo sources, #214 in-app messages and the `@ket/js/in-app` renderer, #216 marketing pages), which is **not merged** when this file is written. `plan/g` merges into master first; this file references its rows by number and its sections as "05 §11.x (plan/g)". When `plan/g` lands, its G intro line in 09 and the R-38 line added here are joined into one.
+
+Owner request (2026-12-01, verbatim): "And for all the generated UIs (surveys, cookie banner, feedback etc) allow users to make their own from HTML snippets and generate them with the agent and store them in the git repo, for surveys allow making a template file and then a kit of inputs etc. put all the UI stuff in a new page called UI Kit which has lots of creative features to make these UIs feel as good as possible. and to all these things add react support (to emails templating too) with compile buttons etc. and for custom UIs etc allow making the UI files have access to things like tailwind, motion.dev etc but try compiling on the server and most importantly download the UIs and their extra files only when needed to clients."
+
+Name: "UI Kit" here is the customer-facing UI area. It is unrelated to 08 §0 U4 (coss ui, the dashboard's own component kit).
+
+Planned names (Ops, the ui.props hook family, the `@ket/ui-kit` API) are written without code spans where a check would read them as built, or in `ts nocheck` blocks (§17).
+
+## 1. Goals and non-goals
+
+Goals
+
+- **U1 Own UIs for every generated UI.** Surveys, the consent banner, the feedback widget, the crash report dialog, in-app messages and emails can each be replaced per env by a UI written as an HTML snippet or in React (TSX), with Ket's built-in UI as the fallback.
+- **U2 In git.** UI sources are files in the project repo (03 §21), versioned, branched, reviewed and pinned per env by its deploy like scripts and repo templates.
+- **U3 Compiled on the server.** esbuild, the Tailwind v4 compiler and React Email run on the Ket server; nothing is fetched from a CDN at compile time or at runtime.
+- **U4 Lazy.** The SDK core never contains a UI or a UI framework; a UI's code, styles and assets download only when that UI is about to show, once, and are cached forever by content hash.
+- **U5 Feels great.** The UI Kit page gives starters, live preview with device frames and themes, motion presets, an accessibility checker, locales, A/B variants, history, preview on the customer's own site, size budgets and an agent that writes and checks UIs.
+
+Non-goals
+
+- No arbitrary npm at runtime or compile time: libraries come from a pinned, vendored allow-list (§5).
+- No server-side rendering of web UIs for end users (emails are rendered on the server; web UIs render in the browser).
+- No new trust boundary: UI authors are trusted members (R-1); the protections are for end users (no data of other users in props, sanitized bindings, CSP and SRI support on the customer's site).
+- No native (Kotlin/Swift) rendering of custom UIs in v1 (§7.7).
+
+## 2. What exists today
+
+| Piece | Where | Used here for |
+|---|---|---|
+| `@ket/ui`: feedback widget, `@ket/ui/survey` renderer, `<ket-consent-banner>`, framework-free Shadow DOM, `look.ts` (`derive` from accent, background, contrast in OKLCH with WCAG minimums) | `packages/ui`, 06 §3.5, §3.6, §5.3 | the built-in UIs stay the fallback; `derive`, the focus trap and the strings model move into the kit runtime (§7.3) |
+| Widget studio: per-env `look` in `feedback_settings` (`Ket.Feedback.Look`), live preview, icon picker, "Get code" | `/settings/widgets`, `apps/web/src/components/widgets/*`, #298 | its controls are reused in the UI Kit preview (§13.3) |
+| Lazy SDK chunks and gzip budgets (core 16 KB, surveys 10 KB, feedback widget 14 KB, consent banner 8 KB, …) | `scripts/ci/sdk-size.mjs`, 02 §14.4 | new lines for the UI loader and runtimes (§7.6) |
+| Survey editor with a live preview of the real renderer, question types, logic rules | `apps/web/src/components/feedback/survey-editor.tsx`, merge 08addf76 | template and kit pickers, custom input types (§9) |
+| esbuild 0.28.2 binary and the TS 7 native tsc in the server image, script builds under MuonTrap with a 10 s timeout | `deploy/docker/Dockerfile`, `Ket.Scripts.Build` (03 §9.2) | the UI compiler reuses both (§6) |
+| workerd sandbox pool | 03 §3 | React Email rendering and HTML → module transforms run there, never on the BEAM (§6.4) |
+| Templates: Liquid + MJML, repo sources under `templates/**` pinned at `refs/ket/deployed/<env>`, push validation, preview, test send (#211); in-app messages and `@ket/js/in-app` with the shared survey renderer (#214); marketing pages (#216) | 05 §11.5–§11.6 (plan/g) | React email templates are a fourth template format (§10); custom in-app UIs plug into #214's renderer slot (§8.5) |
+| Agent workspaces `scratch`, `script`, `sql`, `query_builder` with `workspace_propose` diff cards | `Ket.Agent.Workspace`, 08 §2.9 | new kind `ui_kit` (§12) |
+
+## 3. UI kinds and their contracts
+
+A **UI item** is one directory in the repo that compiles to one browser module (or, for emails, one HTML template). Each kind has a fixed contract: what the UI receives, what it may call, and the built-in UI that shows when the custom one cannot.
+
+| Kind | Replaces | Props (in) | Actions (out) | Fallback |
+|---|---|---|---|---|
+| `survey` | the survey renderer (06 §3.5) | the served survey (questions, logic, sentiment options), the current step, answers so far | `answer(id, value)`, `next()`, `back()`, `submit()`, `dismiss()` | `@ket/ui/survey` |
+| `survey_kit` | the input components of a survey | per input: `KitInputProps` (§9.2) | `onChange(value)`, `onCommit()` | the built-in kit |
+| `consent_banner` | `<ket-consent-banner>` (06 §5.3) | purposes with their state, regions, links (privacy policy), the banner config | `grantAll()`, `denyAll()`, `save(purposes)`, `openPreferences()` | `<ket-consent-banner>` (always shown when the custom one fails: consent must be askable) |
+| `feedback_widget` | the feedback widget (06 §3) | feedback config (kinds, sentiment options, email field, screenshots), trigger look | `submit({kind, text, sentiment, email?, screenshot?})`, `captureScreenshot({mask})`, `close()` | `@ket/ui/feedback` |
+| `crash_dialog` | the crash report dialog (06 §3) | the crash id, the error summary the SDK holds | `submit({text, email?})`, `close()` | the built-in dialog |
+| `in_app` | an in-app message layout (05 §11.6, plan/g) | the message content (title, body, image, buttons, custom JSON), the message kind | `click(buttonIndex)`, `dismiss()`, `track(name, props)` | #214's renderer |
+| `component` | — | its own props | — | — (imported by other items, never shown alone) |
+| `email` | an email template body (05 §11.5, plan/g) | the §11.5.2 template variables | — | — (a failed compile blocks the push, as Liquid/MJML do) |
+
+Every web kind also receives `look` (the derived tokens of the env's look, §13.3), `strings` (the chosen locale's strings), `env` (`locale`, `dir`, `scheme`, `reducedMotion`, `device`: `mobile` / `tablet` / `desktop`, `platform`: `web` / `android`) and `ket` (the action bridge, §7.3). Actions are the only way out: a UI never calls Ket endpoints itself, so validation, consent rules and rate limits stay in the SDK and the server.
+
+```ts nocheck planned @ket/ui-kit API (R-38): lands in packages/ui-kit with #374/#375
+import type { ComponentType } from "preact";
+interface UiEnv { locale: string; dir: "ltr" | "rtl"; scheme: "light" | "dark"; reducedMotion: boolean; device: "mobile" | "tablet" | "desktop"; platform: "web" | "android" }
+interface UiBase<S extends Record<string, string> = Record<string, string>> { look: LookTokens; strings: S; env: UiEnv; ket: { track(name: string, props?: Record<string, unknown>): void } }
+interface SurveyUiProps extends UiBase { survey: ServedSurvey; step: number; answers: Record<string, unknown>; kit: SurveyKit;
+  actions: { answer(id: string, value: unknown): void; next(): void; back(): void; submit(): Promise<void>; dismiss(): void } }
+interface ConsentUiProps extends UiBase { purposes: ReadonlyArray<{ key: string; label: string; required: boolean; granted: boolean | null }>; links: { policy?: string };
+  actions: { grantAll(): Promise<void>; denyAll(): Promise<void>; save(granted: string[]): Promise<void> } }
+interface FeedbackUiProps extends UiBase { config: FeedbackConfig;
+  actions: { submit(item: { kind: string; text: string; sentiment?: string; email?: string; screenshot?: Blob }): Promise<void>; captureScreenshot(opts?: { mask?: string }): Promise<Blob>; close(): void } }
+interface CrashDialogUiProps extends UiBase { crashId: string; summary: string; actions: { submit(r: { text: string; email?: string }): Promise<void>; close(): void } }
+interface InAppUiProps extends UiBase { message: ServedMessage; actions: { click(i: number): void; dismiss(): void } }
+type UiModule<P> = { default: ComponentType<P>; meta?: { motion?: MotionPreset } };
+```
+
+## 4. Sources in the project repo
+
+### 4.1 Layout
+
+```
+ui/<kind>/<name>/ui.json            # manifest (below)
+ui/<kind>/<name>/index.tsx          # React/TSX entry   — or —   index.html (HTML snippet entry)
+ui/<kind>/<name>/styles.css         # optional; Tailwind entry (`@import "tailwindcss";`, @theme, @utility)
+ui/<kind>/<name>/strings/<locale>.json
+ui/<kind>/<name>/assets/*           # images, fonts, Lottie/JSON, SVG; content-hashed on compile
+ui/<kind>/<name>/variants/<key>/*   # files that replace base files in variant <key> (§11)
+ui/<kind>/<name>/fixtures/*.json    # preview props sets ("states": first question, thank-you, error…)
+ui/survey_kit/<kit>/kit.json        # question type → input component (§9)
+ui/survey_kit/<kit>/inputs/<type>.tsx
+ui/component/<name>/…               # shared parts, imported as "@ui/<name>"
+templates/<key>/email.tsx           # React email template (§10), beside #211's .mjml/.html/.txt
+```
+
+`ui.json`:
+
+```json
+{
+  "kind": "survey",
+  "title": "Calm NPS",
+  "entry": "index.tsx",
+  "runtime": "preact",
+  "kit": "ui/survey_kit/rounded",
+  "sandbox": "shadow",
+  "platforms": ["web"],
+  "budget_kb": 12,
+  "prefetch": "show",
+  "motion": { "enter": "spring-subtle", "exit": "fade-fast" },
+  "props": "static",
+  "locales": { "default": "en", "rtl": ["ar", "he"] }
+}
+```
+
+`runtime`: `preact` (default) or `react` (§7.4). `sandbox`: `shadow` (default) or `iframe`. `platforms`: `web`, `android` (§7.7). `budget_kb`: the gzipped JS + CSS budget of this item without the shared runtime (default per kind, §6.6). `prefetch`: `show`, `intent`, `idle`, `eager` (§7.2). `props`: `static` or `script` (§8).
+
+### 4.2 Versions and deploys
+
+- Ket interprets `ui/**` and `templates/**/email.tsx` on every ref update (03 §21.4 step 2), like #211 does for `templates/**`: changed items are compiled (§6); a failure fails the push (`ng <ref> ui invalid: ui/survey/calm-nps/index.tsx:12: <first error>`). A valid compile becomes a `ui_versions` row (`uiv_…`) keyed by `(item, tree_sha of the item directory and its imported components and kit)`, so identical trees across branches and envs share one compile.
+- The env runs what `refs/ket/deployed/<env>` contains: a push to `env/staging` changes staging's UIs, production keeps its commit until its own deploy (and its deploy request, when required). Deliveries and responses record the UI version they were shown with.
+- The dashboard edits UI files through commits on a branch, as the script editor does (03 §21): "Save" commits to the branch being edited, "Deploy" moves the env branch (or opens a deploy request in protected envs). There is no stored (non-git) UI source: the owner asked for git.
+- A UI is **used** in an env through a binding (§11.1): which item serves which kind (and which surveys or messages), with optional variants. Bindings are env settings, changed through Ops, audited.
+
+### 4.3 Data model (app DB)
+
+```sql
+CREATE TABLE ui_items (            -- one per repo directory ui/<kind>/<name>, per project
+  id            text PRIMARY KEY,  -- uik_…
+  project_id    text NOT NULL,
+  kind          text NOT NULL,     -- survey | survey_kit | consent_banner | feedback_widget | crash_dialog | in_app | component | email
+  path          text NOT NULL,     -- ui/survey/calm-nps, templates/welcome/email.tsx
+  title         text,
+  created_at    timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+  UNIQUE (project_id, path)
+);
+CREATE TABLE ui_versions (
+  id            text PRIMARY KEY,  -- uiv_…
+  item_id       text NOT NULL REFERENCES ui_items,
+  tree_sha      text NOT NULL,
+  commit_sha    text NOT NULL,     -- first commit seen with this tree
+  status        text NOT NULL,     -- ready | failed
+  runtime       text,              -- preact@11.2.0 | react@19.3.1 | null (email)
+  output        jsonb NOT NULL,    -- {entry, css, assets: [{path, hash, bytes}], integrity: {file: sha384}, sizes: {js_gz, css_gz, assets}, variants: {key: {...}}, locales: [...]}
+  diagnostics   jsonb NOT NULL DEFAULT '[]',
+  created_at    timestamptz NOT NULL,
+  UNIQUE (item_id, tree_sha)
+);
+CREATE TABLE ui_env_versions (     -- what each env runs, moved by its deploy
+  env_id text NOT NULL, item_id text NOT NULL, version_id text NOT NULL, PRIMARY KEY (env_id, item_id)
+);
+CREATE TABLE ui_bindings (         -- §11.1
+  env_id text NOT NULL, slot text NOT NULL,   -- kind, or kind:<srv_…|iam key> for one survey or message
+  item_id text NOT NULL, variants jsonb,      -- {experiment | flag, map: {variant → variant key}}
+  updated_by text, updated_at timestamptz NOT NULL, PRIMARY KEY (env_id, slot)
+);
+CREATE TABLE ui_preview_links (    -- §13.6
+  id text PRIMARY KEY,             -- uip_…
+  env_id text NOT NULL, version_id text NOT NULL, variant text, created_by text NOT NULL, expires_at timestamptz NOT NULL
+);
+```
+
+Compiled files live in `Ket.Storage` under `ui/<project>/<sha256>.<ext>` (content-addressed; shared across versions).
+
+## 5. Libraries: a pinned, vendored allow-list
+
+UIs ship to end users, so their dependencies are a fixed list built into the Ket image, reviewable, with no runtime CDN and no npm at compile time. Versions were checked on the npm registry on 2026-12-01.
+
+| Package | Version | Licence | Use |
+|---|---|---|---|
+| `preact` (+ `preact/hooks`, `preact/compat`, `preact/jsx-runtime`) | 11.2.0 | MIT | default runtime (§7.4); `react` / `react-dom` imports alias to `preact/compat` |
+| `react`, `react-dom` | 19.3.1 | MIT | opt-in runtime `react` (the same version as `apps/web`) |
+| `motion` | 14.14.0 | MIT | animations: `motion/mini` and `animate` on any runtime; `motion/react` only with runtime `react` |
+| `tailwindcss` (standalone CLI binary `tailwindcss-linux-x64` / `-arm64`, glibc and musl, from the v4.3.5 GitHub release, sha256-checked at image build like esbuild) | 4.3.5 | MIT | utility CSS compiled per item (§6.3); the same version as `apps/web` |
+| `lucide-react` | 1.77.0 | ISC | icons, tree-shaken (the version `apps/web` pins) |
+| `clsx` | 2.1.1 | MIT | class names |
+| `react-email` (components: `Html`, `Body`, `Button`, `Tailwind`, `Markdown`, …) | 6.11.14 | MIT | email templates (§10); `@react-email/components` is deprecated on npm, its components now ship in `react-email` |
+| `@react-email/render` | 2.3.1 | MIT | renders a React email to HTML and plain text on the sandbox pool |
+| `axe-core` | 4.14.1 | MPL-2.0 (file-level copyleft; shipped unmodified as its own file, compatible with AGPL-3.0) | the accessibility checker in the dashboard preview (§13.4); not shipped to end users |
+| `@ket/ui-kit` | the Ket version | AGPL-3.0 (with the SDK's linking terms) | kit runtime: mount, look tokens, strings, focus trap, motion presets, the action bridge, the default survey kit |
+
+- The image holds the allow-list as ESM files plus their `.d.ts` under the vendor directory (`KET_UI_VENDOR_DIR`, default `/opt/ket/ui-vendor`), each file's sha256 recorded in a lock that the compiler checks. The editor's Monaco gets the same `.d.ts` files for completion and type errors.
+- **More packages.** An instance admin adds a package with Op ui_kit.vendor_add `{package, version}` (`instance:admin`, audited): Ket downloads the npm tarball once, checks the registry `integrity`, refuses install scripts and packages with native code, stores it in `Ket.Storage` and lists it for every project. It is pinned for good (a new version is a new entry); compiles never touch the network. ui_kit.vendor_list shows the list with licences.
+- Imports outside the allow-list are compile errors (`ui_import_not_allowed`, with "ask an admin to vendor it").
+
+## 6. Compilation on the server (`Ket.UiKit.Compile`)
+
+### 6.1 Pipeline
+
+For each changed item (on push, on "Compile" in the editor, or through Op ui_kit.compile on a working set of unsaved files):
+
+1. **Collect** the item's files, the `component` items it imports (`@ui/<name>`) and its survey kit, into `<tmp>/src/`. Limits: 200 files, 2 MB of sources, 4 MB of assets per item.
+2. **HTML snippets** (`index.html`) are sanitized and turned into a module on the sandbox pool (§6.4): inline `<script>` without `src`, `on*=` attributes, `javascript:` URLs and `<base>` are refused; `<script type="module" src="./behaviour.ts">` is allowed and bundled. The snippet becomes `export default` a component that renders the HTML through the kit's binder (§6.5).
+3. **Type-check** TSX with the TS 7 native tsc (`KET_TSC_BIN`, 03 §9.2) against `@ket/ui-kit` and the vendored `.d.ts`: errors are diagnostics; the project setting `ui.require_typecheck` (default on) makes them fail the compile.
+4. **Bundle** with esbuild (`KET_ESBUILD_BIN`, 0.28.2): ESM, `--jsx=automatic`, `--jsx-import-source=preact` (or `react`), `--alias:react=preact/compat --alias:react-dom=preact/compat` under runtime `preact`, `--minify`, `--target=es2020`, `--metafile`, vendored packages resolved from the vendor directory, the runtime (`preact`, `react`, `@ket/ui-kit/runtime`, `motion` core) left external and rewritten to the **shared runtime chunks** by relative content-hashed path (`./rt-preact-<hash>.js`), assets through `--loader:.png=file` (and the other asset types) with `--asset-names=[name]-[hash]`, the bundle under `MuonTrap.cmd` with a 10 s timeout.
+5. **Tailwind**: the standalone CLI (`KET_TAILWIND_BIN`, 4.3.5) compiles `styles.css` (or a generated `@import "tailwindcss";` when the item uses utility classes without one) with source detection limited to the item's files, minified. For `sandbox: shadow` the output is rewritten for shadow roots: `:root` → `:host`, and the `@property` registrations (ignored inside shadow roots) are turned into plain initial values on `:host, :host *` so every `--tw-*` variable has its default. The look tokens are available as Tailwind theme variables (`bg-ket-surface`, `text-ket-fg`, `ring-ket-accent`, …) through a generated `@theme` block that reads the `--ket-*` custom properties.
+6. **Hash and store**: every output file is named by its sha256, SRI `sha384` computed, stored in `Ket.Storage`; the `ui_versions.output` lists entry, CSS, assets, integrity and sizes.
+7. **Budget**: gzipped JS + CSS of the item (without the shared runtime) against `budget_kb` (§6.6); assets are counted and listed but load only when referenced.
+
+Compiles are cached by the item tree sha and the vendor lock; at most `KET_UI_COMPILE_CONCURRENCY` (default 2) run at once per node, so a push with many items queues.
+
+### 6.2 Diagnostics
+
+Every step reports diagnostics `{file, line, col, severity, code, message}` in one list: tsc, esbuild, Tailwind, the HTML sanitizer, the allow-list, the budget, and the kind contract (a `consent_banner` without a reachable deny action is an error, `consent_reject_missing`; a `survey` that never calls `submit` is a warning). The editor shows them as Monaco markers and in a problems list.
+
+### 6.3 Why the standalone Tailwind binary
+
+The server image has no Node; the Tailwind standalone CLI is a single static binary with the v4 compiler and its oxide scanner built in, the same model as the esbuild binary already there. The editor's preview uses the server's output (no browser-side Tailwind), so what the preview shows is what end users get.
+
+### 6.4 Steps that need JavaScript
+
+The HTML → module transform and React email rendering (§10) run on the **workerd sandbox pool** (03 §3), never on the BEAM and never in the dashboard, with the sandbox's memory and time limits (10 s per compile step).
+
+### 6.5 HTML snippet bindings
+
+An HTML snippet stays HTML. The kit's binder (part of the kit runtime, ≤ 1.5 KB gz) clones it into the mount and wires attributes:
+
+- `{{ strings.title }}`, `{{ survey.questions[0].text }}`: text bindings (text nodes and attribute values; always escaped; URLs must be `http(s):` or `mailto:`);
+- `data-ket-action="submit"` / `"dismiss"` / `"grantAll"` …: the kind's actions on click or form submit;
+- `data-ket-each="survey.questions"` on a `<template>`, `data-ket-if="step == 2"` (a tiny expression grammar, no `eval`);
+- `data-ket-input="<question id>"`: a native input bound to an answer; `data-ket-kit="<question id>"`: renders the kit input of that question;
+- `data-ket-motion="enter:spring-subtle"`: a motion preset.
+
+A snippet may add behaviour with a `<script type="module" src="./behaviour.ts">` that receives the same props.
+
+### 6.6 Size budgets (gzipped JS + CSS per item, without the shared runtime)
+
+| Kind | Default | Hard maximum (raise in `ui.json`) |
+|---|---|---|
+| `survey` | 12 KB | 40 KB |
+| `survey_kit` (all inputs) | 8 KB | 24 KB |
+| `consent_banner` | 6 KB | 16 KB |
+| `feedback_widget` | 12 KB | 40 KB |
+| `crash_dialog` | 8 KB | 24 KB |
+| `in_app` | 10 KB | 40 KB |
+| `component` | counted in its importers | — |
+
+Over `budget_kb`: a warning in the editor and an error at deploy (`ui_over_budget`); raising `budget_kb` is the explicit opt-in, capped by the hard maximum. The editor shows a size meter with a per-module breakdown from the esbuild metafile.
+
+## 7. Lazy delivery
+
+### 7.1 Descriptors in the boot payload
+
+`GET /f/v1/bootstrap` and `POST /f/v1/evaluate` with `include: ["ui"]` return small descriptors for the UIs bound in the env (resolved per user for variants, §11):
+
+```json
+{ "ui": {
+  "consent_banner": { "id": "uik_…", "v": "9f2c…", "rt": "preact@11.2.0", "js": "9f2c….js", "css": "41aa….css",
+                      "sri": { "js": "sha384-…", "css": "sha384-…", "rt": "sha384-…" }, "sandbox": "shadow", "prefetch": "eager", "props": "static" },
+  "survey:srv_…": { "id": "uik_…", "v": "…", "rt": "preact@11.2.0", "js": "….js", "css": "….css", "sri": { … }, "prefetch": "show" }
+} }
+```
+
+About 250 bytes each; nothing else is sent until a UI is needed. Surveys and in-app messages carry their UI slot in the existing served definitions (`ui` key), so eligibility responses stay one round trip.
+
+### 7.2 When files download
+
+| `prefetch` | Downloads | Default for |
+|---|---|---|
+| `eager` | right after bootstrap, only when the UI must show now (no stored consent decision) | `consent_banner` |
+| `idle` | in `requestIdleCallback` once the UI is eligible (survey or message eligible, trigger not fired yet) | `in_app` |
+| `intent` | on pointer enter / focus of the trigger (the floating feedback button) | `feedback_widget` |
+| `show` | when the trigger fires | `survey`, `crash_dialog` |
+
+Files are served from `GET /u/v1/<sha256>.<ext>` (publishable-key origin rules, no auth: content is public by design and addressed by hash) with `Cache-Control: public, max-age=31536000, immutable`, `Cross-Origin-Resource-Policy: cross-origin` and CORS `*`; a hash the env does not use answers 404. The browser cache (and any CDN in front, 12 R-30 proxy config) keeps them; a new version is a new URL. Assets load only when the UI references them (images lazily, fonts with `font-display: swap`).
+
+### 7.3 Loader, runtime and mounting
+
+- `@ket/js` gets a lazy **UI loader** chunk (`ui.ts`, ≤ 2 KB gz) that holds the descriptors and, when a UI is needed, inserts `<link rel="modulepreload" integrity crossorigin nonce>` for the runtime chunk and the item chunk, then `import()`s the item (the module map uses the verified preloaded modules, so SRI holds for the whole graph), and fetches the CSS with `fetch(url, {integrity})`. `ket.init({nonce})` passes a CSP nonce; a page with `script-src` limited to its own origin plus the Ket host needs no `unsafe-inline` or `unsafe-eval`.
+- The **kit runtime** (`@ket/ui-kit/runtime`, ≤ 4 KB gz, one shared chunk) mounts the item: `shadow` = a host element with an open shadow root, the CSS adopted as a constructed stylesheet (no inline `<style>`, works under strict `style-src`); `iframe` = a sandboxed `srcdoc`-free iframe from `/u/v1/frame.html` (`sandbox="allow-scripts allow-forms"`, the item loaded inside, props and actions over `postMessage` with origin checks), for UIs that need full CSS isolation or `position: fixed` against transformed ancestors. It applies the look tokens as `--ket-*` custom properties (the `@ket/ui` `derive` logic moves here), strings, `dir`, the focus trap for modal kinds, `prefers-reduced-motion`, and the action bridge to the SDK (`$ui_shown`, `$ui_action`, `$ui_dismissed` events with `$ui_id`, `$ui_version`, `$ui_variant`).
+- **Fallback**: if the descriptor's files fail to load, fail SRI, throw while rendering or do not mount within 3 s, the loader shows the built-in UI of that kind (for `consent_banner` always) and reports `$ui_failed` with the reason.
+
+### 7.4 Sharing React: one lazily loaded Preact runtime, React opt-in
+
+Chosen: **Preact 11.2.0 with `preact/compat` as the default runtime chunk** (budget 6 KB gz), loaded once per page and shared by every custom UI on it; **React 19.3.1** (`react` + `react-dom/client`, budget 62 KB gz) only for items with `"runtime": "react"`.
+
+Why: a custom survey on a customer's page should cost about 15–20 KB, not 75; authors still write TSX with hooks and React-style components, and most React components work through `preact/compat` (the alias is applied at compile time, so `import { useState } from "react"` just works); two UIs on a page share one runtime download. Libraries that depend on React internals (`motion/react`, some headless UI packages) are refused under runtime `preact` with a diagnostic that offers the switch; the editor shows the cost of the switch in the size meter. Built-in `@ket/ui` UIs need no runtime at all.
+
+### 7.5 Customer apps that already use React
+
+`@ket/react` gets `<KetUi slot="survey:srv_…" />` and `useKetUi(slot)`: with `runtime: "react"` items the host app's React renders the item directly (the item chunk is built with `react` external and resolved to the app's copy through the loader), so a React app downloads no second React. Under `preact` items the component mounts the item in its own root as on any page.
+
+### 7.6 SDK size lines (02 §14.4, `scripts/ci/sdk-size.mjs`)
+
+New lines: "+ UI loader (lazy)" 2 KB, "+ UI kit runtime (lazy, shared)" 4 KB, "+ Preact runtime (lazy, shared)" 6 KB, "+ React runtime (lazy, opt-in)" 62 KB. The core budget does not change; per-item budgets are the compiler's (§6.6).
+
+### 7.7 Mobile SDKs
+
+- **Android (`packages/sdk-kotlin`, v1)**: custom UIs whose `platforms` include `android` render in a `KetUiHost` view (a `WebView` with Ket's local shell page, the same chunks from `/u/v1/` with SRI, cached on disk by hash, props and actions over a `@JavascriptInterface` bridge, look and strings as on the web, dark mode and font scale from the system). Why: the Android SDK has no native survey, banner or widget UI yet, so this gives Android apps surveys and in-app UIs at once from one source, with no second compiler or DSL. Default `platforms: ["web"]`, because a webview is heavier than native views; the editor's device frames include an Android preview.
+- **iOS, Flutter, React Native** are Later (R-7); each gets the same host when it ships (React Native can render `runtime: "react"` items natively later; not planned).
+- **Emails** are platform independent.
+
+## 8. Script-driven props (ui.props)
+
+An item with `"props": "script"` gets its props from a planned provider hook family **ui.props:&lt;item path&gt;** (script API ui.item(path).props; role provider / pick; request path; 200 ms / 1 s; fail-open: the static props stand; `test_kind` user_context, 18 §4.1) called when the UI is about to show (`POST /f/v1/ui/props` with the slot, after the trigger), so the boot payload stays small. Use cases: personalised copy ("You have 3 unused seats"), an offer to show, the user's plan. The result is merged into `data` and validated against the item's `props_schema` in `ui.json`; it never carries other users' data (the hook sees only the requesting user, as `flags.evaluate:<key>` does). The family lands with #377 in `HookCatalog` with its role fields (17 §3.3) and test fields (18 §4).
+
+## 9. Survey templates and the input kit
+
+### 9.1 Template
+
+A survey template (`ui/survey/<name>/`) is the survey's frame: container and placement (modal, popover, bottom sheet, inline), header, progress, the question area, navigation, thank-you and error states, motion between steps. It renders questions by asking the kit for each question's input: `<KitInput question={q} />` (TSX) or `data-ket-kit="<question id>"` (HTML).
+
+### 9.2 Kit
+
+A kit (`ui/survey_kit/<kit>/`) maps question types to input components in `kit.json`:
+
+```json
+{ "inputs": {
+    "rating": "inputs/rating.tsx", "nps": "inputs/nps.tsx", "csat": "inputs/csat.tsx", "ces": "inputs/ces.tsx",
+    "stars": "inputs/stars.tsx", "thumbs": "inputs/thumbs.tsx", "emoji": "inputs/emoji.tsx",
+    "choice": "inputs/choice.tsx", "multi": "inputs/multi.tsx", "text": "inputs/text.tsx", "long_text": "inputs/long-text.tsx",
+    "matrix": "inputs/matrix.tsx", "ranking": "inputs/ranking.tsx", "slider": "inputs/slider.tsx",
+    "number": "inputs/number.tsx", "date": "inputs/date.tsx", "email": "inputs/email.tsx", "statement": "inputs/statement.tsx" },
+  "custom": { "color-pick": { "component": "inputs/color-pick.tsx", "label": "Color pick",
+                              "settings_schema": { "type": "object", "properties": { "palette": { "type": "array", "items": { "type": "string" } } } },
+                              "value_schema": { "type": "string", "pattern": "^#[0-9a-f]{6}$" } } } }
+```
+
+Every input implements `KitInputProps<T> = { question, value: T | undefined, onChange(v: T): void, onCommit(): void, error?: string, ids: {label, description, error}, look, strings, env }` and owns its accessibility (label association, keyboard, `aria-invalid`). Types the kit omits fall back to the built-in kit's input, so a kit can restyle three inputs and keep the rest.
+
+- The **default kit** is `@ket/ui-kit`'s, published in the gallery as source to fork.
+- **Custom input types** (`custom:<name>`): the survey editor's "Add question" lists them with a settings form generated from `settings_schema`; answers are validated on submit against `value_schema` by `Ket.Feedback` (`400 invalid_input:answer_invalid`), and results show them as JSON values (with a count by value when the schema is an enum or a string with ≤ 50 distinct values).
+- Surveys gain `ui: {template: uik_…, kit: uik_…}` (Op `surveys.update`; env default in the binding of slot `survey`); the survey editor's live preview renders with the chosen template and kit.
+
+## 10. React email templates
+
+Email bodies may be written in React Email: `templates/<key>/email.tsx` default-exports a component built from `react-email` 6.11.14 components (with its `Tailwind` component for utility classes). It is a fourth source format beside #211's MJML, HTML and text, with the same front matter (subject, preheader), variables (05 §11.5.2, plan/g), validation (CAN-SPAM for marketing), preview and test send.
+
+Two render modes, set in the template's front matter `render:`:
+
+- **`static`** (default): compiled once per template version on the sandbox pool with `@react-email/render` 2.3.1 into HTML whose variable parts are Liquid. The component receives a variables proxy: `<V path="user.props.firstName" fallback="there" />` emits `{{ user.props.firstName | default: "there" }}`, `<If when="user.props.plan == 'pro'">` emits `{% if %}`, `<Each of="vars.items" as="item">` emits `{% for %}`, links built with `href={v("ket.preferences_url")}` stay placeholders. The output is an ordinary Liquid HTML template rendered per message by #211 (≤ 1 ms for 50 KB), so broadcast throughput does not change. Plain text comes from the same render with `plainText: true`.
+- **`per_message`**: the component runs per recipient on the sandbox pool with real variables as props, for logic Liquid cannot express. Throughput is bounded by the pool (the broadcast planner of #118 throttles to the pool's capacity and shows the estimate before sending); each render has a 200 ms limit and a failure fails that delivery as a template error.
+
+The template editor (#216) gets a TSX mode with the same Compile button, diagnostics, per-locale preview (desktop, mobile, plain text) and an "HTML output" tab.
+
+## 11. Bindings, variants and locales
+
+### 11.1 Bindings
+
+A binding says which item serves a slot in an env: `consent_banner`, `feedback_widget`, `crash_dialog`, `survey` (env default template and kit), `survey:<srv_…>` (one survey), `in_app` (env default layout), `in_app:<message key>`. Op ui_kit.bind `{env_id, slot, item, variants?}` (`ui:deploy`, audited, approval-gated like a deploy in protected envs); ui_kit.unbind returns the slot to the built-in UI. A binding names an item; the version is the one the env's deployed commit holds.
+
+### 11.2 Variants (A/B)
+
+`variants/<key>/` overlays replace base files (or `ui.json` `variants: {key: {props}}` change props only). A binding maps the variants to an experiment (05) or a multivariate flag: `{"experiment": "exp_…", "map": {"control": null, "calm": "calm"}}`. The server resolves the variant per user while building descriptors (the exposure is logged as the experiment's), `$ui_shown` carries `$ui_variant`, so conversion metrics such as "survey completed" or "consent granted" compare variants in the experiment results.
+
+### 11.3 Locales
+
+`strings/<locale>.json` per item; the SDK picks the user's locale (`$locale`, then the device, then `locales.default`), missing keys fall back to the default locale, RTL locales set `dir="rtl"`. The compile reports missing keys per locale; only the chosen locale's strings are sent (inside the descriptor's props request or a per-locale strings file `…/<hash>.<locale>.json`, also immutable).
+
+## 12. Agent: workspace kind `ui_kit`
+
+- Workspace `{kind: "ui_kit", item, branch, files, entry, ui_kind}`, rendered into the agent's context like `script` (07). The agent answers with `workspace_propose` diff cards (Accept into editor / Reject).
+- Tools (Ops, so MCP has them too): ui_kit.compile (diagnostics and sizes), ui_kit.starters, ui_kit.files, and two dashboard-side tools that exist only while the editor is open: `ui_preview_snapshot` (the preview frame captured with `modern-screenshot` 4.7.0, already in `@ket/ui`, in the requested device frame, scheme and state, returned to the model as an image) and `ui_a11y_check` (axe-core 4.14.1 run inside the preview frame, plus Ket's own checks of §13.4). Over MCP without a dashboard the agent gets compile diagnostics and the static checks only.
+- "Create with agent" (gallery) and "Edit with agent" (editor): the agent writes the files, compiles, snapshots light and dark at mobile and desktop width, runs the accessibility check, fixes what fails (at most 3 rounds), and proposes the result with its screenshots and the check summary in the card.
+- The agent's changes show their summary and a "Show changes" diff (Linear quality pass rule).
+
+## 13. The UI Kit page (`/:org/:project/:env/ui-kit`, `apps/web/DESIGN.md`)
+
+A sidebar entry next to Feedback and Messaging. No page description copy.
+
+### 13.1 Gallery
+
+Items of the project by kind, each with a live thumbnail (rendered from its first fixture, light and dark, captured client-side and stored as the item's thumbnail asset), its bindings per env as chips, size against budget, last commit. **Starters**: the built-in UIs as editable source plus designed starters per kind (Minimal, Soft, Glass, Bold, Compact, Playful), each with a preview; "Use starter" copies it into `ui/<kind>/<name>/` on a branch. "Create with agent" takes a prompt and an optional screenshot or URL of the customer's site to match.
+
+### 13.2 Editor (`/ui-kit/$itemId`)
+
+File tree (with "Add file", locales, variants, fixtures), Monaco for TSX, HTML, CSS (Tailwind class completion from the vendored version's class list) and JSON, a **Compile** button (⌘B; ⌘S saves = commits; compile also runs 800 ms after edits), diagnostics as markers and in a problems list, the size meter with the module breakdown, the Agent tab, and **Deploy** (moves the env branch or opens a deploy request) and **Bind** (§11.1).
+
+### 13.3 Live preview
+
+- Device frames: phone, tablet, desktop, Android webview, a custom width; zoom; rotate.
+- Light / dark / auto; the env's **3-input OKLCH theme** (accent, background, contrast) with the widget studio's controls reused, plus radius and font; changes preview instantly and can be saved as the env look (`feedback_settings` `look`) or as the item's own defaults.
+- **States** from `fixtures/*.json` (first question, last question, validation error, thank-you, loading, offline) and a props editor; "Random realistic data" fills long names, RTL text and empty values (worst-case data).
+- A **host page backdrop**: a blank page, a generic app layout, or a screenshot of the customer's site, so placement and contrast are judged in context.
+
+### 13.4 Feel: motion and accessibility
+
+- **Motion presets** (none, fade, slide, scale, spring-subtle, spring-bouncy, sheet) with a curve editor (cubic-bezier handles, or spring stiffness, damping and mass), duration, stagger for lists, "Replay", "Slow motion 0.25×", and a reduced-motion preview. Presets compile to `motion` 14.14.0 calls in `@ket/ui-kit` (`animate`, springs), so they work on both runtimes; exits are faster than enters by default (DESIGN.md).
+- **Accessibility checker**: axe-core results, contrast of every text/background pair in light and dark with the look tokens (WCAG 2 AA, and APCA as information), focus order overlay, keyboard walkthrough mode (Tab/Shift-Tab/Esc/Enter with the focus ring shown), focus-trap check for modal kinds, target size ≥ 24 px, reduced-motion respected, labels on every input, the `consent_reject_missing` rule. Failing checks show in the problems list; "Fix with agent" sends them to the agent.
+
+### 13.5 Locales, variants and history
+
+A locale matrix (keys × locales, missing in red, inline edit, "Translate with agent"), RTL preview; the variants tab (create a variant from the current files, preview side by side, bind to an experiment or flag); history = the commits that touched the item, a diff between any two versions (files and a visual before/after of the preview), "Restore" as a new commit.
+
+### 13.6 Preview on my site and Get code
+
+- **Preview on my site**: Op ui_kit.preview_link creates a signed link token (`uip_…`, 24 h, one env, one version and variant); opening the customer's page with `?ket_ui_preview=<token>` makes the SDK show that version of the item in place (a small "Preview" pill offers Close and Replay), ignoring eligibility and caps, sending no events. A **bookmarklet** does the same on any page that already runs the SDK. The token is checked by the server when the SDK asks for the descriptor; expired or revoked tokens show nothing.
+- **Get code**: the SDK snippet with `ui` enabled, `<KetUi slot=… />` for React apps, the nonce option for strict CSP, and a download of the item's files.
+
+## 14. Ops (registry: REST, OpenAPI, MCP, agent tools; R-3)
+
+| Op | Permission | Effect |
+|---|---|---|
+| ui_kit.list, ui_kit.get, ui_kit.files, ui_kit.history, ui_kit.diff | `ui:read` | items with kind, path, versions per env, bindings, sizes; files at a ref; commits and diffs |
+| ui_kit.create, ui_kit.update_files, ui_kit.duplicate, ui_kit.delete | `ui:write` | commit files on a branch (create from a starter or empty; delete refuses an item bound in any env) |
+| ui_kit.compile | `ui:read` | compile a working set (unsaved files) or a ref; diagnostics, sizes, preview URLs (short-lived, member-only) |
+| ui_kit.starters | `ui:read` | the starter gallery |
+| ui_kit.bind, ui_kit.unbind, ui_kit.bindings | `ui:deploy` (bindings: `ui:read`) | §11.1; audited, approval-gated in protected envs |
+| ui_kit.preview_link, ui_kit.revoke_preview_link | `ui:write` | §13.6; audited |
+| ui_kit.vendor_list | `ui:read` | the allow-list with versions and licences |
+| ui_kit.vendor_add | `instance:admin` | §5 |
+| ui_kit.stats | `ui:read` | shown, actions, dismissals, failures (with reasons) and load time per item, version and variant |
+
+`ui` is a new permission resource (`read`, `write`, `deploy`), granted like `scripts` in the built-in roles (developer: read/write; project_admin and above: deploy). Scripts may call the read Ops. `$ui_*` events are internal events (02 §3) for analytics and experiments.
+
+## 15. Tests
+
+- **Golden compiles**: an HTML snippet, a Preact TSX item, a React TSX item, an item with `component` imports and a kit, Tailwind output for shadow roots (`:host`, `@property` defaults present), assets with hashed names, a React email in `static` mode (Liquid output) and in `per_message` mode; outputs compared byte for byte for a fixed vendor lock.
+- **Budgets and contracts**: an item over budget fails deploy; a banner without a deny action fails; an import outside the allow-list fails; a broken item fails the push with the first error.
+- **Lazy-load contract** (Playwright on a fixture page with the SDK, three bound UIs and a strict CSP with a nonce): no `/u/v1/` request before a UI is needed; each item's files fetched once; one runtime download for two Preact UIs; on reload nothing is fetched (immutable cache); a tampered file fails SRI and the built-in UI shows; `intent` prefetches on hover only; the banner shows with no stored consent on first paint + network.
+- **Parity**: the default kit and starters render every question type with the same answers as `@ket/ui/survey` (submitted payloads equal); `static` and `per_message` React emails render the same HTML for the fixture recipients.
+- **Variants**: users split per the experiment; `$ui_shown` carries the variant; a preview link shows only its version.
+- **Android**: `KetUiHost` renders the fixture survey from the same chunks and submits through the bridge (instrumented test with the fake server).
+- Screenshot reviews of the UI Kit pages in light and dark (DESIGN.md).
+
+## 16. Performance (design targets; harnesses built, not run)
+
+- Compile of a typical survey item ≤ 1.5 s on the reference runner (cache miss), ≤ 50 ms on a hit; harness `server/bench/ui_kit/compile.exs`.
+- First show of a custom survey on a cold cache: one runtime (≤ 6 KB gz) and one item (≤ 12 KB gz) download, render ≤ 50 ms after the files arrive on a mid-range phone profile; harness `bench/ui-kit/first-show.spec.ts`.
+- Descriptors add ≤ 1 KB to the bootstrap response for 4 bound UIs.
+
+## 17. Plan-registry, hooks-dts and plan-types
+
+- New id prefixes `uik` (UI item), `uiv` (UI version), `uip` (UI preview link) and the permission resource `ui` are registered in 01 §4.2 and §4.5; new env vars `KET_TAILWIND_BIN`, `KET_UI_VENDOR_DIR` and `KET_UI_COMPILE_CONCURRENCY` in 01 §10.4.
+- The planned hook family ui.props is plain text until #377 builds it; the `@ket/ui-kit` API is in a `ts nocheck` block; Op names are not hook-shaped, so they stay plain in tables only where they are not built.
+
+## 18. Docs (markdown, R-4)
+
+`docs/guides/ui-kit/` with: overview (kinds, contracts, bindings, fallback), writing UIs in HTML and in TSX, Tailwind and motion in UIs, survey templates and kits (custom input types), React emails (static vs per-message), variants and locales, preview on your site, CSP and SRI on the customer's site, the size budgets, Android webview host, vendoring more packages; reference pages for `ui.json`, `kit.json`, the binding syntax and `@ket/ui-kit`.
+
+## 19. Risks and open questions (defaults chosen)
+
+1. **Default runtime** — Preact 11.2.0 with compat, React opt-in per item. Alternative: React everywhere (simpler mental model, ~60 KB more per page).
+2. **Git only** — UI sources live only in the repo (no stored mode), per the owner's request. Alternative: a stored mode like #211's for teams that avoid git.
+3. **Vendored allow-list** — fixed list plus admin-vendored packages; no esm.sh for UIs (unlike scripts). Alternative: allow esm.sh pinned imports as scripts do.
+4. **Budget enforcement** — over budget fails deploy unless the item raises `budget_kb` (up to a hard maximum). Alternative: warning only.
+5. **React email default** — `static` (compiled once to Liquid). Alternative: `per_message` by default.
+6. **Android** — webview host in v1, opt-in per item (`platforms`). Alternative: web only in v1.
+7. **Agent screenshots** — taken in the member's browser (no headless browser in the server image); MCP clients get diagnostics only. Alternative: ship a headless Chromium sidecar.
+8. **Shadow DOM default** — `shadow` with constructed stylesheets; `iframe` opt-in. Alternative: iframe by default for full isolation.

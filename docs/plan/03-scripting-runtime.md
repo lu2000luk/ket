@@ -592,6 +592,8 @@ Timeouts are default / max and apply to the sync variant.
 | `policies.target:<policy>` | `policies.policy(k).target` | each fit of the policy, for its targets of kind `script` (05 §8.6) | the fit uses the target (**always durable**) | 30 s / 15 min | retried; then the last target is kept | returns `{dims}` or `{cohort}` | v1 |
 | `policies.decide:<policy>` | `policies.policy(k).decide` | each assignment batch of ≤ 1000 users (05 §8.6) | the batch is written (**always durable**) | 30 s / 15 min | retried; then the model's choice stands | returns overrides `{userId: assignment \| null}`, validated against the candidates and caps | v1 |
 
+Added (R-37, 18 §11–§12): a job may run on cron schedules declared in code with `jobs.job(name).cron(expr, opts)` or added per env in the dashboard; a fire enqueues `jobs.run:<name>` with the schedule's args (`script_schedules` rows of kind `job`, one run per occurrence across nodes).
+
 **External handlers (R-30, 12 §5).** A script with `runtime = 'external'` handles hooks with an n8n, Node-RED, Activepieces or Windmill workflow (or any HTTPS URL) instead of code: Ket POSTs a Standard-Webhooks-signed JSON payload with the ctx snapshot (PII masked by default) and records the call as an invocation. Only hooks no call site waits on are eligible: every `.background` variant, the always-durable families without a result (`schedules.cron:<name>`, `jobs.run:<name>`, `webhooks.receive:<name>`, `users.deleted`, `cohorts.entered:<k>`, `cohorts.left:<k>`), and `journeys.step:<jrn>:<node>` in reply mode (the JSON reply becomes `journeys.next` / `journeys.set_var`). Sync request-path and result hooks (`ai.onRequest.*`, `ai.provider.*`, `events.transform`, `crash.beforeGroup`, `flags.evaluate:<key>`, `computed.compute:<key>`, `http.route:<M> <path>`, `insights.transform:<name>`, `policies.*`, …) are refused at deploy (`invalid_input:hook_not_external`). The rule is computed from `hooks.json`; no hook family is added.
 
 **Planned families (R-34, R-35; 16 §6.2).** The AI search hooks (engine registration, beforeQuery, pickEngine, afterResults, format) and the tool-call hooks (trigger, background-only; processor; handler) are specified in 16 §5.6 and §6 and join this table and `hooks.json` with roadmap #303, #307, #308 and #309; until then 16 writes their ids in bold, not code. Pick hooks (`ai.onRequest.initialPickModel`, `ai.onRequest.onError`, the R-27 resolveAlias hook and the search engine pick) return fallback chains and `disableFallbacks` as 16 §14 defines; their contexts carry benchmark and provider data (16 §13.6).
@@ -2752,6 +2754,8 @@ Both are written through the standard batchers (01 §6.3), never synchronously. 
 - DSR deletion deletes snapshots for the user (cross-dep compliance).
 
 ### 14.4 Test harness and replay
+
+Added (R-37, 18): entry points of unsaved code (`scripts.entry_points`), per-kind test inputs from catalog test fields, `from.entity`, saved test cases as repo files and the Test panel are specified in 18 §3–§10, which wins over this section.
 
 - **Op `scripts.test`** (sandbox pool, `dry_run` token flag) takes `{version_id | source, hook_id, fixture | from: {event_id | inv_id | air_id | crs_id}, bridge: "mock" | "live_read"}`.
   - `mock`: the bridge answers from fixture mocks (`kv`, `connectors`, `fetch`), declared in the request.
