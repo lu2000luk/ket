@@ -5,7 +5,7 @@ defmodule Ket.Scripts.HookCacheTest do
   # and the cache are node-global: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Actor, Tenancy}
+  alias Ket.{Actor, Tenancy, UserKV}
   alias Ket.Flags.{Snapshot, Store}
   alias Ket.Ops.ScriptCache.Clear
   alias Ket.Scripts.{Bridge, Dispatch, Manifest, Runtime}
@@ -18,6 +18,8 @@ defmodule Ket.Scripts.HookCacheTest do
     @moduledoc false
     @behaviour Plug
     import Plug.Conn
+
+    alias Ket.Scripts.Bridge.Dispatch, as: BridgeDispatch
 
     def init(o), do: o
 
@@ -37,8 +39,27 @@ defmodule Ket.Scripts.HookCacheTest do
 
       send(Application.fetch_env!(:ket, :hook_cache_test_pid), {:invoked, key, ctx, cached})
       [mode | _] = key |> String.trim_leading("scv_") |> String.split(":")
+      side(mode, inv, Jason.decode!(body)["env"])
       reply(conn, mode, ctx)
     end
+
+    # a failed bridge call the script catches, with no span of it (an Elixir hook, or past the shim's 256 spans)
+    defp side("caught", inv, _env) do
+      {:ok, call} = BridgeDispatch.authorize(inv)
+      {:error, _, _, _} = BridgeDispatch.run(call, "no.such_op", %{})
+    end
+
+    # a dep changes while the hook runs
+    defp side("flip", _inv, env) do
+      {:ok, _} =
+        Store.update(env, "router", %{default_serve: %{"variant" => "b"}}, %Ket.Actor{
+          kind: :system
+        })
+
+      Snapshot.recheck()
+    end
+
+    defp side(_mode, _inv, _env), do: :ok
 
     defp reply(conn, "ok", ctx),
       do:
@@ -48,6 +69,14 @@ defmodule Ket.Scripts.HookCacheTest do
         })
 
     defp reply(conn, "nil", _ctx), do: json(conn, %{result: nil})
+
+    defp reply(conn, "unavailable", _ctx),
+      do: json(conn, %{result: "fallback", spans: [%{op: "config.get", status: "unavailable"}]})
+
+    defp reply(conn, "truncated", _ctx),
+      do: json(conn, %{result: "m", spans: [], bridge: %{calls: 300}})
+
+    defp reply(conn, mode, _ctx) when mode in ["caught", "flip"], do: json(conn, %{result: "m"})
     defp reply(conn, "throw", _ctx), do: json(conn, %{error: %{name: "Error", message: "boom"}})
 
     # a bridge call of the invocation was refused (03 §6.4): its result is not cached
@@ -314,7 +343,7 @@ defmodule Ket.Scripts.HookCacheTest do
     end
 
     test "errors and refused bridge calls are never cached; undefined is", c do
-      for mode <- ["throw", "refused"] do
+      for mode <- ["throw", "refused", "unavailable", "truncated", "caught"] do
         install!(c, %{@hook => [h(c, "scv_#{mode}:1", %{deps: []})]})
         {:ok, _} = run(c)
         {:ok, _} = run(c)
@@ -327,6 +356,84 @@ defmodule Ket.Scripts.HookCacheTest do
       assert {:ok, %{results: []}} = run(c)
       assert_received {:invoked, "scv_nil:1", _, _}
       refute_received {:invoked, _, _, _}
+    end
+
+    test "a result whose deps changed while the hook ran is not stored under the old values", c do
+      install!(c, %{@hook => [h(c, "scv_flip:1", %{deps: ["user.flags.router"]})]})
+
+      for _ <- 1..2 do
+        serve(c, "a")
+        {:ok, _} = run(c)
+        assert_received {:invoked, "scv_flip:1", _, _}
+      end
+    end
+
+    test "a canary target uses its own version's deps", c do
+      stable_cached = h(c, "scv_ok:stable", %{deps: []})
+
+      canary = %{
+        deployment_id: "dpl_can",
+        version_key: "scv_ok:can",
+        scv_id: "scv_router",
+        capabilities: []
+      }
+
+      # the canary dropped deps: never cached, and its bridge is not read-only
+      install!(c, %{
+        @hook => [
+          Map.merge(stable_cached, %{
+            canary: Map.put(canary, :cache, %{deps: nil}),
+            canary_bp: 10_000
+          })
+        ]
+      })
+
+      for _ <- 1..2 do
+        {:ok, _} = run(c)
+        assert_received {:invoked, "scv_ok:can", _, false}
+      end
+
+      # the canary added deps the stable has not
+      install!(c, %{
+        @hook => [
+          Map.merge(h(c, "scv_ok:stable2"), %{
+            canary: Map.merge(canary, %{version_key: "scv_ok:can2", cache: %{deps: ["input.n"]}}),
+            canary_bp: 10_000
+          })
+        ]
+      })
+
+      {:ok, _} = run(c)
+      {:ok, _} = run(c)
+      assert_received {:invoked, "scv_ok:can2", _, true}
+      refute_received {:invoked, _, _, _}
+    end
+
+    test "user.kv, user.cohorts and hooked flags fingerprint what the hook reads", c do
+      u = Ket.ID.derive_user(c.env, :app_user, "kv_1")
+      ctx = %{"user" => %{"id" => u}}
+      {:ok, fp} = Cache.fingerprint(["user.kv.tier"], ctx, c.env)
+      {:ok, all} = Cache.fingerprint(["user.kv"], ctx, c.env)
+      {:ok, _} = UserKV.set(%Actor{kind: :system, id: "system"}, c.env, u, "tier", "gold")
+      refute Cache.fingerprint(["user.kv.tier"], ctx, c.env) == {:ok, fp}
+      refute Cache.fingerprint(["user.kv"], ctx, c.env) == {:ok, all}
+      # no usr_ id to read the KV of, or cohorts the ctx does not carry: bypass
+      assert Cache.fingerprint(["user.kv.tier"], %{}, c.env) == :error
+      assert Cache.fingerprint(["user.cohorts"], ctx, c.env) == :error
+
+      assert {:ok, _} =
+               Cache.fingerprint(["user.cohorts"], %{"user" => %{"cohorts" => []}}, c.env)
+
+      # a flags.evaluate:<key> hook choosing the variant per user changes the fingerprint
+      {:ok, _} = Store.update(c.env, "router", %{hook_enabled: true}, @sys)
+      Snapshot.recheck()
+      app = %{"user" => %{"appId" => "alice"}}
+      to_b = fn _f, r, _ctx -> %{r | variant: "b"} end
+
+      refute Cache.fingerprint(["user.flags.router"], app, c.env, to_b) ==
+               Cache.fingerprint(["user.flags.router"], app, c.env)
+
+      Ket.Shard.flush()
     end
 
     test "dry runs and cache: false bypass; handlers without deps are never cached", c do

@@ -1,8 +1,9 @@
 defmodule Ket.Scripts.Bridge.Registry do
   @moduledoc false
   # Owns the bridge tables: `:ket_bridge_ctx` `{inv, ctx, put_at_ms}`,
-  # `:ket_bridge_calls` `{inv, calls, net_fetch, appdb_query, response_bytes, secrets}` (03 §5.3 counters; `secrets`
-  # counts the secret values handed to or substituted for the invocation), `:ket_bridge_bundles` `{key, bundle}`
+  # `:ket_bridge_calls` `{inv, calls, net_fetch, appdb_query, response_bytes, secrets, failed}` (03 §5.3 counters;
+  # `secrets` counts the secret values handed to or substituted for the invocation, `failed` the calls that
+  # returned an error, for the hook output cache), `:ket_bridge_bundles` `{key, bundle}`
   # and the script egress policy cache (`Ket.Scripts.EgressPolicy`). Rows of finished invocations are swept (the
   # in-flight row is gone).
   #
@@ -40,14 +41,22 @@ defmodule Ket.Scripts.Bridge.Registry do
     end
   end
 
-  @counters %{bridge_calls: 2, net_fetch: 3, appdb_query: 4, response_bytes: 5, secrets: 6}
+  @counters %{
+    bridge_calls: 2,
+    net_fetch: 3,
+    appdb_query: 4,
+    response_bytes: 5,
+    secrets: 6,
+    failed: 7
+  }
 
   @doc "Counts one call of `inv` and returns the new total."
   def count_call(inv), do: count(inv, :bridge_calls, 1)
 
   @doc "Adds `by` to counter `name` (#{inspect(Map.keys(@counters))}) of `inv`; returns the new total."
   def count(inv, name, by),
-    do: :ets.update_counter(@calls, inv, {Map.fetch!(@counters, name), by}, {inv, 0, 0, 0, 0, 0})
+    do:
+      :ets.update_counter(@calls, inv, {Map.fetch!(@counters, name), by}, {inv, 0, 0, 0, 0, 0, 0})
 
   @doc "Records secret values (`%{name => value}`) that reached invocation `inv`, for `secrets/1`; every value is kept."
   def track_secrets(_inv, subs) when map_size(subs) == 0, do: :ok
@@ -69,13 +78,23 @@ defmodule Ket.Scripts.Bridge.Registry do
   """
   def secrets(inv) do
     case :ets.lookup(@calls, inv) do
-      [{_, _, _, _, _, n}] when n > 0 -> GenServer.call(__MODULE__, {:secrets, inv})
+      [{_, _, _, _, _, n, _}] when n > 0 -> GenServer.call(__MODULE__, {:secrets, inv})
       _ -> %{}
     end
   rescue
     ArgumentError -> %{}
   catch
     :exit, _ -> %{}
+  end
+
+  @doc "Whether a bridge call of `inv` returned an error (03 §6.4: its result is not cached)."
+  def failed?(inv) do
+    case :ets.lookup(@calls, inv) do
+      [{_, _, _, _, _, _, n}] -> n > 0
+      _ -> false
+    end
+  rescue
+    ArgumentError -> false
   end
 
   def put_bundle(key, bundle) do
@@ -123,7 +142,7 @@ defmodule Ket.Scripts.Bridge.Registry do
     end
 
     # a call counted just after its context was swept leaves a counter with no context
-    for {inv, _, _, _, _, _} <- :ets.tab2list(@calls),
+    for {inv, _, _, _, _, _, _} <- :ets.tab2list(@calls),
         not :ets.member(@ctx, inv),
         not live?(inv),
         do: :ets.delete(@calls, inv)

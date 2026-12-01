@@ -84,7 +84,7 @@ defmodule Ket.Scripts.Dispatch do
 
   alias Ket.{ConfigVars, Error}
   alias Ket.Flags.Hash
-  alias Ket.Scripts.{BranchRouting, ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
+  alias Ket.Scripts.{BranchRouting, Bridge, ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
   alias Ket.Scripts.Bridge.Events
   alias Ket.Scripts.Dispatch.{Breaker, Cache, DurableBuffer, Effects, Registry, Result, Stats}
   alias Ket.Scripts.Jobs.Invoke
@@ -760,7 +760,8 @@ defmodule Ket.Scripts.Dispatch do
 
   defp call(h, ctx, s) do
     case admit(h, ctx, s) do
-      {:ok, t} -> cached(h, t, ctx, s)
+      # a canary target carries its own version's cache options (03 §6.4)
+      {:ok, t} -> cached(Map.merge(h, t[:cache] || %{}), t, ctx, s)
       {:skip, status, t} -> skip(h, t, s, status)
     end
   end
@@ -818,19 +819,23 @@ defmodule Ket.Scripts.Dispatch do
     end
   end
 
-  # never cached: a failure, or an invocation that a bridge call was refused in (03 §6.4)
-  defp store(%{cache_key: key} = s, h, {:ok, result, effects}, {:ok, %{} = resp}) do
-    refused? =
-      Enum.any?(List.wrap(resp["spans"]), fn
-        %{"status" => st} -> st in ["forbidden_capability", "read_only_cached_hook"]
-        _ -> false
-      end)
-
-    unless refused?,
+  # never cached (03 §6.4): a failure, an invocation a bridge call failed in (even one the script caught: a
+  # fallback is not the answer), or one whose deps changed while it ran (its result belongs to the new values)
+  defp store(%{cache_key: key} = s, {h, t, ctx, inv}, {:ok, result, effects}, {:ok, %{} = resp}) do
+    if not failed?(resp, inv) and Cache.key(h, t, ctx, s) == {:ok, key},
       do: Cache.put(key, s.env_id, h[:script_id], {result, effects}, Cache.ttl_ms(h))
   end
 
-  defp store(_s, _h, _out, _resp), do: :ok
+  defp store(_s, _call, _out, _resp), do: :ok
+
+  defp failed?(resp, inv) do
+    spans = List.wrap(resp["spans"])
+
+    # the shim keeps at most 256 spans: a call past them is unseen here
+    Bridge.failed?(inv) or
+      Enum.any?(spans, &(not match?(%{"status" => "ok"}, &1))) or
+      length(spans) < (get_in(resp, ["bridge", "calls"]) || 0)
+  end
 
   # --- .background -------------------------------------------------------------------------------------------
 
@@ -934,7 +939,7 @@ defmodule Ket.Scripts.Dispatch do
       end
 
     Breaker.record({t.deployment_id, s.hook}, status)
-    store(s, h, out, resp)
+    store(s, {h, t, ctx, inv}, out, resp)
 
     record(h, t, s, status, System.monotonic_time(:microsecond) - t0, %{
       inv_id: inv,
