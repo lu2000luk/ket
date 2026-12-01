@@ -4,7 +4,7 @@
 // column visibility, and loading (shaped, after 200 ms) and empty rows. Column choices and density persist per
 // grid in `ket:grid:<id>` (08 §2.8 allowed keys).
 // `paging` (a list Op's infinite query, owner item 3f): rows load as the end scrolls into view, long lists render
-// only the rows in view (`@tanstack/react-virtual`, fixed row heights, spacer rows), loading rows sit at the end,
+// only the rows in view (`@tanstack/react-virtual`, measured row heights, spacer rows), loading rows sit at the end,
 // and a status line says "Showing N of M" (the Op's `total`), "N loaded, more available" or "End of list". Classic
 // pages (Previous / Next, `pageSize` rows) are a per-grid choice saved with the other choices.
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -78,6 +78,8 @@ interface Saved {
 export interface GridPaging {
   hasNextPage?: boolean;
   isFetchingNextPage?: boolean;
+  /** a failed next page stops the auto-loading; "Load more" retries it */
+  isFetchNextPageError?: boolean;
   fetchNextPage: () => unknown;
   data?: { pages: readonly unknown[] };
   total?: number | null;
@@ -219,6 +221,8 @@ export function DataGrid<T>({
   const total = pagingTotal(paging);
   const more = !!paging?.hasNextPage;
   const fetching = !!paging?.isFetchingNextPage;
+  const failed = !!paging?.isFetchNextPageError;
+  const fetchNext = paging?.fetchNextPage;
   const pageCount = paging?.data?.pages.length ?? 0;
 
   // classic pages: a window of `pageSize` rows over the loaded ones, fetching on when it runs past them
@@ -231,8 +235,8 @@ export function DataGrid<T>({
   const list = mode === "pages" ? all.slice(start, start + pageSize) : all;
   const pageShort = mode === "pages" && all.length < start + pageSize;
   useEffect(() => {
-    if (pageShort && more && !fetching) paging?.fetchNextPage();
-  }, [pageShort, more, fetching, paging]);
+    if (pageShort && more && !fetching && !failed) fetchNext?.();
+  }, [pageShort, more, fetching, failed, fetchNext]);
 
   const [focus, setFocus] = useState(-1);
   const body = useRef<HTMLTableSectionElement>(null);
@@ -262,6 +266,8 @@ export function DataGrid<T>({
     count: windowed ? list.length : 0,
     getScrollElement: scrollParent,
     estimateSize: () => rowPx,
+    // real heights (borders, a wrapping cell); an unlaid-out row (0 high, as in tests) keeps the estimate
+    measureElement: (el) => Math.round(el.getBoundingClientRect().height) || rowPx,
     overscan: 12,
     // a first window before the scroll box is measured (and where it never is, as in tests)
     initialRect: { width: 0, height: 800 },
@@ -274,6 +280,8 @@ export function DataGrid<T>({
   const indexes = items
     ? items.map((it) => it.index)
     : list.slice(0, windowed ? 50 : list.length).map((_, i) => i);
+  // the roving tab stop: the focused row when it is rendered, else the first rendered row
+  const tabStop = indexes.includes(focus) ? focus : (indexes[0] ?? 0);
   const padTop = items?.[0] ? items[0].start - margin : 0;
   const lastItem = items?.[items.length - 1];
   const padBottom = lastItem ? v.getTotalSize() - (lastItem.end - margin) : 0;
@@ -286,19 +294,20 @@ export function DataGrid<T>({
       mode !== "scroll" ||
       !more ||
       fetching ||
+      failed ||
       !el ||
       typeof IntersectionObserver === "undefined"
     )
       return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) paging?.fetchNextPage();
+        if (entries.some((e) => e.isIntersecting)) fetchNext?.();
       },
       { root: maxHeight ? scroller.current : null, rootMargin: "0px 0px 480px 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [mode, more, fetching, paging, maxHeight, all.length]);
+  }, [mode, more, fetching, failed, fetchNext, maxHeight, all.length]);
 
   // a refetch that shortens the list must not leave the focus past the end
   useEffect(() => {
@@ -355,7 +364,12 @@ export function DataGrid<T>({
       </tr>
     );
 
-  const status = mode === "scroll" ? pagingStatus(all.length, total, more, pageCount) : null;
+  const status =
+    mode === "scroll"
+      ? failed
+        ? t("grid.load_failed")
+        : pagingStatus(all.length, total, more, pageCount)
+      : null;
   const lastPage =
     total !== null ? start + pageSize >= total : !more && start + pageSize >= all.length;
   const rangeFrom = all.length === 0 ? 0 : start + 1;
@@ -509,7 +523,8 @@ export function DataGrid<T>({
                         data-index={i}
                         aria-rowindex={paging || windowed ? start + i + 2 : undefined}
                         data-focused={i === focus || undefined}
-                        tabIndex={i === Math.max(focus, 0) ? 0 : -1}
+                        ref={items ? v.measureElement : undefined}
+                        tabIndex={i === tabStop ? 0 : -1}
                         onFocus={() => setFocus(i)}
                         onClick={(e) => {
                           // clicks on links and buttons inside a row do their own thing, and so do clicks in a
@@ -563,6 +578,7 @@ export function DataGrid<T>({
                 {mode === "pages" &&
                   pageShort &&
                   more &&
+                  !failed &&
                   loadingRows(Math.min(6, start + pageSize - all.length))}
               </>
             )}
@@ -580,13 +596,8 @@ export function DataGrid<T>({
           </span>
           {more && (
             // infinite scroll needs a pointer or a scroll; this is the keyboard's way to the next page
-            <Button
-              size="xs"
-              variant="ghost"
-              loading={fetching}
-              onClick={() => paging?.fetchNextPage()}
-            >
-              {t("grid.load_more")}
+            <Button size="xs" variant="ghost" loading={fetching} onClick={() => fetchNext?.()}>
+              {failed ? t("state.retry") : t("grid.load_more")}
             </Button>
           )}
         </div>
@@ -596,18 +607,25 @@ export function DataGrid<T>({
           data-slot="grid-pager"
           className="flex min-h-7 items-center justify-end gap-1 text-meta text-muted-foreground"
         >
+          {failed && (
+            <Button size="xs" variant="ghost" className="me-auto" onClick={() => fetchNext?.()}>
+              {t("state.retry")}
+            </Button>
+          )}
           <span aria-live="polite" className="me-2 tabular-nums">
-            {total === null && more
-              ? t("grid.range_more", {
-                  from: formatNumber(rangeFrom),
-                  to: formatNumber(rangeTo),
-                  loaded: formatNumber(all.length),
-                })
-              : t("grid.range", {
-                  from: formatNumber(rangeFrom),
-                  to: formatNumber(rangeTo),
-                  total: formatNumber(total ?? all.length),
-                })}
+            {failed
+              ? t("grid.load_failed")
+              : total === null && more
+                ? t("grid.range_more", {
+                    from: formatNumber(rangeFrom),
+                    to: formatNumber(rangeTo),
+                    loaded: formatNumber(all.length),
+                  })
+                : t("grid.range", {
+                    from: formatNumber(rangeFrom),
+                    to: formatNumber(rangeTo),
+                    total: formatNumber(total ?? all.length),
+                  })}
           </span>
           <Button
             size="icon-xs"

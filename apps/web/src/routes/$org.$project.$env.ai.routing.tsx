@@ -21,7 +21,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { DENY_CODES, move, parseJson, pretty, type RoutingRule } from "@/lib/ai";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpMutation } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -47,7 +48,7 @@ const VARS = [
 
 function RoutingPage() {
   const { project, env } = Route.useRouteContext();
-  const q = useOpQuery<{ rules: RoutingRule[] }>("ai_routing_rules.list", {
+  const q = useOpAll<{ rules: RoutingRule[] }>("ai_routing_rules.list", {
     env_id: env.id,
     limit: 200,
   });

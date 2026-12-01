@@ -33,7 +33,8 @@ import {
   parseLines,
   pretty,
 } from "@/lib/ai";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpMutation } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { parseIds } from "@/lib/flags";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -54,7 +55,7 @@ const REWRITES = new Set<CheckKind>(["pii", "regex_deny"]);
 
 function GuardrailsPage() {
   const { project, env } = Route.useRouteContext();
-  const q = useOpQuery<{ guardrails: Guardrail[] }>("ai_guardrails.list", {
+  const q = useOpAll<{ guardrails: Guardrail[] }>("ai_guardrails.list", {
     env_id: env.id,
     limit: 200,
   });

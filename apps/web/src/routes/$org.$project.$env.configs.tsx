@@ -31,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { invalidateOp, useApi, useOpQuery } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type Out, parseValue, type VarType } from "@/lib/scripts";
 import { can } from "@/lib/session";
@@ -45,7 +46,7 @@ const show = (v: unknown) =>
 
 function Configs() {
   const { project, env } = Route.useRouteContext();
-  const q = useOpQuery<Out<"config_vars.list">>("config_vars.list", {
+  const q = useOpAll<Out<"config_vars.list">>("config_vars.list", {
     project_id: project.id,
     limit: 200,
   });

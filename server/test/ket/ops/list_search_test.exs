@@ -33,6 +33,11 @@ defmodule Ket.Ops.ListSearchTest do
     refute Page.matches?("x", [nil, "Growth"])
   end
 
+  test "total/2 is null for an actor whose grants narrow the rows after paging" do
+    assert Ket.Ops.Page.total(%Actor{kind: :member, grants: :all}, 7) == 7
+    assert Ket.Ops.Page.total(%Actor{kind: :key, grants: %{"dashboards" => ["a"]}}, 7) == nil
+  end
+
   test "dashboards.list: q searches name and description before paging; total counts the matches",
        c do
     for i <- 1..3, do: dashboard(c, "Growth #{i}")

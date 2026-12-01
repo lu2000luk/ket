@@ -301,6 +301,54 @@ defmodule Ket.Ops.SharesTest do
              Ops.run("shares.list", c.actor, %{"org_id" => c.org.id, "env_id" => c.env.id})
   end
 
+  test "shares.list: status is exact (revoked rows never count as active or expired), q matches label or name",
+       c do
+    {:ok, %{share: %{id: active}}} =
+      create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+    {:ok, %{share: %{id: expired}}} =
+      create(c, %{"target_type" => "insight", "target_id" => c.trend, "label" => "Partner"})
+
+    {:ok, %{share: %{id: revoked}}} =
+      create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+    past = DateTime.add(DateTime.utc_now(), -1, :second)
+    Repo.update_all(from(s in Shares, where: s.id == ^expired), set: [expires_at: past])
+    {:ok, _} = Ops.run("shares.revoke", c.actor, %{"env_id" => c.env.id, "id" => revoked})
+
+    list = fn extra ->
+      {:ok, %{shares: rows, total: total}} =
+        Ops.run(
+          "shares.list",
+          c.actor,
+          Map.merge(%{"org_id" => c.org.id, "project_id" => c.p.id}, extra)
+        )
+
+      {Enum.map(rows, & &1.id), total}
+    end
+
+    for revoked? <- [false, true] do
+      assert {[^active], 1} = list.(%{"status" => "active", "include_revoked" => revoked?})
+      assert {[^expired], 1} = list.(%{"status" => "expired", "include_revoked" => revoked?})
+    end
+
+    assert {[^revoked], 1} = list.(%{"status" => "revoked"})
+    assert {_, 3} = list.(%{"include_revoked" => true})
+    assert {[^expired], 1} = list.(%{"q" => "PARTN"})
+    assert {[^expired], 1} = list.(%{"q" => "signups"})
+    assert {[^active], 1} = list.(%{"q" => "growth"})
+    assert {[], 0} = list.(%{"q" => "growth", "mode" => "embed"})
+
+    # a dashboard of the same name in another org does not match this org's shares
+    {:ok, org2} = Tenancy.create_org(%{slug: "other", name: "Other"})
+    {:ok, p2} = Tenancy.create_project(%{org_id: org2.id, slug: "app", name: "App"})
+    mem2 = Repo.insert!(%Member{email: "z#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%ProjectGrant{project_id: p2.id, member_id: mem2.id, role: "project_admin"})
+    actor2 = %Actor{kind: :member, id: mem2.id, org_id: org2.id, request_id: "req-2"}
+    {:ok, _} = Ops.run("dashboards.create", actor2, %{"project_id" => p2.id, "name" => "Growth"})
+    assert {[^active], 1} = list.(%{"q" => "growth"})
+  end
+
   test "a share is revoked only through its own environment", c do
     {:ok, other} =
       Tenancy.create_environment(%{

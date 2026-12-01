@@ -274,6 +274,48 @@ describe("DataGrid paging", () => {
     expect(screen.getByRole("table", { name: "Long" }).getAttribute("aria-rowcount")).toBe("1001");
   });
 
+  it("a failed next page stops auto-loading and offers Retry", async () => {
+    const user = userEvent.setup();
+    const fetchNextPage = vi.fn();
+    localStorage.setItem("ket:grid:failed", JSON.stringify({ paging: "pages" }));
+    render(
+      <DataGrid
+        id="failed"
+        label="Failed"
+        columns={cols}
+        rows={many(10)}
+        rowKey={(r) => r.id}
+        pageSize={20}
+        paging={{
+          hasNextPage: true,
+          isFetchingNextPage: false,
+          isFetchNextPageError: true,
+          fetchNextPage,
+          data: { pages: [{}] },
+        }}
+      />,
+    );
+    expect(screen.getByText("Couldn't load more rows")).toBeTruthy();
+    expect(fetchNextPage).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    localStorage.removeItem("ket:grid:failed");
+  });
+
+  it("a windowed grid keeps one tab stop on a rendered row", () => {
+    const { container } = render(
+      <DataGrid
+        label="Tabs"
+        columns={cols}
+        rows={many(1000)}
+        rowKey={(r) => r.id}
+        maxHeight="400px"
+        paging={{ hasNextPage: false, fetchNextPage: () => {}, data: { pages: [{}] } }}
+      />,
+    );
+    expect(container.querySelectorAll('tr[data-row][tabindex="0"]').length).toBe(1);
+  });
+
   it("classic pages: a per-grid choice, Previous / Next over pageSize rows, fetching past the loaded ones", async () => {
     const user = userEvent.setup();
     const fetchNextPage = vi.fn();

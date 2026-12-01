@@ -19,6 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
@@ -50,7 +51,7 @@ function Jobs() {
 function Schedules() {
   const { project, env } = Route.useRouteContext();
   const qc = useQueryClient();
-  const q = useOpQuery<Out<"script_schedules.list">>("script_schedules.list", {
+  const q = useOpAll<Out<"script_schedules.list">>("script_schedules.list", {
     env_id: env.id,
     limit: 200,
   });

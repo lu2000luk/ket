@@ -26,6 +26,7 @@ export const dsEn = {
   "grid.end": "End of list, {n} rows",
   "grid.end_one": "End of list, 1 row",
   "grid.load_more": "Load more",
+  "grid.load_failed": "Couldn't load more rows",
   "grid.range": "{from}–{to} of {total}",
   "grid.range_more": "{from}–{to} of {loaded}+",
   "grid.prev_page": "Previous page",

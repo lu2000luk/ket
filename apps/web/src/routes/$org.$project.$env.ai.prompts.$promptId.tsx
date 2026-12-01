@@ -27,6 +27,7 @@ import {
   templateVars,
 } from "@/lib/ai-obs";
 import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpAll } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -61,7 +62,7 @@ function PromptPage() {
     prompt: promptId,
     ...(v ? { version: v } : {}),
   });
-  const versions = useOpQuery<{ versions?: PromptVersion[] }>("ai_prompts.list_versions", {
+  const versions = useOpAll<{ versions?: PromptVersion[] }>("ai_prompts.list_versions", {
     project_id: project.id,
     prompt: promptId,
     limit: 100,

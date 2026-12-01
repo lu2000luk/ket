@@ -230,21 +230,30 @@ defmodule Ket.Insights.Shares do
 
     q
     |> by_status(opts[:status], DateTime.utc_now())
-    |> search(opts[:q])
+    |> search(org_id, opts[:q])
     |> Repo.Page.counted([desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
   end
 
   defp by_status(q, "revoked", _now), do: from(s in q, where: not is_nil(s.revoked_at))
-  defp by_status(q, "expired", now), do: from(s in q, where: s.expires_at <= ^now)
-  defp by_status(q, "active", now), do: from(s in q, where: s.expires_at > ^now)
+
+  defp by_status(q, "expired", now),
+    do: from(s in q, where: is_nil(s.revoked_at) and s.expires_at <= ^now)
+
+  defp by_status(q, "active", now),
+    do: from(s in q, where: is_nil(s.revoked_at) and s.expires_at > ^now)
+
   defp by_status(q, _, _now), do: q
 
-  # the label, or the name of the shared dashboard or insight (target ids of matching names, capped)
-  defp search(q, text) when is_binary(text) and text != "" do
+  # the label, or the name of the shared dashboard or insight in one of the org's projects; target_id is plain
+  # text while the targets' ids are typed, so the matching ids are loaded first
+  # shortcut: at most 1000 matching names per kind, enough for one org; a join per target type if that is hit
+  defp search(q, org_id, text) when is_binary(text) and text != "" do
+    projects = from(s in __MODULE__, where: s.org_id == ^org_id, select: s.project_id)
+
     names = fn schema ->
       Repo.all(
         from(r in Repo.Page.search(schema, [:name], text),
-          where: is_nil(r.deleted_at),
+          where: is_nil(r.deleted_at) and r.project_id in subquery(projects),
           select: r.id,
           limit: 1000
         )
@@ -259,7 +268,7 @@ defmodule Ket.Insights.Shares do
     )
   end
 
-  defp search(q, _text), do: q
+  defp search(q, _org_id, _text), do: q
 
   @spec get(String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
   def get(org_id, id) do
