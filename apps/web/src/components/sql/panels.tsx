@@ -1,7 +1,9 @@
 // The SQL editor's side panels: schema browser (sql.schema, sql.column_values), saved queries and views
 // (insights.list kind sql) and the member's run history (sql.history).
+
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { QueryError } from "@/components/states";
 import {
   Accordion,
@@ -316,6 +318,7 @@ export function SavedList({
                 onClick={() => onOpen(i)}
               >
                 <span className="flex w-full items-center gap-2">
+                  <EntityIcon icon={i.icon} kind="insight" />
                   <span className="truncate">{i.name}</span>
                   {i.view_name && (
                     <Badge variant="outline" className="ms-auto font-mono">

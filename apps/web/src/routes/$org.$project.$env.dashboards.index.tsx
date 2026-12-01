@@ -1,10 +1,12 @@
 // `/dashboards` (08 §2.5, 02 §10.9): the project's dashboards in one table (name, tiles, updated), search in the
 // URL, row opens the grid; "New dashboard" names one and opens it; the row menu renames, duplicates or deletes.
+
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { areaTabs } from "@/components/insights/area";
 import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
@@ -65,12 +67,15 @@ function DashboardsList() {
       cell: (d) => (
         <Link
           to={`${base}/dashboards/${d.id}` as "/"}
-          className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
+          className="flex min-w-0 items-center gap-2 outline-none hover:underline focus-visible:underline"
         >
-          <span className="truncate font-medium">{d.name}</span>
-          {d.description && (
-            <span className="truncate text-meta text-muted-foreground">{d.description}</span>
-          )}
+          <EntityIcon icon={d.icon} kind="dashboard" />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{d.name}</span>
+            {d.description && (
+              <span className="truncate text-meta text-muted-foreground">{d.description}</span>
+            )}
+          </span>
         </Link>
       ),
     },
@@ -128,6 +133,7 @@ function DashboardsList() {
                           project_id: project.id,
                           name: t("insights.copy_of", { name: d.name }),
                           ...(d.description ? { description: d.description } : {}),
+                          ...(d.icon ? { icon: d.icon } : {}),
                           tiles: d.tiles,
                           variables: d.variables,
                         },

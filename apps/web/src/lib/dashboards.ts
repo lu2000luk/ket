@@ -1,6 +1,8 @@
 // Saved dashboards (`dsh_`, `dashboards.*`, 02 §10.9): tiles in layout order on a 12-column grid, and dashboard
 // variables every tile gets (the time range and interval; SQL tiles also their declared params).
+
 import { isRange, type Range, rangeBounds } from "@/components/filter-bar";
+import type { IconSpec } from "@/components/icons/entity-icon";
 import type { InsightFilter, InsightQuery, Interval } from "@/lib/insights/types";
 
 export type TileType = "insight" | "stat" | "text" | "view";
@@ -34,6 +36,8 @@ export interface Dashboard {
   description: string | null;
   tiles: Tile[];
   variables: DashboardVariables;
+  /** owner item 3n */
+  icon?: IconSpec | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

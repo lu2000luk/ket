@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -54,6 +55,7 @@ function Definitions() {
       className: "min-w-72",
       cell: (d) => (
         <span className="flex min-w-0 items-center gap-2">
+          <EntityIcon icon={d.icon} kind="event" />
           <Link
             to={href(d) as "/"}
             className="min-w-[14ch] truncate rounded-sm font-mono text-mono hover:underline focus-visible:outline-2 focus-visible:outline-ring"

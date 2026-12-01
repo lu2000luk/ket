@@ -92,15 +92,18 @@ export function SelectTrigger({
 export function SelectIconValue({
   items,
   className,
+  placeholder,
 }: {
   items: { value: string; label: React.ReactNode; icon?: React.ReactNode }[];
   className?: string;
+  /** shown while nothing is selected */
+  placeholder?: React.ReactNode;
 }): React.ReactElement {
   return (
     <SelectValue className={className}>
       {(v: unknown) => {
         const it = items.find((i) => i.value === v);
-        if (!it) return null;
+        if (!it) return placeholder ? <span className="text-gray-600">{placeholder}</span> : null;
         return (
           <span className="flex min-w-0 items-center gap-2">
             {it.icon != null && (

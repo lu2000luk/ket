@@ -97,6 +97,7 @@ export function SeriesEditor({
                   label={t("series.event", { name: title })}
                   value={s.event}
                   items={vocab.events}
+                  icons={vocab.eventIcons}
                   placeholder="$pageview"
                   onChange={(event) => set(i, { ...s, event })}
                   className="min-w-40 flex-1"

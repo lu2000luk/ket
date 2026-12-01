@@ -11,6 +11,7 @@ import { enData } from "./en-data";
 import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
 import { gitBrowser } from "./git";
+import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
 import { issuesEn } from "./issues";
 import { mcpEn } from "./mcp";
@@ -25,6 +26,7 @@ import { widgetsEn } from "./widgets";
 
 export const en = {
   ...widgetsEn,
+  ...iconsEn,
   ...aiConfigEn,
   ...aiObsEn,
   ...agentEn,
@@ -730,6 +732,8 @@ export const en = {
   "overview.users": "Users (approx.)",
   "palette.actions": "Actions",
   "palette.cohorts": "Cohort: {name}",
+  "palette.dashboards": "Dashboard: {name}",
+  "palette.experiments": "Experiment: {name}",
   "palette.empty": "No results",
   "palette.entities": "Search results",
   "palette.event": "Event: {name}",

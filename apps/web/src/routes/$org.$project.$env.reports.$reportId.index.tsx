@@ -1,11 +1,13 @@
 // `/reports/$reportId` (02 §10.9, #157): one report, Sentry-like: the runs table (each run opens its frozen results)
 // in the main column and a 320px sidebar of facts (source, schedule, timezone, window, delivery, AI summary). Run now
 // is the primary action; edit opens the sheet; pause/resume and delete sit in the menu. Running runs poll.
+
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Ellipsis, Pause, Pencil, Play, Trash2, Zap } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { WithIcon } from "@/components/icons/entity-icon";
 import { insightHref } from "@/components/insights/area";
 import { ConfirmDialog } from "@/components/insights/dialogs";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
@@ -328,8 +330,10 @@ function ReportFacts({
         const id = r.source.dashboard;
         const d = dashboards.data?.dashboards.find((x) => x.id === id);
         return (
-          <Link to={`${base}/dashboards/${id}` as "/"} className="hover:underline">
-            {d?.name ?? id}
+          <Link to={`${base}/dashboards/${id}` as "/"} className="flex min-w-0 hover:underline">
+            <WithIcon icon={d?.icon} kind="dashboard">
+              {d?.name ?? id}
+            </WithIcon>
           </Link>
         );
       })()
@@ -340,8 +344,10 @@ function ReportFacts({
           return (
             <li key={id} className="min-w-0 truncate">
               {i ? (
-                <Link to={insightHref(base, i) as "/"} className="hover:underline">
-                  {i.name}
+                <Link to={insightHref(base, i) as "/"} className="flex min-w-0 hover:underline">
+                  <WithIcon icon={i.icon} kind="insight">
+                    {i.name}
+                  </WithIcon>
                 </Link>
               ) : (
                 <span className="font-mono text-meta">{id}</span>

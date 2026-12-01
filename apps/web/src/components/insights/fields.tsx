@@ -1,6 +1,8 @@
 // Small labelled controls the insight builders share, on coss ui (Select, Autocomplete, Input): every control has an
 // accessible name, and suggestions never restrict what can be typed (event and property names are free text).
+
 import { type ReactNode, useState } from "react";
+import { EntityIcon, type IconSpec } from "@/components/icons/entity-icon";
 import {
   Autocomplete,
   AutocompleteEmpty,
@@ -13,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
+  SelectIconValue,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -24,6 +27,8 @@ import { cn } from "@/lib/utils";
 export interface Option<T extends string> {
   value: T;
   label: string;
+  /** a leading icon (an entity's icon, owner item 3n), also in the trigger */
+  icon?: ReactNode;
 }
 
 /** A labelled field: the visible label is above the control, or only for screen readers with `hideLabel`. */
@@ -70,11 +75,11 @@ export function ChoiceField<T extends string>({
       >
         {/* the trigger's own min-w-36 would overflow the narrow fixed widths of the builder rows */}
         <SelectTrigger size="sm" aria-label={label} className="min-w-0">
-          <SelectValue />
+          {options.some((o) => o.icon) ? <SelectIconValue items={options} /> : <SelectValue />}
         </SelectTrigger>
         <SelectPopup>
           {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
+            <SelectItem key={o.value} value={o.value} icon={o.icon}>
               {o.label}
             </SelectItem>
           ))}
@@ -93,6 +98,7 @@ export function SuggestField({
   placeholder,
   hideLabel,
   className,
+  icons,
 }: {
   label: string;
   value: string;
@@ -101,16 +107,25 @@ export function SuggestField({
   placeholder?: string;
   hideLabel?: boolean;
   className?: string;
+  /** the items' entity icons (event definitions, owner item 3n): before each item and the chosen value */
+  icons?: ReadonlyMap<string, IconSpec>;
 }) {
+  const icon = icons?.get(value);
   return (
     <Labelled label={label} hideLabel={hideLabel} className={className}>
       <Autocomplete items={items} value={value} onValueChange={(v) => onChange(v)}>
-        <AutocompleteInput size="sm" aria-label={label} placeholder={placeholder} />
+        <AutocompleteInput
+          size="sm"
+          aria-label={label}
+          placeholder={placeholder}
+          startAddon={icon ? <EntityIcon icon={icon} size={16} /> : undefined}
+        />
         <AutocompletePopup>
           <AutocompleteEmpty>{t("insights.no_suggestions")}</AutocompleteEmpty>
           <AutocompleteList>
             {(item: string) => (
               <AutocompleteItem key={item} value={item}>
+                {icons && <EntityIcon icon={icons.get(item)} kind="event" size={16} />}
                 <span className="font-mono text-xs">{item}</span>
               </AutocompleteItem>
             )}

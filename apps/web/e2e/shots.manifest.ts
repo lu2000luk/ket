@@ -13,6 +13,7 @@ import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { CRASH_SHOTS } from "./shots.crash";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
+import { ICON_SHOTS } from "./shots.icons";
 import { insightShots } from "./shots.insights";
 import { reportShots } from "./shots.reports";
 import { SCRIPT_SHOTS } from "./shots.scripts";
@@ -370,6 +371,7 @@ export const SHOTS: Shot[] = [
   ...AGENT_SHOTS,
   ...HELPER_SHOTS,
   ...GIT_SHOTS,
+  ...ICON_SHOTS,
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],

@@ -310,6 +310,21 @@ this density).
   projects 6px-radius squares (`EntityAvatar shape="square"`). Sizes 16 (inline in tables, logs, lists), 20 (list
   rows), 24 (sidebar, switcher, headers), 32 (profile); a 1px inset outline at black/white 10 % keeps the edge on both
   themes, no shadow. Initials are only the accessible text (and show until the style loads). No letter tiles.
+- **Entity icons** (owner item 3n): dashboards, insights, flags, experiments and event definitions may carry an
+  icon (`components/icons`). `EntityIcon` draws an emoji as a self-hosted Twemoji SVG (`/emoji/<codepoints>.svg`,
+  never a CDN or the system font unless the file is missing), a Lucide icon by name in a theme color (the chart
+  series, brand or a status token; a lazy chunk with the installed set), or an uploaded image; without one, `kind`
+  draws the area's nav icon, muted, so a list keeps one icon column. Sizes: 16 in lists, menus, options, pins and
+  the palette, 14 in breadcrumbs, a 40 square left of the page title (`PageHeader icon` = `EntityIconButton`: 32
+  emoji/image, 24 Lucide, 20 muted fallback). The title icon opens the picker (`icon-picker-panel.tsx`, a lazy
+  chunk, after Notion's): tabs Emoji | Icons | Upload and Remove; the filter is focused and keeps focus (arrows
+  move the active cell, Enter picks, Esc closes; Left/Right move the caret until a cell is active); Random and the
+  skin tone (Emoji) or the color (Icons) sit right of the filter; Recent (per member, this browser) leads, then the
+  groups, with a bottom category bar that jumps and marks the group in view; rows are virtualized. A pick shows at
+  once, saves through the entity's update Op and rolls back with a toast when it fails. Every picker or select that
+  lists these entities shows the icon before each option and in the trigger (`PickerOption icon`,
+  `SelectItem icon` + `SelectIconValue`, `Choice iconOf`, `SuggestField icons`), and a pinned page keeps its
+  entity's icon.
 - **Status:** one `StatusBadge` (dot + label) per row, for lifecycle state; never color alone.
 - **Details:** focus rings are 2px `ring` at offset 2 on page controls and inset inside tables, lists, menus and the
   sidebar (styles.css does it for `table`, `[role=grid|listbox|menu]`, `[data-slot=sidebar|list]`); row hover is

@@ -1,6 +1,9 @@
 // "Add to dashboard" for a saved insight (the insights list and the builder): pick a dashboard or name a new one,
 // show it as a chart or as one number, then `dashboards.add_tile` (or `dashboards.create` with the tile).
+
+import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { ChoiceField } from "@/components/insights/fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -80,8 +83,12 @@ export function AddToDashboardDialog({
               label={t("dash.dashboard")}
               value={target}
               options={[
-                ...dashboards.map((d) => ({ value: d.id, label: d.name })),
-                { value: NEW, label: t("dash.new_ellipsis") },
+                ...dashboards.map((d) => ({
+                  value: d.id,
+                  label: d.name,
+                  icon: <EntityIcon icon={d.icon} kind="dashboard" />,
+                })),
+                { value: NEW, label: t("dash.new_ellipsis"), icon: <Plus aria-hidden /> },
               ]}
               onChange={setPicked}
             />

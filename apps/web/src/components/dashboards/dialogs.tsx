@@ -1,6 +1,8 @@
 // The dashboard's dialogs: pick a saved insight for a new tile (chart or number), and write a text tile.
+
 import { Search } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { KindLabel } from "@/components/insights/kinds";
 import { Button } from "@/components/ui/button";
 import {
@@ -111,6 +113,7 @@ export function InsightPickerDialog({
                       picked === i.id && "bg-brand-subtle hover:bg-brand-subtle",
                     )}
                   >
+                    <EntityIcon icon={i.icon} kind="insight" />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate font-medium text-body">{i.name}</span>
                       <span className="text-meta text-muted-foreground">

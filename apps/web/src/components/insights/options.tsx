@@ -409,6 +409,7 @@ export function FunnelOptionsPanel({
                 label={t("funnel.exclusion_event", { n: i + 1 })}
                 value={x.event}
                 items={vocab.events}
+                icons={vocab.eventIcons}
                 onChange={(event) =>
                   put({
                     exclusions: (f.exclusions ?? []).map((e, j) => (j === i ? { ...e, event } : e)),
@@ -536,6 +537,7 @@ function PointField({
         label={label}
         value={value?.name ?? ""}
         items={value?.type === "event" ? vocab.events : []}
+        icons={value?.type === "event" ? vocab.eventIcons : undefined}
         placeholder={t("paths.any")}
         onChange={(name) => onChange(name ? { type: value?.type ?? "page", name } : null)}
         className="w-44"

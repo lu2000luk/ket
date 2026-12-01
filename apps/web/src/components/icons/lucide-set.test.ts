@@ -1,0 +1,13 @@
+import { describe, expect, it } from "vitest";
+import { LUCIDE, LUCIDE_NAMES } from "./lucide-set";
+
+describe("lucide set", () => {
+  it("has every installed icon by name, aliases included, canonical names listed", () => {
+    expect(LUCIDE_NAMES.length).toBeGreaterThan(1500);
+    expect(LUCIDE.get("rocket")).toBeTruthy();
+    expect(LUCIDE_NAMES).toContain("chart-line");
+    // an alias file draws too, but is not listed
+    expect(LUCIDE.get("alarm-check")).toBeTruthy();
+    expect(LUCIDE_NAMES).not.toContain("alarm-check");
+  });
+});

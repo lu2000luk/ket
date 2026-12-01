@@ -25,6 +25,7 @@
       "!packages/ui/registry/*.json",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts",
+      "!apps/web/src/components/icons/emoji-data.json",
       "!.claude"
     ]
   },

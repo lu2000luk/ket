@@ -18,7 +18,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AgentDock, AgentProvider, AgentTopBar, useAgent } from "@/components/agent/panel";
-import { Breadcrumb, type Crumb, PageCrumbs } from "@/components/page";
+import type { IconSpec } from "@/components/icons/entity-icon";
+import { Breadcrumb, type Crumb, PageCrumbs, PageIcon } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
@@ -113,11 +114,17 @@ export function AppShell({
   const [drawer, setDrawer] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [pageCrumbs, setPageCrumbs] = useState<Crumb[] | null>(null);
+  const [pageIcon, setPageIcon] = useState<IconSpec | null>(null);
   const base = envBase(scope);
   const pathname = useLocation({ select: (l) => l.pathname });
   const pins = usePins(scope.me.member.id, scope.project?.id);
   // the page below the env, pinnable from the top bar (the overview is always on top of the sidebar)
   const rest = base && pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : null;
+  // a pinned entity page keeps its pin's icon current (owner item 3n)
+  const pinUpdate = pins.update;
+  useEffect(() => {
+    if (rest && pageIcon) pinUpdate(rest, { icon: pageIcon });
+  }, [rest, pageIcon, pinUpdate]);
   // "Save as script" (or any link) navigates away: overlays close with the page they belonged to
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per navigation
   useEffect(() => {
@@ -260,7 +267,7 @@ export function AppShell({
               <div className="flex-1 sm:hidden" />
               <div ref={setSlot} className="flex shrink-0 items-center gap-2" />
               <AgentTopBar scope={scope} />
-              {rest && <PinPage pins={pins} path={rest} fallback={page} />}
+              {rest && <PinPage pins={pins} path={rest} fallback={page} icon={pageIcon} />}
               {/* the sidebar carries search from md up; the drawer is closed by default below it */}
               <Button
                 variant="ghost"
@@ -281,7 +288,9 @@ export function AppShell({
             className="min-h-0 min-w-0 flex-1 overflow-auto outline-none"
           >
             <PageCrumbs.Provider value={setPageCrumbs}>
-              <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
+              <PageIcon.Provider value={setPageIcon}>
+                <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
+              </PageIcon.Provider>
             </PageCrumbs.Provider>
           </main>
         </div>
@@ -336,10 +345,13 @@ function PinPage({
   pins,
   path,
   fallback,
+  icon,
 }: {
   pins: ReturnType<typeof usePins>;
   path: string;
   fallback: string | null;
+  /** the page's entity icon, stored with the pin */
+  icon: IconSpec | null;
 }) {
   const pinned = pins.isPinned(path);
   const label = pinned ? t("shell.unpin_page") : t("shell.pin_page");
@@ -354,7 +366,11 @@ function PinPage({
         const h1 = document
           .querySelector('#main :is(h1, [role="heading"][aria-level="1"])')
           ?.textContent?.trim();
-        pins.toggle({ path, label: (h1 || fallback || path).slice(0, 80) });
+        pins.toggle({
+          path,
+          label: (h1 || fallback || path).slice(0, 80),
+          ...(icon ? { icon } : {}),
+        });
       }}
     >
       {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}

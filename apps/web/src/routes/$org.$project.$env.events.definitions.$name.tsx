@@ -6,6 +6,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
+import { EntityIconButton } from "@/components/icons/icon-picker";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import {
@@ -54,6 +55,7 @@ function Definition() {
     { env_id: env.id, events: [name], limit: 20 },
     { enabled: can(project, "events:read"), staleTime: 0 },
   );
+  const setIcon = useOpMutation<{ definition: EventDefinition }>("events.update_definition");
   if (!can(project, "events:read")) return <NoAccess />;
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (q.isPending) return <PageSkeleton />;
@@ -66,8 +68,18 @@ function Definition() {
       <PageHeader
         breadcrumb={[
           { label: t("defs.title"), href: `${base}/events/definitions` },
-          { label: name },
+          { label: name, icon: d.icon, kind: "event" },
         ]}
+        icon={
+          <EntityIconButton
+            icon={d.icon}
+            kind="event"
+            disabled={!can(project, "events:write")}
+            onChange={(icon) =>
+              setIcon.mutateAsync({ project_id: project.id, name, icon }).then((o) => o.definition)
+            }
+          />
+        }
         title={<span className="font-mono">{name}</span>}
         description={d.description || undefined}
         meta={

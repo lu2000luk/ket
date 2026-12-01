@@ -1,8 +1,10 @@
 // The create / edit sheet of a scheduled report (02 §10.9, DESIGN.md forms: one column, labels above, one-line hints,
 // "(optional)", validate on submit with specific messages, a save bar). Schedules are presets that map to cron, or a
 // raw cron; deliveries are a list of email, Slack and webhook destinations.
+
 import { Mail, MessageSquare, Plus, Trash2, Webhook } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { EntityIcon, WithIcon } from "@/components/icons/entity-icon";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +13,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Select,
+  SelectIconValue,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -247,6 +250,11 @@ export function ReportEditor({
   }
 
   const ins = insights.data?.insights ?? [];
+  const dashboardItems = (dashboards.data?.dashboards ?? []).map((d) => ({
+    value: d.id,
+    label: d.name,
+    icon: <EntityIcon icon={d.icon} kind="dashboard" />,
+  }));
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetPopup className="[--sheet-w:36rem]">
@@ -302,20 +310,20 @@ export function ReportEditor({
                 <Row label={t("reports.f_dashboard")} error={errors.source}>
                   {(id) => (
                     <Select
-                      items={(dashboards.data?.dashboards ?? []).map((d) => ({
-                        value: d.id,
-                        label: d.name,
-                      }))}
+                      items={dashboardItems}
                       value={draft.dashboard || null}
                       onValueChange={(v) => set("dashboard", String(v ?? ""))}
                     >
                       <SelectTrigger id={id} aria-invalid={!!errors.source || undefined}>
-                        <SelectValue placeholder={t("reports.f_dashboard_pick")} />
+                        <SelectIconValue
+                          items={dashboardItems}
+                          placeholder={t("reports.f_dashboard_pick")}
+                        />
                       </SelectTrigger>
                       <SelectPopup>
-                        {(dashboards.data?.dashboards ?? []).map((d) => (
-                          <SelectItem key={d.id} value={d.id}>
-                            {d.name}
+                        {dashboardItems.map((d) => (
+                          <SelectItem key={d.value} value={d.value} icon={d.icon}>
+                            {d.label}
                           </SelectItem>
                         ))}
                       </SelectPopup>
@@ -350,7 +358,9 @@ export function ReportEditor({
                                 )
                               }
                             />
-                            <span className="min-w-0 truncate">{i.name}</span>
+                            <WithIcon icon={i.icon} kind="insight">
+                              {i.name}
+                            </WithIcon>
                           </label>
                         );
                       })}

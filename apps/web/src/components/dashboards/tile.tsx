@@ -2,6 +2,7 @@
 // variables, one number of it (stat, with the previous period's delta and a sparkline for trends), an SQL view tile
 // (until transforms run: its untransformed table), or markdown text. Each tile loads, fails and retries on its own
 // (DESIGN.md "States": per-widget errors), and its menu opens, refreshes, resizes, moves and removes it.
+
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -20,6 +21,7 @@ import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import type { Range } from "@/components/filter-bar";
 import { renderMarkdown } from "@/components/git/highlight";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { KindLabel } from "@/components/insights/kinds";
 import { ResultView, type Viz } from "@/components/insights/result-view";
 import { formatKpi, KpiCard } from "@/components/kpi";
@@ -180,6 +182,7 @@ export function DashboardTile({
       data-tile={tile.id}
     >
       <header className="flex h-11 shrink-0 items-center gap-2 ps-4 pe-2">
+        {title && insight?.icon && <EntityIcon icon={insight.icon} size={16} />}
         {title && (
           <h2 className="min-w-0 truncate text-section" title={title}>
             {href && insight ? (

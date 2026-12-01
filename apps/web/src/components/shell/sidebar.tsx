@@ -30,6 +30,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import {
@@ -262,7 +263,7 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
               <NavLink
                 key={p.path}
                 href={base + p.path}
-                icon={<Icon aria-hidden />}
+                icon={p.icon ? <EntityIcon icon={p.icon} size={16} /> : <Icon aria-hidden />}
                 current={rest === p.path}
                 pin={p}
               >

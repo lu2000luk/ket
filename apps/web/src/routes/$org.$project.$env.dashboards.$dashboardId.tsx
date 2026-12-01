@@ -21,6 +21,7 @@ import { type CSSProperties, useRef, useState } from "react";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
+import { EntityIconButton } from "@/components/icons/icon-picker";
 import { insightHref } from "@/components/insights/area";
 import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
 import { FilterList } from "@/components/insights/filters";
@@ -201,7 +202,18 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   return (
     <Page>
       <PageHeader
-        breadcrumb={[{ label: t("nav.dashboards"), href: `${base}/dashboards` }, { label: d.name }]}
+        breadcrumb={[
+          { label: t("nav.dashboards"), href: `${base}/dashboards` },
+          { label: d.name, icon: d.icon, kind: "dashboard" },
+        ]}
+        icon={
+          <EntityIconButton
+            icon={d.icon}
+            kind="dashboard"
+            disabled={!canWrite}
+            onChange={(icon) => update.mutateAsync({ project_id: project.id, id: d.id, icon })}
+          />
+        }
         title={d.name}
         description={d.description ?? undefined}
         meta={

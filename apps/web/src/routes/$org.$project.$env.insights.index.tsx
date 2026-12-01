@@ -8,6 +8,7 @@ import { useState } from "react";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { areaTabs, insightHref, NewInsightMenu } from "@/components/insights/area";
 import { ConfirmDialog } from "@/components/insights/dialogs";
 import { KindLabel, kindLabel } from "@/components/insights/kinds";
@@ -87,12 +88,15 @@ function InsightsList() {
       cell: (i) => (
         <Link
           to={insightHref(base, i) as "/"}
-          className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
+          className="flex min-w-0 items-center gap-2 outline-none hover:underline focus-visible:underline"
         >
-          <span className="truncate font-medium">{i.name}</span>
-          {i.description && (
-            <span className="truncate text-meta text-muted-foreground">{i.description}</span>
-          )}
+          <EntityIcon icon={i.icon} kind="insight" />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{i.name}</span>
+            {i.description && (
+              <span className="truncate text-meta text-muted-foreground">{i.description}</span>
+            )}
+          </span>
         </Link>
       ),
     },
@@ -141,6 +145,7 @@ function InsightsList() {
               project_id: project.id,
               name: t("insights.copy_of", { name: i.name }),
               ...(i.description ? { description: i.description } : {}),
+              ...(i.icon ? { icon: i.icon } : {}),
               query: i.query,
             })
           }

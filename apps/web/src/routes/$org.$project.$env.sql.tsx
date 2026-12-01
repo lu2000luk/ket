@@ -37,6 +37,7 @@ import {
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import { EntityIconButton } from "@/components/icons/icon-picker";
 import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
 import { useVocab } from "@/components/insights/vocab";
@@ -432,6 +433,7 @@ function SqlWorkspace() {
 
   const create = useOpMutation<Insight>("insights.create");
   const update = useOpMutation<Insight>("insights.update");
+  const setIcon = useOpMutation<Insight>("insights.update");
   const remove = useOpMutation("insights.delete");
 
   function savedQuery(): SqlInsightQuery {
@@ -530,6 +532,21 @@ function SqlWorkspace() {
   return (
     <Page>
       <PageHeader
+        icon={
+          current && (
+            <EntityIconButton
+              icon={current.icon}
+              kind="insight"
+              disabled={!canWrite}
+              onChange={(icon) =>
+                setIcon.mutateAsync({ project_id: project.id, id: current.id, icon }).then((i) => {
+                  setCurrent((c) => (c && c.id === i.id ? { ...c, icon: i.icon } : c));
+                  return i;
+                })
+              }
+            />
+          )
+        }
         title={current ? current.name : t("sql.title")}
         description={current?.description || (current ? undefined : t("sql.subtitle"))}
         meta={

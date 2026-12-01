@@ -8,6 +8,7 @@ import { ExperimentStatus } from "@/components/experiments/results";
 import { Choice } from "@/components/flags/choice";
 import { SplitRuleDialog } from "@/components/flags/split-rule-dialog";
 import { useApprovalSent } from "@/components/flags/use-flag";
+import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
 import {
@@ -75,6 +76,7 @@ function ExperimentLayout() {
     { enabled: confirm === "start" && flagKey !== "" },
   );
   const retarget = useOpMutation("experiments.update", { onError: (err) => toast.error(err) });
+  const setIcon = useOpMutation("experiments.update");
   const startFixes: FixHandlers | undefined =
     can(project, "flags:write") && flag.data
       ? {
@@ -128,7 +130,20 @@ function ExperimentLayout() {
   return (
     <Page>
       <PageHeader
-        breadcrumb={[{ label: t("exp.title"), href: base }, { label: e?.name ?? experimentId }]}
+        breadcrumb={[
+          { label: t("exp.title"), href: base },
+          { label: e?.name ?? experimentId, icon: e?.icon, kind: "experiment" },
+        ]}
+        icon={
+          e && (
+            <EntityIconButton
+              icon={e.icon}
+              kind="experiment"
+              disabled={!canWrite}
+              onChange={(icon) => setIcon.mutateAsync({ ...ref, icon })}
+            />
+          )
+        }
         title={e ? e.name : <Skeleton className="h-7 w-64" />}
         description={e?.hypothesis ?? undefined}
         meta={

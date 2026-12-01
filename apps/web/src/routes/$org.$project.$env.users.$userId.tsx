@@ -5,6 +5,7 @@
 // (vectors, policy assignments with explain), flags (per-user overrides, OD-53), AI conversations, feedback,
 // crashes and privacy (consent decisions, data subject requests, export / erase). Every panel is its own Op;
 // PII-tagged values arrive masked for members without pii:read (OD-26).
+
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Merge, Pencil, Split } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
@@ -17,6 +18,7 @@ import { UserAvatar } from "@/components/data/user-avatar";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FeedbackList } from "@/components/feedback/parts";
 import { useUrlFilter } from "@/components/filter-bar";
+import { EntityIcon, type IconSpec } from "@/components/icons/entity-icon";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import {
@@ -1066,6 +1068,7 @@ interface Override {
 interface FlagLite {
   key: string;
   name?: string;
+  icon?: IconSpec | null;
   variants?: { key?: string }[];
   allow_user_overrides?: boolean;
 }
@@ -1209,6 +1212,7 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
                 options={overridable.map((f) => ({
                   value: f.key,
                   label: f.name ? `${f.name} (${f.key})` : f.key,
+                  icon: <EntityIcon icon={f.icon} kind="flag" />,
                 }))}
                 className="w-full"
               />
