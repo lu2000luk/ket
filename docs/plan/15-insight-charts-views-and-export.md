@@ -268,6 +268,26 @@ Below `lg` one column (as built), KPI tiles two per row; bands show their first 
 - **Warm-up**: `Ket.Insights.Jobs.RefreshDashboard` also refreshes the shared views of envs where a view was opened in the last 7 days, with their default variables, every 15 minutes, staggered. Widget results are cached per node for 60 s keyed by widget, config, variables, env and the caller's permission fingerprint.
 - Budget UP16 (08 §2.12): a warm view paints every above-the-fold tile ≤ 1.0 s p95 after navigation.
 
+**As built (Milestone F, owner item 3o, pulled forward from #283/#285 for the Overview only).** Migration adds
+`view_key`, `owner_id`, `base_version` and the unique index; `sidebar` (shared pins) and private dashboards are not
+built yet. View rows never appear in `dashboards.list/get` (nor reports and shares). Tile types `query` (AST only;
+inline SQL tiles wait for #284) and `widget`, plus `lock`, are accepted on every dashboard; a report drops widget
+tiles and freezes a query tile like an unsaved insight. `Ket.Insights.Widgets` ships the Overview's widgets
+(`kpi_strip`, `kpi` with metrics `events`, `ai_requests`, `ai_spend`; `events.top`, `issues.top_unresolved`,
+`audit.recent`); a widget lists permissions of which the viewer needs any one. `Ket.Insights.Views.Defaults` ships
+`overview` v1 (KPI strip, top events, top issues, recent activity; no time heatmap or onboarding checklist until
+#280 and a checklist widget exist). Ops `dashboards.views`, `dashboards.view` (`include_default`),
+`dashboards.view_save` (`scope`, `tiles`, `variables`, `from_dashboard_id`, `base_version`,
+`expected_updated_at`), `dashboards.view_reset`, `dashboards.widgets`; all `insights:read`, the `project` scope
+checks `insights:admin` inside the Op. Decided: "Save for everyone" also drops the saver's personal row, so they see
+what they saved; hidden-tile merge uses the saver's widget permissions. Dashboard UI: `/` reads the view (a member
+without `insights:read` or on an error gets Ket's default read-only), "Customize" from `md` with drag handles
+(native drag, arrow keys), the size menu and a resize corner instead of `@dnd-kit` (not a dependency), add tile
+(insight, text, widget), Discard / "Save for me" / "Save for everyone", ⋯ "Reset my layout" and "Reset to Ket
+default" with Undo, "Add new default tiles" when `update_available`, "Save as dashboard"; "Use as Overview" in a
+dashboard's ⋯ menu. Not yet: the other area views and bands, `dashboards.run`, filters chips and "Save as default"
+variables on views, the inline-query builder sheet.
+
 ## 6. Export
 
 ### 6.1 Formats
