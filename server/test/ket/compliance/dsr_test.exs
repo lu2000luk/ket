@@ -127,6 +127,8 @@ defmodule Ket.Compliance.DSRTest do
   defp column_value(_table, "env_id", _type, _ids, c), do: "toUUID('#{uuid(c.env.id)}')"
   defp column_value(_table, "device_id", _type, ids, _c), do: "toUUID('#{ids.device}')"
   defp column_value(_table, "retention_days", _type, _ids, _c), do: "30"
+  # user_platforms_mv only keeps events with an OS or SDK
+  defp column_value("events", "lib", _type, _ids, _c), do: "'web'"
 
   defp column_value(table, name, type, ids, _c) do
     cond do

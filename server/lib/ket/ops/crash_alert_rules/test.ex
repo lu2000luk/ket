@@ -72,10 +72,22 @@ defmodule Ket.Ops.CrashAlertRules.Test do
       }
     ]
 
+  # outside the write transaction: the sends and the script run must not hold the DB (a script job reads it from
+  # another process)
+  @impl true
+  def prepare(_actor, input, opts) do
+    with {:ok, out} <- send_test(input, opts[:target]), do: {:ok, Keyword.put(opts, :out, out)}
+  end
+
   @impl true
   def run(_actor, input, opts) do
-    target = opts[:target]
+    case opts[:out] do
+      nil -> send_test(input, opts[:target])
+      out -> {:ok, out}
+    end
+  end
 
+  defp send_test(input, target) do
     with {:ok, r} <- AlertRules.fetch(target.env_id, input.id) do
       {:ok, %{results: Alerts.test(target, r, IssueView.slug(target))}}
     end

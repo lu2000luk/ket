@@ -50,8 +50,10 @@ function Frame({
     if (!el) return;
     // the dialog focuses itself; `inert` stops that, and where inert is missing focus goes back to
     // whatever had it at that moment (not what had it when the preview started: the user moves on)
+    // (only to a page element: bouncing into another widget's shadow root, e.g. the other frame's, never ends)
     const bounce = (ev: FocusEvent) => {
-      if (ev.relatedTarget instanceof HTMLElement) ev.relatedTarget.focus();
+      const back = ev.relatedTarget;
+      if (back instanceof HTMLElement && back.getRootNode() === document) back.focus();
     };
     el.addEventListener("focusin", bounce);
     let cleanup = () => {};

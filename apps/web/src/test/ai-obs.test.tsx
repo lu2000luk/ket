@@ -469,7 +469,12 @@ describe("AI pages", () => {
     });
 
     it("dry-runs a deployed script, shows the diff, then applies into a new dataset", async () => {
-      const { screen, user, api: a, router } = renderRoute(DS, {
+      const {
+        screen,
+        user,
+        api: a,
+        router,
+      } = renderRoute(DS, {
         api: api({}, ["ai:read", "ai:write", "scripts:read"]),
       });
       await user.click(await screen.findByRole("button", { name: t("aio.ds_preprocess") }));

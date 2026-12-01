@@ -811,7 +811,8 @@ var scratchpad = {
   cohort: loader("cohort"),
   insight: loader("insight"),
   crash: loader("crash"),
-  session: loader("session")
+  session: loader("session"),
+  dataset: loader("dataset")
 };
 var duration = (ms) => (n) => n * ms;
 var utils = {
@@ -969,6 +970,25 @@ var ai = defs(
       }
     ),
     eval: defs({}, { score: "ai.eval.score" }),
+    dataset: defs({}, { preprocess: "dataset.preprocess" }),
+    prompts: {
+      async get(slug, opts = {}) {
+        const r = await cur().call("ai.prompts.get", {
+          prompt: slug,
+          label: opts.label,
+          version: opts.version,
+          variables: opts.variables
+        });
+        return {
+          type: r.type,
+          version: r.version,
+          versionId: r.version_id,
+          content: r.content ?? null,
+          model: r.model ?? null,
+          messages: r.messages
+        };
+      }
+    },
     async complete(req) {
       return cur().call("ai.complete", {
         model_alias: modelId(req.model),
