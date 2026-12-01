@@ -15,7 +15,11 @@ defmodule Ket.Analytics.Freeze do
       script and AI observe writers keep at most 10 000 rows per table while frozen and drop the rest
       (`[:ket, :analytics, :frozen, :dropped]`, metric `ket_analytics_frozen_dropped_total`).
 
-  After `ket migrate` the operator switches `KET_ANALYTICS_DB` and restarts: the WAL drains into the new backend.
+  `freeze/1` returns once this node's ingest batchers finished the insert they had in flight (`quiesce/0`); other
+  nodes quiesce when the broadcast reaches them.
+
+  The stored row survives the restart: after `ket migrate` the operator switches `KET_ANALYTICS_DB`, restarts (the
+  node comes up frozen on the new backend) and runs `ket analytics unfreeze`: the WAL drains into the new backend.
   """
   use GenServer
 
@@ -65,18 +69,41 @@ defmodule Ket.Analytics.Freeze do
   def freeze(by) when is_binary(by) do
     case :persistent_term.get(@key, nil) do
       %{} ->
-        :ok
+        quiesce()
 
       nil ->
         state = %{by: by, since: DateTime.utc_now() |> DateTime.truncate(:millisecond)}
 
         with :ok <- store(state) do
           apply_state(state)
-          broadcast({:analytics_freeze, state})
+          broadcast({:analytics_freeze, state, node()})
           Logger.warning("analytics writes frozen by #{by}")
-          :ok
+          quiesce()
         end
     end
+  end
+
+  @doc """
+  Waits until this node's ingest batchers (the `Ket.Cluster` group `:ket_analytics_writers`) have no insert in
+  flight: `:ok`, or `{:error, :busy}` when one is still running after its drain time.
+  """
+  @spec quiesce() :: :ok | {:error, :busy}
+  def quiesce do
+    results = for pid <- writers(), node(pid) == node(), do: quiesce(pid)
+    if Enum.all?(results, &(&1 == :ok)), do: :ok, else: {:error, :busy}
+  end
+
+  defp quiesce(pid) do
+    GenServer.call(pid, :quiesce, 15_000)
+  catch
+    # a batcher that stopped meanwhile holds nothing
+    :exit, _ -> if Process.alive?(pid), do: :busy, else: :ok
+  end
+
+  defp writers do
+    Ket.Cluster.group(:ket_analytics_writers)
+  rescue
+    ArgumentError -> []
   end
 
   @doc "Lifts the freeze on every node; the batchers drain what the WAL holds."
@@ -84,7 +111,7 @@ defmodule Ket.Analytics.Freeze do
   def unfreeze(by) when is_binary(by) do
     with :ok <- unstore() do
       apply_state(nil)
-      broadcast({:analytics_freeze, nil})
+      broadcast({:analytics_freeze, nil, node()})
       Logger.warning("analytics writes unfrozen by #{by}")
       :ok
     end
@@ -193,8 +220,10 @@ defmodule Ket.Analytics.Freeze do
   end
 
   @impl true
-  def handle_info({:analytics_freeze, state}, opts) do
+  # the freezing node quiesced in `freeze/1`; another node waits for its own writers, off this server
+  def handle_info({:analytics_freeze, state, origin}, opts) do
     apply_state(state)
+    if state && origin != node(), do: Task.start(&quiesce/0)
     {:noreply, opts}
   end
 

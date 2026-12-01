@@ -54,15 +54,23 @@ defmodule Ket.Analytics.DuckDB do
     _ -> true
   end
 
-  # through the running owner, else a handle of its own (boot migrates before the owner starts)
-  defp with_conn(boot, fun) do
+  # through the running owner, else a handle of its own (boot migrates before the owner starts); `read_only`
+  # for the checks (`ket doctor`, `ket schema status`), which must neither create nor write the file
+  defp with_conn(boot, fun, extra \\ []) do
     if Owner.running?(Owner) do
       case Owner.write(Owner, fun, :infinity) do
         {:error, %{__exception__: true} = e} -> raise e
         other -> other
       end
     else
-      {:ok, {_db, conn} = h} = Owner.open(owner_opts(boot))
+      h =
+        case Owner.open(owner_opts(boot) ++ extra) do
+          {:ok, h} -> h
+          # another process (a running Ket) holds the file's lock
+          {:error, reason} -> raise "cannot open #{owner_opts(boot)[:path]}: #{inspect(reason)}"
+        end
+
+      {_db, conn} = h
 
       try do
         fun.(conn)
@@ -75,7 +83,7 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def pending_versions(boot) do
     if File.exists?(owner_opts(boot)[:path]),
-      do: {:ok, with_conn(boot, &Migrator.pending(&1, database: @schema))},
+      do: {:ok, with_conn(boot, &Migrator.pending(&1, database: @schema), read_only: true)},
       else: {:ok, for({v, _, _} <- Migrator.migrations(migrations_path()), do: v)}
   rescue
     e -> {:error, Exception.message(e)}
@@ -84,11 +92,16 @@ defmodule Ket.Analytics.DuckDB do
   defp migrations_path, do: Application.app_dir(:ket, "priv/duckdb/migrations")
 
   @impl true
+  # sobelow_skip ["Traversal.FileModule"]
   def server_info(boot) do
-    {:ok, %Result{rows: [[version]]}} =
-      with_conn(boot, &Conn.query(&1, "SELECT version()", [], :read))
+    if File.exists?(owner_opts(boot)[:path]) or Owner.running?(Owner) do
+      {:ok, %Result{rows: [[version]]}} =
+        with_conn(boot, &Conn.query(&1, "SELECT version()", [], :read), read_only: true)
 
-    {:ok, %{version: version, now: DateTime.utc_now()}}
+      {:ok, %{version: version, now: DateTime.utc_now()}}
+    else
+      {:ok, %{version: "new file", now: DateTime.utc_now()}}
+    end
   rescue
     e -> {:error, Exception.message(e)}
   catch

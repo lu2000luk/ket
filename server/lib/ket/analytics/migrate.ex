@@ -16,16 +16,20 @@ defmodule Ket.Analytics.Migrate do
     * **Writes** go through the target backend's bulk path (`insert/3`) with the token
       `migrate:<run>:<table>:<batch>`, so a batch replayed after an interruption is a no-op on every backend; the
       target's write path also rebuilds the rollups (ClickHouse MVs, the DuckDB and Doris writers).
-    * **Rollups.** Rebuilt from the copied base rows. On a DuckDB target, rollup keys that no base row produced
-      (buckets older than the oldest retained event, users whose events expired) are then reseeded from the
-      source's finalized values (`-Merge` / `arg_max(c, c__k)` per column; a `uniq` becomes the `<col>__seed`
-      count, exact per bucket). ClickHouse and Doris targets carry only the rebuilt keys; verification reports the
-      difference as a warning.
+    * **Rollups.** Rebuilt from the copied base rows, then (`exact_rollups?/2` pairs) completed from the source,
+      since rollups keep history the base tables' TTL already dropped. ClickHouse to ClickHouse: each rollup is
+      emptied and its merged states (`FINAL`) are copied as RowBinary, so the target holds the source's states.
+      ClickHouse or DuckDB to DuckDB: per key the source's finalized values (`-Merge` / `arg_max(c, c__k)` per
+      column; a `uniq` becomes the `<col>__seed` count, exact per bucket) are compared with the rebuilt ones and the
+      difference is merged in (a missing key whole; sums and uniq counts by the part the rebuild lacks; min, max
+      and arg_* by the source value). Other pairs (a Doris target, DuckDB or Doris to ClickHouse, Doris to DuckDB)
+      carry only the rebuilt keys: the command asks for `--accept-rollup-loss`.
     * **Checkpoint.** Table `ket_migrate_runs (run_id, table_name, last_key, rows_done, batches, done, ...)` in the
       target, written after each batch (the batch token makes a repeat harmless). A run that exists is resumed from
       `last_key`; `restart/2` empties the target's Ket tables.
     * **Verify.** Per base table the row counts and a checksum over up to 1 000 keys sampled evenly over the key
-      range (sha256 of each row's normalized logical values); per rollup the number of finalized keys.
+      range (sha256 of each row's normalized logical values); per rollup the number of finalized keys (`ok` when
+      equal).
 
   Options of `copy/4`: `:tables` (names to limit to), `:batch_rows` (default 50 000), `:progress` (`fun.(event)`),
   `:stop_after` (stop after that many batches: tests simulate an interruption).
@@ -40,6 +44,7 @@ defmodule Ket.Analytics.Migrate do
   @batch_rows 50_000
   @samples 1_000
   @timeout 600_000
+  @key_type "DateTime64(3, 'UTC')"
   @finch Ket.Analytics.Migrate.Finch
   @doris_session "SET time_zone = '+00:00', query_timeout = 3600, insert_timeout = 3600"
 
@@ -132,6 +137,28 @@ defmodule Ket.Analytics.Migrate do
   end
 
   defp backend(boot), do: Map.fetch!(@backends, boot[:analytics_db] || :clickhouse)
+
+  @doc """
+  What names a side's database, for the same-database check: `{kind, host, port, database}` (host lower-cased,
+  loopback names as `127.0.0.1`, the scheme's port when the URL has none), `{:duckdb, absolute path}`.
+  """
+  @spec identity(keyword) :: tuple
+  def identity(boot) do
+    case boot[:analytics_db] || :clickhouse do
+      :duckdb ->
+        {:duckdb, Path.expand(boot[:duckdb_path] || "")}
+
+      kind ->
+        uri = URI.parse(if(kind == :doris, do: boot[:doris_url], else: boot[:ch_url]) || "")
+        db = backend(boot).database(boot)
+        {kind, host_id(uri.host), uri.port || 9030, String.trim_trailing(db, "/")}
+    end
+  end
+
+  defp host_id(host) do
+    h = (host || "") |> String.downcase() |> String.trim_leading("[") |> String.trim_trailing("]")
+    if h in ["localhost", "::1", "0.0.0.0"], do: "127.0.0.1", else: h
+  end
 
   defp open(:clickhouse, boot, role) do
     settings = if role == :source, do: [readonly: 2], else: []
@@ -637,11 +664,36 @@ defmodule Ket.Analytics.Migrate do
 
   # ---- rollup reseed (DuckDB targets) -----------------------------------------------------------------------------
 
+  @doc "True when `ket migrate` carries the rollups' full history between these kinds (`reseed/4`)."
+  @spec exact_rollups?(atom, atom) :: boolean
+  def exact_rollups?(from, to),
+    do: {from, to} in [clickhouse: :clickhouse, clickhouse: :duckdb, duckdb: :duckdb]
+
   @doc """
-  Reseeds the rollup keys the base copy did not rebuild, on a DuckDB target from a ClickHouse or DuckDB source;
-  returns `%{table => seeded keys}` (empty for other pairs).
+  Completes the rebuilt rollups from the source (`exact_rollups?/2` pairs): ClickHouse to ClickHouse copies the
+  states, a DuckDB target merges in what the rebuild lacks. Returns `%{table => keys copied or merged}` (empty
+  for other pairs).
   """
   @spec reseed(side, side, String.t(), keyword) :: %{String.t() => non_neg_integer}
+  def reseed(
+        %__MODULE__{kind: :clickhouse} = from,
+        %__MODULE__{kind: :clickhouse} = to,
+        _run,
+        opts
+      ) do
+    n = Keyword.get(opts, :batch_rows, @batch_rows)
+    progress = Keyword.get(opts, :progress, fn _ -> :ok end)
+
+    for spec <- Rollups.specs(),
+        opts[:tables] == nil or spec.target in opts[:tables],
+        into: %{} do
+      progress.(%{phase: :reseed, table: spec.target})
+      # the MVs rebuilt part of it from the copied rows: the source's states replace that
+      query!(to, "TRUNCATE TABLE #{quote_ident(to, spec.target)}", %{})
+      {spec.target, copy_states(from, to, rollup_plan(spec), nil, 0, n)}
+    end
+  end
+
   def reseed(%__MODULE__{kind: fk} = from, %__MODULE__{kind: :duckdb} = to, run, opts)
       when fk in [:clickhouse, :duckdb] do
     n = Keyword.get(opts, :batch_rows, @batch_rows)
@@ -657,45 +709,151 @@ defmodule Ket.Analytics.Migrate do
 
   def reseed(_from, _to, _run, _opts), do: %{}
 
-  defp reseed_spec(from, to, run, spec, n) do
+  defp reseed_spec(from, to, run, spec, n),
+    do: reseed_batches(from, to, run, rollup_plan(spec), nil, 0, 0, n)
+
+  defp rollup_plan(spec) do
     keys = for {k, _} <- spec.group, do: to_string(k)
     types = Map.new(Schema.table(spec.target).columns, &{&1.name, &1.type})
-    plan = %{keys: keys, key_types: Enum.map(keys, &types[&1]), spec: spec, types: types}
-    reseed_batches(from, to, run, plan, nil, 0, 0, n)
+    %{keys: keys, key_types: Enum.map(keys, &types[&1]), spec: spec, types: types}
+  end
+
+  # ClickHouse to ClickHouse: the merged states of one page of keys, as RowBinary, byte for byte
+  defp copy_states(from, to, plan, last, copied, n) do
+    table = quote_ident(from, plan.spec.target)
+    keys = Enum.map_join(plan.keys, ", ", &quote_ident(from, &1))
+    {pred, params} = if last, do: after_keys(from, plan, last), else: {"", %{}}
+    where = if pred == "", do: "", else: " WHERE " <> pred
+
+    %Result{rows: page} =
+      query!(
+        from,
+        "SELECT #{keys} FROM #{table} FINAL#{where} ORDER BY #{keys} LIMIT #{n}",
+        params
+      )
+
+    if page == [] do
+      copied
+    else
+      hi = page |> List.last() |> Enum.zip_with(plan.key_types, &to_insert(&1, &2))
+      {upto, hparams} = upto_keys(from, plan, hi)
+      range = [pred, upto] |> Enum.reject(&(&1 == "")) |> Enum.join(" AND ")
+      cols = Enum.map_join(Schema.columns(plan.spec.target), ", ", &quote_ident(from, &1))
+
+      {:ok, %{data: data}} =
+        Ch.query(
+          from.conn,
+          "SELECT #{cols} FROM #{table} FINAL WHERE #{range}",
+          Map.merge(params, hparams),
+          format: "RowBinary",
+          decode: false,
+          timeout: @timeout
+        )
+
+      {:ok, _} =
+        Ch.query(to.conn, "INSERT INTO #{table} (#{cols}) FORMAT RowBinary", data,
+          encode: false,
+          timeout: @timeout
+        )
+
+      copy_states(from, to, plan, hi, copied + length(page), n)
+    end
+  end
+
+  # NOT key > hi, with its own parameter names
+  defp upto_keys(s, plan, hi) do
+    {gt, params} = after_keys(s, plan, hi)
+
+    {"NOT (" <> Regex.replace(~r/\{k(\d+):/, gt, "{hk\\1:") <> ")",
+     Map.new(params, fn {k, v} -> {"h" <> k, v} end)}
   end
 
   defp reseed_batches(from, to, run, plan, last, i, seeded, n) do
-    finals = finals(from, plan, last, n)
+    {pred, params} = if last, do: after_keys(from, plan, last), else: {"", %{}}
+    finals = finals(from, plan, {pred, params}, "LIMIT #{n}")
 
     if finals == [] do
       seeded
     else
-      first = Enum.take(hd(finals), length(plan.keys))
-      last = Enum.take(List.last(finals), length(plan.keys))
-      have = target_keys(to, plan, first, last)
+      nk = length(plan.keys)
+      first = Enum.take(hd(finals), nk)
+      last = Enum.take(List.last(finals), nk)
 
-      missing =
-        Enum.reject(finals, &MapSet.member?(have, key_norm(Enum.take(&1, length(plan.keys)))))
+      have =
+        Map.new(finals(to, plan, between_keys(to, plan, first, last), ""), fn row ->
+          {key_norm(Enum.take(row, nk)), row}
+        end)
 
-      if missing != [],
-        do: write_seeds(to, plan, missing, "migrate:#{run}:seed:#{plan.spec.target}:#{i}")
+      seeds =
+        finals
+        |> Enum.map(&delta(plan, &1, Map.get(have, key_norm(Enum.take(&1, nk)))))
+        |> Enum.reject(&is_nil/1)
 
-      reseed_batches(from, to, run, plan, last, i + 1, seeded + length(missing), n)
+      if seeds != [],
+        do: write_seeds(to, plan, seeds, "migrate:#{run}:seed:#{plan.spec.target}:#{i}")
+
+      reseed_batches(from, to, run, plan, last, i + 1, seeded + length(seeds), n)
     end
   end
 
-  # one finalized row per logical key: keys, then per aggregate its value (and key for arg_*), uniq counts
-  defp finals(s, plan, last, n) do
-    {pred, params} =
-      if last, do: after_keys(s, plan, last), else: {"", %{}}
+  # what a source row adds to the target's finalized row of its key (nil: nothing); a missing key is the whole row
+  defp delta(_plan, row, nil), do: row
 
+  defp delta(plan, row, have) do
+    nk = length(plan.keys)
+    {keys, sv} = Enum.split(row, nk)
+    {_, tv} = Enum.split(have, nk)
+
+    {vals, changed?, [], []} =
+      Enum.reduce(plan.spec.aggs, {[], false, sv, tv}, fn {c, agg}, {acc, ch, s, t} ->
+        {vals, diff?, s, t} = merge_agg(elem(agg, 0), inner_type(plan.types[to_string(c)]), s, t)
+        {acc ++ vals, ch or diff?, s, t}
+      end)
+
+    if changed?, do: keys ++ vals
+  end
+
+  # sums and uniq counts: the part the rebuild lacks; min, max, any and arg_*: the source value (merging it is a
+  # no-op where they agree)
+  defp merge_agg(f, _type, [a | s], [b | t]) when f in [:uniq, :uniq_if] do
+    d = max(to_int(a) - to_int(b), 0)
+    {[d], d > 0, s, t}
+  end
+
+  defp merge_agg(f, _type, [v, k | s], [_tv, tk | t])
+       when f in [:arg_max, :arg_min, :arg_max_if, :arg_min_if] do
+    {[v, k], key_norm([to_insert(k, @key_type)]) != key_norm([to_insert(tk, @key_type)]), s, t}
+  end
+
+  defp merge_agg(f, type, [a | s], [b | t]) when f in [:min, :max, :any],
+    do: {[a], key_norm([to_insert(a, type)]) != key_norm([to_insert(b, type)]), s, t}
+
+  defp merge_agg(_sum, _type, [a | s], [b | t]) do
+    {x, y} = {num(a), num(b)}
+    d = x - y
+
+    if d > 1.0e-9 * max(abs(x), 1),
+      do: {[d], true, s, t},
+      else: {[if(is_float(d), do: 0.0, else: 0)], false, s, t}
+  end
+
+  defp num(nil), do: 0
+
+  defp num(%Decimal{} = d),
+    do: if(Decimal.integer?(d), do: Decimal.to_integer(d), else: Decimal.to_float(d))
+
+  defp num(n) when is_number(n), do: n
+  defp num(s) when is_binary(s), do: s |> Decimal.new() |> num()
+
+  # one finalized row per logical key: keys, then per aggregate its value (and key for arg_*), uniq counts
+  defp finals(s, plan, {pred, params}, tail) do
     keys = Enum.map(plan.keys, &quote_ident(s, &1))
     aggs = Enum.flat_map(plan.spec.aggs, &final_exprs(s, plan, &1))
     where = if pred == "", do: "", else: " WHERE " <> pred
 
     sql =
       "SELECT #{Enum.join(keys ++ aggs, ", ")} FROM #{quote_ident(s, plan.spec.target)}#{where} " <>
-        "GROUP BY #{Enum.join(keys, ", ")} ORDER BY #{Enum.join(keys, ", ")} LIMIT #{n}"
+        "GROUP BY #{Enum.join(keys, ", ")} ORDER BY #{Enum.join(keys, ", ")} #{tail}"
 
     %Result{rows: rows} = query!(s, sql, params)
 
@@ -735,22 +893,6 @@ defmodule Ket.Analytics.Migrate do
       end)
 
     {"((#{lo}) OR (#{eq})) AND NOT (#{hi})", Map.merge(p1, p2)}
-  end
-
-  defp target_keys(to, plan, first, last) do
-    {pred, params} = between_keys(to, plan, first, last)
-    keys = Enum.map_join(plan.keys, ", ", &quote_ident(to, &1))
-
-    %Result{rows: rows} =
-      query!(
-        to,
-        "SELECT DISTINCT #{keys} FROM #{quote_ident(to, plan.spec.target)} WHERE #{pred}",
-        params
-      )
-
-    MapSet.new(rows, fn row ->
-      row |> Enum.zip_with(plan.key_types, &to_insert(&1, &2)) |> key_norm()
-    end)
   end
 
   # timestamps compare by their milliseconds (backends return different precisions)
@@ -922,34 +1064,41 @@ defmodule Ket.Analytics.Migrate do
     tables =
       for t <- base_tables(opts[:tables]) do
         progress.(%{phase: :verify, table: t})
-        {:ok, a} = count(from, t)
-        tc = count(to, t)
-        b = match?({:ok, _}, tc) && elem(tc, 1)
+        a = count_or_nil(from, t)
+        b = count_or_nil(to, t)
 
-        checksum =
-          cond do
-            Keyword.get(opts, :checksums, true) == false -> :skipped
-            a != b -> :mismatch
-            a == 0 -> :ok
-            true -> checksum(from, to, t, a)
-          end
+        checksum = table_checksum(from, to, t, {a, b}, Keyword.get(opts, :checksums, true))
 
         %{
           table: t,
           source: a,
           target: b,
           checksum: checksum,
-          ok: a == b and checksum != :mismatch
+          ok: a != nil and a == b and checksum != :mismatch
         }
       end
 
     rollups =
       for t <- rollup_tables(opts[:tables]),
           spec = Enum.find(Rollups.specs(), &(&1.target == t)) do
-        %{table: t, source: key_count(from, spec), target: key_count(to, spec)}
+        {a, b} = {key_count(from, spec), key_count(to, spec)}
+        %{table: t, source: a, target: b, ok: a != nil and a == b}
       end
 
     %{tables: tables, rollups: rollups}
+  end
+
+  defp table_checksum(_from, _to, _t, _counts, false), do: :skipped
+  defp table_checksum(_from, _to, _t, {a, b}, _) when a == nil or a != b, do: :mismatch
+  defp table_checksum(_from, _to, _t, {0, _}, _), do: :ok
+  defp table_checksum(from, to, t, {a, _}, _), do: checksum(from, to, t, a)
+
+  # a side that cannot count fails the table instead of raising
+  defp count_or_nil(side, t) do
+    case count(side, t) do
+      {:ok, n} -> n
+      _ -> nil
+    end
   end
 
   defp key_count(s, spec) do

@@ -39,7 +39,9 @@ defmodule Ket.Ingest.Batcher do
   the 30 s backoff cap) is stuck: ClickHouse down, a schema mismatch, or a dead batcher.
 
   While the analytics write freeze holds (`Ket.Analytics.Freeze`, 11 §10.5) a batcher neither reads the WAL nor
-  flushes; an insert already running completes.
+  flushes, starts no insert (a retry or the next piece of a bisected batch waits for the unfreeze) and leaves its
+  buffer to the WAL on a graceful stop. An insert already running completes; `Freeze` waits for it through
+  `GenServer.call(pid, :quiesce)` (the batchers join the `Ket.Cluster` group `:ket_analytics_writers`).
 
   Emits `[:ket, :ingest, :batcher, :insert]` with `%{rows, bytes}` and `%{table, consumer, attempt, result,
   first, to}` after each insert (after the checkpoint on success).
@@ -112,6 +114,7 @@ defmodule Ket.Ingest.Batcher do
 
     # subscribe before reading the checkpoint: [checkpoint, head) is replayed, then the notifications follow
     {:ok, head} = log.subscribe(self())
+    join_writers()
     ckpts = log.checkpoints()
 
     # a first start registers {0, 0} (the log starts reading at its oldest segment), so truncation waits for it
@@ -162,7 +165,8 @@ defmodule Ket.Ingest.Batcher do
 
   def handle_info(:tick, s), do: {:noreply, step(%{s | timer: nil})}
 
-  def handle_info(:retry, s), do: {:noreply, start(s)}
+  def handle_info(:retry, %{inflight: %{task: nil}} = s), do: {:noreply, start(s)}
+  def handle_info(:retry, s), do: {:noreply, s}
   def handle_info(:read_retry, s), do: {:noreply, step(%{s | read_wait: false})}
 
   def handle_info({ref, result}, %{inflight: %{task: %Task{ref: ref}} = f} = s) do
@@ -193,6 +197,22 @@ defmodule Ket.Ingest.Batcher do
   def handle_info({:EXIT, _pid, reason}, s), do: {:stop, reason, s}
 
   @impl true
+  # the write freeze waits for the insert in flight (11 §10.5); a frozen batcher starts no other
+  def handle_call(:quiesce, _from, %{inflight: %{task: %Task{} = task}} = s) do
+    case Task.yield(task, @drain_ms) do
+      {:ok, result} -> reply_after(handle_info({task.ref, result}, s))
+      {:exit, reason} -> {:stop, reason, :ok, %{s | inflight: nil}}
+      nil -> {:reply, :busy, s}
+    end
+  end
+
+  def handle_call(:quiesce, _from, s), do: {:reply, :ok, s}
+
+  defp reply_after({:noreply, s}), do: {:reply, :ok, s}
+  defp reply_after({:noreply, s, _}), do: {:reply, :ok, s}
+  defp reply_after({:stop, reason, s}), do: {:stop, reason, :ok, s}
+
+  @impl true
   # graceful stop (02 §6.1): finish the insert in flight, then flush the buffer; the WAL keeps anything left
   def terminate(reason, s)
       when reason in [:normal, :shutdown] or (is_tuple(reason) and elem(reason, 0) == :shutdown) do
@@ -201,6 +221,8 @@ defmodule Ket.Ingest.Batcher do
 
       cond do
         b.rows == 0 -> settle(s, b, :ok)
+        # frozen: the WAL keeps these rows for the backend the node restarts on
+        Freeze.frozen?() -> :skip
         # without the pending mark a replay could cut these rows differently: leave them to the WAL
         mark_pending(s, b).pending_at != b.to -> :skip
         true -> settle(s, b, insert(s, b))
@@ -542,8 +564,24 @@ defmodule Ket.Ingest.Batcher do
     end
   end
 
-  defp start(%{inflight: f} = s),
-    do: %{s | inflight: %{f | task: Task.async(insert_fun(s, f.batch, hd(f.todo)))}}
+  # frozen: the insert waits (checked again every second), so nothing reaches the backend a migration copies
+  defp start(%{inflight: f} = s) do
+    if Freeze.frozen?() do
+      Process.send_after(self(), :retry, 1_000)
+      s
+    else
+      %{s | inflight: %{f | task: Task.async(insert_fun(s, f.batch, hd(f.todo)))}}
+    end
+  end
+
+  # the group `Ket.Analytics.Freeze` quiesces; a batcher started without the cluster scope (tests) is not in it
+  defp join_writers do
+    Ket.Cluster.join_group(:ket_analytics_writers)
+  rescue
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
 
   defp insert(s, b), do: insert_fun(s, b, {0, b.rows}).()
 
