@@ -17,8 +17,10 @@ defmodule Ket.AI.Batches do
       completion window) a batch is cancelled upstream and ends `expired` with what finished.
     * Completion: results become an output file (2xx answers, OpenAI's `{id, custom_id, response: {status_code,
       request_id, body}, error}` lines) and an error file (the rest), both `batch_output` files owned like the
-      batch; then **one `[:ket, :ai, :request]` event per item** (its own `air_` id, `batch_id`, `custom_id`,
-      `batch_mode`) with the item's usage, and the batch's summed `usage` and `cost_micros`.
+      batch; then **one request row per item** (`Ket.AI.Internal.record/1`: the `ai_requests` row, spend, budget
+      alerts and the `[:ket, :ai, :request]` event; its own `air_` id, `batch_id`, `custom_id`, `batch_mode` as
+      properties, origin `app`) with the item's usage and batch price, and the batch's summed `usage` and
+      `cost_micros`.
     * Cancel: `cancel/3` asks the provider (native) and marks `cancelling`; the next step ends it `cancelled`
       with the finished items.
 
@@ -39,6 +41,7 @@ defmodule Ket.AI.Batches do
     Catalog,
     Files,
     Formats,
+    Internal,
     Relay,
     Snapshot,
     StoredFile,
@@ -777,41 +780,43 @@ defmodule Ket.AI.Batches do
     end)
   end
 
-  # one request event per item (04 §25.6)
+  # one request row per item (04 §25.6) through `Ket.AI.Internal.record/1`: the key's request (origin `app`), at the
+  # batch price already computed (native batches bill half)
   defp emit_items(b, p, format, priced) do
-    for {i, usage, est, _c} <- priced do
-      :telemetry.execute(
-        [:ket, :ai, :request],
-        %{duration_us: 0, overhead_us: 0, ttft_us: nil},
-        %{
-          request_id: i.rid,
-          org_id: b.org_id,
-          env_id: b.env_id,
-          key_id: b.key_id,
-          key_kind: owner_kind(b.owner),
-          model: b.model,
-          alias_id: b.alias_id,
-          provider_id: p.id,
-          api_type: p.api_type,
-          upstream_model: b.upstream_model,
-          model_kind: Formats.kind(format),
-          ingress_format: format,
-          egress_format: format,
-          translated: false,
-          stream: false,
-          attempts: 1,
-          abort_action: nil,
-          usage: usage,
-          usage_estimated: est,
-          finish_reason: nil,
-          status: if(i.status_code in 200..299, do: :ok, else: :upstream_error),
-          http_status: i.status_code,
-          error: if(i.error, do: i.error["code"]),
-          batch_id: b.id,
-          batch_mode: b.mode,
-          custom_id: i.custom_id
-        }
-      )
+    for {i, usage, est, c} <- priced do
+      status = if(i.status_code in 200..299, do: :ok, else: :upstream_error)
+
+      Internal.record(%{
+        request_id: i.rid,
+        duration_us: 0,
+        org_id: b.org_id,
+        env_id: b.env_id,
+        key_id: b.key_id,
+        key_kind: owner_kind(b.owner),
+        origin: :app,
+        purpose: nil,
+        model: b.model,
+        alias_id: b.alias_id,
+        provider_id: p.id,
+        provider_slug: p.slug,
+        api_type: p.api_type,
+        upstream_model: b.upstream_model,
+        model_kind: Formats.kind(format),
+        ingress_format: format,
+        egress_format: format,
+        attempts: 1,
+        usage: usage,
+        usage_estimated: est,
+        charge: %{provider: c, cost: c, insured: false},
+        finish_reason: nil,
+        status: status,
+        http_status: i.status_code,
+        error: if(i.error, do: i.error["code"]),
+        batch_id: b.id,
+        batch_mode: b.mode,
+        custom_id: i.custom_id,
+        properties: %{batch_id: b.id, batch_mode: b.mode, custom_id: i.custom_id || ""}
+      })
     end
 
     :ok

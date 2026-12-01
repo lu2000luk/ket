@@ -630,4 +630,19 @@ defmodule KetWeb.AIDecisionsTest do
 
     assert %{purpose: "decision", upstream_model: "typesafe/jev-1.14"} = event()
   end
+
+  test "a decision call is one request row, counted once, with the caller's ids", c do
+    Ket.Test.AIRecorded.attach()
+
+    assert {:ok, %{status: "ok"}} =
+             Decide.run(c.env, %{"mode" => "classify", "labels" => ["a", "b"], "input" => "once"},
+               parent_request_id: "air_parent",
+               meta: %{eval_run_id: "evr_1"}
+             )
+
+    row = Ket.Test.AIRecorded.recorded_once("decision")
+    assert row.origin == "ket_feature"
+    assert row.properties == %{"parent_request_id" => "air_parent", "eval_run_id" => "evr_1"}
+    assert Ket.Test.AIRecorded.env_requests(c.env) == 1
+  end
 end

@@ -6,7 +6,8 @@ defmodule Ket.AI.Satisfaction.Judge do
   Gemini `responseSchema`). An unmapped `ket.judge` (no alias or no targets) uses the cheapest catalog chat model with `json_schema` among the
   environment's providers; a mapped one whose targets are all unusable is
   `{:error, :no_judge}` (the content never goes to a provider the admin did not map). Its targets are tried in order until `timeout_ms` (10 s); the call emits
-  `[:ket, :ai, :request]` with `origin: "ket_feature"`, `purpose: "judge"`.
+  `[:ket, :ai, :request]` with `origin: "ket_feature"`, `purpose: "judge"`, and is recorded like a proxy request
+  (`Ket.AI.Internal.record/1`: its `ai_requests` row, spend).
 
   The texts are passed in memory only (never stored or logged); the result is a number.
   """
@@ -270,37 +271,28 @@ defmodule Ket.AI.Satisfaction.Judge do
   defp answer(_), do: :error
 
   defp emit(env_id, t, format, usage, status, t0, opts) do
-    p = t.provider
-
-    :telemetry.execute(
-      [:ket, :ai, :request],
-      %{duration_us: System.monotonic_time(:microsecond) - t0, overhead_us: 0, ttft_us: nil},
-      %{
-        request_id: Ket.ID.generate("air"),
-        parent_request_id: opts[:parent_request_id],
-        origin: "ket_feature",
-        purpose: "judge",
-        org_id: p.org_id,
-        env_id: env_id,
-        key_id: nil,
-        key_kind: nil,
-        model: "ket.judge",
-        alias_id: t[:alias_id],
-        provider_id: p.id,
-        api_type: p.api_type,
-        upstream_model: t.upstream_model,
-        ingress_format: format,
-        egress_format: format,
-        translated: false,
-        stream: false,
-        attempts: 1,
-        abort_action: nil,
-        usage: usage,
-        usage_estimated: usage == nil,
-        finish_reason: nil,
-        status: status,
-        error: if(status == :ok, do: nil, else: :upstream_error)
-      }
-    )
+    Internal.record(%{
+      target: t,
+      duration_us: System.monotonic_time(:microsecond) - t0,
+      parent_request_id: opts[:parent_request_id],
+      origin: "ket_feature",
+      purpose: "judge",
+      org_id: t.provider.org_id,
+      env_id: env_id,
+      model: "ket.judge",
+      ingress_format: format,
+      egress_format: format,
+      attempts: 1,
+      usage: usage,
+      usage_estimated: usage == nil,
+      finish_reason: nil,
+      status: status,
+      error: if(status == :ok, do: nil, else: :upstream_error),
+      properties:
+        if(opts[:parent_request_id],
+          do: %{parent_request_id: opts[:parent_request_id]},
+          else: %{}
+        )
+    })
   end
 end

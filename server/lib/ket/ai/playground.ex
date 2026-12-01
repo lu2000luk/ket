@@ -7,14 +7,12 @@ defmodule Ket.AI.Playground do
   Each result is also broadcast on PubSub topic `ai_playground:<env_id>:<run_id>` as `{:ai_playground, run_id, result}` as it
   completes, then `{:ai_playground_done, run_id}`. With `stream: true` each target is streamed upstream and its text
   is broadcast as it arrives, `{:ai_playground_delta, run_id, index, text}` (as built, Milestone F: the dashboard
-  reads the topic over `KetWeb.PlaygroundStream`). Every call is recorded like a proxy request (`Ket.AI.Observe.record/1`:
-  spend, budgets, its `ai_requests` row at the env's log level) and ends with the `[:ket, :ai, :request]` telemetry
-  event, both with `origin: :ket_feature, purpose: "playground"`.
+  reads the topic over `KetWeb.PlaygroundStream`). Every call is recorded like a proxy request (`Ket.AI.Internal.record/1`:
+  spend, budgets, its `ai_requests` row at the env's log level, the `[:ket, :ai, :request]` telemetry event) with
+  `origin: :ket_feature, purpose: "playground"`.
   Guardrails do not run here: an admin testing a prompt sees raw output.
   """
-  require Logger
-
-  alias Ket.AI.{Adapter, Attempt, Cost, Internal, Observe, Prompts, Relay, Snapshot, Text, Usage}
+  alias Ket.AI.{Adapter, Attempt, Cost, Internal, Prompts, Relay, Snapshot, Text, Usage}
   alias Ket.AI.SSE.Scan
   alias Ket.Error
 
@@ -133,21 +131,7 @@ defmodule Ket.AI.Playground do
     r = Map.put(r, :request_id, Ket.ID.generate("air"))
     fields = fields(target, model, t, r, full, {t0, ts_ms}, opts)
     # the link to the request log only when the row is written (log level `none` writes none)
-    r = if record(fields) == :none, do: %{r | request_id: nil}, else: r
-    emit(fields)
-    r
-  end
-
-  # one ai_requests row per call, like a proxy request (spend counters, budgets, log level); never fails the call
-  defp record(fields) do
-    fields |> Observe.record() |> elem(0)
-  rescue
-    e ->
-      Logger.warning(
-        "playground AI request #{fields.request_id} not recorded: #{Exception.message(e)}"
-      )
-
-      :none
+    if Internal.record(fields) == :none, do: %{r | request_id: nil}, else: r
   end
 
   defp call(adapter, p, a, raw, timeout, nil), do: Internal.request(adapter, p, a, raw, timeout)
@@ -370,7 +354,7 @@ defmodule Ket.AI.Playground do
       error: %{code: Atom.to_string(e.code), message: e.message}
     }
 
-  # the request facts `Ket.AI.Observe.record/1` and the `[:ket, :ai, :request]` event take; `t` is nil when the
+  # the request facts `Ket.AI.Internal.record/1` takes; `t` is nil when the
   # call failed before an answer (no provider row then)
   defp fields(target, model, t, r, usage, {t0, ts_ms}, opts) do
     format = r.format && String.to_existing_atom(r.format)
@@ -420,14 +404,6 @@ defmodule Ket.AI.Playground do
         purpose: Keyword.get(opts, :purpose, "playground")
       },
       meta
-    )
-  end
-
-  defp emit(fields) do
-    :telemetry.execute(
-      [:ket, :ai, :request],
-      Map.take(fields, [:duration_us, :overhead_us, :ttft_us]),
-      Map.drop(fields, [:duration_us, :overhead_us, :ttft_us, :ts_ms, :prices, :charge])
     )
   end
 end

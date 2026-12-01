@@ -16,7 +16,8 @@ defmodule Ket.AI.Videos do
       the catalog's `price_video_second` (or `unit_prices.video_second["<resolution>"]`). Other terminal statuses
       cost what the provider reported, else zero. With media storage on (`ai_store_media`) the outputs are copied
       to `Ket.Storage` first (streamed to a temp file, capped by `media_max_bytes`). Then: the reservation is
-      released, the single request event `[:ket, :ai, :request]` is emitted (`ts` = submit, `latency_ms` = to the
+      released, the single request row is recorded (`Ket.AI.Internal.record/1`: `ai_requests`, spend, budget
+      alerts, the `[:ket, :ai, :request]` event) (`ts` = submit, `latency_ms` = to the
       terminal state) and the `callback_url`, if any, gets its delivery job.
     * **Budget reservation.** The estimate (`duration × price_video_second[resolution]`) is the row's
       `est_cost_micros` while the job is open: `reserved/1` is what open video jobs hold in an environment, and
@@ -35,7 +36,7 @@ defmodule Ket.AI.Videos do
   """
   import Ecto.Query
 
-  alias Ket.AI.{Adapter, Catalog, Formats, Job, Media, Provider, Relay, Snapshot, Usage}
+  alias Ket.AI.{Adapter, Catalog, Formats, Internal, Job, Media, Provider, Relay, Snapshot, Usage}
   alias Ket.AI.Jobs.{Video, VideoCallback}
   alias Ket.{Error, Repo, Secrets}
 
@@ -616,56 +617,56 @@ defmodule Ket.AI.Videos do
   defp telemetry_meta(j),
     do: %{request_id: j.id, env_id: j.env_id, key_id: j.key_id, status: j.status}
 
-  # the single request row of the job (04 §24.4): ts = submit, latency to the terminal state
+  # the single request row of the job (04 §24.4, `Ket.AI.Internal.record/1`, origin `app`): ts = submit, latency to
+  # the terminal state, the job's final cost
   defp emit(j, usage, estimated, missing) do
     us = DateTime.diff(j.completed_at, j.inserted_at, :microsecond)
 
-    :telemetry.execute(
-      [:ket, :ai, :request],
-      %{duration_us: us, overhead_us: 0, ttft_us: nil},
-      %{
-        request_id: j.id,
-        org_id: j.org_id,
-        env_id: j.env_id,
-        key_id: j.key_id,
-        key_kind: j.key_kind,
-        model: j.model,
-        alias_id: j.alias_id,
-        provider_id: j.provider_id,
-        api_type: String.to_existing_atom(j.api_type),
-        upstream_model: j.upstream_model,
-        model_kind: :video,
-        ingress_format: :oa_video,
-        egress_format: :oa_video,
-        translated: false,
-        stream: false,
-        attempts: j.attempts,
-        abort_action: nil,
-        status: row_status(j.status),
-        job_status: j.status,
-        http_status: 202,
-        error: j.error && j.error["code"],
-        usage: usage,
-        usage_estimated: estimated,
-        finish_reason: nil,
-        ts: j.inserted_at,
-        latency_ms: div(us, 1000),
-        cost_micros: j.cost_micros,
-        missing_price: missing,
-        cost_variant: variant(j.params, j.api_type),
-        outputs:
-          for(
-            o <- j.outputs,
-            do:
-              %{index: o["index"], mime: o["mime"], bytes: o["bytes"] || 0}
-              |> then(&if(o["ref"], do: Map.put(&1, :ref, o["ref"]), else: &1))
-              |> then(
-                &if(o["not_stored"], do: Map.put(&1, :not_stored, o["not_stored"]), else: &1)
-              )
-          ),
-        media_bytes_out: j.outputs |> Enum.map(&(&1["bytes"] || 0)) |> Enum.sum()
-      }
-    )
+    Internal.record(%{
+      duration_us: us,
+      ts_ms: DateTime.to_unix(j.inserted_at, :millisecond),
+      origin: :app,
+      purpose: nil,
+      charge: %{provider: j.cost_micros || 0, cost: j.cost_micros || 0, insured: false},
+      request_id: j.id,
+      org_id: j.org_id,
+      env_id: j.env_id,
+      key_id: j.key_id,
+      key_kind: j.key_kind,
+      model: j.model,
+      alias_id: j.alias_id,
+      provider_id: j.provider_id,
+      api_type: String.to_existing_atom(j.api_type),
+      upstream_model: j.upstream_model,
+      model_kind: :video,
+      ingress_format: :oa_video,
+      egress_format: :oa_video,
+      translated: false,
+      stream: false,
+      attempts: j.attempts,
+      abort_action: nil,
+      status: row_status(j.status),
+      job_status: j.status,
+      http_status: 202,
+      error: j.error && j.error["code"],
+      usage: usage,
+      usage_estimated: estimated,
+      finish_reason: nil,
+      ts: j.inserted_at,
+      latency_ms: div(us, 1000),
+      cost_micros: j.cost_micros,
+      missing_price: missing,
+      cost_variant: variant(j.params, j.api_type),
+      outputs:
+        for(
+          o <- j.outputs,
+          do:
+            %{index: o["index"], mime: o["mime"], bytes: o["bytes"] || 0}
+            |> then(&if(o["ref"], do: Map.put(&1, :ref, o["ref"]), else: &1))
+            |> then(&if(o["not_stored"], do: Map.put(&1, :not_stored, o["not_stored"]), else: &1))
+        ),
+      media_bytes_out: j.outputs |> Enum.map(&(&1["bytes"] || 0)) |> Enum.sum()
+    })
   end
 
   defp row_status(:completed), do: :ok

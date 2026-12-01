@@ -272,6 +272,7 @@ defmodule KetWeb.AIVideosTest do
 
   test "submit, poll to completed, content: one request row at the end, the reservation released",
        c do
+    Ket.Test.AIRecorded.attach()
     allow(c, "or", "veo")
 
     price(c, "or", "veo", %{
@@ -332,6 +333,9 @@ defmodule KetWeb.AIVideosTest do
 
     assert provider_id == c.providers["or"]
     assert [%{index: 0, mime: "video/mp4"}] = meta.outputs
+    # the job's one row (the submit wrote none), counted once at its final cost
+    assert Ket.Test.AIRecorded.recorded_once(nil).request_id == rid
+    assert %{requests: 1, cost_micros: 100_000} = Ket.AI.Spend.current(c.env.id, :env, nil).day
     assert_receive {:budget, :release, %{micros: 1_800_000}, %{request_id: ^rid}}
     assert Videos.reserved(c.env.id) == 0
 
@@ -369,6 +373,7 @@ defmodule KetWeb.AIVideosTest do
     assert :ok = perform(rid)
     assert upstreams() == []
     refute_received {:ai, _, _}
+    refute_received {:ai_recorded, _, _}
   end
 
   test "an openai-type server: seconds and size filled in, catalog-priced usage, the default content route",

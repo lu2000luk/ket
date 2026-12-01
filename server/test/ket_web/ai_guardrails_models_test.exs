@@ -199,6 +199,21 @@ defmodule KetWeb.AIGuardrailsModelsTest do
     assert id == g.id
   end
 
+  # Ket.AI.Internal calls (guardrails, semantic cache, triage) are rows of their own; the proxy's stays one row
+  test "a guardrail check and the request it checked are each recorded once", c do
+    Ket.Test.AIRecorded.attach()
+    g = guard(c, %{check_kind: "moderation"})
+    r = ask(c, hd(@attacks["moderation"]["safe"]))
+    assert r.status == 200
+
+    check = Ket.Test.AIRecorded.recorded_once("guardrail")
+    app = Ket.Test.AIRecorded.recorded_once(nil)
+    assert %{origin: :ket_feature, model: "ket-guard"} = check
+    assert app.origin == :app
+    assert check.properties == %{"guardrail_id" => g.id, "parent_request_id" => app.request_id}
+    assert Ket.Test.AIRecorded.env_requests(c.env) == 2
+  end
+
   test "moderation through the OpenAI moderation endpoint, with categories", c do
     g =
       guard(c, %{
