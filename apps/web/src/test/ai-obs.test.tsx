@@ -175,6 +175,78 @@ describe("AI pages", () => {
     );
   });
 
+  it("creates a basic prompt with its text", async () => {
+    const {
+      screen,
+      user,
+      api: a,
+    } = renderRoute(`${BASE}/prompts`, {
+      api: api({
+        "ai_prompts.create": (i) => ({ prompt: { id: "prm_9", slug: i.slug, type: "basic" } }),
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: t("aio.new_prompt") }));
+    await user.click(screen.getByRole("button", { name: t("aio.prompt_basic") }));
+    expect(screen.queryByLabelText(t("aio.system_message"))).toBeNull();
+    await user.type(screen.getByLabelText(t("aio.slug")), "tone");
+    await user.type(screen.getByLabelText(t("aio.prompt_text")), "Be brief.");
+    await user.click(screen.getByRole("button", { name: t("aio.create") }));
+    await waitFor(() =>
+      expect(a.calls.find((c) => c.name === "ai_prompts.create")?.input).toEqual({
+        project_id: "prj_app",
+        slug: "tone",
+        type: "basic",
+        content: "Be brief.",
+      }),
+    );
+  });
+
+  it("edits a basic prompt's text and shows its placeholder", async () => {
+    const {
+      screen,
+      user,
+      api: a,
+    } = renderRoute(`${BASE}/prompts/prm_5`, {
+      api: api({ "ai_prompts.create_version": () => ({ id: "pvb_4", number: 4 }) }),
+    });
+    const text = await screen.findByLabelText(t("aio.prompt_text"));
+    expect((text as HTMLTextAreaElement).value).toMatch(/^Write like Acme/);
+    expect(await screen.findByText("%{ket:prompts:brand-tone}")).toBeTruthy();
+    expect(await screen.findByText(/AI request templating is off in Production/)).toBeTruthy();
+    await user.clear(text);
+    await user.type(text, "Be kind.");
+    await user.click(screen.getByRole("button", { name: t("aio.save_version") }));
+    await waitFor(() =>
+      expect(a.calls.find((c) => c.name === "ai_prompts.create_version")?.input).toEqual({
+        project_id: "prj_app",
+        prompt: "brand-tone",
+        content: "Be kind.",
+      }),
+    );
+  });
+
+  it("converts a managed prompt to basic from the page menu", async () => {
+    const {
+      screen,
+      user,
+      api: a,
+    } = renderRoute(`${BASE}/prompts/prm_1`, {
+      api: api({
+        "ai_prompts.update": () => ({ id: "prm_1", slug: "support-reply", type: "basic" }),
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: t("aio.convert_to_basic") }));
+    await user.click(await screen.findByRole("button", { name: t("aio.convert") }));
+    await waitFor(() =>
+      expect(a.calls.find((c) => c.name === "ai_prompts.update")?.input).toEqual({
+        project_id: "prj_app",
+        prompt: "support-reply",
+        type: "basic",
+      }),
+    );
+  });
+
   it("runs the playground on the picked models", async () => {
     const { screen, user, api: a } = renderRoute(`${BASE}/playground`, { api: api() });
     await user.type(await screen.findByLabelText(t("aio.model_n", { n: 1 })), "support-chat");

@@ -1,8 +1,9 @@
 // AI settings (04 §12, §17.1, §24, §25.6, §13): the environment's logging level, body retention and custom
 // redaction patterns, the drain limit for client aborts, media/file/video retention and the satisfaction
 // estimator's sampling, and whether new catalog models allow direct access (the project's value plus this env's
-// override, OD-57). One save bar writes the changed parts (ai_settings.update, ai_satisfaction.update_settings,
-// ai_direct_models.set_default).
+// override, OD-57), and AI request templating (basic prompts in system text, 04 §15.1: the project's mode plus this
+// env's override). One save bar writes the changed parts (ai_settings.update, ai_satisfaction.update_settings,
+// ai_direct_models.set_default, ai_prompts.set_templating).
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -30,6 +31,13 @@ interface DirectDefault {
 }
 
 type EnvChoice = "inherit" | "on" | "off";
+
+type TemplatingMode = "off" | "on" | "reject";
+const TEMPLATING: TemplatingMode[] = ["off", "on", "reject"];
+interface Templating {
+  project: TemplatingMode;
+  env: TemplatingMode | null;
+}
 const envChoice = (v: boolean | null): EnvChoice => (v == null ? "inherit" : v ? "on" : "off");
 
 interface Satisfaction {
@@ -46,12 +54,16 @@ function SettingsPage() {
     project_id: project.id,
     env_id: env.id,
   });
+  const templating = useOpQuery<Templating>("ai_prompts.get_templating", {
+    project_id: project.id,
+    env_id: env.id,
+  });
   return (
     <Page>
       <PageHeader title={t("ai.settings_title")} />
       {s.isError ? (
         <QueryError error={s.error} retry={() => s.refetch()} className="" />
-      ) : s.isPending || sat.isPending || direct.isPending ? (
+      ) : s.isPending || sat.isPending || direct.isPending || templating.isPending ? (
         <PageSkeleton />
       ) : (
         <SettingsForm
@@ -60,6 +72,7 @@ function SettingsPage() {
           satisfaction={sat.data}
           satError={sat.error}
           direct={direct.data}
+          templating={templating.data}
         />
       )}
     </Page>
@@ -75,11 +88,13 @@ function SettingsForm({
   satisfaction,
   satError,
   direct,
+  templating,
 }: {
   settings: AiSettings;
   satisfaction?: Satisfaction;
   satError: unknown;
   direct?: DirectDefault;
+  templating?: Templating;
 }) {
   const { project, env } = Route.useRouteContext();
   const admin = can(project, "ai:admin");
@@ -116,6 +131,13 @@ function SettingsForm({
     env: envChoice(direct?.env ?? null),
   });
   const directDirty = projDirect !== savedDirect.project || envDirect !== savedDirect.env;
+  const [projTpl, setProjTpl] = useState<TemplatingMode>(templating?.project ?? "off");
+  const [envTpl, setEnvTpl] = useState<TemplatingMode | "inherit">(templating?.env ?? "inherit");
+  const [savedTpl, setSavedTpl] = useState({
+    project: templating?.project ?? "off",
+    env: templating?.env ?? "inherit",
+  });
+  const tplDirty = projTpl !== savedTpl.project || envTpl !== savedTpl.env;
   const d =
     <T,>(f: (v: T) => void, field?: string) =>
     (v: T) => {
@@ -147,7 +169,8 @@ function SettingsForm({
   const save = useOpMutation("ai_settings.update");
   const saveSat = useOpMutation("ai_satisfaction.update_settings");
   const saveDirect = useOpMutation("ai_direct_models.set_default");
-  const pending = save.isPending || saveSat.isPending || saveDirect.isPending;
+  const saveTpl = useOpMutation("ai_prompts.set_templating");
+  const pending = save.isPending || saveSat.isPending || saveDirect.isPending || saveTpl.isPending;
 
   async function submit() {
     try {
@@ -189,6 +212,15 @@ function SettingsForm({
           enabled: envDirect === "inherit" ? null : envDirect === "on",
         });
       setSavedDirect({ project: projDirect, env: envDirect });
+      if (projTpl !== savedTpl.project)
+        await saveTpl.mutateAsync({ project_id: project.id, mode: projTpl });
+      if (envTpl !== savedTpl.env)
+        await saveTpl.mutateAsync({
+          project_id: project.id,
+          env_id: env.id,
+          mode: envTpl === "inherit" ? null : envTpl,
+        });
+      setSavedTpl({ project: projTpl, env: envTpl });
       toast.success(t("ai.settings_saved", { env: env.name }));
     } catch {
       // the error shows in the save bar
@@ -362,6 +394,44 @@ function SettingsForm({
           </Section>
         )}
 
+        {templating && (
+          <Section data-slot="settings-section" title={t("ai.templating")} bordered>
+            <div className="flex flex-col gap-5 p-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <SelectField
+                  label={t("ai.all_envs")}
+                  value={projTpl}
+                  options={TEMPLATING.map((m): [TemplatingMode, string] => [
+                    m,
+                    t(`ai.templating_${m}`),
+                  ])}
+                  onChange={setProjTpl}
+                  disabled={!admin}
+                />
+                <SelectField
+                  label={t("ai.direct_default_env", { env: env.name })}
+                  value={envTpl}
+                  options={[
+                    [
+                      "inherit",
+                      t("ai.direct_default_inherit", { state: t(`ai.templating_${projTpl}`) }),
+                    ],
+                    ...TEMPLATING.map((m): [TemplatingMode, string] => [
+                      m,
+                      t(`ai.templating_${m}`),
+                    ]),
+                  ]}
+                  onChange={setEnvTpl}
+                  disabled={!admin}
+                />
+              </div>
+              <p className="text-muted-foreground text-xs">
+                {t(`ai.templating_${envTpl === "inherit" ? projTpl : envTpl}_hint`)}
+              </p>
+            </div>
+          </Section>
+        )}
+
         <Section data-slot="settings-section" title={t("ai.media_files")} bordered>
           <div className="flex flex-col gap-5 p-4">
             <ToggleRow
@@ -451,17 +521,17 @@ function SettingsForm({
       {admin && (
         <div className="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur">
           <div className="me-auto min-w-0">
-            {save.error || saveSat.error || saveDirect.error ? (
-              <SaveError error={save.error ?? saveSat.error ?? saveDirect.error} />
+            {save.error || saveSat.error || saveDirect.error || saveTpl.error ? (
+              <SaveError error={save.error ?? saveSat.error ?? saveDirect.error ?? saveTpl.error} />
             ) : (
               <span className="text-meta text-muted-foreground">
-                {dirty || satDirty || directDirty ? t("ai.unsaved") : t("ai.all_saved")}
+                {dirty || satDirty || directDirty || tplDirty ? t("ai.unsaved") : t("ai.all_saved")}
               </span>
             )}
           </div>
           <Button
             type="submit"
-            disabled={!valid || !(dirty || satDirty || directDirty)}
+            disabled={!valid || !(dirty || satDirty || directDirty || tplDirty)}
             loading={pending}
           >
             {t("ai.save_settings")}

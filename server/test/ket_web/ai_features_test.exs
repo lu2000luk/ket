@@ -599,6 +599,101 @@ defmodule KetWeb.AIFeaturesTest do
     no_upstream()
   end
 
+  test "basic prompts: %{ket:prompts:} in system text per the templating mode (04 §15.1)", c do
+    {:ok, _} = Prompts.create(c.project, %{slug: "tone", type: "basic", content: "Be kind."}, "t")
+    {:ok, _} = Prompts.set_label(c.env, c.project, "tone", "production", 1)
+
+    body = fn sys ->
+      %{
+        messages: [
+          %{role: "system", content: sys},
+          %{role: "user", content: "%{ket:prompts:tone}"}
+        ]
+      }
+    end
+
+    # off (default): sent as written
+    r =
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        Map.put(body.("S %{ket:prompts:tone}"), :model, "oai/gpt;echo=1")
+      )
+
+    assert r.status == 200
+    sent = JSON.decode!(upstream().body)
+
+    assert Enum.map(sent["messages"], & &1["content"]) == [
+             "S %{ket:prompts:tone}",
+             "%{ket:prompts:tone}"
+           ]
+
+    event()
+
+    {:ok, _} =
+      Ops.run("ai_prompts.set_templating", c.actor, %{"project_id" => c.project, "mode" => "on"})
+
+    r =
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        Map.put(body.("S %{ket:prompts:tone}"), :model, "oai/gpt;echo=1")
+      )
+
+    assert r.status == 200
+    sent = JSON.decode!(upstream().body)
+    assert Enum.map(sent["messages"], & &1["content"]) == ["S Be kind.", "%{ket:prompts:tone}"]
+    {_, meta} = event()
+    assert %{decision: "tone@v1"} = Enum.find(meta.route_trace, &(&1.stage == "prompts"))
+
+    r =
+      post(c, "/ai/v1/messages", %{
+        model: "ant/claude;echo=1",
+        max_tokens: 10,
+        system: "%{ket:prompts:tone}",
+        messages: [%{role: "user", content: "hi"}]
+      })
+
+    assert r.status == 200
+    assert JSON.decode!(upstream().body)["system"] == "Be kind."
+    event()
+
+    r =
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        Map.put(body.("%{ket:prompts:nope}"), :model, "oai/gpt;echo=1")
+      )
+
+    assert r.status == 400 and json(r)["error"]["code"] == "invalid_input"
+
+    # a basic prompt has no model
+    r = chat(c, "ket/prompt:tone")
+    assert r.status == 400 and json(r)["error"]["message"] =~ "basic prompt"
+
+    {:ok, _} =
+      Ops.run("ai_prompts.set_templating", c.actor, %{
+        "project_id" => c.project,
+        "env_id" => c.env,
+        "mode" => "reject"
+      })
+
+    r =
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        Map.put(body.("%{ket:prompts:tone}"), :model, "oai/gpt;echo=1")
+      )
+
+    assert r.status == 400
+    no_upstream()
+
+    auth = [{"authorization", "Bearer " <> c.sk}]
+
+    assert %{"type" => "basic", "content" => "Be kind."} =
+             json(request(c, "GET", "/ai/v1/prompts/tone", auth, ""))
+  end
+
   test "GET /ai/v1/prompts/<slug> with ETag", c do
     prompt(c)
     auth = [{"authorization", "Bearer " <> c.sk}]
@@ -688,7 +783,9 @@ defmodule KetWeb.AIFeaturesTest do
              Ops.run(
                "ai_playground.stream",
                c.actor,
-               %{"env_id" => other.id, "run_id" => "run-0002"}, subscribe: true)
+               %{"env_id" => other.id, "run_id" => "run-0002"},
+               subscribe: true
+             )
 
     assert {:ok, _} =
              Ops.run("ai_playground.run", c.actor, %{

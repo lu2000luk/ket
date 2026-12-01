@@ -7,7 +7,7 @@ defmodule Ket.Scripts.Capabilities do
 
   Shape: `kv`, `users`, `computed`, `policies`, `experiments`: `"read" | "write"`; `flags`: `"read" |
   "override" | "write"`; `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`;
-  `ai`: a subset of `["decide", "complete"]`; `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
+  `ai`: a subset of `["decide", "complete", "prompts"]`; `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
@@ -29,7 +29,7 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => ~w(read)
   }
   @flags ~w(jobs offers journeys pii)
-  @ai ~w(decide complete)
+  @ai ~w(decide complete prompts)
   @name ~r/^[A-Za-z0-9_$.:\-]{1,128}$/
   @all_label "all capabilities (current and future)"
   # what `all` grants today, as a capability map (grants/1)
@@ -45,7 +45,7 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => "read",
     "events" => "*",
     "connectors" => %{"*" => "write"},
-    "ai" => ["complete", "decide"],
+    "ai" => ["complete", "decide", "prompts"],
     "jobs" => true,
     "offers" => true,
     "journeys" => true,
@@ -207,7 +207,7 @@ defmodule Ket.Scripts.Capabilities do
         [if("write" in Map.values(m), do: "connectors:write", else: "connectors:read")]
 
       {"ai", list} ->
-        Enum.map(list, &if(&1 == "decide", do: "ai:read", else: "ai:write"))
+        Enum.map(list, &if(&1 in ["decide", "prompts"], do: "ai:read", else: "ai:write"))
 
       {"jobs", true} ->
         ["jobs:write"]

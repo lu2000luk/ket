@@ -168,14 +168,20 @@ export interface PromptLabel {
   updated_at?: string;
 }
 
+export type PromptType = "managed" | "basic";
+
 export interface Prompt {
   id: string;
   slug: string;
+  /** managed: messages, variables and a model; basic: a text included in system prompts */
+  type?: PromptType;
   description?: string | null;
   latest_version?: number;
   labels?: PromptLabel[];
   inserted_at?: string;
   updated_at?: string;
+  /** what a type change did (ai_prompts.update) */
+  warnings?: string[];
 }
 
 export interface TemplateMessage {
@@ -186,7 +192,9 @@ export interface TemplateMessage {
 export interface PromptVersion {
   id: string;
   number: number;
-  model?: string;
+  model?: string | null;
+  /** a basic version's text */
+  content?: string | null;
   template?: TemplateMessage[];
   variables_schema?: Record<string, unknown>;
   params?: Record<string, unknown>;
@@ -629,4 +637,8 @@ export function foldUptime(
 }
 
 /** Slugs of prompts, datasets and evaluators. */
+/** The placeholder that includes a basic prompt in a system message (04 §15.1). */
+export const promptPlaceholder = (slug: string, label?: string) =>
+  `%{ket:prompts:${slug}${label && label !== "production" ? `@${label}` : ""}}`;
+
 export const SLUG = /^[a-z0-9][a-z0-9_.-]{0,63}$/;

@@ -519,6 +519,136 @@ defmodule Ket.AI.GuardrailsPromptsTest do
                run(c, "ai_prompts.create", %{"project_id" => c.p.id, "slug" => "support"})
     end
 
+    test "basic prompts: content versions, render, snapshot type and conversion both ways", c do
+      assert {:ok, %{prompt: %{type: "basic"} = p, version: %{content: "Be brief.", model: nil}}} =
+               run(c, "ai_prompts.create", %{
+                 "project_id" => c.p.id,
+                 "slug" => "tone",
+                 "type" => "basic",
+                 "content" => "Be brief."
+               })
+
+      assert {:error, %{code: :invalid_input}} =
+               run(c, "ai_prompts.create_version", %{
+                 "project_id" => c.p.id,
+                 "prompt" => "tone",
+                 "template" => @template,
+                 "model" => "m"
+               })
+
+      assert {:error, %{code: :invalid_input}} =
+               run(c, "ai_prompts.create_version", %{"project_id" => c.p.id, "prompt" => "tone"})
+
+      assert {:ok, %{number: 2, content: "Be very brief."}} =
+               run(c, "ai_prompts.create_version", %{
+                 "project_id" => c.p.id,
+                 "prompt" => "tone",
+                 "content" => "Be very brief."
+               })
+
+      assert {:ok, _} =
+               run(c, "ai_prompts.set_label", %{
+                 "env_id" => c.env.id,
+                 "prompt" => "tone",
+                 "label" => "production"
+               })
+
+      assert %{{"tone", "production"} => %{prompt_type: "basic", number: 2}} =
+               Snapshot.get(c.env.id).prompts
+
+      assert {:ok, %{type: "basic", content: "Be very brief.", body: nil, model: nil}} =
+               run(c, "ai_prompts.render", %{"env_id" => c.env.id, "prompt" => "tone"})
+
+      # a managed prompt rejects content
+      assert {:ok, _} =
+               run(c, "ai_prompts.create", %{
+                 "project_id" => c.p.id,
+                 "slug" => "support",
+                 "template" => @template,
+                 "variables_schema" => @schema,
+                 "model" => "oai/gpt",
+                 "params" => %{"temperature" => 0.1}
+               })
+
+      assert {:error, %{code: :invalid_input}} =
+               run(c, "ai_prompts.create_version", %{
+                 "project_id" => c.p.id,
+                 "prompt" => "support",
+                 "content" => "x"
+               })
+
+      # managed → basic: the system messages become the text, the rest is reported
+      assert {:ok, %{type: "basic", latest_version: 2, warnings: [w]}} =
+               run(c, "ai_prompts.update", %{
+                 "project_id" => c.p.id,
+                 "prompt" => "support",
+                 "type" => "basic"
+               })
+
+      assert w =~ "basic copy of version 1" and w =~ "model" and w =~ "non-system messages"
+
+      assert {:ok, %{version: %{content: "You help {{company}} customers.", model: nil}}} =
+               run(c, "ai_prompts.get", %{"project_id" => c.p.id, "prompt" => "support"})
+
+      # basic → managed needs a model; labels stay and are reported
+      assert {:error, %{code: :invalid_input}} =
+               run(c, "ai_prompts.update", %{
+                 "project_id" => c.p.id,
+                 "prompt" => p.id,
+                 "type" => "managed"
+               })
+
+      assert {:ok, %{prompt: %{type: "basic"}}} =
+               run(c, "ai_prompts.get", %{"project_id" => c.p.id, "prompt" => "tone"})
+
+      assert {:ok, %{type: "managed", latest_version: 3, warnings: [_, labels]}} =
+               run(c, "ai_prompts.update", %{
+                 "project_id" => c.p.id,
+                 "prompt" => "tone",
+                 "type" => "managed",
+                 "model" => "oai/gpt"
+               })
+
+      assert labels =~ "labels still point at the basic versions"
+
+      assert {:ok,
+              %{version: %{template: [%{"role" => "system", "content" => "Be very brief."}]}}} =
+               run(c, "ai_prompts.get", %{"project_id" => c.p.id, "prompt" => "tone"})
+
+      assert %{{"tone", "production"} => %{prompt_type: "managed", model: nil}} =
+               Snapshot.get(c.env.id).prompts
+    end
+
+    test "the AI request templating setting: project value, env override, snapshot", c do
+      assert {:ok, %{project: "off", env: nil, effective: "off"}} =
+               run(c, "ai_prompts.get_templating", %{"project_id" => c.p.id, "env_id" => c.env.id})
+
+      assert {:ok, %{project: "on", effective: "on"}} =
+               run(c, "ai_prompts.set_templating", %{"project_id" => c.p.id, "mode" => "on"})
+
+      assert Snapshot.get(c.env.id).templating == "on"
+
+      assert {:ok, %{env: "reject", effective: "reject"}} =
+               run(c, "ai_prompts.set_templating", %{
+                 "project_id" => c.p.id,
+                 "env_id" => c.env.id,
+                 "mode" => "reject"
+               })
+
+      assert Snapshot.get(c.env.id).templating == "reject"
+      assert Snapshot.get(c.stg.id).templating == "on"
+
+      assert {:ok, %{env: nil, effective: "on"}} =
+               run(c, "ai_prompts.set_templating", %{
+                 "project_id" => c.p.id,
+                 "env_id" => c.env.id,
+                 "mode" => nil
+               })
+
+      assert {:error, _} =
+               run(c, "ai_prompts.set_templating", %{"project_id" => c.p.id, "mode" => "maybe"})
+    end
+
     test "render to every format" do
       v = %Ket.AI.PromptVersion{
         id: "pmv_1",

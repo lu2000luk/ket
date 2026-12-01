@@ -3,7 +3,9 @@ defmodule Ket.AI.PromptVersion do
   An immutable prompt version (`ai_prompt_versions`, `pmv_`, 04 §15.1): `template` messages `[%{"role", "content"}]`
   with mustache `{{var}}` placeholders, `variables_schema` (the JSON Schema subset of `Ket.Flags.Schema`), `model`
   (an alias slug or `<provider>/<model>`), default `params`, and `cache_breakpoints` (template message indexes that
-  end a cached prefix).
+  end a cached prefix). A basic prompt's version has no `model` and one system message holding its text.
+
+  `prompt_type` (virtual) is the prompt's type, filled where versions are loaded for the env snapshot.
   """
   use Ecto.Schema
 
@@ -20,5 +22,6 @@ defmodule Ket.AI.PromptVersion do
     field :cache_breakpoints, Ket.Types.JSON, default: []
     field :created_by, :string
     field :inserted_at, :utc_datetime_usec
+    field :prompt_type, :string, virtual: true
   end
 end

@@ -2,9 +2,11 @@
 // as an editable template (role + content per message, `{{variables}}`, the cached-prefix breakpoints, model and
 // params) saved as the next immutable version (ai_prompts.create_version, its cached-prefix warnings shown), a
 // render preview with the template's variables (ai_prompts.render), and in the sidebar this env's labels (point a
-// label at the shown version, roll back, remove) and the version history.
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+// label at the shown version, roll back, remove) and the version history. A basic prompt (04 §15.1, owner item 3k)
+// shows its text in a plain editor and the placeholder that includes it in a system prompt instead; the `⋯` menu
+// converts between the two types (ai_prompts.update) behind a warning.
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowLeftRight, Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Ago, aiBase, CodeBlock, DetailLayout, Mono } from "@/components/ai-obs/parts";
@@ -15,14 +17,27 @@ import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CopyValue } from "@/components/ui/copy-value";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MenuItem } from "@/components/ui/menu";
 import { Textarea } from "@/components/ui/textarea";
 import {
   type Prompt,
   type PromptLabel,
   type PromptVersion,
+  promptPlaceholder,
   type TemplateMessage,
   templateVars,
 } from "@/lib/ai-obs";
@@ -57,6 +72,7 @@ function PromptPage() {
   const { promptId } = Route.useParams();
   const { v } = Route.useSearch();
   const base = aiBase(org, project, env);
+  const [convert, setConvert] = useState(false);
   const q = useOpQuery<{ prompt?: Prompt; version?: PromptVersion | null }>("ai_prompts.get", {
     project_id: project.id,
     prompt: promptId,
@@ -73,6 +89,7 @@ function PromptPage() {
   const p = q.data.prompt;
   const version = q.data.version ?? null;
   const canWrite = can(project, "ai:write");
+  const basic = p.type === "basic";
 
   return (
     <Page>
@@ -80,8 +97,17 @@ function PromptPage() {
         breadcrumb={[{ label: t("aio.prompts_title"), href: `${base}/prompts` }, { label: p.slug }]}
         title={<span className="font-mono">{p.slug}</span>}
         description={p.description ?? undefined}
+        overflow={
+          canWrite ? (
+            <MenuItem onClick={() => setConvert(true)}>
+              <ArrowLeftRight aria-hidden />
+              {basic ? t("aio.convert_to_managed") : t("aio.convert_to_basic")}
+            </MenuItem>
+          ) : undefined
+        }
         meta={
           <>
+            <span>{basic ? t("aio.prompt_basic") : t("aio.prompt_managed")}</span>
             <span className="tabular-nums">
               {t("aio.n_versions", { n: p.latest_version ?? 0 })}
             </span>
@@ -93,6 +119,18 @@ function PromptPage() {
       />
       <DetailLayout
         main={
+          basic ? (
+            <>
+              <BasicEditor
+                key={version?.id ?? "new"}
+                prompt={p}
+                version={version}
+                projectId={project.id}
+                canWrite={canWrite}
+              />
+              <UseBasic slug={p.slug} projectId={project.id} env={env} settingsHref={`${base}/settings`} />
+            </>
+          ) : (
           <>
             <Editor
               key={version?.id ?? "new"}
@@ -105,6 +143,7 @@ function PromptPage() {
               <Preview key={`r-${version.id}`} envId={env.id} slug={p.slug} version={version} />
             )}
           </>
+          )
         }
         side={
           <>
@@ -115,11 +154,200 @@ function PromptPage() {
               envName={env.name}
               canWrite={canWrite}
             />
-            <History versions={versions} shown={version?.number} />
+            <History versions={versions} shown={version?.number} basic={basic} />
           </>
         }
       />
+      <ConvertDialog
+        open={convert}
+        onOpenChange={setConvert}
+        prompt={p}
+        projectId={project.id}
+      />
     </Page>
+  );
+}
+
+/** A version's text as a basic prompt sees it: its content, else its system messages (an older managed version). */
+function versionText(v: PromptVersion | null): string {
+  if (!v) return "";
+  if (v.content != null) return v.content;
+  const sys = (v.template ?? []).filter((m) => m.role === "system" || m.role === "developer");
+  return (sys.length ? sys : (v.template ?? [])).map((m) => m.content).join("\n\n");
+}
+
+function BasicEditor({
+  prompt,
+  version,
+  projectId,
+  canWrite,
+}: {
+  prompt: Prompt;
+  version: PromptVersion | null;
+  projectId: string;
+  canWrite: boolean;
+}) {
+  const navigate = useNavigate();
+  const initial = versionText(version);
+  const [text, setText] = useState(initial);
+  const save = useOpMutation<PromptVersion>("ai_prompts.create_version", {
+    onSuccess: (nv) => {
+      toast.success(t("aio.version_saved", { n: nv.number }));
+      void navigate({ to: ".", search: { v: nv.number } as never });
+    },
+    onError: (e) => toast.error(e),
+  });
+  const dirty = text !== initial && text.trim() !== "";
+  return (
+    <Section title={version ? t("aio.version_n", { n: version.number }) : t("aio.first_version")}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (dirty) save.mutate({ project_id: projectId, prompt: prompt.slug, content: text });
+        }}
+      >
+        <Textarea
+          aria-label={t("aio.prompt_text")}
+          className="font-mono text-mono"
+          rows={14}
+          value={text}
+          readOnly={!canWrite}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          {canWrite && (
+            <>
+              <Button type="submit" loading={save.isPending} disabled={!dirty}>
+                {t("aio.save_version")}
+              </Button>
+              <span className="text-meta text-muted-foreground">
+                {dirty
+                  ? t("aio.save_version_hint", { n: (prompt.latest_version ?? 0) + 1 })
+                  : t("aio.no_changes")}
+              </span>
+            </>
+          )}
+          <span className="ms-auto text-meta text-muted-foreground tabular-nums">
+            {t("aio.text_n_chars", { n: text.length })}
+          </span>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+/** The placeholder that includes the prompt, and whether this env expands it. */
+function UseBasic({
+  slug,
+  projectId,
+  env,
+  settingsHref,
+}: {
+  slug: string;
+  projectId: string;
+  env: { id: string; name: string };
+  settingsHref: string;
+}) {
+  const mode = useOpQuery<{ effective?: string }>("ai_prompts.get_templating", {
+    project_id: projectId,
+    env_id: env.id,
+  });
+  return (
+    <Section title={t("aio.use_in_system")} bordered>
+      <div className="flex flex-col gap-3 p-4">
+        <CopyValue value={promptPlaceholder(slug)} />
+        {mode.data && mode.data.effective !== "on" && (
+          <p className="text-meta text-muted-foreground">
+            {t("aio.use_in_system_off", { env: env.name })}{" "}
+            <Link to={settingsHref as "/"} className="text-foreground underline underline-offset-2">
+              {t("aio.templating_settings")}
+            </Link>
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function ConvertDialog({
+  open,
+  onOpenChange,
+  prompt,
+  projectId,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  prompt: Prompt;
+  projectId: string;
+}) {
+  const navigate = useNavigate();
+  const toBasic = prompt.type !== "basic";
+  const [model, setModel] = useState("");
+  const needsModel = !toBasic && (prompt.latest_version ?? 0) > 0;
+  const convert = useOpMutation<Prompt>("ai_prompts.update", {
+    onSuccess: (r) => {
+      toast.success(
+        t("aio.converted", { type: toBasic ? t("aio.prompt_basic") : t("aio.prompt_managed") }),
+        r.warnings?.join(" · "),
+      );
+      onOpenChange(false);
+      void navigate({ to: ".", search: {} as never });
+    },
+    onError: (e) => toast.error(e),
+  });
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPopup>
+        <form
+          className="contents"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (needsModel && !model.trim()) return;
+            convert.mutate({
+              project_id: projectId,
+              prompt: prompt.slug,
+              type: toBasic ? "basic" : "managed",
+              ...(needsModel ? { model: model.trim() } : {}),
+            });
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {toBasic ? t("aio.convert_to_basic") : t("aio.convert_to_managed")}
+            </DialogTitle>
+            <DialogDescription>
+              {toBasic
+                ? t("aio.convert_basic_body", { slug: prompt.slug })
+                : t("aio.convert_managed_body", { slug: prompt.slug })}
+            </DialogDescription>
+          </DialogHeader>
+          {needsModel && (
+            <DialogPanel>
+              <Field>
+                <FieldLabel>{t("aio.model")}</FieldLabel>
+                <ModelCombobox
+                  label={t("aio.model")}
+                  value={model}
+                  placeholder={t("aio.model_placeholder")}
+                  onChange={setModel}
+                />
+              </Field>
+            </DialogPanel>
+          )}
+          <DialogFooter>
+            <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
+            <Button
+              type="submit"
+              loading={convert.isPending}
+              disabled={needsModel && !model.trim()}
+            >
+              {t("aio.convert")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -496,6 +724,7 @@ function Labels({
 function History({
   versions,
   shown,
+  basic,
 }: {
   versions: {
     data?: { versions?: PromptVersion[] };
@@ -504,6 +733,7 @@ function History({
     refetch: () => unknown;
   };
   shown?: number;
+  basic?: boolean;
 }) {
   const navigate = useNavigate();
   const list = versions.data?.versions;
@@ -521,7 +751,9 @@ function History({
             className="flex items-center gap-2 px-2 pb-1 text-micro text-muted-foreground"
           >
             <span className="w-8 shrink-0" />
-            <span className="min-w-0 flex-1">{t("aio.model")}</span>
+            <span className="min-w-0 flex-1">
+              {basic ? t("aio.prompt_text") : t("aio.model")}
+            </span>
             <span className="shrink-0">{t("aio.created")}</span>
           </li>
           {list.map((v) => (
@@ -533,9 +765,15 @@ function History({
                 className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-muted"
               >
                 <span className="w-8 shrink-0 font-medium tabular-nums">v{v.number}</span>
-                <Mono className="min-w-0 flex-1 text-muted-foreground" copy={false}>
-                  {v.model}
-                </Mono>
+                {v.model ? (
+                  <Mono className="min-w-0 flex-1 text-muted-foreground" copy={false}>
+                    {v.model}
+                  </Mono>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
+                    {versionText(v)}
+                  </span>
+                )}
                 {(v.warnings?.length ?? 0) > 0 && (
                   <TriangleAlert
                     aria-label={t("aio.cache_warnings")}

@@ -49,6 +49,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     # Ket.AI depends on this boundary, so its module is named at run time (no compile-time cycle)
     "ai.smart_decide" => {"ai:read", {Module.concat(["Ket", "AI", "Decide"]), :bridge}},
     "ai.complete" => {"ai:write", {:unavailable, "the AI proxy, #73"}},
+    # ai.prompts.get (04 §15.1): a prompt's text or rendered messages; render is an ai:write Op of risk read
+    "ai.prompts.get" => {"ai:read", {:op, "ai_prompts.render", "ai:write"}},
     "secrets.get" => {nil, {Ket.Scripts.Bridge.Secrets, :get}},
     "flags.evaluate" => {"flags:read", {H, :flags_evaluate}},
     "flags.override" => {"flags:write", {H, :flags_override}},

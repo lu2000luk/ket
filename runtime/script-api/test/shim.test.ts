@@ -554,6 +554,39 @@ describe("globals", () => {
     expect(Buffer.from(f.body_b64, "base64").toString()).toBe('{"a":1}');
   });
 
+  test("ai.prompts.get sends the prompt ref and returns camelCase fields (04 §15.1)", async () => {
+    const { env, seen } = fake((op) =>
+      op === "ai.prompts.get"
+        ? {
+            ok: true,
+            data: {
+              type: "basic",
+              version: 2,
+              version_id: "pmv_1",
+              content: "Be brief.",
+              model: null,
+              messages: [{ role: "system", content: "Be brief." }],
+              body: null,
+            },
+          }
+        : { ok: true, data: {} },
+    );
+    g.crash.report = async () => g.ai.prompts.get("tone", { label: "staging" });
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      type: "basic",
+      version: 2,
+      versionId: "pmv_1",
+      content: "Be brief.",
+      model: null,
+      messages: [{ role: "system", content: "Be brief." }],
+    });
+    expect(seen.find((s) => s.op === "ai.prompts.get")?.args).toMatchObject({
+      prompt: "tone",
+      label: "staging",
+    });
+  });
+
   test("AI request ctx: models from the ctx, smartDecide defaults to lastUserMessage (04 §7.3, §7.5)", async () => {
     const { env, seen } = fake((op) =>
       op === "ai.smart_decide" ? { ok: true, data: { choice: "cheaper" } } : { ok: true, data: {} },

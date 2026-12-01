@@ -169,6 +169,7 @@ defmodule KetWeb.AI.Proxy do
     IR,
     Plugins,
     Prompts,
+    PromptTemplating,
     Router,
     Satisfaction,
     SemanticCache,
@@ -474,6 +475,7 @@ defmodule KetWeb.AI.Proxy do
            }),
          # a preset or variant may have rewritten the body (04 §25.1)
          req = %{req | body: Map.get(plan, :body, req.body)},
+         {:ok, req, plan} <- templating(snap, req, plan, auth),
          {:ok, req, plan, guard} <- pre_guard(snap, req, plan, auth, requested),
          sticky_key = Sticky.key(format, req.body, conn.req_headers),
          {[t | _] = targets, sticky} <-
@@ -861,6 +863,7 @@ defmodule KetWeb.AI.Proxy do
         req = decoded(req)
 
         with {:ok, v} <- prompt_version(snap, slug, label),
+             :ok <- managed_version(v, slug),
              {:ok, [t | _]} <- Snapshot.resolve(snap, v.model, auth.kind),
              {:ok, body} <- json_object(req.body),
              {:ok, body} <- Prompts.render(v, req.format, body, t.provider.api_type) do
@@ -872,8 +875,63 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  # "AI request templating" (04 §15.1, `Ket.AI.PromptTemplating`): basic prompts into system text, after routing
+  # and before guardrails and the cache keys; the trace names what was inserted
+  defp templating(snap, req, plan, auth) do
+    mode = Map.get(snap, :templating, "off")
+
+    if mode == "off" or req.kind != :chat or
+         not (is_map(req.body) or PromptTemplating.present?(req.raw)) do
+      {:ok, req, plan}
+    else
+      t0 = System.monotonic_time(:microsecond)
+      req = decoded(req)
+
+      with {:ok, body} <- json_object(req.body),
+           {:ok, new, used} <-
+             PromptTemplating.expand(mode, req.format, body, %{snap: snap, auth: auth}),
+           do: {:ok, expanded(req, body, new), templated(plan, used, t0)}
+    end
+  end
+
+  defp expanded(req, body, body), do: req
+  defp expanded(req, _body, new), do: rebody(req, new)
+
+  defp templated(plan, [], _t0), do: plan
+
+  defp templated(plan, used, t0) do
+    step = %{
+      stage: "prompts",
+      decision: Enum.join(used, ", "),
+      us: System.monotonic_time(:microsecond) - t0
+    }
+
+    %{plan | trace: plan.trace ++ [step]}
+  end
+
   defp json_object(%{} = body), do: {:ok, body}
   defp json_object(_), do: {:error, Error.new(:invalid_input, "the body is not a JSON object")}
+
+  # a basic prompt (or a basic version a label still points at after a conversion) has no model to call
+  defp managed_version(%{prompt_type: "basic"}, slug),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "#{slug} is a basic prompt: include it in a system message as %{ket:prompts:#{slug}}",
+         %{reason: "basic_prompt"}
+       )}
+
+  defp managed_version(%{model: nil, number: n}, slug),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "version #{n} of #{slug} has no model: point the label at a managed version",
+         %{reason: "basic_prompt"}
+       )}
+
+  defp managed_version(_v, _slug), do: :ok
 
   defp prompt_version(snap, slug, label) do
     case Map.fetch(snap.prompts, {slug, label}) do

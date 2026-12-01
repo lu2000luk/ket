@@ -345,6 +345,38 @@ const PROMPTS: Prompt[] = [
   updated_at: ago(i * 300 + 45),
 }));
 
+const BRAND_TONE =
+  "Write like Acme's support team: warm, brief and specific.\n\n- Lead with the answer, then the steps.\n- Never promise refunds or dates; link to the help center instead.\n- No emoji, no exclamation marks.";
+
+// a basic prompt (04 §15.1): a text that system prompts include as %{ket:prompts:brand-tone}
+PROMPTS.push({
+  id: "prm_5",
+  slug: "brand-tone",
+  type: "basic",
+  description: "House voice for every assistant",
+  latest_version: 3,
+  labels: [
+    { env_id: "env_production", label: "production", version: 3, version_id: "pvb_3" },
+    { env_id: "env_staging", label: "staging", version: 3, version_id: "pvb_3" },
+  ],
+  inserted_at: ago(9 * 1440),
+  updated_at: ago(180),
+});
+for (const p of PROMPTS) p.type ??= "managed";
+
+const basicVersion = (number: number): PromptVersion => ({
+  id: `pvb_${number}`,
+  number,
+  model: null,
+  content: number === 3 ? BRAND_TONE : BRAND_TONE.split("\n")[0],
+  template: [{ role: "system", content: BRAND_TONE }],
+  variables_schema: {},
+  params: {},
+  cache_breakpoints: [],
+  warnings: [],
+  inserted_at: ago((4 - number) * 1440),
+});
+
 const promptVersion = (number: number): PromptVersion => ({
   id: `pv_${number}`,
   number,
@@ -814,13 +846,25 @@ export const aiObsOps: Record<string, AiFixture> = {
   }),
   "ai_satisfaction.update_settings": (i) => i,
   "ai_prompts.list": () => page("prompts", PROMPTS),
-  "ai_prompts.get": (i) => ({
-    prompt: PROMPTS.find((p) => p.id === i.prompt || p.slug === i.prompt) ?? PROMPTS[0],
-    version: promptVersion(Number(i.version ?? 12)),
-  }),
-  "ai_prompts.list_versions": () => ({
-    versions: Array.from({ length: 12 }, (_, k) => promptVersion(12 - k)),
-    next: null,
+  "ai_prompts.get": (i) => {
+    const prompt = PROMPTS.find((p) => p.id === i.prompt || p.slug === i.prompt) ?? PROMPTS[0];
+    return prompt.type === "basic"
+      ? { prompt, version: basicVersion(Number(i.version ?? 3)) }
+      : { prompt, version: promptVersion(Number(i.version ?? 12)) };
+  },
+  "ai_prompts.list_versions": (i) =>
+    i.prompt === "brand-tone" || i.prompt === "prm_5"
+      ? { versions: [3, 2, 1].map(basicVersion), next: null }
+      : {
+          versions: Array.from({ length: 12 }, (_, k) => promptVersion(12 - k)),
+          next: null,
+        },
+  "ai_prompts.get_templating": () => ({
+    project_id: "prj_app",
+    env_id: "env_production",
+    project: "off",
+    env: null,
+    effective: "off",
   }),
   "ai_prompts.render": () => ({ model: "support-chat", messages: promptVersion(12).template }),
   "ai_eval_runs.list": () => page("runs", RUNS),
@@ -1034,6 +1078,28 @@ export const AI_OBS_SHOTS: AiShot[] = [
   { name: "satisfaction-settings", route: `${R}/satisfaction?view=settings`, ops: aiObsOps },
   { name: "prompts", route: `${R}/prompts`, ops: aiObsOps },
   { name: "prompt", route: `${R}/prompts/prm_1`, ops: aiObsOps },
+  { name: "prompt-basic", route: `${R}/prompts/prm_5`, ops: aiObsOps },
+  {
+    name: "prompt-new-basic",
+    route: `${R}/prompts`,
+    ops: aiObsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "New prompt" }).click();
+      await page.getByRole("button", { name: "Basic" }).click();
+      await page.getByLabel("Slug").fill("brand-tone");
+      await page.getByLabel("Text").fill(BRAND_TONE);
+    },
+  },
+  {
+    name: "prompt-convert",
+    route: `${R}/prompts/prm_1`,
+    ops: aiObsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Convert to basic" }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
   { name: "playground", route: `${R}/playground`, ops: aiObsOps },
   {
     name: "playground-run",

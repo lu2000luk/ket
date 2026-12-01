@@ -175,6 +175,7 @@ defmodule Ket.AI do
       Presets,
       Prompt,
       PromptLabel,
+      PromptTemplating,
       PromptVersion,
       Prompts,
       Probe,

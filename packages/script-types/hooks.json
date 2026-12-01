@@ -48,6 +48,7 @@
   ],
   "ops": [
     "ai.complete",
+    "ai.prompts.get",
     "ai.smart_decide",
     "appdb.query",
     "behavior.clusters",
@@ -165,6 +166,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -252,6 +254,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -370,6 +373,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -447,6 +451,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -565,6 +570,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -652,6 +658,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -770,6 +777,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -857,6 +865,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -975,6 +984,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1062,6 +1072,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1180,6 +1191,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1267,6 +1279,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1385,6 +1398,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1472,6 +1486,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1590,6 +1605,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1677,6 +1693,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1795,6 +1812,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -1882,6 +1900,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2011,6 +2030,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2098,6 +2118,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2218,6 +2239,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2295,6 +2317,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2424,6 +2447,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2511,6 +2535,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2640,6 +2665,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2727,6 +2753,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2853,6 +2880,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -2940,6 +2968,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3058,6 +3087,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3145,6 +3175,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3276,6 +3307,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3353,6 +3385,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3484,6 +3517,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3561,6 +3595,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3689,6 +3724,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3776,6 +3812,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3908,6 +3945,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -3985,6 +4023,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4111,6 +4150,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4188,6 +4228,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4306,6 +4347,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4383,6 +4425,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4499,6 +4542,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4606,6 +4650,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4713,6 +4758,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4820,6 +4866,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -4941,6 +4988,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5018,6 +5066,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5136,6 +5185,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5223,6 +5273,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5341,6 +5392,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5428,6 +5480,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5546,6 +5599,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5633,6 +5687,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5751,6 +5806,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5828,6 +5884,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -5946,6 +6003,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6033,6 +6091,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6151,6 +6210,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6238,6 +6298,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6356,6 +6417,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6433,6 +6495,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6551,6 +6614,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6628,6 +6692,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6746,6 +6811,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6833,6 +6899,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -6954,6 +7021,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -7031,6 +7099,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -7155,6 +7224,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -7242,6 +7312,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -7391,6 +7462,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -7478,6 +7550,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -7596,6 +7669,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",
@@ -7683,6 +7757,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
           "behavior.clusters",

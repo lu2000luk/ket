@@ -22,8 +22,10 @@ defmodule KetWeb.AI do
       chat), the Files API `/ai/v1/files` and the Batch API `/ai/v1/batches` (`KetWeb.AI.Batches`)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
-    * `GET /ai/v1/prompts/<slug>?label=<label>` (default `production`): the labelled managed prompt version
-      (04 §15.1, what `ket.ai.prompts.get` reads) with `ETag` = the version id; `If-None-Match` gets `304`
+    * `GET /ai/v1/prompts/<slug>?label=<label>` (default `production`): the labelled prompt version
+      (04 §15.1, what `ket.ai.prompts.get` reads) with `ETag` = the version id; `If-None-Match` gets `304`. A basic
+      prompt also has `type: "basic"` and `content`; a vk reads it only when its allowed models list
+      `ket/prompt:<slug>`
     * `GET /ai/v1/realtime?model=…` (WebSocket, OpenAI Realtime or Gemini Live by the target) and
       `GET /ai/ws/google.ai.generativelanguage.<v1beta|v1alpha>.GenerativeService.BidiGenerateContent` (Gemini Live,
       the model in the `setup` message): realtime sessions (04 §25.7), `KetWeb.AI.Realtime`
@@ -334,34 +336,31 @@ defmodule KetWeb.AI do
     |> send_resp(200, :json.encode(%{"object" => "list", "data" => aliases ++ direct}))
   end
 
+  defp prompt_visible?(%{kind: :vk, vk: vk}, slug, label),
+    do:
+      MapSet.member?(vk.allowed, "ket/prompt:" <> slug) or
+        MapSet.member?(vk.allowed, "ket/prompt:#{slug}@#{label}")
+
+  defp prompt_visible?(_auth, _slug, _label), do: true
+
   defp visible?(%{kind: :vk, vk: vk}, id), do: Budgets.model_allowed?(vk, id)
   defp visible?(_auth, _id), do: true
 
-  defp prompt(conn, %{env_id: env_id}, slug, rid) do
+  defp prompt(conn, %{env_id: env_id} = auth, slug, rid) do
     label =
       case conn.query_params["label"] do
         l when is_binary(l) and l != "" -> l
         _ -> Prompts.default_label()
       end
 
-    case Map.fetch(Snapshot.get(env_id).prompts, {slug, label}) do
+    case labelled_prompt(auth, env_id, slug, label) do
       {:ok, v} ->
         etag = ~s("#{v.id}")
 
         if header(conn, "if-none-match") == etag do
           conn |> put_resp_header("etag", etag) |> send_resp(304, "")
         else
-          body = %{
-            "slug" => slug,
-            "label" => label,
-            "version" => v.number,
-            "version_id" => v.id,
-            "model" => v.model,
-            "template" => v.template,
-            "variables_schema" => v.variables_schema,
-            "params" => v.params,
-            "cache_breakpoints" => v.cache_breakpoints
-          }
+          body = prompt_body(v, slug, label)
 
           conn
           |> put_resp_header("etag", etag)
@@ -377,6 +376,33 @@ defmodule KetWeb.AI do
           rid
         )
     end
+  end
+
+  # a vk reads a basic prompt only when its allowed models list it (as for %{ket:prompts:} placeholders)
+  defp labelled_prompt(auth, env_id, slug, label) do
+    case Map.fetch(Snapshot.get(env_id).prompts, {slug, label}) do
+      {:ok, %{prompt_type: "basic"}} = ok ->
+        if prompt_visible?(auth, slug, label), do: ok, else: :error
+
+      other ->
+        other
+    end
+  end
+
+  defp prompt_body(v, slug, label) do
+    %{
+      "slug" => slug,
+      "label" => label,
+      "version" => v.number,
+      "version_id" => v.id,
+      "model" => v.model,
+      "template" => v.template,
+      "variables_schema" => v.variables_schema,
+      "params" => v.params,
+      "cache_breakpoints" => v.cache_breakpoints,
+      "type" => v.prompt_type || "managed",
+      "content" => if(v.prompt_type == "basic", do: Prompts.text(v))
+    }
   end
 
   # a stored media output (04 §24.8); the env is the key's, so another env's outputs are not found

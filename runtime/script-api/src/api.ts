@@ -833,6 +833,27 @@ export const ai = defs(
       },
     ),
     eval: defs({}, { score: "ai.eval.score" }),
+    prompts: {
+      async get(
+        slug: string,
+        opts: { label?: string; version?: number; variables?: Obj } = {},
+      ): Promise<unknown> {
+        const r = (await cur().call("ai.prompts.get", {
+          prompt: slug,
+          label: opts.label,
+          version: opts.version,
+          variables: opts.variables,
+        })) as Obj;
+        return {
+          type: r.type,
+          version: r.version,
+          versionId: r.version_id,
+          content: r.content ?? null,
+          model: r.model ?? null,
+          messages: r.messages,
+        };
+      },
+    },
     async complete(req: Obj): Promise<unknown> {
       return cur().call("ai.complete", {
         model_alias: modelId(req.model),

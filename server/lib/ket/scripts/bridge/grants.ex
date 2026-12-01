@@ -14,7 +14,8 @@ defmodule Ket.Scripts.Bridge.Grants do
       the scheduled change writes (`flags.schedule_change`, `flags.update_scheduled_change`,
       `flags.cancel_scheduled_change`): `flags: "write"` (`"override"` allows `flags.override` only);
     * `flags.override`: `flags: "override" | "write"`;
-    * `ai.smart_decide`: `"decide"` in `ai`; `ai.complete`: `"complete"` in `ai`;
+    * `ai.smart_decide`: `"decide"` in `ai`; `ai.complete`: `"complete"` in `ai`; `ai.prompts.get`: `"prompts"`
+      in `ai`;
     * `jobs.enqueue`: `jobs: true`; `offers.grant` / `offers.revoke`: `offers: true`; `journeys.enroll`:
       `journeys: true`.
 
@@ -56,6 +57,7 @@ defmodule Ket.Scripts.Bridge.Grants do
 
   defp narrow(g, "ai.smart_decide", _), do: member(g, "ai", "decide")
   defp narrow(g, "ai.complete", _), do: member(g, "ai", "complete")
+  defp narrow(g, "ai.prompts.get", _), do: member(g, "ai", "prompts")
   defp narrow(g, "jobs.enqueue", _), do: flag(g, "jobs")
   defp narrow(g, "offers.grant", _), do: flag(g, "offers")
   defp narrow(g, "offers.revoke", _), do: flag(g, "offers")

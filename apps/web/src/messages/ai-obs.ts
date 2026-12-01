@@ -616,4 +616,25 @@ export const aiObsEn = {
   "aio.override_invalid": "Temperature is 0 to 2; max tokens a whole number above 0.",
   "aio.remove_target": "Remove {n}",
   "aio.source": "Source",
+  "aio.prompt_type": "Type",
+  "aio.prompt_managed": "Managed",
+  "aio.prompt_basic": "Basic",
+  "aio.prompt_managed_hint": "Messages, variables and a model. Call it as ket/prompt:{slug}.",
+  "aio.prompt_basic_hint": "A text that system prompts include as {placeholder}.",
+  "aio.prompt_text": "Text",
+  "aio.basic_editor_hint":
+    "Saving creates the next version. Requests insert this text where the placeholder is.",
+  "aio.use_in_system": "Use in a system prompt",
+  "aio.use_in_system_off": "AI request templating is off in {env}.",
+  "aio.templating_settings": "AI settings",
+  "aio.convert_to_basic": "Convert to basic",
+  "aio.convert_to_managed": "Convert to managed",
+  "aio.convert_basic_body":
+    "The latest version is copied as a basic text: its system messages are kept; the model, params, variables and other messages are dropped. Labels keep their versions, so ket/prompt:{slug} fails until you point them at a managed version.",
+  "aio.convert_managed_body":
+    "The latest text becomes the system message of a managed version on the model below. Labels keep their versions, so %{ket:prompts:{slug}} fails until you point them at a basic version.",
+  "aio.convert": "Convert",
+  "aio.converted": "Converted to {type}",
+  "aio.prompt_actions": "Prompt actions",
+  "aio.text_n_chars": "{n} characters",
 } as const;
