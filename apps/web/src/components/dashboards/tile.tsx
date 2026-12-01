@@ -19,7 +19,8 @@ import { DataTable } from "@/components/charts/chart-frame";
 import { toColumns } from "@/components/charts/data";
 import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
-import type { Range } from "@/components/filter-bar";
+import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
+import { isRange, type Range } from "@/components/filter-bar";
 import { renderMarkdown } from "@/components/git/highlight";
 import { EntityIcon } from "@/components/icons/entity-icon";
 import { KindLabel } from "@/components/insights/kinds";
@@ -96,13 +97,39 @@ export interface TileActions {
   onEditText: () => void;
 }
 
+/** A tile's grid placement: below `lg` tiles stack (stats and KPIs two by two) at their content's height; from `lg`
+ * they take their grid size. */
+export function tileSpan(tile: Tile) {
+  return {
+    className: cn(
+      tile.type === "stat" || tile.widget === "kpi" ? "col-span-6" : "col-span-12",
+      "lg:[grid-column:span_var(--w)/span_var(--w)] lg:[grid-row:span_var(--h)/span_var(--h)]",
+    ),
+    style: { "--w": tile.w, "--h": tile.h } as CSSProperties,
+  };
+}
+
+/** The dashboard context with a tile's `lock` (15 §5.1) applied: its own range and interval. */
+export function lockedCtx(tile: Tile, ctx: TileContext): TileContext {
+  const range = tile.lock?.range;
+  const interval = tile.lock?.interval;
+  if (!range && !interval) return ctx;
+  // shortcut: a locked range does not reach a SQL tile's {date_from}/{date_to}; recompute sqlVariables when one asks
+  return {
+    ...ctx,
+    ...(range && isRange(range) ? { range } : {}),
+    ...(interval ? { variables: { ...ctx.variables, interval } } : {}),
+  };
+}
+
 export function DashboardTile({
   tile,
-  insight,
+  insight: saved,
   insightsLoading,
   href,
-  ctx,
+  ctx: dashCtx,
   actions,
+  fill,
 }: {
   tile: Tile;
   insight: SavedInsight | undefined;
@@ -111,26 +138,52 @@ export function DashboardTile({
   href?: string;
   ctx: TileContext;
   actions: TileActions;
+  /** fills a grid cell its parent places (the view editor) instead of placing itself */
+  fill?: boolean;
 }) {
   const [refreshing, setRefreshing] = useState(0);
+  const lg = useMedia("(min-width: 1024px)");
+  const ctx = lockedCtx(tile, dashCtx);
+  // a query tile draws its inline AST as an unsaved insight
+  const insight =
+    tile.type === "query" && tile.query
+      ? ({
+          id: tile.id,
+          name: tile.title || t("views.query_tile"),
+          query: tile.query,
+          updated_at: JSON.stringify(tile.query),
+        } as SavedInsight)
+      : saved;
   const title =
     tile.title || insight?.name || (tile.type === "text" ? "" : t("dash.tile_missing_title"));
-  // below `lg` tiles stack (stats two by two) at their content's height; from `lg` they take their grid size
-  const style = { "--w": tile.w, "--h": tile.h } as CSSProperties;
-  const span = cn(
-    tile.type === "stat" ? "col-span-6" : "col-span-12",
-    "lg:[grid-column:span_var(--w)/span_var(--w)] lg:[grid-row:span_var(--h)/span_var(--h)]",
-  );
+  const placed = tileSpan(tile);
+  const span = fill ? "h-full" : placed.className;
+  const style = fill ? undefined : placed.style;
   const bodyPx = tilePx(tile.h) - HEADER_PX - GAP_PX;
-  const menu = (
-    <TileMenu
-      tile={tile}
-      href={insight ? href : undefined}
-      actions={actions}
-      onRefresh={tile.type === "text" ? undefined : () => setRefreshing((n) => n + 1)}
-    />
-  );
+  const onRefresh =
+    tile.type === "text" || tile.type === "widget" ? undefined : () => setRefreshing((n) => n + 1);
+  const menu =
+    actions.canWrite || onRefresh || (insight && href) ? (
+      <TileMenu
+        tile={tile}
+        href={insight && tile.type !== "query" ? href : undefined}
+        actions={actions}
+        onRefresh={onRefresh}
+      />
+    ) : null;
   const tick = ctx.refresh + refreshing;
+
+  if (tile.type === "widget")
+    return (
+      <div className={cn("relative min-w-0", span)} style={style} data-tile={tile.id}>
+        <WidgetBody
+          tile={tile}
+          range={ctx.range}
+          height={lg ? tilePx(tile.h) : undefined}
+          menu={menu}
+        />
+      </div>
+    );
 
   const body = (() => {
     if (tile.type === "text") return <Markdown text={tile.text ?? ""} />;

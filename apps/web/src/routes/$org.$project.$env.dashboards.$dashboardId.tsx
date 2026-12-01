@@ -8,6 +8,7 @@ import {
   BarChart3,
   ChevronDown,
   Ellipsis,
+  House,
   ListFilter,
   Pencil,
   Plus,
@@ -148,6 +149,14 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     onSuccess: (saved) => {
       onSaved(saved);
       toast.success(t("dash.defaults_saved"));
+    },
+    onError: (e) => toast.error(e),
+  });
+  // 15 §5.7: this dashboard's tiles and variables become the project's shared Overview
+  const asOverview = useOpMutation("dashboards.view_save", {
+    onSuccess: (v) => {
+      qc.setQueryData(["dashboards.view", { project_id: project.id, view_key: "overview" }], v);
+      toast.success(t("views.used_as_overview"));
     },
     onError: (e) => toast.error(e),
   });
@@ -293,6 +302,21 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                       <Pencil aria-hidden />
                       {t("dash.rename")}
                     </MenuItem>
+                    {can(project, "insights:admin") && (
+                      <MenuItem
+                        onClick={() =>
+                          asOverview.mutate({
+                            project_id: project.id,
+                            view_key: "overview",
+                            scope: "project",
+                            from_dashboard_id: d.id,
+                          })
+                        }
+                      >
+                        <House aria-hidden />
+                        {t("views.use_as_overview")}
+                      </MenuItem>
+                    )}
                     <MenuSeparator />
                     <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
                       <Trash2 aria-hidden />

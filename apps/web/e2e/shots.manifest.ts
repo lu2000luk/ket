@@ -5,6 +5,7 @@
 import type { Page } from "@playwright/test";
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
 import { cssText, PRESETS, type Triple } from "../src/lib/theme-derive";
+import { OVERVIEW_FALLBACK } from "../src/lib/views";
 import { AGENT_CHANGE_SHOTS, AGENT_SHOTS } from "./agent-fixtures";
 import { AI_OBS_SHOTS } from "./ai-obs.fixtures";
 import { FLAG_SHOTS } from "./flags.fixtures";
@@ -66,7 +67,7 @@ const env = (slug: string, kind: string) => ({
   kind,
 });
 // an owner also holds the special permissions (Ket.Authz @specials) that no Op declares, e.g. pii:read
-const perms = [...PERMISSIONS, "pii:read"];
+const perms = [...PERMISSIONS, "pii:read", "insights:admin"];
 
 /** A member who can see everything: org acme (Acme Inc) → projects app, web → production, staging, dev. */
 export const ME = {
@@ -133,7 +134,25 @@ const EVENTS = [
   ["share_clicked", 77, 64],
 ] as const;
 
+/** `dashboards.view` of the Overview (15 §5, owner item 3o) */
+const overviewView = (over: Record<string, unknown> = {}) => ({
+  view_key: "overview",
+  name: "Overview",
+  source: "default",
+  id: null,
+  tiles: OVERVIEW_FALLBACK,
+  variables: { range: "7d" },
+  version: 1,
+  base_version: null,
+  update_available: false,
+  hidden_tiles: 0,
+  project_customized: false,
+  updated_at: null,
+  ...over,
+});
+
 export const overviewOps: Record<string, Fixture> = {
+  "dashboards.view": overviewView(),
   "events.volume": (input: Record<string, unknown>) => {
     if (input.interval === "total")
       return {
@@ -208,7 +227,109 @@ export const overviewOps: Record<string, Fixture> = {
 
 const empty = (key: string) => ({ [key]: [], next: null });
 
+const personalTiles = [
+  {
+    id: "kpis",
+    type: "widget",
+    widget: "kpi_strip",
+    config: { metrics: ["events", "ai_spend"] },
+    w: 8,
+    h: 5,
+  },
+  { id: "k1", type: "widget", widget: "kpi", config: { metric: "ai_requests" }, w: 4, h: 2 },
+  {
+    id: "n1",
+    type: "text",
+    title: "This week",
+    text: "Checkout v2 rolls out to **50 %** on Thursday. Watch `purchase` and the APP-142 crash rate.",
+    w: 4,
+    h: 3,
+  },
+  {
+    id: "top_issues",
+    type: "widget",
+    widget: "issues.top_unresolved",
+    config: { limit: 5 },
+    w: 7,
+    h: 4,
+  },
+  { id: "top_events", type: "widget", widget: "events.top", config: { limit: 8 }, w: 5, h: 4 },
+];
+const viewOps = {
+  ...overviewOps,
+  "dashboards.view": overviewView({
+    source: "personal",
+    id: "dsh_p",
+    tiles: personalTiles,
+    base_version: 1,
+    project_customized: true,
+    hidden_tiles: 1,
+    updated_at: "2026-11-30T10:00:00Z",
+  }),
+  "insights.list": { insights: [], next: null },
+  "dashboards.widgets": {
+    widgets: [
+      ["kpi_strip", 12, 4],
+      ["kpi", 3, 2],
+      ["events.top", 6, 4],
+      ["issues.top_unresolved", 6, 4],
+      ["audit.recent", 12, 4],
+    ].map(([key, w, h]) => ({
+      key,
+      area: "overview",
+      w,
+      h,
+      permissions: [],
+      config: {},
+      available: true,
+    })),
+  },
+};
+
 export const SHOTS: Shot[] = [
+  // owner item 3o: the editable Overview (a personal layout, edit mode, the add-tile menu, widgets on a dashboard)
+  { area: "views", name: "overview-default", route: "/acme/app/production", ops: overviewOps },
+  { area: "views", name: "overview-personal", route: "/acme/app/production", ops: viewOps },
+  {
+    area: "views",
+    name: "overview-edit",
+    route: "/acme/app/production",
+    ops: viewOps,
+    clicks: ["Customize"],
+    widths: [1280, 768],
+  },
+  {
+    area: "views",
+    name: "overview-edit-add",
+    route: "/acme/app/production",
+    ops: viewOps,
+    clicks: ["Customize", "Add tile"],
+    widths: [1280],
+    play: async (page) => {
+      await page.getByRole("menuitem", { name: "Widget" }).hover();
+      await page.getByRole("menuitem", { name: "KPI: Events" }).waitFor();
+    },
+  },
+  {
+    area: "views",
+    name: "dashboard-widgets",
+    route: "/acme/app/production/dashboards/dsh_w",
+    ops: {
+      ...viewOps,
+      "dashboards.get": {
+        id: "dsh_w",
+        project_id: "prj_app",
+        name: "Overview (copy)",
+        description: null,
+        tiles: personalTiles,
+        variables: { range: "7d" },
+        created_by: "mem_1",
+        created_at: "2026-11-30T10:00:00Z",
+        updated_at: "2026-11-30T10:00:00Z",
+      },
+    },
+    widths: [1280],
+  },
   { area: "shell", name: "overview", route: "/acme/app/production", ops: overviewOps },
   {
     area: "shell",

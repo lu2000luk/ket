@@ -5,13 +5,20 @@ import { isRange, type Range, rangeBounds } from "@/components/filter-bar";
 import type { IconSpec } from "@/components/icons/entity-icon";
 import type { InsightFilter, InsightQuery, Interval } from "@/lib/insights/types";
 
-export type TileType = "insight" | "stat" | "text" | "view";
+export type TileType = "insight" | "stat" | "text" | "view" | "query" | "widget";
 
 export interface Tile {
   id: string;
   type: TileType;
   insight_id?: string;
   text?: string;
+  /** a `query` tile's inline insight AST (15 §5.1) */
+  query?: InsightQuery;
+  /** a `widget` tile's catalog key (`dashboards.widgets`) and config */
+  widget?: string;
+  config?: Record<string, unknown>;
+  /** pins the tile's range/interval over the dashboard variables */
+  lock?: { range?: string; interval?: Interval };
   title?: string;
   /** width in twelfths of the grid */
   w: number;

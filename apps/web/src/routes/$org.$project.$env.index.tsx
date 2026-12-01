@@ -1,531 +1,411 @@
-// Env overview (08 §2.5 "/", DESIGN.md "Overview pages"): a KPI strip (events, AI requests, AI spend; value, delta
-// vs the previous period, sparkline) whose selected tile drives one large chart with the previous period dashed,
-// then the top events, the top unresolved issues and the project's recent activity. The range sits top right
-// (`?range=`), the selected KPI in `?metric=`. Widgets the member cannot read are left out; each fails on its own.
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
-import type { Columns } from "@/components/charts/data";
-import { fmtBucket, fmtMicros } from "@/components/charts/format";
-import { TimeSeries } from "@/components/charts/time-series";
-import { type Column, DataGrid } from "@/components/data-grid";
-import { rangeBounds, TimeRangePicker, useRange, useUrlFilter } from "@/components/filter-bar";
-import { formatKpi, KpiCard, KpiStrip } from "@/components/kpi";
-import { Page, PageHeader, Panel, Section } from "@/components/page";
-import { ChartSkeleton, EmptyState, ListSkeleton, NoAccess, QueryError } from "@/components/states";
-import { StatusBadge } from "@/components/status-badge";
+// Env overview (08 §2.5 "/", DESIGN.md "Overview pages", 15 §5 views; owner item 3o): the `overview` view, a
+// dashboard layout of widget and insight tiles. Ket ships the default (a KPI strip driving one large chart, the top
+// events, the top unresolved issues, recent activity); "Customize" (from `md`) edits it in place: add, remove,
+// resize and rearrange tiles, then "Save for me" (a personal layout) or "Save for everyone" (`insights:admin`).
+// The ⋯ menu resets either and copies the view to a dashboard. The range sits top right (`?range=`), the selected
+// KPI in `?metric=`. Tiles the member cannot read are left out; each fails on its own.
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { BarChart3, ChevronDown, LayoutGrid, Plus, RotateCcw, Sparkles, Type } from "lucide-react";
+import { useState } from "react";
+import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
+import type { TileContext } from "@/components/dashboards/tile";
+import { ViewGrid } from "@/components/dashboards/view-grid";
+import { METRICS, WIDGET_NAMES, widgetAllowed } from "@/components/dashboards/widgets";
+import { TimeRangePicker, useRange } from "@/components/filter-bar";
+import { SaveDialog } from "@/components/insights/dialogs";
+import { Page, PageHeader } from "@/components/page";
+import { ChartSkeleton, Delayed, NoAccess } from "@/components/states";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ApiError, useOpQuery } from "@/lib/api";
-import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { useOpMutation, useOpQuery } from "@/lib/api";
+import { type Dashboard, SIZES, savedRange, sqlVariables, type Tile } from "@/lib/dashboards";
+import { t } from "@/lib/i18n";
+import type { SavedInsight } from "@/lib/insights/types";
 import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
+import {
+  type DashboardView,
+  newDefaultTiles,
+  newTileId,
+  OVERVIEW_FALLBACK,
+  type WidgetEntry,
+} from "@/lib/views";
 
 export const Route = createFileRoute("/$org/$project/$env/")({ component: Overview });
 
-interface VolumeRow {
-  event: string;
-  count: number;
-  users: number;
-  bucket?: string | null;
-}
-interface SpendRow {
-  window_start?: string;
-  requests?: number;
-  cost_micros?: number;
-}
-interface IssueRow {
-  id: string;
-  short_id?: string;
-  title?: string;
-  level?: string;
-  status?: string;
-  substatus?: string;
-  times_seen?: number;
-  last_seen_at?: string;
-}
-interface AuditRow {
-  id: string;
-  at?: string;
-  op?: string;
-  actor_id?: string;
-  actor_kind?: string;
-  resource_id?: string | null;
-  via?: string | null;
-}
-
-/** Sums of `value` per bucket start (epoch seconds), sorted; rows without a bucket are skipped. */
-export function perBucket<R>(
-  rows: R[],
-  bucket: (r: R) => string | null | undefined,
-  value: (r: R) => number | undefined,
-): { xs: number[]; ys: number[] } {
-  const m = new Map<number, number>();
-  for (const r of rows) {
-    const b = bucket(r);
-    if (!b) continue;
-    const x = Math.floor(new Date(b).getTime() / 1000);
-    if (Number.isNaN(x)) continue;
-    m.set(x, (m.get(x) ?? 0) + (value(r) ?? 0));
-  }
-  const xs = [...m.keys()].sort((a, b) => a - b);
-  return { xs, ys: xs.map((x) => m.get(x) as number) };
-}
-
-const nowMinute = () => Math.floor(Date.now() / 60_000) * 60_000;
-
-/** The current time rounded down to the minute, ticking every minute. */
-function useMinute() {
-  const [minute, setMinute] = useState(nowMinute);
-  useEffect(() => {
-    const id = setInterval(() => setMinute(nowMinute()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  return minute;
-}
-
-const sum = (ys: number[]) => ys.reduce((a, b) => a + b, 0);
-const is403 = (e: unknown) => e instanceof ApiError && e.status === 403;
-
-type Metric = "events" | "ai_requests" | "ai_spend";
+const VIEW = "overview";
 
 function Overview() {
   const { org, project, env } = Route.useRouteContext();
-  const [range] = useRange("7d");
-  // minute-rounded: the query keys stay put across renders, and move with the clock so an open tab stays live
-  const minute = useMinute();
-  const b = useMemo(() => rangeBounds(range, minute), [range, minute]);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
-  const events = can(project, "events:read");
-  const ai = can(project, "ai:read");
+  const readsViews = can(project, "insights:read");
+  const admin = can(project, "insights:admin");
+  const viewInput = { project_id: project.id, view_key: VIEW };
+  const viewKey = ["dashboards.view", viewInput];
+  const q = useOpQuery<DashboardView>("dashboards.view", viewInput, { enabled: readsViews });
+  // without the view (no insights:read, an error) Ket's default draws read-only, so the Overview never goes blank
+  const fallback = !readsViews || q.isError;
+  const view = q.data;
+  const [range] = useRange(view ? savedRange(view.variables) : "7d");
+  const [draft, setDraft] = useState<Tile[] | null>(null);
+  const [dialog, setDialog] = useState<"insight" | "text" | "copy" | { text: Tile } | null>(null);
+  const editing = draft !== null;
+  const saved = fallback ? OVERVIEW_FALLBACK : (view?.tiles ?? []);
+  const tiles = (draft ?? saved).filter(
+    (x) => x.type !== "widget" || widgetAllowed(x, project, org),
+  );
+  const needsInsights = editing || tiles.some((x) => x.insight_id);
+  const insights = useOpQuery<{ insights: SavedInsight[] }>(
+    "insights.list",
+    { project_id: project.id },
+    { enabled: needsInsights },
+  );
+  const catalog = useOpQuery<{ widgets: WidgetEntry[] }>(
+    "dashboards.widgets",
+    { project_id: project.id },
+    { enabled: editing },
+  );
+
+  const put = (v: DashboardView) => qc.setQueryData(viewKey, v);
+  const save = useOpMutation<DashboardView>("dashboards.view_save", {
+    onError: (e) => toast.error(e),
+  });
+  const reset = useOpMutation<DashboardView>("dashboards.view_reset", {
+    onError: (e) => toast.error(e),
+  });
+  const create = useOpMutation<Dashboard>("dashboards.create", {
+    onSuccess: (d) => {
+      toast.success(t("views.copied"));
+      void navigate({ href: `${base}/dashboards/${d.id}` });
+    },
+  });
+
+  const saveAs = (
+    scope: "personal" | "project",
+    next: Tile[],
+    extra: Record<string, unknown> = {},
+  ) =>
+    save.mutate(
+      {
+        ...viewInput,
+        scope,
+        tiles: next,
+        // conditional on the layout last read when it is the one being written
+        ...(view?.updated_at && view.source === scope
+          ? { expected_updated_at: view.updated_at }
+          : {}),
+        ...extra,
+      },
+      {
+        onSuccess: (v) => {
+          put(v);
+          setDraft(null);
+          toast.success(t(scope === "project" ? "views.saved_everyone" : "views.saved_me"));
+        },
+      },
+    );
+  const resetTo = (scope: "personal" | "project") => {
+    const before = view;
+    reset.mutate(
+      { ...viewInput, scope },
+      {
+        onSuccess: (v) => {
+          put(v);
+          if (before)
+            toast.undo(
+              t(scope === "project" ? "views.reset_default_done" : "views.reset_mine_done"),
+              () =>
+                save.mutate(
+                  { ...viewInput, scope, tiles: before.tiles, variables: before.variables },
+                  { onSuccess: put },
+                ),
+            );
+        },
+      },
+    );
+  };
+  const addTile = (tile: Omit<Tile, "id">) =>
+    setDraft((d) => (d ? [...d, { ...tile, id: newTileId(d) } as Tile] : d));
+  const removeTile = (tile: Tile, index: number) => {
+    setDraft((d) => (d ? d.filter((x) => x.id !== tile.id) : d));
+    toast.undo(t("dash.tile_removed"), () =>
+      setDraft((d) => (d ? [...d.slice(0, index), tile, ...d.slice(index)] : d)),
+    );
+  };
+
+  const ctx: TileContext = {
+    envId: env.id,
+    timeZone: project.timezone,
+    range,
+    variables: view?.variables ?? {},
+    sqlVariables: sqlVariables(range, view?.variables ?? {}),
+    refresh: 0,
+  };
+  const updates = view?.update_available
+    ? newDefaultTiles(view.tiles, view.default?.tiles ?? [])
+    : [];
 
   return (
     <Page>
-      <PageHeader title={t("overview.title", { env: env.name })} actions={<TimeRangePicker />} />
-      {events || ai ? (
-        <Metrics
-          envId={env.id}
-          bounds={b}
-          events={events}
-          ai={ai}
-          timeZone={project.timezone}
-          base={base}
-        />
-      ) : (
+      <PageHeader
+        title={t("overview.title", { env: env.name })}
+        meta={
+          view?.source === "personal" ? (
+            <Badge variant="secondary">{t("views.personal")}</Badge>
+          ) : undefined
+        }
+        actions={
+          <>
+            <TimeRangePicker fallback={view ? savedRange(view.variables) : "7d"} />
+            {editing ? (
+              <AddTileMenu
+                widgets={(catalog.data?.widgets ?? []).filter(
+                  (w) => w.available && WIDGET_NAMES[w.key],
+                )}
+                canKpi={(m) =>
+                  widgetAllowed(
+                    { id: "", type: "widget", widget: "kpi", config: { metric: m }, w: 3, h: 2 },
+                    project,
+                    org,
+                  )
+                }
+                onInsight={() => setDialog("insight")}
+                onText={() => setDialog("text")}
+                onWidget={(w, config) =>
+                  addTile({
+                    type: "widget",
+                    widget: w.key,
+                    w: w.w,
+                    h: w.h,
+                    ...(config ? { config } : {}),
+                  })
+                }
+              />
+            ) : (
+              view &&
+              !fallback && (
+                <Button
+                  variant="outline"
+                  className="hidden md:inline-flex"
+                  onClick={() => setDraft(view.tiles)}
+                >
+                  <LayoutGrid aria-hidden />
+                  {t("views.customize")}
+                </Button>
+              )
+            )}
+          </>
+        }
+        overflow={
+          view && !fallback && !editing ? (
+            <>
+              {view.source === "personal" && (
+                <MenuItem onClick={() => resetTo("personal")}>
+                  <RotateCcw aria-hidden />
+                  {t("views.reset_mine")}
+                </MenuItem>
+              )}
+              {updates.length > 0 && (
+                <MenuItem
+                  onClick={() =>
+                    saveAs(
+                      view.source === "project" ? "project" : "personal",
+                      [...view.tiles, ...updates],
+                      {
+                        base_version: view.version,
+                      },
+                    )
+                  }
+                >
+                  <Sparkles aria-hidden />
+                  {t("views.add_new_default", { n: updates.length })}
+                </MenuItem>
+              )}
+              {can(project, "insights:write") && (
+                <MenuItem onClick={() => setDialog("copy")}>
+                  <Plus aria-hidden />
+                  {t("views.save_as_dashboard")}
+                </MenuItem>
+              )}
+              {admin && view.source === "project" && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem variant="destructive" onClick={() => resetTo("project")}>
+                    <RotateCcw aria-hidden />
+                    {t("views.reset_default")}
+                  </MenuItem>
+                </>
+              )}
+            </>
+          ) : undefined
+        }
+      />
+
+      {readsViews && q.isPending ? (
+        <Delayed>
+          <ChartSkeleton height={240} />
+        </Delayed>
+      ) : tiles.length === 0 && !editing ? (
         <NoAccess />
+      ) : (
+        <ViewGrid
+          tiles={tiles}
+          ctx={ctx}
+          insights={new Map((insights.data?.insights ?? []).map((i) => [i.id, i]))}
+          insightsLoading={insights.isPending && needsInsights}
+          base={base}
+          editing={editing}
+          onChange={setDraft}
+          onRemove={removeTile}
+          onEditText={(tile) => setDialog({ text: tile })}
+        />
       )}
-      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
-        {events && <TopEvents envId={env.id} bounds={b} range={range} base={base} />}
-        {can(project, "issues:read") && <TopIssues envId={env.id} base={base} />}
-        {can(org, "audit:read") && (
-          <div className="min-w-0 lg:col-span-2">
-            <RecentActivity orgId={org.id} projectId={project.id} />
+
+      {editing && (
+        <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-popover px-4 py-3 transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:transition-opacity">
+          {(view?.hidden_tiles ?? 0) > 0 && (
+            <p className="text-meta text-muted-foreground">
+              {t("views.hidden_kept", { n: view?.hidden_tiles ?? 0 })}
+            </p>
+          )}
+          <div className="ms-auto flex flex-wrap items-center gap-2">
+            <Button variant="ghost" onClick={() => setDraft(null)} disabled={save.isPending}>
+              {t("views.discard")}
+            </Button>
+            <Button
+              variant={admin ? "outline" : "default"}
+              loading={save.isPending && save.variables?.scope === "personal"}
+              onClick={() => saveAs("personal", draft ?? [])}
+            >
+              {t("views.save_me")}
+            </Button>
+            {admin && (
+              <Button
+                loading={save.isPending && save.variables?.scope === "project"}
+                onClick={() => saveAs("project", draft ?? [])}
+              >
+                {t("views.save_everyone")}
+              </Button>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      <InsightPickerDialog
+        open={dialog === "insight"}
+        insights={insights.data?.insights ?? []}
+        onClose={() => setDialog(null)}
+        onPick={async ({ insight, type }) =>
+          addTile({
+            type,
+            insight_id: insight.id,
+            ...(type === "stat" ? { w: 3, h: 1 } : SIZES.m),
+          })
+        }
+      />
+      <TextTileDialog
+        open={dialog === "text" || (typeof dialog === "object" && dialog !== null)}
+        initial={typeof dialog === "object" && dialog ? dialog.text : undefined}
+        onClose={() => setDialog(null)}
+        onSave={async ({ title, text }) => {
+          const editingTile = typeof dialog === "object" && dialog ? dialog.text : null;
+          if (editingTile)
+            setDraft((d) =>
+              d
+                ? d.map((x) =>
+                    x.id === editingTile.id ? { ...x, text, title: title || undefined } : x,
+                  )
+                : d,
+            );
+          else addTile({ type: "text", text, w: 6, h: 2, ...(title ? { title } : {}) });
+        }}
+      />
+      <SaveDialog
+        open={dialog === "copy"}
+        title={t("views.save_as_dashboard")}
+        name={t("views.copy_name", { name: t("overview.title", { env: env.name }) })}
+        description=""
+        onClose={() => setDialog(null)}
+        onSave={({ name, description }) =>
+          create.mutateAsync({
+            project_id: project.id,
+            name,
+            ...(description ? { description } : {}),
+            tiles: view?.tiles ?? [],
+            variables: view?.variables ?? {},
+          })
+        }
+      />
     </Page>
   );
 }
 
-function Metrics({
-  envId,
-  bounds: b,
-  events,
-  ai,
-  timeZone,
-  base,
+function AddTileMenu({
+  widgets,
+  canKpi,
+  onInsight,
+  onText,
+  onWidget,
 }: {
-  envId: string;
-  bounds: ReturnType<typeof rangeBounds>;
-  events: boolean;
-  ai: boolean;
-  timeZone: string;
-  base: string;
+  widgets: WidgetEntry[];
+  canKpi: (metric: string) => boolean;
+  onInsight: () => void;
+  onText: () => void;
+  onWidget: (w: WidgetEntry, config?: Record<string, unknown>) => void;
 }) {
-  const [metricParam, setMetric] = useUrlFilter("metric");
-  const live = { staleTime: 0 };
-  const cur = useOpQuery<{ rows: VolumeRow[] }>(
-    "events.volume",
-    { env_id: envId, interval: b.interval, from: b.from, to: b.to, limit: 10_000 },
-    { ...live, enabled: events },
-  );
-  const prev = useOpQuery<{ rows: VolumeRow[] }>(
-    "events.volume",
-    { env_id: envId, interval: b.interval, from: b.prevFrom, to: b.prevTo, limit: 10_000 },
-    { ...live, enabled: events },
-  );
-  const spend = useOpQuery<{ rows: SpendRow[] }>(
-    "ai_spend.query",
-    { env_id: envId, period: b.interval, from: b.from, to: b.to },
-    { ...live, enabled: ai },
-  );
-  const spendPrev = useOpQuery<{ rows: SpendRow[] }>(
-    "ai_spend.query",
-    { env_id: envId, period: b.interval, from: b.prevFrom, to: b.prevTo },
-    { ...live, enabled: ai },
-  );
-
-  const ev = perBucket(
-    cur.data?.rows ?? [],
-    (r) => r.bucket,
-    (r) => r.count,
-  );
-  const evPrev = perBucket(
-    prev.data?.rows ?? [],
-    (r) => r.bucket,
-    (r) => r.count,
-  );
-  const req = perBucket(
-    spend.data?.rows ?? [],
-    (r) => r.window_start,
-    (r) => r.requests,
-  );
-  const reqPrev = perBucket(
-    spendPrev.data?.rows ?? [],
-    (r) => r.window_start,
-    (r) => r.requests,
-  );
-  const cost = perBucket(
-    spend.data?.rows ?? [],
-    (r) => r.window_start,
-    (r) => r.cost_micros,
-  );
-  const costPrev = perBucket(
-    spendPrev.data?.rows ?? [],
-    (r) => r.window_start,
-    (r) => r.cost_micros,
-  );
-
-  // a 403 on the events side drops its tile; the area says "no access" once when nothing is left
-  const eventsOk = events && !is403(cur.error) && !is403(prev.error);
-
-  const tiles: {
-    id: Metric;
-    label: string;
-    on: boolean;
-    q: typeof cur | typeof spend;
-    value: number | undefined;
-    previous: number | undefined;
-    series: { xs: number[]; ys: number[] };
-    prevSeries: { xs: number[]; ys: number[] };
-    format: (n: number) => string;
-  }[] = [
-    {
-      id: "events",
-      label: t("overview.kpi_events"),
-      on: eventsOk,
-      q: cur,
-      // the whole window, bucketed or not (a server without buckets still totals)
-      value: cur.data ? sum((cur.data.rows ?? []).map((r) => r.count ?? 0)) : undefined,
-      previous: prev.data ? sum((prev.data.rows ?? []).map((r) => r.count ?? 0)) : undefined,
-      series: ev,
-      prevSeries: evPrev,
-      format: formatKpi,
-    },
-    {
-      id: "ai_requests",
-      label: t("overview.kpi_ai_requests"),
-      on: ai,
-      q: spend,
-      value: spend.data ? sum(req.ys) : undefined,
-      previous: spendPrev.data ? sum(reqPrev.ys) : undefined,
-      series: req,
-      prevSeries: reqPrev,
-      format: formatKpi,
-    },
-    {
-      id: "ai_spend",
-      label: t("overview.kpi_ai_spend"),
-      on: ai,
-      q: spend,
-      value: spend.data ? sum(cost.ys) : undefined,
-      previous: spendPrev.data ? sum(costPrev.ys) : undefined,
-      series: cost,
-      prevSeries: costPrev,
-      format: (n) => fmtMicros(n),
-    },
-  ];
-  const shown = tiles.filter((k) => k.on);
-  const selected = shown.find((k) => k.id === metricParam) ?? shown[0];
-  if (!selected) return <NoAccess />;
-
-  const cols: Columns = {
-    xs: selected.series.xs,
-    ys: [selected.series.ys],
-    labels: [selected.label],
-  };
-  const compare: Columns = {
-    xs: selected.prevSeries.xs,
-    ys: [selected.prevSeries.ys],
-    labels: [t("overview.previous_period")],
-  };
-  const fmtX = (x: number) => fmtBucket(x, b.interval, timeZone);
-  const tableRows = () => cols.xs.map((x, i) => [fmtX(x), selected.format(cols.ys[0][i] ?? 0)]);
-
   return (
-    <Section>
-      <KpiStrip label={t("overview.kpis")}>
-        {shown.map((k) => (
-          <KpiCard
-            key={k.id}
-            label={k.label}
-            value={k.value}
-            previous={k.previous}
-            series={k.series.ys}
-            format={k.format}
-            exact={k.id === "ai_spend" ? (n) => fmtMicros(n) : formatNumber}
-            loading={k.q.isPending}
-            error={k.q.isError}
-            selected={k.id === selected.id}
-            onSelect={
-              shown.length > 1
-                ? () => setMetric(k.id === shown[0].id ? undefined : k.id)
-                : undefined
-            }
-          />
-        ))}
-      </KpiStrip>
-      <Panel className="p-4">
-        {selected.q.isError ? (
-          <QueryError error={selected.q.error} retry={() => selected.q.refetch()} className="" />
-        ) : selected.q.isPending ? (
-          <ChartSkeleton height={240} />
-        ) : cols.xs.length === 0 ? (
-          <EmptyState
-            variant="first-run"
-            title={t("overview.no_data")}
-            action={
-              selected.id === "events" ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  render={<Link to={`${base}/settings/ingest` as "/"} />}
-                >
-                  {t("overview.setup_ingest")}
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <ChartFrame
-            label={t("overview.chart", { metric: selected.label })}
-            title={selected.label}
-            timeZone={timeZone}
-            summary={t("overview.chart_summary", {
-              metric: selected.label,
-              total: selected.format(sum(selected.series.ys)),
-            })}
-            csv={() => ({ columns: ["", selected.label], rows: tableRows() })}
-            table={() => (
-              <DataTable
-                caption={selected.label}
-                columns={["", selected.label]}
-                rows={tableRows()}
-              />
-            )}
-          >
-            {(describedBy) => (
-              <TimeSeries
-                cols={cols}
-                compare={compare}
-                mode="area"
-                height={240}
-                label={t("overview.chart", { metric: selected.label })}
-                describedBy={describedBy}
-                interval={b.interval}
-                timeZone={timeZone}
-                format={selected.format}
-              />
-            )}
-          </ChartFrame>
+    <Menu>
+      <MenuTrigger render={<Button variant="outline" />}>
+        <Plus aria-hidden />
+        {t("dash.add_tile")}
+        <ChevronDown aria-hidden className="-me-1 opacity-70" />
+      </MenuTrigger>
+      <MenuPopup align="end" className="min-w-48">
+        <MenuItem onClick={onInsight}>
+          <BarChart3 aria-hidden />
+          {t("dash.add_insight_ellipsis")}
+        </MenuItem>
+        <MenuItem onClick={onText}>
+          <Type aria-hidden />
+          {t("dash.add_text_ellipsis")}
+        </MenuItem>
+        {widgets.length > 0 && (
+          <MenuSub>
+            <MenuSubTrigger>
+              <LayoutGrid aria-hidden />
+              {t("views.add_widget")}
+            </MenuSubTrigger>
+            <MenuSubPopup className="min-w-48">
+              {widgets.flatMap((w) =>
+                w.key === "kpi"
+                  ? METRICS.filter(canKpi).map((m) => (
+                      <MenuItem key={`kpi-${m}`} onClick={() => onWidget(w, { metric: m })}>
+                        {t("views.widget_kpi_of", { metric: t(`overview.kpi_${m}`) })}
+                      </MenuItem>
+                    ))
+                  : [
+                      <MenuItem key={w.key} onClick={() => onWidget(w)}>
+                        {t(WIDGET_NAMES[w.key])}
+                      </MenuItem>,
+                    ],
+              )}
+            </MenuSubPopup>
+          </MenuSub>
         )}
-      </Panel>
-    </Section>
-  );
-}
-
-function TopEvents({
-  envId,
-  bounds: b,
-  range,
-  base,
-}: {
-  envId: string;
-  bounds: ReturnType<typeof rangeBounds>;
-  range: string;
-  base: string;
-}) {
-  // live analytics: never stale (08 §2.6). The op's max limit, so the list ranks every name. 7 days is the
-  // server's default window, so the default range asks without bounds.
-  const q = useOpQuery<{ rows: VolumeRow[] }>(
-    "events.volume",
-    {
-      env_id: envId,
-      interval: "total",
-      limit: 10_000,
-      ...(range === "7d" ? {} : { from: b.from, to: b.to }),
-    },
-    { staleTime: 0 },
-  );
-  // the KPI area already says "no access" for events
-  if (is403(q.error)) return null;
-  const columns: Column<VolumeRow>[] = [
-    {
-      id: "event",
-      header: t("overview.event"),
-      cell: (r) => <span className="font-mono text-mono">{r.event}</span>,
-      title: (r) => r.event,
-    },
-    {
-      id: "count",
-      header: t("overview.count"),
-      numeric: true,
-      cell: (r) => formatNumber(r.count),
-    },
-    {
-      id: "users",
-      header: t("overview.users"),
-      numeric: true,
-      cell: (r) => formatNumber(r.users),
-    },
-  ];
-  return (
-    <Section
-      title={t("overview.top_events")}
-      description={t("overview.top_events_body")}
-      actions={
-        <Button size="xs" variant="ghost" render={<Link to={`${base}/events/explore` as "/"} />}>
-          {t("overview.view_all")}
-        </Button>
-      }
-    >
-      {q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} className="" />
-      ) : (
-        <DataGrid
-          id="overview-top-events"
-          controls={false}
-          label={t("overview.top_events")}
-          columns={columns}
-          rows={q.data ? (q.data.rows ?? []).slice(0, 10) : undefined}
-          rowKey={(r) => r.event}
-          loading={q.isPending}
-          empty={<EmptyState variant="first-run" title={t("overview.no_events")} />}
-        />
-      )}
-    </Section>
-  );
-}
-
-function TopIssues({ envId, base }: { envId: string; base: string }) {
-  const q = useOpQuery<{ issues?: IssueRow[] }>("issues.list", {
-    env_id: envId,
-    status: "unresolved",
-    sort: "priority",
-    limit: 5,
-  });
-  return (
-    <Section
-      title={t("overview.top_issues")}
-      description={t("overview.top_issues_body")}
-      actions={
-        <Button size="xs" variant="ghost" render={<Link to={`${base}/issues` as "/"} />}>
-          {t("overview.view_all")}
-        </Button>
-      }
-    >
-      {/* flex-1: as tall as Top events beside it, the empty state centered in that height */}
-      <Panel className="flex flex-1 flex-col">
-        {q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} className="m-3" />
-        ) : q.isPending ? (
-          <div className="p-4">
-            <ListSkeleton rows={5} />
-          </div>
-        ) : (q.data?.issues ?? []).length === 0 ? (
-          <div className="flex flex-1 items-center justify-center">
-            <EmptyState variant="no-results" title={t("overview.no_issues")} />
-          </div>
-        ) : (
-          <ul className="divide-y">
-            {(q.data?.issues ?? []).map((i) => (
-              <li key={i.id}>
-                <Link
-                  to={`${base}/issues/${i.id}` as "/"}
-                  className="flex min-w-0 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted focus-visible:bg-muted"
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium" title={i.title}>
-                      {i.title ?? i.short_id}
-                    </span>
-                    <span className="flex items-center gap-2 text-meta text-muted-foreground">
-                      <span className="font-mono">{i.short_id}</span>
-                      {i.last_seen_at && (
-                        <time dateTime={i.last_seen_at} title={formatDateTime(i.last_seen_at)}>
-                          {formatAgo(i.last_seen_at)}
-                        </time>
-                      )}
-                    </span>
-                  </span>
-                  <StatusBadge status={i.substatus ?? i.status} />
-                  <span
-                    className="w-14 text-end text-meta tabular-nums"
-                    title={formatNumber(i.times_seen ?? 0)}
-                  >
-                    {formatKpi(i.times_seen ?? 0)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-    </Section>
-  );
-}
-
-function RecentActivity({ orgId, projectId }: { orgId: string; projectId: string }) {
-  const q = useOpQuery<{ entries?: AuditRow[] }>("audit.list", {
-    org_id: orgId,
-    project: projectId,
-    limit: 8,
-  });
-  return (
-    <Section title={t("overview.activity")}>
-      <Panel>
-        {q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} className="m-3" />
-        ) : q.isPending ? (
-          <div className="p-4">
-            <ListSkeleton rows={6} />
-          </div>
-        ) : (q.data?.entries ?? []).length === 0 ? (
-          <EmptyState variant="no-results" title={t("overview.no_activity")} />
-        ) : (
-          <ol className="divide-y">
-            {(q.data?.entries ?? []).map((e) => (
-              <li key={e.id} className="flex min-w-0 items-center gap-3 px-4 py-2.5">
-                <span className="min-w-0 flex-1 truncate">
-                  <span className="text-muted-foreground">
-                    {e.actor_kind ?? t("overview.someone")}
-                  </span>{" "}
-                  <span className="font-mono text-mono">{e.op}</span>
-                  {e.resource_id && (
-                    <span className="text-muted-foreground"> · {e.resource_id}</span>
-                  )}
-                </span>
-                {e.at && (
-                  <time
-                    dateTime={e.at}
-                    title={formatDateTime(e.at)}
-                    className="shrink-0 text-meta text-muted-foreground"
-                  >
-                    {formatAgo(e.at)}
-                  </time>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-      </Panel>
-    </Section>
+      </MenuPopup>
+    </Menu>
   );
 }
