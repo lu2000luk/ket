@@ -1,4 +1,5 @@
 // Flag shapes as the flags Ops return them (05 §2.1, §4.4) and the pure helpers the flag screens share.
+import type { IconSpec } from "@/components/icons/entity-icon";
 export type ValueType = "boolean" | "string" | "number" | "integer" | "enum" | "json";
 export const VALUE_TYPES: ValueType[] = ["boolean", "string", "number", "integer", "enum", "json"];
 
@@ -44,6 +45,8 @@ export interface FlagDefinition {
   key: string;
   name: string;
   description: string | null;
+  /** owner item 3n */
+  icon?: IconSpec | null;
   value_type: ValueType;
   variants: Variant[];
   value_schema: Record<string, unknown> | null;

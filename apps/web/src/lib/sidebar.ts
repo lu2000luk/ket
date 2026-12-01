@@ -3,6 +3,7 @@
 // dismissed agent change lines (`ket:agent:dismissed:<member>`). Every access is wrapped: with storage blocked the choices live in
 // memory for this page.
 import { useCallback, useMemo, useSyncExternalStore } from "react";
+import type { IconSpec } from "@/components/icons/entity-icon";
 
 const memory = new Map<string, string>();
 const listeners = new Set<() => void>();
@@ -84,10 +85,14 @@ export function useSectionOpen(
 
 // --- pins ---------------------------------------------------------------------------------------------------------
 
-/** A pinned page: its path below the env (so pins follow an env switch) and the label it had when pinned. */
+/**
+ * A pinned page: its path below the env (so pins follow an env switch), the label it had when pinned and the
+ * entity's icon (owner item 3n), kept current while the page is open.
+ */
 export interface Pin {
   path: string;
   label: string;
+  icon?: IconSpec | null;
 }
 
 const NO_PINS: Pin[] = [];
@@ -107,6 +112,8 @@ export interface Pins {
   isPinned: (path: string) => boolean;
   /** pins `path` (once), or unpins it when already pinned */
   toggle: (pin: Pin) => void;
+  /** changes a pinned page's stored fields (no-op when it is not pinned or nothing changes) */
+  update: (path: string, patch: Partial<Omit<Pin, "path">>) => void;
 }
 
 export function usePins(member: string, project: string | undefined): Pins {
@@ -128,7 +135,19 @@ export function usePins(member: string, project: string | undefined): Pins {
     },
     [key],
   );
-  return { pins, isPinned, toggle };
+  const update = useCallback(
+    (path: string, patch: Partial<Omit<Pin, "path">>) => {
+      const now = parse(get(key), isPins, NO_PINS);
+      const at = now.findIndex((p) => p.path === path);
+      if (at < 0) return;
+      const merged = { ...now[at], ...patch };
+      if (merged.icon == null) delete merged.icon;
+      if (JSON.stringify(merged) === JSON.stringify(now[at])) return;
+      set(key, JSON.stringify(now.map((p, i) => (i === at ? merged : p))));
+    },
+    [key],
+  );
+  return { pins, isPinned, toggle, update };
 }
 
 // --- dismissed agent change lines ---------------------------------------------------------------------------------

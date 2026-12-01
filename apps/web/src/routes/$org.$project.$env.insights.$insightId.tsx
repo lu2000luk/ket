@@ -36,7 +36,8 @@ function SavedInsightPage() {
   const { viz, ...ast } = ins.query as InsightQuery & { viz?: Viz };
   return (
     <InsightEditor
-      key={`${ins.id}-${env.id}-${ins.updated_at}`}
+      // a save resets the editor; an icon change (owner item 3n) keeps unsaved edits
+      key={`${ins.id}-${env.id}-${ins.name}-${ins.description ?? ""}-${JSON.stringify(ins.query)}`}
       org={org}
       project={project}
       env={env}

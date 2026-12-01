@@ -1,6 +1,7 @@
 // The setup of an experiment (05 §8.1, §8.4), shared by the wizard (`/experiments/new`) and the setup tab of a
 // draft: basics, assignment (flag, rule, control, layer), metrics (primary, secondary, guardrails) and analysis
 // (engine, alpha, sequential, CUPED, correction, guardrail stop) with the power calculator (`experiments.power`).
+
 import { useMutation } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useId, useState } from "react";
@@ -8,6 +9,7 @@ import { MetricSheet } from "@/components/experiments/metric-sheet";
 import { Choice } from "@/components/flags/choice";
 import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
 import { SplitRuleDialog } from "@/components/flags/split-rule-dialog";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -247,6 +249,9 @@ export function AssignmentFields({
           options={(flags.data?.flags ?? [])
             .filter((x) => !x.archived_at)
             .map((x) => [x.key, x.name && x.name !== x.key ? `${x.name} (${x.key})` : x.key])}
+          iconOf={(k) => (
+            <EntityIcon icon={flags.data?.flags.find((x) => x.key === k)?.icon} kind="flag" />
+          )}
           onChange={(v) => {
             set("flag", v);
             set("rule_id", "");

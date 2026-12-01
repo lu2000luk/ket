@@ -37,6 +37,7 @@ defmodule Ket.Insights.Saved do
     field :description, :string
     field :query, Ket.Types.JSON
     field :view_name, :string
+    field :icon, Ket.Types.Icon
     field :created_by, :string
     timestamps()
     field :deleted_at, :utc_datetime_usec
@@ -45,7 +46,7 @@ defmodule Ket.Insights.Saved do
   @doc false
   def changeset(i, attrs) do
     i
-    |> cast(attrs, [:name, :description, :query, :view_name])
+    |> cast(attrs, [:name, :description, :query, :view_name, :icon])
     |> validate_required([:name, :query])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 1000)

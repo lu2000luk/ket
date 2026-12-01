@@ -3,6 +3,7 @@ defmodule Ket.Ops.Dashboards.Dashboard do
   # the saved dashboard (`dsh_`) and the shared schemas of `dashboards.*` (02 §10.9, §15)
   require OpenApiSpex
   alias Ket.Insights.Dashboards
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   @doc false
@@ -52,13 +53,14 @@ defmodule Ket.Ops.Dashboards.Dashboard do
       description: %Schema{type: :string, nullable: true},
       tiles: %Schema{type: :array, items: %Schema{type: :object, additionalProperties: true}},
       variables: %Schema{type: :object, additionalProperties: true},
+      icon: Icon.schema(),
       created_by: %Schema{type: :string, nullable: true},
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
   })
 
-  @fields [:id, :project_id, :name, :description, :tiles, :variables, :created_by]
+  @fields [:id, :project_id, :name, :description, :tiles, :variables, :icon, :created_by]
 
   @doc false
   def render(d),
@@ -117,6 +119,7 @@ defmodule Ket.Ops.Dashboards.Create do
 
   alias Ket.Insights.Dashboards
   alias Ket.Ops.Dashboards.Dashboard
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -132,7 +135,8 @@ defmodule Ket.Ops.Dashboards.Create do
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
         description: %Schema{type: :string, maxLength: 1000},
         tiles: %Schema{type: :array, maxItems: 50, items: Dashboard.tile_schema()},
-        variables: Dashboard.variables_schema()
+        variables: Dashboard.variables_schema(),
+        icon: Icon.input()
       },
       required: [:project_id, :name],
       additionalProperties: false
@@ -145,7 +149,7 @@ defmodule Ket.Ops.Dashboards.Create do
     description: """
     Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved
     insight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level
-    variables (date range, interval, filters, SQL params) that apply to every tile.
+    variables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.
     """,
     permission: "insights:write",
     resource_key: {:dashboard, :name},
@@ -175,9 +179,11 @@ defmodule Ket.Ops.Dashboards.Create do
 
   @impl true
   def run(actor, input, opts) do
-    attrs = input |> Ket.Op.params() |> Map.delete(:project_id)
+    project_id = opts[:target].project_id
 
-    with {:ok, d} <- Dashboards.create(opts[:target].project_id, attrs, actor.id) do
+    with {:ok, icon} <- Icon.attrs(input, opts),
+         attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :icon]) |> Map.merge(icon),
+         {:ok, d} <- Dashboards.create(project_id, attrs, actor.id) do
       {:ok, Dashboard.render(d), %{name: [nil, d.name]}}
     end
   end
@@ -188,6 +194,7 @@ defmodule Ket.Ops.Dashboards.Update do
 
   alias Ket.Insights.Dashboards
   alias Ket.Ops.Dashboards.Dashboard
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -205,6 +212,7 @@ defmodule Ket.Ops.Dashboards.Update do
         description: %Schema{type: :string, maxLength: 1000},
         tiles: %Schema{type: :array, maxItems: 50, items: Dashboard.tile_schema()},
         variables: Dashboard.variables_schema(),
+        icon: Icon.input(),
         expected_updated_at: %Schema{
           type: :string,
           format: :"date-time",
@@ -220,8 +228,8 @@ defmodule Ket.Ops.Dashboards.Update do
     name: "dashboards.update",
     summary: "Update a dashboard",
     description: """
-    Changes a dashboard's name, description, tiles (the whole list, in layout order) or variables; fields not
-    passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.
+    Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or
+    variables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.
     `expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.
     """,
     permission: "insights:write",
@@ -248,9 +256,11 @@ defmodule Ket.Ops.Dashboards.Update do
   @impl true
   def run(actor, input, opts) do
     project_id = opts[:target].project_id
-    attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :id])
 
-    with {:ok, old} <- Dashboards.get(project_id, input.id),
+    with {:ok, icon} <- Icon.attrs(input, opts),
+         attrs =
+           input |> Ket.Op.params() |> Map.drop([:project_id, :id, :icon]) |> Map.merge(icon),
+         {:ok, old} <- Dashboards.get(project_id, input.id),
          :ok <- renamable(actor, input.name, opts[:target]),
          {:ok, d} <- Dashboards.update(project_id, input.id, attrs) do
       {:ok, Dashboard.render(d),

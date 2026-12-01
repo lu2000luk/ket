@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { EntityIcon, type EntityKind, type IconSpec } from "@/components/icons/entity-icon";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
@@ -24,6 +25,14 @@ import { cn } from "@/lib/utils";
 
 /** Set by the app shell: a page's breadcrumb goes to the top bar, so the path shows once (DESIGN.md "Page header"). */
 export const PageCrumbs = createContext<((crumbs: Crumb[] | null) => void) | null>(null);
+
+/**
+ * Set by the app shell: the entity icon of the page (`EntityIconButton`), for its pin in the sidebar. The path it was
+ * published for keeps one page's icon off the next page's pin during a navigation.
+ */
+export const PageIcon = createContext<
+  ((entry: { path: string; icon: IconSpec | null } | null) => void) | null
+>(null);
 
 /**
  * How many first-run empty states (`EmptyState firstRun`) the page shows: while one does, the header's create action
@@ -64,6 +73,9 @@ export function HideWhenEmpty({ children }: { children: ReactNode }) {
 
 export interface Crumb {
   label: ReactNode;
+  /** an entity's icon in front of the label (owner item 3n); `kind` draws its fallback */
+  icon?: IconSpec | null;
+  kind?: EntityKind;
   /** a built href; the last crumb (the current page) has none */
   href?: string;
   /** search params carried by the link (a list's filters, so "back" returns to the same view) */
@@ -80,6 +92,7 @@ export interface PageTab {
 
 export function PageHeader({
   title,
+  icon,
   description,
   actions,
   overflow,
@@ -90,6 +103,8 @@ export function PageHeader({
   className,
 }: {
   title: ReactNode;
+  /** an entity's icon left of the title block (`EntityIconButton`, 40 square) */
+  icon?: ReactNode;
   /** live facts only (counts, status, the env/branch/currency shown, an id); never what the page is (DESIGN.md) */
   description?: ReactNode;
   /** at most one primary action (DESIGN.md checklist 1); the rest secondary or ghost; 32 high */
@@ -108,7 +123,10 @@ export function PageHeader({
   const latest = useRef(breadcrumb);
   latest.current = breadcrumb;
   const crumbKey = breadcrumb
-    ?.map((c) => `${typeof c.label === "string" ? c.label : ""}|${c.href ?? ""}`)
+    ?.map(
+      (c) =>
+        `${typeof c.label === "string" ? c.label : ""}|${c.href ?? ""}|${c.icon ? JSON.stringify(c.icon) : ""}`,
+    )
     .join("/");
   useEffect(() => {
     if (!setCrumbs || crumbKey === undefined) return;
@@ -120,17 +138,27 @@ export function PageHeader({
       {!setCrumbs && breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
         {/* basis: below ~20rem beside the actions the title block wraps the actions under it instead of squeezing */}
-        <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
-          <h1 className="min-w-0 break-words text-title">{title}</h1>
-          {description && (
-            <p className="max-w-prose text-body text-muted-foreground">{description}</p>
-          )}
-          {meta && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
-              {meta}
-            </div>
-          )}
-          {children}
+        <div className="flex min-w-0 flex-[1_1_20rem] items-start gap-3">
+          {icon}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h1
+              className={cn(
+                "min-w-0 break-words text-title",
+                icon && !meta && !description && "py-1.5",
+              )}
+            >
+              {title}
+            </h1>
+            {description && (
+              <p className="max-w-prose text-body text-muted-foreground">{description}</p>
+            )}
+            {meta && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
+                {meta}
+              </div>
+            )}
+            {children}
+          </div>
         </div>
         {(actions || overflow) && (
           // centered on the title's 28px line box
@@ -202,6 +230,11 @@ export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: str
   );
 }
 
+function CrumbIcon({ crumb }: { crumb: Crumb }) {
+  if (!crumb.icon && !crumb.kind) return null;
+  return <EntityIcon icon={crumb.icon} kind={crumb.kind} size={14} />;
+}
+
 export function Breadcrumb({ items, className }: { items: Crumb[]; className?: string }) {
   return (
     <nav aria-label={t("shell.breadcrumb")} className={cn("min-w-0", className)}>
@@ -215,16 +248,20 @@ export function Breadcrumb({ items, className }: { items: Crumb[]; className?: s
                 <Link
                   to={c.href as "/"}
                   search={c.search as never}
-                  className="max-w-48 truncate rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex max-w-48 items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {c.label}
+                  <CrumbIcon crumb={c} />
+                  <span className="min-w-0 truncate">{c.label}</span>
                 </Link>
               ) : (
-                <span
-                  className={cn("truncate", last && "text-foreground")}
-                  aria-current={last ? "page" : undefined}
-                >
-                  {c.label}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <CrumbIcon crumb={c} />
+                  <span
+                    className={cn("min-w-0 truncate", last && "text-foreground")}
+                    aria-current={last ? "page" : undefined}
+                  >
+                    {c.label}
+                  </span>
                 </span>
               )}
               {!last && (

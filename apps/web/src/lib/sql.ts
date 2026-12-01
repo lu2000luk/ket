@@ -1,5 +1,6 @@
 // SQL editor helpers (02 §10.7, §10.9): the Op shapes the editor reads and the pure bits the page and tests share.
 
+import type { IconSpec } from "@/components/icons/entity-icon";
 import type { InsightFilter } from "@/lib/insights/types";
 
 export type Dialect = "ketql" | "clickhouse";
@@ -116,6 +117,8 @@ export interface Insight {
   description: string | null;
   query: SqlInsightQuery | Record<string, unknown>;
   view_name: string | null;
+  /** owner item 3n */
+  icon?: IconSpec | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

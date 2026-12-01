@@ -460,7 +460,7 @@ defmodule Ket.Ops.Shares.View do
         target: %Schema{
           type: :object,
           description:
-            "type, id, name, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}]",
+            "type, id, name, icon, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}]",
           additionalProperties: true
         },
         range: %Schema{type: :string},
@@ -598,6 +598,7 @@ defmodule Ket.Ops.Shares.View do
            type: "dashboard",
            id: d.id,
            name: d.name,
+           icon: d.icon,
            description: d.description,
            interval: d.variables["interval"],
            tiles: Enum.map(tiles, fn {tile, i} -> public_tile(tile, i) end)
@@ -620,6 +621,7 @@ defmodule Ket.Ops.Shares.View do
            type: "insight",
            id: i.id,
            name: i.name,
+           icon: i.icon,
            description: i.description,
            interval: nil,
            tiles: [public_tile(tile, i)]

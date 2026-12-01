@@ -29,6 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { ShareDialog } from "@/components/shares/share-dialog";
@@ -135,6 +136,7 @@ export function InsightEditor({
   const update = useOpMutation<SavedInsight>("insights.update", {
     onSuccess: () => toast.success(t("insights.saved")),
   });
+  const setIcon = useOpMutation<SavedInsight>("insights.update");
   const del = useOpMutation("insights.delete", {
     onSuccess: () => {
       toast.success(t("insights.deleted"));
@@ -200,8 +202,20 @@ export function InsightEditor({
       <PageHeader
         breadcrumb={[
           { label: t("insights.title"), href: `${base}/insights` },
-          { label: saved?.name ?? t("insights.new") },
+          { label: saved?.name ?? t("insights.new"), icon: saved?.icon, kind: "insight" },
         ]}
+        icon={
+          saved && (
+            <EntityIconButton
+              icon={saved.icon}
+              kind="insight"
+              disabled={!canWrite}
+              onChange={(icon) =>
+                setIcon.mutateAsync({ project_id: project.id, id: saved.id, icon })
+              }
+            />
+          )
+        }
         title={saved?.name ?? t("insights.new")}
         description={saved?.description ?? undefined}
         meta={

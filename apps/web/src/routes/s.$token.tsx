@@ -2,6 +2,7 @@
 // embed frames. A stripped read-only shell: no navigation, agent or command palette. The token is the only
 // credential (`shares.view`); viewers pick a range the share allows and refresh, nothing else. Signed embed URLs
 // carry `exp`, `filters` and `sig`, passed through as they came; `?theme=light|dark` pins the theme for embeds.
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronDown, Lock, RefreshCw } from "lucide-react";
@@ -16,6 +17,7 @@ import {
   tilePx,
 } from "@/components/dashboards/tile";
 import { isRange, type Range } from "@/components/filter-bar";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { KindLabel } from "@/components/insights/kinds";
 import type { Viz } from "@/components/insights/result-view";
 import { Panel } from "@/components/page";
@@ -122,8 +124,14 @@ function SharedPage() {
         )}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className={cn("min-w-0 break-words", embed ? "text-section" : "text-title")}>
-            {v.target.name}
+          <h1
+            className={cn(
+              "flex min-w-0 items-center gap-2 break-words",
+              embed ? "text-section" : "text-title",
+            )}
+          >
+            {v.target.icon && <EntityIcon icon={v.target.icon} size={embed ? 16 : 24} />}
+            <span className="min-w-0">{v.target.name}</span>
           </h1>
           {v.target.description && !embed && (
             <p className="max-w-prose text-body text-muted-foreground">{v.target.description}</p>

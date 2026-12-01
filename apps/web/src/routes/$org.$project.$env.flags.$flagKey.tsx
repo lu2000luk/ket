@@ -6,6 +6,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { LocalityBadge } from "@/components/flags/kex-input";
 import { useFlag, useToggle } from "@/components/flags/use-flag";
+import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader, type PageTab } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { QueryError } from "@/components/states";
@@ -13,7 +14,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { opQuery, useOpQuery } from "@/lib/api";
+import { opQuery, useOpMutation, useOpQuery } from "@/lib/api";
 import type { MessageKey } from "@/lib/i18n";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -44,6 +45,7 @@ function FlagLayout() {
   const { flagKey } = Route.useParams();
   const q = useFlag(env.id, flagKey);
   const toggle = useToggle(env.id);
+  const setIcon = useOpMutation("flags.update_definition");
   const pending = useOpQuery<{ approval_requests: unknown[] }>("approval_requests.list", {
     env_id: env.id,
     subject: flagKey,
@@ -66,7 +68,22 @@ function FlagLayout() {
   return (
     <Page>
       <PageHeader
-        breadcrumb={[{ label: t("flags.title"), href: base }, { label: flagKey }]}
+        breadcrumb={[
+          { label: t("flags.title"), href: base },
+          { label: flagKey, icon: f?.icon, kind: "flag" },
+        ]}
+        icon={
+          f && (
+            <EntityIconButton
+              icon={f.icon}
+              kind="flag"
+              disabled={!can(project, "flags:write")}
+              onChange={(icon) =>
+                setIcon.mutateAsync({ project_id: project.id, key: flagKey, icon })
+              }
+            />
+          )
+        }
         title={
           f ? (
             <span className="block truncate" title={f.name}>

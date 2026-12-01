@@ -114,6 +114,7 @@ defmodule Ket.Ops.Experiments.Update do
   @moduledoc "Op `experiments.update` (05 §8.1, §16)."
 
   alias Ket.Ops.Experiments.{Experiment, Fields}
+  alias Ket.Ops.Icon
 
   defmodule Input do
     @moduledoc false
@@ -123,7 +124,10 @@ defmodule Ket.Ops.Experiments.Update do
     OpenApiSpex.schema(%{
       title: "ExperimentsUpdateInput",
       type: :object,
-      properties: Map.merge(Fields.editable(), Experiment.ref_properties()),
+      properties:
+        Fields.editable()
+        |> Map.merge(Experiment.ref_properties())
+        |> Map.put(:icon, Icon.input()),
       required: [:env_id, :id],
       additionalProperties: false
     })
@@ -135,7 +139,8 @@ defmodule Ket.Ops.Experiments.Update do
     description: """
     Changes an experiment; fields not passed are kept. Draft and stopped experiments take every field but key and
     flag; running ones only name, hypothesis, metrics, analysis and stop_on_guardrail (the rule and layer are
-    frozen while running). Concluded and archived experiments are read-only.
+    frozen while running). Concluded and archived experiments are read-only, except the icon (any status; null
+    removes it).
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -160,10 +165,13 @@ defmodule Ket.Ops.Experiments.Update do
   @impl true
   def run(_actor, input, opts) do
     env = opts[:target].env_id
-    attrs = Fields.attrs(input)
+    attrs = input |> Fields.attrs() |> Map.delete(:icon)
 
-    with {:ok, old} <- Ket.Experiments.get(env, input.id),
-         {:ok, e} <- Ket.Experiments.update(env, input.id, attrs) do
+    with {:ok, icon} <- Icon.attrs(input, opts),
+         {:ok, old} <- Ket.Experiments.get(env, input.id),
+         {:ok, e} <- update(env, input.id, attrs, icon) do
+      attrs = Map.merge(attrs, icon)
+
       changes =
         for k <- Map.keys(attrs),
             k in Map.keys(e),
@@ -171,6 +179,16 @@ defmodule Ket.Ops.Experiments.Update do
             do: {k, [Map.get(old, k), Map.get(e, k)]}
 
       {:ok, Experiment.render(e), changes}
+    end
+  end
+
+  # the icon is display only, so it is set in any status and alone skips the field update
+  defp update(env, id, attrs, icon) when attrs == %{} and icon != %{},
+    do: Ket.Experiments.set_icon(env, id, icon.icon)
+
+  defp update(env, id, attrs, icon) do
+    with {:ok, e} <- Ket.Experiments.update(env, id, attrs) do
+      if icon == %{}, do: {:ok, e}, else: Ket.Experiments.set_icon(env, e.id, icon.icon)
     end
   end
 end

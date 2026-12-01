@@ -16,3 +16,11 @@ Matomo Device Detector regexes (https://github.com/matomo-org/device-detector), 
 MaxMind DB test databases (https://github.com/maxmind/MaxMind-DB, commit c454a21f31fd17f2843f16094e9afb3a14a42078)
   server/test/fixtures/geoip/GeoIP2-City-Test.mmdb and GeoLite2-ASN-Test.mmdb, test fixtures only. Licensed under the
   Apache License 2.0 or the MIT License, at your option. Copyright MaxMind, Inc.
+
+Twemoji graphics (https://github.com/jdecked/twemoji), v17.0.3
+  Copyright Twitter, Inc and other contributors; maintained by jdecked. The emoji SVGs under apps/web/public/emoji
+  (served by the dashboard for entity icons) are licensed under the Creative Commons Attribution 4.0 International
+  License (https://creativecommons.org/licenses/by/4.0/); a copy is in apps/web/public/emoji/LICENSE-GRAPHICS.txt.
+
+Emojibase data (https://github.com/milesj/emojibase), emojibase-data 17.0.0
+  Emoji labels, tags and groups in apps/web/src/components/icons/emoji-data.json. Licensed under the MIT License.

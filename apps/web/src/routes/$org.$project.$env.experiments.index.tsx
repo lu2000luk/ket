@@ -1,12 +1,14 @@
 // Experiments of this env (08 §2.5 `/experiments`, 05 §8): a status summary, URL-synced status chips and search,
 // and the list with each experiment's flag rule, primary metric, run time and decision. New experiments start in
 // the setup wizard; metrics have their own page.
+
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FlaskConical, Plus } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { ExperimentStatus } from "@/components/experiments/results";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -72,10 +74,13 @@ function ExperimentsPage() {
       cell: (e) => (
         <Link
           to={`${base}/${encodeURIComponent(e.key)}` as "/"}
-          className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
+          className="flex min-w-0 items-center gap-2 outline-none hover:underline focus-visible:underline"
         >
-          <span className="truncate font-medium">{e.name}</span>
-          <span className="truncate text-mono text-muted-foreground">{e.key}</span>
+          <EntityIcon icon={e.icon} kind="experiment" />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{e.name}</span>
+            <span className="truncate text-mono text-muted-foreground">{e.key}</span>
+          </span>
         </Link>
       ),
     },

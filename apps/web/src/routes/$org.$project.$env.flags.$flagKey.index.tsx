@@ -22,6 +22,7 @@ import { ScheduleDialog, type ScheduledChange, ScheduledItem } from "@/component
 import { ServeEditor, serveValid } from "@/components/flags/serve-editor";
 import { inlineCount, MAX_INLINE, TargetsEditor } from "@/components/flags/targets-editor";
 import { useApprovalSent, useFlag } from "@/components/flags/use-flag";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { Panel, Section } from "@/components/page";
 import { ListSkeleton } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -652,6 +653,7 @@ function ExperimentsPanel({
                 to={`${base}/${encodeURIComponent(e.key)}` as "/"}
                 className="flex min-w-0 items-center gap-2 p-3 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
+                <EntityIcon icon={e.icon} kind="experiment" />
                 <span className="min-w-0 flex-1 truncate font-medium text-body">{e.name}</span>
                 <code className="text-mono text-muted-foreground">{e.rule_id}</code>
                 <StatusBadge status={e.status} label={t(`exp.status_${e.status}` as MessageKey)} />

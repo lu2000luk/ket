@@ -2,7 +2,8 @@
 // X in staging", any Op through the runner). Entities load only while it is open and only where the member may read.
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { EntityIcon, type EntityKind, iconOf } from "@/components/icons/entity-icon";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -43,6 +44,8 @@ export interface PaletteItem {
   label: string;
   hint?: string;
   keywords?: string;
+  /** an entity's icon (owner item 3n) */
+  icon?: ReactNode;
   run: () => void;
 }
 interface PaletteGroup {
@@ -54,14 +57,26 @@ interface FlagRow {
   key: string;
   name?: string | null;
   enabled: boolean;
+  icon?: unknown;
 }
 interface Named {
   id: string;
   name: string;
   slug?: string;
+  key?: string;
+  icon?: unknown;
 }
 
+const entityIcon = (icon: unknown, kind: EntityKind) => (
+  <EntityIcon icon={iconOf(icon)} kind={kind} size={16} />
+);
+
 const ENTITY_LIMIT = 100;
+const ENTITY_OF: Partial<Record<string, EntityKind>> = {
+  insights: "insight",
+  dashboards: "dashboard",
+  experiments: "experiment",
+};
 
 export function CommandPalette({
   open,
@@ -108,6 +123,18 @@ export function CommandPalette({
         field: "scripts",
       },
       { op: "insights.list", input: p, perm: "insights:read", field: "insights" },
+      {
+        op: "dashboards.list",
+        input: { ...p, limit: ENTITY_LIMIT },
+        perm: "insights:read",
+        field: "dashboards",
+      },
+      {
+        op: "experiments.list",
+        input: { ...e, limit: ENTITY_LIMIT },
+        perm: "experiments:read",
+        field: "experiments",
+      },
       {
         op: "cohorts.list",
         input: { ...p, limit: ENTITY_LIMIT },
@@ -198,6 +225,7 @@ export function CommandPalette({
               id: `flag:${f.key}`,
               label: t("palette.flag", { name: f.name || f.key }),
               keywords: f.key,
+              icon: entityIcon(f.icon, "flag"),
               run: () => go(`${base}/flags/${encodeURIComponent(f.key)}`),
             });
             if (can(project, "flags:write"))
@@ -212,19 +240,27 @@ export function CommandPalette({
                   env.kind === "production" ? setConfirm({ flag: f, env }) : runToggle(f, env),
               });
           } else if (s.op === "events.list_definitions") {
-            const d = row as { name: string };
+            const d = row as { name: string; icon?: unknown };
             entities.push({
               id: `event:${d.name}`,
               label: t("palette.event", { name: d.name }),
+              icon: entityIcon(d.icon, "event"),
               run: () => go(`${base}/events/definitions/${encodeURIComponent(d.name)}`),
             });
           } else {
             const r = row as Named;
-            const kind = s.op.split(".")[0] as "scripts" | "insights" | "cohorts";
+            const kind = s.op.split(".")[0] as
+              | "scripts"
+              | "insights"
+              | "cohorts"
+              | "dashboards"
+              | "experiments";
+            const entity = ENTITY_OF[kind];
             entities.push({
               id: `${kind}:${r.id}`,
               label: t(`palette.${kind}`, { name: r.name }),
-              keywords: r.slug,
+              keywords: r.slug ?? r.key,
+              icon: entity ? entityIcon(r.icon, entity) : undefined,
               run: () => go(`${base}/${kind}/${encodeURIComponent(r.id)}`),
             });
           }
@@ -329,6 +365,7 @@ export function CommandPalette({
                             item.run();
                           }}
                         >
+                          {item.icon}
                           <span className="truncate">{item.label}</span>
                           {item.hint && (
                             <CommandShortcut className="max-w-64 truncate">

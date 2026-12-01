@@ -1,4 +1,5 @@
 // Experiment shapes as the experiments Ops return them (05 §8) and the pure helpers the experiment screens share.
+import type { IconSpec } from "@/components/icons/entity-icon";
 
 export type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
 export const EXPERIMENT_STATUSES: ExperimentStatus[] = [
@@ -23,6 +24,8 @@ export interface Experiment {
   id: string;
   key: string;
   name: string;
+  /** owner item 3n */
+  icon?: IconSpec | null;
   hypothesis: string | null;
   flag_key: string | null;
   rule_id: string;

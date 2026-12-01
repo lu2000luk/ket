@@ -1,6 +1,8 @@
 // Public links and embeds (`shl_`, `shares.*`, 08 §2.14): what members see of a share, what `shares.view` returns
 // to an anonymous viewer, and the snippets the share dialog hands out.
+
 import type { Range } from "@/components/filter-bar";
+import type { IconSpec } from "@/components/icons/entity-icon";
 import type { Viz } from "@/components/insights/result-view";
 import type { Interval } from "@/lib/insights/types";
 
@@ -55,6 +57,8 @@ export interface SharedView {
     type: "dashboard" | "insight";
     id: string;
     name: string;
+    /** owner item 3n */
+    icon?: IconSpec | null;
     description?: string | null;
     interval?: Interval | null;
     tiles: SharedTile[];

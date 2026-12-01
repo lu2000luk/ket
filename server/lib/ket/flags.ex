@@ -24,6 +24,7 @@ defmodule Ket.Flags do
       Ket.Repo,
       Ket.Shard,
       Ket.Tenancy,
+      Ket.Types.Icon,
       Ket.Types.JSON,
       Ket.UserKV,
       Ket.Webhooks

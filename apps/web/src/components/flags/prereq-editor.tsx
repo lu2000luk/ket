@@ -1,6 +1,8 @@
 // Prerequisite flags (05 §4.4 step 4): this flag serves its off variant unless each listed flag serves one of the
 // chosen variants. The server refuses cycles and chains deeper than 5.
+
 import { Plus, Trash2 } from "lucide-react";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { Button } from "@/components/ui/button";
 import { Picker } from "@/components/ui/picker";
 import type { EnvFlag, Prerequisite } from "@/lib/flags";
@@ -46,6 +48,7 @@ export function PrereqEditor({
                   value: f.key,
                   label: f.name || f.key,
                   hint: f.name ? f.key : undefined,
+                  icon: <EntityIcon icon={f.icon} kind="flag" />,
                 }))}
                 onChange={(k) => k != null && set(i, { flag: k, variants: [] })}
               />

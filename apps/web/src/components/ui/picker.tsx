@@ -22,6 +22,8 @@ export interface PickerOption {
   group?: string;
   /** the trigger's text for this option once selected (default: `label`) */
   short?: string;
+  /** a leading icon (an entity's icon, owner item 3n): before the label, and in the trigger of a single pick */
+  icon?: React.ReactNode;
 }
 
 /** The values in display order: the selected options first, each part in option order. */
@@ -112,6 +114,7 @@ export function Picker(props: PickerProps): React.ReactElement {
           <CheckIcon aria-hidden className="size-4" />
         </Combobox.ItemIndicator>
         <span className="col-start-2 flex min-w-0 items-center gap-2">
+          {o?.icon}
           <span className="max-w-full shrink-0 truncate">{o?.label ?? v}</span>
           {o?.hint && (
             <span className="ms-auto min-w-0 truncate text-meta text-muted-foreground">
@@ -164,8 +167,14 @@ export function Picker(props: PickerProps): React.ReactElement {
             )}
           </span>
         ) : (
-          <span className={cn("flex-1 truncate", selected.length === 0 && "text-gray-600")}>
-            {summary}
+          <span
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2",
+              selected.length === 0 && "text-gray-600",
+            )}
+          >
+            {selected.length === 1 && by.get(selected[0])?.icon}
+            <span className="min-w-0 truncate">{summary}</span>
           </span>
         )}
         <ChevronsUpDownIcon className={selectTriggerIconClassName} />

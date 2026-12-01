@@ -3,6 +3,7 @@ defmodule Ket.Ops.Events.Schemas do
   # shared output schemas and rendering of the `events.*` definition Ops (02 §13)
 
   alias Ket.Events.Builtin
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   @dt %Schema{type: :string, format: :"date-time", nullable: true}
@@ -23,6 +24,7 @@ defmodule Ket.Ops.Events.Schemas do
         tags: %Schema{type: :array, items: %Schema{type: :string}},
         verified: %Schema{type: :boolean},
         hidden: %Schema{type: :boolean},
+        icon: Icon.schema(),
         builtin: %Schema{type: :boolean},
         first_seen: @dt,
         last_seen: @dt,
@@ -59,6 +61,7 @@ defmodule Ket.Ops.Events.Schemas do
       tags: d.tags || [],
       verified: d.verified,
       hidden: d.hidden,
+      icon: d.icon,
       builtin: Builtin.builtin?(d.name),
       first_seen: d.first_seen,
       last_seen: d.last_seen,
@@ -273,6 +276,7 @@ defmodule Ket.Ops.Events.UpdateDefinition do
   @moduledoc "Op `events.update_definition` (02 §13, §15)."
 
   alias Ket.Ops.Events.{GetDefinition, Schemas}
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -294,7 +298,8 @@ defmodule Ket.Ops.Events.UpdateDefinition do
         },
         tags: Schemas.tags(),
         verified: %Schema{type: :boolean},
-        hidden: %Schema{type: :boolean}
+        hidden: %Schema{type: :boolean},
+        icon: Icon.input()
       },
       required: [:project_id, :name],
       additionalProperties: false
@@ -305,7 +310,7 @@ defmodule Ket.Ops.Events.UpdateDefinition do
     name: "events.update_definition",
     summary: "Describe, tag, verify or hide an event",
     description: """
-    Sets the description, tags, verified and hidden flags of an event name (created if never seen, so a schema can
+    Sets the description, tags, icon (null removes it), verified and hidden flags of an event name (created if never seen, so a schema can
     be declared first). Omitted fields are kept. Verified names are the allowlist of the environment setting
     strict_schema: other names are still stored but marked $unverified. Hidden names leave pickers and lists.
     Applies to every environment of the project at once.
@@ -347,12 +352,15 @@ defmodule Ket.Ops.Events.UpdateDefinition do
 
   @impl true
   def run(_actor, input, opts) do
-    attrs = input |> Ket.Op.params() |> Map.take([:description, :tags, :verified, :hidden])
+    project_id = opts[:target].project_id
 
-    with {:ok, d, old} <-
-           Ket.Events.update_definition(opts[:target].project_id, input.name, attrs) do
+    with {:ok, icon} <- Icon.attrs(input, opts),
+         attrs =
+           input |> Ket.Op.params() |> Map.take([:description, :tags, :verified, :hidden]),
+         {:ok, d, old} <-
+           Ket.Events.update_definition(project_id, input.name, Map.merge(attrs, icon)) do
       {:ok, %{definition: Schemas.render_definition(d)},
-       Schemas.changes(old || %{}, d, [:description, :tags, :verified, :hidden])}
+       Schemas.changes(old || %{}, d, [:description, :tags, :verified, :hidden, :icon])}
     end
   end
 end

@@ -1,6 +1,8 @@
 // The insight AST (02 §10.2) is typed from @ket/api's `insights.query` input; results are typed here from the shapers
 // (`Ket.Insights.*` moduledocs), since the OpenAPI output schemas leave series as plain objects.
+
 import type { OpInput } from "@ket/api";
+import type { IconSpec } from "@/components/icons/entity-icon";
 
 type QueryInput = OpInput<"insights.query">;
 export type InsightQuery = Omit<QueryInput, "env_id" | "refresh" | "async" | "wait_ms">;
@@ -251,6 +253,8 @@ export interface SavedInsight {
   description: string | null;
   query: InsightQuery | ({ kind: "sql" } & Record<string, unknown>);
   view_name: string | null;
+  /** owner item 3n */
+  icon?: IconSpec | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

@@ -1,7 +1,9 @@
 // Shapes and helpers of the users / events / cohorts pages (#100). Types mirror the Op outputs in
 // server/priv/openapi/ket.json (`@ket/api` generated types) for the fields these pages read.
+
 import { keepPreviousData, type QueryKey, useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import type { IconSpec } from "@/components/icons/entity-icon";
 import { type OpInput, type OpName, useApi } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 
@@ -75,6 +77,8 @@ export interface EventRow {
 
 export interface EventDefinition {
   name: string;
+  /** owner item 3n */
+  icon?: IconSpec | null;
   description?: string | null;
   tags?: string[];
   verified?: boolean;

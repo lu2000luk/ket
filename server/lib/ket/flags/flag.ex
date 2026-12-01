@@ -25,6 +25,7 @@ defmodule Ket.Flags.Flag do
     field :expires_on, :date
     field :client_visible, :boolean, default: true
     field :archived_at, :utc_datetime_usec
+    field :icon, Ket.Types.Icon
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end

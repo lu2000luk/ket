@@ -13,6 +13,7 @@ import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
 import { type RolloutPlan, RolloutProgress } from "@/components/flags/rollouts";
 import { describePatch, type ScheduledChange } from "@/components/flags/scheduled";
 import { useToggle } from "@/components/flags/use-flag";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge, toneFromVariant } from "@/components/status-badge";
@@ -208,11 +209,14 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
       cell: (f) => (
         <Link
           to={`${base}/${encodeURIComponent(f.key)}` as "/"}
-          className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
+          className="flex min-w-0 items-center gap-2 outline-none hover:underline focus-visible:underline"
         >
-          <span className="truncate font-medium">{f.name || f.key}</span>
-          <span className="truncate text-mono text-muted-foreground" title={f.key}>
-            {f.key}
+          <EntityIcon icon={f.icon} kind="flag" />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{f.name || f.key}</span>
+            <span className="truncate text-mono text-muted-foreground" title={f.key}>
+              {f.key}
+            </span>
           </span>
         </Link>
       ),

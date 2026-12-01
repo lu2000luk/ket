@@ -2,12 +2,14 @@
 // search, and the list with each policy's candidate flags, explore/holdout shares, delta source (with the
 // "possibly biased" badge for observational deltas) and serving model. "New policy" creates a draft from a
 // behavior space, one candidate flag, one conditioned target and a preset; the page edits the rest.
+
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Route as RouteIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { Choice } from "@/components/flags/choice";
+import { EntityIcon } from "@/components/icons/entity-icon";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { PolicyStatusBadge } from "@/components/policies/status";
@@ -325,6 +327,9 @@ function NewPolicy({
                 label={t("pol.candidate")}
                 value={flagKey}
                 options={(flags.data?.flags ?? []).map((f) => [f.key, f.name || f.key])}
+                iconOf={(k) => (
+                  <EntityIcon icon={flags.data?.flags.find((f) => f.key === k)?.icon} kind="flag" />
+                )}
                 onChange={setFlagKey}
               />
               <FieldDescription>
