@@ -548,14 +548,13 @@ public_url = "https://analytics.example.com"
 public_port = 8080
 admin_port = 9090
 admin_bind = "127.0.0.1"
-data_volume = "ket-data"
 secrets_volume = "ket-secrets"
 secret_key_base = { secret = "KET_SECRET_KEY_BASE", source = "generated" }
 encryption_keys = { secret = "KET_ENCRYPTION_KEYS", source = "generated" }
 
 [storage]
-kind = "volume"                # volume | s3
-# s3 only: url = { secret = "KET_STORAGE_URL", source = "pasted" }   (the URL carries the credentials)
+kind = "volume"                # volume | existing | bind
+source = "ket-data"
 
 [analytics]
 kind = "clickhouse"            # clickhouse | duckdb | doris
@@ -564,15 +563,10 @@ image = "clickhouse/clickhouse-server:25.8.33.6"
 container = "ket-clickhouse"
 volume = "ket-clickhouse"
 memory = "4g"
-publish_port = false
-url = "http://ket-clickhouse:8123/ket"
-user = "ket"
 password = { secret = "KET_CH_PASSWORD", source = "generated" }
 
 [app_db]
 kind = "sqlite"                # sqlite | turso | postgres
-managed = false
-path = "/var/lib/ket/app.db"
 
 [env]                          # expert mode: only values changed from their defaults
 KET_LOG_LEVEL = "debug"
@@ -595,8 +589,8 @@ An S3 `KET_STORAGE_URL` holds credentials, so it is stored as a secret, not in t
 As built (track I, #204):
 
 - Bill keys beyond the example: `[ket] publish_db_ports`, `[storage] source` (the volume, existing volume or bind path; `kind` = `volume | existing | bind`, S3 stays out as in #203), `[analytics]` existing ClickHouse `url`/`user`/`database`/`cluster`, Doris `fe_image`/`be_image`/`subnet` or `host`/`query_port`/`http_port`/`user`, `database`, `replication`; `[app_db]` `image`/`container`/`volume` when managed and `url`/`password`/`jwt_key` secret refs. Names derived from the install name (`container`, `volume`, `secrets_volume`, `[network] name`) are shown but must match it. Unknown keys and tables are errors (typos), validated with the same rules as the prompts. Expert-mode credential vars are `[env]` entries holding a secret ref (`KET_SMTP_URL = { secret = "KET_SMTP_URL", … }`).
-- Reconcile compares an `io.ket.spec` label (FNV-1a of the container's `docker run` arguments without the setup-version label) on every container; secret files already in the volume are not rewritten, and the Doris bootstrap SQL runs only when its FE volume is new. Names taken by objects without the install label stop a bill run. A missing generated secret is regenerated, except credentials a database volume already holds and `KET_ENCRYPTION_KEYS` when the data volume exists (then it fails).
-- `--version X` with `--bill` uses that tag for the run without editing the file; `upgrade` rewrites only the `[image] tag` line of the bill after a successful run. The pending-migration check runs `schema status` in a `docker run --rm` of the new image with the Ket container's network, volumes and settings. `status`, `upgrade` and `uninstall` read `./bill.toml` when present. `uninstall --dry-run` prints the commands; without `--volumes` it asks one confirmation (`--yes` skips it).
+- Reconcile compares an `io.ket.spec` label (FNV-1a of the container's `docker run` arguments without the setup-version label) on every container; secret files already in the volume are not rewritten; the Doris bootstrap (root password from the secrets volume, `CREATE DATABASE IF NOT EXISTS`) is idempotent and runs on every reconcile, so a rerun completes a first run that failed before it; a kept container that is stopped is started. Names taken by objects without the install label stop a bill run. A missing generated secret is regenerated, except credentials a database volume already holds and a generated `KET_ENCRYPTION_KEYS` when the data holds anything (the data volume exists, or the existing volume or bind path is not empty; then it fails, a pasted keyring is asked for); a regenerated `KET_CH_PASSWORD` recreates the ClickHouse and Ket containers. A secret ref must name its role's file (`[analytics] password` = `KET_CH_PASSWORD` or `KET_DORIS_PASSWORD`, `[app_db] password` = `postgres-password`, `jwt_key` = `libsql-jwt-key.pem`, `url` = `KET_APP_DB_URL`, an `[env]` key its own name); managed databases require theirs. A failed reconcile of an existing install prints no cleanup commands.
+- `--version X` with `--bill` uses that tag for the run without editing the file; `upgrade` rewrites only the `[image] tag` line of the bill after a successful run; without `--version` it moves to the CLI's own version only when that is not older than the bill's tag (else it asks for `--version`). The pending-migration check runs `schema status` in a `docker run --rm` of the new image with the Ket container's network, volumes and settings. `status`, `upgrade` and `uninstall` read `./bill.toml` when present. `uninstall --dry-run` prints the commands; without `--volumes` it asks one confirmation (`--yes` skips it).
 - `.github/workflows/setup-cli.yml` also runs the package's typecheck, tests and `scriptc coverage` per runner before building; each zip holds the binary, `LICENSE` and `SHA256SUMS`.
 
 ## 13. Dashboard

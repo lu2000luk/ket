@@ -302,12 +302,16 @@ async function healthPoll(docker: Docker, container: string): Promise<"healthy" 
   return `${container} ${why}${tail === "" ? "" : `; last log lines:\n${tail}`}\n(docker logs ${container})`;
 }
 
-/** Step 5: run the plan, each step a spinner line; on failure print how to remove what was created. */
+/**
+ * Step 5: run the plan, each step a spinner line; on failure print how to remove what was created (`fresh`: only
+ * for a new install; a reconcile of a working one is completed by running it again).
+ */
 export async function apply(
   docker: Docker,
   ui: Ui,
   steps: Step[],
   opts: InstallOpts,
+  fresh = true,
 ): Promise<void> {
   const pollMs = opts.pollMs ?? 2000;
   const polls = opts.polls ?? 300;
@@ -341,7 +345,9 @@ export async function apply(
     if (failed?.kind === "docker" && failed.args[0] === "run" && failed.args[1] === "-d") {
       cmds.unshift(...cleanupCommands([failed]));
     }
-    if (cmds.length > 0) {
+    if (!fresh) {
+      ui.warn("Nothing was rolled back. Fix the cause and run ket-setup --bill again to finish.");
+    } else if (cmds.length > 0) {
       ui.warn(
         "Nothing was rolled back. To remove this partial install before running ket-setup again:",
       );

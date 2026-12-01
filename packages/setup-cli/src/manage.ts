@@ -12,7 +12,7 @@ import {
   printPlan,
   pull,
 } from "./install.ts";
-import { type Answers, names, validKeyBase, validKeyring } from "./model.ts";
+import { type Answers, names, VERSION, validKeyBase, validKeyring } from "./model.ts";
 import { ketOneOff, planInstall, runName, SPEC_LABEL, type Step } from "./plan.ts";
 import { genKeyBase, genKeyring, genPassword, managedAppSecrets } from "./secrets.ts";
 import { SetupError, type Ui } from "./tui.ts";
@@ -146,9 +146,14 @@ export function reconcileSteps(steps: Step[], state: State, recreate: Set<string
     if (verb === "network" && sub === "create" && state.networks.has(last)) continue;
     if (verb === "volume" && sub === "create" && state.volumes.has(last)) continue;
     if (s.secret !== undefined && state.secretFiles.has(s.secret)) continue;
-    if (s.newVolume !== undefined && state.volumes.has(s.newVolume)) continue;
-    if (run !== null && state.containers.has(run)) {
-      if (!recreate.has(run)) continue;
+    const have = run === null ? undefined : state.containers.get(run);
+    if (run !== null && have) {
+      if (!recreate.has(run)) {
+        // a kept container that was stopped (docker stop, a host reboot of a `no`-restart daemon) is started again
+        if (have.state === "exited" || have.state === "created")
+          out.push({ kind: "docker", label: `Start ${run}`, args: ["start", run] });
+        continue;
+      }
       out.push({ kind: "docker", label: `Stop ${run}`, args: ["stop", "-t", "30", run] });
       out.push({ kind: "docker", label: `Remove ${run}`, args: ["rm", run] });
     }
@@ -160,19 +165,22 @@ export function reconcileSteps(steps: Step[], state: State, recreate: Set<string
 /**
  * Fills the secrets missing from the volume (11 §12.5): generated ones are generated again, pasted ones are asked
  * for on a TTY; without a TTY a missing pasted secret fails. Credentials a database volume already holds, and the
- * keyring of existing data, are never regenerated.
+ * keyring of existing data (`dataPresent`), are never regenerated. Returns the files it generated.
  */
 export async function resolveSecrets(
   ui: Ui,
   a: Answers,
   state: State,
   dryRun: boolean,
-): Promise<void> {
+  dataPresent: () => Promise<boolean> = async () =>
+    a.storage.kind !== "volume" || state.volumes.has(a.storage.source),
+): Promise<string[]> {
   const n = names(a.name);
   const missing = new Set(Object.keys(a.secrets).filter((f) => !state.secretFiles.has(f)));
+  const generated: string[] = [];
   if (dryRun) {
     for (const f of missing) a.secrets[f].value = "<secret>";
-    return;
+    return generated;
   }
   const lost = (file: string, why: string): never => {
     throw new SetupError(`the secret ${file} is missing from ${n.secrets} and ${why}`);
@@ -189,6 +197,7 @@ export async function resolveSecrets(
       if (group.some((f) => a.secrets[f].source !== "generated")) lost(gone[0], "it was pasted");
       Object.assign(a.secrets, managedAppSecrets(appKind, a.name));
       for (const f of group) missing.delete(f);
+      generated.push(...group);
     }
   }
   const gens: Record<string, () => string> = {
@@ -201,10 +210,12 @@ export async function resolveSecrets(
     const s = a.secrets[f];
     if (f === "KET_DORIS_PASSWORD" && a.analytics.managed && state.volumes.has(n.dorisFe))
       lost(f, `Doris in ${n.dorisFe} keeps its root password`);
-    if (f === "KET_ENCRYPTION_KEYS" && state.volumes.has(n.data))
-      lost(f, `the data in ${n.data} is encrypted with it`);
+    // a pasted keyring is asked for: typing the old one is how existing data is reattached
+    if (f === "KET_ENCRYPTION_KEYS" && s.source === "generated" && (await dataPresent()))
+      lost(f, `the data in ${a.storage.source} is encrypted with it`);
     if (s.source === "generated" && gens[f]) {
       s.value = gens[f]();
+      generated.push(f);
       ui.info(`${f}: missing, generated`);
       continue;
     }
@@ -217,6 +228,30 @@ export async function resolveSecrets(
           : (v: string) => (v === "" ? "a value" : null);
     s.value = await ui.password(`${f} (missing from ${n.secrets})`, { validate });
   }
+  return generated;
+}
+
+/** Whether the Ket data (volume, existing volume or bind path) holds anything: then its keyring must not change. */
+async function hasData(docker: Docker, a: Answers, state: State): Promise<boolean> {
+  if (a.storage.kind === "volume") return state.volumes.has(a.storage.source);
+  const mount =
+    a.storage.kind === "bind"
+      ? ["--mount", `type=bind,source=${a.storage.source},target=/v,readonly`]
+      : ["-v", `${a.storage.source}:/v:ro`];
+  const r = await docker([
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    ...mount,
+    "--entrypoint",
+    "ls",
+    a.image,
+    "-A",
+    "/v",
+  ]);
+  // unreadable counts as data: a new keyring would lock it out for good
+  return r.code !== 0 || r.out.trim() !== "";
 }
 
 /** Before an image change of the Ket container: pending migrations decide whether rolling back stays possible. */
@@ -276,10 +311,20 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
   ) {
     throw new SetupError(`the volume ${a.storage.source} does not exist`);
   }
-  await resolveSecrets(ui, a, state, false);
+  const generated = await resolveSecrets(ui, a, state, false, () => hasData(docker, a, state));
   const steps = planInstall(a, opts.setupVersion);
   const d = diff(steps, state);
   const recreate = new Set<string>();
+  // ClickHouse takes its password from the file only when its container is created, Ket reads it at boot: a new
+  // password recreates both, or the run would report "up to date" while Ket is refused
+  if (generated.includes("KET_CH_PASSWORD") && a.analytics.managed) {
+    for (const c of [n.clickhouse, n.ket]) {
+      if (!d.keep.includes(c)) continue;
+      d.keep = d.keep.filter((x) => x !== c);
+      recreate.add(c);
+      ui.info(`${c}: recreated for the new KET_CH_PASSWORD`);
+    }
+  }
   for (const c of d.recreate) {
     if (c === n.ket) {
       const from = state.containers.get(c)?.image ?? "";
@@ -303,7 +348,8 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
     );
   }
   for (const c of d.keep) ui.info(`${c} unchanged`);
-  await apply(docker, ui, reconcileSteps(steps, state, recreate), opts);
+  const fresh = state.containers.size === 0 && state.volumes.size === 0;
+  await apply(docker, ui, reconcileSteps(steps, state, recreate), opts, fresh);
   const changed = [...d.create, ...recreate];
   ui.ok(
     changed.length === 0
@@ -322,18 +368,47 @@ const emptyState = (): State => ({
   secretFiles: new Set(),
 });
 
-/** `ket-setup upgrade [--version X]`: sets `[image] tag`, reconciles, and writes the bill back on success. */
+/** Compares dotted numeric tags (`1.2.0`, `v1.2`); null when either is not one (`latest`, `main`). */
+export function compareTags(x: string, y: string): number | null {
+  const parts = (t: string) =>
+    /^v?\d+(\.\d+)*$/.test(t) ? t.replace(/^v/, "").split(".").map(Number) : null;
+  const [p, q] = [parts(x), parts(y)];
+  if (p === null || q === null) return null;
+  for (let i = 0; i < Math.max(p.length, q.length); i++) {
+    const d = (p[i] ?? 0) - (q[i] ?? 0);
+    if (d !== 0) return Math.sign(d);
+  }
+  return 0;
+}
+
+/**
+ * `ket-setup upgrade [--version X]`: sets `[image] tag`, reconciles, and writes the bill back on success. Without
+ * --version the tag is this ket-setup's own version, never one older than the bill's (a downgrade past migrations).
+ */
 export async function upgrade(
   docker: Docker,
   ui: Ui,
-  opts: InstallOpts & { billPath: string; tag: string },
+  opts: InstallOpts & { billPath: string; tag?: string },
 ): Promise<number> {
   const io = opts.io ?? nodeIo;
-  const text = setBillTag(io.read(opts.billPath), opts.tag);
+  const before = io.read(opts.billPath);
+  let tag = opts.tag;
+  if (tag === undefined) {
+    const [, current] = splitImage(fromBill(before).image);
+    const cmp = compareTags(VERSION, current);
+    if (cmp === null || cmp < 0) {
+      throw new SetupError(
+        `the bill's tag ${current} is newer than this ket-setup ${VERSION} or not a version: pass --version <tag>`,
+        2,
+      );
+    }
+    tag = VERSION;
+  }
+  const text = setBillTag(before, tag);
   const code = await billInstall(docker, ui, { ...opts, bill: text });
   if (code === 0 && !opts.dryRun) {
     io.write(opts.billPath, text);
-    ui.ok(`${opts.billPath}: [image] tag = "${opts.tag}"`);
+    ui.ok(`${opts.billPath}: [image] tag = "${tag}"`);
   }
   return code;
 }

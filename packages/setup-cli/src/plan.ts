@@ -10,8 +10,6 @@ export type Step =
       input?: string;
       /** The secrets-volume file this step writes. */
       secret?: string;
-      /** Runs only when this volume is created in the same run (Doris bootstrap SQL). */
-      newVolume?: string;
     }
   | { kind: "healthy"; label: string; container: string };
 
@@ -137,7 +135,7 @@ function planSteps(a: Answers, setupVersion: string): Step[] {
     label: string,
     args: string[],
     input?: string,
-    extra: { secret?: string; newVolume?: string } = {},
+    extra: { secret?: string } = {},
   ): void => {
     steps.push(
       input === undefined
@@ -269,13 +267,26 @@ function planSteps(a: Answers, setupVersion: string): Step[] {
     ]);
     steps.push({ kind: "healthy", label: `Doris FE ${n.dorisFe} healthy`, container: n.dorisFe });
     steps.push({ kind: "healthy", label: `Doris BE ${n.dorisBe} healthy`, container: n.dorisBe });
-    // the images start with a password-less root; set the generated one (SQL on stdin, not argv)
-    docker(
-      "Doris root password and database",
-      ["exec", "-i", n.dorisBe, "mysql", "-h", `${prefix}10`, "-P", "9030", "-uroot"],
-      `SET PASSWORD FOR 'root' = PASSWORD('${a.secrets.KET_DORIS_PASSWORD?.value ?? ""}');\nCREATE DATABASE IF NOT EXISTS ${an.database};\n`,
-      { newVolume: n.dorisFe },
-    );
+    // the images start with a password-less root; set ours, read from the secrets volume (never argv or the bill;
+    // a reconcile has no value in hand). Idempotent, so every run repeats it: once root has a password the first
+    // mysql is refused and the database is created with the password, so a rerun completes a failed first run.
+    const mysql = `mysql -h ${prefix}10 -P 9030 -uroot`;
+    const create = `CREATE DATABASE IF NOT EXISTS ${an.database};`;
+    docker("Doris root password and database", [
+      "run",
+      "--rm",
+      "--network",
+      n.network,
+      "--user",
+      "0:0",
+      "-v",
+      `${n.secrets}:/s:ro`,
+      "--entrypoint",
+      "sh",
+      a.images.dorisBe,
+      "-c",
+      `pw=$(cat /s/KET_DORIS_PASSWORD) && { printf "SET PASSWORD FOR 'root' = PASSWORD('%s');\\n%s\\n" "$pw" '${create}' | ${mysql} 2>/dev/null || printf '%s\\n' '${create}' | MYSQL_PWD="$pw" ${mysql}; }`,
+    ]);
   }
 
   // app DB
