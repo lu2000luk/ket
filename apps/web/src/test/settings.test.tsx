@@ -450,8 +450,9 @@ describe("members", () => {
     const a = api(
       adminMe(ADMIN, ["members:read", "members:write", "members:delete", "projects:read"]),
       {
-        "members.list": () => ({
-          members: [
+        // the server's q (search reaches members past the loaded pages)
+        "members.list": (i) => {
+          const members = [
             {
               ...grace,
               id: "mem_1",
@@ -461,9 +462,11 @@ describe("members", () => {
               grants: [],
             },
             grace,
-          ],
-          next: null,
-        }),
+          ].filter(
+            (m) => !i.q || `${m.name} ${m.email}`.toLowerCase().includes(String(i.q).toLowerCase()),
+          );
+          return { members, next: null, total: members.length };
+        },
         "members.update": (i) => ({ ...grace, role: i.role ?? grace.role }),
         "members.remove": (i) => ({ member_id: i.member_id, removed: true }),
       },

@@ -8,7 +8,7 @@ import { RepoTitle, repoTabs } from "@/components/git/shared";
 import { MemberAvatar } from "@/components/member-avatar";
 import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
-import { useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type Out, shortSha } from "@/lib/scripts";
 
@@ -21,7 +21,7 @@ const STATUSES = ["pending", "applied", "rejected", "superseded", "failed"] as c
 function DeployRequests() {
   const { org, project, env } = Route.useRouteContext();
   const [status, setStatus] = useState("pending");
-  const q = useOpQuery<Out<"deploy_requests.list">>(
+  const q = useOpPages<Out<"deploy_requests.list">>(
     "deploy_requests.list",
     {
       project_id: project.id,
@@ -39,7 +39,14 @@ function DeployRequests() {
         id="deploy-requests"
         label={t("requests.title")}
         // a failed query shows its error in the empty row, under the still usable status filter
-        rows={q.isError ? [] : q.data ? (q.data.deploy_requests ?? []) : undefined}
+        rows={
+          q.isError
+            ? []
+            : q.data
+              ? (q.data.pages.flatMap((p) => p.deploy_requests ?? []) ?? [])
+              : undefined
+        }
+        paging={q}
         rowKey={(r) => r.id ?? r.commit ?? ""}
         loading={q.isPending}
         toolbar={

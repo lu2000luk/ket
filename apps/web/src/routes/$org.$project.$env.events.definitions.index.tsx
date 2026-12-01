@@ -12,8 +12,7 @@ import { Ago } from "@/components/time";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { useOpQuery } from "@/lib/api";
-import type { EventDefinition } from "@/lib/data";
+import { type EventDefinition, useOffsetPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
@@ -30,15 +29,16 @@ function Definitions() {
   const [verified, setVerified] = useState(false);
   const [hidden, setHidden] = useState(false);
   const s = useDeferredValue(search.trim());
-  const q = useOpQuery<{ definitions: EventDefinition[] }>(
+  const q = useOffsetPages<{ definitions: EventDefinition[]; total?: number | null }>(
     "events.list_definitions",
     {
       project_id: project.id,
-      limit: 1000,
+      limit: 200,
       ...(s ? { search: s } : {}),
       ...(verified ? { verified: true } : {}),
       ...(hidden ? { hidden: true } : {}),
     },
+    (p) => p.definitions.length,
     { enabled: can(project, "events:read") },
   );
   if (!can(project, "events:read")) return <NoAccess />;
@@ -113,7 +113,8 @@ function Definitions() {
           id="event-definitions"
           label={t("defs.title")}
           columns={columns}
-          rows={q.data?.definitions}
+          rows={q.data?.pages.flatMap((p) => p.definitions)}
+          paging={q}
           rowKey={(d) => d.name}
           loading={q.isPending}
           onOpen={(d) => void navigate({ href: href(d) })}

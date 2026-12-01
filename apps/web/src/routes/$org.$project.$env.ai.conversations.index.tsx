@@ -5,7 +5,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Ago, aiBase, Cost, Mono } from "@/components/ai-obs/parts";
-import { LoadMore } from "@/components/data/parts";
+
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
 import { formatKpi } from "@/components/kpi";
@@ -149,7 +149,7 @@ function ConversationsPage() {
               />
             )
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
     </Page>

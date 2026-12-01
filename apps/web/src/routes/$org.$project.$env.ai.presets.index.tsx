@@ -21,10 +21,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { type Preset, parseJson } from "@/lib/ai";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpMutation } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/presets/")({ component: PresetsPage });
 
@@ -37,19 +39,13 @@ function PresetsPage() {
   const navigate = useNavigate();
   const [create, setCreate] = useState(false);
   const [search, setSearch] = useState("");
-  const q = useOpQuery<{ presets: Preset[] }>("ai_presets.list", {
-    project_id: project.id,
-    limit: 200,
-  });
-  const canWrite = can(project, "ai:write");
-  const needle = search.trim().toLowerCase();
-  const rows = (q.data?.presets ?? []).filter(
-    (p) =>
-      !needle ||
-      p.name.includes(needle) ||
-      p.description?.toLowerCase().includes(needle) ||
-      p.template.model?.toLowerCase().includes(needle),
+  const needle = useDebounced(search.trim(), 250);
+  const q = useOpPages<{ presets: Preset[]; next: string | null; total?: number | null }>(
+    "ai_presets.list",
+    { project_id: project.id, limit: 100, ...(needle ? { q: needle } : {}) },
   );
+  const canWrite = can(project, "ai:write");
+  const rows = q.data?.pages.flatMap((p) => p.presets) ?? [];
   const href = (p: Preset) => `${base}/presets/${encodeURIComponent(p.id)}`;
 
   const columns: Column<Preset>[] = [
@@ -141,6 +137,7 @@ function PresetsPage() {
           label={t("ai.tab_presets")}
           columns={columns}
           rows={q.isPending ? undefined : rows}
+          paging={q}
           rowKey={(p) => p.id}
           loading={q.isPending}
           onOpen={(p) => void navigate({ href: href(p) })}

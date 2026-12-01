@@ -111,7 +111,12 @@ export interface Paged {
 export function useOpPages<P extends Paged>(
   name: OpName,
   input: OpInput,
-  opts: { enabled?: boolean; staleTime?: number; refetchInterval?: number | false } = {},
+  opts: {
+    enabled?: boolean;
+    staleTime?: number;
+    refetchInterval?: number | false;
+    refetchOnWindowFocus?: boolean;
+  } = {},
 ) {
   const api = useApi();
   return useInfiniteQuery({
@@ -121,6 +126,32 @@ export function useOpPages<P extends Paged>(
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next ?? null,
     // a typed filter changes the key: keep the old rows on screen (dimmed by `isPlaceholderData`), no skeleton flash
+    placeholderData: keepPreviousData,
+    ...opts,
+  });
+}
+
+/**
+ * A list Op paged by `limit`/`offset` that answers `total` (events.list_definitions, events.list_properties) as
+ * one infinite query: the next offset is the rows loaded so far, until a short page or `total` ends the list.
+ */
+export function useOffsetPages<P extends { total?: number | null }>(
+  name: OpName,
+  input: OpInput & { limit: number },
+  count: (page: P) => number,
+  opts: { enabled?: boolean } = {},
+) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: [name, input, "pages"] as QueryKey,
+    queryFn: ({ pageParam, signal }) =>
+      api.op<P>(name, pageParam ? { ...input, offset: pageParam } : input, { signal }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + count(p), 0);
+      const total = typeof last.total === "number" ? last.total : null;
+      return count(last) < input.limit || (total !== null && loaded >= total) ? undefined : loaded;
+    },
     placeholderData: keepPreviousData,
     ...opts,
   });

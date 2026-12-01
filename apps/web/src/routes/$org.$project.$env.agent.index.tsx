@@ -9,7 +9,6 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
-import { Button } from "@/components/ui/button";
 import { type AgentRun, formatMicros, type RunStatus } from "@/lib/agent";
 import { useApi } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -168,19 +167,7 @@ function AgentHome() {
                 />
               )
             }
-            footer={
-              runs.hasNextPage && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="self-center"
-                  loading={runs.isFetchingNextPage}
-                  onClick={() => runs.fetchNextPage()}
-                >
-                  {t("agent.load_more")}
-                </Button>
-              )
-            }
+            paging={runs}
           />
         )}
       </Section>

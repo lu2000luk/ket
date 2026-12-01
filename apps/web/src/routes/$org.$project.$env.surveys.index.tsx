@@ -178,20 +178,7 @@ function SurveyTable({ archived }: { archived: boolean }) {
           description={t("fb.surveys_empty_body")}
         />
       }
-      footer={
-        q.hasNextPage && (
-          <div>
-            <Button
-              variant="outline"
-              size="sm"
-              loading={q.isFetchingNextPage}
-              onClick={() => void q.fetchNextPage()}
-            >
-              {t("fb.load_more")}
-            </Button>
-          </div>
-        )
-      }
+      paging={q}
     />
   );
 }

@@ -414,20 +414,7 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
               description={t("keys.empty_body")}
             />
           }
-          footer={
-            q.hasNextPage && (
-              <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={q.isFetchingNextPage}
-                  onClick={() => q.fetchNextPage()}
-                >
-                  {t("keys.load_more")}
-                </Button>
-              </div>
-            )
-          }
+          paging={q}
         />
       )}
 
@@ -1351,20 +1338,7 @@ function UsagePanel({ k }: { k: ApiKey }) {
               columns={rowColumns}
               rows={rows}
               rowKey={(r) => `${r.op}|${r.surface}|${r.ip}`}
-              footer={
-                q.hasNextPage && (
-                  <div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={q.isFetchingNextPage}
-                      onClick={() => q.fetchNextPage()}
-                    >
-                      {t("keys.load_more")}
-                    </Button>
-                  </div>
-                )
-              }
+              paging={q}
             />
             <p className="text-meta text-muted-foreground">{t("keys.usage_lag")}</p>
           </>
@@ -1441,20 +1415,7 @@ function AuditPanel({ k }: { k: ApiKey }) {
       loading={q.isPending}
       rowKey={(e) => e.id}
       empty={<EmptyState title={t("keys.no_audit")} />}
-      footer={
-        q.hasNextPage && (
-          <div>
-            <Button
-              variant="outline"
-              size="sm"
-              loading={q.isFetchingNextPage}
-              onClick={() => q.fetchNextPage()}
-            >
-              {t("keys.load_more")}
-            </Button>
-          </div>
-        )
-      }
+      paging={q}
     />
   );
 }

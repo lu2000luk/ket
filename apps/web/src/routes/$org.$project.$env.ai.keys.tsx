@@ -34,10 +34,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { type Budget, intOrNull, type VirtualKey } from "@/lib/ai";
 import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { parseIds } from "@/lib/flags";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/keys")({ component: KeysPage });
 
@@ -51,10 +53,6 @@ const stateOf = (k: VirtualKey) =>
 function KeysPage() {
   const { project, env } = Route.useRouteContext();
   const tabs = useHubTabs("access");
-  const q = useOpQuery<{ virtual_keys: VirtualKey[] }>("ai_virtual_keys.list", {
-    env_id: env.id,
-    limit: 200,
-  });
   const budgets = useOpQuery<{ budgets: Budget[] }>("ai_budgets.list", {
     env_id: env.id,
     limit: 200,
@@ -65,14 +63,24 @@ function KeysPage() {
   const [search, setSearch] = useState("");
   const [showRevoked, setShowRevoked] = useState(false);
   const canWrite = can(project, "keys:write");
-  const needle = search.trim().toLowerCase();
-  const all = q.data?.virtual_keys ?? [];
-  const rows = all.filter(
-    (k) =>
-      (showRevoked || !k.revoked) &&
-      (!needle || k.name.toLowerCase().includes(needle) || k.display_prefix.includes(needle)),
+  const needle = useDebounced(search.trim(), 250);
+  const q = useOpPages<{ virtual_keys: VirtualKey[]; next: string | null; total?: number | null }>(
+    "ai_virtual_keys.list",
+    {
+      env_id: env.id,
+      limit: 100,
+      ...(showRevoked ? {} : { revoked: false }),
+      ...(needle ? { q: needle } : {}),
+    },
   );
-  const revokedCount = all.filter((k) => k.revoked).length;
+  const rows = q.data?.pages.flatMap((p) => p.virtual_keys) ?? [];
+  // the toggle's count covers every revoked key, not only the loaded ones
+  const revoked = useOpQuery<{ total?: number | null }>("ai_virtual_keys.list", {
+    env_id: env.id,
+    revoked: true,
+    limit: 1,
+  });
+  const revokedCount = revoked.data?.total ?? 0;
 
   const columns: Column<VirtualKey>[] = [
     {
@@ -153,7 +161,7 @@ function KeysPage() {
     {
       id: "user",
       header: t("ai.end_user"),
-      defaultHidden: !all.some((k) => k.bound_user_id || k.require_user_token),
+      defaultHidden: !rows.some((k) => k.bound_user_id || k.require_user_token),
       cell: (k) =>
         k.bound_user_id ? (
           <Mono>{k.bound_user_id}</Mono>
@@ -215,6 +223,7 @@ function KeysPage() {
           label={t("ai.tab_keys")}
           columns={columns}
           rows={q.isPending ? undefined : rows}
+          paging={q}
           rowKey={(k) => k.id}
           loading={q.isPending}
           onOpen={(k) => !k.revoked && setOpen(k)}

@@ -28,7 +28,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpMutation } from "@/lib/api";
+import { useOffsetPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
@@ -56,15 +57,16 @@ function Properties() {
   const [change, setChange] = useState<{ key: string; pii: string } | null>(null);
   const s = useDeferredValue(search.trim());
   const write = can(project, "events:write");
-  const q = useOpQuery<{ properties: Property[] }>(
+  const q = useOffsetPages<{ properties: Property[]; total?: number | null }>(
     "events.list_properties",
     {
       project_id: project.id,
-      limit: 1000,
+      limit: 200,
       ...(s ? { search: s } : {}),
       ...(pii === "pii" || pii === "plain" ? { pii: pii === "pii" } : {}),
       ...(hidden ? { hidden: true } : {}),
     },
+    (p) => p.properties.length,
     { enabled: can(project, "events:read") },
   );
   const tag = useOpMutation("events.update_property", {
@@ -163,7 +165,8 @@ function Properties() {
           id="properties"
           label={t("props.title")}
           columns={columns}
-          rows={q.data?.properties}
+          rows={q.data?.pages.flatMap((p) => p.properties)}
+          paging={q}
           rowKey={(p) => p.key}
           loading={q.isPending}
           toolbar={

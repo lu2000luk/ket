@@ -20,6 +20,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useApi, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import type { SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
@@ -146,7 +147,7 @@ export function Destinations({
   canWrite: boolean;
 }) {
   const navigate = useNavigate();
-  const q = useOpQuery<Schemas["ExportDestinationsListOutput"]>("export_destinations.list", {
+  const q = useOpPages<Schemas["ExportDestinationsListOutput"]>("export_destinations.list", {
     env_id: envId,
     limit: 200,
   });
@@ -230,7 +231,8 @@ export function Destinations({
           id="export-destinations"
           label={t("exports.destinations")}
           columns={columns}
-          rows={q.data?.destinations}
+          rows={q.data?.pages.flatMap((p) => p.destinations ?? [])}
+          paging={q}
           loading={q.isPending}
           rowKey={(x) => x.id ?? ""}
           controls={false}
@@ -454,7 +456,7 @@ function Runs({
   destinationId: string;
   canWrite: boolean;
 }) {
-  const q = useOpQuery<Schemas["ExportsListOutput"]>(
+  const q = useOpPages<Schemas["ExportsListOutput"]>(
     "exports.list",
     { env_id: envId, destination_id: destinationId, limit: 100 },
     { staleTime: 0 },
@@ -533,7 +535,8 @@ function Runs({
           id="export-runs"
           label={t("exports.runs")}
           columns={columns}
-          rows={q.data?.runs}
+          rows={q.data?.pages.flatMap((p) => p.runs ?? [])}
+          paging={q}
           loading={q.isPending}
           rowKey={(r) => r.id ?? ""}
           maxHeight="32rem"
@@ -548,7 +551,7 @@ type Adhoc = NonNullable<Schemas["ExportsListAdhocOutput"]["exports"]>[number];
 
 export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boolean }) {
   const api = useApi();
-  const q = useOpQuery<Schemas["ExportsListAdhocOutput"]>(
+  const q = useOpPages<Schemas["ExportsListAdhocOutput"]>(
     "exports.list_adhoc",
     { env_id: envId, limit: 100 },
     { staleTime: 0 },
@@ -675,7 +678,8 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
           id="adhoc-exports"
           label={t("exports.adhoc")}
           columns={columns}
-          rows={q.data?.exports}
+          rows={q.data?.pages.flatMap((p) => p.exports ?? [])}
+          paging={q}
           loading={q.isPending}
           rowKey={(x) => x.id ?? ""}
           controls={false}

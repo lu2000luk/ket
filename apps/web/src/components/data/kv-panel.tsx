@@ -25,7 +25,7 @@ import { useOpMutation } from "@/lib/api";
 import { type KvEntry, showValue, useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { errorMessage, toast } from "@/lib/toast";
-import { Confirm, LoadMore } from "./parts";
+import { Confirm } from "./parts";
 
 export function KvPanel({
   envId,
@@ -155,9 +155,9 @@ export function KvPanel({
               description={prefix ? t("kv.no_match_body") : t("kv.empty_body")}
             />
           }
+          paging={q}
         />
       )}
-      <LoadMore q={q} />
       <KvDialog envId={envId} userId={userId} entry={editing} onClose={() => setEditing(null)} />
       <Confirm
         open={!!deleting}

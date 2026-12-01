@@ -33,6 +33,7 @@ import {
   type RateLimit,
 } from "@/lib/ai";
 import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -422,7 +423,7 @@ function BudgetSheet({ budget: b, onClose }: { budget: Budget | null; onClose: (
 function RateLimits() {
   const { project, env } = Route.useRouteContext();
   const canWrite = can(project, "ai:write");
-  const q = useOpQuery<{ rate_limits: RateLimit[] }>("ai_rate_limits.list", {
+  const q = useOpPages<{ rate_limits: RateLimit[]; next?: string | null }>("ai_rate_limits.list", {
     env_id: env.id,
     limit: 200,
   });
@@ -495,7 +496,8 @@ function RateLimits() {
           id="ai-rate-limits"
           label={t("ai.rate_limits")}
           columns={columns}
-          rows={q.isPending ? undefined : q.data.rate_limits}
+          rows={q.isPending ? undefined : q.data.pages.flatMap((p) => p.rate_limits ?? [])}
+          paging={q}
           rowKey={(r) => r.id}
           loading={q.isPending}
           onOpen={setOpen}

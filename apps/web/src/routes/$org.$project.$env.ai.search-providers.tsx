@@ -22,7 +22,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { dollarsToMicros, intOrNull, type SearchProvider } from "@/lib/ai";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpMutation } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -35,10 +36,13 @@ const SLUG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 function SearchProvidersPage() {
   const { project } = Route.useRouteContext();
-  const q = useOpQuery<{ search_providers: SearchProvider[] }>("ai_search_providers.list", {
-    project_id: project.id,
-    limit: 200,
-  });
+  const q = useOpPages<{ search_providers: SearchProvider[]; next?: string | null }>(
+    "ai_search_providers.list",
+    {
+      project_id: project.id,
+      limit: 200,
+    },
+  );
   const admin = can(project, "ai:admin");
   const [open, setOpen] = useState<SearchProvider | "new" | null>(null);
   const columns: Column<SearchProvider>[] = [
@@ -111,7 +115,8 @@ function SearchProvidersPage() {
           id="ai-search-providers"
           label={t("ai.search_title")}
           columns={columns}
-          rows={q.isPending ? undefined : q.data.search_providers}
+          rows={q.isPending ? undefined : q.data.pages.flatMap((p) => p.search_providers ?? [])}
+          paging={q}
           rowKey={(s) => s.slug}
           loading={q.isPending}
           onOpen={setOpen}

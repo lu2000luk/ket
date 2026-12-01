@@ -9,7 +9,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Upload } from "lucide-react";
 import { useState } from "react";
 import { Ago, Cost, Facts, Meter, Mono } from "@/components/ai-obs/parts";
-import { Choice, Confirm, LoadMore } from "@/components/data/parts";
+import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
@@ -242,7 +242,7 @@ function Batches() {
               />
             )
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
@@ -431,7 +431,7 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
               }
             />
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       {upload && <UploadFile onClose={() => setUpload(false)} />}
@@ -635,7 +635,7 @@ function Videos() {
               <EmptyState title={t("aio.videos_empty")} description={t("aio.videos_empty_body")} />
             )
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>

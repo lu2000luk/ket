@@ -3,7 +3,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { toCsv } from "@/components/charts/chart-frame";
-import { type Column, DataGrid, load, nextRow } from "@/components/data-grid";
+import {
+  type Column,
+  DataGrid,
+  load,
+  nextRow,
+  pagingStatus,
+  pagingTotal,
+} from "@/components/data-grid";
 import { rangeBounds } from "@/components/filter-bar";
 import { Delta, deltaOf, KpiCard } from "@/components/kpi";
 import { pageLabel } from "@/components/shell/app-shell";
@@ -188,6 +195,120 @@ describe("DataGrid", () => {
     );
     expect(screen.queryByText("Nothing yet")).toBeNull();
     expect(screen.queryByRole("button", { name: "Compact rows" })).toBeNull();
+  });
+});
+
+describe("DataGrid paging", () => {
+  const many = (n: number, from = 0): Row[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `r${from + i}`, name: `Row ${from + i}`, n: i }));
+
+  it("pagingStatus: showing N of M, loaded with more, end of list, nothing for one page", () => {
+    expect(pagingStatus(50, 1234, true, 1)).toBe("Showing 50 of 1,234");
+    expect(pagingStatus(50, null, true, 1)).toBe("50 loaded, more available");
+    expect(pagingStatus(120, 120, false, 3)).toBe("End of list, 120 rows");
+    expect(pagingStatus(10, 10, false, 1)).toBeNull();
+    expect(pagingTotal({ fetchNextPage: () => {}, data: { pages: [{ total: 7 }] } })).toBe(7);
+    expect(pagingTotal({ fetchNextPage: () => {}, data: { pages: [{}] } })).toBeNull();
+  });
+
+  it("says how many rows there are and loads the next page from the keyboard button", async () => {
+    const user = userEvent.setup();
+    const fetchNextPage = vi.fn();
+    const paging = {
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      fetchNextPage,
+      data: { pages: [{ total: 120 }] },
+    };
+    const { rerender } = render(
+      <DataGrid
+        label="Things"
+        columns={cols}
+        rows={many(50)}
+        rowKey={(r) => r.id}
+        paging={paging}
+      />,
+    );
+    expect(screen.getByText("Showing 50 of 120")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    expect(fetchNextPage).toHaveBeenCalled();
+    // loading rows at the end while the next page is on its way
+    const { container } = render(
+      <DataGrid
+        label="Loading"
+        columns={cols}
+        rows={many(50)}
+        rowKey={(r) => r.id}
+        paging={{ ...paging, isFetchingNextPage: true }}
+      />,
+    );
+    expect(container.querySelectorAll("[data-slot=grid-loading]").length).toBe(3);
+    // the last page: the end of the list is confirmed
+    rerender(
+      <DataGrid
+        label="Things"
+        columns={cols}
+        rows={many(120)}
+        rowKey={(r) => r.id}
+        paging={{ ...paging, hasNextPage: false, data: { pages: [{ total: 120 }, {}, {}] } }}
+      />,
+    );
+    expect(screen.getByText("End of list, 120 rows")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("windows a long list: only the rows in view are in the DOM", () => {
+    const { container } = render(
+      <DataGrid
+        label="Long"
+        columns={cols}
+        rows={many(1000)}
+        rowKey={(r) => r.id}
+        maxHeight="400px"
+        paging={{ hasNextPage: false, fetchNextPage: () => {}, data: { pages: [{}] } }}
+      />,
+    );
+    const rendered = container.querySelectorAll("tr[data-row]").length;
+    expect(rendered).toBeGreaterThan(0);
+    expect(rendered).toBeLessThan(200);
+    expect(screen.getByRole("table", { name: "Long" }).getAttribute("aria-rowcount")).toBe("1001");
+  });
+
+  it("classic pages: a per-grid choice, Previous / Next over pageSize rows, fetching past the loaded ones", async () => {
+    const user = userEvent.setup();
+    const fetchNextPage = vi.fn();
+    render(
+      <DataGrid
+        id="paged"
+        label="Paged"
+        columns={cols}
+        rows={many(30)}
+        rowKey={(r) => r.id}
+        pageSize={20}
+        paging={{
+          hasNextPage: true,
+          isFetchingNextPage: false,
+          fetchNextPage,
+          data: { pages: [{ total: 45 }] },
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Show pages" }));
+    expect(screen.getByText("1–20 of 45")).toBeTruthy();
+    expect(screen.getByText("Row 19")).toBeTruthy();
+    expect(screen.queryByText("Row 20")).toBeNull();
+    expect(screen.getByRole("button", { name: "Previous page" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("21–40 of 45")).toBeTruthy();
+    expect(screen.getByText("Row 29")).toBeTruthy();
+    // page 2 needs rows 30..39, which are not loaded yet
+    await waitFor(() => expect(fetchNextPage).toHaveBeenCalled());
+    expect(load("paged")).toEqual({ paging: "pages" });
+    await user.click(screen.getByRole("button", { name: "Infinite scroll" }));
+    expect(load("paged")).toEqual({ paging: "scroll" });
+    localStorage.removeItem("ket:grid:paged");
   });
 });
 

@@ -26,7 +26,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { invalidateOp, useOpMutation } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
@@ -73,13 +74,16 @@ function Approvals() {
   const { flagKey } = Route.useParams();
   const [view, setView] = useState<"pending" | "all">("pending");
   const [open, setOpen] = useState<ApprovalRequest | null>(null);
-  const q = useOpQuery<{ approval_requests: ApprovalRequest[] }>("approval_requests.list", {
-    env_id: env.id,
-    subject: flagKey,
-    limit: 100,
-    ...(view === "pending" ? { status: "pending" } : {}),
-  });
-  const rows = q.data?.approval_requests ?? [];
+  const q = useOpPages<{ approval_requests: ApprovalRequest[]; next?: string | null }>(
+    "approval_requests.list",
+    {
+      env_id: env.id,
+      subject: flagKey,
+      limit: 100,
+      ...(view === "pending" ? { status: "pending" } : {}),
+    },
+  );
+  const rows = q.data?.pages.flatMap((p) => p.approval_requests ?? []) ?? [];
 
   const columns: Column<ApprovalRequest>[] = [
     {
@@ -151,6 +155,7 @@ function Approvals() {
           label={t("flags.approvals_title")}
           columns={columns}
           rows={q.isPending ? undefined : rows}
+          paging={q}
           rowKey={(r) => r.id}
           loading={q.isPending}
           onOpen={setOpen}

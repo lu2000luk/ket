@@ -6,7 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { Ago, aiBase, Cost, Facts, Meter, Mono } from "@/components/ai-obs/parts";
-import { Choice, Confirm, LoadMore } from "@/components/data/parts";
+import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
@@ -350,7 +350,7 @@ function Results({
               title={all?.length ? t("aio.results_none_match") : t("aio.results_empty")}
             />
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>

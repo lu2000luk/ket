@@ -5,7 +5,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { GripVertical, ImageIcon, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { LoadMore } from "@/components/data/parts";
+
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
 import type { PageTab } from "@/components/page";
@@ -163,7 +163,7 @@ export function FeedbackList({
       empty={
         <p className="px-3 py-6 text-center text-body text-muted-foreground">{t("fb.none")}</p>
       }
-      footer={<LoadMore q={q} />}
+      paging={q}
     />
   );
 }

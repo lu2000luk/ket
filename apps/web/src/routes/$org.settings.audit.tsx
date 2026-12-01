@@ -272,26 +272,7 @@ function Log({
             <EmptyState title={t("audit.empty")} />
           )
         }
-        footer={
-          rows &&
-          rows.length > 0 && (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
-                {t("compliance.loaded", { n: formatNumber(rows.length) })}
-              </p>
-              {q.hasNextPage && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={q.isFetchingNextPage}
-                  onClick={() => q.fetchNextPage()}
-                >
-                  {t("audit.load_more")}
-                </Button>
-              )}
-            </div>
-          )
-        }
+        paging={q}
       />
       {open && <EntrySheet e={open} where={where(open)} onClose={() => setOpen(null)} />}
     </>
@@ -574,7 +555,7 @@ function Sinks() {
   const { org } = Route.useRouteContext();
   const admin = can(org, "compliance:admin");
   const [open, setOpen] = useState(false);
-  const q = useOpQuery<Schemas["AuditSinksListOutput"]>("audit_sinks.list", {
+  const q = useOpPages<Schemas["AuditSinksListOutput"]>("audit_sinks.list", {
     org_id: org.id,
     limit: 200,
   });
@@ -643,7 +624,8 @@ function Sinks() {
           id="audit-sinks"
           label={t("audit.sinks")}
           columns={columns}
-          rows={q.data?.sinks}
+          rows={q.data?.pages.flatMap((p) => p.sinks ?? [])}
+          paging={q}
           loading={q.isPending}
           rowKey={(s) => s.id ?? ""}
           controls={false}

@@ -9,7 +9,7 @@ import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
-import { useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
@@ -23,14 +23,16 @@ function Environments() {
   const { org, project, env } = Route.useRouteContext();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const q = useOpQuery<Schemas["EnvironmentsListOutput"]>("environments.list", {
+  const q = useOpPages<Schemas["EnvironmentsListOutput"]>("environments.list", {
     project_id: project.id,
     limit: 200,
   });
   const create = useSave("environments.create", () => setOpen(false));
   const base = `/${org.slug}/${project.slug}/${env.slug}/settings/environments`;
   const admin = can(project, "projects:admin");
-  const byId = new Map((q.data?.environments ?? []).map((e) => [e.id, e]));
+  const byId = new Map(
+    (q.data?.pages.flatMap((p) => p.environments ?? []) ?? []).map((e) => [e.id, e]),
+  );
   const columns: Column<Env>[] = [
     {
       id: "name",
@@ -91,7 +93,8 @@ function Environments() {
           id="environments"
           label={t("nav.environments")}
           columns={columns}
-          rows={q.data?.environments}
+          rows={q.data?.pages.flatMap((p) => p.environments ?? [])}
+          paging={q}
           loading={q.isPending}
           rowKey={(e) => e.id ?? ""}
           controls={false}

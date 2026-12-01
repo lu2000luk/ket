@@ -1,6 +1,5 @@
 // `/dashboards` (08 §2.5, 02 §10.9): the project's dashboards in one table (name, tiles, updated), search in the
 // URL, row opens the grid; "New dashboard" names one and opens it; the row menu renames, duplicates or deletes.
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -13,11 +12,13 @@ import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
-import { useApi, useOpMutation } from "@/lib/api";
+import { useOpMutation } from "@/lib/api";
 import type { Dashboard } from "@/lib/dashboards";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/dashboards/")({
   validateSearch: (s: Record<string, unknown>): { search?: string } =>
@@ -28,26 +29,18 @@ export const Route = createFileRoute("/$org/$project/$env/dashboards/")({
 function DashboardsList() {
   const { org, project, env } = Route.useRouteContext();
   const navigate = useNavigate();
-  const api = useApi();
   const [search, setSearch] = useUrlFilter("search");
   const [dialog, setDialog] = useState<{ kind: "new" | "rename"; d?: Dashboard } | null>(null);
   const [deleting, setDeleting] = useState<Dashboard | null>(null);
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const canRead = can(project, "insights:read");
   const canWrite = can(project, "insights:write");
-  const input = { project_id: project.id, limit: 100 };
-  const list = useInfiniteQuery({
-    queryKey: ["dashboards.list", input, "pages"],
-    enabled: canRead,
-    queryFn: ({ pageParam, signal }) =>
-      api.op<{ dashboards: Dashboard[]; next: string | null }>(
-        "dashboards.list",
-        { ...input, ...(pageParam ? { after: pageParam } : {}) },
-        { signal },
-      ),
-    initialPageParam: null as string | null,
-    getNextPageParam: (p) => p.next,
-  });
+  const needle = useDebounced((search ?? "").trim(), 250);
+  const list = useOpPages<{ dashboards: Dashboard[]; next: string | null; total?: number | null }>(
+    "dashboards.list",
+    { project_id: project.id, limit: 100, ...(needle ? { q: needle } : {}) },
+    { enabled: canRead },
+  );
   const create = useOpMutation<Dashboard>("dashboards.create");
   const update = useOpMutation<Dashboard>("dashboards.update", {
     onSuccess: () => toast.success(t("dash.saved")),
@@ -62,13 +55,7 @@ function DashboardsList() {
 
   if (!canRead) return <NoAccess />;
   const open = (d: Dashboard) => void navigate({ href: `${base}/dashboards/${d.id}` });
-  const needle = (search ?? "").trim().toLowerCase();
-  const rows = (list.data?.pages.flatMap((p) => p.dashboards) ?? []).filter(
-    (d) =>
-      !needle ||
-      d.name.toLowerCase().includes(needle) ||
-      d.description?.toLowerCase().includes(needle),
-  );
+  const rows = list.data?.pages.flatMap((p) => p.dashboards) ?? [];
 
   const columns: Column<Dashboard>[] = [
     {
@@ -227,20 +214,7 @@ function DashboardsList() {
               />
             )
           }
-          footer={
-            list.hasNextPage && (
-              <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={list.isFetchingNextPage}
-                  onClick={() => list.fetchNextPage()}
-                >
-                  {t("flags.load_more")}
-                </Button>
-              </div>
-            )
-          }
+          paging={list}
         />
       )}
 

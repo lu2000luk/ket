@@ -397,7 +397,7 @@ export const scripts = {
   "scripts.hosts_body": "One per line: api.example.com, *.example.com, an IP or a CIDR.",
   "scripts.live_in": "Live in {env}",
   "scripts.list_truncated":
-    "This project has more than 200 scripts or deployments; only the first 200 are listed and counted.",
+    "This environment has more than 200 deployments; deploy states and counts cover the first 200.",
   "scripts.name": "Name",
   "scripts.new": "New script",
   "scripts.no_hooks": "No hooks have code here yet.",

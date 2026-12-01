@@ -2,7 +2,7 @@
 // this env, URL-synced filter chips (type, state, lifecycle status), search and archived flags; remote config (json
 // flags, 05 §9), the env's gradual rollouts (05 §5.1) and scheduled changes (05 §5.3), and the stale report (05 §7.2).
 
-import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -32,10 +32,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { type EnvFlag, VALUE_TYPES } from "@/lib/flags";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 type View = "all" | "config" | "rollouts" | "scheduled" | "stale";
 const VIEWS: View[] = ["all", "config", "rollouts", "scheduled", "stale"];
@@ -137,19 +139,21 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
   const [lifecycle] = useUrlFilter("status");
   const toggle = useToggle(env.id);
   const canWrite = can(project, "flags:write");
-  const input = { env_id: env.id, limit: 200, ...(archived ? { archived: true } : {}) };
-
-  const list = useInfiniteQuery({
-    queryKey: ["flags.list", input, "pages"],
-    queryFn: ({ pageParam, signal }) =>
-      api.op<{ flags: EnvFlag[]; next: string | null }>(
-        "flags.list",
-        { ...input, ...(pageParam ? { after: pageParam } : {}) },
-        { signal },
-      ),
-    initialPageParam: null as string | null,
-    getNextPageParam: (p) => p.next,
-  });
+  const needle = useDebounced(search.trim(), 250);
+  // search and every chip filter on the server, so they reach the flags past the loaded pages
+  const input = {
+    env_id: env.id,
+    limit: 200,
+    ...(archived ? { archived: true } : {}),
+    ...(needle ? { q: needle } : {}),
+    ...(configOnly ? { value_type: "json" } : type ? { value_type: type } : {}),
+    ...(state ? { enabled: state === "on" } : {}),
+    ...(lifecycle ? { lifecycle_status: lifecycle } : {}),
+  };
+  const list = useOpPages<{ flags: EnvFlag[]; next: string | null; total?: number | null }>(
+    "flags.list",
+    input,
+  );
   // shortcut: the other envs' column shows their first 200 flags; page them too once projects get that big
   const others = project.environments.filter((e) => e.id !== env.id);
   const matrix = useQueries({
@@ -160,22 +164,9 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
   const stale = useOpQuery<{ flags: Stale[] }>("flags.stale_report", { project_id: project.id });
   const status = new Map((stale.data?.flags ?? []).map((s) => [s.key, s.status]));
 
-  const needle = search.trim().toLowerCase();
   const base = `/${org.slug}/${project.slug}/${env.slug}/flags`;
   const statusOf = (f: EnvFlag) => (f.archived_at ? "archived" : status.get(f.key));
-  const all = list.data?.pages.flatMap((p) => p.flags) ?? [];
-  const flags = all.filter(
-    (f) =>
-      (!configOnly || f.value_type === "json") &&
-      (!type || f.value_type === type) &&
-      (!state || f.enabled === (state === "on")) &&
-      // until the stale report is in, a status chip filters nothing (no false "no results")
-      (!lifecycle || !stale.data || statusOf(f) === lifecycle) &&
-      (needle === "" ||
-        f.key.includes(needle) ||
-        f.name?.toLowerCase().includes(needle) ||
-        f.tags?.some((x) => x.toLowerCase().includes(needle))),
-  );
+  const flags = list.data?.pages.flatMap((p) => p.flags) ?? [];
   const filtered = needle !== "" || !!type || !!state || !!lifecycle;
   const onOff = (on: boolean) => (
     <StatusBadge tone={on ? "success" : "neutral"} label={on ? t("flags.on") : t("flags.off")} />
@@ -371,18 +362,7 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
           }
         />
       }
-      footer={
-        list.hasNextPage && (
-          <Button
-            variant="outline"
-            size="sm"
-            loading={list.isFetchingNextPage}
-            onClick={() => list.fetchNextPage()}
-          >
-            {t("flags.load_more")}
-          </Button>
-        )
-      }
+      paging={list}
     />
   );
 }
@@ -390,7 +370,7 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
 function EnvRollouts() {
   const { org, project, env } = Route.useRouteContext();
   const navigate = useNavigate();
-  const q = useOpQuery<{ plans: RolloutPlan[] }>("flags.list_rollout_plans", {
+  const q = useOpPages<{ plans: RolloutPlan[]; next?: string | null }>("flags.list_rollout_plans", {
     env_id: env.id,
     limit: 100,
   });
@@ -463,7 +443,8 @@ function EnvRollouts() {
       id="flag-rollouts"
       label={t("flags.view_rollouts")}
       columns={columns}
-      rows={q.isPending ? undefined : q.data.plans}
+      rows={q.isPending ? undefined : q.data.pages.flatMap((p) => p.plans ?? [])}
+      paging={q}
       rowKey={(p) => p.id}
       loading={q.isPending}
       onOpen={(p) => void navigate({ href: `${base}/${encodeURIComponent(p.key)}` })}
@@ -481,11 +462,14 @@ function EnvScheduled() {
   const { org, project, env } = Route.useRouteContext();
   const navigate = useNavigate();
   const [status, setStatus] = useState<"pending" | "all">("pending");
-  const q = useOpQuery<{ scheduled_changes: ScheduledChange[] }>("flags.list_scheduled_changes", {
-    env_id: env.id,
-    limit: 100,
-    ...(status === "pending" ? { status: "pending" } : {}),
-  });
+  const q = useOpPages<{ scheduled_changes: ScheduledChange[]; next?: string | null }>(
+    "flags.list_scheduled_changes",
+    {
+      env_id: env.id,
+      limit: 100,
+      ...(status === "pending" ? { status: "pending" } : {}),
+    },
+  );
   const cancel = useOpMutation("flags.cancel_scheduled_change", {
     onSuccess: () => toast.success(t("flags.sched_cancel_done")),
     onError: (e) => toast.error(e),
@@ -580,7 +564,8 @@ function EnvScheduled() {
       id="flag-scheduled"
       label={t("flags.view_scheduled")}
       columns={columns}
-      rows={q.isPending ? undefined : q.data.scheduled_changes}
+      rows={q.isPending ? undefined : q.data.pages.flatMap((p) => p.scheduled_changes ?? [])}
+      paging={q}
       rowKey={(c) => c.id}
       loading={q.isPending}
       onOpen={(c) => void navigate({ href: `${base}/${encodeURIComponent(c.key)}` })}

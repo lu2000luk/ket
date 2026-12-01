@@ -13,7 +13,7 @@ import { ModelListField } from "@/components/ai/parts";
 import { Ago, aiBase, Cost, Meter, Mono } from "@/components/ai-obs/parts";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { TimeSeries } from "@/components/charts/time-series";
-import { Choice, Confirm, LoadMore } from "@/components/data/parts";
+import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
@@ -248,7 +248,7 @@ function Runs({ create, setCreate }: CreateProps) {
               }
             />
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       {create && (
@@ -510,7 +510,7 @@ function Datasets({ create, setCreate }: CreateProps) {
               description={t("aio.datasets_empty_body")}
             />
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <Dialog open={create} onOpenChange={setCreate}>
@@ -653,7 +653,7 @@ function Evaluators({ create, setCreate }: CreateProps) {
               description={t("aio.evaluators_empty_body")}
             />
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       {(create || edit) && (
@@ -1021,7 +1021,7 @@ function Online({ create, setCreate }: CreateProps) {
           empty={
             <EmptyState title={t("aio.online_empty")} description={t("aio.online_empty_body")} />
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       {create && <NewOnline lookups={lookups} onClose={() => setCreate(false)} />}

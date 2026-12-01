@@ -1,7 +1,6 @@
 // Experiments of this env (08 §2.5 `/experiments`, 05 §8): a status summary, URL-synced status chips and search,
 // and the list with each experiment's flag rule, primary metric, run time and decision. New experiments start in
 // the setup wizard; metrics have their own page.
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FlaskConical, Plus } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +13,8 @@ import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useApi, useOpQuery } from "@/lib/api";
+import { useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import {
   daysBetween,
   EXPERIMENT_STATUSES,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/experiments";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/experiments/")({
   validateSearch: (s: Record<string, unknown>): { status?: string } =>
@@ -35,48 +36,31 @@ export const Route = createFileRoute("/$org/$project/$env/experiments/")({
 
 function ExperimentsPage() {
   const { org, project, env } = Route.useRouteContext();
-  const api = useApi();
   const navigate = useNavigate();
   const [status] = useUrlFilter("status");
   const [search, setSearch] = useState("");
   const base = `/${org.slug}/${project.slug}/${env.slug}/experiments`;
   const flagsBase = `/${org.slug}/${project.slug}/${env.slug}/flags`;
   const canWrite = can(project, "experiments:write");
-  const input = { env_id: env.id, limit: 100, ...(status ? { status } : {}) };
-
-  const list = useInfiniteQuery({
-    queryKey: ["experiments.list", input, "pages"],
-    queryFn: ({ pageParam, signal }) =>
-      api.op<{ experiments: Experiment[]; next: string | null }>(
-        "experiments.list",
-        { ...input, ...(pageParam ? { after: pageParam } : {}) },
-        { signal },
-      ),
-    initialPageParam: null as string | null,
-    getNextPageParam: (p) => p.next,
-  });
-  // the summary counts every status, whatever the chip filters
-  const all = useOpQuery<{ experiments: Experiment[] }>("experiments.list", {
+  const needle = useDebounced(search.trim(), 250);
+  // archived experiments only under their own chip
+  const input = {
     env_id: env.id,
-    limit: 200,
-  });
+    limit: 100,
+    ...(status ? { status } : { archived: false }),
+    ...(needle ? { q: needle } : {}),
+  };
+  const list = useOpPages<{
+    experiments: Experiment[];
+    next: string | null;
+    total?: number | null;
+  }>("experiments.list", input);
   const metrics = useOpQuery<{ metrics: Metric[] }>("metrics.list", {
     project_id: project.id,
     limit: 200,
   });
   const metricName = new Map((metrics.data?.metrics ?? []).map((m) => [m.id, m.name]));
-  const count = (s: Status) =>
-    all.data ? all.data.experiments.filter((e) => e.status === s).length : undefined;
-
-  const needle = search.trim().toLowerCase();
-  const rows = (list.data?.pages.flatMap((p) => p.experiments) ?? []).filter(
-    (e) =>
-      (status || e.status !== "archived") &&
-      (needle === "" ||
-        e.key.includes(needle) ||
-        e.name.toLowerCase().includes(needle) ||
-        (e.flag_key ?? "").includes(needle)),
-  );
+  const rows = list.data?.pages.flatMap((p) => p.experiments) ?? [];
   const filtered = needle !== "" || !!status;
 
   const columns: Column<Experiment>[] = [
@@ -175,13 +159,10 @@ function ExperimentsPage() {
       />
       <KpiStrip label={t("exp.summary")}>
         {(["running", "draft", "stopped", "concluded"] as const).map((s) => (
-          <KpiCard
+          <StatusCount
             key={s}
-            compare={false}
-            label={t(`exp.status_${s}` as MessageKey)}
-            value={all.isError ? null : count(s)}
-            loading={all.isPending}
-            error={all.isError}
+            envId={env.id}
+            status={s}
             selected={status === s}
             onSelect={() =>
               void navigate({ to: ".", search: status === s ? {} : { status: s }, replace: true })
@@ -241,20 +222,39 @@ function ExperimentsPage() {
               }
             />
           }
-          footer={
-            list.hasNextPage && (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={list.isFetchingNextPage}
-                onClick={() => list.fetchNextPage()}
-              >
-                {t("flags.load_more")}
-              </Button>
-            )
-          }
+          paging={list}
         />
       )}
     </Page>
+  );
+}
+
+/** A summary card: the count of one status over every page (the list Op's `total`), whatever the chips filter. */
+function StatusCount({
+  envId,
+  status,
+  selected,
+  onSelect,
+}: {
+  envId: string;
+  status: Status;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const q = useOpQuery<{ total?: number | null }>("experiments.list", {
+    env_id: envId,
+    status,
+    limit: 1,
+  });
+  return (
+    <KpiCard
+      compare={false}
+      label={t(`exp.status_${status}` as MessageKey)}
+      value={q.isError ? null : (q.data?.total ?? undefined)}
+      loading={q.isPending}
+      error={q.isError}
+      selected={selected}
+      onSelect={onSelect}
+    />
   );
 }

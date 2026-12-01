@@ -5,7 +5,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { type FormEvent, useDeferredValue, useState } from "react";
-import { LoadMore } from "@/components/data/parts";
+
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
@@ -250,7 +250,7 @@ function Groups() {
                   description={narrowed ? t("groups.empty_filtered") : t("groups.empty_body")}
                 />
               }
-              footer={<LoadMore q={q} />}
+              paging={q}
             />
           )}
           <Section title={t("groups.property_keys")}>

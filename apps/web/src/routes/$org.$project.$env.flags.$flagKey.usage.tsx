@@ -10,7 +10,6 @@ import { useFlag } from "@/components/flags/use-flag";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel, Section } from "@/components/page";
 import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
-import { Button } from "@/components/ui/button";
 import { useApi, useOpQuery } from "@/lib/api";
 import { type EnvFlag, sdkSnippet } from "@/lib/flags";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
@@ -188,18 +187,7 @@ function Usage() {
                   action={<code className="text-mono">ket flags scan --repo . --branch main</code>}
                 />
               }
-              footer={
-                refs.hasNextPage && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    loading={refs.isFetchingNextPage}
-                    onClick={() => refs.fetchNextPage()}
-                  >
-                    {t("flags.load_more")}
-                  </Button>
-                )
-              }
+              paging={refs}
             />
           )}
         </Section>

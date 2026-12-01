@@ -16,12 +16,14 @@ import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
-import { opQuery, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpMutation } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { KINDS } from "@/lib/insights/ast";
 import type { SavedInsight } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 interface Search {
   kind?: string;
@@ -33,12 +35,6 @@ export const Route = createFileRoute("/$org/$project/$env/insights/")({
     ...(typeof s.kind === "string" && s.kind ? { kind: s.kind } : {}),
     ...(typeof s.search === "string" && s.search ? { search: s.search } : {}),
   }),
-  loader: ({ context }) =>
-    can(context.project, "insights:read")
-      ? context.queryClient.ensureQueryData(
-          opQuery(context.api, "insights.list", { project_id: context.project.id }),
-        )
-      : undefined,
   component: InsightsList,
 });
 
@@ -52,9 +48,19 @@ function InsightsList() {
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const canRead = can(project, "insights:read");
   const canWrite = can(project, "insights:write");
-  const list = useOpQuery<{ insights: SavedInsight[] }>(
+  const needle = useDebounced((search ?? "").trim(), 250);
+  const list = useOpPages<{
+    insights: SavedInsight[];
+    next?: string | null;
+    total?: number | null;
+  }>(
     "insights.list",
-    { project_id: project.id },
+    {
+      project_id: project.id,
+      limit: 100,
+      ...(kind ? { kind } : {}),
+      ...(needle ? { q: needle } : {}),
+    },
     { enabled: canRead },
   );
   const duplicate = useOpMutation<SavedInsight>("insights.create", {
@@ -70,16 +76,7 @@ function InsightsList() {
   });
 
   if (!canRead) return <NoAccess />;
-  const needle = (search ?? "").trim().toLowerCase();
-  const all = list.data?.insights ?? [];
-  const rows = all.filter(
-    (i) =>
-      (!kind || i.query.kind === kind) &&
-      (!needle ||
-        i.name.toLowerCase().includes(needle) ||
-        i.description?.toLowerCase().includes(needle) ||
-        i.view_name?.includes(needle)),
-  );
+  const rows = list.data?.pages.flatMap((p) => p.insights) ?? [];
   const filtered = !!kind || !!needle;
 
   const columns: Column<SavedInsight>[] = [
@@ -108,7 +105,7 @@ function InsightsList() {
     {
       id: "view",
       header: t("insights.view_col"),
-      defaultHidden: !all.some((i) => i.view_name),
+      defaultHidden: !rows.some((i) => i.view_name),
       cell: (i) =>
         i.view_name ? (
           <span className="font-mono text-mono text-muted-foreground">{i.view_name}</span>
@@ -172,6 +169,7 @@ function InsightsList() {
           rows={list.isPending ? undefined : rows}
           rowKey={(i) => i.id}
           loading={list.isPending}
+          paging={list}
           onOpen={(i) => void navigate({ href: insightHref(base, i) })}
           toolbar={
             <FilterBar

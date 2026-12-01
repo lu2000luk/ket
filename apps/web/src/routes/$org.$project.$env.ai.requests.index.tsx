@@ -7,7 +7,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Radio, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Ago, aiBase, Cost, Mono, RequestDrawer, useBounds } from "@/components/ai-obs/parts";
-import { LoadMore } from "@/components/data/parts";
+
 import { type Column, DataGrid } from "@/components/data-grid";
 import {
   FilterBar,
@@ -262,7 +262,7 @@ function RequestsPage() {
               />
             )
           }
-          footer={<LoadMore q={q} />}
+          paging={q}
         />
       )}
       <RequestDrawer

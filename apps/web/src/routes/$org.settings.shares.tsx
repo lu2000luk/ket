@@ -1,7 +1,6 @@
 // `/:org/settings/shares` (08 §2.5 Org, §2.14): every public link and embed of the org in one table: what it
 // shares, where, how (link or embed, signed), who made it, until when, when it was last viewed; revoke in place.
 // Status, mode and project are URL chips; revoked shares are listed only when the status chip asks for them.
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Ban,
@@ -23,11 +22,13 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
-import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import type { Share } from "@/lib/shares";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 // a live share whose dashboard or insight was deleted serves nothing (its page is 404): shown as its own status
 type RowStatus = Share["status"] | "target_deleted";
@@ -54,7 +55,6 @@ interface Member {
 
 function Shares() {
   const { org } = Route.useRouteContext();
-  const api = useApi();
   const [status] = useUrlFilter("status");
   const [mode] = useUrlFilter("mode");
   const [projectSlug] = useUrlFilter("project");
@@ -62,24 +62,22 @@ function Shares() {
   const allowed = can(org, "dashboards:share");
   const [revoking, setRevoking] = useState<Share | null>(null);
   const project = org.projects.find((p) => p.slug === projectSlug);
+  const needle = useDebounced((search ?? "").trim(), 250);
+  // a deleted target reads as active on the server: its chip narrows the active shares here
+  const serverStatus = status === "target_deleted" ? "active" : status;
   const input = {
     org_id: org.id,
     limit: 100,
     ...(project ? { project_id: project.id } : {}),
-    ...(status === "revoked" ? { include_revoked: true } : {}),
+    ...(serverStatus ? { status: serverStatus } : {}),
+    ...(mode ? { mode } : {}),
+    ...(needle ? { q: needle } : {}),
   };
-  const list = useInfiniteQuery({
-    queryKey: ["shares.list", input, "pages"],
-    enabled: allowed,
-    queryFn: ({ pageParam, signal }) =>
-      api.op<{ shares: Share[]; next: string | null }>(
-        "shares.list",
-        { ...input, ...(pageParam ? { after: pageParam } : {}) },
-        { signal },
-      ),
-    initialPageParam: null as string | null,
-    getNextPageParam: (p) => p.next,
-  });
+  const list = useOpPages<{ shares: Share[]; next: string | null; total?: number | null }>(
+    "shares.list",
+    input,
+    { enabled: allowed },
+  );
   const members = useOpQuery<{ members: Member[] }>(
     "members.list",
     { org_id: org.id, limit: 200 },
@@ -103,15 +101,10 @@ function Shares() {
     if (!p || !e) return undefined;
     return `/${org.slug}/${p.slug}/${e.slug}/${s.target_type === "dashboard" ? "dashboards" : "insights"}/${s.target_id}`;
   };
-  const needle = (search ?? "").trim().toLowerCase();
-  const rows = (list.data?.pages.flatMap((p) => p.shares) ?? []).filter(
-    (s) =>
-      (!status || rowStatus(s) === status) &&
-      (!mode || s.mode === mode) &&
-      (!needle ||
-        (s.target_name ?? "").toLowerCase().includes(needle) ||
-        (s.label ?? "").toLowerCase().includes(needle)),
-  );
+  const all = list.data?.pages.flatMap((p) => p.shares) ?? [];
+  // shortcut: a deleted target is known per row only (the server counts it as active), so "active" and "target
+  // deleted" split the loaded active pages here; the other chips are exact on the server
+  const rows = status ? all.filter((s) => rowStatus(s) === status) : all;
 
   const columns: Column<Share>[] = [
     {
@@ -326,20 +319,7 @@ function Shares() {
               <EmptyState title={t("share.empty")} description={t("share.empty_body")} />
             )
           }
-          footer={
-            list.hasNextPage && (
-              <div className="flex justify-center">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  loading={list.isFetchingNextPage}
-                  onClick={() => void list.fetchNextPage()}
-                >
-                  {t("share.load_more")}
-                </Button>
-              </div>
-            )
-          }
+          paging={list}
         />
       )}
       <ConfirmDialog
