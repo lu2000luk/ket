@@ -7,9 +7,8 @@ defmodule Ket.CLI.Doctor do
   limit (`/proc/self/limits`, warn below #{65_536}); free disk under `KET_DATA_DIR` and `KET_WAL_DIR` (error below
   1 GiB, warn below 5 GiB); cgroup v2 delegation for `KET_WORKERD_MODE=process` / `KET_SYMBOLIZER_MODE=process`;
   the esbuild, tsc and ket-symbolizer binaries. Online checks (skipped by `--offline`): the app DB answers
-  `SELECT 1`; the analytics backend answers (ClickHouse with its version, cluster setting and clock skew against
-  this host, warn above 2 s, error above the ingest skew threshold; DuckDB with its version; Doris with its version
-  and clock skew); pending schema versions per store (`ket schema up` applies them).
+  `SELECT 1`; the analytics DB (ClickHouse, DuckDB, Doris) answers, with its version, cluster or file and clock skew against this host (warn above
+  2 s, error above the ingest skew threshold); pending schema versions per store (`ket schema up` applies them).
   """
 
   alias Ket.CLI.Prompt
@@ -180,27 +179,12 @@ defmodule Ket.CLI.Doctor do
       not File.exists?(Path.join(root, "cgroup.controllers")) ->
         {"cgroups", :warn, "no cgroup v2 at #{root}: set #{Enum.join(modes, " and ")}=nocgroup"}
 
-      delegated?(root, self_cgroup) ->
+      Ket.Config.cgroup_delegated?(root, self_cgroup || "") ->
         {"cgroups", :ok, "cgroup v2 subtree is writable"}
 
       true ->
         {"cgroups", :warn,
          "this process cannot write its cgroup subtree: delegate it or set #{Enum.join(modes, " and ")}=nocgroup"}
-    end
-  end
-
-  defp delegated?(root, self_cgroup) do
-    case Regex.run(~r/^0::(\S+)$/m, self_cgroup || "") do
-      [_, path] ->
-        file = Path.join([root, String.trim_leading(path, "/"), "cgroup.subtree_control"])
-
-        match?(
-          {:ok, %File.Stat{access: access}} when access in [:write, :read_write],
-          File.stat(file)
-        )
-
-      _ ->
-        false
     end
   end
 
@@ -241,37 +225,33 @@ defmodule Ket.CLI.Doctor do
     end
   end
 
-  # the backend's version and, for a server backend, the clock skew against this host
+  # label and lowest supported major version per analytics backend (DuckDB may report "new file", Doris a MySQL version)
+  @backends %{clickhouse: {"ClickHouse", 25}, duckdb: {"DuckDB", 0}, doris: {"Doris", 0}}
+
   defp analytics(boot) do
     Ket.CLI.ensure_started([:ch, :myxql])
+    name = Ket.Analytics.backend(boot).name()
+    {label, min_major} = Map.fetch!(@backends, name)
 
-    case {Ket.Analytics.backend(boot).name(), Ket.Analytics.server_info(boot)} do
-      {:clickhouse, {:ok, %{version: version, now: now}}} ->
+    case Ket.Analytics.server_info(boot) do
+      {:ok, %{version: version, now: now}} ->
         skew = abs(DateTime.diff(DateTime.utc_now(), now, :millisecond))
-        cluster = boot[:ch_cluster] || "none"
         threshold = boot[:ingest_skew_threshold_ms] || 60_000
 
         [
-          {"ClickHouse", if(major(version) >= 25, do: :ok, else: :warn),
-           "#{version}, cluster #{cluster}"},
-          skew_check(skew, threshold)
+          {label, if(major(version) >= min_major, do: :ok, else: :warn),
+           "#{version}#{where(name, boot)}"},
+          skew_check(skew, threshold, label)
         ]
 
-      {:duckdb, {:ok, %{version: version}}} ->
-        [{"DuckDB", :ok, "#{version}, #{boot[:duckdb_path]}"}]
-
-      {:doris, {:ok, %{version: version, now: now}}} ->
-        skew = abs(DateTime.diff(DateTime.utc_now(), now, :millisecond))
-        [{"Doris", :ok, version}, skew_check(skew, boot[:ingest_skew_threshold_ms] || 60_000)]
-
-      {name, {:error, reason}} ->
-        [{label(name), :error, "unreachable: #{format(reason)}"}]
+      {:error, reason} ->
+        [{label, :error, "unreachable: #{format(reason)}"}]
     end
   end
 
-  defp label(:clickhouse), do: "ClickHouse"
-  defp label(:duckdb), do: "DuckDB"
-  defp label(:doris), do: "Doris"
+  defp where(:clickhouse, boot), do: ", cluster #{boot[:ch_cluster] || "none"}"
+  defp where(:duckdb, boot), do: ", file #{boot[:duckdb_path]}"
+  defp where(:doris, _boot), do: ""
 
   defp major(version) do
     case Integer.parse(version) do
@@ -281,17 +261,17 @@ defmodule Ket.CLI.Doctor do
   end
 
   @doc false
-  @spec skew_check(non_neg_integer, pos_integer) :: check
-  def skew_check(ms, threshold) do
+  @spec skew_check(non_neg_integer, pos_integer, String.t()) :: check
+  def skew_check(ms, threshold, label \\ "ClickHouse") do
     cond do
       ms > threshold ->
-        {"clock skew", :error, "#{ms} ms against ClickHouse (over #{threshold} ms): fix NTP"}
+        {"clock skew", :error, "#{ms} ms against #{label} (over #{threshold} ms): fix NTP"}
 
       ms > 2_000 ->
-        {"clock skew", :warn, "#{ms} ms against ClickHouse"}
+        {"clock skew", :warn, "#{ms} ms against #{label}"}
 
       true ->
-        {"clock skew", :ok, "#{ms} ms against ClickHouse"}
+        {"clock skew", :ok, "#{ms} ms against #{label}"}
     end
   end
 

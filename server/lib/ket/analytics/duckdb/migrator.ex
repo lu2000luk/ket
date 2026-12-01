@@ -100,7 +100,11 @@ defmodule Ket.Analytics.DuckDB.Migrator do
     for {version, _, _} = m <- migrations(path), version not in applied, do: m
   end
 
-  defp path(opts), do: opts[:path] || Application.app_dir(:ket, "priv/duckdb/migrations")
+  defp path(opts), do: opts[:path] || path()
+
+  @doc "The directory of the shipped migration files."
+  @spec path() :: String.t()
+  def path, do: Application.app_dir(:ket, "priv/duckdb/migrations")
 
   @doc "The `{version, name, file}` of every migration file, in order."
   @spec migrations(String.t()) :: [{pos_integer, String.t(), String.t()}]

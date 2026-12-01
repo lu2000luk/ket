@@ -71,6 +71,32 @@ defmodule Ket.Analytics.DuckDB do
     _ -> true
   end
 
+  @doc """
+  The binaries' smoke test (11 §11): opens a scratch database in `dir` (default the system temp dir), applies every
+  migration, writes and reads one row, and removes the files. Returns `:ok` or raises; `bin eval` prints nothing.
+  """
+  @spec selftest(String.t()) :: :ok
+  # dir is the operator's temp dir; the scratch name is random
+  # sobelow_skip ["Traversal.FileModule"]
+  def selftest(dir \\ System.tmp_dir!()) do
+    scratch =
+      Path.join(dir, "ket-selftest-" <> Base.encode16(:crypto.strong_rand_bytes(5), case: :lower))
+
+    {:ok, {_db, conn} = h} = Owner.open(path: Path.join(scratch, "selftest.duckdb"))
+
+    try do
+      Migrator.run(conn, database: @schema)
+      Conn.exec!(conn, "CREATE TEMP TABLE selftest (n BIGINT)")
+      Conn.exec!(conn, "INSERT INTO selftest VALUES (41), (1)")
+      %{rows: [[42]]} = Conn.exec!(conn, "SELECT sum(n)::BIGINT FROM selftest")
+      [] = Migrator.pending(conn, database: @schema)
+      :ok
+    after
+      Owner.close(h)
+      File.rm_rf!(scratch)
+    end
+  end
+
   # through the running owner, else a handle of its own (boot migrates before the owner starts); `read_only`
   # for the checks (`ket doctor`, `ket schema status`), which must neither create nor write the file
   defp with_conn(boot, fun, extra \\ []) do

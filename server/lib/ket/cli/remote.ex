@@ -5,7 +5,8 @@ defmodule Ket.CLI.Remote do
 
   Target: `RELEASE_NODE` (the release script exports it; a bare name gets this host's name, `sname` unless
   `RELEASE_DISTRIBUTION=name`). Cookie: `KET_ERLANG_COOKIE`, else `RELEASE_COOKIE` (exported by the release
-  script from `releases/COOKIE`). In Docker the running node is in another container: run the command there,
+  script from `releases/COOKIE`), else the `COOKIE` file in `KET_DATA_DIR` (the single-file binary's server writes
+  it on first start, `Ket.CLI.Standalone`). In Docker the running node is in another container: run the command there,
   `docker exec ket /opt/ket/bin/ket-entry analytics status`.
   """
 
@@ -30,10 +31,7 @@ defmodule Ket.CLI.Remote do
   @doc "`apply(mod, fun, args)` on the running node; `{:ok, result}` or `{:error, message}`."
   @spec call(map, module, atom, list) :: {:ok, term} | {:error, String.t()}
   def call(env, mod, fun, args) do
-    {:ok, host} = :inet.gethostname()
-    target = target(env, List.to_string(host))
-
-    with :ok <- start_dist(env), :ok <- connect(target) do
+    with {:ok, target} <- connect(env) do
       {:ok, :erpc.call(target, mod, fun, args, 30_000)}
     end
   catch
@@ -47,16 +45,64 @@ defmodule Ket.CLI.Remote do
       {:error, "rpc to the running node failed: #{inspect(reason)}"}
   end
 
-  defp connect(target) do
-    if Node.connect(target) == true,
-      do: :ok,
-      else: {:error, "cannot reach the running node #{target} (is it up, with the same cookie?)"}
+  @doc "Starts this VM's distribution (hidden) and connects to the running node: `{:ok, node}` or `{:error, message}`."
+  @spec connect(map) :: {:ok, node} | {:error, String.t()}
+  def connect(env) do
+    {:ok, host} = :inet.gethostname()
+    target = target(env, List.to_string(host))
+
+    with :ok <- start_dist(env) do
+      if Node.connect(target) == true,
+        do: {:ok, target},
+        else:
+          {:error, "cannot reach the running node #{target} (is it up, with the same cookie?)"}
+    end
+  end
+
+  @doc """
+  The distribution cookie for `env`: `KET_ERLANG_COOKIE`, `RELEASE_COOKIE`, else `<KET_DATA_DIR>/COOKIE`. With
+  `create: true` a missing file is created (32 random bytes, base32, mode 0600). Nil when there is none.
+  """
+  @spec cookie(map, keyword) :: String.t() | nil
+  def cookie(env, opts \\ []) do
+    Enum.find_value(["KET_ERLANG_COOKIE", "RELEASE_COOKIE"], &non_blank(env[&1])) ||
+      cookie_file(non_blank(env["KET_DATA_DIR"]), opts[:create] == true)
+  end
+
+  defp cookie_file(nil, _create?), do: nil
+
+  # the data dir is operator config (KET_DATA_DIR); the file name is fixed
+  # sobelow_skip ["Traversal.FileModule"]
+  defp cookie_file(dir, create?) do
+    path = Path.join(dir, "COOKIE")
+
+    case File.read(path) do
+      {:ok, text} -> non_blank(text)
+      {:error, :enoent} when create? -> write_cookie(dir, path)
+      {:error, _} -> nil
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_cookie(dir, path) do
+    cookie = Base.encode32(:crypto.strong_rand_bytes(32), padding: false)
+    tmp = Path.join(dir, ".COOKIE.tmp")
+
+    with :ok <- File.mkdir_p(dir),
+         :ok <- File.write(tmp, ""),
+         :ok <- File.chmod(tmp, 0o600),
+         :ok <- File.write(tmp, cookie),
+         :ok <- File.rename(tmp, path) do
+      cookie
+    else
+      _ -> nil
+    end
   end
 
   # the node name and cookie are operator config (env), one atom each per CLI run
   # sobelow_skip ["DOS.StringToAtom"]
   defp start_dist(env) do
-    cookie = Enum.find_value(["KET_ERLANG_COOKIE", "RELEASE_COOKIE"], &non_blank(env[&1]))
+    cookie = cookie(env)
 
     cond do
       cookie == nil ->

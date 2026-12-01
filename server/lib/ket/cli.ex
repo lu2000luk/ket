@@ -14,7 +14,9 @@ defmodule Ket.CLI do
 
   Exit codes: 0 ok, 1 failed, 2 usage error.
   """
-  use Boundary, deps: [Ket.Accounts, Ket.Analytics, Ket.Boot, Ket.Config, Ket.Repo], exports: [Prompt]
+  use Boundary,
+    deps: [Ket.Accounts, Ket.Analytics, Ket.Boot, Ket.Config, Ket.Repo],
+    exports: [Prompt, Standalone]
 
   alias Ket.CLI.{Doctor, Migrate, Prompt, Remote, Secrets}
 
