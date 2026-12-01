@@ -3,7 +3,7 @@ defmodule Ket.CLITest do
 
   import ExUnit.CaptureIO
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.CLI
   alias Ket.CLI.{Doctor, Migrate, Remote}
 
