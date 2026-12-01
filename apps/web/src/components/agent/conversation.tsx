@@ -21,6 +21,7 @@ import {
 } from "@/lib/agent";
 import { opQuery, useApi, useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { useActiveInsertTarget, withInsertTarget } from "@/lib/insert-target";
 import { can, type MeEnv, type MeProject } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -33,6 +34,8 @@ export interface Seed {
   /** start the run right away (a quick action) instead of filling the box */
   send?: boolean;
   context?: PageContext | null;
+  /** the composer's placeholder for this seed ("What should this export contain?") */
+  placeholder?: string;
   n: number;
 }
 
@@ -76,6 +79,7 @@ export function Conversation({
 }) {
   const api = useApi();
   const workspace = useWorkspace();
+  const target = useActiveInsertTarget();
   const live = useRunEvents(api, env.id, runId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: per new event batch
   useEffect(() => {
@@ -107,6 +111,8 @@ export function Conversation({
   const canAct = own && !working && canWrite;
 
   const send = (text: string, o: SendOptions) => {
+    // an editor on the page (an insert target) rides along as `selection`, like a helper's workspace
+    const pc = withInsertTarget(o.pageContext);
     if (!runId) {
       create.mutate(
         {
@@ -115,7 +121,7 @@ export function Conversation({
           mode: o.mode,
           model_mode: o.modelMode,
           ...(o.planFirst ? { plan_first: true } : {}),
-          ...(o.pageContext ? { page_context: o.pageContext } : {}),
+          ...(pc ? { page_context: pc } : {}),
           ...(workspace ? { workspace: workspace.snapshot() } : {}),
         },
         { onSuccess: (r) => onRunCreated(r), onError: (e) => toast.error(e) },
@@ -127,7 +133,7 @@ export function Conversation({
         env_id: env.id,
         run_id: runId,
         message: text,
-        ...(o.pageContext ? { page_context: o.pageContext } : {}),
+        ...(pc ? { page_context: pc } : {}),
         ...(workspace ? { workspace: workspace.snapshot() } : {}),
       },
       { onSuccess: live.refresh, onError: (e) => toast.error(e) },
@@ -266,11 +272,13 @@ export function Conversation({
       context={context}
       runMode={run?.mode}
       runModel={run?.model_mode}
-      placeholder={run?.status === "awaiting_input" ? t("agent.placeholder_answer") : undefined}
+      placeholder={
+        run?.status === "awaiting_input" ? t("agent.placeholder_answer") : seed?.placeholder
+      }
       seed={fill ?? (seed && !seed.send ? { text: seed.text, n: seed.n } : undefined)}
       compact={compact}
       autoFocus={!runId}
-      attachment={workspace?.label}
+      attachment={workspace?.label ?? target?.label}
     />
   );
 

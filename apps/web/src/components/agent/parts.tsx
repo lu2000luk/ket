@@ -1,17 +1,22 @@
 // Small pieces of the agent UI (07 §5.13): risk badge, the agent's markdown, JSON blocks, a proposal's preview
 // (diff or Op preview), the cost meter and the run's facts list.
 import {
+  ArrowDownToLine,
   ArrowUpRight,
+  Check,
   CircleAlert,
   Eye,
   FileWarning,
   PencilLine,
+  Replace,
   ShieldAlert,
   Trash2,
+  Undo2,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { renderMarkdown } from "@/components/git/highlight";
 import { StatusBadge, type Tone } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import {
@@ -24,7 +29,10 @@ import {
 } from "@/lib/agent";
 import { isOpName } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
+import { hunks, lineDiff } from "@/lib/diff";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { type InsertTarget, splitCode, targetFor, useInsertTargets } from "@/lib/insert-target";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "./workspace";
 
@@ -167,8 +175,108 @@ export function ProposalStatusBadge({ status }: { status: ProposalStatus }) {
   );
 }
 
-/** The agent's text: sanitized markdown, no raw HTML, no remote images (07 §5.11, §5.14). */
+/**
+ * The agent's text: sanitized markdown, no raw HTML, no remote images (07 §5.11, §5.14). A code block in the language
+ * of an editor on the page (an insert target) gets Insert / Replace actions.
+ */
 export function AgentMarkdown({ text }: { text: string }) {
+  const targets = useInsertTargets();
+  const parts = useMemo(
+    () => (targets.length ? splitCode(text, (tag) => !!targetFor(targets, tag)) : null),
+    [text, targets],
+  );
+  if (!parts?.some((p) => p.kind === "code")) return <Markdown text={text} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {parts.map((p, i) =>
+        p.kind === "md" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: segments are positional
+          <Markdown key={i} text={p.text} />
+        ) : (
+          <CodeInsert
+            // biome-ignore lint/suspicious/noArrayIndexKey: segments are positional
+            key={i}
+            code={p.code}
+            raw={p.raw}
+            target={targetFor(targets, p.tag)}
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
+/** A code block with Insert into editor / Replace editor; once applied, what changed, with Undo. */
+function CodeInsert({ code, raw, target }: { code: string; raw: string; target?: InsertTarget }) {
+  const [applied, setApplied] = useState<{ before: string; after: string; replaced: boolean }>();
+  const [open, setOpen] = useState(false);
+  const diffId = useId();
+  const apply = (replace: boolean) => {
+    if (!target) return;
+    const before = target.get();
+    const block = code.replace(/\s+$/, "");
+    const after = replace || !before.trim() ? block : `${before.replace(/\s+$/, "")}\n\n${block}`;
+    target.set(after);
+    setApplied({ before, after, replaced: replace && !!before.trim() });
+    setOpen(false);
+  };
+  const undo = () => {
+    if (!target || !applied) return;
+    // edited since: Ctrl+Z in the editor still steps back; never overwrite the member's own edits
+    if (target.get() !== applied.after) return toast.error(new Error(t("agent.insert_stale")));
+    target.set(applied.before);
+    setApplied(undefined);
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Markdown text={raw} />
+      {target &&
+        (applied ? (
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1 text-meta text-muted-foreground">
+              <Check aria-hidden className="size-3.5 shrink-0 text-success-foreground" />
+              <span className="me-1 min-w-0 truncate" role="status">
+                {t(applied.replaced ? "agent.insert_replaced" : "agent.insert_inserted", {
+                  target: target.label,
+                })}
+              </span>
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={open}
+                aria-controls={diffId}
+                onClick={() => setOpen((o) => !o)}
+              >
+                {t(open ? "agent.change_hide" : "agent.change_show")}
+              </Button>
+              <Button size="xs" variant="ghost" onClick={undo}>
+                <Undo2 aria-hidden />
+                {t("agent.undo")}
+              </Button>
+            </div>
+            {open && (
+              <div id={diffId}>
+                <UnifiedDiff diff={hunks(lineDiff(applied.before, applied.after))} />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="xs" variant="outline" onClick={() => apply(false)}>
+              <ArrowDownToLine aria-hidden />
+              {t("agent.insert_into")}
+            </Button>
+            <Button size="xs" variant="outline" onClick={() => apply(true)}>
+              <Replace aria-hidden />
+              {t("agent.insert_replace")}
+            </Button>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function Markdown({ text }: { text: string }) {
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     let live = true;

@@ -453,6 +453,26 @@ const RUNS = [
   }),
 ];
 
+const SQL_EVENTS = events([
+  ["msg.user", { text: "Daily signups by platform for the last 30 days" }, 0],
+  [
+    "text.done",
+    {
+      text: "One row per day and platform, newest first:\n\n```sql\nSELECT toDate(timestamp) AS day,\n       properties.$os AS platform,\n       count() AS signups\nFROM events\nWHERE event = 'signup'\n  AND timestamp >= now() - INTERVAL 30 DAY\nGROUP BY day, platform\nORDER BY day DESC, signups DESC\n```",
+    },
+    4000,
+  ],
+]);
+const SQL_RUN = run("agr_sql", {
+  title: "Daily signups by platform",
+  status: "completed",
+  mode: "ask",
+  last_seq: SQL_EVENTS.length,
+  turns: 1,
+  tool_calls: 0,
+  cost_micros: 3_100,
+});
+
 const EVENTS: Record<string, ReturnType<typeof events>> = {
   agr_flags: FLAGS_EVENTS,
   agr_done: DONE_EVENTS,
@@ -608,6 +628,28 @@ export const AGENT_SHOTS: Shot[] = [
     ops: { ...agentOps, ...FLAGS },
     storage: { "ket:agent:open": "1", "ket:agent:run:env_staging": "agr_flags" },
     waitFor: "Approve all",
+  },
+  {
+    // "Create with agent" on the ad-hoc export editor: the reply's SQL replaced the editor, its diff open
+    area: "agent",
+    name: "panel-sql-insert",
+    route: "/acme/app/staging/exports",
+    ops: {
+      ...agentOps,
+      "export_destinations.list": { destinations: [], next: null },
+      "exports.list_adhoc": { exports: [], next: null },
+      "agent.events_list": () => ({
+        run: SQL_RUN,
+        events: SQL_EVENTS,
+        last_seq: SQL_EVENTS.length,
+      }),
+    },
+    storage: { "ket:agent:open": "1", "ket:agent:run:env_staging": "agr_sql" },
+    waitFor: "Replace editor",
+    play: async (page) => {
+      await page.getByRole("button", { name: "Replace editor" }).click();
+      await page.getByRole("button", { name: "Show changes" }).click();
+    },
   },
   {
     area: "agent",

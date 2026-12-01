@@ -11,9 +11,11 @@ import {
   type ReactNode,
   Suspense,
   useId,
+  useRef,
   useState,
 } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { CreateWithAgent } from "@/components/agent/create-with-agent";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   type Crumb,
@@ -23,6 +25,7 @@ import {
   type PageTab,
   Panel,
 } from "@/components/page";
+import type { EditorHandle } from "@/components/sql/sql-editor";
 import { QueryError, useDelayed } from "@/components/states";
 import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
 import {
@@ -54,6 +57,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { type OpInput, type OpName, useOpMutation } from "@/lib/api";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
+import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
 import type { SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -339,6 +343,8 @@ export interface FieldSpec {
   mono?: boolean;
   /** sql: views and columns for completion */
   schema?: SqlSchema;
+  /** sql: a "Create with agent" button; the agent reads the purpose, dialect, views and text (owner item 16) */
+  agent?: { label: string; purpose: string; dialect: string; prompt: string };
   /** rarely used: hidden behind a "+ <label>" chip until it has a value (DESIGN.md "Opinionated forms") */
   optional?: boolean;
 }
@@ -565,6 +571,67 @@ export function SettingsForm({
   );
 }
 
+function SqlField({
+  spec: f,
+  text,
+  onChange,
+  err,
+}: {
+  spec: FieldSpec;
+  text: string;
+  onChange: (v: string) => void;
+  err: ReactNode;
+}) {
+  const editor = useRef<EditorHandle | null>(null);
+  const live = useRef(text);
+  live.current = text;
+  const target = useId();
+  const a = f.agent;
+  useInsertTarget(
+    a
+      ? {
+          id: target,
+          language: "sql",
+          label: a.label,
+          get: () => live.current,
+          set: (s) => (editor.current ? editor.current.setText(s) : onChange(s)),
+          context: () =>
+            editorContext({
+              purpose: a.purpose,
+              dialect: a.dialect,
+              language: "sql",
+              text: live.current,
+              schema: schemaLines(f.schema),
+            }),
+        }
+      : null,
+  );
+  return (
+    <Field className="col-span-full">
+      <div className="flex w-full items-center justify-between gap-2">
+        <FieldLabel>{f.label}</FieldLabel>
+        {a && <CreateWithAgent target={target} prompt={a.prompt} className="-my-1" />}
+      </div>
+      <div className="h-40 w-full overflow-hidden rounded-lg border">
+        <Suspense fallback={<Skeleton className="h-full w-full rounded-none" />}>
+          <SqlEditor
+            value={text}
+            onChange={onChange}
+            onRun={() => {}}
+            schema={f.schema}
+            label={f.label}
+            onReady={(h) => {
+              editor.current = h;
+            }}
+          />
+        </Suspense>
+      </div>
+      {f.help && <FieldDescription>{f.help}</FieldDescription>}
+      {err}
+    </Field>
+  );
+}
+
 function FieldInput({
   spec: f,
   value,
@@ -630,25 +697,7 @@ function FieldInput({
       </Field>
     );
   const text = typeof value === "string" ? value : "";
-  if (f.kind === "sql")
-    return (
-      <Field className="col-span-full">
-        <FieldLabel>{f.label}</FieldLabel>
-        <div className="h-40 w-full overflow-hidden rounded-lg border">
-          <Suspense fallback={<Skeleton className="h-full w-full rounded-none" />}>
-            <SqlEditor
-              value={text}
-              onChange={onChange}
-              onRun={() => {}}
-              schema={f.schema}
-              label={f.label}
-            />
-          </Suspense>
-        </div>
-        {f.help && <FieldDescription>{f.help}</FieldDescription>}
-        {err}
-      </Field>
-    );
+  if (f.kind === "sql") return <SqlField spec={f} text={text} onChange={onChange} err={err} />;
   const long = f.kind === "lines" || f.kind === "json" || f.kind === "textarea";
   return (
     // long fields take a full row of the field grid

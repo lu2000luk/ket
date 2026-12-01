@@ -35,6 +35,7 @@ import {
   useState,
 } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { CreateWithAgent } from "@/components/agent/create-with-agent";
 import { kindIcon } from "@/components/brand-icons";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { FilterList } from "@/components/insights/filters";
@@ -82,6 +83,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
 import type { SavedInsight } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import {
@@ -229,6 +231,24 @@ function SqlWorkspace() {
   }, []);
 
   const schemaQ = useOpQuery<SqlSchema>("sql.schema", { env_id: envId }, { staleTime: 5 * 60_000 });
+
+  // "Create with agent": the agent's SQL blocks insert here; it reads the dialect, views and current text
+  const agentTarget = useId();
+  useInsertTarget({
+    id: agentTarget,
+    language: "sql",
+    label: t("sql.editor"),
+    get: () => query,
+    set: (s) => (editor.current ? editor.current.setText(s) : setQuery(s)),
+    context: () =>
+      editorContext({
+        purpose: current ? `SQL insight "${current.name}"` : "SQL query",
+        dialect,
+        language: "sql",
+        text: query,
+        schema: schemaLines(schemaQ.data),
+      }),
+  });
 
   // a saved query from the URL (deep link or the Saved panel)
   const insightQ = useOpQuery<Insight>(
@@ -624,6 +644,7 @@ function SqlWorkspace() {
                 </SelectPopup>
               </Select>
               <div className="ms-auto flex flex-wrap items-center gap-1">
+                <CreateWithAgent target={agentTarget} prompt={t("agent.prompt_sql")} />
                 <Button
                   variant="ghost"
                   size="sm"

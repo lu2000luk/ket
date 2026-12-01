@@ -3,8 +3,9 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { CreateWithAgent } from "@/components/agent/create-with-agent";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
@@ -26,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { editorContext, useInsertTarget } from "@/lib/insert-target";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
@@ -350,6 +352,37 @@ function Console({ connector }: { connector: Connector }) {
   const [access, setAccess] = useState("read");
   const [err, setErr] = useState<string | null>(null);
   const run = useOpMutation<Out<"connectors.query">>("connectors.query");
+  // a SQL connector's query is the payload's `sql`: the agent's SQL blocks go there ("Create with agent")
+  const sqlTarget = useId();
+  const kind = connector.kind ?? "postgres";
+  const isSql = op === "sql.query" && DEFAULT_OP[kind]?.op === "sql.query";
+  const payloadSql = () => {
+    const p = parseJson(payload, {});
+    const v = p.ok ? (p.value as Record<string, unknown>) : null;
+    return v && typeof v.sql === "string" ? v.sql : "";
+  };
+  useInsertTarget(
+    isSql
+      ? {
+          id: sqlTarget,
+          language: "sql",
+          label: t("agent.target_connector"),
+          get: payloadSql,
+          set: (sql) => {
+            const p = parseJson(payload, {});
+            const v = p.ok && p.value && typeof p.value === "object" ? p.value : { params: [] };
+            setPayload(JSON.stringify({ ...v, sql }, null, 2));
+          },
+          context: () =>
+            editorContext({
+              purpose: `query runner of connector "${connector.name}" (sql.query payload)`,
+              dialect: kind,
+              language: "sql",
+              text: payloadSql(),
+            }),
+        }
+      : null,
+  );
   return (
     <Card>
       <CardHeader>
@@ -371,6 +404,13 @@ function Console({ connector }: { connector: Connector }) {
                 { value: "read", label: t("connectors.read") },
                 { value: "write", label: t("connectors.write") },
               ]}
+            />
+          )}
+          {isSql && (
+            <CreateWithAgent
+              target={sqlTarget}
+              prompt={t("agent.prompt_connector")}
+              className="ms-auto mb-0.5"
             />
           )}
         </div>

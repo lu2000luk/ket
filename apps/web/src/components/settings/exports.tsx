@@ -636,6 +636,13 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
                 label: t("exports.sql"),
                 kind: "sql",
                 schema: schema.data,
+                agent: {
+                  label: t("agent.target_export"),
+                  purpose: "ad-hoc export",
+                  // the export runs through sql.query without a dialect: its default
+                  dialect: "ketql",
+                  prompt: t("agent.prompt_export"),
+                },
               },
               {
                 name: "format",
