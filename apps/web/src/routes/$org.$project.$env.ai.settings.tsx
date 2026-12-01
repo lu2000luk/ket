@@ -425,9 +425,11 @@ function SettingsForm({
                   disabled={!admin}
                 />
               </div>
-              <p className="text-muted-foreground text-xs">
-                {t(`ai.templating_${envTpl === "inherit" ? projTpl : envTpl}_hint`)}
-              </p>
+              {(envTpl === "inherit" ? projTpl : envTpl) !== "reject" && (
+                <p className="text-muted-foreground text-xs">
+                  {t(`ai.templating_${envTpl === "inherit" ? projTpl : envTpl}_hint`)}
+                </p>
+              )}
             </div>
           </Section>
         )}

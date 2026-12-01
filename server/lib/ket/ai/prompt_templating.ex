@@ -195,12 +195,20 @@ defmodule Ket.AI.PromptTemplating do
   defp resolve(ref, label, placeholder, ctx) do
     label = if label in [nil, ""], do: Prompts.default_label(), else: label
 
-    unless Regex.match?(@slug, ref) or match?({:ok, _}, Ket.ID.decode(ref, "prm")),
+    id? = match?({:ok, _}, Ket.ID.decode(ref, "prm"))
+
+    unless id? or Regex.match?(@slug, ref),
       do: fail("#{placeholder}: the prompt is a slug or prm_ id", "templating_invalid")
+
+    # a vk learns nothing about prompts it may not use: no lookup, and the same error for unknown ones
+    if not id? and not vk_allowed?(ctx.auth, ref, label), do: not_allowed(ref)
 
     {v, slug} = lookup(ref, label, ctx.snap)
 
     cond do
+      not vk_allowed?(ctx.auth, slug, label) ->
+        not_allowed(slug)
+
       v == nil ->
         fail(
           "#{placeholder}: no prompt #{ref}@#{label} in this environment",
@@ -213,17 +221,18 @@ defmodule Ket.AI.PromptTemplating do
           "templating_managed"
         )
 
-      not vk_allowed?(ctx.auth, slug, label) ->
-        throw(
-          {:templating,
-           Error.new(:model_not_allowed, "this key may not use prompt #{slug}", %{
-             reason: "templating_prompt_not_allowed"
-           })}
-        )
-
       true ->
         {v, slug}
     end
+  end
+
+  defp not_allowed(ref) do
+    throw(
+      {:templating,
+       Error.new(:model_not_allowed, "this key may not use prompt #{ref}", %{
+         reason: "templating_prompt_not_allowed"
+       })}
+    )
   end
 
   # `@<digits>` is a version number (read through Prompts.pinned_version/3), anything else a label of the snapshot

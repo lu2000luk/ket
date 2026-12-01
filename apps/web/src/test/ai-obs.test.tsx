@@ -225,6 +225,25 @@ describe("AI pages", () => {
     );
   });
 
+  it("names a label that is set when production is not", async () => {
+    const { screen } = renderRoute(`${BASE}/prompts/prm_5`, {
+      api: api({
+        "ai_prompts.get": () => ({
+          prompt: {
+            id: "prm_5",
+            slug: "brand-tone",
+            type: "basic",
+            latest_version: 1,
+            labels: [{ env_id: "env_production", label: "beta", version: 1 }],
+          },
+          version: { id: "pvb_1", number: 1, model: null, content: "Be kind." },
+        }),
+      }),
+    });
+    expect(await screen.findByText("%{ket:prompts:brand-tone@beta}")).toBeTruthy();
+    expect(screen.queryByText(/No label in/)).toBeNull();
+  });
+
   it("converts a managed prompt to basic from the page menu", async () => {
     const {
       screen,

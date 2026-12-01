@@ -475,7 +475,7 @@ defmodule KetWeb.AI.Proxy do
            }),
          # a preset or variant may have rewritten the body (04 §25.1)
          req = %{req | body: Map.get(plan, :body, req.body)},
-         {:ok, req, plan} <- templating(snap, req, plan, auth),
+         {:ok, req, plan} <- templating(snap, req, plan, auth, conn),
          {:ok, req, plan, guard} <- pre_guard(snap, req, plan, auth, requested),
          sticky_key = Sticky.key(format, req.body, conn.req_headers),
          {[t | _] = targets, sticky} <-
@@ -877,8 +877,12 @@ defmodule KetWeb.AI.Proxy do
 
   # "AI request templating" (04 §15.1, `Ket.AI.PromptTemplating`): basic prompts into system text, after routing
   # and before guardrails and the cache keys; the trace names what was inserted
-  defp templating(snap, req, plan, auth) do
-    mode = Map.get(snap, :templating, "off")
+  # `ket-templating: off` opts one request out (an app whose system text carries end-user data)
+  defp templating(snap, req, plan, auth, conn) do
+    mode =
+      if AI.header(conn, "ket-templating") == "off",
+        do: "off",
+        else: Map.get(snap, :templating, "off")
 
     if mode == "off" or req.kind != :chat or
          not (is_map(req.body) or PromptTemplating.present?(req.raw)) do

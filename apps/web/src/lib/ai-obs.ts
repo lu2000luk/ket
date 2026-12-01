@@ -636,9 +636,10 @@ export function foldUptime(
   return out;
 }
 
-/** Slugs of prompts, datasets and evaluators. */
 /** The placeholder that includes a basic prompt in a system message (04 §15.1). */
 export const promptPlaceholder = (slug: string, label?: string) =>
   `%{ket:prompts:${slug}${label && label !== "production" ? `@${label}` : ""}}`;
+
+/** Slugs of prompts, datasets and evaluators. */
 
 export const SLUG = /^[a-z0-9][a-z0-9_.-]{0,63}$/;

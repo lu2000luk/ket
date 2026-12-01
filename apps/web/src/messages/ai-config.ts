@@ -337,10 +337,8 @@ export const aiConfigEn = {
   "ai.templating_off": "Off",
   "ai.templating_on": "Expand",
   "ai.templating_reject": "Reject",
-  "ai.templating_off_hint": "%{ket:prompts:…} is sent to the model as written.",
-  "ai.templating_on_hint":
-    "%{ket:prompts:slug} in a system message is replaced by that basic prompt's text; an unknown prompt fails the request. User messages are never expanded.",
-  "ai.templating_reject_hint": "A request with %{ket:prompts:…} in a system message fails.",
+  "ai.templating_off_hint": "Placeholders reach the model as written.",
+  "ai.templating_on_hint": "An unknown prompt fails the request.",
   "ai.direct_default_project": "New catalog models allow direct access in all environments",
   "ai.direct_default_project_hint":
     "Catalog models without their own choice can be called as <provider>/<model>. Keys still need Allow direct models.",

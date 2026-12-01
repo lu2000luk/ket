@@ -175,8 +175,10 @@ defmodule Ket.AI.Prompts do
   defp convert(%Prompt{type: t}, %Prompt{type: t}, _attrs, _by), do: {:ok, []}
 
   defp convert(_old, p, attrs, by) do
-    # the snapshot carries each labelled version's prompt type
-    Repo.after_commit(fn -> Snapshot.flush(:all, nil) end)
+    # the snapshot of each env with a label on this prompt carries the labelled version's prompt type
+    from(l in PromptLabel, where: l.prompt_id == ^p.id, distinct: true, select: l.env_id)
+    |> Repo.all()
+    |> Enum.each(&changed/1)
 
     case version(p, nil) do
       {:ok, latest} -> convert_version(p, latest, attrs, by)
@@ -625,12 +627,20 @@ defmodule Ket.AI.Prompts do
       {:ok, %PromptVersion{} = v} ->
         {:ok, v}
 
+      {:ok, %Error{} = e} ->
+        {:error, e}
+
       _ ->
         with {:ok, p} <- fetch(project_id, ref),
              {:ok, v} <- version(p, number) do
           v = %{v | prompt_type: p.type}
           Cachex.put(PromptCache.cache(), key, v, expire: 60_000)
           {:ok, v}
+        else
+          # misses are cached briefly too, so `@1..@n` probes are not a database read each
+          {:error, e} ->
+            Cachex.put(PromptCache.cache(), key, e, expire: 5_000)
+            {:error, e}
         end
     end
   end

@@ -667,6 +667,19 @@ defmodule KetWeb.AIFeaturesTest do
 
     assert r.status == 400 and json(r)["error"]["code"] == "invalid_input"
 
+    # ket-templating: off leaves this request's placeholders as written
+    r =
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        Map.put(body.("S %{ket:prompts:tone}"), :model, "oai/gpt;echo=1"),
+        [{"ket-templating", "off"}]
+      )
+
+    assert r.status == 200
+    assert hd(JSON.decode!(upstream().body)["messages"])["content"] == "S %{ket:prompts:tone}"
+    event()
+
     # a basic prompt has no model
     r = chat(c, "ket/prompt:tone")
     assert r.status == 400 and json(r)["error"]["message"] =~ "basic prompt"

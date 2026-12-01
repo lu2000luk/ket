@@ -128,7 +128,14 @@ function PromptPage() {
                 projectId={project.id}
                 canWrite={canWrite}
               />
-              <UseBasic slug={p.slug} projectId={project.id} env={env} settingsHref={`${base}/settings`} />
+              <UseBasic
+                slug={p.slug}
+                labels={(p.labels ?? []).filter((l) => l.env_id === env.id)}
+                versions={versions.data?.versions}
+                projectId={project.id}
+                env={env}
+                settingsHref={`${base}/settings`}
+              />
             </>
           ) : (
           <>
@@ -237,14 +244,18 @@ function BasicEditor({
   );
 }
 
-/** The placeholder that includes the prompt, and whether this env expands it. */
+/** The placeholder that includes the prompt (with a label of this env that points at a basic version), and whether this env expands it. */
 function UseBasic({
   slug,
+  labels,
+  versions,
   projectId,
   env,
   settingsHref,
 }: {
   slug: string;
+  labels: PromptLabel[];
+  versions?: PromptVersion[];
   projectId: string;
   env: { id: string; name: string };
   settingsHref: string;
@@ -253,10 +264,18 @@ function UseBasic({
     project_id: projectId,
     env_id: env.id,
   });
+  // a label still on a managed version (after a conversion) fails the request like a missing one
+  const usable = labels.filter((l) => !versions?.some((v) => v.number === l.version && v.model));
+  const label = usable.find((l) => l.label === "production")?.label ?? usable[0]?.label;
   return (
     <Section title={t("aio.use_in_system")} bordered>
       <div className="flex flex-col gap-3 p-4">
-        <CopyValue value={promptPlaceholder(slug)} />
+        <CopyValue value={promptPlaceholder(slug, label)} />
+        {!label && (
+          <p className="text-meta text-muted-foreground">
+            {t("aio.use_in_system_no_label", { env: env.name })}
+          </p>
+        )}
         {mode.data && mode.data.effective !== "on" && (
           <p className="text-meta text-muted-foreground">
             {t("aio.use_in_system_off", { env: env.name })}{" "}

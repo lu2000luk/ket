@@ -622,10 +622,9 @@ export const aiObsEn = {
   "aio.prompt_managed_hint": "Messages, variables and a model. Call it as ket/prompt:{slug}.",
   "aio.prompt_basic_hint": "A text that system prompts include as {placeholder}.",
   "aio.prompt_text": "Text",
-  "aio.basic_editor_hint":
-    "Saving creates the next version. Requests insert this text where the placeholder is.",
   "aio.use_in_system": "Use in a system prompt",
   "aio.use_in_system_off": "AI request templating is off in {env}.",
+  "aio.use_in_system_no_label": "No label in {env} points at a basic version yet, so this placeholder fails.",
   "aio.templating_settings": "AI settings",
   "aio.convert_to_basic": "Convert to basic",
   "aio.convert_to_managed": "Convert to managed",

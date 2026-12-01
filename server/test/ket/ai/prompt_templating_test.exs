@@ -177,6 +177,12 @@ defmodule Ket.AI.PromptTemplatingTest do
 
     assert {:error, %{code: :model_not_allowed}} =
              expand(:oa_chat, chat("%{ket:prompts:tone}"), auth: vk.(["ket/prompt:tone@staging"]))
+
+    # unknown prompts look the same as not allowed ones to a vk (no existence oracle)
+    for ref <- ["nope", "prm_00000000000000000000000000"] do
+      assert {:error, %{code: :model_not_allowed}} =
+               expand(:oa_chat, chat("%{ket:prompts:#{ref}}"), auth: vk.(["ket/prompt:tone"]))
+    end
   end
 
   test "@<n> reads a pinned version of the project" do

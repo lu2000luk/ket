@@ -162,6 +162,8 @@ function capable(caps: Obj, op: string, args: Obj): string | null {
       return (caps.ai as string[] | undefined)?.includes("complete")
         ? null
         : deny('ai: ["complete"]');
+    case "ai.prompts.get":
+      return (caps.ai as string[] | undefined)?.includes("prompts") ? null : deny('ai: ["prompts"]');
     case "flags.override":
       return ["override", "write"].includes(level(caps, "flags") ?? "")
         ? null
