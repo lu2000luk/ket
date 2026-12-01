@@ -51,7 +51,7 @@ defmodule Ket.CLI.Remote do
     {:ok, host} = :inet.gethostname()
     target = target(env, List.to_string(host))
 
-    with :ok <- start_dist(env) do
+    with :ok <- start_dist(env, target) do
       if Node.connect(target) == true,
         do: {:ok, target},
         else:
@@ -61,7 +61,8 @@ defmodule Ket.CLI.Remote do
 
   @doc """
   The distribution cookie for `env`: `KET_ERLANG_COOKIE`, `RELEASE_COOKIE`, else `<KET_DATA_DIR>/COOKIE`. With
-  `create: true` a missing file is created (32 random bytes, base32, mode 0600). Nil when there is none.
+  `create: true` (the server) a missing or blank file is created (32 random bytes, base32, mode 0600) and an
+  existing one readable by group or others is made 0600. Nil when there is none.
   """
   @spec cookie(map, keyword) :: String.t() | nil
   def cookie(env, opts \\ []) do
@@ -77,11 +78,27 @@ defmodule Ket.CLI.Remote do
     path = Path.join(dir, "COOKIE")
 
     case File.read(path) do
-      {:ok, text} -> non_blank(text)
+      {:ok, text} -> existing_cookie(non_blank(text), dir, path, create?)
       {:error, :enoent} when create? -> write_cookie(dir, path)
       {:error, _} -> nil
     end
   end
+
+  # the server (create?) replaces a blank file and makes a group/other-readable one 0600
+  # sobelow_skip ["Traversal.FileModule"]
+  defp existing_cookie(nil, dir, path, true), do: write_cookie(dir, path)
+  defp existing_cookie(nil, _dir, _path, false), do: nil
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp existing_cookie(cookie, _dir, path, true) do
+    with {:ok, %File.Stat{mode: mode}} <- File.stat(path),
+         true <- Bitwise.band(mode, 0o077) != 0,
+         do: File.chmod(path, 0o600)
+
+    cookie
+  end
+
+  defp existing_cookie(cookie, _dir, _path, false), do: cookie
 
   # sobelow_skip ["Traversal.FileModule"]
   defp write_cookie(dir, path) do
@@ -101,8 +118,9 @@ defmodule Ket.CLI.Remote do
 
   # the node name and cookie are operator config (env), one atom each per CLI run
   # sobelow_skip ["DOS.StringToAtom"]
-  defp start_dist(env) do
+  defp start_dist(env, target) do
     cookie = cookie(env)
+    type = if env["RELEASE_DISTRIBUTION"] == "name", do: :longnames, else: :shortnames
 
     cond do
       cookie == nil ->
@@ -114,8 +132,7 @@ defmodule Ket.CLI.Remote do
         :ok
 
       true ->
-        type = if env["RELEASE_DISTRIBUTION"] == "name", do: :longnames, else: :shortnames
-        name = String.to_atom("ket-cli-#{System.unique_integer([:positive])}")
+        name = String.to_atom(cli_name(type, target))
 
         case :net_kernel.start(name, %{name_domain: type, hidden: true}) do
           {:ok, _} ->
@@ -125,6 +142,16 @@ defmodule Ket.CLI.Remote do
           {:error, reason} ->
             {:error, "cannot start distribution (#{inspect(reason)}); is epmd running?"}
         end
+    end
+  end
+
+  # long names take the target's host (`ket@127.0.0.1` in the binary): a bare name would need this host's FQDN
+  defp cli_name(type, target) do
+    base = "ket-cli-#{System.unique_integer([:positive])}"
+
+    case {type, String.split(Atom.to_string(target), "@", parts: 2)} do
+      {:longnames, [_, host]} -> base <> "@" <> host
+      _ -> base
     end
   end
 

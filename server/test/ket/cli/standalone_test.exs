@@ -94,6 +94,38 @@ defmodule Ket.CLI.StandaloneTest do
     assert boot[:workerd_mode] == :nocgroup
   end
 
+  test "the macOS defaults (a space in the data dir) parse as a config" do
+    env =
+      %{"HOME" => "/Users/a b", "KET_ANALYTICS_DB" => "duckdb"}
+      |> Ket.Config.standalone_env(os: :darwin, delegated?: false)
+
+    assert {:ok, boot} = Ket.Config.from_env(env)
+    assert boot[:app_db_url] == "file:/Users/a b/Library/Application Support/Ket/app.db"
+    assert {Ket.Repo.Lite, database: db} = Ket.Repo.config(boot[:app_db_url])
+    assert db == "/Users/a b/Library/Application Support/Ket/app.db"
+  end
+
+  test "remote_env/2: every command gets the data dir (cookie) and the loopback node", %{
+    tmp_dir: dir
+  } do
+    env = Standalone.remote_env(%{"HOME" => "/h"}, dir)
+    assert env["KET_DATA_DIR"] == dir
+    assert env["RELEASE_NODE"] == "ket@127.0.0.1"
+    assert env["RELEASE_DISTRIBUTION"] == "name"
+    assert Remote.target(env, "host-that-resolves-to-127-0-1-1") == :"ket@127.0.0.1"
+
+    # `analytics status` (Ket.CLI) finds the cookie the server wrote in the defaulted data dir
+    cookie = Remote.cookie(env, create: true)
+    assert Remote.cookie(Standalone.remote_env(%{}, dir)) == cookie
+
+    assert Standalone.remote_env(%{"KET_DATA_DIR" => "/set"}, dir)["KET_DATA_DIR"] == "/set"
+    assert Standalone.remote_env(%{"RELEASE_NODE" => "k"}, nil)["RELEASE_NODE"] == "k@127.0.0.1"
+    assert Standalone.remote_env(%{"RELEASE_NODE" => "k@h"}, nil)["RELEASE_NODE"] == "k@h"
+
+    short = Standalone.remote_env(%{"RELEASE_DISTRIBUTION" => "sname"}, nil)
+    refute Map.has_key?(short, "RELEASE_NODE")
+  end
+
   test "first_run/2 hints only when nothing is configured" do
     assert {:hint, text} = Ket.Config.first_run(%{"KET_DATA_DIR" => "/d"}, "/d")
     assert text =~ "KET_ANALYTICS_DB=duckdb"
@@ -117,6 +149,22 @@ defmodule Ket.CLI.StandaloneTest do
 
     if match?({:unix, _}, :os.type()),
       do: assert(File.stat!(Path.join(dir, "COOKIE")).mode |> Bitwise.band(0o777) == 0o600)
+  end
+
+  test "cookie/2 with create: regenerates a blank file and tightens a loose one", %{tmp_dir: dir} do
+    path = Path.join(dir, "COOKIE")
+    File.write!(path, "  
+")
+    assert Remote.cookie(%{"KET_DATA_DIR" => dir}) == nil
+    created = Remote.cookie(%{"KET_DATA_DIR" => dir}, create: true)
+    assert created =~ ~r/\A[A-Z2-7]{52}\z/
+    assert File.read!(path) == created
+
+    if match?({:unix, _}, :os.type()) do
+      File.chmod!(path, 0o644)
+      assert Remote.cookie(%{"KET_DATA_DIR" => dir}, create: true) == created
+      assert File.stat!(path).mode |> Bitwise.band(0o777) == 0o600
+    end
   end
 
   test "cgroup_delegated?/2 needs cgroup v2 and a writable subtree", %{tmp_dir: dir} do

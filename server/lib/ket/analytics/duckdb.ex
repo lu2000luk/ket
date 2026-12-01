@@ -6,9 +6,10 @@ defmodule Ket.Analytics.DuckDB do
     * Writes go through the owner's single writer connection (`Ket.Analytics.DuckDB.Writer`): each batch is one
       transaction with its insert token (exact replay dedup) and the rollups of its table.
     * Reads open a connection on the shared handle per statement and run under a timeout (`:timeout`, default
-      30 s on `:read`, 10 min on `:batch`); duckdbex 0.7.1 has no interrupt, so a timed-out statement finishes in
-      the background (the caller gets `:timeout` on time, not when it ends) and `cancel/2` is a no-op
-      (`async_query: false`).
+      30 s on `:read`, 10 min on `:batch`), at most 4 at once per owner (`Ket.Analytics.DuckDB.Gate`; more wait
+      for a slot within their timeout); duckdbex 0.7.1 has no interrupt, so a timed-out statement finishes in the
+      background holding its slot (the caller gets `:timeout` on time, not when it ends) and `cancel/2` is a
+      no-op (`async_query: false`).
     * Deletes run in slices of `:chunk` rows (default 100k), one writer call each, so a large TTL delete
       interleaves with ingest instead of holding the writer.
     * TTLs are `Ket.Analytics.Janitor` deletes; backups are file copies (`Ket.Analytics.DuckDB.Backup`).
@@ -315,10 +316,11 @@ defmodule Ket.Analytics.DuckDB do
   end
 
   # not a Task: shutting one down waits for its exit, and a process inside a dirty NIF exits only when the
-  # statement returns; here the caller stops waiting at the timeout and the reader dies whenever it can
+  # statement returns. The reader is never killed: it keeps its gate slot until the statement ends (a timed-out
+  # read still occupies a dirty scheduler); a reader still waiting for a slot is cancelled. Its late reply goes to
+  # an alias the caller dropped, so it never lands in the caller's mailbox.
   defp read(owner, fun, timeout) do
-    parent = self()
-    ref = make_ref()
+    reply_to = Process.alias()
 
     {pid, mon} =
       spawn_monitor(fn ->
@@ -329,21 +331,24 @@ defmodule Ket.Analytics.DuckDB do
             e -> {:error, %Error{kind: :failed, message: Exception.message(e)}}
           end
 
-        send(parent, {ref, result})
+        send(reply_to, {reply_to, result})
       end)
 
     receive do
-      {^ref, result} ->
+      {^reply_to, result} ->
+        Process.unalias(reply_to)
         Process.demonitor(mon, [:flush])
         result
 
       {:DOWN, ^mon, _, _, reason} ->
+        Process.unalias(reply_to)
         {:error, {:exit, reason}}
     after
       timeout ->
-        Process.exit(pid, :kill)
+        Process.unalias(reply_to)
         Process.demonitor(mon, [:flush])
-        receive do: ({^ref, _} -> :ok), after: (0 -> :ok)
+        Owner.cancel(owner, pid)
+        receive do: ({^reply_to, _} -> :ok), after: (0 -> :ok)
         {:error, %Error{kind: :timeout, message: "DuckDB statement ran past #{timeout} ms"}}
     end
   end
