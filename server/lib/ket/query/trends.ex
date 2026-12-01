@@ -405,7 +405,7 @@ defmodule Ket.Query.Trends do
     sql = """
       SELECT toUInt8(#{i}) AS s, bd, toDateTime(dd, {tz:String}) AS b, toNullable(toFloat64(#{uniq("u")})) AS v
       FROM (
-        SELECT bd, u, #{d().add_days("d", "k")} AS dd
+        SELECT bd, u, #{d().date_add_days("d", "k")} AS dd
         FROM (
           SELECT toDate(ts, {tz:String}) AS d, #{canon(ctx)} AS u, #{bd_value(bd, top)} AS bd
           FROM #{from}

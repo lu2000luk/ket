@@ -254,9 +254,40 @@ defmodule Ket.Analytics.Dialect.Doris do
   @impl true
   def limit_by(n, keys), do: "LIMIT #{n} BY #{keys}"
 
+  # `sep` is the newline plus indent the ClickHouse form puts before its ORDER BY. shortcut: a `{key, default}`
+  # key adds no default-key row to an empty result (DuckDB and ClickHouse do); add one if an empty chart needs it.
   @impl true
-  def fill(body, keys, col, unit, defaults, indent),
-    do: Compat.fill(body, keys, col, unit, defaults, {"from_fill", "to_fill", indent})
+  def fill(body, keys, col, unit, defaults, sep) do
+    keys = Enum.map(keys, &key_name/1)
+    indent = String.trim_leading(sep, "\n")
+    Compat.fill(body, keys, col, unit, defaults, {"from_fill", "to_fill", indent})
+  end
+
+  defp key_name({k, _default}), do: k
+  defp key_name(k), do: k
+
+  # the ClickHouse text, which `rewrite/1` (`Compat`) translates: zone-aware interval steps, `toDate`, `addDays`,
+  # `sumMap`, `timeZoneOffset`. The fold's start and aliases are unused, `fold/3` is the `ket_funnel` UDAF.
+  @impl true
+  defdelegate funnel_states(n), to: Ket.Analytics.Dialect.CH
+
+  @impl true
+  defdelegate inline_alias(expr, name), to: Ket.Analytics.Dialect.CH
+
+  @impl true
+  defdelegate tz_offset(x, tz), to: Ket.Analytics.Dialect.CH
+
+  @impl true
+  defdelegate shift_local(x, op, n, unit), to: Ket.Analytics.Dialect.CH
+
+  @impl true
+  defdelegate histogram(x), to: Ket.Analytics.Dialect.CH
+
+  @impl true
+  defdelegate date_add_days(x, n), to: Ket.Analytics.Dialect.CH
+
+  @impl true
+  defdelegate local_date(x), to: Ket.Analytics.Dialect.CH
 
   @impl true
   def regex_match(x, re), do: "regexp(#{x}, #{re})"

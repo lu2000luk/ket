@@ -635,25 +635,6 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def progress(_prefix, _opts), do: %{}
 
-  # the ingest boot check (`Ket.Ingest.Rows.verify/2`): `describe/2` against the writer's columns and types;
-  # `properties` is described as `JSON` but sent as text
-  @impl true
-  def verify_columns(table, columns, types, opts) do
-    rows =
-      case describe(table, opts) do
-        {:ok, rows} -> rows
-        {:error, %{__exception__: true} = e} -> raise e
-        {:error, e} -> raise RuntimeError, "analytics describe failed: #{inspect(e)}"
-      end
-
-    actual =
-      for [name, type | _] <- rows,
-          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
-
-    expected = Enum.zip(columns, types)
-    if actual == expected, do: :ok, else: {:error, {expected, actual}}
-  end
-
   # names from the database, types the logical ones of the schema spec (`verify_columns/4`, DSR exports)
   @impl true
   def verify_columns(table, columns, types, opts),

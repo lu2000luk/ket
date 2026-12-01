@@ -187,7 +187,7 @@ defmodule Ket.Analytics.Dialect.CH do
   def histogram(x), do: "sumMap([#{x}], [toUInt64(1)])"
 
   @impl true
-  def add_days(x, n), do: "addDays(#{x}, #{n})"
+  def date_add_days(x, n), do: "addDays(#{x}, #{n})"
 
   @impl true
   def local_date(x), do: "toDate(#{x})"

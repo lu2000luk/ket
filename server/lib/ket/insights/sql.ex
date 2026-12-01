@@ -72,7 +72,8 @@ defmodule Ket.Insights.SQL do
         else: IO.iodata_to_binary(Dialect.rewrite(Ket.Analytics.dialect(), sql))
       )
 
-  # a query in the backend's own dialect runs as written
+  # a query in the backend's own dialect runs as written (KetQL output is ClickHouse SQL, which DuckDB reads through
+  # its function shim and Doris through `Dialect.rewrite/2`)
   defp raw?(input), do: (input[:dialect] || "ketql") != "ketql"
 
   @doc """
@@ -226,10 +227,6 @@ defmodule Ket.Insights.SQL do
       do: "\"" <> String.replace(v, "\"", "\"\"") <> "\"",
       else: v
   end
-
-  # a query in the backend's own dialect runs as written (KetQL output is ClickHouse SQL, which DuckDB reads through
-  # its function shim)
-  defp raw?(input), do: (input[:dialect] || "ketql") != "ketql"
 
   defp query_id(opts),
     do:

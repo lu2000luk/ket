@@ -100,8 +100,8 @@ defmodule Ket.Analytics.Dialect do
   @callback shift_local(x :: sql, op :: String.t(), n :: sql | integer, unit :: String.t()) :: sql
   @doc "`(values, counts)`: the sorted distinct values of `x` in the group and how often each occurs."
   @callback histogram(x :: sql) :: sql
-  @doc "Date `x` plus `n` days, still a date."
-  @callback add_days(x :: sql, n :: sql) :: sql
+  @doc "Date `x` plus `n` days, still a date (`add_days/2` is the stores' timestamp form)."
+  @callback date_add_days(x :: sql, n :: sql) :: sql
   @doc "The local date of `x`, a value in the `tz` param's zone (ClickHouse: the value's own zone)."
   @callback local_date(x :: sql) :: sql
   @callback json_string(json_text :: sql) :: sql

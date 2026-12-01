@@ -527,6 +527,12 @@ defmodule Ket.Analytics.Doris do
   defp result(r, _format),
     do: %Result{columns: r.columns, rows: r.rows || [], num_rows: r.num_rows}
 
+  defp plain(%NaiveDateTime{} = t), do: NaiveDateTime.to_string(t)
+  defp plain(%Date{} = d), do: Date.to_iso8601(d)
+  defp plain(%Decimal{} = d), do: Decimal.to_string(d, :normal)
+  defp plain(nil), do: nil
+  defp plain(v), do: v
+
   # the SQL editor's env user: a connection of its own for the statement (the pools log in as Ket)
   defp on_conn(c, opts, fun) do
     if opts[:username] do
@@ -700,20 +706,6 @@ defmodule Ket.Analytics.Doris do
   # isolation is the env's Doris user, its view database and the row policies, not the statement text
   @impl true
   def editor_check(_sql, _env_id), do: :ok
-
-  @impl true
-  def describe(table, opts) do
-    c = conn(Keyword.get(opts, :conn, :read))
-
-    case text(c.sql, "DESCRIBE `#{table}`", @timeout) do
-      {:ok, r} -> {:ok, for([name, type | _] <- r.rows, do: [name, type])}
-      {:error, e} -> {:error, error(e)}
-    end
-  end
-
-  # Doris is backed up by its own BACKUP SNAPSHOT tooling, not by Ket
-  @impl true
-  def backup(_opts), do: {:ok, :none}
 
   @impl true
   def verify_columns(table, columns, _types, opts) do

@@ -37,6 +37,8 @@ defmodule Ket.Analytics do
     doris: Ket.Analytics.Doris,
     duckdb: Ket.Analytics.DuckDB
   }
+  @override :ket_analytics_backend
+  @used {__MODULE__, :overrides}
 
   @doc "The backend names `KET_ANALYTICS_DB` accepts (each later backend issue adds its own)."
   @spec names() :: [atom]

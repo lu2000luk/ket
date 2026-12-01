@@ -344,7 +344,7 @@ defmodule Ket.Analytics.Dialect.DuckDB do
     do: "row(coalesce(map_keys(histogram(#{x})), []), coalesce(map_values(histogram(#{x})), []))"
 
   @impl true
-  def add_days(x, n), do: "CAST((#{x}) + CAST(#{n} AS INTEGER) AS DATE)"
+  def date_add_days(x, n), do: "CAST((#{x}) + CAST(#{n} AS INTEGER) AS DATE)"
 
   @impl true
   def local_date(x), do: "toDate(#{x}, {tz:String})"
