@@ -4,8 +4,8 @@
 // S3).
 import type { Schemas } from "@ket/api";
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { Download, MoreHorizontal, Plus, ShieldCheck } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Download, MoreHorizontal, Plus, ShieldCheck, Sparkles } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { MemberAvatar } from "@/components/member-avatar";
@@ -156,6 +156,25 @@ function Log({
   );
   const where = (e: Entry) =>
     (e.env_id && places.get(e.env_id)) ?? (e.project_id && places.get(e.project_id)) ?? null;
+  // only environments whose project lets the viewer use the agent: elsewhere the link would open nothing
+  const envPaths = new Map(
+    org.projects
+      .filter((p) => can(p, "agent:read"))
+      .flatMap((p) =>
+        p.environments.map((e) => [e.id, `/${org.slug}/${p.slug}/${e.slug}`] as const),
+      ),
+  );
+  /** the agent run an entry is by or about: its link opens the agent panel on it */
+  const runLink = (e: Entry) => {
+    const run =
+      e.actor_kind === "agent"
+        ? e.actor_id
+        : e.resource_id?.startsWith("agr_")
+          ? e.resource_id
+          : null;
+    const base = e.env_id && envPaths.get(e.env_id);
+    return run && base ? `${base}/agent/${run}` : null;
+  };
   const q = useOpPages<Schemas["AuditListOutput"]>("audit.list", {
     org_id: org.id,
     ...filters,
@@ -274,7 +293,14 @@ function Log({
         }
         paging={q}
       />
-      {open && <EntrySheet e={open} where={where(open)} onClose={() => setOpen(null)} />}
+      {open && (
+        <EntrySheet
+          e={open}
+          where={where(open)}
+          run={runLink(open)}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </>
   );
 }
@@ -298,10 +324,13 @@ function Side({ v, sign, label }: { v: unknown; sign: "−" | "+"; label: string
 function EntrySheet({
   e,
   where,
+  run,
   onClose,
 }: {
   e: Entry;
   where: string | null;
+  /** the agent run's link (opens the agent panel on it) */
+  run: string | null;
   onClose: () => void;
 }) {
   const changes = Object.entries(e.changes ?? {});
@@ -313,6 +342,17 @@ function EntrySheet({
           <SheetDescription>{when(e.at)}</SheetDescription>
         </SheetHeader>
         <SheetBody className="flex flex-col gap-6">
+          {run && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              render={<Link to={run as "/"} />}
+            >
+              <Sparkles aria-hidden />
+              {t("audit.open_run")}
+            </Button>
+          )}
           <Facts
             items={[
               [t("audit.actor"), e.actor_id, true],

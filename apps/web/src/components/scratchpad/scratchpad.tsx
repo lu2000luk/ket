@@ -741,7 +741,6 @@ export function Scratchpad({
           // mounted while hidden: the agent's runs keep reaching the editor and console from the Console tab
           <div hidden={side !== "agent"} className="min-h-0 flex-1">
             <AgentHelper
-              org={org}
               project={project}
               env={env}
               memberId={memberId}

@@ -17,7 +17,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { AgentDock, AgentProvider, AgentTopBar } from "@/components/agent/panel";
+import { AgentDock, AgentProvider, AgentTopBar, useAgent } from "@/components/agent/panel";
 import { Breadcrumb, type Crumb, PageCrumbs } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
@@ -196,13 +196,12 @@ export function AppShell({
 
   return (
     <AgentProvider scope={scope}>
-      <div className="flex h-dvh min-w-0 bg-frame" data-env-kind={scope.env?.kind}>
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
-        >
-          {t("shell.skip")}
-        </a>
+      {/* the agent's wide view (an aside with data-agent-wide) takes the content panel's place */}
+      <div
+        className="flex h-dvh min-w-0 bg-frame [&:has(>[data-agent-wide])>[data-slot=content]]:hidden"
+        data-env-kind={scope.env?.kind}
+      >
+        <SkipLink />
         <aside
           data-rail={rail || undefined}
           data-slot="sidebar"
@@ -233,7 +232,10 @@ export function AppShell({
           </SheetPopup>
         </Sheet>
         {/* the content floats in the frame: inset 8, radius 12, a hairline border, no shadow */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:my-2 md:me-2 md:rounded-3xl md:border">
+        <div
+          data-slot="content"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:my-2 md:me-2 md:rounded-3xl md:border"
+        >
           <ChromeTips>
             <header className="flex h-(--topbar-h) min-w-0 shrink-0 items-center gap-2 border-b bg-background px-3 lg:px-4">
               <Button
@@ -357,5 +359,18 @@ function PinPage({
     >
       {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
     </Button>
+  );
+}
+
+/** "Skip to content": the agent's wide view while it hides the content panel */
+function SkipLink() {
+  const wide = useAgent()?.wide;
+  return (
+    <a
+      href={wide ? "#agent-wide" : "#main"}
+      className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
+    >
+      {t("shell.skip")}
+    </a>
   );
 }

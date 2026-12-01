@@ -100,7 +100,11 @@ defmodule Ket.Agent.Store do
         else: from(r in q, where: r.member_id == ^member_id or r.shared == true)
 
     q = if opts[:status], do: from(r in q, where: r.status == ^opts[:status]), else: q
-    Repo.Page.query(q, [desc: :id], opts[:limit], opts[:after])
+    q = if opts[:mine], do: from(r in q, where: r.member_id == ^member_id), else: q
+
+    q
+    |> Repo.Page.search([:title], opts[:q])
+    |> Repo.Page.query([desc: :id], opts[:limit], opts[:after])
   end
 
   @doc "How many runs of `member_id` are working now (07 §5.15 concurrency)."

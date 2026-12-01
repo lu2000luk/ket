@@ -66,6 +66,7 @@ export const settingsF = {
   "audit.request": "Request",
   "audit.entry_id": "Entry ID",
   "audit.on_behalf": "On behalf of",
+  "audit.open_run": "Open agent run",
   "audit.no_changes": "This entry changed no fields (a read, a run or a test).",
   "audit.export_csv": "Export as CSV",
   "audit.export_jsonl": "Export as JSONL",

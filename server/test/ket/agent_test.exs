@@ -385,6 +385,43 @@ defmodule Ket.AgentTest do
     assert %{status: :completed} = await(id, [:completed, :failed])
   end
 
+  test "runs_list searches titles and narrows to the caller's own runs", c do
+    other = member(c.org, "admin")
+
+    row = fn actor, title, extra ->
+      Repo.insert!(
+        struct(
+          Ket.Agent.AgentRun,
+          Map.merge(
+            %{
+              org_id: c.org.id,
+              project_id: c.prj.id,
+              env_id: c.env.id,
+              member_id: actor.id,
+              title: title,
+              status: :completed,
+              model_alias: "ket.agent.smart",
+              budget_micros: 2_000_000
+            },
+            extra
+          )
+        )
+      ).id
+    end
+
+    mine = row.(c.admin, "Archive checkout_v2 flag", %{})
+    _theirs = row.(other, "Archive old flags", %{shared: true})
+    _other = row.(c.admin, "Weekly digest", %{})
+    list = &Ops.run("agent.runs_list", c.admin, Map.put(&1, "env_id", c.env.id))
+
+    assert {:ok, %{runs: runs}} = list.(%{"q" => "ARCHIVE"})
+    assert length(runs) == 2
+    assert {:ok, %{runs: [%{id: ^mine}]}} = list.(%{"q" => "archive", "mine" => true})
+    # `_` is literal, not a LIKE wildcard
+    assert {:ok, %{runs: [%{id: ^mine}]}} = list.(%{"q" => "t_v2"})
+    assert {:ok, %{runs: []}} = list.(%{"q" => "nothing like it"})
+  end
+
   test "a rehydrated history answers a call that never returned" do
     events = [
       %{type: "msg.user", payload: %{"text" => "hi", "page_context" => %{"route" => "/flags"}}},

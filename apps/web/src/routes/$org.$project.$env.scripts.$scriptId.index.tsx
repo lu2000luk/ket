@@ -220,7 +220,7 @@ function BufferDiff({ base, proposal }: { base: Record<string, string>; proposal
 }
 
 function EditorPage() {
-  const { org, project, env, me } = Route.useRouteContext();
+  const { project, env, me } = Route.useRouteContext();
   const search = Route.useSearch();
   const navigate = useNavigate();
   const base = useBase();
@@ -956,7 +956,6 @@ function EditorPage() {
               // mounted while hidden: a card approved earlier still lands in the buffer from the Tests tab
               <div hidden={side !== "agent"} className="min-h-0 flex-1">
                 <AgentHelper
-                  org={org}
                   project={project}
                   env={env}
                   memberId={me.member.id}

@@ -336,7 +336,15 @@ this density).
   opens by height (grid rows + opacity, 180ms ease-out; instant on keyboard toggles and with reduced motion). The
   panel mounts on first open and stays mounted, inert, while closed.
 - **Agent panel:** right-hand panel; proposals shown as diffs or Op previews with Approve/Reject, a visible run
-  timeline, undo for applied actions.
+  timeline, undo for applied actions. The agent lives only in this panel: there is no agent page or nav item.
+  - The header's History button opens the conversations popover: the search focused (server-side title search),
+    a status select and a Mine toggle, the runs newest first, more pages as the list scrolls.
+  - Expand turns the panel into the wide view, in the content panel's place (same inset frame): Conversation (the
+    thread at 820 max with the run's facts and Share in a 320 column), Timeline and Audit tabs. Collapse, closing
+    the panel or going to another page leaves it.
+  - Anything that links to a run (the agent change line, the audit log entry, an embedded helper's Expand) opens
+    the panel on that run instead of a page. `/agent` and the old `/agent/$runId[/timeline|/audit]` URLs open the
+    panel (a run in the wide view, on that tab) over the environment's overview.
 
 ### Opinionated forms
 

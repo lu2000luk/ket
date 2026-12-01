@@ -1,6 +1,6 @@
 // Quality pass, "agents' changes are visible" (07 §5.13): the "... by the agent" line on an object's page from
-// `agent.changes_get`: summary and relative time, the before/after table behind "Show changes", the run link, a
-// per-member dismiss, and the line going away when someone else edits the object.
+// `agent.changes_get`: summary and relative time, the before/after table behind "Show changes", the run button (the
+// agent panel on that run), a per-member dismiss, and the line going away when someone else edits the object.
 import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { type AgentEvent, appliedWrites } from "@/lib/agent";
@@ -76,9 +76,14 @@ function api(ops: Handlers = {}) {
 }
 
 describe("agent change line", () => {
-  it("shows the summary, reveals the diff and links the run", async () => {
-    const a = api();
-    const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", { api: a });
+  it("shows the summary, reveals the diff and opens the run in the agent panel", async () => {
+    const a = api({
+      "agent.runs_get": () => ({ id: "agr_1", title: "Roll out new-ui", status: "completed" }),
+      "agent.events_list": () => ({ run: null, events: [], last_seq: 0 }),
+    });
+    const { findByRole, queryByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", {
+      api: a,
+    });
     const line = await findByRole("region", { name: "Agent change" });
     expect(line.textContent).toContain("by the agent");
     expect(line.textContent).toContain("Roll new-ui out to half of users");
@@ -98,9 +103,11 @@ describe("agent change line", () => {
     expect(table.textContent).toContain("50");
     expect(within(line).getByRole("button", { name: /Hide changes/ })).toBeTruthy();
 
-    expect(within(line).getByRole("link", { name: "View run" }).getAttribute("href")).toBe(
-      "/acme/app/staging/agent/agr_1",
-    );
+    expect(queryByRole("complementary", { name: "Agent" })).toBeNull();
+    await user.click(within(line).getByRole("button", { name: "View run" }));
+    const panel = await findByRole("complementary", { name: "Agent" });
+    expect(await within(panel).findByRole("heading", { name: "Roll out new-ui" })).toBeTruthy();
+    expect(localStorage.getItem("ket:agent:run:env_staging")).toBe("agr_1");
   });
 
   it("dismissing hides it for this member only, until a newer agent change", async () => {
@@ -165,7 +172,7 @@ describe("agent change line", () => {
       { api: a },
     );
     const line = await findByRole("region", { name: "Agent change" });
-    expect(within(line).queryByRole("link", { name: "View run" })).toBeNull();
+    expect(within(line).queryByRole("button", { name: "View run" })).toBeNull();
     await user.click(within(line).getByRole("button", { name: "Dismiss" }));
     expect(queryByRole("region", { name: "Agent change" })).toBeNull();
     expect(document.activeElement).toBe(container.ownerDocument.getElementById("main"));
