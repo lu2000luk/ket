@@ -738,6 +738,17 @@ defmodule KetWeb.AIFeaturesTest do
 
   test "ai_playground.run compares models side by side", c do
     Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(c.env, "run-0001"))
+    me = self()
+    handler = "ai-features-recorded-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler,
+      [:ket, :ai, :observe, :recorded],
+      fn _, _, meta, pid -> send(pid, {:recorded, meta}) end,
+      me
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
 
     assert {:ok, %{run_id: "run-0001", results: [oa, an, gm, bad]}} =
              Ops.run("ai_playground.run", c.actor, %{
@@ -765,6 +776,14 @@ defmodule KetWeb.AIFeaturesTest do
     # the proxy's usage shape (with upstream_cost_micros); no usage is estimated
     assert Enum.all?(metas, &(&1.usage == nil or Map.has_key?(&1.usage, :upstream_cost_micros)))
     assert Enum.all?(metas, &(&1.usage_estimated == (&1.usage == nil)))
+
+    # every result's request_id is a row of the AI request log (the playground's "Open in request log" link)
+    for r <- [oa, an, gm, bad] do
+      rid = r.request_id
+      assert "air_" <> _ = rid
+      assert_receive {:recorded, %{request_id: ^rid, env_id: env_id, log_level: level}}
+      assert env_id == c.env and level != :none
+    end
 
     assert {:error, %{code: :invalid_input}} =
              Ops.run("ai_playground.run", c.actor, %{"env_id" => c.env, "targets" => ["oai/gpt"]})

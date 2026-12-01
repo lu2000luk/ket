@@ -12,9 +12,10 @@ import {
   summaryMatrix,
   templateVars,
 } from "@/lib/ai-obs";
-import type { OpInput, OpName } from "@/lib/api";
+import { ApiError, type OpInput, type OpName } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { encodeFile } from "@/routes/$org.$project.$env.ai.jobs";
+import { idTime, retryFresh } from "@/routes/$org.$project.$env.ai.requests.$requestId";
 import { listInput } from "@/routes/$org.$project.$env.ai.requests.index";
 import { barHeight } from "@/routes/$org.$project.$env.ai.status";
 import { env, ev, me, mockApi, org, project, type StreamHandler, signedIn } from "@/test/api";
@@ -150,6 +151,35 @@ describe("AI pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: r.requested_model })).toBeTruthy();
     await waitFor(() => expect(a.calls.some((c) => c.name === "ai_requests.get_body")).toBe(true));
     expect(await screen.findByRole("tree", { name: /Request/ })).toBeTruthy();
+  });
+
+  it("waits for a fresh request's row instead of failing (the playground's open-in-log link)", async () => {
+    let n = Date.now();
+    let ts = "";
+    for (let k = 0; k < 10; k++, n = Math.floor(n / 32))
+      ts = "0123456789abcdefghjkmnpqrstvwxyz"[n % 32] + ts;
+    const id = `air_${ts}${"0".repeat(16)}`;
+    expect(Math.abs(idTime(id) - Date.now())).toBeLessThan(1000);
+    let gets = 0;
+    const { screen } = renderRoute(`${BASE}/requests/${id}`, {
+      api: api({
+        "ai_requests.get": () => {
+          gets += 1;
+          if (gets === 1) throw new ApiError(404, "not_found", "AI request not found");
+          return { ...REQUESTS[0], id };
+        },
+      }),
+    });
+    expect(
+      await screen.findByRole(
+        "heading",
+        { level: 1, name: REQUESTS[0].requested_model },
+        { timeout: 3000 },
+      ),
+    ).toBeTruthy();
+    expect(gets).toBe(2);
+    // an old id that is not in the log fails at once
+    expect(retryFresh(REQUESTS[0].id)(0, new ApiError(404, "not_found", "x"))).toBe(false);
   });
 
   it("shows live spend windows", async () => {
