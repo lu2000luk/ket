@@ -398,6 +398,11 @@
   body {
     @apply bg-background text-body text-foreground;
   }
+  /* the app shell fills the viewport and scrolls inside its panes; public pages (login, share links) keep a
+   * scrolling document */
+  html:has([data-slot="app-shell"]) {
+    overflow: hidden;
+  }
   code,
   kbd,
   samp,

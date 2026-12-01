@@ -58,6 +58,51 @@ function overflowProblems(): string[] {
   return out;
 }
 
+/**
+ * The app shell fills the viewport and scrolls only inside its own panes: the document itself must never scroll
+ * (no empty band below the shell). Lists the outermost boxes that reach below the viewport outside any clipping or
+ * scrolling ancestor. Public pages (login, share links) scroll the document and are skipped.
+ */
+function pageScrollProblems(): string[] {
+  if (!document.querySelector("[data-slot=content] #main")) return [];
+  const doc = document.scrollingElement ?? document.documentElement;
+  if (doc.scrollHeight <= window.innerHeight + 1) return [];
+  const out = [`document scrolls (${doc.scrollHeight} > ${window.innerHeight})`];
+  // an absolute box escapes every overflow box below its containing block (sr-only text in a long list does)
+  const clipped = (el: Element) => {
+    let pos = getComputedStyle(el).position;
+    if (pos === "fixed") return true;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      const block =
+        cs.position !== "static" || cs.transform !== "none" || cs.contain.includes("paint");
+      if (pos === "absolute" && !block) continue;
+      if (cs.overflowY !== "visible" || cs.contain.includes("paint") || cs.position === "fixed")
+        return true;
+      pos = cs.position;
+    }
+    return false;
+  };
+  const below = (el: Element) => el.getBoundingClientRect().bottom > window.innerHeight + 1;
+  for (const el of document.body.querySelectorAll("*")) {
+    if (
+      !below(el) ||
+      clipped(el) ||
+      (el.parentElement && below(el.parentElement) && el.parentElement !== document.body)
+    )
+      continue;
+    const id = el.id ? `#${el.id}` : "";
+    const cls =
+      typeof el.className === "string"
+        ? `.${el.className.trim().split(/\s+/).slice(0, 6).join(".")}`
+        : "";
+    out.push(
+      `<${el.tagName.toLowerCase()}${id}${cls}> bottom ${Math.round(el.getBoundingClientRect().bottom)}`,
+    );
+  }
+  return out;
+}
+
 async function mock(page: Page, shot: Shot) {
   const server = createMockServer((shot.ops ?? {}) as MockHandlers);
   const json = (status: number, body: unknown) => ({
@@ -140,6 +185,19 @@ for (const shot of SHOTS) {
         for (const name of shot.clicks ?? [])
           await page.getByRole("button", { name, exact: true }).first().click();
         await page.evaluate(() => document.fonts.ready);
+        // the document never scrolls past the shell: after load, and once <main> is scrolled to its end (virtualized
+        // rows and lazy panels render there)
+        const scrolled = await page.evaluate(pageScrollProblems);
+        await page.evaluate(() => {
+          const main = document.querySelector("#main");
+          main?.scrollTo(0, main.scrollHeight);
+        });
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        scrolled.push(...(await page.evaluate(pageScrollProblems)));
+        await page.evaluate(() => document.querySelector("#main")?.scrollTo(0, 0));
+        expect.soft(scrolled, "the document scrolls below the app shell").toEqual([]);
         // the page scrolls inside <main>: grow the viewport to its content so the PNG shows the whole page; a few
         // rounds, since a panel sized to the viewport (dvh) grows with it and pushes the content below further down
         // a dialog is fixed to the viewport: its shot keeps the window size

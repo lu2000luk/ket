@@ -205,9 +205,11 @@ export function AppShell({
 
   return (
     <AgentProvider scope={scope}>
-      {/* the agent's wide view (an aside with data-agent-wide) takes the content panel's place */}
+      {/* the agent's wide view (an aside with data-agent-wide) takes the content panel's place; relative + clip: no
+          box inside the shell reaches past the viewport and makes the document scroll */}
       <div
-        className="flex h-dvh min-w-0 bg-frame [&:has(>[data-agent-wide])>[data-slot=content]]:hidden"
+        data-slot="app-shell"
+        className="relative flex h-dvh min-w-0 overflow-clip bg-frame [&:has(>[data-agent-wide])>[data-slot=content]]:hidden"
         data-env-kind={scope.env?.kind}
       >
         <SkipLink />
@@ -287,7 +289,9 @@ export function AppShell({
           <main
             id="main"
             tabIndex={-1}
-            className="min-h-0 min-w-0 flex-1 overflow-auto outline-none"
+            // relative: the containing block of absolute boxes in pages (sr-only text), so they scroll with <main>
+            // instead of stretching the document below the shell
+            className="relative min-h-0 min-w-0 flex-1 overflow-auto outline-none"
           >
             <PageCrumbs.Provider value={setPageCrumbs}>
               <PageIcon.Provider value={setPageIcon}>
