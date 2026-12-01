@@ -517,4 +517,33 @@ describe("SQL editor", () => {
     // a text x column draws a bar list
     expect(await r.findByRole("figure", { name: "Chart of n by event" })).toBeTruthy();
   });
+
+  it("keeps a picked chart across tab switches and saves it with the insight", async () => {
+    const api = setup(
+      {
+        "insights.create": (i) => insight({ id: "ins_new", name: i.name, query: i.query }),
+        "insights.get": () => insight({ id: "ins_new", name: "Top" }),
+      },
+      writer(),
+    );
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("table");
+    await r.user.click(r.getByRole("tab", { name: "Chart" }));
+    await r.user.click(r.getByRole("combobox", { name: "Chart" }));
+    await r.user.click(await r.findByRole("option", { name: "Pie" }));
+    await r.user.click(r.getByRole("tab", { name: "Table" }));
+    await r.user.click(r.getByRole("tab", { name: "Chart" }));
+    expect(r.getByRole("combobox", { name: "Chart" }).textContent).toContain("Pie");
+    await r.user.click(r.getByRole("button", { name: "Save…" }));
+    const dialog = await r.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Top" } });
+    await r.user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "insights.create")?.input).toMatchObject({
+        query: { viz: { type: "pie", x: "event", y: ["n"] } },
+      }),
+    );
+  });
 });

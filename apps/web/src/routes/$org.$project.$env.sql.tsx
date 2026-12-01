@@ -46,7 +46,7 @@ import { isMac } from "@/components/shell/hotkeys";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
 import { ResultsTable } from "@/components/sql/results-table";
 import { SaveDialog, type SaveValues } from "@/components/sql/save-dialog";
-import { SqlChart } from "@/components/sql/sql-chart";
+import { ChartControls, SqlChart, vizLabel } from "@/components/sql/sql-chart";
 import type { EditorHandle } from "@/components/sql/sql-editor";
 import { NoAccess } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -67,7 +67,6 @@ import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
-import { Picker } from "@/components/ui/picker";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -91,7 +90,6 @@ import {
   defaultViz,
   type HistoryRun,
   type Insight,
-  isNumericType,
   isSqlInsight,
   type QueryHandle,
   queryParams,
@@ -102,7 +100,10 @@ import {
   saveFile,
   sqlInput,
   type Variables,
+  VIZ_TYPES,
   type Viz,
+  vizFits,
+  vizReady,
 } from "@/lib/sql";
 import { errorMessage, toast } from "@/lib/toast";
 
@@ -137,6 +138,8 @@ type Translated = { sql: string; params: Record<string, unknown>; referenced_vie
 interface Draft {
   query: string;
   dialect: Dialect;
+  /** the chart picked by hand, so it survives leaving the page */
+  viz?: Viz;
 }
 
 const draftKey = (envId: string) => `ket:sql:draft:${envId}`;
@@ -144,12 +147,24 @@ function readDraft(envId: string): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(envId)) ?? "null");
     return d && typeof d.query === "string"
-      ? { query: d.query, dialect: d.dialect === "clickhouse" ? "clickhouse" : "ketql" }
+      ? {
+          query: d.query,
+          dialect: d.dialect === "clickhouse" ? "clickhouse" : "ketql",
+          viz: knownViz(d.viz),
+        }
       : null;
   } catch {
     return null;
   }
 }
+/** A stored viz when its type is one this build draws, else "no chart chosen". */
+function knownViz(v: unknown): Viz {
+  const type = (v as Viz | null)?.type;
+  return type && (VIZ_TYPES as readonly string[]).concat("stacked").includes(type)
+    ? (v as Viz)
+    : { type: "table" };
+}
+
 function writeDraft(envId: string, d: Draft) {
   try {
     localStorage.setItem(draftKey(envId), JSON.stringify(d));
@@ -188,7 +203,7 @@ function SqlWorkspace() {
   const [dialect, setDialect] = useState<Dialect>(initial?.dialect ?? "ketql");
   const [params, setParams] = useState<Record<string, string>>({});
   const [variables, setVariables] = useState<Variables>({});
-  const [viz, setViz] = useState<Viz>({ type: "table" });
+  const [viz, setViz] = useState<Viz>(initial?.viz ?? { type: "table" });
   const [current, setCurrent] = useState<Insight | null>(null);
   const [run, setRun] = useState<RunState>({ status: "idle" });
   const [estimateAt, setEstimate] = useState<(Estimate & { key: string }) | null>(null);
@@ -217,9 +232,9 @@ function SqlWorkspace() {
   useEffect(() => stopRun, [stopRun]);
 
   useEffect(() => {
-    const id = setTimeout(() => writeDraft(envId, { query, dialect }), 500);
+    const id = setTimeout(() => writeDraft(envId, { query, dialect, viz }), 500);
     return () => clearTimeout(id);
-  }, [envId, query, dialect]);
+  }, [envId, query, dialect, viz]);
 
   /** Outside edits (saved query, history, new) go to the editor imperatively; typing only flows out. */
   const setText = useCallback((q: string) => {
@@ -271,7 +286,7 @@ function SqlWorkspace() {
     setParams(
       Object.fromEntries(Object.entries(q.params ?? {}).map(([k, v]) => [k, v.default ?? ""])),
     );
-    const v = q.viz?.type === "line" || q.viz?.type === "bar" ? q.viz : { type: "table" as const };
+    const v = knownViz(q.viz);
     setViz(v);
     setResultTab(v.type === "table" ? "table" : "chart");
   }, [loaded, search.insight, setText, navigate, org.slug, project.slug, env.slug]);
@@ -351,8 +366,7 @@ function SqlWorkspace() {
       }
       if (signal.aborted) return;
       setRun({ status: "done", result });
-      if (viz.type !== "table" && !result.columns.some((c) => c.name === viz.x))
-        setViz({ type: "table" });
+      if (viz.type !== "table" && !vizFits(viz, result.columns)) setViz({ type: "table" });
     } catch (e) {
       if (signal.aborted) return;
       setRun({ status: "error", error: e });
@@ -509,8 +523,6 @@ function SqlWorkspace() {
   const canWrite = can(project, "insights:write");
   const running = run.status === "running";
   const result = run.status === "done" ? run.result : null;
-  const chartViz =
-    viz.type === "table" && result ? defaultViz(result.columns) : viz.type !== "table" ? viz : null;
 
   const hasInputs = paramDefs.length > 0 || usedVars.length > 0;
   const iconAction = "text-muted-foreground";
@@ -864,7 +876,7 @@ function SqlWorkspace() {
               </TabsPanel>
               <TabsPanel value="chart" className="p-3">
                 {result ? (
-                  <ChartPanel result={result} viz={viz} setViz={setViz} chartViz={chartViz} />
+                  <ChartPanel result={result} viz={viz} setViz={setViz} />
                 ) : (
                   <ResultNote text={t("sql.run_hint")} />
                 )}
@@ -1046,84 +1058,26 @@ function ChartPanel({
   result,
   viz,
   setViz,
-  chartViz,
 }: {
   result: SqlResult;
   viz: Viz;
   setViz(v: Viz): void;
-  chartViz: Viz | null;
 }) {
-  const numeric = result.columns.filter((c) => isNumericType(c.type)).map((c) => c.name);
-  const active = viz.type === "table" ? chartViz : viz;
-  const pick = (patch: Partial<Viz>) => {
-    const base = active ?? { type: "line" as const, x: result.columns[0]?.name, y: [] };
-    setViz({ ...base, type: base.type === "table" ? "line" : base.type, ...patch });
-  };
-  const TYPES = [
-    { value: "line", label: t("sql.chart_line") },
-    { value: "bar", label: t("sql.chart_bar") },
-  ];
-  const X = result.columns.map((c) => ({ value: c.name, label: c.name }));
+  // "table" means no chart picked yet: draw the default for the result's shape
+  const picked = viz.type !== "table";
+  const active = picked
+    ? viz
+    : (defaultViz(result.columns, result.rows) ?? { type: "bar" as const });
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field className="w-32">
-          <FieldLabel>{t("sql.chart_type")}</FieldLabel>
-          <Select
-            items={TYPES}
-            value={active?.type ?? "line"}
-            onValueChange={(v) => pick({ type: v === "bar" ? "bar" : "line" })}
-          >
-            <SelectTrigger size="sm" aria-label={t("sql.chart_type")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectPopup>
-              {TYPES.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-        </Field>
-        <Field className="w-48">
-          <FieldLabel>{t("sql.chart_x")}</FieldLabel>
-          <Select items={X} value={active?.x ?? ""} onValueChange={(v) => pick({ x: String(v) })}>
-            <SelectTrigger size="sm" aria-label={t("sql.chart_x")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectPopup>
-              {X.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-        </Field>
-        <Field className="w-56">
-          <FieldLabel>{t("sql.chart_y")}</FieldLabel>
-          <Picker
-            multiple
-            label={t("sql.chart_y")}
-            placeholder={t("sql.chart_y")}
-            options={numeric.map((n) => ({ value: n, label: n }))}
-            value={active?.y ?? []}
-            onChange={(y) => pick({ y })}
-          />
-        </Field>
-        {viz.type !== "table" && (
-          <Button variant="ghost" size="sm" onClick={() => setViz({ type: "table" })}>
-            {t("sql.chart_reset")}
-          </Button>
-        )}
-      </div>
-      {active?.x && active.y && active.y.length > 0 ? (
-        <SqlChart
-          result={result}
-          viz={active}
-          label={t("sql.chart_label", { y: active.y.join(", "), x: active.x })}
-        />
+    <div className="flex flex-col gap-4">
+      <ChartControls
+        result={result}
+        viz={active}
+        onChange={setViz}
+        onReset={picked ? () => setViz({ type: "table" }) : undefined}
+      />
+      {vizReady(active) ? (
+        <SqlChart result={result} viz={active} label={vizLabel(active)} />
       ) : (
         <ResultNote text={t("sql.chart_hint")} />
       )}

@@ -57,7 +57,14 @@ import type {
   TrendsResult,
 } from "@/lib/insights/types";
 import { useInsightQuery } from "@/lib/insights/use-insight-query";
-import { cellText, defaultViz, isNumericType, type SqlResult, type Viz as SqlViz } from "@/lib/sql";
+import {
+  cellText,
+  defaultViz,
+  isNumericType,
+  type SqlResult,
+  type Viz as SqlViz,
+  vizReady,
+} from "@/lib/sql";
 import { cn } from "@/lib/utils";
 
 /** Grid row height and gap in px (the grid's `auto-rows` and `gap` match). */
@@ -553,7 +560,7 @@ function SqlTileBody({
       />
     );
   }
-  const viz = (tile.viz as SqlViz | undefined) ?? q.viz ?? defaultViz(r.columns);
+  const viz = (tile.viz as SqlViz | undefined) ?? q.viz ?? defaultViz(r.columns, r.rows);
   const table = (
     <DataTable
       caption={label}
@@ -573,7 +580,7 @@ function SqlTileBody({
           </AlertDescription>
         </Alert>
       )}
-      {tile.type !== "view" && viz && viz.type !== "table" && viz.x && viz.y?.length ? (
+      {tile.type !== "view" && vizReady(viz) ? (
         <SqlChart result={r} viz={viz} label={label} height={height - 36} timeZone={ctx.timeZone} />
       ) : (
         table

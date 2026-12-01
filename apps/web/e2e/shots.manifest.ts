@@ -54,6 +54,8 @@ export interface Shot {
   play?: (page: Page) => Promise<void>;
   /** buttons (accessible names) clicked in order once the page is loaded: open a chip, a menu */
   clicks?: string[];
+  /** only these viewport widths (default: every width of the harness) */
+  widths?: number[];
 }
 
 const env = (slug: string, kind: string) => ({

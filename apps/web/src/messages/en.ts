@@ -20,6 +20,7 @@ import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
+import { sqlChartEn } from "./sql-chart";
 import { widgetsEn } from "./widgets";
 
 export const en = {
@@ -36,6 +37,7 @@ export const en = {
   ...flagsF,
   ...gitBrowser,
   ...insightsEn,
+  ...sqlChartEn,
   ...issuesEn,
   ...mcpEn,
   ...peopleEn,
@@ -790,14 +792,9 @@ export const en = {
   "sql.cached": "Cached",
   "sql.cancel": "Cancel",
   "sql.cancelled": "Query cancelled.",
-  "sql.chart_bar": "Bar",
   "sql.chart_hint": "Pick an x column and at least one numeric y column.",
   "sql.chart_label": "Chart of {y} by {x}",
-  "sql.chart_line": "Line",
   "sql.chart_reset": "Use the default chart",
-  "sql.chart_type": "Chart",
-  "sql.chart_x": "X axis",
-  "sql.chart_y": "Series",
   "sql.cohorts": "Cohorts",
   "sql.columns_of": "Columns of {view}",
   "sql.date_from": "From",
