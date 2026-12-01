@@ -423,7 +423,7 @@ defmodule Ket.Ops.Admin.AnalyticsInfo do
      %{
        backend: name,
        backends: Enum.map(Ket.Analytics.names(), &to_string/1),
-       version: if(reachable?, do: version()),
+       version: if(reachable?, do: version(name)),
        database: safe(fn -> Ket.Analytics.database() end, nil),
        configured: safe(fn -> Ket.Analytics.configured?() end, false),
        running: running?,
@@ -439,9 +439,13 @@ defmodule Ket.Ops.Admin.AnalyticsInfo do
 
   defp ping, do: safe(fn -> Ket.Analytics.ping(:read, 2_000) end, :error)
 
-  # `SELECT version()` is the same on ClickHouse, DuckDB and Doris (MySQL protocol)
-  defp version do
-    case safe(fn -> Ket.Analytics.query({"SELECT version()", %{}}, conn: :read) end, :error) do
+  # Doris answers `version()` with its MySQL-compat string (5.7.99); its own version is in @@version_comment
+  @doc false
+  def version_sql("doris"), do: "SELECT @@version_comment"
+  def version_sql(_clickhouse_or_duckdb), do: "SELECT version()"
+
+  defp version(name) do
+    case safe(fn -> Ket.Analytics.query({version_sql(name), %{}}, conn: :read) end, :error) do
       {:ok, %{rows: [[v | _] | _]}} -> to_string(v)
       _ -> nil
     end

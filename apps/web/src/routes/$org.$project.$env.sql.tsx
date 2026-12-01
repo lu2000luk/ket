@@ -103,6 +103,7 @@ import {
   type QueryHandle,
   queryParams,
   queryVariables,
+  rawRunnable,
   type SqlInsightQuery,
   type SqlResult,
   type SqlSchema,
@@ -247,9 +248,9 @@ function SqlWorkspace() {
   useEffect(() => stopRun, [stopRun]);
 
   useEffect(() => {
-    const id = setTimeout(() => writeDraft(envId, { query, dialect, viz }), 500);
+    const id = setTimeout(() => writeDraft(envId, { query, dialect: stored, viz }), 500);
     return () => clearTimeout(id);
-  }, [envId, query, dialect, viz]);
+  }, [envId, query, stored, viz]);
 
   /** Outside edits (saved query, history, new) go to the editor imperatively; typing only flows out. */
   const setText = useCallback((q: string) => {
@@ -692,7 +693,12 @@ function SqlWorkspace() {
                 </SelectTrigger>
                 <SelectPopup>
                   {dialects.map((d) => (
-                    <SelectItem key={d.value} value={d.value} icon={d.icon}>
+                    <SelectItem
+                      key={d.value}
+                      value={d.value}
+                      icon={d.icon}
+                      disabled={d.value !== "ketql" && !rawRunnable(active)}
+                    >
                       {d.label}
                     </SelectItem>
                   ))}

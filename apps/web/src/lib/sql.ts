@@ -25,9 +25,16 @@ export const activeDialect = (s: { dialect?: unknown } | undefined): RawDialect 
 /** A dialect read from storage or the server: a known raw name, else KetQL. */
 export const asDialect = (d: unknown): Dialect => (isRaw(d) ? d : "ketql");
 
-/** What the editor runs a stored dialect as: the active raw dialect, else KetQL (another backend's raw SQL). */
+// shortcut: sql.query/sql.translate/insights accept only `ketql | clickhouse` (schemas.ex enum); add duckdb/doris
+// here when #194/#197 widen those enums
+export const SERVER_RAW: readonly RawDialect[] = ["clickhouse"];
+
+/** Whether the server can run the active backend's raw SQL yet (the toggle disables the raw segment otherwise). */
+export const rawRunnable = (active: RawDialect): boolean => SERVER_RAW.includes(active);
+
+/** What the editor runs a stored dialect as: the active raw dialect when runnable, else KetQL. */
 export const editorDialect = (d: unknown, active: RawDialect): Dialect =>
-  d === active ? active : "ketql";
+  d === active && rawRunnable(active) ? active : "ketql";
 
 /** Monaco's built-in language closest to each backend (DuckDB speaks PostgreSQL, Doris the MySQL protocol). */
 export const monacoLanguage = (d: Dialect, active: RawDialect): string =>
