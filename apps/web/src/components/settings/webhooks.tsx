@@ -6,8 +6,8 @@ import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Webhook } from "lucide-react";
 import { useState } from "react";
-import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
@@ -606,21 +606,6 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
 
 // --- incoming --------------------------------------------------------------------------------------------------
 
-const SCHEMES = [
-  "standard_webhooks",
-  "stripe",
-  "github",
-  "gitlab",
-  "gitea",
-  "slack",
-  "shopify",
-  "twilio",
-  "jwt",
-  "basic",
-  "hmac",
-  "none",
-] as const;
-
 const incomingFields = (create: boolean): FieldSpec[] => [
   { name: "name", label: t("settings.name"), kind: "text", required: create },
   ...(create
@@ -630,11 +615,7 @@ const incomingFields = (create: boolean): FieldSpec[] => [
           label: t("webhooks.preset"),
           kind: "select" as const,
           help: t("webhooks.preset_help"),
-          options: SCHEMES.map((s) => ({
-            value: s,
-            label: t(`webhooks.scheme.${s}`),
-            icon: kindIcon(s),
-          })),
+          options: kindOptions("webhook_scheme"),
         },
       ]
     : [{ name: "enabled", label: t("settings.enabled"), kind: "bool" as const }]),
@@ -699,7 +680,12 @@ export function IncomingWebhooks({
     {
       id: "scheme",
       header: t("webhooks.preset"),
-      cell: (w) => (w.scheme ? t(`webhooks.scheme.${w.scheme}`) : "—"),
+      cell: (w) =>
+        w.scheme ? (
+          <KindLabel set="webhook_scheme" value={w.scheme} />
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
     },
     {
       id: "url",
@@ -867,7 +853,6 @@ export function IncomingWebhookDetail({
   return (
     <SettingsPage
       title={w.name ?? id}
-      description={w.scheme ? t(`webhooks.scheme.${w.scheme}`) : undefined}
       breadcrumb={[
         { label: t("nav.webhooks"), href: back },
         { label: t("webhooks.incoming_endpoint") },
@@ -875,6 +860,7 @@ export function IncomingWebhookDetail({
       meta={
         <>
           <EnabledBadge enabled={w.enabled} />
+          {w.scheme && <KindLabel set="webhook_scheme" value={w.scheme} />}
           {w.id && <CopyValue value={w.id} textClassName="font-mono" />}
         </>
       }

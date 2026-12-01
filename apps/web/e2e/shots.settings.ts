@@ -1323,4 +1323,59 @@ export const SETTINGS_SHOTS_3: Shot[] = [
       },
     },
   },
+  // owner item 17: kind values as logo + cased label (KindLabel) in lists and detail headers
+  {
+    area: "kinds",
+    name: "connectors",
+    route: "/acme/app/production/connectors",
+    ops: {
+      "connectors.list": {
+        connectors: [
+          ["con_1", "orders_db", "postgres"],
+          ["con_2", "sessions_cache", "redis"],
+          ["con_3", "catalog", "mongodb"],
+          ["con_4", "warehouse", "clickhouse"],
+          ["con_5", "billing_api", "http"],
+        ].map(([id, name, kind]) => ({
+          id,
+          name,
+          kind,
+          description: null,
+          updated_at: "2026-11-28T09:30:00Z",
+        })),
+        next: null,
+      },
+    },
+  },
+  {
+    area: "kinds",
+    name: "connector",
+    route: "/acme/app/production/connectors/con_1",
+    ops: {
+      "connectors.get": {
+        id: "con_1",
+        name: "orders_db",
+        kind: "postgres",
+        description: "Orders replica",
+        environments: [],
+        updated_at: "2026-11-28T09:30:00Z",
+      },
+    },
+  },
+  {
+    area: "kinds",
+    name: "configs",
+    route: "/acme/app/production/configs",
+    ops: {
+      "config_vars.list": {
+        config_vars: [
+          ["checkout_timeout_ms", "number", 3000],
+          ["support_email", "string", "help@example.com"],
+          ["beta_enabled", "boolean", false],
+          ["pricing", "json", { pro: 20 }],
+        ].map(([key, type, def]) => ({ key, type, default: def, description: null, values: [] })),
+        next: null,
+      },
+    },
+  },
 ];

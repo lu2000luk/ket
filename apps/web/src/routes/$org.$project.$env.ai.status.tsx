@@ -11,6 +11,7 @@ import { Ago, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
+import { KindLabel } from "@/components/kind-label";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -162,7 +163,7 @@ function ProviderCard({ p }: { p: StatusProvider }) {
         <h3 className="font-medium text-body">{p.slug}</h3>
         {/* the api type only adds something when the provider slug is not already it */}
         {p.api_type && p.api_type !== p.slug && (
-          <span className="text-meta text-muted-foreground">{p.api_type}</span>
+          <KindLabel set="ai_api" value={p.api_type} className="text-meta text-muted-foreground" />
         )}
         <StatusBadge
           status={p.usable === false ? "disabled" : p.status}

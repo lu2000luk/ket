@@ -12,15 +12,16 @@ import {
   TextField,
   ToggleRow,
 } from "@/components/ai/parts";
+import { kindIcon } from "@/components/brand-icons";
 import { fmtMicros } from "@/components/charts/format";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { dollarsToMicros, intOrNull, SEARCH_KINDS, type SearchProvider } from "@/lib/ai";
+import { dollarsToMicros, intOrNull, type SearchProvider } from "@/lib/ai";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -56,7 +57,7 @@ function SearchProvidersPage() {
     {
       id: "kind",
       header: t("ai.engine"),
-      cell: (s) => <Badge variant="outline">{t(`ai.engine_${s.kind}`)}</Badge>,
+      cell: (s) => <KindLabel set="search_engine" value={s.kind} />,
     },
     {
       id: "key",
@@ -254,10 +255,11 @@ function SearchSheet({ sp, onClose }: { sp: SearchProvider | null; onClose: () =
       <SelectField
         label={t("ai.engine")}
         value={kind}
-        options={SEARCH_KINDS.map((k): [SearchProvider["kind"], string] => [
-          k,
-          t(`ai.engine_${k}`),
+        options={kindOptions("search_engine").map((o): [SearchProvider["kind"], string] => [
+          o.value,
+          o.label,
         ])}
+        iconOf={kindIcon}
         onChange={setKind}
       />
       <TextField

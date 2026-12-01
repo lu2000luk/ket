@@ -1,9 +1,9 @@
 // A crash alert rule's delivery history (`crash_alert_rules.deliveries`): one row per action and alert, newest
 // first, with its state, attempts and last error (a failed script run shows here too).
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { kindIcon } from "@/components/brand-icons";
 import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
+import { KindLabel } from "@/components/kind-label";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Ago } from "@/components/time";
@@ -98,13 +98,10 @@ function Deliveries({ rule, envId }: { rule: AlertRule; envId: string }) {
       cell: (d) => {
         // the rule may have lost the action since
         const type = typeOf(d);
-        return (
-          <span className="flex items-center gap-1.5">
-            {type && kindIcon(type === "msteams" ? "teams" : type)}
-            {type
-              ? t(`alerts.action_${type}` as MessageKey)
-              : t("alerts.action_n", { n: d.action + 1 })}
-          </span>
+        return type ? (
+          <KindLabel set="alert_action" value={type} />
+        ) : (
+          t("alerts.action_n", { n: d.action + 1 })
         );
       },
     },

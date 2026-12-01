@@ -19,6 +19,7 @@ import {
 } from "@/components/ai/parts";
 import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { KindLabel, kindOptions } from "@/components/kind-label";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -38,7 +39,6 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import {
-  API_TYPES,
   type ApiType,
   type Provider,
   type ProviderPreset,
@@ -93,7 +93,7 @@ function ProvidersPage() {
     {
       id: "api_type",
       header: t("ai.api_type"),
-      cell: (p) => <Badge variant="outline">{t(`ai.api_${p.api_type}`)}</Badge>,
+      cell: (p) => <KindLabel set="ai_api" value={p.api_type} />,
     },
     {
       id: "base_url",
@@ -518,7 +518,7 @@ function ProviderSheet({
                 <SelectField
                   label={t("ai.api_type")}
                   value={d.api_type}
-                  options={API_TYPES.map((a): [ApiType, string] => [a, t(`ai.api_${a}`)])}
+                  options={kindOptions("ai_api").map((o): [ApiType, string] => [o.value, o.label])}
                   iconOf={kindIcon}
                   onChange={(api_type) => set({ api_type })}
                   disabled={readOnly}
