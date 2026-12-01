@@ -776,7 +776,8 @@ export const SCRIPT_SHOTS: Shot[] = [
     route: route("/hooks?tab=list"),
     ops: hooksOps,
     play: async (page) => {
-      await page.getByRole("cell", { name: "events.trigger:signup", exact: true }).click();
+      // the id cell also holds its copy button: click the id text, not the button
+      await page.getByRole("cell").getByText("events.trigger:signup", { exact: true }).click();
       await page.getByText("(ctx: EventContext) => Promise<void>").waitFor();
     },
   },

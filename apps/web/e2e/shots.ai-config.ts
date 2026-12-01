@@ -873,12 +873,9 @@ export const AI_CONFIG_SHOTS: Shot[] = [
     route: `${base}/catalog`,
     widths: [1280, 768],
     ops: { ...providers, "ai_catalog.list": catalogPage },
+    // the harness scrolls <main> to its end and grows the viewport to the content before `play`, so infinite
+    // scroll has loaded every page by then (the steps in between are vitest's, design-system.test.tsx)
     play: async (page) => {
-      await page.getByText("Showing 50 of 137").waitFor();
-      // scrolling to the end loads the next page (infinite scroll) and leaves the count line in view
-      await page.locator("#main").evaluate((m) => m.scrollTo(0, m.scrollHeight));
-      await page.getByText("Showing 100 of 137").waitFor();
-      await page.locator("#main").evaluate((m) => m.scrollTo(0, m.scrollHeight));
       await page.getByText("End of list, 137 rows").waitFor();
     },
   },
