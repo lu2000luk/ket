@@ -12,11 +12,12 @@ defmodule Ket.Analytics.DuckDB.Owner do
 
   Options: `:name` (default `#{inspect(__MODULE__)}`), `:path` (required), `:database` (schema, default `ket`),
   `:memory_limit` (`"4GB"`, default half the cgroup or RAM limit), `:threads` (default schedulers online),
-  `:read_only` (open the file `READ_ONLY`, e.g. a `ket migrate` source: every write fails, nothing is created).
+  `:read_only` (open the file `READ_ONLY`, e.g. a `ket migrate` source: every write fails, nothing is created),
+  `:max_reads` (concurrent reads, default 4; more wait in `Ket.Analytics.DuckDB.Gate`).
   """
   use GenServer
 
-  alias Ket.Analytics.DuckDB.Conn
+  alias Ket.Analytics.DuckDB.{Conn, Gate}
 
   @doc false
   def child_spec(opts),
@@ -51,22 +52,47 @@ defmodule Ket.Analytics.DuckDB.Owner do
     :exit, reason -> {:error, {:exit, reason}}
   end
 
-  @doc "Runs `fun.(conn)` on a fresh read connection (the caller's process); `{:error, _}` when not running."
+  @doc """
+  Runs `fun.(conn)` on a fresh read connection (the caller's process) once the owner's gate has a slot;
+  `{:error, _}` when not running or cancelled while waiting (`cancel/2`).
+  """
   @spec read(GenServer.server(), (reference -> term)) :: term
   def read(owner, fun) do
     case handle(owner) do
-      {db, schema, _path} ->
-        {:ok, conn} = Duckdbex.connection(db)
+      {db, schema, _path, gate} -> gated(gate, fn -> on_conn(db, schema, fun) end)
+      nil -> {:error, :analytics_not_running}
+    end
+  end
 
+  @doc "Cancels the read of `pid` if it is still waiting for a slot."
+  @spec cancel(GenServer.server(), pid) :: :ok
+  def cancel(owner, pid) do
+    with {_, _, _, gate} <- handle(owner), do: Gate.cancel(gate, pid)
+    :ok
+  end
+
+  defp gated(gate, fun) do
+    case Gate.acquire(gate) do
+      {:ok, slot} ->
         try do
-          setup!(conn, schema)
-          fun.(conn)
+          fun.()
         after
-          Duckdbex.release(conn)
+          Gate.release(gate, slot)
         end
 
-      nil ->
-        {:error, :analytics_not_running}
+      :cancelled ->
+        {:error, :cancelled}
+    end
+  end
+
+  defp on_conn(db, schema, fun) do
+    {:ok, conn} = Duckdbex.connection(db)
+
+    try do
+      setup!(conn, schema)
+      fun.(conn)
+    after
+      Duckdbex.release(conn)
     end
   end
 
@@ -76,11 +102,11 @@ defmodule Ket.Analytics.DuckDB.Owner do
 
   @doc "The schema the owner's database keeps Ket's tables in."
   @spec schema(GenServer.server()) :: String.t() | nil
-  def schema(owner), do: with({_, s, _} <- handle(owner), do: s)
+  def schema(owner), do: with({_, s, _, _} <- handle(owner), do: s)
 
   @doc "The database file of a running owner."
   @spec path(GenServer.server()) :: String.t() | nil
-  def path(owner), do: with({_, _, p} <- handle(owner), do: p)
+  def path(owner), do: with({_, _, p, _} <- handle(owner), do: p)
 
   defp handle(owner) do
     case GenServer.whereis(owner) do
@@ -197,7 +223,13 @@ defmodule Ket.Analytics.DuckDB.Owner do
         {:ok, {db, conn}} ->
           create_schema(conn, schema, opts[:read_only])
           setup!(conn, schema)
-          :persistent_term.put({__MODULE__, self()}, {db, schema, Keyword.fetch!(opts, :path)})
+          {:ok, gate} = Gate.start_link(Keyword.get(opts, :max_reads, 4))
+
+          :persistent_term.put(
+            {__MODULE__, self()},
+            {db, schema, Keyword.fetch!(opts, :path), gate}
+          )
+
           {:ok, %{db: db, conn: conn, schema: schema, opts: opts}}
 
         {:error, reason} ->
@@ -280,7 +312,8 @@ defmodule Ket.Analytics.DuckDB.Owner do
     case open(s.opts) do
       {:ok, {db, conn}} ->
         setup!(conn, s.schema)
-        :persistent_term.put({__MODULE__, self()}, {db, s.schema, path})
+        {_, _, _, gate} = :persistent_term.get({__MODULE__, self()})
+        :persistent_term.put({__MODULE__, self()}, {db, s.schema, path, gate})
         Duckdbex.release(s.conn)
         Duckdbex.release(s.db)
         {:reply, :ok, %{s | db: db, conn: conn}}

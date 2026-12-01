@@ -409,10 +409,11 @@ defmodule Ket.Config do
          [_, path] <- Regex.run(~r/^0::(\S+)$/m, self_cgroup || "") do
       file = Path.join([root, String.trim_leading(path, "/"), "cgroup.subtree_control"])
 
-      match?(
-        {:ok, %File.Stat{access: access}} when access in [:write, :read_write],
-        File.stat(file)
-      )
+      # an open for append, not the mode bits: root in a container sees read_write on a read-only cgroup mount
+      case File.open(file, [:append]) do
+        {:ok, io} -> File.close(io) == :ok
+        {:error, _} -> false
+      end
     else
       _ -> false
     end
@@ -756,6 +757,9 @@ defmodule Ket.Config do
       _ -> {:error, "a URL like scheme://host[:port]/path"}
     end
   end
+
+  # a file path is taken as written (the macOS default data dir has a space; Ket.Repo reads it unescaped)
+  defp parse(:db_url, "file:/" <> _ = raw), do: {:ok, raw}
 
   defp parse(:db_url, raw) do
     case URI.new(raw) do
