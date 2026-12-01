@@ -15,8 +15,9 @@ export interface Term {
   write(s: string): void;
   /** Next key; TTY only. */
   key(): Promise<Key>;
-  /** Next input line without its newline; null at end of input. Non-TTY only. */
-  line(): Promise<string | null>;
+  /** Next input line without its newline; null at end of input. Non-TTY only. `hide`: a TTY stdin does not echo
+   * it (stdout piped to a log while a person types a password). */
+  line(hide?: boolean): Promise<string | null>;
   raw(on: boolean): void;
 }
 
@@ -31,6 +32,38 @@ export function nodeTerm(): Term {
   let buf = "";
   let eof = false;
   let started = false;
+  // a TTY stdin under a piped stdout: raw mode while a hidden line is read, so the OS does not echo it
+  let hidden = false;
+  const setRaw = (on: boolean): void => {
+    try {
+      process.stdin.setRawMode(on);
+    } catch {
+      // no raw mode: the line is echoed as before
+    }
+  };
+  // consumes keys of the hidden line; returns what follows its end
+  const hiddenChars = (s: string): string => {
+    let i = 0;
+    for (; i < s.length && hidden; i++) {
+      const ch = s[i];
+      if (ch === "\r" || ch === "\n") {
+        hidden = false;
+        setRaw(false);
+        pushLine(buf);
+        buf = "";
+        if (ch === "\r" && s[i + 1] === "\n") i++;
+      } else if (ch === "\u007f" || ch === "\b") {
+        buf = buf.slice(0, -1);
+      } else if (ch === "\u0003" || ch === "\u0004") {
+        setRaw(false);
+        process.stdout.write("\n");
+        process.exit(130);
+      } else {
+        buf += ch;
+      }
+    }
+    return s.slice(i);
+  };
 
   const pushKey = (k: Key): void => {
     const w = keyWaiters.shift();
@@ -54,7 +87,8 @@ export function nodeTerm(): Term {
     } else {
       const dec = new TextDecoder();
       process.stdin.on("data", (chunk: Uint8Array) => {
-        buf += dec.decode(chunk, { stream: true });
+        const s = dec.decode(chunk, { stream: true });
+        buf += hidden ? hiddenChars(s) : s;
         let i = buf.indexOf("\n");
         while (i >= 0) {
           pushLine(buf.slice(0, i).replace(/\r$/, ""));
@@ -84,11 +118,15 @@ export function nodeTerm(): Term {
       const k = keys.shift();
       return k ? Promise.resolve(k) : new Promise((resolve) => keyWaiters.push(resolve));
     },
-    line: () => {
+    line: (hide) => {
       start();
       const l = lines.shift();
       if (l !== undefined) return Promise.resolve(l);
       if (eof) return Promise.resolve(null);
+      if (hide === true && !tty && process.stdin.isTTY === true && buf === "") {
+        hidden = true;
+        setRaw(true);
+      }
       return new Promise((resolve) => lineWaiters.push(resolve));
     },
     raw: (on) => {
@@ -103,8 +141,9 @@ export function nodeTerm(): Term {
 }
 
 /** A non-TTY terminal over fixed input lines, for tests and scripted runs. */
-export function memTerm(input: string[]): Term & { output: () => string } {
+export function memTerm(input: string[]): Term & { output: () => string; hidden: () => number } {
   let out = "";
+  let hiddenReads = 0;
   const queue = input.slice();
   return {
     tty: false,
@@ -114,8 +153,12 @@ export function memTerm(input: string[]): Term & { output: () => string } {
       out += s;
     },
     key: () => Promise.reject(new Error("memTerm has no keys")),
-    line: () => Promise.resolve(queue.length > 0 ? (queue.shift() ?? null) : null),
+    line: (hide) => {
+      if (hide === true) hiddenReads++;
+      return Promise.resolve(queue.length > 0 ? (queue.shift() ?? null) : null);
+    },
     raw: () => {},
     output: () => out,
+    hidden: () => hiddenReads,
   };
 }

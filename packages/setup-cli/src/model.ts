@@ -120,7 +120,7 @@ export const validPort = (v: string): string | null => {
 };
 
 export const validHttpUrl = (v: string): string | null =>
-  /^https?:\/\/[^\s/?#@]+(:\d+)?(\/[^\s]*)?$/.test(v) ? null : "an http:// or https:// URL";
+  /^https?:\/\/[^\s/?#@]+(:\d+)?(\/[^\s?#]*)?$/.test(v) ? null : "an http:// or https:// URL";
 
 export const validHost = (v: string): string | null =>
   /^[A-Za-z0-9]([A-Za-z0-9.-]{0,252})$/.test(v) ? null : "a host name or IPv4 address";
@@ -142,7 +142,11 @@ export const validEmail = (v: string): string | null =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : "an email address";
 
 export const validAbsPath = (v: string): string | null =>
-  /^(\/|[A-Za-z]:[\\/])/.test(v) ? null : "an absolute host path";
+  /^(\/|[A-Za-z]:[\\/])[^,]*$/.test(v) ? null : "an absolute host path without ','";
+
+/** Docker's own volume-name rule (existing volumes may use upper case). */
+export const validVolume = (v: string): string | null =>
+  /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(v) ? null : "a Docker volume name";
 
 /** `KET_SECRET_KEY_BASE`: 64+ bytes. */
 export const validKeyBase = (v: string): string | null =>

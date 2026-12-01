@@ -4,8 +4,7 @@ import { type Answers, IMAGES, names, SECRETS_MOUNT, subnetPrefix } from "./mode
 
 export type Step =
   | { kind: "docker"; label: string; args: string[]; input?: string }
-  | { kind: "healthy"; label: string; container: string }
-  | { kind: "ready"; label: string; url: string };
+  | { kind: "healthy"; label: string; container: string };
 
 const tcpProbe = (port: number, path: string): string =>
   `exec 3<>/dev/tcp/127.0.0.1/${port} && printf 'GET ${path} HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '`;
@@ -262,10 +261,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
     ...health(`bash -c "${tcpProbe(9090, "/_health/ready")}"`),
     a.image,
   ]);
-  steps.push({
-    kind: "ready",
-    label: `Ket ready on the admin port ${a.adminPort}`,
-    url: `http://127.0.0.1:${a.adminPort}/_health/ready`,
-  });
+  // its healthcheck probes /_health/ready inside the container: works with a remote DOCKER_HOST too
+  steps.push({ kind: "healthy", label: `Ket ${n.ket} ready`, container: n.ket });
   return steps;
 }
