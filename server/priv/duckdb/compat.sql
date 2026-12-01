@@ -267,16 +267,19 @@ CREATE OR REPLACE MACRO {database}.path(u) AS
 -- top-level keys only, with ClickHouse's type names (shortcut: nested paths are not listed; walk json_structure if
 -- the SQL editor's typed properties need them on DuckDB)
 CREATE OR REPLACE MACRO {database}.JSONAllPathsWithTypes(j) AS
-  map_from_entries(list_transform(coalesce(json_keys(j), []), lambda k: {'key': k, 'value':
+  map_from_entries(list_transform(coalesce(CASE WHEN json_valid(j) THEN json_keys(j) END, []), lambda k: {'key': k, 'value':
     CASE json_type(j, '$."' || replace(k, '"', '\"') || '"')
       WHEN 'BIGINT' THEN 'Int64' WHEN 'UBIGINT' THEN 'UInt64' WHEN 'DOUBLE' THEN 'Float64'
       WHEN 'VARCHAR' THEN 'String' WHEN 'BOOLEAN' THEN 'Bool' ELSE json_type(j, '$."' || replace(k, '"', '\"') || '"') END}));
-CREATE OR REPLACE MACRO {database}.JSONExtractString(j, k) AS coalesce(json_extract_string(j, '$."' || k || '"'), ''),
-  -- TRY_CAST: a non-JSON value is '' like ClickHouse, never a conversion error for the whole scan
-  (j) AS coalesce(CASE WHEN json_type(TRY_CAST(j AS JSON)) = 'VARCHAR' THEN json_extract_string(TRY_CAST(j AS JSON), '$') END, '');
+-- json_valid first: a non-JSON value is '' like ClickHouse, never an error for the whole scan (CASE evaluates its
+-- branches only on the rows that take them)
+CREATE OR REPLACE MACRO {database}.JSONExtractString(j, k) AS
+  CASE WHEN json_valid(j) THEN coalesce(json_extract_string(j, '$."' || k || '"'), '') ELSE '' END,
+  (j) AS coalesce(CASE WHEN json_valid(j) THEN CASE WHEN json_type(j) = 'VARCHAR' THEN json_extract_string(j, '$') END END, '');
 -- (key, value) tuples of the top-level keys; the type argument is ClickHouse's and is read as text
 CREATE OR REPLACE MACRO {database}.JSONExtractKeysAndValues(j, t) AS
-  list_transform(coalesce(json_keys(j), []), lambda k: row(k, json_extract_string(j, '$."' || k || '"')));
+  list_transform(coalesce(CASE WHEN json_valid(j) THEN json_keys(j) END, []),
+    lambda k: row(k, json_extract_string(j, '$."' || k || '"')));
 CREATE OR REPLACE MACRO {database}.intDiv(a, b) AS CAST(a // b AS BIGINT);
 CREATE OR REPLACE MACRO {database}.groupUniqArrayArray(a) AS list_distinct(flatten(coalesce(list(a), [])));
 CREATE OR REPLACE MACRO {database}.arrayFirstIndex(f, a) AS coalesce(list_position(list_transform(a, f), true), 0);

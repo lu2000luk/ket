@@ -109,4 +109,28 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
            FROM (VALUES (1, 'ads'), (2, '"pro"'), (3, '{"a":1}'), (4, '1'), (5, 'a@x.io')) AS t(i, v)
            """) == [[["", "pro", "", "", ""]]]
   end
+
+  test "JSONExtract* over a table with a non-JSON row answer defaults instead of failing the scan" do
+    %{duck: duck} = Ket.DuckDBFixture.start()
+
+    # values computed per row (not constants the planner folds): users search and the DSR subject lookup scan
+    # columns where one row may not be JSON
+    rows = """
+    (SELECT i, CASE i WHEN 1 THEN 'not json' WHEN 2 THEN '{"email":"a@x.io"}' WHEN 3 THEN '"pro"'
+      WHEN 4 THEN '' END AS v FROM range(1, 6) AS r(i))
+    """
+
+    q = &Ket.DuckDBFixture.q(duck, String.replace(&1, "jx", rows))
+
+    assert q.("SELECT list(JSONExtractString(v, 'email') ORDER BY i) FROM jx") ==
+             [[["", "a@x.io", "", "", ""]]]
+
+    assert q.("SELECT list(JSONExtractString(v) ORDER BY i) FROM jx") ==
+             [[["", "", "pro", "", ""]]]
+
+    assert q.("SELECT list(len(JSONExtractKeysAndValues(v, 'String')) ORDER BY i) FROM jx") ==
+             [[[0, 1, 0, 0, 0]]]
+
+    assert q.("SELECT count(*) FROM jx WHERE JSONExtractString(v, 'email') = 'a@x.io'") == [[1]]
+  end
 end
