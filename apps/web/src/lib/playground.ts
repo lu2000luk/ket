@@ -16,27 +16,31 @@ export interface ParamSupport {
   json: boolean;
   /** the smallest known output limit, for the max tokens field */
   maxOutput: number | null;
+  /** a chosen model the catalog does not describe (or none chosen yet): every control is offered and kept */
+  unknown: boolean;
   /** the known models each part does not apply to, for a consequence hint */
   notFor: { sampling: string[]; efforts: string[]; json: string[] };
 }
 
 const DEFAULT_EFFORTS = ["low", "medium", "high"];
 
-/** The parameters to offer for `models` (name → catalog data or null). Unknown models get the sampling set. */
+/**
+ * The parameters to offer for `models` (name → catalog data or null). A model the catalog does not describe (an
+ * alias, a free name) may take anything, so it gets every control; only models known not to take a field hide it.
+ */
 export function paramSupport(models: [string, CatalogModel["data"] | null][]): ParamSupport {
   const out: ParamSupport = {
     sampling: false,
     efforts: [],
     json: false,
     maxOutput: null,
+    unknown: models.length === 0,
     notFor: { sampling: [], efforts: [], json: [] },
   };
-  // nothing picked yet: offer the common set
-  if (models.length === 0) out.sampling = true;
   for (const [name, d] of models) {
     const caps = d?.capabilities;
     if (!caps) {
-      out.sampling = true;
+      out.unknown = true;
       continue;
     }
     if (caps.includes("sampling_params")) out.sampling = true;
@@ -48,6 +52,11 @@ export function paramSupport(models: [string, CatalogModel["data"] | null][]): P
     if (caps.includes("json_schema")) out.json = true;
     else out.notFor.json.push(name);
     if (d.max_output != null) out.maxOutput = Math.min(out.maxOutput ?? d.max_output, d.max_output);
+  }
+  if (out.unknown) {
+    out.sampling = true;
+    out.json = true;
+    for (const e of DEFAULT_EFFORTS) if (!out.efforts.includes(e)) out.efforts.push(e);
   }
   return out;
 }
@@ -124,7 +133,8 @@ export function toParams(
     else params[k] = n;
   }
   if (support.sampling && stopList(form.stop).length) params.stop = stopList(form.stop);
-  if (form.reasoning_effort && support.efforts.includes(form.reasoning_effort))
+  // a loaded level the known models do not list still goes to a model the catalog does not describe
+  if (form.reasoning_effort && (support.unknown || support.efforts.includes(form.reasoning_effort)))
     params.reasoning_effort = form.reasoning_effort;
   if (form.json && support.json) params.response_format = { type: "json_object" };
   return { params, bad };

@@ -39,12 +39,27 @@ describe("parameter support", () => {
     expect(s.notFor).toEqual({ sampling: ["oai/mini"], efforts: [], json: ["ant/sonnet"] });
   });
 
-  it("treats a model the catalog does not describe as taking the sampling set only", () => {
+  it("offers every control for a model the catalog does not describe, and keeps a loaded preset's fields", () => {
     const s = paramSupport([["support-chat", null]]);
-    expect(s).toMatchObject({ sampling: true, efforts: [], json: false, maxOutput: null });
+    expect(s).toMatchObject({
+      sampling: true,
+      efforts: ["low", "medium", "high"],
+      json: true,
+      maxOutput: null,
+      unknown: true,
+    });
     expect(paramSupport([["oai/mini", mini]]).sampling).toBe(false);
-    // nothing picked yet: the common set
-    expect(paramSupport([]).sampling).toBe(true);
+    // nothing picked yet: everything
+    expect(paramSupport([])).toMatchObject({ sampling: true, json: true, unknown: true });
+    // an alias next to a known model: the known model's gaps are still named
+    expect(paramSupport([["support-chat", null], ["ant/sonnet", sonnet]]).notFor.json).toEqual([
+      "ant/sonnet",
+    ]);
+    const loaded = fromParams({ response_format: { type: "json_object" }, reasoning_effort: "xhigh" });
+    expect(toParams(loaded, s).params).toEqual({
+      response_format: { type: "json_object" },
+      reasoning_effort: "xhigh",
+    });
     expect(paramSupport([["x/r", { capabilities: ["reasoning"] }]]).efforts).toEqual([
       "low",
       "medium",

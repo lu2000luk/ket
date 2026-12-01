@@ -629,12 +629,12 @@ defmodule KetWeb.AIFeaturesTest do
   # --- playground ---------------------------------------------------------------------------------------------------
 
   test "ai_playground.run compares models side by side", c do
-    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic("run-1"))
+    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(c.env, "run-0001"))
 
-    assert {:ok, %{run_id: "run-1", results: [oa, an, gm, bad]}} =
+    assert {:ok, %{run_id: "run-0001", results: [oa, an, gm, bad]}} =
              Ops.run("ai_playground.run", c.actor, %{
                "env_id" => c.env,
-               "run_id" => "run-1",
+               "run_id" => "run-0001",
                "targets" => ["oai/gpt", "ant/claude", "gem/gemini;echo=1", "nope/x"],
                "messages" => [%{"role" => "user", "content" => "Say hi"}],
                "params" => %{"max_tokens" => 10}
@@ -646,8 +646,8 @@ defmodule KetWeb.AIFeaturesTest do
     assert %{ok: true, format: "gm_gen", text: "Say hi"} = gm
     assert %{ok: false, error: %{code: "unknown_model"}} = bad
 
-    for _ <- 1..4, do: assert_receive({:ai_playground, "run-1", _}, 5_000)
-    assert_receive {:ai_playground_done, "run-1"}
+    for _ <- 1..4, do: assert_receive({:ai_playground, "run-0001", _}, 5_000)
+    assert_receive {:ai_playground_done, "run-0001"}
 
     paths = for _ <- 1..3, do: upstream().path
     assert "/v1/chat/completions" in paths and "/v1/messages" in paths
@@ -660,22 +660,60 @@ defmodule KetWeb.AIFeaturesTest do
 
     assert {:error, %{code: :invalid_input}} =
              Ops.run("ai_playground.run", c.actor, %{"env_id" => c.env, "targets" => ["oai/gpt"]})
+
+    # run ids follow the stream's pattern
+    assert {:error, %{code: :invalid_input}} =
+             Ops.run("ai_playground.run", c.actor, %{
+               "env_id" => c.env,
+               "run_id" => "run:1",
+               "targets" => ["oai/gpt"],
+               "messages" => [%{"role" => "user", "content" => "Say hi"}]
+             })
+  end
+
+  test "ai_playground.stream needs ai:write on the run's environment, and a run is followed only there", c do
+    {:ok, other} =
+      Tenancy.create_environment(%{project_id: c.project, slug: "stg", name: "S", kind: :staging})
+
+    viewer = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Membership{org_id: c.org, member_id: viewer.id, role: "viewer"})
+    v = %Actor{kind: :member, id: viewer.id, org_id: c.org, request_id: "req-v"}
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("ai_playground.stream", v, %{"env_id" => c.env, "run_id" => "run-0002"})
+
+    # following the same id in another environment sees nothing of this run
+    assert {:ok, _} =
+             Ops.run("ai_playground.stream", c.actor, %{"env_id" => other.id, "run_id" => "run-0002"},
+               subscribe: true
+             )
+
+    assert {:ok, _} =
+             Ops.run("ai_playground.run", c.actor, %{
+               "env_id" => c.env,
+               "run_id" => "run-0002",
+               "targets" => ["oai/gpt"],
+               "messages" => [%{"role" => "user", "content" => "Say hi"}]
+             })
+
+    refute_received {:ai_playground, "run-0002", _}
+    refute_received {:ai_playground_done, "run-0002"}
   end
 
   test "ai_playground.run with stream true publishes each model's text as it arrives", c do
-    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic("run-s1"))
+    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(c.env, "run-s0001"))
 
     assert {:ok, %{results: [oa, an, gm]}} =
              Ops.run("ai_playground.run", c.actor, %{
                "env_id" => c.env,
-               "run_id" => "run-s1",
+               "run_id" => "run-s0001",
                "stream" => true,
                "targets" => ["oai/gpt;chunks=2", "ant/claude", "gem/gemini"],
                "messages" => [%{"role" => "user", "content" => "Say hi"}],
                "params" => %{"max_tokens" => 10}
              })
 
-    deltas = collect_deltas("run-s1", %{})
+    deltas = collect_deltas("run-s0001", %{})
 
     for {r, i} <- Enum.with_index([oa, an, gm]) do
       assert %{index: ^i, ok: true, status: 200} = r

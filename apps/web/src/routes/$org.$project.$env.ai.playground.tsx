@@ -131,8 +131,20 @@ interface Col {
   running: boolean;
   text: string;
   result: PlaygroundResult | null;
-  /** the model of the last run, to mark the answer stale when the picker changed since */
-  ranOn: string | null;
+  /** what the last run sent this column: its answer's actions use it, and it is stale once the editor differs */
+  ran: Ran | null;
+}
+
+interface Ran {
+  model: string;
+  /** the filled messages and params, to compare with the editor */
+  sig: string;
+  /** the messages as sent (variables filled) */
+  messages: TemplateMessage[];
+  /** the editor's messages and system text with their `{{variables}}`, for saving as a prompt or preset */
+  template: TemplateMessage[];
+  system: string;
+  params: Record<string, unknown>;
 }
 
 const col = (key: number, model = ""): Col => ({
@@ -141,7 +153,7 @@ const col = (key: number, model = ""): Col => ({
   running: false,
   text: "",
   result: null,
-  ranOn: null,
+  ran: null,
 });
 
 /** The catalog rows of the chosen direct names (aliases and unknown names map to null). */
@@ -194,6 +206,8 @@ function Compare() {
   const support = paramSupport(names.map((n) => [n, data.get(n) ?? null]));
   const { params, bad } = toParams(form, support);
   const template = toTemplate(system, turns);
+  const filled = fillVariables(template, vars);
+  const sig = JSON.stringify([filled, params]);
   const variables = variablesOf(template);
   const missing = variables.filter((v) => !vars[v]?.trim());
   const ready =
@@ -211,12 +225,12 @@ function Compare() {
     // one column per distinct model: a model picked twice runs once, its later columns stay as they are
     const plan = names.map((n) => cols.find((c) => c.model.trim() === n) as Col);
     const byIndex = plan.map((c) => c.key);
-    rememberRecent(project.id, names);
+    const sent = { sig, messages: filled, template, system, params };
     setRunning(true);
     setCols((cs) =>
       cs.map((c) =>
         byIndex.includes(c.key)
-          ? { ...c, running: true, text: "", result: null, ranOn: c.model.trim() }
+          ? { ...c, running: true, text: "", result: null, ran: { ...sent, model: c.model.trim() } }
           : c,
       ),
     );
@@ -224,14 +238,23 @@ function Compare() {
     const ctl = new AbortController();
     stream.current = ctl;
     const runId = newRunId();
-    const settle = (rs: PlaygroundResult[]) =>
+    // only models that answered become recents: a typo must not outrank the aliases
+    const answered = new Set<string>();
+    // a column settles once: a failing run call must not overwrite answers the stream already delivered
+    const settle = (rs: PlaygroundResult[]) => {
+      rs.forEach((r, k) => {
+        if (r.ok) answered.add(names[r.index ?? k]);
+      });
       setCols((cs) =>
         cs.map((c) => {
           const i = byIndex.indexOf(c.key);
           const r = rs.find((x, k) => (x.index ?? k) === i);
-          return i < 0 || !r ? c : { ...c, running: false, text: r.text ?? "", result: r };
+          return i < 0 || !r || !c.running
+            ? c
+            : { ...c, running: false, text: r.text ?? "", result: r };
         }),
       );
+    };
     // deltas are buffered and flushed once per frame: a fast model must not re-render per token
     let buf: Record<number, string> = {};
     let frame = 0;
@@ -252,7 +275,7 @@ function Compare() {
         .op<{ results?: PlaygroundResult[] }>("ai_playground.run", {
           env_id: env.id,
           targets: names,
-          messages: fillVariables(template, vars),
+          messages: filled,
           ...(Object.keys(params).length ? { params } : {}),
           run_id: runId,
           stream: true,
@@ -267,9 +290,13 @@ function Compare() {
               names.map((model, index) => ({ index, model, ok: false, error: { code, message } })),
             );
           },
-        );
+        )
+        // the answer settled every column: a stream still waiting (a buffering proxy) is closed
+        .finally(() => ctl.abort());
       return call;
     };
+    // `ready` never came (a proxy holds the stream back): run anyway, the answer fills the columns
+    const fallback = setTimeout(() => void start(), 2000);
     try {
       for await (const m of api.sse<Record<string, unknown>>(runStreamPath(env.id, runId), {
         signal: ctl.signal,
@@ -287,8 +314,11 @@ function Compare() {
     } catch {
       // the stream could not open or broke: the run's own answer still fills every column
     }
+    clearTimeout(fallback);
     if (frame) cancelAnimationFrame(frame);
     await start();
+    const ok = names.filter((n) => answered.has(n));
+    if (ok.length) rememberRecent(project.id, ok);
     if (stream.current === ctl) stream.current = null;
     setRunning(false);
   }
@@ -438,9 +468,7 @@ function Compare() {
               n={i + 1}
               c={c}
               data={data.get(c.model.trim()) ?? null}
-              template={template}
-              system={fillVariables([{ role: "system", content: system }], vars)[0].content}
-              params={params}
+              sig={sig}
               onModel={(model) => patch(c.key, (x) => ({ ...x, model }))}
               onRemove={
                 cols.length > 1 && !c.running
@@ -546,7 +574,7 @@ function ParamsForm({
   const num = (
     k: "temperature" | "top_p" | "max_tokens" | "seed" | "presence_penalty" | "frequency_penalty",
     label: string,
-    opts: { hint?: string; placeholder?: string; error: string },
+    opts: { hint?: string; error: string },
   ) => (
     <Field>
       <FieldLabel>{label}</FieldLabel>
@@ -554,7 +582,6 @@ function ParamsForm({
         size="sm"
         inputMode="decimal"
         value={form[k]}
-        placeholder={opts.placeholder}
         aria-invalid={bad.includes(k) || undefined}
         onChange={(e) => set(k)(e.target.value)}
       />
@@ -576,7 +603,9 @@ function ParamsForm({
           })}
         {num("max_tokens", t("aio.max_tokens"), {
           error: t("aio.whole_number"),
-          placeholder: support.maxOutput ? shortTokens(support.maxOutput) : undefined,
+          hint: support.maxOutput
+            ? t("aio.up_to", { n: shortTokens(support.maxOutput) })
+            : undefined,
         })}
         {support.efforts.length > 0 && (
           <Field>
@@ -588,7 +617,13 @@ function ParamsForm({
               value={form.reasoning_effort}
               options={[
                 { value: "", label: t("aio.effort_default") },
-                ...support.efforts.map((e) => ({ value: e, label: e })),
+                // a loaded level no chosen model lists stays visible, not silently replaced
+                ...[
+                  ...support.efforts,
+                  ...(form.reasoning_effort && !support.efforts.includes(form.reasoning_effort)
+                    ? [form.reasoning_effort]
+                    : []),
+                ].map((e) => ({ value: e, label: e })),
               ]}
               onChange={set("reasoning_effort")}
             />
@@ -763,9 +798,7 @@ function ModelColumn({
   n,
   c,
   data,
-  template,
-  system,
-  params,
+  sig,
   onModel,
   onRemove,
   onContinue,
@@ -773,9 +806,8 @@ function ModelColumn({
   n: number;
   c: Col;
   data: CatalogModel["data"] | null;
-  template: TemplateMessage[];
-  system: string;
-  params: Record<string, unknown>;
+  /** the editor's current filled messages and params */
+  sig: string;
   onModel: (m: string) => void;
   onRemove?: () => void;
   onContinue: (text: string) => void;
@@ -783,9 +815,11 @@ function ModelColumn({
   const { project, org, env } = Route.useRouteContext();
   const [dialog, setDialog] = useState<null | "score" | "dataset" | "prompt" | "preset">(null);
   const r = c.result;
-  const stale = !!r && c.ranOn !== c.model.trim();
+  const ran = c.ran;
+  const otherModel = !!ran && ran.model !== c.model.trim();
+  const stale = !!r && !!ran && (otherModel || ran.sig !== sig);
   const tokens = r ? (r.usage?.input ?? 0) + (r.usage?.output ?? 0) : null;
-  const model = r?.model ?? c.ranOn ?? c.model;
+  const model = r?.model ?? ran?.model ?? c.model;
   return (
     <Panel className="flex min-w-0 flex-col">
       <div className="flex min-w-0 items-center gap-1 border-b p-2">
@@ -794,6 +828,7 @@ function ModelColumn({
             size="sm"
             value={c.model}
             label={t("aio.model_n", { n })}
+            placeholder={t("aio.pick_a_model")}
             recentKey={project.id}
             onChange={onModel}
           />
@@ -816,6 +851,7 @@ function ModelColumn({
           stale && "opacity-64",
         )}
         aria-busy={c.running || undefined}
+        aria-live="polite"
       >
         {c.running && !c.text ? (
           <div className="flex flex-col gap-2" role="status" aria-label={t("aio.writing")}>
@@ -824,7 +860,7 @@ function ModelColumn({
             <Skeleton className="h-3 w-10/12" />
           </div>
         ) : r && !r.ok ? (
-          <p className="break-words text-destructive-foreground text-body">
+          <p role="alert" className="break-words text-destructive-foreground text-body">
             <Mono copy={false}>{r.error?.code ?? "error"}</Mono> {r.error?.message}
           </p>
         ) : c.text ? (
@@ -854,7 +890,9 @@ function ModelColumn({
           {((r.upstream_model && r.upstream_model !== r.model) || stale) && (
             <p className="truncate px-4 pb-2 text-meta text-muted-foreground">
               {stale
-                ? t("aio.ran_on", { model })
+                ? otherModel
+                  ? t("aio.ran_on", { model })
+                  : t("aio.answer_earlier")
                 : t("aio.served_by", { model: r.upstream_model ?? "" })}
               {!stale && r.finish_reason && ` · ${r.finish_reason}`}
             </p>
@@ -901,25 +939,25 @@ function ModelColumn({
           </div>
         </>
       )}
-      {r && dialog === "score" && (
-        <ScoreDialog r={r} messages={template} onClose={() => setDialog(null)} />
+      {r && ran && dialog === "score" && (
+        <ScoreDialog r={r} messages={ran.messages} onClose={() => setDialog(null)} />
       )}
-      {r && dialog === "dataset" && (
-        <DatasetDialog r={r} messages={template} onClose={() => setDialog(null)} />
+      {r && ran && dialog === "dataset" && (
+        <DatasetDialog r={r} messages={ran.messages} onClose={() => setDialog(null)} />
       )}
-      {r && dialog === "prompt" && (
+      {r && ran && dialog === "prompt" && (
         <SavePromptDialog
           model={model}
-          messages={template}
-          params={params}
+          messages={ran.template}
+          params={ran.params}
           onClose={() => setDialog(null)}
         />
       )}
-      {r && dialog === "preset" && (
+      {r && ran && dialog === "preset" && (
         <SavePresetDialog
           model={model}
-          system={system}
-          params={params}
+          system={ran.system}
+          params={ran.params}
           onClose={() => setDialog(null)}
         />
       )}
@@ -1305,7 +1343,6 @@ function SavePresetDialog({
                 autoFocus
                 className="font-mono"
                 value={name}
-                placeholder="support-bot"
                 aria-invalid={nameBad || undefined}
                 onChange={(e) => setName(e.target.value)}
               />

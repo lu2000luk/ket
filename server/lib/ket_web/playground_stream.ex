@@ -26,6 +26,7 @@ defmodule KetWeb.PlaygroundStream do
   import Plug.Conn
 
   alias Ket.{Error, Ops}
+  alias Ket.AI.Playground
   alias KetWeb.{EventsTail, Problem}
 
   @ping_ms 15_000
@@ -41,6 +42,8 @@ defmodule KetWeb.PlaygroundStream do
         conn
         |> put_resp_content_type("text/event-stream")
         |> put_resp_header("cache-control", "no-cache")
+        # nginx and the like must not hold the events back
+        |> put_resp_header("x-accel-buffering", "no")
         |> send_chunked(200)
 
       deadline = System.monotonic_time(:millisecond) + @max_ms
@@ -51,7 +54,7 @@ defmodule KetWeb.PlaygroundStream do
           {:error, _} -> conn
         end
 
-      done(run)
+      done(Playground.topic(params["env_id"], run), run)
       conn
     else
       {:error, %Error{} = e} -> Problem.send(conn, e)
@@ -87,8 +90,8 @@ defmodule KetWeb.PlaygroundStream do
   defp frame(event, data), do: ["event: ", event, "\ndata: ", Jason.encode!(data), "\n\n"]
 
   # keep-alive: the next request on this process must not see this run's messages
-  defp done(run) do
-    Phoenix.PubSub.unsubscribe(Ket.PubSub, "ai_playground:" <> run)
+  defp done(topic, run) do
+    Phoenix.PubSub.unsubscribe(Ket.PubSub, topic)
     flush(run)
   end
 

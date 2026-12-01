@@ -39,8 +39,8 @@ defmodule Ket.Ops.AI.Playground.Run do
         },
         run_id: %Schema{
           type: :string,
-          maxLength: 64,
-          description: "client-chosen id for the ai_playground:<run_id> stream; default generated"
+          pattern: "^[A-Za-z0-9_-]{8,64}$",
+          description: "client-chosen id of the run's stream (ai_playground.stream); default generated"
         },
         timeout_ms: %Schema{type: :integer, minimum: 1000, maximum: 300_000},
         stream: %Schema{
@@ -295,7 +295,7 @@ defmodule Ket.Ops.AI.Playground.Stream do
   @impl true
   def run(_actor, input, opts) do
     if opts[:subscribe],
-      do: Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(input.run_id))
+      do: Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic(opts[:target].env_id, input.run_id))
 
     {:ok, %{run_id: input.run_id}}
   end

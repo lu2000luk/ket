@@ -4,7 +4,7 @@ defmodule Ket.AI.Playground do
   prompt) sent to 1–4 models side by side, each in a format its provider serves natively (OpenAI Chat first), with
   the output text, usage, latency and cache tokens per target.
 
-  Each result is also broadcast on PubSub topic `ai_playground:<run_id>` as `{:ai_playground, run_id, result}` as it
+  Each result is also broadcast on PubSub topic `ai_playground:<env_id>:<run_id>` as `{:ai_playground, run_id, result}` as it
   completes, then `{:ai_playground_done, run_id}`. With `stream: true` each target is streamed upstream and its text
   is broadcast as it arrives, `{:ai_playground_delta, run_id, index, text}` (as built, Milestone F: the dashboard
   reads the topic over `KetWeb.PlaygroundStream`). Every call ends with the `[:ket, :ai, :request]` telemetry event
@@ -34,7 +34,8 @@ defmodule Ket.AI.Playground do
       {:error, Error.new(:invalid_input, "targets lists 1 to #{@max_targets} models")}
     else
       snap = Snapshot.get(target.env_id)
-      call = fn mi -> one(snap, target, run_id, mi, messages, params, timeout, stream?) end
+      topic = topic(target.env_id, run_id)
+      call = fn mi -> one(snap, target, {topic, run_id}, mi, messages, params, timeout, stream?) end
 
       results =
         targets
@@ -56,32 +57,35 @@ defmodule Ket.AI.Playground do
             |> Map.merge(%{index: i, request_id: nil})
         end)
 
-      Phoenix.PubSub.broadcast(Ket.PubSub, topic(run_id), {:ai_playground_done, run_id})
+      Phoenix.PubSub.broadcast(Ket.PubSub, topic, {:ai_playground_done, run_id})
       {:ok, %{run_id: run_id, results: results}}
     end
   end
 
-  @doc "The PubSub topic of a run (01 §15: `ai_playground:<run_id>`)."
-  def topic(run_id), do: "ai_playground:" <> run_id
+  @doc """
+  The PubSub topic of a run (01 §15): `ai_playground:<env_id>:<run_id>`, so a run id of another environment
+  (client-chosen ids can repeat) is never followed from this one.
+  """
+  @spec topic(String.t(), String.t()) :: String.t()
+  def topic(env_id, run_id), do: "ai_playground:" <> env_id <> ":" <> run_id
 
-  defp one(snap, target, run_id, {model, i}, messages, params, timeout, stream?) do
+  defp one(snap, target, {topic, run_id}, {model, i}, messages, params, timeout, stream?) do
     r =
       snap
       |> complete(target, model, messages, params,
         timeout_ms: timeout,
         purpose: "playground",
         meta: %{playground_run_id: run_id},
-        on_delta: if(stream?, do: &delta(run_id, i, &1))
+        on_delta: if(stream?, do: &delta(topic, run_id, i, &1))
       )
       |> Map.put(:index, i)
 
-    Phoenix.PubSub.broadcast(Ket.PubSub, topic(run_id), {:ai_playground, run_id, r})
+    Phoenix.PubSub.broadcast(Ket.PubSub, topic, {:ai_playground, run_id, r})
     r
   end
 
-  defp delta(run_id, i, text),
-    do:
-      Phoenix.PubSub.broadcast(Ket.PubSub, topic(run_id), {:ai_playground_delta, run_id, i, text})
+  defp delta(topic, run_id, i, text),
+    do: Phoenix.PubSub.broadcast(Ket.PubSub, topic, {:ai_playground_delta, run_id, i, text})
 
   @doc """
   One call of `messages` to `model` (an alias or `<provider>/<model>`) in `target`'s environment, as the playground
@@ -200,8 +204,16 @@ defmodule Ket.AI.Playground do
 
     case Relay.stream(r, acc, fun, idle_ms: timeout) do
       {:ok, acc} ->
+        # a last line without its newline is complete once the stream ends
+        last = if acc.tail == "", do: "", else: Text.sse_output(format, acc.tail <> "\n")
+        if last != "", do: on_delta.(last)
+
         {:ok,
-         %{status: r.status, scan: Scan.finish(acc.scan), text: IO.iodata_to_binary(acc.text)}}
+         %{
+           status: r.status,
+           scan: Scan.finish(acc.scan),
+           text: IO.iodata_to_binary([acc.text | last])
+         }}
 
       {:error, :timeout, _} ->
         {:error, Error.new(:upstream_timeout, "the provider stopped streaming")}
