@@ -23,12 +23,14 @@ defmodule Ket.CLI.Migrate do
     restart: :boolean,
     yes: :boolean,
     verify_only: :boolean,
+    accept_rollup_loss: :boolean,
     json: :boolean
   ]
 
   @usage """
   usage: ket migrate <from> <to> [--from-url URL] [--to-url URL] [--from-password-file F] [--to-password-file F]
-                     [--tables a,b] [--batch-rows N] [--resume | --restart] [--yes] [--verify-only] [--json]
+                     [--tables a,b] [--batch-rows N] [--resume | --restart] [--yes] [--verify-only] [--accept-rollup-loss]
+                     [--json]
   kinds: app DB      turso | sqlite | postgres
          analytics   clickhouse | duckdb | doris
   """

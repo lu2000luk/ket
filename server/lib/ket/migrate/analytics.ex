@@ -10,10 +10,18 @@ defmodule Ket.Migrate.Analytics do
   from the environment; on a TTY every field is asked (defaults from that prefill, passwords hidden), without one
   a side that is not complete exits 2 naming the missing flag.
 
-  Preconditions (11 §10.3): with an app DB configured, a node that heartbeated in the last 30 s must have frozen
-  analytics writes (`ket analytics freeze`); the source schema is current (else `ket schema up` first); the target
-  is migrated by the command, and is empty unless it holds a checkpoint (resumed by default; `--restart` empties
-  the target's Ket tables after a typed confirmation); a DuckDB target needs free space of 1.5 × the source size.
+  Preconditions (11 §10.3): the two sides are not the same database (`Ket.Analytics.Migrate.identity/1`); with an
+  app DB configured, analytics writes are frozen (`ket analytics freeze`), else a node that heartbeated in the last
+  30 s refuses the run and an unknown heartbeat state (no heartbeat table) needs a confirmation (`--yes` without a
+  TTY) that every node is stopped; the source schema is current (else `ket schema up` first); the target is
+  migrated by the command, and is empty unless it holds a checkpoint (resumed by default; `--restart` empties the
+  target's Ket tables after a typed confirmation); a DuckDB target needs free space of 1.5 × the source size. A pair
+  that cannot carry the rollups' history (`Ket.Analytics.Migrate.exact_rollups?/2` false) needs
+  `--accept-rollup-loss`: rollup keys older than the base tables' retention are not migrated.
+
+  Verification fails (exit 3) on a base table difference and on a rollup whose finalized key count differs, unless
+  `--accept-rollup-loss` was given for such a pair. After a clean run the command prints the env switch; the stored
+  freeze survives the restart, so `ket analytics unfreeze` then drains the WAL into the new backend.
 
   Exit codes: 0 done, 1 failed, 2 usage, 3 verification mismatch (nothing is deleted on either side).
   """
@@ -30,10 +38,12 @@ defmodule Ket.Migrate.Analytics do
     opts = Keyword.put(opts, :json, flags[:json] == true)
 
     with :ok <- check_tables(flags[:tables], opts),
+         :ok <-
+           rollup_loss(String.to_existing_atom(from), String.to_existing_atom(to), flags, opts),
          {:ok, src_boot} <- side(:from, String.to_existing_atom(from), flags, opts),
          {:ok, dst_boot} <- side(:to, String.to_existing_atom(to), flags, opts),
          :ok <- distinct(src_boot, dst_boot, opts),
-         :ok <- running_check(opts) do
+         :ok <- running_check(flags, opts) do
       execute(src_boot, dst_boot, flags, opts)
     end
   end
@@ -155,7 +165,10 @@ defmodule Ket.Migrate.Analytics do
     end
   end
 
-  defp with_password(boot, pw) do
+  @doc false
+  # a side with `pw` as its password (`--*-password-file`)
+  @spec with_password(keyword, String.t()) :: keyword
+  def with_password(boot, pw) do
     case boot[:analytics_db] do
       :clickhouse -> Keyword.update!(boot, :ch_url, &set_password(&1, pw))
       :doris -> Keyword.put(boot, :doris_password, pw)
@@ -166,8 +179,11 @@ defmodule Ket.Migrate.Analytics do
   defp set_password(url, pw) do
     uri = URI.parse(url)
     user = (uri.userinfo || "default") |> String.split(":", parts: 2) |> hd()
-    URI.to_string(%{uri | userinfo: user <> ":" <> URI.encode_www_form(pw)})
+    URI.to_string(%{uri | userinfo: user <> ":" <> userinfo_encode(pw)})
   end
+
+  # percent-encoding `Ket.CH.conn_opts/1` decodes with `URI.decode/1` (not `+` for a space)
+  defp userinfo_encode(s), do: URI.encode(s, &URI.char_unreserved?/1)
 
   # the fields of 11 §10.2, defaults from the prefill
   defp ask(role, :clickhouse, prefill, opts) do
@@ -182,7 +198,7 @@ defmodule Ket.Migrate.Analytics do
          {:ok, cluster} <-
            ask_text("Cluster (empty for none)", (prefill && prefill[:ch_cluster]) || "", opts) do
       b = URI.parse(base)
-      userinfo = URI.encode_www_form(user) <> ":" <> URI.encode_www_form(pw)
+      userinfo = userinfo_encode(user) <> ":" <> userinfo_encode(pw)
 
       {:ok,
        [
@@ -303,7 +319,7 @@ defmodule Ket.Migrate.Analytics do
   defp describe(reason), do: describe(inspect(reason))
 
   defp distinct(a, b, opts) do
-    if Keyword.delete(a, :ch_canon_fn) == Keyword.delete(b, :ch_canon_fn),
+    if Migrate.identity(a) == Migrate.identity(b),
       do: usage("the source and the target are the same database", opts),
       else: :ok
   end
@@ -311,7 +327,7 @@ defmodule Ket.Migrate.Analytics do
   # ---- preconditions ----------------------------------------------------------------------------------------------
 
   # a running node must have frozen analytics writes (11 §10.3); without an app DB this cannot be checked
-  defp running_check(opts) do
+  defp running_check(flags, opts) do
     boot = opts[:boot] || []
 
     cond do
@@ -324,38 +340,73 @@ defmodule Ket.Migrate.Analytics do
         :ok
 
       true ->
-        running_or_frozen(Ket.Repo.impl(), opts)
+        running_or_frozen(Ket.Repo.impl(), flags, opts)
     end
   end
 
-  defp running_or_frozen(repo, opts) do
+  @doc false
+  # the stored freeze, else the heartbeats; `repo` is the app DB's repo
+  @spec running_or_frozen(module, keyword, keyword) :: :ok | non_neg_integer
+  def running_or_frozen(repo, flags, opts) do
     case Freeze.stored(repo) do
       {:ok, %{by: by, since: since}} ->
         say(:ok, "analytics writes frozen by #{by} since #{DateTime.to_iso8601(since)}", opts)
         :ok
 
       _ ->
-        if beating?(repo),
-          do:
+        case beating(repo) do
+          true ->
             fail(
               "a Ket node is running: run `ket analytics freeze` first, or stop every node",
               opts
-            ),
-          else: :ok
+            )
+
+          false ->
+            :ok
+
+          :unknown ->
+            say(
+              :warn,
+              "cannot tell whether a Ket node is running and analytics are not frozen",
+              opts
+            )
+
+            confirm_stopped(flags, opts)
+        end
     end
   end
 
-  # the heartbeat table of #201 (`ket_node_heartbeats`); a missing table is a node that never beat
-  defp beating?(repo) do
+  # nothing proves the install is stopped: rows written to the source after its table was copied would be lost
+  defp confirm_stopped(flags, opts) do
+    cond do
+      flags[:yes] ->
+        :ok
+
+      not Prompt.tty?(opts) ->
+        usage(
+          "run `ket analytics freeze` first, or pass --yes once every Ket node is stopped",
+          opts
+        )
+
+      Prompt.confirm("Is every Ket node stopped?", opts) == {:ok, true} ->
+        :ok
+
+      true ->
+        fail("run `ket analytics freeze` first, or stop every node", opts)
+    end
+  end
+
+  # the heartbeat table of #201 (`ket_node_heartbeats`); without it (or on any error) the state is unknown
+  defp beating(repo) do
     since = System.system_time(:millisecond) - @heartbeat_window_ms
     p = if Ket.Repo.dialect(repo) == :postgres, do: "$1", else: "?"
 
     case repo.query("SELECT count(*) FROM ket_node_heartbeats WHERE seen_at > " <> p, [since]) do
       {:ok, %{rows: [[n]]}} -> n > 0
-      _ -> false
+      _ -> :unknown
     end
   rescue
-    _ -> false
+    _ -> :unknown
   end
 
   # ---- the run ----------------------------------------------------------------------------------------------------
@@ -363,8 +414,10 @@ defmodule Ket.Migrate.Analytics do
   defp execute(src_boot, dst_boot, flags, opts) do
     with {:ok, from} <- connect(src_boot, :source, opts) do
       try do
+        # --verify-only leaves the target's schema as it is
         with :ok <- source_current(from, opts),
-             {:ok, _} <- migrate_target(dst_boot, opts),
+             {:ok, _} <-
+               if(flags[:verify_only], do: {:ok, []}, else: migrate_target(dst_boot, opts)),
              {:ok, to} <- connect(dst_boot, :target, opts) do
           try do
             with_target(from, to, flags, opts)
@@ -412,11 +465,11 @@ defmodule Ket.Migrate.Analytics do
   end
 
   defp with_target(from, to, flags, opts) do
-    Migrate.ensure_runs(to)
-
     if flags[:verify_only] do
       verify(from, to, flags, opts)
     else
+      Migrate.ensure_runs(to)
+
       with {:ok, run, ckpts} <- run_state(to, flags, opts),
            :ok <- disk_check(from, to, opts),
            :ok <- plan_screen(from, to, run, ckpts, flags, opts) do
@@ -529,6 +582,29 @@ defmodule Ket.Migrate.Analytics do
     end
 
     confirm(flags, opts)
+  end
+
+  @doc false
+  # a pair that rebuilds the rollups from the copied rows only needs --accept-rollup-loss (checked before the
+  # target is touched; --verify-only reports the difference instead)
+  @spec rollup_loss(atom, atom, keyword, keyword) :: :ok | non_neg_integer
+  def rollup_loss(from, to, flags, opts) do
+    cond do
+      flags[:verify_only] == true or
+          Migrate.exact_rollups?(from || :clickhouse, to || :clickhouse) ->
+        :ok
+
+      flags[:accept_rollup_loss] ->
+        say(:warn, "rollups are rebuilt from the copied rows only (--accept-rollup-loss)", opts)
+        :ok
+
+      true ->
+        usage(
+          "#{from} → #{to} rebuilds the rollups from the copied rows only: keys older than the " <>
+            "base tables' retention (people, long-range trends, AI spend) are not migrated; pass --accept-rollup-loss",
+          opts
+        )
+    end
   end
 
   defp table_state(nil), do: "new"
@@ -649,12 +725,16 @@ defmodule Ket.Migrate.Analytics do
         checksums: Keyword.get(opts, :checksums, true)
       )
 
-    bad = Enum.reject(result.tables, & &1.ok)
+    lossy? = flags[:accept_rollup_loss] == true and not Migrate.exact_rollups?(from.kind, to.kind)
+
+    bad =
+      Enum.reject(result.tables, & &1.ok) ++
+        if(lossy?, do: [], else: Enum.reject(result.rollups, & &1.ok))
 
     if opts[:json],
       do:
         IO.puts(JSON.encode!(%{phase: "verify", tables: result.tables, rollups: result.rollups})),
-      else: print_verify(result, opts)
+      else: print_verify(result, lossy?, opts)
 
     if bad == [] do
       0
@@ -669,7 +749,7 @@ defmodule Ket.Migrate.Analytics do
     end
   end
 
-  defp print_verify(result, opts) do
+  defp print_verify(result, lossy?, opts) do
     for r <- result.tables do
       say(
         if(r.ok, do: :ok, else: :error),
@@ -678,10 +758,10 @@ defmodule Ket.Migrate.Analytics do
       )
     end
 
-    for r <- result.rollups, r.source != r.target do
+    for r <- result.rollups, not r.ok do
       say(
-        :warn,
-        "#{r.table}: #{fmt(r.source)} keys in the source, #{fmt(r.target)} rebuilt",
+        if(lossy?, do: :warn, else: :error),
+        "#{r.table}: #{fmt(r.source)} keys in the source, #{fmt(r.target)} in the target",
         opts
       )
     end
@@ -689,8 +769,12 @@ defmodule Ket.Migrate.Analytics do
 
   defp finish(0, to, opts) do
     if not opts[:json] do
-      IO.puts("\nSwitch the install to the new backend and restart (the WAL drains into it):")
+      IO.puts("\nSwitch the install to the new backend and restart:")
       Enum.each(env_lines(to.boot), &IO.puts("  " <> &1))
+
+      IO.puts(
+        "The node comes up still frozen: then run `ket analytics unfreeze` (the WAL drains into the new backend)."
+      )
 
       if File.exists?("bill.toml"),
         do:

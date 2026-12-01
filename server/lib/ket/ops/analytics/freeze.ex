@@ -40,6 +40,14 @@ defmodule Ket.Ops.Analytics.FreezeOutput do
   def result(:ok, change),
     do: {:ok, render(AnalyticsFreeze.status()), %{"frozen" => change}}
 
+  def result({:error, :busy}, _change),
+    do:
+      {:error,
+       Ket.Error.new(
+         :unavailable,
+         "frozen, but an analytics insert is still running: call again to wait"
+       )}
+
   def result({:error, reason}, _change),
     do: {:error, Ket.Error.new(:unavailable, "the freeze could not be stored: #{reason}")}
 end
@@ -58,8 +66,8 @@ defmodule Ket.Ops.Analytics.Freeze do
     running: the ingest batchers stop flushing (the write-ahead log keeps accepting events and drains them after
     the freeze, into the new backend once KET_ANALYTICS_DB is switched), the queues that write analytics
     (cohorts, compliance, exports, ch_maint, rollups) pause, and other analytics writes are refused. Insights keep
-    reading. The freeze is stored, so nodes that start later are frozen too; freezing twice keeps the first.
-    Lift it with analytics.unfreeze. Needs instance admin.
+    reading. It returns once this node's inserts in flight finished. The freeze is stored, so nodes that start
+    later (also after a restart) are frozen too; freezing twice keeps the first. Lift it with analytics.unfreeze. Needs instance admin.
     """,
     permission: "instance:admin",
     scope: :org,
@@ -101,7 +109,8 @@ defmodule Ket.Ops.Analytics.Unfreeze do
     Lifts the analytics write freeze set by analytics.freeze or `ket analytics freeze`: the ingest batchers drain
     what the write-ahead log held, the paused queues resume and analytics writes are accepted again, on every
     node. Unfreezing an install that is not frozen is a no-op. After `ket migrate` to another backend, switch
-    KET_ANALYTICS_DB and restart instead, so the held events go to the new backend. Needs instance admin.
+    KET_ANALYTICS_DB, restart (the node comes up still frozen), then unfreeze, so the held events go to the new
+    backend. Needs instance admin.
     """,
     permission: "instance:admin",
     scope: :org,

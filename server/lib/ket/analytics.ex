@@ -14,7 +14,7 @@ defmodule Ket.Analytics do
   `Ket.Analytics.Capabilities` says what the backend can do. Code branches on capabilities, never on `name/0`.
   """
   use Boundary,
-    deps: [Ket.CH, Ket.Config, Ket.Error, Ket.Repo],
+    deps: [Ket.CH, Ket.Cluster, Ket.Config, Ket.Error, Ket.Repo],
     exports: [
       Backend,
       Capabilities,

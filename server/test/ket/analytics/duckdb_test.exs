@@ -496,6 +496,21 @@ defmodule Ket.Analytics.DuckDBTest do
     assert Duckdbex.fetch_all(r) == [[2]]
   end
 
+  # review fix (#200): `ket doctor` / `ket schema status` open the file read-only and never create it
+  @tag :tmp_dir
+  test "server_info and pending_versions neither create nor write the file", %{tmp_dir: dir} do
+    boot = [duckdb_path: Path.join(dir, "x.duckdb")]
+    assert {:ok, %{version: "new file"}} = DuckDB.server_info(boot)
+    assert {:ok, [_ | _]} = DuckDB.pending_versions(boot)
+    refute File.exists?(boot[:duckdb_path])
+
+    DuckDB.migrate(boot)
+    before = File.read!(boot[:duckdb_path])
+    assert {:ok, []} = DuckDB.pending_versions(boot)
+    assert {:ok, %{version: "v" <> _}} = DuckDB.server_info(boot)
+    assert File.read!(boot[:duckdb_path]) == before
+  end
+
   test "errors map to neutral kinds" do
     assert %Error{kind: :rejected} =
              Conn.error("Conversion Error: Could not convert string 'x' to UUID", :write)
