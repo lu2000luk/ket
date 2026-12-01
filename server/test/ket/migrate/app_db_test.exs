@@ -544,20 +544,21 @@ defmodule Ket.Migrate.AppDBTest do
       text = "schema = 1\n\n[app_db]\nkind = \"postgres\"\nmanaged = true\n\n[env]\nA = \"1\"\n"
       out = AppDB.bill_update(text, %{kind: "sqlite", url: "file:/data/app.db"})
 
-      assert out =~
-               "[app_db]\nkind = \"sqlite\"\nmanaged = false\npath = \"/data/app.db\"\n\n[env]\nA = \"1\""
+      # ket-setup rejects any other key in a SQLite [app_db] table
+      assert out =~ "[app_db]\nkind = \"sqlite\"\n\n[env]\nA = \"1\""
+      refute out =~ "managed"
+      refute out =~ "path ="
 
       assert AppDB.bill_update("schema = 1\n", %{kind: "turso"}) =~ "[app_db]\nkind = \"turso\""
 
-      # a commented header is the same table; a quote or backslash in the path stays valid TOML
+      # a commented header is the same table
       out =
         AppDB.bill_update("[app_db]  # managed by setup\nkind = \"postgres\"\n", %{
           kind: "sqlite",
-          url: ~s(file:/data/a"b\\c.db)
+          url: "file:/var/lib/ket/app.db"
         })
 
-      assert out ==
-               ~s([app_db]  # managed by setup\nkind = "sqlite"\nmanaged = false\npath = "/data/a\\"b\\\\c.db")
+      assert out == ~s([app_db]  # managed by setup\nkind = "sqlite")
     end
   end
 

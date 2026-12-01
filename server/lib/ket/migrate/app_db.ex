@@ -14,6 +14,8 @@ defmodule Ket.Migrate.AppDB do
   alias Ket.Migrate.AppDB.{Conn, Copy}
 
   @default_batch 2_000
+  # the app DB path inside a ket-setup install (KET_DATA_DIR default, app.db)
+  @setup_sqlite "/var/lib/ket/app.db"
 
   @doc "Runs the plan; returns the exit code."
   @spec run(map, keyword) :: non_neg_integer
@@ -542,13 +544,7 @@ defmodule Ket.Migrate.AppDB do
       File.rename!(tmp, path)
       Prompt.status(:ok, "bill.toml updated", opts)
 
-      if dst.kind != "sqlite",
-        do:
-          Prompt.status(
-            :info,
-            "store the URL in the secrets volume: ket secrets put KET_APP_DB_URL",
-            opts
-          )
+      bill_hint(dst, opts)
     end
 
     :ok
@@ -560,8 +556,9 @@ defmodule Ket.Migrate.AppDB do
   def bill_update(text, dst) do
     body =
       case dst do
-        %{kind: "sqlite", url: "file:" <> path} ->
-          ~s(kind = "sqlite"\nmanaged = false\npath = "#{toml_escape(path)}")
+        # ket-setup's SQLite is always app.db in its data volume: the table takes no other key
+        %{kind: "sqlite"} ->
+          ~s(kind = "sqlite")
 
         %{kind: kind} ->
           ~s(kind = "#{kind}"\nmanaged = false\nurl = { secret = "KET_APP_DB_URL", source = "pasted" })
@@ -582,8 +579,25 @@ defmodule Ket.Migrate.AppDB do
     end
   end
 
-  defp toml_escape(text),
-    do: text |> String.replace("\\", "\\\\") |> String.replace(~s("), ~s(\\"))
+  defp bill_hint(%{kind: "sqlite", url: url}, opts) do
+    if url |> String.trim_leading("file:") |> String.split("?") |> hd() != @setup_sqlite,
+      do:
+        Prompt.status(
+          :warn,
+          "ket-setup runs SQLite at #{@setup_sqlite}: move the migrated file there",
+          opts
+        )
+
+    :ok
+  end
+
+  defp bill_hint(_dst, opts),
+    do:
+      Prompt.status(
+        :info,
+        "store the URL in the secrets volume: ket secrets put KET_APP_DB_URL",
+        opts
+      )
 
   defp fmt(n) when is_integer(n) do
     n
