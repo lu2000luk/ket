@@ -74,6 +74,8 @@ export const peopleEn = {
   "user.ai_status": "Status",
   "user.ai_tokens": "Tokens",
   "user.ai_turns": "Turns",
+  "user.ai_storage_off": "Store conversations is off. These are rebuilt from the request log.",
+  "user.ai_storage_settings": "AI settings",
   "user.behavior_vectors": "Behavior vectors",
   "user.computed_body": "User-scoped computed values for this user; edits are audited.",
   "user.consent": "Consent",

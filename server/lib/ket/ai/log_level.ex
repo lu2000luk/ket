@@ -14,7 +14,8 @@ defmodule Ket.AI.LogLevel do
   @names %{"none" => :none, "metadata" => :metadata, "full" => :full}
 
   @type level :: :none | :metadata | :full
-  @type source :: :env | :header | :script | :opt_out
+  # `:conversation`: capped by "Store conversations" off (`Ket.AI.Observe`)
+  @type source :: :env | :header | :script | :opt_out | :conversation
 
   @doc "The level named `name`, or nil."
   @spec parse(term()) :: level() | nil

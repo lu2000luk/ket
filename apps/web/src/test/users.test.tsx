@@ -332,7 +332,7 @@ describe("/users/$userId", () => {
       },
       [...WRITE, "crashes:read", "ai:read"],
     );
-    const { findByRole, user } = renderRoute(`${base}/users/usr_ada`, { api });
+    const { findByRole, queryByText, user } = renderRoute(`${base}/users/usr_ada`, { api });
     await user.click(await findByRole("tab", { name: "Crashes" }));
     const crashes = await findByRole("table", { name: "Crashes" });
     expect(within(crashes).getByRole("link", { name: "EXC_BAD_ACCESS" }).getAttribute("href")).toBe(
@@ -347,6 +347,38 @@ describe("/users/$userId", () => {
     const ai = await findByRole("table", { name: "AI conversations" });
     expect(within(ai).getByText("chat-7")).toBeTruthy();
     expect(inputs(api, "ai_conversations.list")[0]).toMatchObject({ user_id: "usr_ada" });
+    expect(queryByText("Store conversations is off", { exact: false })).toBeNull();
+  });
+
+  it("says in one line when conversations are not stored, linking to the setting", async () => {
+    const api = dataApi(
+      {
+        ...ops,
+        "ai_conversations.list": () => ({
+          conversations: [
+            {
+              id: "cnv_9",
+              external_id: null,
+              turns: 2,
+              messages: null,
+              stored: false,
+              usage: { tokens: 300, cost_micros: 100 },
+              first_seen_at: "2026-03-04T09:00:00.000Z",
+              last_seen_at: "2026-03-04T10:00:00.000Z",
+              ended_at: null,
+            },
+          ],
+          next: null,
+          source: "requests",
+        }),
+      },
+      [...WRITE, "ai:read"],
+    );
+    const { findByText, findByRole } = renderRoute(`${base}/users/usr_ada?tab=ai`, { api });
+    expect(await findByText("Store conversations is off", { exact: false })).toBeTruthy();
+    expect((await findByRole("link", { name: "AI settings" })).getAttribute("href")).toBe(
+      `${base}/ai/settings`,
+    );
   });
 
   it("erases a user only after the label is typed", async () => {

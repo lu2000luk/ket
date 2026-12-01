@@ -567,7 +567,27 @@ describe("/ai/keys", () => {
       allowed_aliases: ["smart", "fast"],
       rate_limits: { rpm: 60 },
       budget_id: null,
+      store_conversations: null,
     });
+  });
+
+  it("overrides Store conversations for one key", async () => {
+    const a = api({
+      "ai_virtual_keys.list": () => ({ virtual_keys: [vk], next: null }),
+      "ai_budgets.list": () => ({ budgets: [], next: null }),
+      "ai_virtual_keys.update": (i) => ({ ...vk, ...i }),
+    });
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/keys`, { api: a });
+    await user.click(await findByText("iOS app"));
+    const sheet = await findByRole("dialog");
+    const store = within(sheet).getByRole("combobox", { name: "Store conversations" });
+    expect(store.textContent).toContain("Environment setting");
+    await user.click(store);
+    await user.click(await findByText("Off", { selector: "[role=option], [role=option] *" }));
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent(a, "ai_virtual_keys.update")[0]).toMatchObject({ store_conversations: false }),
+    );
   });
 
   it("revokes only after the key's name is typed", async () => {
@@ -780,5 +800,53 @@ describe("/ai/settings", () => {
       { project_id: "prj_app", env_id: "env_production", mode: "reject" },
     ]);
     expect(sent(a, "ai_direct_models.set_default")).toHaveLength(0);
+  });
+
+  it("turns Store conversations off for this env (owner item 3i)", async () => {
+    const a = api({
+      "ai_settings.get": () => ({
+        env_id: "env_production",
+        log_level: "metadata",
+        body_retention_days: 30,
+        redact_patterns: [],
+        drain_max_ms: null,
+        store_media: false,
+        media_retention_days: 30,
+        media_max_bytes: 536_870_912,
+        files_retention_days: null,
+        video_job_ttl_min: 120,
+      }),
+      "ai_satisfaction.get_settings": () => ({
+        env_id: "env_production",
+        enabled: false,
+        judge_sample: 0.05,
+        confidence_threshold: 0.6,
+      }),
+      "ai_direct_models.get_default": () => ({ project: false, env: null, effective: false }),
+      "ai_prompts.get_templating": () => ({ project: "off", env: null, effective: "off" }),
+      "ai_conversations.get_storage": () => ({ project: true, env: null, effective: true }),
+      "ai_conversations.set_storage": (i) => ({
+        project: true,
+        env: false,
+        effective: false,
+        ...i,
+      }),
+    });
+    const { findByRole, findByText, getByRole, user } = renderRoute(`${BASE}/settings`, {
+      api: a,
+    });
+    const section = await findByRole("region", { name: "Store conversations" });
+    const envSelect = within(section).getByRole("combobox", { name: /^In / });
+    expect(envSelect.textContent).toContain("Same as project (On)");
+    await user.click(envSelect);
+    await user.click(await findByText("Off", { selector: "[role=option], [role=option] *" }));
+    await user.click(getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(sent(a, "ai_conversations.set_storage")).toHaveLength(1));
+    expect(sent(a, "ai_conversations.set_storage")[0]).toEqual({
+      project_id: "prj_app",
+      env_id: "env_production",
+      enabled: false,
+    });
+    expect(sent(a, "ai_prompts.set_templating")).toHaveLength(0);
   });
 });

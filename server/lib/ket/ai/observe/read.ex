@@ -27,13 +27,14 @@ defmodule Ket.AI.Observe.Read do
     {:upstream_model, "resolved_model = {upstream_model:String}", "String"},
     {:requested_model, "requested_model = {requested_model:String}", "String"},
     {:key_id, "key_id = {key_id:UUID}", "UUID"},
+    {:alias_id, "alias_id = {alias_id:UUID}", "UUID"},
     {:user_id, "user_id = {user_id:UUID}", "UUID"},
     {:conversation_id, "conversation_id = {conversation_id:String}", "String"},
     {:log_level, "log_level = {log_level:String}", "String"},
     {:app, "app = {app:String}", "String"},
     {:origin, "origin = {origin:String}", "String"}
   ]
-  @prefixes %{provider_id: "prv", key_id: "key", user_id: "usr"}
+  @prefixes %{provider_id: "prv", key_id: "key", user_id: "usr", alias_id: "mdl"}
 
   @doc """
   Requests of `env_id`, newest first. `filters`: `from`/`to` (DateTime), `status`, `provider_id`,
@@ -80,6 +81,177 @@ defmodule Ket.AI.Observe.Read do
 
   defp put_cursor(p, nil), do: p
   defp put_cursor(p, {ts, id}), do: Map.merge(p, %{"c_ts" => ts, "c_id" => id})
+
+  # --- conversations derived from the request rows (owner item 3i) ------------------------------------------------
+
+  @conv_filters [:user_id, :key_id, :alias_id, :provider_id, :conversation_id]
+
+  @doc """
+  Conversations derived from `env_id`'s request rows ("Store conversations" off, 04 §9), last seen first: one per
+  `conversation_id`, with turns, tokens, cost, prompt-cache hits and savings, the last turn's target, key, alias
+  and user, and how it was identified. `filters`: `from` (DateTime, default 30 days ago), `user_id`, `key_id`,
+  `alias_id`, `provider_id`, `conversation_id` (one `cnv_` id), `limit` (1..200, default 50), `after`.
+  `{:ok, %{conversations: [...], next}}`, each in the shape of a stored conversation with `stored: false`.
+  """
+  @spec conversations(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def conversations(env_id, filters, opts \\ []) do
+    limit = min(filters[:limit] || 50, @max_limit)
+    from = filters[:from] || DateTime.add(DateTime.utc_now(), -30 * 86_400, :second)
+
+    with {:ok, params} <-
+           filter_params(Map.take(filters, @conv_filters), %{"env" => uuid!(env_id, "env")}),
+         {:ok, cursor} <- conv_cursor(filters[:after]) do
+      conds =
+        for {k, clause, _} <- @filters,
+            k in @conv_filters,
+            Map.has_key?(params, Atom.to_string(k)),
+            do: clause
+
+      having =
+        if cursor, do: "HAVING (last, conversation_id) < ({c_ts:Int64}, {c_id:String})", else: ""
+
+      sql = """
+      SELECT conversation_id, toUnixTimestamp64Milli(min(ts)), toUnixTimestamp64Milli(max(ts)) AS last, count(),
+        sum(input_tokens), sum(output_tokens), sum(cache_read_tokens), sum(cache_write_tokens),
+        sum(greatest(cost_micros, 0)), countIf(cache_read_tokens > 0), sum(cache_savings_micros),
+        toString(argMaxIf(user_id, ts, user_id != toUUID('#{@zero}'))),
+        toString(argMax(provider_connection_id, ts)), argMax(CAST(provider, 'String'), ts),
+        argMax(CAST(resolved_model, 'String'), ts), argMax(CAST(conv_source, 'String'), ts),
+        toString(argMax(key_id, ts)), toString(argMax(alias_id, ts))
+      FROM ai_requests FINAL
+      WHERE #{Enum.join(["env_id = {env:UUID}", "conversation_id != ''", "ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')" | conds], " AND ")}
+      GROUP BY conversation_id #{having}
+      ORDER BY last DESC, conversation_id DESC LIMIT {limit:UInt32}
+      """
+
+      params =
+        params
+        |> Map.merge(%{"from" => DateTime.to_unix(from, :millisecond), "limit" => limit + 1})
+        |> put_cursor(cursor)
+
+      with {:ok, rows} <- query(opts, sql, params) do
+        page = rows |> Enum.take(limit) |> Enum.map(&conversation(&1, env_id))
+        {:ok, %{conversations: page, next: conv_next(rows, limit)}}
+      end
+    end
+  end
+
+  defp conv_next(rows, limit) when length(rows) > limit do
+    [id, _, last | _] = Enum.at(rows, limit - 1)
+    Base.url_encode64("#{last}:#{id}", padding: false)
+  end
+
+  defp conv_next(_rows, _limit), do: nil
+
+  defp conv_cursor(nil), do: {:ok, nil}
+
+  defp conv_cursor(c) do
+    with {:ok, raw} <- Base.url_decode64(c, padding: false),
+         [ts, id] <- String.split(raw, ":", parts: 2),
+         {ts, ""} <- Integer.parse(ts) do
+      {:ok, {ts, id}}
+    else
+      _ -> {:error, Error.new(:invalid_input, "after is not a cursor of this list")}
+    end
+  end
+
+  defp conversation(
+         [
+           id,
+           first,
+           last,
+           n,
+           input,
+           output,
+           cr,
+           cw,
+           cost,
+           hits,
+           saved,
+           user,
+           prv,
+           slug,
+           model,
+           src,
+           key,
+           mdl
+         ],
+         env_id
+       ),
+       do: %{
+         id: id,
+         env_id: env_id,
+         external_id: nil,
+         user_id: enc("usr", user),
+         turns: n,
+         messages: nil,
+         usage: %{
+           tokens: input + output + cr + cw,
+           input_tokens: input,
+           output_tokens: output,
+           cache_read_tokens: cr,
+           cache_write_tokens: cw,
+           cost_micros: cost
+         },
+         model_override: nil,
+         effort_override: nil,
+         params_override: %{},
+         metadata: %{},
+         first_seen_at: DateTime.from_unix!(first, :millisecond),
+         last_seen_at: DateTime.from_unix!(last, :millisecond),
+         ended_at: nil,
+         stored: false,
+         identified_by: blank(src),
+         provider_id: enc("prv", prv),
+         provider: blank(slug),
+         upstream_model: blank(model),
+         key_id: enc("key", key),
+         alias_id: enc("mdl", mdl),
+         cache_hits: hits,
+         cache_savings_micros: saved
+       }
+
+  # --- prompt cache per alias / provider / model (owner item 3i) --------------------------------------------------
+
+  @doc """
+  Prompt-cache effect of `env_id`'s chat requests in `[from, to)` grouped by `group_by` (`:alias`, `:provider` or
+  `:model`), most expensive first (at most 200 groups): requests, `cache_hits` (requests that read the cache),
+  input / cache read / cache write tokens, `savings_micros` (what the reads saved against the uncached input
+  price) and `cost_micros`.
+  """
+  @spec cache(String.t(), map(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
+  def cache(env_id, q, opts \\ []) do
+    sql = """
+    SELECT #{group_expr(q.group_by, true)} AS g, count(), countIf(cache_read_tokens > 0), sum(input_tokens),
+      sum(cache_read_tokens), sum(cache_write_tokens), sum(cache_savings_micros), sum(greatest(cost_micros, 0)) AS c
+    FROM ai_requests FINAL
+    WHERE env_id = {env:UUID} AND model_kind = 'chat' AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')
+      AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+    GROUP BY g ORDER BY c DESC, g LIMIT 200
+    """
+
+    params = %{
+      "env" => uuid!(env_id, "env"),
+      "from" => DateTime.to_unix(q.from, :millisecond),
+      "to" => DateTime.to_unix(q.to, :millisecond)
+    }
+
+    with {:ok, rows} <- query(opts, sql, params) do
+      {:ok,
+       for [g, n, hits, input, cr, cw, saved, cost] <- rows do
+         %{
+           group: group_id(q.group_by, g),
+           requests: n,
+           cache_hits: hits,
+           input_tokens: input,
+           cache_read_tokens: cr,
+           cache_write_tokens: cw,
+           savings_micros: saved,
+           cost_micros: cost
+         }
+       end}
+    end
+  end
 
   @doc "One request of `env_id` by its `air_` id."
   @spec get(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}

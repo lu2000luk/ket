@@ -1093,6 +1093,13 @@ export const AI_CONFIG_SHOTS: Shot[] = [
         env: null,
         effective: "on",
       },
+      "ai_conversations.get_storage": {
+        project_id: "prj_app",
+        env_id: "env_production",
+        project: true,
+        env: false,
+        effective: false,
+      },
     },
   },
 ];

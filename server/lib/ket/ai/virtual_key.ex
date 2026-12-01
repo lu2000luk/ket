@@ -12,6 +12,7 @@ defmodule Ket.AI.VirtualKey do
     * `require_user_token` (default: on when origins are set): a valid `ket-user-token` must prove the end user;
       its `sub` becomes the request's user. `bound_user_id`: every request is this app user.
     * `callback_hosts`: hosts the key may name in a `callback_url` (04 §24.8; exact host or `*.example.com`).
+    * `store_conversations`: overrides the env's "Store conversations" for this key's requests (nil inherits, 04 §9).
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -29,6 +30,7 @@ defmodule Ket.AI.VirtualKey do
     field :bound_user_id, :string
     field :rate_limits, Ket.Types.JSON, default: %{}
     field :callback_hosts, Ket.Types.JSON, default: []
+    field :store_conversations, :boolean
     field :updated_at, :utc_datetime_usec
   end
 
@@ -43,7 +45,8 @@ defmodule Ket.AI.VirtualKey do
       :require_user_token,
       :bound_user_id,
       :rate_limits,
-      :callback_hosts
+      :callback_hosts,
+      :store_conversations
     ])
     |> validate_strings(:allowed_aliases, 100, 256, &model?/1)
     |> validate_strings(:allowed_origins, 50, 256, &origin?/1)

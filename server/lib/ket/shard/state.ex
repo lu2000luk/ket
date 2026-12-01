@@ -7,10 +7,11 @@ defmodule Ket.Shard.State do
   (`field => {value, version}`), `:i` idem replies (the last 64), `:k` pinned idem replies (kept by the partition) and `:u` the recent
   hooked-event uuids of the last minutes (`Ket.Shard.Events`; hooked-event counters are `:c` entries named `"e:" <> event`), `:s` absorbed
   event counters waiting for their seed. Volatile fields, never flushed and empty after a handoff: `:a` activity since the profile was
-  fetched, `:p` the profile cache, `:w` the full recent hooked-event uuid set.
+  fetched, `:p` the profile cache, `:w` the full recent hooked-event uuid set, `:cm` an unstored AI conversation's entry
+  (`Ket.AI.Conversations`, "Store conversations" off).
   """
 
-  @volatile [:a, :p, :w]
+  @volatile [:a, :p, :w, :cm]
   @profile_ttl_ms 300_000
   @fill_ms 5_000
 

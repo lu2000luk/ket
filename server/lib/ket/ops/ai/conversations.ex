@@ -43,7 +43,16 @@ defmodule Ket.Ops.AI.ConversationSchemas do
           metadata: %{},
           first_seen_at: @ts,
           last_seen_at: @ts,
-          ended_at: nil
+          ended_at: nil,
+          stored: true,
+          identified_by: "explicit",
+          provider_id: "prv_01h455vb4pex5vsknk084sn02q",
+          provider: "openai",
+          upstream_model: "gpt-5-mini",
+          key_id: "key_01h455vb4pex5vsknk084sn02q",
+          alias_id: "mdl_01h455vb4pex5vsknk084sn02q",
+          cache_hits: 11,
+          cache_savings_micros: nil
         },
         extra
       )
@@ -69,7 +78,11 @@ defmodule Ket.Ops.AI.Conversation do
       },
       user_id: %Schema{type: :string, nullable: true, description: "`usr_` id"},
       turns: %Schema{type: :integer, description: "proxied requests"},
-      messages: %Schema{type: :integer, description: "messages as of the last request"},
+      messages: %Schema{
+        type: :integer,
+        nullable: true,
+        description: "messages as of the last request; null when derived from the request log"
+      },
       usage: %Schema{
         type: :object,
         properties: %{
@@ -91,7 +104,35 @@ defmodule Ket.Ops.AI.Conversation do
       metadata: %Schema{type: :object, additionalProperties: %Schema{type: :string}},
       first_seen_at: %Schema{type: :string, format: :"date-time"},
       last_seen_at: %Schema{type: :string, format: :"date-time"},
-      ended_at: %Schema{type: :string, format: :"date-time", nullable: true}
+      ended_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      stored: %Schema{
+        type: :boolean,
+        description: "false: derived from the request log (Store conversations off)"
+      },
+      identified_by: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "explicit (session_id, x-session-id, ket-conversation-id), cache_key (ket-cache-key, prompt_cache_key) or history (the opening messages)"
+      },
+      provider_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "`prv_` the conversation is pinned to (its last turn's)"
+      },
+      provider: %Schema{type: :string, nullable: true, description: "that provider's slug"},
+      upstream_model: %Schema{type: :string, nullable: true},
+      key_id: %Schema{type: :string, nullable: true, description: "the last turn's key"},
+      alias_id: %Schema{type: :string, nullable: true, description: "the last turn's alias"},
+      cache_hits: %Schema{
+        type: :integer,
+        description: "turns that read the provider's prompt cache"
+      },
+      cache_savings_micros: %Schema{
+        type: :integer,
+        nullable: true,
+        description: "what those reads saved (derived conversations only)"
+      }
     }
   })
 end
@@ -115,9 +156,18 @@ defmodule Ket.Ops.AI.Conversations.List do
         Map.merge(
           %{
             env_id: S.env(),
-            user_id: %Schema{type: :string, description: "only this user's (`usr_` id)"}
+            user_id: %Schema{type: :string, description: "only this user's (`usr_` id)"},
+            key_id: %Schema{type: :string, description: "only this key's (`key_` id)"},
+            alias_id: %Schema{type: :string, description: "only this alias' (`mdl_` id)"},
+            provider_id: %Schema{type: :string, description: "only this provider's (`prv_` id)"},
+            source: %Schema{
+              type: :string,
+              enum: ["auto", "stored", "requests"],
+              description:
+                "stored rows, conversations derived from the request log (last 30 days), or auto (default: stored while Store conversations is on)"
+            }
           },
-          Page.input()
+          Page.search_input("app's conversation id, or a cnv_ id")
         ),
       required: [:env_id],
       additionalProperties: false
@@ -133,7 +183,8 @@ defmodule Ket.Ops.AI.Conversations.List do
       type: :object,
       properties: %{
         conversations: %Schema{type: :array, items: Conversation},
-        next: Page.next()
+        next: Page.next(),
+        source: %Schema{type: :string, enum: ["stored", "requests"]}
       }
     })
   end
@@ -142,9 +193,11 @@ defmodule Ket.Ops.AI.Conversations.List do
     name: "ai_conversations.list",
     summary: "List AI conversations",
     description: """
-    Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, and the
-    model / effort / params overrides set by conversation hooks (setModel, setModelReasoningEffort) or by
-    ai_conversations.set_override. Rows trail the live state by about a second. Paged by `limit` and `after`.
+    Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, prompt-cache
+    hits, how each was identified (explicit id, cache key, history) and the provider/model it is pinned to, and
+    the overrides set by conversation hooks or ai_conversations.set_override. With Store conversations off
+    (source auto) they are derived from the request log of the last 30 days, without overrides or bodies.
+    Filters user_id, key_id, alias_id, provider_id and q. Paged by `limit` and `after`.
     """,
     permission: "ai:read",
     scope: :environment,
@@ -156,28 +209,40 @@ defmodule Ket.Ops.AI.Conversations.List do
     examples: [
       %{
         input: %{env_id: S.ids().env_id},
-        output: %{conversations: [S.example()], next: nil},
+        output: %{conversations: [S.example()], next: nil, source: "stored"},
         note: "newest first"
       }
     ]
 
+  @sources %{nil => :auto, "auto" => :auto, "stored" => :stored, "requests" => :requests}
+
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, user_id} <- user(input.user_id),
-         {:ok, {rows, next}} <-
+    with {:ok, user_id} <- id(input.user_id, "usr", "user_id"),
+         {:ok, key_id} <- id(input.key_id, "key", "key_id"),
+         {:ok, alias_id} <- id(input.alias_id, "mdl", "alias_id"),
+         {:ok, provider_id} <- id(input.provider_id, "prv", "provider_id"),
+         {:ok, {rows, next, source}} <-
            Conversations.list(
              opts[:target].env_id,
-             Page.opts(input) ++ [user_id: user_id]
+             Page.opts(input) ++
+               [
+                 user_id: user_id,
+                 key_id: key_id,
+                 alias_id: alias_id,
+                 provider_id: provider_id,
+                 source: @sources[input.source]
+               ] ++ Keyword.take(opts, [:conn])
            ),
-         do: {:ok, %{conversations: rows, next: next}}
+         do: {:ok, %{conversations: rows, next: next, source: Atom.to_string(source)}}
   end
 
-  defp user(nil), do: {:ok, nil}
+  defp id(nil, _prefix, _field), do: {:ok, nil}
 
-  defp user(id) do
-    case Ket.ID.decode(id, "usr") do
+  defp id(id, prefix, field) do
+    case Ket.ID.decode(id, prefix) do
       {:ok, _} -> {:ok, id}
-      :error -> {:error, Ket.Error.new(:invalid_input, "user_id is a usr_ id")}
+      :error -> {:error, Ket.Error.new(:invalid_input, "#{field} is a #{prefix}_ id")}
     end
   end
 end
@@ -206,7 +271,8 @@ defmodule Ket.Ops.AI.Conversations.Get do
     summary: "Get an AI conversation",
     description: """
     Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the
-    counters and overrides the next request will see).
+    counters and overrides the next request will see), else its stored row, else (Store conversations off) the
+    conversation derived from the request log.
     """,
     permission: "ai:read",
     scope: :environment,
@@ -225,7 +291,7 @@ defmodule Ket.Ops.AI.Conversations.Get do
 
   @impl true
   def run(_actor, input, opts),
-    do: Conversations.get(opts[:target].env_id, input.conversation)
+    do: Conversations.get(opts[:target].env_id, input.conversation, Keyword.take(opts, [:conn]))
 end
 
 defmodule Ket.Ops.AI.Conversations.SetOverride do

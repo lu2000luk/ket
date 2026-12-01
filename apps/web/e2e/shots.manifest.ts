@@ -524,6 +524,33 @@ function peopleShots(): Shot[] {
     { area, name: "user-behavior", route: `${u}?tab=behavior`, ops },
     { area, name: "user-flags", route: `${u}?tab=flags`, ops },
     { area, name: "user-ai", route: `${u}?tab=ai`, ops },
+    {
+      area,
+      name: "user-ai-unstored",
+      route: `${u}?tab=ai`,
+      ops: {
+        ...ops,
+        "ai_conversations.list": {
+          conversations: [
+            {
+              id: "cnv_01",
+              external_id: null,
+              turns: 6,
+              messages: null,
+              stored: false,
+              identified_by: "history",
+              usage: { tokens: 18_400, cost_micros: 88_000 },
+              model_override: null,
+              first_seen_at: new Date(Date.now() - 90 * 60_000).toISOString(),
+              last_seen_at: new Date(Date.now() - 4 * 60_000).toISOString(),
+              ended_at: null,
+            },
+          ],
+          next: null,
+          source: "requests",
+        },
+      },
+    },
     { area, name: "user-feedback", route: `${u}?tab=feedback`, ops },
     { area, name: "user-crashes", route: `${u}?tab=crashes`, ops },
     { area, name: "user-privacy", route: `${u}?tab=privacy`, ops },

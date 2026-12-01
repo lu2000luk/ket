@@ -27,6 +27,15 @@ defmodule Ket.AI.Conversation do
     field :first_seen_at, :utc_datetime_usec
     field :last_seen_at, :utc_datetime_usec
     field :ended_at, :utc_datetime_usec
+
+    # how it was identified (explicit, cache_key, history) and its last turn's target, key and alias (owner item 3i)
+    field :identified_by, :string
+    field :provider_id, Ket.ID.Type, prefix: "prv"
+    field :provider, :string
+    field :upstream_model, :string
+    field :key_id, Ket.ID.Type, prefix: "key"
+    field :alias_id, Ket.ID.Type, prefix: "mdl"
+    field :cache_hits, :integer, default: 0
   end
 
   @doc false

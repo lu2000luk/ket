@@ -40,6 +40,7 @@ defmodule Ket.Ops.AI.VirtualKey do
       bound_user_id: %Schema{type: :string, nullable: true},
       rate_limits: @limits,
       callback_hosts: %Schema{type: :array, items: %Schema{type: :string}},
+      store_conversations: %Schema{type: :boolean, nullable: true},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
   })
@@ -52,7 +53,8 @@ defmodule Ket.Ops.AI.VirtualKey do
     :require_user_token,
     :bound_user_id,
     :rate_limits,
-    :callback_hosts
+    :callback_hosts,
+    :store_conversations
   ]
 
   @doc false
@@ -74,6 +76,7 @@ defmodule Ket.Ops.AI.VirtualKey do
       bound_user_id: vk.bound_user_id,
       rate_limits: vk.rate_limits,
       callback_hosts: vk.callback_hosts,
+      store_conversations: vk.store_conversations,
       updated_at: vk.updated_at
     }
 
@@ -101,6 +104,7 @@ defmodule Ket.Ops.AI.VirtualKey do
           bound_user_id: nil,
           rate_limits: %{"rpm" => 30},
           callback_hosts: [],
+          store_conversations: nil,
           updated_at: @ts
         },
         extra
@@ -148,6 +152,11 @@ defmodule Ket.Ops.AI.VirtualKey do
         maxItems: 50,
         items: %Schema{type: :string},
         description: "hosts (or *.domain) the key may name in a callback_url"
+      },
+      store_conversations: %Schema{
+        type: :boolean,
+        nullable: true,
+        description: "overrides the environment's Store conversations for this key; null inherits"
       }
     }
 

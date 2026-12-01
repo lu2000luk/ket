@@ -18,15 +18,17 @@ import {
   SheetPopup,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Tip } from "@/components/ui/tooltip";
 import {
   type AiRequest,
+  type Conversation,
   fmtCost,
   fmtCostExact,
   fmtMs,
   requestStatus,
   tokensOf,
 } from "@/lib/ai-obs";
-import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const nowMinute = () => Math.floor(Date.now() / 60_000) * 60_000;
@@ -438,5 +440,35 @@ export function RequestDrawer({
         )}
       </SheetPopup>
     </Sheet>
+  );
+}
+
+/** How the proxy recognised the conversation, with the detail on hover. */
+export function IdentifiedBy({ value }: { value?: Conversation["identified_by"] }) {
+  if (!value) return <span className="text-muted-foreground">–</span>;
+  return (
+    <Tip label={t(`aio.ident_${value}_hint` as MessageKey)}>
+      <span
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the hint must reach keyboard and touch users
+        tabIndex={0}
+        className="rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {t(`aio.ident_${value}` as MessageKey)}
+      </span>
+    </Tip>
+  );
+}
+
+/** The provider and model a conversation is pinned to (its last turn's). */
+export function Pinned({ c }: { c: Conversation }) {
+  if (!c.provider && !c.upstream_model) return <span className="text-muted-foreground">–</span>;
+  return (
+    <span className="flex min-w-0 items-baseline gap-1">
+      {c.provider && <span className="shrink-0">{c.provider}</span>}
+      {c.provider && c.upstream_model && <span className="text-muted-foreground">/</span>}
+      {c.upstream_model && (
+        <span className="truncate text-muted-foreground">{c.upstream_model}</span>
+      )}
+    </span>
   );
 }

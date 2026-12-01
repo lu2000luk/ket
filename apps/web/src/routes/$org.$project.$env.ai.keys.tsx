@@ -351,6 +351,9 @@ function KeySheet({
   const [hosts, setHosts] = useState((vk?.callback_hosts ?? []).join("\n"));
   const [userToken, setUserToken] = useState(vk?.require_user_token ?? false);
   const [user, setUser] = useState(vk?.bound_user_id ?? "");
+  const [store, setStore] = useState<"inherit" | "on" | "off">(
+    vk?.store_conversations == null ? "inherit" : vk.store_conversations ? "on" : "off",
+  );
   const [budget, setBudget] = useState(vk?.budget_id ?? "none");
   const [rpm, setRpm] = useState(vk?.rate_limits?.rpm?.toString() ?? "");
   const [tpm, setTpm] = useState(vk?.rate_limits?.tpm?.toString() ?? "");
@@ -390,6 +393,7 @@ function KeySheet({
     callback_hosts: parseIds(hosts),
     require_user_token: userToken,
     bound_user_id: user.trim() || null,
+    store_conversations: store === "inherit" ? null : store === "on",
     budget_id: budget === "none" ? null : budget,
     rate_limits: Object.fromEntries(Object.entries(limits).filter(([, v]) => v != null)),
   };
@@ -475,6 +479,16 @@ function KeySheet({
           optional
           onChange={setUser}
           hint={t("ai.bound_user_hint")}
+        />
+        <SelectField
+          label={t("ai.vk_store_conversations")}
+          value={store}
+          options={[
+            ["inherit", t("ai.vk_store_inherit")],
+            ["on", t("ai.on")],
+            ["off", t("ai.off")],
+          ]}
+          onChange={setStore}
         />
       </FieldGroup>
       <FieldGroup title={t("ai.limits")} description={t("ai.limits_body")}>

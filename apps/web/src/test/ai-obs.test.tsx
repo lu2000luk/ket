@@ -19,7 +19,7 @@ import { listInput } from "@/routes/$org.$project.$env.ai.requests.index";
 import { barHeight } from "@/routes/$org.$project.$env.ai.status";
 import { env, ev, me, mockApi, org, project, type StreamHandler, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
-import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
+import { aiObsOps, derivedConversation, REQUESTS } from "../../e2e/ai-obs.fixtures";
 
 const BASE = "/acme/app/production/ai";
 
@@ -157,6 +157,78 @@ describe("AI pages", () => {
     const strip = await screen.findByRole("group", { name: t("aio.spend_now") });
     await waitFor(() => expect(within(strip).getByText("$118.40")).toBeTruthy());
     expect(within(strip).getByText(t("aio.this_week"))).toBeTruthy();
+  });
+
+  it("lists conversations with how they were identified and where they are pinned (owner item 3i)", async () => {
+    const { screen, user, api: a } = renderRoute(`${BASE}/conversations`, { api: api() });
+    const grid = await screen.findByRole("table", { name: t("aio.conversations_title") });
+    expect((await within(grid).findAllByText(t("aio.ident_history"))).length).toBeGreaterThan(0);
+    expect(within(grid).getAllByText("claude-sonnet-4-5").length).toBeGreaterThan(0);
+    // the storage note only shows for conversations rebuilt from the request log
+    expect(screen.queryByText(t("aio.storage_off"), { exact: false })).toBeNull();
+
+    await user.type(screen.getByLabelText(t("aio.search_conversation")), "cnv_2");
+    await waitFor(() =>
+      expect(a.calls.filter((c) => c.name === "ai_conversations.list").at(-1)?.input).toMatchObject(
+        {
+          env_id: "env_production",
+          q: "cnv_2",
+        },
+      ),
+    );
+
+    // a usr_ id filters by that user
+    const box = screen.getByLabelText(t("aio.search_conversation"));
+    await user.clear(box);
+    await user.type(box, "usr_9");
+    await waitFor(() =>
+      expect(a.calls.filter((c) => c.name === "ai_conversations.list").at(-1)?.input).toMatchObject(
+        { user_id: "usr_9" },
+      ),
+    );
+  });
+
+  it("says when conversations are rebuilt from the request log, and filters by provider", async () => {
+    const { screen, api: a } = renderRoute(`${BASE}/conversations?provider_id=prv_ant`, {
+      api: api({
+        "ai_conversations.list": () => ({
+          conversations: [1, 3].map(derivedConversation),
+          next: null,
+          source: "requests",
+        }),
+      }),
+    });
+    const note = (await screen.findByText(t("aio.storage_off"), { exact: false })).closest("p");
+    expect(
+      within(note as HTMLElement)
+        .getByRole("link", { name: t("aio.storage_settings") })
+        .getAttribute("href"),
+    ).toBe(`${BASE}/settings`);
+    expect(a.calls.find((c) => c.name === "ai_conversations.list")?.input).toMatchObject({
+      provider_id: "prv_ant",
+    });
+  });
+
+  it("shows an unstored conversation without the override editor", async () => {
+    const { screen } = renderRoute(`${BASE}/conversations/cnv_3`, {
+      api: api({ "ai_conversations.get": () => derivedConversation(3) }),
+    });
+    expect(await screen.findByText(t("aio.not_stored"))).toBeTruthy();
+    expect(screen.getByText(t("aio.identified_by"))).toBeTruthy();
+    expect(screen.queryByPlaceholderText(t("aio.model_placeholder"))).toBeNull();
+  });
+
+  it("adds prompt-cache hits and savings to the provider breakdown", async () => {
+    const { screen, api: a } = renderRoute(`${BASE}/spend?group=provider`, { api: api() });
+    const grid = await screen.findByRole("table", {
+      name: t("aio.breakdown", { group: t("aio.group_provider") }),
+    });
+    expect(await within(grid).findByText(t("aio.cache_saved"))).toBeTruthy();
+    await waitFor(() =>
+      expect(a.calls.find((c) => c.name === "ai_spend.cache")?.input).toMatchObject({
+        group_by: "provider",
+      }),
+    );
   });
 
   it("saves a conversation override", async () => {

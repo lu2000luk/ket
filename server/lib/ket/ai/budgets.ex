@@ -131,6 +131,7 @@ defmodule Ket.AI.Budgets do
       require_user_token: v.require_user_token,
       bound_user_id: v.bound_user_id,
       callback_hosts: v.callback_hosts,
+      store_conversations: v.store_conversations,
       rate:
         if(rl == %{},
           do: nil,
@@ -170,6 +171,7 @@ defmodule Ket.AI.Budgets do
         require_user_token: false,
         bound_user_id: nil,
         callback_hosts: [],
+        store_conversations: nil,
         rate: nil
       }
   end

@@ -296,7 +296,8 @@ export const aiConfigEn = {
   "ai.abort_needs_direct": "Turn direct access on first; the action is stored with it.",
   "ai.caching": "Caching",
   "ai.sticky": "Sticky routing",
-  "ai.sticky_hint": "Keep a conversation on one target so the provider's prompt cache stays warm.",
+  "ai.sticky_hint":
+    "Keeps a continuing conversation, or requests sharing a cache key, on its previous target so the provider's prompt cache hits.",
   "ai.response_cache": "Response cache",
   "ai.response_cache_hint": "Answer identical requests from the cache.",
   "ai.cache_ttl": "TTL (s)",
@@ -759,4 +760,10 @@ export const aiConfigEn = {
   "ai.import_status_overwrite": "Overwrites",
   "ai.import_status_duplicate": "Duplicate",
   "ai.import_status_invalid": "Invalid",
+  "ai.store_conversations": "Store conversations",
+  "ai.store_conversations_project": "Keep conversation history",
+  "ai.store_conversations_hint":
+    "Off keeps no conversation rows, per-user history or bodies. Turns still stay on one provider for its prompt cache.",
+  "ai.vk_store_conversations": "Store conversations",
+  "ai.vk_store_inherit": "Environment setting",
 } as const;

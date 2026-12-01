@@ -1518,6 +1518,15 @@
             "type": "string",
             "x-struct": null,
             "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "stored",
+              "requests"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "AiConversationsListOutput",
@@ -1856,6 +1865,75 @@
         "title": "KeysCheckOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Keys.Check.Output",
+        "x-validate": null
+      },
+      "AiSpendCacheOutput": {
+        "properties": {
+          "group_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "items": {
+              "properties": {
+                "cache_hits": {
+                  "description": "requests that read the cache",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cache_read_tokens": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cache_write_tokens": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cost_micros": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "group": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "input_tokens": {
+                  "description": "uncached input tokens",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "requests": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "savings_micros": {
+                  "description": "what cache reads saved against the uncached input price",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSpendCacheOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Spend.Cache.Output",
         "x-validate": null
       },
       "GitRef": {
@@ -3356,6 +3434,45 @@
         "x-struct": "Elixir.Ket.Ops.Cohorts.MemberOf.Output",
         "x-validate": null
       },
+      "AiConversationStorage": {
+        "description": "\"Store conversations\" (04 §9): whether AI conversations are kept as rows with per-user history",
+        "properties": {
+          "effective": {
+            "description": "env ?? project",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env": {
+            "description": "the environment's override; null inherits the project's",
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project": {
+            "description": "the project's value (default true)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiConversationStorage",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.ConversationStorage",
+        "x-validate": null
+      },
       "PluginsReloadOutput": {
         "properties": {
           "dir": {
@@ -4094,6 +4211,12 @@
             "x-validate": null
           },
           "revoked": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "store_conversations": {
+            "nullable": true,
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
@@ -17365,6 +17488,26 @@
       "AiConversation": {
         "description": "an AI conversation (04 §9): cumulative usage and the overrides scripts or Ops set",
         "properties": {
+          "alias_id": {
+            "description": "the last turn's alias",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cache_hits": {
+            "description": "turns that read the provider's prompt cache",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cache_savings_micros": {
+            "description": "what those reads saved (derived conversations only)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "effort_override": {
             "nullable": true,
             "type": "string",
@@ -17402,6 +17545,20 @@
             "x-struct": null,
             "x-validate": null
           },
+          "identified_by": {
+            "description": "explicit (session_id, x-session-id, ket-conversation-id), cache_key (ket-cache-key, prompt_cache_key) or history (the opening messages)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "description": "the last turn's key",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "last_seen_at": {
             "format": "date-time",
             "type": "string",
@@ -17409,7 +17566,8 @@
             "x-validate": null
           },
           "messages": {
-            "description": "messages as of the last request",
+            "description": "messages as of the last request; null when derived from the request log",
+            "nullable": true,
             "type": "integer",
             "x-struct": null,
             "x-validate": null
@@ -17437,9 +17595,35 @@
             "x-struct": null,
             "x-validate": null
           },
+          "provider": {
+            "description": "that provider's slug",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "description": "`prv_` the conversation is pinned to (its last turn's)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stored": {
+            "description": "false: derived from the request log (Store conversations off)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "turns": {
             "description": "proxied requests",
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -52157,6 +52341,7 @@
                           },
                           "require_user_token": true,
                           "revoked": false,
+                          "store_conversations": null,
                           "updated_at": "2026-03-01T10:00:00.000Z"
                         }
                       ]
@@ -52335,6 +52520,13 @@
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "store_conversations": {
+                    "description": "overrides the environment's Store conversations for this key; null inherits",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "required": [
@@ -52381,6 +52573,7 @@
                         },
                         "require_user_token": true,
                         "revoked": false,
+                        "store_conversations": null,
                         "updated_at": "2026-03-01T10:00:00.000Z"
                       }
                     }
@@ -76154,6 +76347,7 @@
                       },
                       "require_user_token": true,
                       "revoked": true,
+                      "store_conversations": null,
                       "updated_at": "2026-03-01T10:00:00.000Z"
                     }
                   }
@@ -86026,7 +86220,7 @@
     "/api/v1/environments/{env_id}/ai/conversations/{conversation}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the\ncounters and overrides the next request will see).\n",
+        "description": "Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the\ncounters and overrides the next request will see), else its stored row, else (Store conversations off) the\nconversation derived from the request log.\n",
         "operationId": "ai_conversations.get",
         "parameters": [
           {
@@ -86064,18 +86258,27 @@
                   "example1": {
                     "summary": "by id",
                     "value": {
+                      "alias_id": "mdl_01h455vb4pex5vsknk084sn02q",
+                      "cache_hits": 11,
+                      "cache_savings_micros": null,
                       "effort_override": null,
                       "ended_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "external_id": "chat-42",
                       "first_seen_at": "2026-03-01T10:00:00.000000Z",
                       "id": "cnv_01h455vb4pex5vsknk084sn02q",
+                      "identified_by": "explicit",
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
                       "last_seen_at": "2026-03-01T10:00:00.000000Z",
                       "messages": 23,
                       "metadata": {},
                       "model_override": null,
                       "params_override": {},
+                      "provider": "openai",
+                      "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                      "stored": true,
                       "turns": 12,
+                      "upstream_model": "gpt-5-mini",
                       "usage": {
                         "cache_read_tokens": 15000,
                         "cache_write_tokens": 0,
@@ -86352,6 +86555,212 @@
         "x-ket-permission": "keys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/conversation-storage": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads \"Store conversations\": the project's value (default true) and, with env_id, that environment's override\n(null inherits) and the effective value. Off: no conversation rows or per-user history are kept; the\nconversation is still identified for sticky routing and the prompt cache, its state lives in proxy memory for\n30 idle minutes, and ai_conversations.list derives conversations from the request log.\n",
+        "operationId": "ai_conversations.get_storage",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Environment id (`env_...`) of the project: its override",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "Environment id (`env_...`) of the project: its override",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "on for the project, off in this environment",
+                    "value": {
+                      "effective": false,
+                      "env": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "project": true,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversationStorage"
+                }
+              }
+            },
+            "description": "Read the Store conversations setting"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the Store conversations setting",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "on for the project, off in this environment"
+          }
+        ],
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Sets \"Store conversations\" for the project or, with env_id, an environment override; null clears it at that\nscope (an env then inherits the project's, the project falls back to on). Off stops writing conversation rows\nand per-user history from the next request (existing rows stay until retention); routing stickiness keeps\nworking. A virtual key's store_conversations and the ket-store-conversation request header override it. Proxy\nnodes apply the change within seconds.\n",
+        "operationId": "ai_conversations.set_storage",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "true or false; null clears the value at this scope",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "Environment id (`env_...`) of the project: its override",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Conversations.SetStorage.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep no conversation history in this environment",
+                    "value": {
+                      "effective": false,
+                      "env": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "project": true,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversationStorage"
+                }
+              }
+            },
+            "description": "Set the Store conversations setting"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the Store conversations setting",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": false,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "keep no conversation history in this environment"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/exports": {
@@ -107820,7 +108229,7 @@
     "/api/v1/environments/{env_id}/ai/conversations": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, and the\nmodel / effort / params overrides set by conversation hooks (setModel, setModelReasoningEffort) or by\nai_conversations.set_override. Rows trail the live state by about a second. Paged by `limit` and `after`.\n",
+        "description": "Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, prompt-cache\nhits, how each was identified (explicit id, cache key, history) and the provider/model it is pinned to, and\nthe overrides set by conversation hooks or ai_conversations.set_override. With Store conversations off\n(source auto) they are derived from the request log of the last 30 days, without overrides or bodies.\nFilters user_id, key_id, alias_id, provider_id and q. Paged by `limit` and `after`.\n",
         "operationId": "ai_conversations.list",
         "parameters": [
           {
@@ -107848,6 +108257,30 @@
             }
           },
           {
+            "description": "only this alias' (`mdl_` id)",
+            "in": "query",
+            "name": "alias_id",
+            "required": false,
+            "schema": {
+              "description": "only this alias' (`mdl_` id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this key's (`key_` id)",
+            "in": "query",
+            "name": "key_id",
+            "required": false,
+            "schema": {
+              "description": "only this key's (`key_` id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "page size (default 50)",
             "in": "query",
             "name": "limit",
@@ -107857,6 +108290,48 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this provider's (`prv_` id)",
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "description": "only this provider's (`prv_` id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the app's conversation id, or a cnv_ id",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the app's conversation id, or a cnv_ id",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "stored rows, conversations derived from the request log (last 30 days), or auto (default: stored while Store conversations is on)",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "stored rows, conversations derived from the request log (last 30 days), or auto (default: stored while Store conversations is on)",
+              "enum": [
+                "auto",
+                "stored",
+                "requests"
+              ],
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -107884,18 +108359,27 @@
                     "value": {
                       "conversations": [
                         {
+                          "alias_id": "mdl_01h455vb4pex5vsknk084sn02q",
+                          "cache_hits": 11,
+                          "cache_savings_micros": null,
                           "effort_override": null,
                           "ended_at": null,
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
                           "external_id": "chat-42",
                           "first_seen_at": "2026-03-01T10:00:00.000000Z",
                           "id": "cnv_01h455vb4pex5vsknk084sn02q",
+                          "identified_by": "explicit",
+                          "key_id": "key_01h455vb4pex5vsknk084sn02q",
                           "last_seen_at": "2026-03-01T10:00:00.000000Z",
                           "messages": 23,
                           "metadata": {},
                           "model_override": null,
                           "params_override": {},
+                          "provider": "openai",
+                          "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                          "stored": true,
                           "turns": 12,
+                          "upstream_model": "gpt-5-mini",
                           "usage": {
                             "cache_read_tokens": 15000,
                             "cache_write_tokens": 0,
@@ -107907,7 +108391,8 @@
                           "user_id": null
                         }
                       ],
-                      "next": null
+                      "next": null,
+                      "source": "stored"
                     }
                   }
                 },
@@ -114628,18 +115113,27 @@
                   "example1": {
                     "summary": "back to normal routing",
                     "value": {
+                      "alias_id": "mdl_01h455vb4pex5vsknk084sn02q",
+                      "cache_hits": 11,
+                      "cache_savings_micros": null,
                       "effort_override": null,
                       "ended_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "external_id": "chat-42",
                       "first_seen_at": "2026-03-01T10:00:00.000000Z",
                       "id": "cnv_01h455vb4pex5vsknk084sn02q",
+                      "identified_by": "explicit",
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
                       "last_seen_at": "2026-03-01T10:00:00.000000Z",
                       "messages": 23,
                       "metadata": {},
                       "model_override": null,
                       "params_override": {},
+                      "provider": "openai",
+                      "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                      "stored": true,
                       "turns": 12,
+                      "upstream_model": "gpt-5-mini",
                       "usage": {
                         "cache_read_tokens": 15000,
                         "cache_write_tokens": 0,
@@ -114794,18 +115288,27 @@
                   "example1": {
                     "summary": "long conversation to the cheaper model",
                     "value": {
+                      "alias_id": "mdl_01h455vb4pex5vsknk084sn02q",
+                      "cache_hits": 11,
+                      "cache_savings_micros": null,
                       "effort_override": "low",
                       "ended_at": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "external_id": "chat-42",
                       "first_seen_at": "2026-03-01T10:00:00.000000Z",
                       "id": "cnv_01h455vb4pex5vsknk084sn02q",
+                      "identified_by": "explicit",
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
                       "last_seen_at": "2026-03-01T10:00:00.000000Z",
                       "messages": 23,
                       "metadata": {},
                       "model_override": "mdl_01h455vb4pex5vsknk084sn02q",
                       "params_override": {},
+                      "provider": "openai",
+                      "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                      "stored": true,
                       "turns": 12,
+                      "upstream_model": "gpt-5-mini",
                       "usage": {
                         "cache_read_tokens": 15000,
                         "cache_write_tokens": 0,
@@ -123750,6 +124253,137 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ai/spend/cache": {
+      "get": {
+        "callbacks": {},
+        "description": "How well the provider prompt cache works for the environment's chat requests in [from, to) (default the last\n7 days, at most 93), grouped by alias, provider (default) or model, most expensive first (at most 200 groups):\nrequests, cache_hits (requests that read the cache), uncached input, cache read and cache write tokens,\nsavings_micros (micro-USD the reads saved against the uncached input price) and cost_micros. The hit ratio is\ncache_hits / requests; the token hit ratio cache_read / (input + cache_read + cache_write). Sticky routing\nkeeps a conversation on its provider to raise both.\n",
+        "operationId": "ai_spend.cache",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 7 days before to",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 7 days before to",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default provider",
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "description": "default provider",
+              "enum": [
+                "alias",
+                "provider",
+                "model"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exclusive, default now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "exclusive, default now",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "cache reads per provider this week",
+                    "value": {
+                      "group_by": "provider",
+                      "rows": [
+                        {
+                          "cache_hits": 930,
+                          "cache_read_tokens": 2900000,
+                          "cache_write_tokens": 120000,
+                          "cost_micros": 3100000,
+                          "group": "prv_01h455vb4pex5vsknk084sn02q",
+                          "input_tokens": 410000,
+                          "requests": 1200,
+                          "savings_micros": 6525000
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiSpendCacheOutput"
+                }
+              }
+            },
+            "description": "Query AI prompt-cache hits and savings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query AI prompt-cache hits and savings",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "group_by": "provider"
+            },
+            "note": "cache reads per provider this week"
+          }
+        ],
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/presets/{preset}/versions": {
       "get": {
         "callbacks": {},
@@ -128000,6 +128634,7 @@
                       },
                       "require_user_token": true,
                       "revoked": false,
+                      "store_conversations": null,
                       "updated_at": "2026-03-01T10:00:00.000Z"
                     }
                   }
@@ -128179,6 +128814,13 @@
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "store_conversations": {
+                    "description": "overrides the environment's Store conversations for this key; null inherits",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "type": "object",
@@ -128220,6 +128862,7 @@
                       },
                       "require_user_token": true,
                       "revoked": false,
+                      "store_conversations": null,
                       "updated_at": "2026-03-01T10:00:00.000Z"
                     }
                   }

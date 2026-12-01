@@ -221,8 +221,48 @@ export const conversation = (n: number, extra: Partial<Conversation> = {}): Conv
     tokens: wave(n, 28_000, 10_000),
     cost_micros: wave(n, 182_000, 90_000),
   },
+  stored: true,
+  identified_by: (["explicit", "history", "cache_key"] as const)[n % 3],
+  provider_id: n % 2 ? "prv_ant" : "prv_oai",
+  provider: n % 2 ? "anthropic" : "openai",
+  upstream_model: n % 2 ? "claude-sonnet-4-5" : "gpt-4.1-mini",
+  key_id: "key_01jbk",
+  alias_id: "mdl_support",
+  cache_hits: Math.max(wave(n, 9, 6) - (n % 3), 0),
+  cache_savings_micros: null,
   ...extra,
 });
+
+/** A conversation rebuilt from the request log ("Store conversations" off). */
+export const derivedConversation = (n: number): Conversation =>
+  conversation(n, {
+    external_id: null,
+    stored: false,
+    ended_at: null,
+    messages: null,
+    model_override: null,
+    effort_override: null,
+    metadata: {},
+    cache_savings_micros: wave(n, 41_000, 20_000),
+  });
+
+/** ai_spend.cache rows per group. */
+export function spendCache(input: In) {
+  // the spend groups' first three, so the breakdown joins them (embeddings never read a prompt cache)
+  return {
+    group_by: input.group_by ?? "provider",
+    rows: (SPEND_GROUPS[String(input.group_by ?? "provider")] ?? []).slice(0, 3).map((g, k) => ({
+      group: g,
+      requests: 1200 - k * 400,
+      cache_hits: [930, 310, 12][k],
+      input_tokens: 410_000 - k * 90_000,
+      cache_read_tokens: [2_900_000, 640_000, 9000][k],
+      cache_write_tokens: 120_000,
+      savings_micros: [6_525_000, 1_420_000, 18_000][k],
+      cost_micros: 3_100_000 - k * 900_000,
+    })),
+  };
+}
 
 const ESTIMATES: Estimate[] = [0, 2, 4, 6].map((i, k) => ({
   message_id: `msg_${i}`,
@@ -824,13 +864,26 @@ export const aiObsOps: Record<string, AiFixture> = {
     },
   }),
   "ai_spend.query": spendQuery,
-  "ai_conversations.list": (i) =>
-    page(
+  "ai_conversations.list": (i) => ({
+    ...page(
       "conversations",
       [1, 2, 3, 4, 5, 6]
         .map((n) => conversation(n))
-        .filter((c) => !i.user_id || c.user_id === i.user_id),
+        .filter(
+          (c) =>
+            (!i.user_id || c.user_id === i.user_id) &&
+            (!i.provider_id || c.provider_id === i.provider_id) &&
+            (!i.q || c.id === i.q || String(c.external_id ?? "").includes(String(i.q))),
+        ),
     ),
+    source: "stored",
+  }),
+  "ai_spend.cache": spendCache,
+  "ai_virtual_keys.list": () =>
+    page("virtual_keys", [
+      { id: "key_01jbk", name: "Support widget" },
+      { id: "key_01ios", name: "iOS app" },
+    ]),
   "ai_conversations.get": (i) =>
     conversation(Number(String(i.conversation ?? "cnv_1").replace("cnv_", "")) || 1),
   "ai_conversations.set_override": (i) =>
@@ -894,7 +947,10 @@ export const aiObsOps: Record<string, AiFixture> = {
     ),
   "ai_status.get": () => STATUS,
   "ai_aliases.list": () => ({
-    aliases: [{ slug: "support-chat" }, { slug: "summarize" }],
+    aliases: [
+      { id: "mdl_support", slug: "support-chat" },
+      { id: "mdl_summarize", slug: "summarize" },
+    ],
     next: null,
   }),
   "ai_endpoints.list": (i) => ({
@@ -1073,6 +1129,24 @@ export const AI_OBS_SHOTS: AiShot[] = [
   { name: "spend-total", route: `${R}/spend?group=none&range=30d`, ops: aiObsOps },
   { name: "conversations", route: `${R}/conversations`, ops: aiObsOps },
   { name: "conversation", route: `${R}/conversations/cnv_1`, ops: aiObsOps },
+  {
+    name: "conversations-derived",
+    route: `${R}/conversations?provider_id=prv_ant`,
+    ops: {
+      ...aiObsOps,
+      "ai_conversations.list": () => ({
+        conversations: [1, 3, 5].map(derivedConversation),
+        next: null,
+        source: "requests",
+      }),
+    },
+  },
+  {
+    name: "conversation-derived",
+    route: `${R}/conversations/cnv_3`,
+    ops: { ...aiObsOps, "ai_conversations.get": () => derivedConversation(3) },
+  },
+  { name: "spend-cache", route: `${R}/spend?group=provider`, ops: aiObsOps },
   { name: "satisfaction", route: `${R}/satisfaction`, ops: aiObsOps },
   { name: "satisfaction-estimator", route: `${R}/satisfaction?view=estimator`, ops: aiObsOps },
   { name: "satisfaction-settings", route: `${R}/satisfaction?view=settings`, ops: aiObsOps },
