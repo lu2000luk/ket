@@ -13,6 +13,8 @@ describe("lucide set", () => {
 
   it("splits into parts that together hold every icon file", () => {
     const files = import.meta.glob("/node_modules/lucide-react/dist/esm/icons/*.mjs");
-    expect(LUCIDE.size).toBe(Object.keys(files).length);
+    // all but index.mjs, which imports every icon
+    expect(LUCIDE.size).toBe(Object.keys(files).length - 1);
+    expect(LUCIDE.has("index")).toBe(false);
   });
 });
