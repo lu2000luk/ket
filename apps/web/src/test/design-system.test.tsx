@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { toCsv } from "@/components/charts/chart-frame";
+import { perBucket } from "@/components/dashboards/widgets";
 import {
   type Column,
   DataGrid,
@@ -15,7 +16,6 @@ import { rangeBounds } from "@/components/filter-bar";
 import { Delta, deltaOf, KpiCard } from "@/components/kpi";
 import { pageLabel } from "@/components/shell/app-shell";
 import { StatusBadge, toneOf } from "@/components/status-badge";
-import { perBucket } from "@/routes/$org.$project.$env.index";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 

@@ -168,7 +168,9 @@ defmodule Ket.Insights.Reports do
   """
   @spec tiles(t) :: {:ok, [map]} | {:error, Error.t()}
   def tiles(%__MODULE__{source: %{"dashboard" => id}} = r) do
-    with {:ok, d} <- Dashboards.get(r.project_id, id), do: {:ok, d.tiles}
+    # widgets draw live pages (15 §5.1); a report freezes insight results
+    with {:ok, d} <- Dashboards.get(r.project_id, id),
+         do: {:ok, Enum.reject(d.tiles, &(&1["type"] == "widget"))}
   end
 
   def tiles(%__MODULE__{source: %{"insights" => ids}}),

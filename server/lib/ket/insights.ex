@@ -34,7 +34,9 @@ defmodule Ket.Insights do
       Saved,
       Shares,
       SQL,
-      SQL.History
+      SQL.History,
+      Views,
+      Widgets
     ]
 
   alias Ket.Error

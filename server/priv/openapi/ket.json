@@ -13472,6 +13472,105 @@
         "x-struct": "Elixir.Ket.Ops.AI.Eval.Item",
         "x-validate": null
       },
+      "DashboardView": {
+        "properties": {
+          "base_version": {
+            "description": "the default version the row was copied from",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default": {
+            "additionalProperties": true,
+            "description": "with include_default: Ket's default layout {version, tiles, variables} (visible tiles)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden_tiles": {
+            "description": "tiles left out because the caller may not read their data",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the `dsh_` row (null for the default)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_customized": {
+            "description": "the project has a shared layout (a reset to default removes it)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "whose layout this is: the caller's own, the project's shared one, or Ket's default",
+            "enum": [
+              "personal",
+              "project",
+              "default"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "update_available": {
+            "description": "Ket ships a newer default than the row was copied from",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variables": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the version of Ket's default layout",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "view_key": {
+            "description": "the view (`overview`)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardView",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.ViewShape",
+        "x-validate": null
+      },
       "ExportsListOutput": {
         "properties": {
           "next": {
@@ -14492,6 +14591,12 @@
           "description": {
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden_tiles": {
+            "description": "tiles left out because the caller may not read their data",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -21404,6 +21509,68 @@
         "x-struct": "Elixir.Ket.Ops.AI.Status.Get.Output",
         "x-validate": null
       },
+      "DashboardsViewsOutput": {
+        "properties": {
+          "views": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_customized": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "enum": [
+                    "personal",
+                    "project",
+                    "default"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "update_available": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "view_key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardsViewsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Views.Output",
+        "x-validate": null
+      },
       "ScriptSettings": {
         "properties": {
           "capture_ok_rate": {
@@ -24141,6 +24308,72 @@
         "title": "InsightSeries",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.Series",
+        "x-validate": null
+      },
+      "DashboardsWidgetsOutput": {
+        "properties": {
+          "widgets": {
+            "items": {
+              "properties": {
+                "area": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "available": {
+                  "description": "the caller may read its data",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "config": {
+                  "additionalProperties": true,
+                  "description": "JSON schema of the tile's config",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "h": {
+                  "description": "default height in rows",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "permissions": {
+                  "description": "a viewer needs one of them",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "w": {
+                  "description": "default width in twelfths",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardsWidgetsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Widgets.Output",
         "x-validate": null
       },
       "SocketTokensCreateOutput": {
@@ -34950,7 +35183,7 @@
     "/api/v1/projects/{project_id}/dashboards/{id}/layout": {
       "put": {
         "callbacks": {},
-        "description": "Sets the layout of a dashboard: `layout` names every tile once, in the new order, with an optional new width\n(`w`, twelfths) and height (`h`, rows). Tile contents are unchanged.\n",
+        "description": "Sets the layout of a dashboard: `layout` names every tile once, in the new order, with an optional new width\n(`w`, twelfths) and height (`h`, rows). Tile contents are unchanged; tiles the caller may not see (left out of\ndashboards.get) keep their place.\n",
         "operationId": "dashboards.layout_update",
         "parameters": [
           {
@@ -35043,6 +35276,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -36924,7 +37158,7 @@
                   },
                   "tile": {
                     "additionalProperties": true,
-                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\", \"insight_id\"?: \"ins_…\" (insight, stat, view),\n\"text\"?: markdown (text), \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -36952,6 +37186,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -37945,6 +38180,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -51724,6 +51960,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -78263,6 +78500,495 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/views/{view_key}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Resets a view such as the Overview: `scope: personal` drops the caller's own layout (they see the project's\nshared one again), `scope: project` drops the shared layout (needs insights:admin; everyone without a personal\nlayout sees Ket's default). Returns the layout the caller now sees.\n",
+        "operationId": "dashboards.view_reset",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the view: `overview`",
+            "in": "path",
+            "name": "view_key",
+            "required": true,
+            "schema": {
+              "description": "the view: `overview`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "personal: drop the caller's own layout; project: drop the shared layout (insights:admin)",
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "description": "personal: drop the caller's own layout; project: drop the shared layout (insights:admin)",
+              "enum": [
+                "personal",
+                "project"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "back to the project's shared Overview",
+                    "value": {
+                      "base_version": 1,
+                      "hidden_tiles": 0,
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Overview",
+                      "project_customized": true,
+                      "source": "project",
+                      "tiles": [
+                        {
+                          "config": {
+                            "metrics": [
+                              "events",
+                              "ai_requests",
+                              "ai_spend"
+                            ]
+                          },
+                          "h": 4,
+                          "id": "kpis",
+                          "type": "widget",
+                          "w": 12,
+                          "widget": "kpi_strip"
+                        },
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        }
+                      ],
+                      "update_available": false,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "range": "7d"
+                      },
+                      "version": 1,
+                      "view_key": "overview"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardView"
+                }
+              }
+            },
+            "description": "Reset a view's layout"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reset a view's layout",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "scope": "personal",
+              "view_key": "overview"
+            },
+            "note": "back to the project's shared Overview"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else\nthe project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a\nbuilt-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller\nmay not read are left out and counted in `hidden_tiles`. Change it with dashboards.view_save.\n",
+        "operationId": "dashboards.view",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the view: `overview`",
+            "in": "path",
+            "name": "view_key",
+            "required": true,
+            "schema": {
+              "description": "the view: `overview`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also return Ket's default layout (to review a newer default)",
+            "in": "query",
+            "name": "include_default",
+            "required": false,
+            "schema": {
+              "description": "also return Ket's default layout (to review a newer default)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the project's shared Overview",
+                    "value": {
+                      "base_version": 1,
+                      "hidden_tiles": 0,
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Overview",
+                      "project_customized": true,
+                      "source": "project",
+                      "tiles": [
+                        {
+                          "config": {
+                            "metrics": [
+                              "events",
+                              "ai_requests",
+                              "ai_spend"
+                            ]
+                          },
+                          "h": 4,
+                          "id": "kpis",
+                          "type": "widget",
+                          "w": 12,
+                          "widget": "kpi_strip"
+                        },
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        }
+                      ],
+                      "update_available": false,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "range": "7d"
+                      },
+                      "version": 1,
+                      "view_key": "overview"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardView"
+                }
+              }
+            },
+            "description": "Get a view's layout"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a view's layout",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "view_key": "overview"
+            },
+            "note": "the project's shared Overview"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Saves the tiles (the whole list, in layout order) and variables of a view such as the Overview, for the caller\n(`scope: personal`) or for everyone in the project (`scope: project`, needs insights:admin; it also drops the\ncaller's personal layout). `from_dashboard_id` copies a dashboard instead (\"Use as Overview\"). Tiles the\ncaller may not see stay where they were. `restore_id` puts back a layout a reset removed (with the tiles the\ncaller could not see). Returns the layout the caller now sees.\n",
+        "operationId": "dashboards.view_save",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the view: `overview`",
+            "in": "path",
+            "name": "view_key",
+            "required": true,
+            "schema": {
+              "description": "the view: `overview`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "base_version": {
+                    "description": "the default version the layout now follows (after reviewing a newer default)",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected_updated_at": {
+                    "description": "the updated_at last read of that scope's layout: a newer change fails with conflict",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from_dashboard_id": {
+                    "description": "copy this dashboard's tiles and variables instead (\"Use as Overview\")",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "restore_id": {
+                    "description": "the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "personal: the caller's own layout; project: the shared layout everyone sees (insights:admin)",
+                    "enum": [
+                      "personal",
+                      "project"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tiles": {
+                    "items": {
+                      "additionalProperties": true,
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "scope"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.ViewSave.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the shared Overview with the KPIs and a saved insight",
+                    "value": {
+                      "base_version": 1,
+                      "hidden_tiles": 0,
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Overview",
+                      "project_customized": true,
+                      "source": "project",
+                      "tiles": [
+                        {
+                          "config": {
+                            "metrics": [
+                              "events",
+                              "ai_requests",
+                              "ai_spend"
+                            ]
+                          },
+                          "h": 4,
+                          "id": "kpis",
+                          "type": "widget",
+                          "w": 12,
+                          "widget": "kpi_strip"
+                        },
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        }
+                      ],
+                      "update_available": false,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "range": "7d"
+                      },
+                      "version": 1,
+                      "view_key": "overview"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardView"
+                }
+              }
+            },
+            "description": "Save a view's layout"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Save a view's layout",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "scope": "project",
+              "tiles": [
+                {
+                  "h": 4,
+                  "id": "kpis",
+                  "type": "widget",
+                  "w": 12,
+                  "widget": "kpi_strip"
+                },
+                {
+                  "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                  "type": "insight"
+                }
+              ],
+              "view_key": "overview"
+            },
+            "note": "the shared Overview with the KPIs and a saved insight"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/connectors/{id}/query": {
       "post": {
         "callbacks": {},
@@ -89427,6 +90153,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -89502,7 +90229,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Returns one dashboard of the project with its tiles and variables; run each tile's insight with insights.run.",
+        "description": "Returns one dashboard of the project with its tiles and variables; run each tile's insight with insights.run.\nTiles whose data the caller may not read are left out and counted in hidden_tiles.\n",
         "operationId": "dashboards.get",
         "parameters": [
           {
@@ -89541,6 +90268,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -89728,7 +90456,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\", \"insight_id\"?: \"ins_…\" (insight, stat, view),\n\"text\"?: markdown (text), \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -89765,6 +90493,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -112448,6 +113177,7 @@
                           "created_at": "2026-03-01T10:00:00.000Z",
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                           "description": "Weekly growth review",
+                          "hidden_tiles": 0,
                           "id": "dsh_01h455vb4pex5vsknk084sn02q",
                           "name": "Growth",
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -112623,7 +113353,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\", \"insight_id\"?: \"ins_…\" (insight, stat, view),\n\"text\"?: markdown (text), \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -112663,6 +113393,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -115706,6 +116437,104 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/widgets": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the built-in widgets a dashboard or view tile may draw (`{\"type\": \"widget\", \"widget\": key, \"config\":\n{...}}`): key, area, default size, the permissions a viewer needs (any one), the config schema, and whether\nthe caller may read its data.\n",
+        "operationId": "dashboards.widgets",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the catalog",
+                    "value": {
+                      "widgets": [
+                        {
+                          "area": "events",
+                          "available": true,
+                          "config": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "limit": {
+                                "maximum": 50,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [],
+                            "type": "object"
+                          },
+                          "h": 4,
+                          "key": "events.top",
+                          "permissions": [
+                            "events:read"
+                          ],
+                          "w": 6
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsWidgetsOutput"
+                }
+              }
+            },
+            "description": "List the widget catalog"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the widget catalog",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the catalog"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/scripts/handlers/stats": {
@@ -132679,6 +133508,91 @@
         "x-ket-risk": "write",
         "x-ket-scope": "project",
         "x-ket-secret-output": true
+      }
+    },
+    "/api/v1/projects/{project_id}/views": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's views (built-in pages whose layout is a dashboard, such as the Overview) with whose layout\nthe caller sees (`source`: personal, project or default) and whether Ket ships a newer default layout. Read one\nwith dashboards.view.\n",
+        "operationId": "dashboards.views",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the Overview, not customized",
+                    "value": {
+                      "views": [
+                        {
+                          "name": "Overview",
+                          "project_customized": false,
+                          "source": "default",
+                          "update_available": false,
+                          "updated_at": null,
+                          "version": 1,
+                          "view_key": "overview"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsViewsOutput"
+                }
+              }
+            },
+            "description": "List the views"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the views",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the Overview, not customized"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/crashes/{crash_id}/attachments/{id}": {

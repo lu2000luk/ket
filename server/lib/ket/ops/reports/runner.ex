@@ -331,10 +331,17 @@ defmodule Ket.Ops.Reports.Runner do
 
   defp freeze_tile(%{"type" => "text"} = t, _ctx), do: Map.take(t, ~w(id type title text w h))
 
-  defp freeze_tile(t, ctx) do
+  # an inline query tile runs as an unsaved insight
+  defp freeze_tile(%{"type" => "query"} = t, ctx),
+    do: freeze_tile(t, ctx, {:ok, %Saved{name: t["title"] || "Query", query: t["query"]}})
+
+  defp freeze_tile(t, ctx),
+    do: freeze_tile(t, ctx, Saved.get(ctx.report.project_id, t["insight_id"]))
+
+  defp freeze_tile(t, ctx, insight) do
     base = Map.take(t, @tile_keys)
 
-    case Saved.get(ctx.report.project_id, t["insight_id"]) do
+    case insight do
       {:ok, ins} ->
         base =
           Map.merge(base, %{

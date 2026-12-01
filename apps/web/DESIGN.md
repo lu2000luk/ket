@@ -208,7 +208,12 @@ this density).
   high); nested groups use a gray-200 fill or a hairline divider, never another bordered card. Inline edit for single values, a sheet for entities with > 3 fields, a modal
   only for short confirmations.
 - **Overview pages** lead with a KPI strip (each KPI: label, value, delta vs previous period, sparkline); clicking a
-  KPI drives one large chart; then compact "top" lists and recent activity.
+  KPI drives one large chart; then compact "top" lists and recent activity. The Overview is a view (owner item 3o,
+  `components/dashboards/view-grid.tsx`, `widgets.tsx`): its blocks are widget tiles on the dashboard grid, each a
+  `Panel` with the 44 tile header (title, "View all", the tile menu). "Customize" (outline, from `md`) puts the grid
+  in edit mode: tile content is inert under a dashed outline and a small popover-surface toolbar (drag handle with
+  arrow keys, ⋯ size and move, remove with Undo), a resize corner from `lg`, and one floating save bar (Discard,
+  "Save for me", "Save for everyone" primary for `insights:admin`). A personal layout shows a "Personal" badge.
 
 ## Components
 

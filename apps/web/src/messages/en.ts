@@ -22,11 +22,13 @@ import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
 import { sqlChartEn } from "./sql-chart";
+import { viewsEn } from "./views";
 import { widgetsEn } from "./widgets";
 
 export const en = {
   ...widgetsEn,
   ...iconsEn,
+  ...viewsEn,
   ...aiConfigEn,
   ...aiObsEn,
   ...agentEn,

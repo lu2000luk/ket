@@ -4,27 +4,36 @@ defmodule Ket.Insights.Dashboards do
 
   A dashboard is a name, a description, an ordered list of `tiles` and dashboard-level `variables`. A tile is
 
-      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view", "insight_id" => "ins_…",
-        "text" => "markdown", "title" => "…", "w" => 1..12, "h" => 1..8, "viz" => %{...}}
+      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view" | "query" | "widget",
+        "insight_id" => "ins_…", "text" => "markdown", "query" => %{AST}, "widget" => "events.top",
+        "config" => %{...}, "lock" => %{"range" => "28d"}, "title" => "…", "w" => 1..12, "h" => 1..8, "viz" => %{...}}
 
   `insight` draws a saved insight; `stat` shows one number of it (a trend's total, a SQL result's first value);
   `view` is a SQL insight whose transform returns UiBlocks (until transforms run, the tile shows its untransformed
-  table); `text` is markdown. `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
+  table); `text` is markdown; `query` draws an inline insight AST (no saved insight); `widget` a built-in block of
+  the closed catalog `Ket.Insights.Widgets` with its `config`. `lock` pins a tile's `range`/`interval` over the
+  dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
   the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
   tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
   `{interval}`/`{filters}` and `params` as their declared params.
+
+  Views (15 §5): a row with a `view_key` is a layout of a built-in page (the Overview), `owner_id` set for a
+  member's personal variant; such rows are never listed or read as dashboards (`view_row/3`, `put_view/5`,
+  `delete_view/3`; resolution in `Ket.Insights.Views`).
   """
   use Ket.ID.Schema, prefix: "dsh"
 
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo}
-  alias Ket.Insights.Saved
+  alias Ket.Insights.{Saved, Widgets}
+  alias Ket.Query.Ast
 
   @type t :: %__MODULE__{}
 
-  @types ~w(insight text stat view)
-  @tile_keys ~w(id type insight_id text title w h viz)
+  @types ~w(insight text stat view query widget)
+  @tile_keys ~w(id type insight_id text title w h viz query widget config lock)
+  @compared ~w(type insight_id text query widget config)
   @variable_keys ~w(range date_from date_to interval filters params)
   @intervals ~w(minute hour day week month year)
   @max_tiles 50
@@ -40,6 +49,9 @@ defmodule Ket.Insights.Dashboards do
     field :variables, Ket.Types.JSON, default: %{}
     field :icon, Ket.Types.Icon
     field :created_by, :string
+    field :view_key, :string
+    field :owner_id, :string
+    field :base_version, :integer
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
@@ -171,8 +183,85 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
-  defp live(project_id),
+  # dashboards proper: view rows are reached only through the view functions below
+  defp live(project_id), do: from(d in rows(project_id), where: is_nil(d.view_key))
+
+  defp rows(project_id),
     do: from(d in __MODULE__, where: d.project_id == ^project_id and is_nil(d.deleted_at))
+
+  # ---- views (15 §5) ----
+
+  @doc "The live row of view `key`: `owner_id`'s personal variant, or with nil the project's shared row; nil when none."
+  @spec view_row(String.t(), String.t(), String.t() | nil) :: t | nil
+  def view_row(project_id, key, owner_id), do: Repo.one(view_query(project_id, key, owner_id))
+
+  @doc """
+  Creates or replaces the row of view `key` for `owner_id` (nil: the project's shared row) with `attrs` `name`,
+  `tiles`, `variables` and `base_version`. `expected_updated_at` (the row's `updated_at` last read) refuses a write
+  over a newer change with `:conflict`. Tiles are checked as on any dashboard.
+  """
+  @spec put_view(String.t(), String.t(), String.t() | nil, map, String.t() | nil) ::
+          {:ok, t} | {:error, Error.t()}
+  def put_view(project_id, key, owner_id, attrs, created_by) do
+    {expected, attrs} = Map.pop(attrs, :expected_updated_at)
+    {base_version, attrs} = Map.pop(attrs, :base_version)
+    q = view_query(project_id, key, owner_id)
+    row = Repo.one(if Repo.dialect() == :postgres, do: from(d in q, lock: "FOR UPDATE"), else: q)
+
+    with :ok <- if(row, do: unchanged(row, expected), else: :ok),
+         {:ok, attrs} <- checked(project_id, attrs, (row && row.tiles) || []) do
+      (row ||
+         %__MODULE__{
+           project_id: project_id,
+           view_key: key,
+           owner_id: owner_id,
+           created_by: created_by
+         })
+      |> changeset(attrs)
+      |> Ecto.Changeset.put_change(:base_version, base_version)
+      |> Ecto.Changeset.unique_constraint(:view_key, name: :dashboards_view_key)
+      |> Repo.insert_or_update()
+      |> result()
+    end
+  end
+
+  @doc "Removes the row of view `key` for `owner_id` (nil: the shared row); `{:ok, nil}` when there was none."
+  @spec delete_view(String.t(), String.t(), String.t() | nil) ::
+          {:ok, t | nil} | {:error, Error.t()}
+  def delete_view(project_id, key, owner_id) do
+    case view_row(project_id, key, owner_id) do
+      nil -> {:ok, nil}
+      d -> d |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() |> result()
+    end
+  end
+
+  @doc "Row `id` of view `key` for `owner_id` (nil: shared) that a reset removed; nil when there is none."
+  @spec removed_view_row(String.t(), String.t(), String.t() | nil, String.t()) :: t | nil
+  def removed_view_row(project_id, key, owner_id, id) do
+    case Ecto.Type.cast(__schema__(:type, :id), id) do
+      {:ok, id} when is_binary(id) ->
+        Repo.one(
+          from(d in __MODULE__,
+            where:
+              d.id == ^id and d.project_id == ^project_id and d.view_key == ^key and
+                not is_nil(d.deleted_at)
+          )
+          |> owned_by(owner_id)
+        )
+
+      _ ->
+        nil
+    end
+  end
+
+  defp owned_by(q, nil), do: from(d in q, where: is_nil(d.owner_id))
+  defp owned_by(q, owner_id), do: from(d in q, where: d.owner_id == ^owner_id)
+
+  defp view_query(project_id, key, nil),
+    do: from(d in rows(project_id), where: d.view_key == ^key and is_nil(d.owner_id))
+
+  defp view_query(project_id, key, owner_id),
+    do: from(d in rows(project_id), where: d.view_key == ^key and d.owner_id == ^owner_id)
 
   defp result({:ok, _} = ok), do: ok
   defp result({:error, cs}), do: {:error, Error.from_changeset(cs)}
@@ -240,6 +329,9 @@ defmodule Ket.Insights.Dashboards do
       not (is_binary(t["id"]) and Regex.match?(~r/\A[A-Za-z0-9_-]{1,32}\z/, t["id"])) ->
         bad("a tile id is 1 to 32 letters, digits, - or _")
 
+      not lock?(t["lock"]) ->
+        bad(~s(tile lock is {"range"?: "28d", "interval"?: "hour"}))
+
       true ->
         tile_fields(t)
     end
@@ -264,6 +356,15 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
+  defp lock?(nil), do: true
+
+  defp lock?(%{} = l),
+    do:
+      map_size(Map.drop(l, ~w(range interval))) == 0 and optional_string?(l["range"], 40) and
+        l["interval"] in [nil | @intervals]
+
+  defp lock?(_), do: false
+
   defp span?(nil, _max), do: true
   defp span?(n, max), do: is_integer(n) and n in 1..max
 
@@ -275,7 +376,7 @@ defmodule Ket.Insights.Dashboards do
 
   # a tile kept as it was is not checked again (its insight may be gone since: the tile then shows that)
   defp tile_target(project_id, t, old) do
-    if old && Map.take(old, ~w(type insight_id text)) == Map.take(t, ~w(type insight_id text)),
+    if old && Map.take(old, @compared) == Map.take(t, @compared),
       do: :ok,
       else: target(project_id, t)
   end
@@ -285,6 +386,26 @@ defmodule Ket.Insights.Dashboards do
          not Map.has_key?(t, "insight_id"),
        do: :ok,
        else: bad("a text tile has text (markdown, at most #{@max_text} bytes) and no insight_id")
+  end
+
+  defp target(_project_id, %{"type" => "widget"} = t) do
+    if Enum.any?(~w(insight_id text query), &Map.has_key?(t, &1)),
+      do:
+        bad("a widget tile names a widget (and its config) and has no insight_id, text or query"),
+      else: Widgets.check(t["widget"], Map.get(t, "config", %{}))
+  end
+
+  defp target(_project_id, %{"type" => "query"} = t) do
+    cond do
+      Enum.any?(~w(insight_id text widget config), &Map.has_key?(t, &1)) ->
+        bad("a query tile holds an insight query (query) and no insight_id, text or widget")
+
+      not is_map(t["query"]) or byte_size(Jason.encode!(t["query"])) > @max_json ->
+        bad("a query tile holds an insight query object of at most #{@max_json} bytes")
+
+      true ->
+        with {:ok, _} <- Ast.cast(Map.delete(t["query"], "viz")), do: :ok
+    end
   end
 
   defp target(project_id, t) do
@@ -299,6 +420,7 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
+  defp default_w("widget"), do: 12
   defp default_w("stat"), do: 3
   defp default_w(_), do: 6
   defp default_h("stat"), do: 1
