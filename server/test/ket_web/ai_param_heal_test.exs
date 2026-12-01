@@ -424,6 +424,51 @@ defmodule KetWeb.AIParamHealTest do
     assert [%{"reasoning_effort" => "low"}, %{"reasoning_effort" => "none"}] = upstream_bodies()
   end
 
+  test "heal/4 also sends none when the body has no reasoning_effort (the model's default is refused)" do
+    p = provider("https://api.openai.com/v1")
+
+    err =
+      ~s({"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-luna in ) <>
+        ~s(/v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.",) <>
+        ~s("type":"invalid_request_error","param":"reasoning_effort","code":null}})
+
+    a = %Attempt{format: :oa_chat, upstream_model: "m5", body: %{"tools" => @tools}}
+
+    assert {:ok, %{body: %{"reasoning_effort" => "none"}},
+            "params: reasoning_effort sent as none (the model refuses its default effort here)"} =
+             Adapter.heal(p, a, 400, err)
+
+    # learned: a tools body without an effort goes out with none first; a body without tools stays as sent
+    assert sent(p, %{"tools" => @tools}, upstream_model: "m5")["reasoning_effort"] == "none"
+    refute Map.has_key?(sent(p, %{"messages" => []}, upstream_model: "m5"), "reasoning_effort")
+    # nothing to drop and no 'none' asked: unhealable
+    other = String.replace(err, "set reasoning_effort to 'none'", "remove it")
+    assert :error = Adapter.heal(p, %{a | upstream_model: "m6"}, 400, other)
+  end
+
+  test "the fast agent (tools, no reasoning_effort) heals, saves it, and the saved shape goes out first",
+       c do
+    model = "gpt-6-luna;reject=reasoning_effort"
+    {:ok, _} = Providers.set_direct(c.env, c.provider, model, true, :cancel)
+    body = %{"messages" => [%{"role" => "user", "content" => "weather?"}], "tools" => @tools}
+
+    assert {:ok, %{message: %{}}} =
+             AgentCall.chat(c.env, "oai/" <> model, body, %{purpose: "fast"})
+
+    assert [first, %{"reasoning_effort" => "none"}] = upstream_bodies()
+    refute Map.has_key?(first, "reasoning_effort")
+
+    assert %{^model => %{"force_reasoning_effort" => "none"}} = prow(c).param_corrections
+
+    # a restarted node (no L1) sends the saved correction first
+    Health.forget_param_shape(c.provider, model)
+
+    assert {:ok, %{message: %{}}} =
+             AgentCall.chat(c.env, "oai/" <> model, body, %{purpose: "fast"})
+
+    assert [%{"reasoning_effort" => "none"}] = upstream_bodies()
+  end
+
   defp responses_provider(c) do
     {:ok, %{row: p}} =
       Providers.create(

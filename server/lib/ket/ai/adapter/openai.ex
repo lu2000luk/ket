@@ -172,10 +172,12 @@ defmodule Ket.AI.Adapter.OpenAI do
     s = ParamCorrections.shape(p, a.upstream_model, catalog(p, a))
     b = if a.strict_params, do: b, else: Map.drop(b, s.drop)
 
+    # a chat body with tools and no effort gets it too: the model's default effort is what OpenAI refused
     b =
-      if s.effort != nil and is_map_key(b, "reasoning_effort") and not a.strict_params,
-        do: Map.put(b, "reasoning_effort", s.effort),
-        else: b
+      if s.effort != nil and not a.strict_params and
+           (is_map_key(b, "reasoning_effort") or (f == :oa_chat and match?([_ | _], b["tools"]))),
+         do: Map.put(b, "reasoning_effort", s.effort),
+         else: b
 
     b = if f == :oa_chat, do: max_field(b, s.max || official_max(p)), else: b
     %{a | body: b}
@@ -210,8 +212,8 @@ defmodule Ket.AI.Adapter.OpenAI do
   The self-heal of 04 §5.3 (as built): an `openai` target's 400 whose error `code` is `unsupported_parameter` for
   `max_tokens` / `max_completion_tokens` (sent as the other) or `unsupported_parameter` / `unsupported_value` for
   `temperature` / `top_p` (dropped, never under strict-params), or any 400 naming `reasoning_effort` on chat
-  completions (sent as `none` when the message asks for it, as with function tools on some OpenAI models, else
-  dropped; never under strict-params) gives `{:ok, attempt, warning}`: the caller retries
+  completions (sent as `none` when the message asks for it, as with function tools on some OpenAI models, also when
+  the body had none since the model's default effort is refused; else dropped; never under strict-params) gives `{:ok, attempt, warning}`: the caller retries
   once with it and sends the `ket-warning`. This node remembers the shape for the provider and model, so later
   requests go out right first; the attempt's `correction` is saved when the retry succeeds. Anything else (or a
   provider with `settings.auto_correct_params: false`) is `:error`.
@@ -247,15 +249,25 @@ defmodule Ket.AI.Adapter.OpenAI do
      "params: #{param} dropped (the model rejects it)"}
   end
 
-  # "Function tools with reasoning_effort are not supported … set reasoning_effort to 'none'" (any code)
-  defp fix(_code, "reasoning_effort", %{"reasoning_effort" => e} = b, :oa_chat, false, msg)
-       when e != "none" do
-    if is_binary(msg) and msg =~ "'none'" do
-      {:ok, Map.put(b, "reasoning_effort", "none"), %{"force_reasoning_effort" => "none"},
-       "params: reasoning_effort sent as none (the model refuses #{e} here)"}
-    else
-      {:ok, Map.delete(b, "reasoning_effort"), %{"drop_params" => ["reasoning_effort"]},
-       "params: reasoning_effort dropped (the model rejects it)"}
+  # "Function tools with reasoning_effort are not supported … set reasoning_effort to 'none'" (any code); also sent
+  # when the body has no reasoning_effort at all (the model reasons by default, e.g. the fast agent on gpt-6-luna)
+  defp fix(_code, "reasoning_effort", b, :oa_chat, false, msg) do
+    e = b["reasoning_effort"]
+
+    cond do
+      e == "none" ->
+        :error
+
+      is_binary(msg) and msg =~ "'none'" ->
+        {:ok, Map.put(b, "reasoning_effort", "none"), %{"force_reasoning_effort" => "none"},
+         "params: reasoning_effort sent as none (the model refuses #{e || "its default effort"} here)"}
+
+      e == nil ->
+        :error
+
+      true ->
+        {:ok, Map.delete(b, "reasoning_effort"), %{"drop_params" => ["reasoning_effort"]},
+         "params: reasoning_effort dropped (the model rejects it)"}
     end
   end
 

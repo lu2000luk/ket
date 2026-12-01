@@ -49,8 +49,8 @@ defmodule KetMock.Provider do
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
     * `reject` a comma list of body params (OpenAI formats): a request holding one gets OpenAI's `400`
       `unsupported_parameter` (`unsupported_value` for `temperature` / `top_p`) naming it (04 §5.3 self-heal);
-      `reasoning_effort` is refused only next to `tools` (not `none`), with OpenAI's "use /v1/responses" message,
-      and only on chat completions
+      `reasoning_effort` is refused only next to `tools` (unless `none`; absent counts, the model reasons by
+      default), with OpenAI's "use /v1/responses" message, and only on chat completions
     * `max_context` N: a 400 when the request's estimate (JSON bytes / 4, as in `usage`) is over N tokens, so
       message transforms (04 §25.3) can be shown to fit a prompt
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
@@ -490,9 +490,10 @@ defmodule KetMock.Provider do
 
   defp rejected(_fmt, _k, _req), do: nil
 
-  # OpenAI refuses function tools with a reasoning effort on chat completions (not `none`, not without tools)
+  # OpenAI refuses function tools with a reasoning effort on chat completions (not `none`, not without tools); no
+  # reasoning_effort is the model's default effort, refused too
   defp rejects?("reasoning_effort", req),
-    do: match?([_ | _], req["tools"]) and req["reasoning_effort"] not in [nil, "none"]
+    do: match?([_ | _], req["tools"]) and req["reasoning_effort"] != "none"
 
   defp rejects?(param, req), do: Map.has_key?(req, param)
 
