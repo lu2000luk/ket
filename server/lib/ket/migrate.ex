@@ -7,10 +7,10 @@ defmodule Ket.Migrate do
   """
   use Boundary, deps: [Ket.Analytics, Ket.Boot, Ket.CLI, Ket.Config, Ket.Repo], exports: []
 
-  alias Ket.Migrate.AppDB
+  alias Ket.Migrate.{Analytics, AppDB}
 
   @doc "Runs a parsed `ket migrate` plan; returns the exit code."
   @spec run(map, keyword) :: non_neg_integer
-  def run(%{family: :analytics} = plan, opts), do: Ket.Migrate.Analytics.run(plan, opts)
+  def run(%{family: :analytics} = plan, opts), do: Analytics.run(plan, opts)
   def run(%{family: :app_db} = plan, opts), do: AppDB.run(plan, opts)
 end

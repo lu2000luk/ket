@@ -11,8 +11,23 @@ through Docker: containers, one network and volumes. It never installs Docker or
 ./ket-setup --expert     # also offer every KET_* setting
 ```
 
+```sh
+./ket-setup --bill bill.toml          # unattended install, or reconcile an existing install with the bill
+./ket-setup upgrade [--version X]     # move the install to another image tag and rewrite the bill's tag
+./ket-setup status                    # containers, health, image tags, volumes and sizes, drift from the bill
+./ket-setup uninstall [--volumes] [--images]
+```
+
 Flags: `--name <install>` (prefix of every container, volume and network, default `ket`), `--version <tag>` (the
-image tag; alone it prints the ket-setup version), `--image <repo>`.
+image tag, default the ket-setup version; alone it prints the ket-setup version), `--image <repo>` (or env
+`KET_SETUP_IMAGE`), `--dry-run`, `--yes` (`-y`), `--expert`, `--volumes` and `--images` (uninstall), `-h`/`--help`.
+`status`, `upgrade` and `uninstall` read `./bill.toml` when it exists, or the file of `--bill`.
+
+Exit codes: 0 ok, 1 failed, 2 usage, 130 cancelled (Ctrl-C).
+
+Binaries: the manual workflow `.github/workflows/setup-cli.yml` builds Windows x64, Linux x64/arm64 and macOS arm64
+zips (`ket-setup` binary, `LICENSE`, `SHA256SUMS`) as workflow artifacts. Inside a Ket container, `ket setup` prints
+where to get it.
 
 ## What it does
 
@@ -34,8 +49,12 @@ image tag; alone it prints the ket-setup version), `--image <repo>`.
    volume read-only at `/run/ket-secrets`, `KET_SECRETS_DIR` pointing there). It waits for `/_health/ready` on the
    admin port and creates the owner account with `ket admin create` (password on stdin).
 
-Every object carries the labels `io.ket.install=<name>` and `io.ket.setup-version=<version>`. An install name that
-already has objects is refused.
+Every object carries the labels `io.ket.install=<name>` and `io.ket.setup-version=<version>`; containers also carry
+`io.ket.spec`, a hash of their `docker run` arguments, which reconcile compares. An interactive install refuses an
+install name that already has objects (use `--bill` to reconcile it).
+
+6. Offers to write `bill.toml` to the working directory (an existing one is overwritten only on an explicit yes).
+   The bill holds every choice and no secret: see the [`bill.toml` reference](../../reference/bill-toml.md).
 
 Secrets never appear on a command line, in `docker inspect` env, or on the host: database containers read them from
 the secrets volume too (`CLICKHOUSE_PASSWORD_FILE`, `POSTGRES_PASSWORD_FILE`, sqld's `SQLD_AUTH_JWT_KEY_FILE`).
@@ -53,7 +72,41 @@ Without a terminal every prompt reads one line from stdin (numbered choices), so
 
 DuckDB and SQLite live in the data volume of the Ket container.
 
-`bill.toml`, unattended re-runs and upgrades, `status` and `uninstall` are not in this version yet.
+## Unattended runs and reconcile (`--bill`)
+
+`ket-setup --bill bill.toml` runs the same steps without questions:
+
+- Objects of the install that match the bill are kept (a stopped container is started); a container whose settings
+  or image differ is recreated (the Ket container at once, a database container after a confirmation or with
+  `--yes`; volumes stay); an object not in the bill is reported and left in place.
+- Names taken by objects without the install label stop the run.
+- Secrets already in the volume are not rewritten. A missing secret is asked for on a terminal, or regenerated when
+  the bill says `source = "generated"`, except when that would lose data: a generated `KET_ENCRYPTION_KEYS` is not
+  regenerated once the data volume (or the existing volume or bind path) holds anything, and credentials a database
+  volume already holds are not either. A regenerated `KET_CH_PASSWORD` recreates the ClickHouse and Ket containers.
+- `--version X` uses that tag for this run without editing the file. `--dry-run` prints the plan without comparing
+  existing objects.
+- The Doris bootstrap (root password, `CREATE DATABASE IF NOT EXISTS`) runs on every reconcile, so a re-run
+  finishes a first run that failed part-way.
+
+## Upgrade
+
+`ket-setup upgrade --version X` (default: the CLI's own version, refused when that is older than the bill's tag)
+pulls the new image, runs `schema status` of the new image against the live databases to list pending migrations,
+asks before recreating the Ket container (`--yes` skips it; Ket migrates at boot) and then rewrites only the
+`[image] tag` line of the bill. When migrations are pending it warns that going back to the old tag is no longer
+possible once they ran; with none, putting the old tag back stays possible. Editing the tag
+in the bill and running `--bill` does the same, minus the rewrite.
+
+## Status and uninstall
+
+`ket-setup status` lists the install's containers with health and image, the network, the volumes with sizes and,
+with a bill, the drift (in the bill but not created, differs from the bill, not in the bill).
+
+`ket-setup uninstall` removes the containers and the network carrying `io.ket.install=<name>` after one
+confirmation (`--yes` skips it). `--volumes` also deletes the volumes: it lists them with sizes and asks you to type
+the install name. `--images` also removes the images the containers used. `--dry-run` prints the commands.
+`bill.toml` and the ghcr.io credentials are never touched.
 
 ## macOS
 
