@@ -59,20 +59,22 @@ const pinned = {
   ]),
 };
 
-// Opens the picker (Emoji first), then `tab`; each must draw its grid: emoji from their chunk (data URLs, not a
-// request per emoji), Lucide icons from the set's chunk
-const openPicker = (tab?: string, filter?: string) => async (page: Page) => {
-  await page.getByRole("button", { name: "Change icon" }).click();
-  await page.getByRole("tab", { name: "Emoji" }).waitFor();
-  const cells = page.getByRole("listbox").getByRole("option");
-  await expect(cells.locator('img[src^="data:image/svg+xml"]').nth(60)).toBeVisible();
-  if (tab) await page.getByRole("tab", { name: tab }).click();
-  const box = page.getByRole("combobox", { name: tab ?? "Emoji" });
-  await box.waitFor();
-  if (tab === "Icons") await expect(cells.locator("svg").nth(60)).toBeVisible();
-  if (filter) await box.fill(filter);
-  await expect(cells.first()).toBeVisible();
-};
+// Opens the picker on `tab` (default Emoji); its grid must draw: emoji from their chunk (data URLs, not a request
+// per emoji), Lucide icons from the set's chunk
+const openPicker =
+  (tab = "Emoji", filter?: string) =>
+  async (page: Page) => {
+    await page.getByRole("button", { name: "Change icon" }).click();
+    await page.getByRole("tab", { name: tab }).click();
+    const box = page.getByRole("combobox", { name: tab });
+    await box.waitFor();
+    const cells = page.getByRole("listbox").getByRole("option");
+    await expect(
+      cells.locator(tab === "Emoji" ? 'img[src^="data:image/svg+xml"]' : "svg").nth(60),
+    ).toBeVisible();
+    if (filter) await box.fill(filter);
+    await expect(cells.first()).toBeVisible();
+  };
 
 // Lucide icons draw from a lazy chunk: give it a moment before the shot
 const settle = async (page: Page) => {
