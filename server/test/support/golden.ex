@@ -26,7 +26,10 @@ defmodule Ket.Test.Golden do
   """
   def check!(group, input, compiled, dialect \\ "clickhouse")
 
-  def check!(group, input, fun, _dialect) when is_function(fun, 0) do
+  def check!(group, input, fun, dialect) when is_function(fun, 0) do
+    unless dialect == "clickhouse",
+      do: raise(ArgumentError, "a compile function is checked for every dialect, not #{dialect}")
+
     results =
       for d <- dialects() do
         out = Ket.Analytics.with_backend(String.to_existing_atom(d), fun)
@@ -41,6 +44,10 @@ defmodule Ket.Test.Golden do
     text = render(compiled)
 
     if System.get_env("KET_GOLDEN_UPDATE") == "1" do
+      # ClickHouse compiles everything: an error there is a regression, never a golden
+      if dialect == "clickhouse" and match?({:error, _}, compiled),
+        do: flunk("ClickHouse refused #{group} #{inspect(input)}: #{text}")
+
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, text)
     else

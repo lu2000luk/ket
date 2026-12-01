@@ -15,8 +15,8 @@ defmodule Ket.AnalyticsCase do
   backend:duckdb` runs only that one (the module is tagged with it); `--exclude backend:clickhouse` drops one.
   The selection is read from the ExUnit configuration when the test file compiles.
 
-  Result parity: `parity(result, key)` records a normalized result (insight `meta` dropped, floats to 9
-  significant digits, errors to their code) per test and call; the second backend to record the same call
+  Result parity: `parity(result, key)` records a normalized result (insight `meta` dropped, integral floats to
+  integers (`1.0` equals `1`), other floats to 9 significant digits, errors to their code) per test and call; the second backend to record the same call
   must equal the first. With one backend it only records.
   """
   use Boundary, check: [in: false, out: false]
@@ -106,7 +106,8 @@ defmodule Ket.AnalyticsCase do
     end
   end
 
-  defp compare(id, backend, value) do
+  @doc false
+  def compare(id, backend, value) do
     case Agent.start(fn -> %{} end, name: @store) do
       {:ok, _} -> :ok
       {:error, {:already_started, _}} -> :ok
@@ -130,7 +131,9 @@ defmodule Ket.AnalyticsCase do
   @doc "The backend-independent part of a result."
   def normalize({:ok, %{meta: _} = m}), do: {:ok, normalize(Map.delete(m, :meta))}
   def normalize({:error, %{code: code}}), do: {:error, code}
-  def normalize(f) when is_float(f), do: :erlang.float_to_binary(f, [{:scientific, 9}])
+  # one backend's UInt is another's DOUBLE; integral floats below 2^53 are exact as integers
+  def normalize(f) when is_float(f) and f == trunc(f) and abs(f) < 9.0e15, do: trunc(f)
+  def normalize(f) when is_float(f), do: :erlang.float_to_binary(f, [{:scientific, 8}])
   def normalize(%_{} = s), do: s
   def normalize(m) when is_map(m), do: Map.new(m, fn {k, v} -> {k, normalize(v)} end)
   def normalize(l) when is_list(l), do: Enum.map(l, &normalize/1)
