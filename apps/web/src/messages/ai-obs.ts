@@ -595,7 +595,7 @@ export const aiObsEn = {
   "aio.extra_params": "Other parameters",
   "aio.remove_param": "Remove {name}",
   "aio.variable_missing": "Fill in every variable to run",
-  "aio.first_token": "First token",
+  "aio.quick_picks": "Recent models and aliases",
   "aio.continue": "Continue",
   "aio.open_in_log": "Request log",
   "aio.more_for": "More for {model}",

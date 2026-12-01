@@ -31,6 +31,8 @@ export function paramSupport(models: [string, CatalogModel["data"] | null][]): P
     maxOutput: null,
     notFor: { sampling: [], efforts: [], json: [] },
   };
+  // nothing picked yet: offer the common set
+  if (models.length === 0) out.sampling = true;
   for (const [name, d] of models) {
     const caps = d?.capabilities;
     if (!caps) {

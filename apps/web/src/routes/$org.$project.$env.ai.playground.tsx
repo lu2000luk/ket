@@ -13,7 +13,12 @@ import { useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, CornerDownLeft, Play, Plus, Trash2, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { catalogQuery, ModelCombobox, rememberRecent } from "@/components/ai/model-combobox";
+import {
+  catalogQuery,
+  ModelCombobox,
+  readRecent,
+  rememberRecent,
+} from "@/components/ai/model-combobox";
 import { Cost, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -594,13 +599,15 @@ function ParamsForm({
         )}
       </div>
       {support.json && (
-        <Label className="flex items-center gap-2 font-normal">
-          <Switch checked={form.json} onCheckedChange={(v) => onChange({ ...form, json: !!v })} />
-          {t("aio.json_output")}
+        <div className="flex flex-col gap-1">
+          <Label className="flex items-center gap-2 font-normal">
+            <Switch checked={form.json} onCheckedChange={(v) => onChange({ ...form, json: !!v })} />
+            {t("aio.json_output")}
+          </Label>
           {ignored(support.notFor.json) && (
             <span className="text-meta text-muted-foreground">{ignored(support.notFor.json)}</span>
           )}
-        </Label>
+        </div>
       )}
       {extra.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label={t("aio.extra_params")}>
@@ -823,7 +830,8 @@ function ModelColumn({
         ) : c.text ? (
           <p className="whitespace-pre-wrap break-words text-body">{c.text}</p>
         ) : (
-          data && <ModelFacts data={data} />
+          (data && <ModelFacts data={data} />) ||
+          (!c.model.trim() && <QuickPicks onPick={onModel} />)
         )}
       </div>
       {r && (
@@ -832,7 +840,7 @@ function ModelColumn({
             {(
               [
                 [t("aio.latency"), fmtMs(r.latency_ms)],
-                [t("aio.first_token"), fmtMs(r.ttft_ms)],
+                [t("aio.ttft"), fmtMs(r.ttft_ms)],
                 [t("aio.tokens"), tokens ? formatNumber(tokens) : "–"],
                 [t("aio.cost"), <Cost key="c" micros={r.cost_micros} />],
               ] as const
@@ -916,6 +924,40 @@ function ModelColumn({
         />
       )}
     </Panel>
+  );
+}
+
+/** An empty column offers the recent picks, then the project's aliases, one click each. */
+function QuickPicks({ onPick }: { onPick: (model: string) => void }) {
+  const { project } = Route.useRouteContext();
+  const aliases = useOpQuery<{ aliases: { slug: string }[] }>(
+    "ai_aliases.list",
+    { project_id: project.id, limit: 200 },
+    { retry: false },
+  );
+  const recent = readRecent(project.id);
+  const picks = [
+    ...recent.map((value) => ({ value, hint: t("ai.recent") })),
+    ...(aliases.data?.aliases ?? [])
+      .filter((a) => !recent.includes(a.slug))
+      .map((a) => ({ value: a.slug, hint: t("ai.alias") })),
+  ].slice(0, 5);
+  if (picks.length === 0) return null;
+  return (
+    <ul className="-mx-2 flex flex-col" aria-label={t("aio.quick_picks")}>
+      {picks.map((p) => (
+        <li key={p.value}>
+          <button
+            type="button"
+            className="flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            onClick={() => onPick(p.value)}
+          >
+            <span className="min-w-0 flex-1 truncate font-mono text-mono">{p.value}</span>
+            <span className="shrink-0 text-meta text-muted-foreground">{p.hint}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -43,6 +43,8 @@ describe("parameter support", () => {
     const s = paramSupport([["support-chat", null]]);
     expect(s).toMatchObject({ sampling: true, efforts: [], json: false, maxOutput: null });
     expect(paramSupport([["oai/mini", mini]]).sampling).toBe(false);
+    // nothing picked yet: the common set
+    expect(paramSupport([]).sampling).toBe(true);
     expect(paramSupport([["x/r", { capabilities: ["reasoning"] }]]).efforts).toEqual([
       "low",
       "medium",

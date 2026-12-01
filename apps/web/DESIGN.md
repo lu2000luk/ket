@@ -331,6 +331,13 @@ this density).
   are Chrome-style: the offset from the run's start, a 12 icon, the content; warnings and errors tint the row, the
   returned value is the last row, and the outcome and times appear once, in the output header. No level column, no
   run id, no banner repeating what a control already shows.
+- **Model comparison** (the AI playground, owner 2026-11-30): a builder whose result side is one column per model
+  (1–4). The column header is the model picker (`ModelCombobox` with `recentKey`: the member's recent picks first);
+  an empty column offers recents and aliases as one-click rows, a picked one the catalog facts (name, context,
+  prices) until it answers. Answers stream in; the stats row (latency, TTFT, tokens, cost) and the actions
+  (Continue, Request log, `⋯` for the rare ones) appear once a result exists; changing the model after a run dims
+  the stale answer. Parameters show only what the chosen models' capabilities take, naming the models that ignore
+  one; the rare ones sit behind `+` chips.
 - **Disclosure** (`components/ui/disclosure.tsx`): the one show/hide block, never a native `<details>`. A button with
   a 14 chevron (12 on triggers under 28) that turns 90°, the focus-visible ring (2px, offset 2), and a panel that
   opens by height (grid rows + opacity, 180ms ease-out; instant on keyboard toggles and with reduced motion). The
