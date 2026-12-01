@@ -55,7 +55,7 @@ SELECT coalesce(o.to_user_id, u.user_id) AS user_id,
 FROM ket.users AS u
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = u.user_id
 WHERE u.env_id = '00000000-0000-0000-0000-0000000000e1'
-GROUP BY user_id;
+GROUP BY coalesce(o.to_user_id, u.user_id);
 
 CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.user_properties_latest AS
 SELECT coalesce(o.to_user_id, p.user_id) AS user_id,
@@ -64,7 +64,7 @@ SELECT coalesce(o.to_user_id, p.user_id) AS user_id,
 FROM (SELECT * FROM ket.user_properties WHERE is_deleted = 0) AS p
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = p.user_id
 WHERE p.env_id = '00000000-0000-0000-0000-0000000000e1'
-GROUP BY user_id, `key`;
+GROUP BY coalesce(o.to_user_id, p.user_id), `key`;
 
 CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.user_kv_latest AS
 SELECT coalesce(o.to_user_id, k.user_id) AS user_id,
@@ -72,7 +72,7 @@ SELECT coalesce(o.to_user_id, k.user_id) AS user_id,
 FROM ket.user_kv_changes AS k
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = k.user_id
 WHERE k.env_id = '00000000-0000-0000-0000-0000000000e1'
-GROUP BY user_id, `key`;
+GROUP BY coalesce(o.to_user_id, k.user_id), `key`;
 
 CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.sessions AS
 SELECT s.session_id AS session_id,
@@ -113,7 +113,7 @@ SELECT coalesce(o.to_user_id, c.user_id) AS user_id,
 FROM ket.user_event_counts AS c
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = c.user_id
 WHERE c.env_id = '00000000-0000-0000-0000-0000000000e1'
-GROUP BY user_id, event, day;
+GROUP BY coalesce(o.to_user_id, c.user_id), event, day;
 
 CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.user_devices AS
 SELECT coalesce(o.to_user_id, d.user_id) AS user_id,
@@ -126,7 +126,7 @@ SELECT coalesce(o.to_user_id, d.user_id) AS user_id,
 FROM ket.user_devices AS d
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = d.user_id
 WHERE d.env_id = '00000000-0000-0000-0000-0000000000e1'
-GROUP BY user_id, device_id;
+GROUP BY coalesce(o.to_user_id, d.user_id), device_id;
 
 CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.groups AS
 SELECT g.group_type_index AS group_type_index, g.group_key AS group_key, g.`key` AS `key`,
@@ -211,7 +211,7 @@ SELECT x.flag_key AS flag_key, x.day AS day,
 FROM ket.flag_exposures AS x
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = x.user_id
 WHERE x.env_id = '00000000-0000-0000-0000-0000000000e1'
-GROUP BY flag_key, day, user_id, variant;
+GROUP BY flag_key, day, coalesce(o.to_user_id, x.user_id), variant;
 
 CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.heatmap_points AS
 SELECT h.uuid AS uuid, h.ts AS `timestamp`,
@@ -375,4 +375,4 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.policy_assignments AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
-INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', 'bc53b5dbca9215c5');
+INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '34d148a13220f6d6');

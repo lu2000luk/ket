@@ -3,6 +3,8 @@ defmodule Ket.Analytics.DorisMigrationsTest do
   # headers (keys first where Doris needs them), DDL goldens of every version, and the rollup statements against
   # the tables they write.
   use ExUnit.Case, async: true
+  # writes DDL goldens: `mix ket.golden.update` must run it or it prunes them
+  @moduletag :golden
 
   alias Ket.Analytics.Doris.{Migrator, Rollups}
   alias Ket.Analytics.Schema

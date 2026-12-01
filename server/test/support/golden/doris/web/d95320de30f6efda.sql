@@ -1,4 +1,5 @@
-SELECT approx_count_distinct(ket_canon(user_id)), approx_count_distinct(if(session_id != '00000000-0000-0000-0000-000000000000', session_id, NULL)), sum(CASE WHEN event = '$pageview' THEN 1 ELSE 0 END)
+-- no Doris equivalent: ket_canon
+SELECT approx_count_distinct(ket_canon(user_id)), approx_count_distinct(if(session_id != '00000000-0000-0000-0000-000000000000', session_id, NULL)), coalesce(sum(CASE WHEN event = '$pageview' THEN 1 ELSE 0 END), 0)
 FROM ket.events WHERE env_id = {env:UUID} AND ts > ((from_millisecond({now:Int64})) - INTERVAL 15 MINUTE) AND ts <= (from_millisecond({now:Int64})) AND is_bot = 0
 
 -- env = "00000000-0000-0000-0000-0000000000e1"
@@ -18,6 +19,7 @@ FROM ket.events WHERE env_id = {env:UUID} AND ts > ((from_millisecond({now:Int64
 -- setting log_comment = "{\"op\":\"insights.web_live\",\"request_id\":null,\"env_id\":\"00000000-0000-0000-0000-0000000000e1\"}"
 
 -- next statement
+-- no Doris equivalent: ket_canon
 SELECT dim, value, vis, pvs FROM (SELECT *, row_number() OVER (PARTITION BY dim ORDER BY dim, vis DESC, pvs DESC, value) AS _ket_rn FROM (SELECT struct_element(d, 1) AS dim, struct_element(d, 2) AS value, approx_count_distinct(ket_canon(user_id)) AS vis, count(*) AS pvs
 FROM ket.events
 LATERAL VIEW explode([struct('pages', pathname), struct('referrers', cast(referring_domain AS STRING)),

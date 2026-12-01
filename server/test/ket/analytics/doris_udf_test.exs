@@ -54,6 +54,7 @@ defmodule Ket.Analytics.DorisUdfTest do
     assert sql =~ ~r/ket_funnel\(.*, cast\(0 AS TINYINT\), \x27\d+,\d+,\d+\x27\) AS st/
     assert sql =~ "'0,8,0'"
     refute sql =~ "arrayFold"
-    assert Compat.unsupported(sql) == []
+    # ket_canon is refused (capability_missing) until the canonical-id join (#198)
+    assert Compat.unsupported(sql) == ["ket_canon"]
   end
 end

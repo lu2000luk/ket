@@ -68,6 +68,9 @@ defmodule Ket.Query.Executor do
   def map_error(%AError{code: "capability_missing", message: m}),
     do: Error.new(:capability_missing, m)
 
+  # text the Doris rewrite cannot parse (unbalanced brackets, …)
+  def map_error(%AError{code: "invalid_input", message: m}), do: Error.new(:invalid_input, m)
+
   def map_error(%AError{code: code}),
     do: with_status(Error.new(:query_failed, "query failed", %{ch_code: code}), 502)
 

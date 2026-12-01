@@ -1,11 +1,12 @@
+-- no Doris equivalent: ket_canon
 SELECT if(rk <= 1, bd, '$other') AS bdv,
        [cast(sum(c1) AS BIGINT), cast(sum(c2) AS BIGINT)] AS counts,
        [if(sum(c2) = 0, NULL, sum(s2) / sum(c2))] AS avg_t,
        [if(sum(c2) = 0, NULL, percentile_approx_merge(q2))] AS med_t
 FROM (
   SELECT bd, row_number() OVER (ORDER BY c1 DESC, bd ASC) AS rk,
-         sum(CASE WHEN level >= 1 THEN 1 ELSE 0 END) AS c1, sum(CASE WHEN level >= 2 THEN 1 ELSE 0 END) AS c2,
-         sum(CASE WHEN level >= 2 THEN d2 END) AS s2, percentile_approx_state(if(level >= 2, d2, NULL), 0.5) AS q2
+         coalesce(sum(CASE WHEN level >= 1 THEN 1 ELSE 0 END), 0) AS c1, coalesce(sum(CASE WHEN level >= 2 THEN 1 ELSE 0 END), 0) AS c2,
+         coalesce(sum(CASE WHEN level >= 2 THEN d2 END), 0) AS s2, percentile_approx_state(if(level >= 2, d2, NULL), 0.5) AS q2
   FROM (
     SELECT bd, level,
            (cast(times[2] AS BIGINT) - cast(times[1] AS BIGINT)) / 1000 AS d2
@@ -14,18 +15,18 @@ FROM (
       FROM (        SELECT ket_canon(user_id) AS u, ts, cast(if((event = {p0:String} AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND))), 1, 0) + if(event = {p1:String}, 2, 0) AS BIGINT) AS m, '' AS bv
         FROM ket.events
         WHERE env_id = {env:UUID}
-      AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
+      AND ts >= (cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
       AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 300 SECOND
       AND event IN ({p0:String}, {p1:String})
       AND is_bot = 0
           AND ket_canon(user_id) IN (SELECT ket_canon(user_id) FROM ket.events WHERE env_id = {env:UUID}
-      AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
+      AND ts >= (cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
       AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 300 SECOND
       AND event IN ({p0:String}, {p1:String})
       AND is_bot = 0 AND (event = {p0:String} AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND))))
 ) AS _ket_d1
       GROUP BY u
-      HAVING sum(CASE WHEN (bitand(m, 1) != 0) THEN 1 ELSE 0 END) > 0
+      HAVING coalesce(sum(CASE WHEN (bitand(m, 1) != 0) THEN 1 ELSE 0 END), 0) > 0
 ) AS _ket_d2) AS _ket_d3) AS _ket_d4) AS _ket_d5
   ) AS _ket_d6
   GROUP BY bd

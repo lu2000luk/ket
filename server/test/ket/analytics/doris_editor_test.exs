@@ -3,6 +3,8 @@ defmodule Ket.Analytics.DorisEditorTest do
   # container): the per-env DDL (views, users, row policies, caps) and its golden, the template-version rebuild,
   # drop, and the query path as the env user (KetQL rewritten to Doris, raw `doris` SQL as written).
   use ExUnit.Case, async: false
+  # writes the editor golden: `mix ket.golden.update` must run it or it prunes it
+  @moduletag :golden
 
   alias Ket.Analytics.Doris
   alias Ket.Analytics.Doris.Editor

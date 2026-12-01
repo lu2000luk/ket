@@ -1,24 +1,25 @@
+-- no Doris equivalent: ket_canon
 SELECT s, bd, n, ks, vs FROM (
-  SELECT cast(0 AS TINYINT) AS s, bd, (cast(datediff(date(convert_tz((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) - INTERVAL 1 MILLISECOND, 'UTC', {tz:String})), '1970-01-01') - datediff(date(convert_tz((cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String})), '1970-01-01') + 1 AS BIGINT)) AS n, struct_element(h, 1) AS ks, struct_element(h, 2) AS vs FROM (
+  SELECT cast(0 AS TINYINT) AS s, bd, (cast(datediff(date(convert_tz((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) - INTERVAL 1 MILLISECOND, 'UTC', {tz:String})), '1970-01-01') - datediff(date(convert_tz((cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String})), '1970-01-01') + 1 AS BIGINT)) AS n, struct_element(h, 1) AS ks, struct_element(h, 2) AS vs FROM (
     SELECT '' AS bd, struct(array_sort(collect_set(c)), array_map(_ket_k -> array_sum(array_map((_ket_x, _ket_y) -> if(_ket_x = _ket_k, _ket_y, 0), collect_list(c), collect_list(cast(1 AS BIGINT)))), array_sort(collect_set(c)))) AS h FROM (
       SELECT ket_canon(user_id) AS u, '' AS bd, cast(count(DISTINCT convert_tz(date_trunc(convert_tz(ts, 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC')) AS BIGINT) AS c
       FROM ket.events
       WHERE env_id = {env:UUID}
         AND is_bot = 0
-            AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))) AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) AND (event = {p0:String})
+            AND ts >= (cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))) AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) AND (event = {p0:String})
       GROUP BY u, bd
     ) AS _ket_d1
     -- one row even when no actor matched
   ) AS _ket_d3
 
   UNION ALL
-  SELECT cast(1 AS TINYINT) AS s, bd, (cast(datediff(date(convert_tz((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) - INTERVAL 1 MILLISECOND, 'UTC', {tz:String})), '1970-01-01') - datediff(date(convert_tz((cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String})), '1970-01-01') + 1 AS BIGINT)) AS n, struct_element(h, 1) AS ks, struct_element(h, 2) AS vs FROM (
+  SELECT cast(1 AS TINYINT) AS s, bd, (cast(datediff(date(convert_tz((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) - INTERVAL 1 MILLISECOND, 'UTC', {tz:String})), '1970-01-01') - datediff(date(convert_tz((cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String})), '1970-01-01') + 1 AS BIGINT)) AS n, struct_element(h, 1) AS ks, struct_element(h, 2) AS vs FROM (
     SELECT '' AS bd, struct(array_sort(collect_set(c)), array_map(_ket_k -> array_sum(array_map((_ket_x, _ket_y) -> if(_ket_x = _ket_k, _ket_y, 0), collect_list(c), collect_list(cast(1 AS BIGINT)))), array_sort(collect_set(c)))) AS h FROM (
       SELECT ket_canon(user_id) AS u, '' AS bd, cast(count(DISTINCT convert_tz(date_trunc(convert_tz(ts, 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC')) AS BIGINT) AS c
       FROM ket.events
       WHERE env_id = {env:UUID}
         AND is_bot = 0
-            AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))) AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) AND (event = {p1:String})
+            AND ts >= (cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))) AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) AND (event = {p1:String})
       GROUP BY u, bd
     ) AS _ket_d2
     -- one row even when no actor matched

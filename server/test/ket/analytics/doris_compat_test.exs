@@ -3,7 +3,10 @@ defmodule Ket.Analytics.DorisCompatTest do
   # compilers' whole statements are pinned by the Doris goldens (test/support/golden/doris).
   use ExUnit.Case, async: true
 
+  alias Ket.Analytics.Doris
   alias Ket.Analytics.Doris.Compat
+  alias Ket.Analytics.Error, as: AError
+  alias Ket.Query.Executor
 
   defp rw(sql), do: Compat.rewrite(sql)
 
@@ -12,7 +15,7 @@ defmodule Ket.Analytics.DorisCompatTest do
              "SELECT cast(x AS STRING) AS s, count(*) AS n, 'toString(a, b)' AS t FROM ket.events"
 
     assert rw("SELECT countIf(a = {p0:String}) FROM t") ==
-             "SELECT sum(CASE WHEN a = {p0:String} THEN 1 ELSE 0 END) FROM t"
+             "SELECT coalesce(sum(CASE WHEN a = {p0:String} THEN 1 ELSE 0 END), 0) FROM t"
 
     assert rw("SELECT argMaxIf(v, ts, c) FROM t") ==
              "SELECT max_by(if(c, v, NULL), if(c, ts, NULL)) FROM t"
@@ -23,7 +26,7 @@ defmodule Ket.Analytics.DorisCompatTest do
 
   test "nested calls rewrite inside out" do
     assert rw("SELECT toUInt64(countIf(level >= 1)) FROM t") ==
-             "SELECT cast(sum(CASE WHEN level >= 1 THEN 1 ELSE 0 END) AS BIGINT) FROM t"
+             "SELECT cast(coalesce(sum(CASE WHEN level >= 1 THEN 1 ELSE 0 END), 0) AS BIGINT) FROM t"
   end
 
   test "parametric aggregates" do
@@ -60,6 +63,35 @@ defmodule Ket.Analytics.DorisCompatTest do
 
     assert rw("SELECT now_ts + toIntervalMillisecond(1) FROM t") ==
              "SELECT now_ts + INTERVAL 1 MILLISECOND FROM t"
+  end
+
+  test "a zoned value steps its zone's calendar, a tz-less call reads its zone's clock" do
+    # east of UTC, month step: local Mar 1 + 1 month is local Apr 1, not UTC Feb 28 23:00 + 1 month
+    assert rw("SELECT toTimeZone(x, {tz:String}) + INTERVAL 1 MONTH FROM t") ==
+             "SELECT convert_tz((convert_tz(x, 'UTC', {tz:String}) + INTERVAL 1 MONTH), {tz:String}, 'UTC') FROM t"
+
+    assert rw("SELECT subtractDays(toTimeZone(now_ts, {tz:String}), 7) FROM t") ==
+             "SELECT convert_tz(days_sub(convert_tz(now_ts, 'UTC', {tz:String}), 7), {tz:String}, 'UTC') FROM t"
+
+    # a bucket start is zoned too: the next bucket is one local day later across DST
+    assert rw("SELECT toStartOfDay(ts, {tz:String}) + INTERVAL 1 DAY FROM t") ==
+             "SELECT convert_tz((convert_tz(convert_tz(date_trunc(convert_tz(ts, 'UTC', {tz:String}), 'day'), " <>
+               "{tz:String}, 'UTC'), 'UTC', {tz:String}) + INTERVAL 1 DAY), {tz:String}, 'UTC') FROM t"
+
+    assert rw("SELECT toHour(toTimeZone(ts, 'Europe/Rome')) FROM t") ==
+             "SELECT hour(convert_tz(ts, 'UTC', 'Europe/Rome')) FROM t"
+
+    assert rw("SELECT toStartOfDay(toTimeZone(ts, 'Europe/Rome')) FROM t") ==
+             "SELECT convert_tz(date_trunc(convert_tz(ts, 'UTC', 'Europe/Rome'), 'day'), 'Europe/Rome', 'UTC') FROM t"
+
+    # sub-day steps and plain uses are the UTC instant; UTC is no zone
+    assert rw(
+             "SELECT toTimeZone(x, {tz:String}) + INTERVAL 1 HOUR, toTimeZone(y, {tz:String}) FROM t"
+           ) ==
+             "SELECT x + INTERVAL 1 HOUR, y FROM t"
+
+    assert rw("SELECT toTimeZone(toTimeZone(x, {tz:String}) - INTERVAL 1 WEEK, 'UTC') FROM t") ==
+             "SELECT convert_tz((convert_tz(x, 'UTC', {tz:String}) - INTERVAL 1 WEEK), {tz:String}, 'UTC') FROM t"
   end
 
   test "scalar WITH is inlined; CTEs stay" do
@@ -141,8 +173,14 @@ defmodule Ket.Analytics.DorisCompatTest do
     out = rw("SELECT arrayFold((acc, x) -> acc, evs, 0) AS f FROM t")
     assert Compat.unsupported(out) == ["arrayFold"]
     assert Compat.unsupported(rw("SELECT toString(x) FROM t")) == []
+    assert Compat.unsupported(rw("SELECT ket_canon(user_id) FROM t")) == ["ket_canon"]
     # a camel-case word inside a literal is not a call
     assert Compat.unsupported("SELECT 'arrayFold(x)' FROM t") == []
+  end
+
+  test "text the rewrite cannot parse is invalid_input, not a crash" do
+    assert {:error, %AError{code: "invalid_input"}} = Doris.query({"SELECT (1", %{}}, [])
+    assert Executor.map_error(%AError{code: "invalid_input", message: "m"}).code == :invalid_input
   end
 
   test "top_aliases aliases only the wrapper, never the raw query inside" do
