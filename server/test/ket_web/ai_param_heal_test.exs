@@ -721,14 +721,23 @@ defmodule KetWeb.AIParamHealTest do
              Ops.run("ai_providers.undo_correction", c.owner, Map.put(input, "project_id", c.prj))
 
     assert Repo.get!(ProviderRow, org_p.id).param_corrections == saved
-    assert {:ok, %{param_corrections: pc}} = Ops.run("ai_providers.undo_correction", c.owner, input)
+
+    assert {:ok, %{param_corrections: pc}} =
+             Ops.run("ai_providers.undo_correction", c.owner, input)
+
     assert pc == %{}
   end
 
   test "a failed save leaves the healed response alone" do
     # settings that make the save raise stand in for a DB error
     p = Map.put(provider("https://api.openai.com/v1"), :settings, ["bad"])
-    a = %Attempt{correction: {%{"drop_params" => ["top_p"]}, "w"}, upstream_model: "m1"}
+
+    a = %Attempt{
+      format: :oa_chat,
+      correction: {%{"drop_params" => ["top_p"]}, "w"},
+      upstream_model: "m1"
+    }
+
     assert capture_log(fn -> assert :ok = Adapter.healed(p, a) end) =~ "auto-correction failed"
   end
 

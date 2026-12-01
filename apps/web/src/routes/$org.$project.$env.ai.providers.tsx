@@ -71,8 +71,7 @@ function ProvidersPage() {
   const status = useOpQuery<{ providers: ProviderStatus[] }>("ai_status.get", { env_id: env.id });
   const [open, setOpen] = useState<Provider | "new" | null>(null);
   const [search, setSearch] = useState("");
-  // an inherited org provider (read-only here) is only changed at org scope
-  const admin = !readOnly && can(project, "ai:admin");
+  const admin = can(project, "ai:admin");
   const health = new Map((status.data?.providers ?? []).map((s) => [s.provider_id, s]));
   const needle = search.trim().toLowerCase();
   const rows = (list.data?.providers ?? []).filter(
@@ -872,7 +871,8 @@ function Corrections({ provider, readOnly }: { provider: Provider; readOnly: boo
   });
   const rows = Object.entries(all).sort(([, a], [, b]) => (b.at ?? "").localeCompare(a.at ?? ""));
   if (!rows.length) return null;
-  const admin = can(project, "ai:admin");
+  // an inherited org provider (read-only here) is only changed at org scope
+  const admin = !readOnly && can(project, "ai:admin");
   return (
     <div className="flex flex-col gap-2">
       <span className="font-medium text-sm">{t("ai.auto_corrections")}</span>
