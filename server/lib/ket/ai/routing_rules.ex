@@ -332,8 +332,9 @@ defmodule Ket.AI.RoutingRules do
   # --- the hot path -------------------------------------------------------------------------------------------------
 
   @doc """
-  The enabled rules of `env_id` in order, compiled for `match/3`: `%{id, name, kir, flags, action}`. A rule whose
-  stored expression no longer compiles (a compiler change) is left out.
+  The enabled rules of `env_id` in order, compiled for `match/3`: `%{id, name, kir, flags, action, model?}`. A rule
+  whose stored expression no longer compiles (a compiler change) is left out. `model?` says whether `when` reads
+  `request.model`: only those rules apply again when the router's stage 4b resolves an alias placeholder (04 §7.3b).
   """
   @spec compiled(String.t()) :: [map()]
   def compiled(env_id) do
@@ -341,7 +342,14 @@ defmodule Ket.AI.RoutingRules do
         r.enabled,
         {:ok, c} <- [compile(r.when_expr)],
         {:ok, kir} <- [KIR.load(c.kir, %{"regex" => c.regex})] do
-      %{id: r.id, name: r.name, kir: kir, flags: c.flags, action: r.action}
+      %{
+        id: r.id,
+        name: r.name,
+        kir: kir,
+        flags: c.flags,
+        action: r.action,
+        model?: String.contains?(r.when_expr, "request.model")
+      }
     end
   end
 

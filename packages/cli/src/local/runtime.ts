@@ -204,8 +204,8 @@ export class LocalRuntime {
   }
 
   private models(world: World) {
+    // `id` is the late-bound alias placeholder (R-27); a configured `id` is the target, shown as resolvedId
     return world.models.map((m) => ({
-      id: `mdl_${m.alias}`,
       provider: "local",
       apiType: "openai",
       model: m.alias,
@@ -214,6 +214,8 @@ export class LocalRuntime {
       contextWindow: 128_000,
       pricing: { inputPerMTokMicros: 0, outputPerMTokMicros: 0 },
       ...m,
+      id: `$$ket:alias=${m.alias}`,
+      resolvedId: m.id ?? `mdl_${m.alias}`,
     }));
   }
 

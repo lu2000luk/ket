@@ -14,7 +14,7 @@ defmodule Ket.Scripts.HookCatalogTest do
               ai.provider.convertError ai.onResponse ai.satisfactionEstimated ai.budgetExceeded ai.eval.score
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
               messaging.beforeSend journeys.step insights.transform policies.target policies.decide
-              dataset.preprocess)
+              dataset.preprocess ai.onRequest.resolveAlias)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
@@ -49,6 +49,12 @@ defmodule Ket.Scripts.HookCatalogTest do
     assert pick.dep_roots == ~w(user config env input request conversation)
     {:ok, flag} = C.family("flags.evaluate")
     assert flag.dep_roots == ~w(user config env input)
+
+    # R-27: the stage-4b resolver is cacheable with the AI request roots, has no effects and fails open
+    {:ok, ra} = C.family("ai.onRequest.resolveAlias")
+    assert ra.cacheable? and ra.dep_roots == pick.dep_roots
+    assert %{effects_allowed: [], fail_mode: :open, fanout: :pick} = ra.sync
+    assert {ra.sync.default_timeout_ms, ra.sync.max_timeout_ms} == {20, 200}
     {:ok, route} = C.family("http.route")
     assert route.dep_roots == []
   end

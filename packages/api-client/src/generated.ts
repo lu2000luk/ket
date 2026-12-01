@@ -554,7 +554,7 @@ export interface Schemas {
     /** messages as of the last request; null when derived from the request log */
     messages?: number | null;
     metadata?: { [key: string]: string };
-    /** `mdl_` id, reserved alias slug or `<provider>/<model>` */
+    /** `mdl_` id, reserved alias slug, `$$ket:alias=<alias>` (a script's setModel, R-27) or `<provider>/<model>` */
     model_override?: string | null;
     params_override?: { [key: string]: unknown };
     /** that provider's slug */

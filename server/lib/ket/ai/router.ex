@@ -22,6 +22,15 @@ defmodule Ket.AI.Router do
     7. append the cross-alias fallback chain (the hook's list, else the OpenRouter `models[]` body field), each
        alias's targets ordered the same way; `provider.allow_fallbacks: false` keeps the first target only.
 
+  Stage 4b (04 §7.3b, R-27): an alias placeholder `$$ket:alias=<alias>` (a ModelRef `id`: a hook pick or its fallback
+  chain, possibly a cached hook result, a conversation `setModel` override, or a requested model from a script's
+  `ai.complete`) is resolved where it is met: the sync hook `ai.onRequest.resolveAlias` first (a raw model, another
+  placeholder up to 3 hops, else `alias_loop`, or nothing: fail-open), then the env rules whose `when` reads
+  `request.model` (with `request.model` = the alias; `route` and `deny` apply), then the alias table. An unknown
+  alias fails the request with `unknown_model`, except in a stored conversation override or a fallback chain entry,
+  which are skipped as before. Each resolution appends a `4b` trace entry (`%{alias, hops: [%{alias, result,
+  status}], model}`) right after the entry of the stage that met it.
+
   Before stage 1 (04 §25.1): a request preset (`model: "@preset/<name>"` or `preset: "<name>"`,
   `Ket.AI.RequestPresets`) merges its template into the request, then variant suffixes (`m:nitro`, `Ket.AI.Variants`)
   are split off the model name: `:nitro`/`:floor` sort (body `provider.sort`), `:free` keeps price-0 targets,
@@ -57,6 +66,8 @@ defmodule Ket.AI.Router do
   alias Ket.AI.Router.Health
   alias Ket.Error
 
+  @placeholder "$$ket:alias="
+  @max_hops 3
   @max_chain 10
   @default_out_ratio 0.25
   @unknown_price 1.0e9
@@ -329,7 +340,9 @@ defmodule Ket.AI.Router do
       conv_status: "none",
       cache_reset: nil,
       variants: pre.variants,
-      preset_name: pre.preset && pre.preset.name
+      preset_name: pre.preset && pre.preset.name,
+      # stage 4b entries of the running stage, newest first (flushed after its own entry)
+      late: []
     }
   end
 
@@ -373,11 +386,20 @@ defmodule Ket.AI.Router do
   end
 
   defp trace(st, stage, decision, us),
-    do: %{st | trace: [%{stage: stage, decision: decision, us: us} | st.trace]}
+    do: %{
+      st
+      | trace: st.late ++ [%{stage: stage, decision: decision, us: us} | st.trace],
+        late: []
+    }
 
   # stage 1
   defp resolve_requested(snap, input, st, rescue?) do
-    case resolve(snap, input, st.model) do
+    with {:ok, st, model} <- late(snap, input, st, st.model),
+         do: requested(snap, input, st, model, rescue?)
+  end
+
+  defp requested(snap, input, st, model, rescue?) do
+    case resolve(snap, input, model) do
       {:ok, name, targets, why} ->
         reason = if hd(targets)[:alias], do: "alias", else: "direct"
         {:ok, Map.merge(st, %{model: name, targets: targets, reason: reason}), why}
@@ -404,6 +426,9 @@ defmodule Ket.AI.Router do
       e -> e
     end
   end
+
+  # a placeholder no stage resolved (an OpenRouter models[] entry): the alias table only
+  defp resolve(snap, input, @placeholder <> a, kind), do: resolve(snap, input, a, kind)
 
   defp resolve(snap, input, name, kind) do
     name = alias_slug(snap, name)
@@ -595,8 +620,8 @@ defmodule Ket.AI.Router do
   end
 
   defp hook_pick(snap, input, st, %{pick: nil}, %{model_override: m}) when is_binary(m) do
-    case resolve(snap, input, m, :sk) do
-      {:ok, name, ts, _} ->
+    case late_resolve(snap, input, st, m) do
+      {:ok, st, name, ts} ->
         {:ok, Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
          "setModel #{name}"}
 
@@ -609,20 +634,129 @@ defmodule Ket.AI.Router do
     do: {:ok, st, "keep (#{out.status})"}
 
   defp hook_pick(snap, input, st, %{pick: [first | rest]}, _changes) do
-    case resolve(snap, input, first, :sk) do
-      {:ok, name, ts, _} ->
-        {:ok,
-         Map.merge(st, %{
-           model: name,
-           targets: ts,
-           reason: "hook",
-           chain: rest,
-           chain_kind: :sk
-         }), "pick #{name}"}
+    # an unknown alias in a placeholder pick fails the request (04 §7.3b); other names fail open as before
+    with {:ok, st, name} <- late(snap, input, st, first) do
+      {st, rest} = late_chain(snap, input, st, rest)
 
-      {:error, e} ->
-        {:ok, st, "pick #{first} ignored: #{e.code}"}
+      case resolve(snap, input, name, :sk) do
+        {:ok, name, ts, _} ->
+          {:ok,
+           Map.merge(st, %{
+             model: name,
+             targets: ts,
+             reason: "hook",
+             chain: rest,
+             chain_kind: :sk
+           }), "pick #{name}"}
+
+        {:error, e} ->
+          {:ok, st, "pick #{first} ignored: #{e.code}"}
+      end
     end
+  end
+
+  # --- stage 4b -----------------------------------------------------------------------------------------------------
+
+  # a placeholder becomes a concrete name, recorded as a `4b` entry after the running stage's; others pass unchanged
+  defp late(snap, input, st, @placeholder <> a) do
+    t0 = System.monotonic_time(:microsecond)
+
+    with {:ok, name, hops} <- late_alias(snap, with_facts(input, st), st, a, []) do
+      entry = %{
+        stage: "4b",
+        decision: %{alias: a, hops: hops, model: name},
+        us: System.monotonic_time(:microsecond) - t0
+      }
+
+      {:ok, %{st | late: [entry | st.late]}, name}
+    end
+  end
+
+  defp late(_snap, _input, st, name), do: {:ok, st, name}
+
+  # late/4 then resolve/4: `{:ok, st, name, targets}`
+  defp late_resolve(snap, input, st, name) do
+    with {:ok, st, name} <- late(snap, input, st, name),
+         {:ok, name, ts, _} <- resolve(snap, input, name, :sk),
+         do: {:ok, st, name, ts}
+  end
+
+  # fallback chain entries: a placeholder that does not resolve is dropped, like any other unusable entry
+  defp late_chain(snap, input, st, names) do
+    {names, st} =
+      names
+      |> Enum.take(@max_chain)
+      |> Enum.flat_map_reduce(st, fn n, st ->
+        case late(snap, input, st, n) do
+          {:ok, st, name} -> {[name], st}
+          {:error, _} -> {[], st}
+        end
+      end)
+
+    {st, names}
+  end
+
+  defp late_alias(snap, input, st, a, hops) do
+    out =
+      if Hooks.resolver?(input.env_id),
+        do: Hooks.resolve_alias(snap, input, a),
+        else: %{pick: nil, status: "none"}
+
+    hops = hops ++ [%{alias: a, result: out.pick, status: out.status}]
+
+    case out.pick do
+      @placeholder <> _ when length(hops) > @max_hops -> {:error, alias_loop(hops)}
+      @placeholder <> b -> late_alias(snap, input, st, b, hops)
+      nil -> late_table(snap, input, st, a, hops)
+      name -> {:ok, name, hops}
+    end
+  end
+
+  defp alias_loop(hops),
+    do:
+      Error.new(
+        :alias_loop,
+        "ai.onRequest.resolveAlias chained more than #{@max_hops} alias placeholders from #{hd(hops).alias}",
+        %{aliases: Enum.map(hops, & &1.alias)}
+      )
+
+  # no hook result: the env rules that read request.model (as stage 2 with this alias requested), else the table
+  defp late_table(snap, input, st, a, hops) do
+    rules = Enum.filter(Map.get(snap, :rules, []), &Map.get(&1, :model?, false))
+    hit = rules != [] && RoutingRules.match(rules, rule_ctx(input, %{st | model: a}, rules))
+
+    case hit do
+      %{action: %{"deny" => code} = act, id: id, name: name} ->
+        {:error,
+         Error.new(
+           RoutingRules.deny_atom(code),
+           act["message"] || "denied by routing rule #{name}",
+           %{rule_id: id}
+         )}
+
+      %{action: %{"route" => route}} when is_binary(route) and route != "" ->
+        {:ok, route, hops}
+
+      _ ->
+        known_alias(snap, a, hops)
+    end
+  end
+
+  defp known_alias(snap, a, hops) do
+    if Map.has_key?(Map.get(snap, :aliases, %{}), a),
+      do: {:ok, a, hops},
+      else:
+        {:error,
+         Error.new(:unknown_model, "unknown model alias #{inspect(a)} in #{@placeholder}#{a}")}
+  end
+
+  # the resolveAlias ctx is the AiRequestContext: build the facts the earlier stages skipped
+  defp with_facts(input, st) do
+    input = %{input | conversation: st.conv}
+
+    if input.facts == nil and Hooks.resolver?(input.env_id),
+      do: Map.merge(input, %{facts: facts(input), user: user(input)}),
+      else: input
   end
 
   # stage 3
@@ -668,8 +802,8 @@ defmodule Ket.AI.Router do
           {st, decision}
 
         m ->
-          case resolve(snap, input, m, :sk) do
-            {:ok, name, ts, _} ->
+          case late_resolve(snap, input, st, m) do
+            {:ok, st, name, ts} ->
               {Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
                "#{decision}, override #{name}"}
 
