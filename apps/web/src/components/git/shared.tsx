@@ -215,6 +215,11 @@ export function AuthorAvatar({ name, className }: { name?: string; className?: s
 }
 
 /** The repo, its refs (one page of 200) and what the current ref is. */
+/** The branch git views open on and branch from: the current environment's (`env/<slug>`), not the clone HEAD. */
+export function useEnvBranch() {
+  return `env/${useScope().env.slug}`;
+}
+
 export function useRepo() {
   const { project } = useScope();
   const repo = useOpQuery<Out<"git_repos.get">>("git_repos.get", { project_id: project.id });
