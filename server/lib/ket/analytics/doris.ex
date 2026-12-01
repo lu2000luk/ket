@@ -484,7 +484,7 @@ defmodule Ket.Analytics.Doris do
   @impl true
   def query({sql, params}, opts) do
     with {:ok, sql} <- to_doris(sql, opts[:raw]),
-         [] <- if(opts[:raw], do: [], else: Compat.unsupported(sql)) do
+         [] <- if(opts[:raw], do: [], else: Compat.unsupported(sql) ++ udaf_missing(sql)) do
       run_query(sql, params, opts)
     else
       {:error, _} = error -> error
@@ -499,6 +499,19 @@ defmodule Ket.Analytics.Doris do
     _ in [ArgumentError, MatchError] ->
       {:error,
        %Error{kind: :failed, code: "invalid_input", message: "the statement could not be parsed"}}
+  end
+
+  # a build without the jar registers no `ket_funnel` (`migrate_opts/1`): its funnels are refused like any function
+  # Doris lacks, not sent to fail with Doris's unknown-function error
+  defp udaf_missing(sql) do
+    if String.contains?(sql, "ket_funnel(") and not jar?(), do: ["ket_funnel"], else: []
+  end
+
+  defp jar? do
+    case :persistent_term.get({__MODULE__, :jar?}, nil) do
+      nil -> tap(udf_md5() != nil, &:persistent_term.put({__MODULE__, :jar?}, &1))
+      jar? -> jar?
+    end
   end
 
   defp missing(names),

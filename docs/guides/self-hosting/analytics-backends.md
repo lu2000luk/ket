@@ -91,9 +91,9 @@ other retention runs in Ket's hourly Janitor.
 
 Funnels run through the `ket_funnel` UDAF: the image builds its jar and Ket serves it at `/_ket/doris/ket-udf.jar`;
 at boot Ket registers the function (again when the jar's md5 changes). A build without the jar registers nothing,
-and funnel insights then fail with Doris's unknown-function error naming `ket_funnel`. A ClickHouse function with no
-Doris equivalent is refused with `capability_missing`. The SQL editor runs as a per-env Doris user with row
-policies. Physical purge is left to Doris's own compaction.
+and funnel insights are then refused with `capability_missing` naming `ket_funnel`, like a ClickHouse function with
+no Doris equivalent. The SQL editor runs as a per-env Doris user with row policies. Physical purge is left to
+Doris's own compaction.
 
 ### Tested by fakes
 

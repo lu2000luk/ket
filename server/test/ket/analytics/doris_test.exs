@@ -439,6 +439,18 @@ defmodule Ket.Analytics.DorisTest do
                Doris.query({"SELECT slow", %{}}, conn: ctx.conn)
     end
 
+    test "without the bundled UDAF jar a ket_funnel statement is capability_missing, never sent",
+         ctx do
+      # the test build has no priv/doris/udf/ket-udf.jar (it needs a JDK), like a dev build
+      refute File.exists?(Application.app_dir(:ket, "priv/doris/udf/ket-udf.jar"))
+
+      assert {:error, %Error{code: "capability_missing", message: m}} =
+               Doris.query({"SELECT ket_funnel(e) AS st FROM t GROUP BY u", %{}}, conn: ctx.conn)
+
+      assert m =~ "ket_funnel"
+      refute_received {:sql, _}
+    end
+
     test "a query id is the session trace id; cancel kills it by id", ctx do
       assert {:ok, _} = Doris.query({"SELECT 1", %{}}, conn: ctx.conn, query_id: "q-1")
       # the trace id is cleared after the statement, so a later cancel never hits another query
