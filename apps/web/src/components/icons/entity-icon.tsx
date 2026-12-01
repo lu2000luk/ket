@@ -55,7 +55,9 @@ export const ICON_COLORS: Record<string, string> = {
 };
 
 export const emojiSrc = (emoji: string) => `/emoji/${twemojiFile(emoji)}.svg`;
-export const imageSrc = (file: string) => `/api/v1/icons/${encodeURIComponent(file)}`;
+/** An uploaded file's URL; a `data:` URL (an upload still being saved) as is. */
+export const imageSrc = (file: string) =>
+  file.startsWith("data:") ? file : `/api/v1/icons/${encodeURIComponent(file)}`;
 
 /** A narrowing read of an Op output's `icon` (anything else is no icon). */
 export function iconOf(v: unknown): IconSpec | null {
