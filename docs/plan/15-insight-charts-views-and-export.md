@@ -277,14 +277,18 @@ tiles and freezes a query tile like an unsaved insight. `Ket.Insights.Widgets` s
 `audit.recent`); a widget lists permissions of which the viewer needs any one. `Ket.Insights.Views.Defaults` ships
 `overview` v1 (KPI strip, top events, top issues, recent activity; no time heatmap or onboarding checklist until
 #280 and a checklist widget exist). Ops `dashboards.views`, `dashboards.view` (`include_default`),
-`dashboards.view_save` (`scope`, `tiles`, `variables`, `from_dashboard_id`, `base_version`,
+`dashboards.view_save` (`scope`, `tiles`, `variables`, `from_dashboard_id`, `restore_id`, `base_version`,
 `expected_updated_at`), `dashboards.view_reset`, `dashboards.widgets`; all `insights:read`, the `project` scope
-checks `insights:admin` inside the Op. Decided: "Save for everyone" also drops the saver's personal row, so they see
+checks `insights:admin` inside the Op. `restore_id` puts back whole a row a reset removed (the reset's Undo, so
+tiles the restorer cannot see survive); `view_save` itself has no agent undo. The hidden-tile rule also applies to
+normal dashboards: `dashboards.get`, `list` and every write's response leave such tiles out (`hidden_tiles`), and
+`dashboards.update` (tiles) and `layout_update` keep them at their places. Decided: "Save for everyone" also drops the saver's personal row, so they see
 what they saved; hidden-tile merge uses the saver's widget permissions. Dashboard UI: `/` reads the view (a member
 without `insights:read` or on an error gets Ket's default read-only), "Customize" from `md` with drag handles
 (native drag, arrow keys), the size menu and a resize corner instead of `@dnd-kit` (not a dependency), add tile
 (insight, text, widget), Discard / "Save for me" / "Save for everyone", ⋯ "Reset my layout" and "Reset to Ket
-default" with Undo, "Add new default tiles" when `update_available`, "Save as dashboard"; "Use as Overview" in a
+default" with Undo, "Review new default" when `update_available` (new tiles and the ones not in Ket's default; "Add new tiles" or
+"Replace with default", into a personal copy without `insights:admin`), "Save as dashboard"; "Use as Overview" in a
 dashboard's ⋯ menu. Not yet: the other area views and bands, `dashboards.run`, filters chips and "Save as default"
 variables on views, the inline-query builder sheet.
 

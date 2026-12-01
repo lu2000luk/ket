@@ -235,6 +235,28 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
+  @doc "Row `id` of view `key` for `owner_id` (nil: shared) that a reset removed; nil when there is none."
+  @spec removed_view_row(String.t(), String.t(), String.t() | nil, String.t()) :: t | nil
+  def removed_view_row(project_id, key, owner_id, id) do
+    case Ecto.Type.cast(__schema__(:type, :id), id) do
+      {:ok, id} when is_binary(id) ->
+        Repo.one(
+          from(d in __MODULE__,
+            where:
+              d.id == ^id and d.project_id == ^project_id and d.view_key == ^key and
+                not is_nil(d.deleted_at)
+          )
+          |> owned_by(owner_id)
+        )
+
+      _ ->
+        nil
+    end
+  end
+
+  defp owned_by(q, nil), do: from(d in q, where: is_nil(d.owner_id))
+  defp owned_by(q, owner_id), do: from(d in q, where: d.owner_id == ^owner_id)
+
   defp view_query(project_id, key, nil),
     do: from(d in rows(project_id), where: d.view_key == ^key and is_nil(d.owner_id))
 

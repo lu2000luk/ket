@@ -3,7 +3,7 @@
 import { configure, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/lib/dashboards";
-import { newDefaultTiles, OVERVIEW_FALLBACK, resized } from "@/lib/views";
+import { keepHidden, newDefaultTiles, OVERVIEW_FALLBACK, resized } from "@/lib/views";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
@@ -79,7 +79,7 @@ describe("overview view (15 §5)", () => {
     expect(api.calls).toContainEqual({
       kind: "op",
       name: "dashboards.view",
-      input: { project_id: "prj_app", view_key: "overview" },
+      input: { project_id: "prj_app", view_key: "overview", include_default: true },
     });
   });
 
@@ -197,9 +197,48 @@ describe("overview view (15 §5)", () => {
       ]),
     );
     await user.click(await findByRole("button", { name: "Undo" }));
+    // the server puts the removed row back whole (with the tiles this member cannot see)
     await waitFor(() =>
-      expect(calls[1]).toMatchObject(["save", { scope: "personal", tiles: [{ id: "kpis" }] }]),
+      expect(calls[1]).toEqual([
+        "save",
+        { project_id: "prj_app", view_key: "overview", scope: "personal", restore_id: "dsh_p" },
+      ]),
     );
+  });
+
+  it("reviews a newer default into a personal copy when not an admin", async () => {
+    let saved: Record<string, unknown> | undefined;
+    const api = mockApi({
+      requests: signedIn(member()),
+      ops: ops({
+        "dashboards.view": () =>
+          view({
+            source: "project",
+            id: "dsh_s",
+            tiles: OVERVIEW_FALLBACK.slice(0, 2),
+            base_version: 1,
+            version: 2,
+            update_available: true,
+            updated_at: "2026-11-30T00:00:00Z",
+            default: { version: 2, tiles: OVERVIEW_FALLBACK.slice(1, 3), variables: {} },
+          }),
+        "dashboards.view_save": (input) => {
+          saved = input;
+          return view({ source: "personal", tiles: input.tiles });
+        },
+      }),
+    });
+    const { findByRole, user } = renderRoute(BASE, { api });
+    await user.click(await findByRole("button", { name: "More actions" }));
+    await user.click(await findByRole("menuitem", { name: "Review new default" }));
+    const dialog = await findByRole("dialog", { name: "Review new default" });
+    expect(within(dialog).getByText("Top issues")).toBeTruthy();
+    expect(within(dialog).getByText("Key metrics and chart")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Add new tiles" }));
+    await waitFor(() => expect(saved).toBeTruthy());
+    expect(saved).toMatchObject({ scope: "personal", base_version: 2 });
+    expect(saved).not.toHaveProperty("expected_updated_at");
+    expect(ids(saved?.tiles)).toEqual(["kpis", "top_events", "top_issues"]);
   });
 });
 
@@ -249,6 +288,17 @@ describe("views lib", () => {
     expect(resized({ w: 6, h: 3 }, 96, 120, 80, 104, 16)).toEqual({ w: 7, h: 4 });
     expect(resized({ w: 2, h: 1 }, -1000, -1000, 80, 104, 16)).toEqual({ w: 1, h: 1 });
     expect(resized({ w: 11, h: 7 }, 5000, 5000, 80, 104, 16)).toEqual({ w: 12, h: 8 });
+  });
+
+  it("puts the tiles an edit did not show back at their place", () => {
+    const [a, b, c, d] = OVERVIEW_FALLBACK;
+    // b was not shown; the edit swapped c and a
+    expect(ids(keepHidden([c, a, d], [a, b, c, d], [a, c, d]))).toEqual([
+      "top_issues",
+      "top_events",
+      "kpis",
+      "activity",
+    ]);
   });
 
   it("lists the default's tiles a layout lacks", () => {

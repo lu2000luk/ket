@@ -369,6 +369,11 @@ defmodule Ket.Ops.Dashboards.ViewSave do
           type: :string,
           description: "copy this dashboard's tiles and variables instead (\"Use as Overview\")"
         },
+        restore_id: %Schema{
+          type: :string,
+          description:
+            "the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo)"
+        },
         base_version: %Schema{
           type: :integer,
           minimum: 1,
@@ -394,7 +399,8 @@ defmodule Ket.Ops.Dashboards.ViewSave do
     Saves the tiles (the whole list, in layout order) and variables of a view such as the Overview, for the caller
     (`scope: personal`) or for everyone in the project (`scope: project`, needs insights:admin; it also drops the
     caller's personal layout). `from_dashboard_id` copies a dashboard instead ("Use as Overview"). Tiles the
-    caller may not see stay where they were. Returns the layout the caller now sees.
+    caller may not see stay where they were. `restore_id` puts back a layout a reset removed (with the tiles the
+    caller could not see). Returns the layout the caller now sees.
     """,
     permission: "insights:read",
     scope: :project,
@@ -404,7 +410,6 @@ defmodule Ket.Ops.Dashboards.ViewSave do
     risk: :write,
     toolset: :insights,
     idempotent: true,
-    undo: {:inverse, "dashboards.view_reset"},
     examples: [
       %{
         input: %{
@@ -427,9 +432,11 @@ defmodule Ket.Ops.Dashboards.ViewSave do
     scope = ViewShape.scope(input.scope)
     member = ViewShape.member_id(actor)
 
+    owner = if scope == :personal, do: member
+
     with :ok <- ViewShape.may_write(actor, scope, t),
-         {:ok, attrs} <- attrs(t.project_id, input),
-         visible? = ViewShape.visibility(actor, t),
+         {:ok, attrs} <- attrs(t.project_id, input, owner),
+         visible? = visibility(input, actor, t),
          {:ok, row, before} <-
            Views.save(t.project_id, input.view_key, scope, member, attrs, visible?),
          {:ok, layout} <- Views.resolve(t.project_id, input.view_key, member) do
@@ -441,20 +448,45 @@ defmodule Ket.Ops.Dashboards.ViewSave do
     end
   end
 
-  defp attrs(project_id, %{from_dashboard_id: id} = input) when is_binary(id) do
-    if input.tiles,
-      do: {:error, Error.new(:invalid_input, "pass tiles or from_dashboard_id, not both")},
-      else:
-        with(
-          {:ok, d} <- Dashboards.get(project_id, id),
-          do: {:ok, Map.merge(own(input), %{tiles: d.tiles, variables: d.variables})}
-        )
+  # a restored layout is whole: nothing to put back
+  defp visibility(%{restore_id: id}, _actor, _target) when is_binary(id), do: fn _ -> true end
+  defp visibility(_input, actor, target), do: ViewShape.visibility(actor, target)
+
+  defp attrs(project_id, input, owner) do
+    case Enum.filter([:tiles, :from_dashboard_id, :restore_id], &Map.get(input, &1)) do
+      [:tiles] ->
+        {:ok, own(input)}
+
+      [:from_dashboard_id] ->
+        copy(project_id, input)
+
+      [:restore_id] ->
+        restore(project_id, input, owner)
+
+      _ ->
+        {:error, Error.new(:invalid_input, "pass one of tiles, from_dashboard_id or restore_id")}
+    end
   end
 
-  defp attrs(_project_id, %{tiles: tiles} = input) when is_list(tiles), do: {:ok, own(input)}
+  defp copy(project_id, input) do
+    with {:ok, d} <- Dashboards.get(project_id, input.from_dashboard_id),
+         do: {:ok, Map.merge(own(input), %{tiles: d.tiles, variables: d.variables})}
+  end
 
-  defp attrs(_project_id, _input),
-    do: {:error, Error.new(:invalid_input, "pass the tiles (or from_dashboard_id)")}
+  defp restore(project_id, input, owner) do
+    case Dashboards.removed_view_row(project_id, input.view_key, owner, input.restore_id) do
+      nil ->
+        {:error, Error.new(:not_found, "no removed layout #{input.restore_id} of that scope")}
+
+      row ->
+        {:ok,
+         Map.merge(own(input), %{
+           tiles: row.tiles,
+           variables: row.variables,
+           base_version: row.base_version || 1
+         })}
+    end
+  end
 
   defp own(input),
     do:

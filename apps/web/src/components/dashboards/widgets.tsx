@@ -3,6 +3,7 @@
 // selected KPI drives one large chart (`?metric=`, previous period dashed), one KPI, the top events, the top
 // unresolved issues and the project's recent activity. Each loads, fails and retries on its own; a block the member
 // cannot read is left out (the server already drops it; `widgetAllowed` covers the read-only fallback layout).
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
@@ -130,19 +131,38 @@ const useScope = () => useRouteContext({ from: "/$org/$project/$env" });
 const sum = (ys: number[]) => ys.reduce((a, b) => a + b, 0);
 const is403 = (e: unknown) => e instanceof ApiError && e.status === 403;
 
+/** The Ops each widget reads, refetched by a dashboard's refresh. */
+const WIDGET_OPS: Record<string, string[]> = {
+  kpi_strip: ["events.volume", "ai_spend.query"],
+  kpi: ["events.volume", "ai_spend.query"],
+  "events.top": ["events.volume"],
+  "issues.top_unresolved": ["issues.list"],
+  "audit.recent": ["audit.list"],
+};
+
 /** One widget tile's body, filling its grid cell (`height`: the cell's px from `lg`, else undefined). */
 export function WidgetBody({
   tile,
   range,
   height,
   menu,
+  refresh = 0,
 }: {
   tile: Tile;
   range: Range;
   height?: number;
+  /** a change refetches the widget's data (the dashboard's or the tile's refresh) */
+  refresh?: number;
   /** the tile's menu: in the widget's header, or floating top right over a KPI block */
   menu?: ReactNode;
 }): ReactNode {
+  const qc = useQueryClient();
+  const first = useRef(refresh);
+  useEffect(() => {
+    if (refresh === first.current) return;
+    for (const op of WIDGET_OPS[tile.widget ?? ""] ?? [])
+      void qc.invalidateQueries({ queryKey: [op] });
+  }, [refresh, tile.widget, qc]);
   const name = WIDGET_NAMES[tile.widget ?? ""];
   const title = tile.title || (name ? t(name) : "");
   const floating = menu && <div className="absolute end-2 top-2 z-10">{menu}</div>;

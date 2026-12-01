@@ -2846,6 +2846,8 @@ export interface Schemas {
     created_at?: string;
     created_by?: string | null;
     description?: string | null;
+    /** tiles left out because the caller may not read their data */
+    hidden_tiles?: number;
     /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
     icon?: {
       color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
@@ -10514,6 +10516,8 @@ export interface Ops {
       from_dashboard_id?: string;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo) */
+      restore_id?: string;
       /** personal: the caller's own layout; project: the shared layout everyone sees (insights:admin) */
       scope: "personal" | "project";
       tiles?: Array<{ [key: string]: unknown }>;

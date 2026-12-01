@@ -62,6 +62,19 @@ export const newDefaultTiles = (tiles: Tile[], def: Tile[]): Tile[] => {
   return def.filter((t) => !have.has(t.id));
 };
 
+/**
+ * `next` (an edit of the tiles `shown`) with the other tiles of `draft` put back at their old index, so an edit
+ * never drops a tile it did not show.
+ */
+export function keepHidden(next: Tile[], draft: Tile[], shown: Tile[]): Tile[] {
+  const seen = new Set(shown.map((t) => t.id));
+  const out = [...next];
+  draft.forEach((t, i) => {
+    if (!seen.has(t.id)) out.splice(Math.min(i, out.length), 0, t);
+  });
+  return out;
+}
+
 /** A tile id that is not taken yet (the server would generate one too; the draft needs it for keys and moves). */
 export function newTileId(taken: Tile[]): string {
   const ids = new Set(taken.map((t) => t.id));

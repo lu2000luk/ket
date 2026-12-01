@@ -2,7 +2,8 @@ defmodule Ket.Ops.Dashboards.Dashboard do
   @moduledoc false
   # the saved dashboard (`dsh_`) and the shared schemas of `dashboards.*` (02 §10.9, §15)
   require OpenApiSpex
-  alias Ket.Insights.Dashboards
+  alias Ket.Insights.{Dashboards, Views}
+  alias Ket.Ops.Dashboards.ViewShape
   alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
@@ -54,6 +55,10 @@ defmodule Ket.Ops.Dashboards.Dashboard do
       name: %Schema{type: :string},
       description: %Schema{type: :string, nullable: true},
       tiles: %Schema{type: :array, items: %Schema{type: :object, additionalProperties: true}},
+      hidden_tiles: %Schema{
+        type: :integer,
+        description: "tiles left out because the caller may not read their data"
+      },
       variables: %Schema{type: :object, additionalProperties: true},
       icon: Icon.schema(),
       created_by: %Schema{type: :string, nullable: true},
@@ -65,9 +70,32 @@ defmodule Ket.Ops.Dashboards.Dashboard do
   @fields [:id, :project_id, :name, :description, :tiles, :variables, :icon, :created_by]
 
   @doc false
-  def render(d),
+  # tiles whose data the caller may not read are left out and counted (15 §5.3)
+  def render(d, actor, target), do: render(d, ViewShape.visibility(actor, target))
+
+  @doc false
+  def render(d, visible?) do
+    {shown, hidden} = Enum.split_with(d.tiles, visible?)
+
+    d
+    |> Map.take(@fields)
+    |> Map.merge(%{
+      tiles: shown,
+      hidden_tiles: length(hidden),
+      created_at: d.inserted_at,
+      updated_at: d.updated_at
+    })
+  end
+
+  @doc false
+  # a write of the whole tile list keeps the tiles the caller cannot see at their old positions (15 §5.3)
+  def keep_hidden(tiles, old_tiles, actor, target),
     do:
-      d |> Map.take(@fields) |> Map.merge(%{created_at: d.inserted_at, updated_at: d.updated_at})
+      Views.merge_hidden(
+        tiles |> Jason.encode!() |> Jason.decode!(),
+        old_tiles,
+        ViewShape.visibility(actor, target)
+      )
 
   @doc false
   def example(overrides \\ %{}),
@@ -88,6 +116,7 @@ defmodule Ket.Ops.Dashboards.Dashboard do
             },
             %{"id" => "t5e6f7a8b", "type" => "text", "text" => "## Notes", "w" => 6, "h" => 2}
           ],
+          hidden_tiles: 0,
           variables: %{"range" => "30d", "interval" => "day"},
           created_by: "mem_01h455vb4pex5vsknk084sn02q",
           created_at: "2026-03-01T10:00:00.000Z",
@@ -186,7 +215,7 @@ defmodule Ket.Ops.Dashboards.Create do
     with {:ok, icon} <- Icon.attrs(input, opts),
          attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :icon]) |> Map.merge(icon),
          {:ok, d} <- Dashboards.create(project_id, attrs, actor.id) do
-      {:ok, Dashboard.render(d), %{name: [nil, d.name]}}
+      {:ok, Dashboard.render(d, actor, opts[:target]), %{name: [nil, d.name]}}
     end
   end
 end
@@ -264,11 +293,17 @@ defmodule Ket.Ops.Dashboards.Update do
            input |> Ket.Op.params() |> Map.drop([:project_id, :id, :icon]) |> Map.merge(icon),
          {:ok, old} <- Dashboards.get(project_id, input.id),
          :ok <- renamable(actor, input.name, opts[:target]),
+         attrs = with_hidden(attrs, old, actor, opts[:target]),
          {:ok, d} <- Dashboards.update(project_id, input.id, attrs) do
-      {:ok, Dashboard.render(d),
+      {:ok, Dashboard.render(d, actor, opts[:target]),
        Dashboard.diff(old, d, Map.keys(attrs) -- [:expected_updated_at])}
     end
   end
+
+  defp with_hidden(%{tiles: tiles} = attrs, old, actor, target) when is_list(tiles),
+    do: %{attrs | tiles: Dashboard.keep_hidden(tiles, old.tiles, actor, target)}
+
+  defp with_hidden(attrs, _old, _actor, _target), do: attrs
 
   # R-19: a key matched to some names cannot rename a dashboard out of its reach
   defp renamable(_actor, nil, _target), do: :ok
@@ -312,9 +347,9 @@ defmodule Ket.Ops.Dashboards.Delete do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     with {:ok, d} <- Dashboards.delete(opts[:target].project_id, input.id),
-         do: {:ok, Dashboard.render(d), %{deleted_at: [nil, d.deleted_at]}}
+         do: {:ok, Dashboard.render(d, actor, opts[:target]), %{deleted_at: [nil, d.deleted_at]}}
   end
 end
 
@@ -327,8 +362,10 @@ defmodule Ket.Ops.Dashboards.Get do
   use Ket.Op,
     name: "dashboards.get",
     summary: "Get a dashboard",
-    description:
-      "Returns one dashboard of the project with its tiles and variables; run each tile's insight with insights.run.",
+    description: """
+    Returns one dashboard of the project with its tiles and variables; run each tile's insight with insights.run.
+    Tiles whose data the caller may not read are left out and counted in hidden_tiles.
+    """,
     permission: "insights:read",
     resource_key: {:dashboard, {Ket.Ops.Dashboards.Dashboard, :name_of}},
     scope: :project,
@@ -349,9 +386,9 @@ defmodule Ket.Ops.Dashboards.Get do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     with {:ok, d} <- Dashboards.get(opts[:target].project_id, input.id),
-         do: {:ok, Dashboard.render(d)}
+         do: {:ok, Dashboard.render(d, actor, opts[:target])}
   end
 end
 
@@ -359,7 +396,7 @@ defmodule Ket.Ops.Dashboards.List do
   @moduledoc "Op `dashboards.list` (02 §15)."
 
   alias Ket.Insights.Dashboards
-  alias Ket.Ops.Dashboards.Dashboard
+  alias Ket.Ops.Dashboards.{Dashboard, ViewShape}
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
@@ -426,10 +463,11 @@ defmodule Ket.Ops.Dashboards.List do
     with {:ok, {rows, next, total}} <- Dashboards.page(t.project_id, Page.opts(input)) do
       # R-19: a key whose grants match dashboard names sees only those
       rows = Ket.Authz.filter_keys(actor, "insights:read", t, "dashboard", rows, & &1.name)
+      visible? = ViewShape.visibility(actor, t)
 
       {:ok,
        %{
-         dashboards: Enum.map(rows, &Dashboard.render/1),
+         dashboards: Enum.map(rows, &Dashboard.render(&1, visible?)),
          next: next,
          total: Page.total(actor, total)
        }}
@@ -495,10 +533,10 @@ defmodule Ket.Ops.Dashboards.AddTile do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     with {:ok, d, tile} <-
            Dashboards.add_tile(opts[:target].project_id, input.id, input.tile, input.index),
-         do: {:ok, Dashboard.render(d), %{tile: [nil, tile]}}
+         do: {:ok, Dashboard.render(d, actor, opts[:target]), %{tile: [nil, tile]}}
   end
 end
 
@@ -553,12 +591,12 @@ defmodule Ket.Ops.Dashboards.RemoveTile do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     project_id = opts[:target].project_id
 
     with {:ok, old} <- Dashboards.get(project_id, input.id),
          {:ok, d} <- Dashboards.remove_tile(project_id, input.id, input.tile_id) do
-      {:ok, Dashboard.render(d),
+      {:ok, Dashboard.render(d, actor, opts[:target]),
        %{tile: [Enum.find(old.tiles, &(&1["id"] == input.tile_id)), nil]}}
     end
   end
@@ -607,7 +645,8 @@ defmodule Ket.Ops.Dashboards.LayoutUpdate do
     summary: "Reorder and resize a dashboard's tiles",
     description: """
     Sets the layout of a dashboard: `layout` names every tile once, in the new order, with an optional new width
-    (`w`, twelfths) and height (`h`, rows). Tile contents are unchanged.
+    (`w`, twelfths) and height (`h`, rows). Tile contents are unchanged; tiles the caller may not see (left out of
+    dashboards.get) keep their place.
     """,
     permission: "insights:write",
     resource_key: {:dashboard, {Ket.Ops.Dashboards.Dashboard, :name_of}},
@@ -631,12 +670,16 @@ defmodule Ket.Ops.Dashboards.LayoutUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     project_id = opts[:target].project_id
 
     with {:ok, old} <- Dashboards.get(project_id, input.id),
-         {:ok, d} <- Dashboards.layout(project_id, input.id, input.layout) do
-      {:ok, Dashboard.render(d), Dashboard.diff(old, d, [:tiles])}
+         layout =
+           input.layout
+           |> Dashboard.keep_hidden(old.tiles, actor, opts[:target])
+           |> Enum.map(&Map.take(&1, ~w(id w h))),
+         {:ok, d} <- Dashboards.layout(project_id, input.id, layout) do
+      {:ok, Dashboard.render(d, actor, opts[:target]), Dashboard.diff(old, d, [:tiles])}
     end
   end
 end
@@ -695,12 +738,12 @@ defmodule Ket.Ops.Dashboards.VariablesUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     project_id = opts[:target].project_id
 
     with {:ok, old} <- Dashboards.get(project_id, input.id),
          {:ok, d} <- Dashboards.variables(project_id, input.id, input.variables) do
-      {:ok, Dashboard.render(d), Dashboard.diff(old, d, [:variables])}
+      {:ok, Dashboard.render(d, actor, opts[:target]), Dashboard.diff(old, d, [:variables])}
     end
   end
 end

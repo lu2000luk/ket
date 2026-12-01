@@ -2,15 +2,15 @@
 // dashboard layout of widget and insight tiles. Ket ships the default (a KPI strip driving one large chart, the top
 // events, the top unresolved issues, recent activity); "Customize" (from `md`) edits it in place: add, remove,
 // resize and rearrange tiles, then "Save for me" (a personal layout) or "Save for everyone" (`insights:admin`).
-// The ⋯ menu resets either and copies the view to a dashboard. The range sits top right (`?range=`), the selected
+// The ⋯ menu resets either, reviews a newer Ket default and copies the view to a dashboard. The range sits top right (`?range=`), the selected
 // KPI in `?metric=`. Tiles the member cannot read are left out; each fails on its own.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BarChart3, ChevronDown, LayoutGrid, Plus, RotateCcw, Sparkles, Type } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import type { TileContext } from "@/components/dashboards/tile";
-import { ViewGrid } from "@/components/dashboards/view-grid";
+import { tileName, ViewGrid } from "@/components/dashboards/view-grid";
 import { METRICS, WIDGET_NAMES, widgetAllowed } from "@/components/dashboards/widgets";
 import { TimeRangePicker, useRange } from "@/components/filter-bar";
 import { SaveDialog } from "@/components/insights/dialogs";
@@ -18,6 +18,15 @@ import { Page, PageHeader } from "@/components/page";
 import { ChartSkeleton, Delayed, NoAccess } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Menu,
   MenuItem,
@@ -36,6 +45,7 @@ import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import {
   type DashboardView,
+  keepHidden,
   newDefaultTiles,
   newTileId,
   OVERVIEW_FALLBACK,
@@ -54,19 +64,30 @@ function Overview() {
   const readsViews = can(project, "insights:read");
   const admin = can(project, "insights:admin");
   const viewInput = { project_id: project.id, view_key: VIEW };
-  const viewKey = ["dashboards.view", viewInput];
-  const q = useOpQuery<DashboardView>("dashboards.view", viewInput, { enabled: readsViews });
+  // with Ket's default, for the review of a newer one
+  const viewQuery = { ...viewInput, include_default: true };
+  const viewKey = ["dashboards.view", viewQuery];
+  const q = useOpQuery<DashboardView>("dashboards.view", viewQuery, { enabled: readsViews });
   // without the view (no insights:read, an error) Ket's default draws read-only, so the Overview never goes blank
   const fallback = !readsViews || q.isError;
   const view = q.data;
   const [range] = useRange(view ? savedRange(view.variables) : "7d");
   const [draft, setDraft] = useState<Tile[] | null>(null);
-  const [dialog, setDialog] = useState<"insight" | "text" | "copy" | { text: Tile } | null>(null);
+  const [dialog, setDialog] = useState<
+    "insight" | "text" | "copy" | "review" | { text: Tile } | null
+  >(null);
   const editing = draft !== null;
   const saved = fallback ? OVERVIEW_FALLBACK : (view?.tiles ?? []);
-  const tiles = (draft ?? saved).filter(
-    (x) => x.type !== "widget" || widgetAllowed(x, project, org),
-  );
+  const shown = (list: Tile[]) =>
+    list.filter((x) => x.type !== "widget" || widgetAllowed(x, project, org));
+  // display only: moves and resizes go back into the whole draft, so a tile left out here is never dropped
+  const tiles = shown(draft ?? saved);
+  const customize = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editing) customize.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const needsInsights = editing || tiles.some((x) => x.insight_id);
   const insights = useOpQuery<{ insights: SavedInsight[] }>(
     "insights.list",
@@ -79,7 +100,12 @@ function Overview() {
     { enabled: editing },
   );
 
-  const put = (v: DashboardView) => qc.setQueryData(viewKey, v);
+  // saves and resets answer without Ket's default; it does not change, so keep the one read
+  const put = (v: DashboardView) =>
+    qc.setQueryData<DashboardView>(viewKey, (old) => ({
+      ...v,
+      default: v.default ?? old?.default,
+    }));
   const save = useOpMutation<DashboardView>("dashboards.view_save", {
     onError: (e) => toast.error(e),
   });
@@ -113,6 +139,7 @@ function Overview() {
         onSuccess: (v) => {
           put(v);
           setDraft(null);
+          setDialog(null);
           toast.success(t(scope === "project" ? "views.saved_everyone" : "views.saved_me"));
         },
       },
@@ -124,14 +151,11 @@ function Overview() {
       {
         onSuccess: (v) => {
           put(v);
-          if (before)
+          // the server puts the removed layout back whole, with the tiles this member cannot see
+          if (before?.id && before.source === scope)
             toast.undo(
               t(scope === "project" ? "views.reset_default_done" : "views.reset_mine_done"),
-              () =>
-                save.mutate(
-                  { ...viewInput, scope, tiles: before.tiles, variables: before.variables },
-                  { onSuccess: put },
-                ),
+              () => save.mutate({ ...viewInput, scope, restore_id: before.id }, { onSuccess: put }),
             );
         },
       },
@@ -139,7 +163,8 @@ function Overview() {
   };
   const addTile = (tile: Omit<Tile, "id">) =>
     setDraft((d) => (d ? [...d, { ...tile, id: newTileId(d) } as Tile] : d));
-  const removeTile = (tile: Tile, index: number) => {
+  const removeTile = (tile: Tile) => {
+    const index = (draft ?? []).findIndex((x) => x.id === tile.id);
     setDraft((d) => (d ? d.filter((x) => x.id !== tile.id) : d));
     toast.undo(t("dash.tile_removed"), () =>
       setDraft((d) => (d ? [...d.slice(0, index), tile, ...d.slice(index)] : d)),
@@ -154,9 +179,12 @@ function Overview() {
     sqlVariables: sqlVariables(range, view?.variables ?? {}),
     refresh: 0,
   };
-  const updates = view?.update_available
-    ? newDefaultTiles(view.tiles, view.default?.tiles ?? [])
-    : [];
+  const def = view?.update_available ? view.default : undefined;
+  const updates = def ? newDefaultTiles(view?.tiles ?? [], def.tiles) : [];
+  const notInDefault = def ? newDefaultTiles(def.tiles, view?.tiles ?? []) : [];
+  // a member without insights:admin reviews into a personal copy of the shared layout
+  const reviewScope = admin && view?.source === "project" ? "project" : "personal";
+  const insightMap = new Map((insights.data?.insights ?? []).map((i) => [i.id, i]));
 
   return (
     <Page>
@@ -198,6 +226,7 @@ function Overview() {
               view &&
               !fallback && (
                 <Button
+                  ref={customize}
                   variant="outline"
                   className="hidden md:inline-flex"
                   onClick={() => setDraft(view.tiles)}
@@ -218,20 +247,10 @@ function Overview() {
                   {t("views.reset_mine")}
                 </MenuItem>
               )}
-              {updates.length > 0 && (
-                <MenuItem
-                  onClick={() =>
-                    saveAs(
-                      view.source === "project" ? "project" : "personal",
-                      [...view.tiles, ...updates],
-                      {
-                        base_version: view.version,
-                      },
-                    )
-                  }
-                >
+              {def && (
+                <MenuItem onClick={() => setDialog("review")}>
                   <Sparkles aria-hidden />
-                  {t("views.add_new_default", { n: updates.length })}
+                  {t("views.review_default")}
                 </MenuItem>
               )}
               {can(project, "insights:write") && (
@@ -240,7 +259,7 @@ function Overview() {
                   {t("views.save_as_dashboard")}
                 </MenuItem>
               )}
-              {admin && view.source === "project" && (
+              {admin && view.project_customized && (
                 <>
                   <MenuSeparator />
                   <MenuItem variant="destructive" onClick={() => resetTo("project")}>
@@ -264,18 +283,21 @@ function Overview() {
         <ViewGrid
           tiles={tiles}
           ctx={ctx}
-          insights={new Map((insights.data?.insights ?? []).map((i) => [i.id, i]))}
+          insights={insightMap}
           insightsLoading={insights.isPending && needsInsights}
           base={base}
           editing={editing}
-          onChange={setDraft}
+          onChange={(next) => setDraft((d) => (d ? keepHidden(next, d, shown(d)) : d))}
           onRemove={removeTile}
           onEditText={(tile) => setDialog({ text: tile })}
         />
       )}
 
       {editing && (
-        <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-popover px-4 py-3 transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:transition-opacity">
+        <section
+          aria-label={t("views.customize")}
+          className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-popover px-4 py-3 transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:transition-opacity"
+        >
           {(view?.hidden_tiles ?? 0) > 0 && (
             <p className="text-meta text-muted-foreground">
               {t("views.hidden_kept", { n: view?.hidden_tiles ?? 0 })}
@@ -301,9 +323,61 @@ function Overview() {
               </Button>
             )}
           </div>
-        </div>
+        </section>
       )}
 
+      <Dialog open={dialog === "review"} onOpenChange={(o) => !o && setDialog(null)}>
+        <DialogPopup className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("views.review_default")}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel className="flex flex-col gap-4">
+            {[
+              { label: t("views.default_new"), list: updates },
+              { label: t("views.default_missing"), list: notInDefault },
+            ].map(
+              (g) =>
+                g.list.length > 0 && (
+                  <section key={g.label} className="flex flex-col gap-1">
+                    <h3 className="font-medium text-meta text-muted-foreground">{g.label}</h3>
+                    <ul className="flex flex-col gap-1">
+                      {g.list.map((x) => (
+                        <li key={x.id}>
+                          {tileName(x, x.insight_id ? insightMap.get(x.insight_id) : undefined)}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ),
+            )}
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
+            <Button
+              variant="outline"
+              disabled={save.isPending}
+              onClick={() =>
+                def &&
+                saveAs(reviewScope, def.tiles, {
+                  variables: def.variables,
+                  base_version: def.version,
+                })
+              }
+            >
+              {t("views.replace_default")}
+            </Button>
+            <Button
+              loading={save.isPending}
+              onClick={() =>
+                view &&
+                saveAs(reviewScope, [...view.tiles, ...updates], { base_version: view.version })
+              }
+            >
+              {t(updates.length > 0 ? "views.add_new_tiles" : "views.keep_mine")}
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
       <InsightPickerDialog
         open={dialog === "insight"}
         insights={insights.data?.insights ?? []}

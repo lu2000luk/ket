@@ -14594,6 +14594,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "hidden_tiles": {
+            "description": "tiles left out because the caller may not read their data",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "icon": {
             "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
             "nullable": true,
@@ -35177,7 +35183,7 @@
     "/api/v1/projects/{project_id}/dashboards/{id}/layout": {
       "put": {
         "callbacks": {},
-        "description": "Sets the layout of a dashboard: `layout` names every tile once, in the new order, with an optional new width\n(`w`, twelfths) and height (`h`, rows). Tile contents are unchanged.\n",
+        "description": "Sets the layout of a dashboard: `layout` names every tile once, in the new order, with an optional new width\n(`w`, twelfths) and height (`h`, rows). Tile contents are unchanged; tiles the caller may not see (left out of\ndashboards.get) keep their place.\n",
         "operationId": "dashboards.layout_update",
         "parameters": [
           {
@@ -35270,6 +35276,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -37179,6 +37186,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -38172,6 +38180,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -51951,6 +51960,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -78767,7 +78777,7 @@
       },
       "put": {
         "callbacks": {},
-        "description": "Saves the tiles (the whole list, in layout order) and variables of a view such as the Overview, for the caller\n(`scope: personal`) or for everyone in the project (`scope: project`, needs insights:admin; it also drops the\ncaller's personal layout). `from_dashboard_id` copies a dashboard instead (\"Use as Overview\"). Tiles the\ncaller may not see stay where they were. Returns the layout the caller now sees.\n",
+        "description": "Saves the tiles (the whole list, in layout order) and variables of a view such as the Overview, for the caller\n(`scope: personal`) or for everyone in the project (`scope: project`, needs insights:admin; it also drops the\ncaller's personal layout). `from_dashboard_id` copies a dashboard instead (\"Use as Overview\"). Tiles the\ncaller may not see stay where they were. `restore_id` puts back a layout a reset removed (with the tiles the\ncaller could not see). Returns the layout the caller now sees.\n",
         "operationId": "dashboards.view_save",
         "parameters": [
           {
@@ -78817,6 +78827,12 @@
                   },
                   "from_dashboard_id": {
                     "description": "copy this dashboard's tiles and variables instead (\"Use as Overview\")",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "restore_id": {
+                    "description": "the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo)",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -90137,6 +90153,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -90212,7 +90229,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Returns one dashboard of the project with its tiles and variables; run each tile's insight with insights.run.",
+        "description": "Returns one dashboard of the project with its tiles and variables; run each tile's insight with insights.run.\nTiles whose data the caller may not read are left out and counted in hidden_tiles.\n",
         "operationId": "dashboards.get",
         "parameters": [
           {
@@ -90251,6 +90268,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -90475,6 +90493,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -113158,6 +113177,7 @@
                           "created_at": "2026-03-01T10:00:00.000Z",
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                           "description": "Weekly growth review",
+                          "hidden_tiles": 0,
                           "id": "dsh_01h455vb4pex5vsknk084sn02q",
                           "name": "Growth",
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -113373,6 +113393,7 @@
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "description": "Weekly growth review",
+                      "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",

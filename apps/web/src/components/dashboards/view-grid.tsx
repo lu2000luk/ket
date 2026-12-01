@@ -2,7 +2,14 @@
 // tile's content is inert under a small toolbar: a drag handle (drag onto another tile, or focus it and press
 // Left/Right), a menu (size, move, edit text, remove) and a resize corner that snaps to twelfths and rows.
 import { Ellipsis, GripVertical, Trash2 } from "lucide-react";
-import { type CSSProperties, Fragment, type PointerEvent, type RefObject, useRef } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+} from "react";
 import {
   DashboardTile,
   GAP_PX,
@@ -42,6 +49,12 @@ const READ_ONLY: TileActions = {
   onEditText: () => {},
 };
 
+/** A tile's name for labels: its title, its insight's name or its widget's. */
+export const tileName = (tile: Tile, ins?: SavedInsight) =>
+  tile.title ||
+  ins?.name ||
+  (tile.widget && WIDGET_NAMES[tile.widget] ? t(WIDGET_NAMES[tile.widget]) : t("dash.tile"));
+
 export function ViewGrid({
   tiles,
   ctx,
@@ -60,15 +73,15 @@ export function ViewGrid({
   base: string;
   editing: boolean;
   onChange: (tiles: Tile[]) => void;
-  onRemove: (tile: Tile, index: number) => void;
+  onRemove: (tile: Tile) => void;
   onEditText: (tile: Tile) => void;
 }) {
   const reorder = useReorder(tiles, onChange, "x");
   const grid = useRef<HTMLElement>(null);
-  const nameOf = (tile: Tile, ins?: SavedInsight) =>
-    tile.title ||
-    ins?.name ||
-    (tile.widget && WIDGET_NAMES[tile.widget] ? t(WIDGET_NAMES[tile.widget]) : t("dash.tile"));
+  // entering edit mode moves focus to the first tile's handle (the Customize button it replaced is gone)
+  useEffect(() => {
+    if (editing) grid.current?.querySelector<HTMLElement>("[data-reorder-handle]")?.focus();
+  }, [editing]);
 
   return (
     <section
@@ -93,7 +106,7 @@ export function ViewGrid({
         );
         if (!editing) return <Fragment key={tile.id}>{body}</Fragment>;
         const place = tileSpan(tile);
-        const name = nameOf(tile, ins);
+        const name = tileName(tile, ins);
         const setSize = (w: number, h: number) =>
           onChange(tiles.map((x) => (x.id === tile.id ? { ...x, w, h } : x)));
         return (
@@ -138,7 +151,7 @@ export function ViewGrid({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={t("views.remove_tile", { name })}
-                onClick={() => onRemove(tile, i)}
+                onClick={() => onRemove(tile)}
               >
                 <Trash2 aria-hidden />
               </Button>

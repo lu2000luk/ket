@@ -160,8 +160,11 @@ export function DashboardTile({
   const span = fill ? "h-full" : placed.className;
   const style = fill ? undefined : placed.style;
   const bodyPx = tilePx(tile.h) - HEADER_PX - GAP_PX;
+  // a widget's own refresh only where its menu exists anyway (the Overview's widgets stay menu-free)
   const onRefresh =
-    tile.type === "text" || tile.type === "widget" ? undefined : () => setRefreshing((n) => n + 1);
+    tile.type === "text" || (tile.type === "widget" && !actions.canWrite)
+      ? undefined
+      : () => setRefreshing((n) => n + 1);
   const menu =
     actions.canWrite || onRefresh || (insight && href) ? (
       <TileMenu
@@ -181,6 +184,7 @@ export function DashboardTile({
           range={ctx.range}
           height={lg ? tilePx(tile.h) : undefined}
           menu={menu}
+          refresh={ctx.refresh + refreshing}
         />
       </div>
     );

@@ -144,6 +144,83 @@ defmodule Ket.Ops.DashboardViewsTest do
              [%{"id" => "x"}, %{"id" => "a"}, %{"id" => "y"}]
   end
 
+  test "restore_id puts back a reset layout whole, with the tiles the restorer cannot see", c do
+    tiles = [
+      %{"id" => "activity", "type" => "widget", "widget" => "audit.recent"},
+      %{"id" => "kpis", "type" => "widget", "widget" => "kpi_strip"}
+    ]
+
+    {:ok, %{id: id}} =
+      run(c, :owner, "dashboards.view_save", %{
+        "view_key" => "overview",
+        "scope" => "project",
+        "tiles" => tiles
+      })
+
+    restore = fn scope ->
+      run(c, :padmin, "dashboards.view_save", %{
+        "view_key" => "overview",
+        "scope" => scope,
+        "restore_id" => id
+      })
+    end
+
+    assert {:error, %Error{code: :not_found}} = restore.("project")
+
+    assert {:ok, %{source: "default"}} =
+             run(c, :padmin, "dashboards.view_reset", %{
+               "view_key" => "overview",
+               "scope" => "project"
+             })
+
+    assert {:error, %Error{code: :not_found}} = restore.("personal")
+    assert {:ok, %{source: "project", hidden_tiles: 1}} = restore.("project")
+    assert {:ok, v} = run(c, :owner, "dashboards.view", %{"view_key" => "overview"})
+    assert ids(v) == ~w(activity kpis)
+
+    assert {:error, %Error{code: :invalid_input}} =
+             run(c, :owner, "dashboards.view_save", %{
+               "view_key" => "overview",
+               "scope" => "project",
+               "tiles" => [],
+               "restore_id" => id
+             })
+  end
+
+  test "dashboards leave out the tiles the caller cannot see, and writes keep them", c do
+    {:ok, d} =
+      run(c, :owner, "dashboards.create", %{
+        "name" => "D",
+        "tiles" => [
+          %{"id" => "activity", "type" => "widget", "widget" => "audit.recent"},
+          %{"id" => "note", "type" => "text", "text" => "hi"}
+        ]
+      })
+
+    get = &run(c, &1, "dashboards.get", %{"id" => d.id})
+    assert {:ok, %{hidden_tiles: 1} = seen} = get.(:padmin)
+    assert ids(seen) == ["note"]
+
+    assert {:ok, %{hidden_tiles: 1}} =
+             run(c, :padmin, "dashboards.layout_update", %{
+               "id" => d.id,
+               "layout" => [%{"id" => "note", "w" => 12}]
+             })
+
+    assert {:ok, %{hidden_tiles: 0, tiles: [%{"id" => "activity"}, %{"id" => "note", "w" => 12}]}} =
+             get.(:owner)
+
+    assert {:ok, _} =
+             run(c, :padmin, "dashboards.update", %{
+               "id" => d.id,
+               "tiles" => [%{"id" => "n2", "type" => "text", "text" => "new"}]
+             })
+
+    assert {:ok, seen} = get.(:owner)
+    assert ids(seen) == ~w(activity n2)
+    assert {:ok, %{dashboards: [%{hidden_tiles: 1}]}} = run(c, :padmin, "dashboards.list", %{})
+  end
+
   test "Use as Overview copies a dashboard; conflicts on expected_updated_at", c do
     {:ok, d} =
       run(c, :owner, "dashboards.create", %{
