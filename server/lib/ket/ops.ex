@@ -165,6 +165,7 @@ defmodule Ket.Ops do
     Ket.Ops.AI.OnlineEvals.List,
     Ket.Ops.AI.OnlineEvals.Update,
     Ket.Ops.AI.Playground.Run,
+    Ket.Ops.AI.Playground.Stream,
     Ket.Ops.AI.Prompts.Create,
     Ket.Ops.AI.Prompts.CreateVersion,
     Ket.Ops.AI.Prompts.Delete,

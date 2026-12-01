@@ -197,7 +197,13 @@ export interface PromptVersion {
 }
 
 export interface PlaygroundResult {
+  /** position in the run's targets */
+  index?: number;
   model?: string;
+  /** the call's row in the AI request log */
+  request_id?: string | null;
+  /** time to the first token (streamed runs) */
+  ttft_ms?: number | null;
   ok?: boolean;
   text?: string | null;
   error?: { code?: string; message?: string } | null;

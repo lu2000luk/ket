@@ -31,7 +31,8 @@ defmodule KetWeb.OpsRouter do
   sensitive, method and path; public like the document), `POST /api/v1/batch`
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
   rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`, and `scripts.scratch_stream` through
-  `KetWeb.ScratchStream` when the request accepts `text/event-stream`.
+  `KetWeb.ScratchStream` and `ai_playground.stream` through `KetWeb.PlaygroundStream` when the request accepts
+  `text/event-stream`.
 
   Dashboard calls authenticate with the `ket_session` cookie instead (`KetWeb.Session.rest_actor/1`; `x-ket-csrf` on
   every non-GET): the member acts in the org of the resource each call names. Ops declared `sensitive: true`
@@ -46,7 +47,7 @@ defmodule KetWeb.OpsRouter do
 
   alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias Ket.Insights.Shares
-  alias KetWeb.{EventsTail, Problem, RequestId, ScratchStream, Session}
+  alias KetWeb.{EventsTail, PlaygroundStream, Problem, RequestId, ScratchStream, Session}
 
   @max_body 8 * 1024 * 1024
   @max_batch 50
@@ -142,11 +143,11 @@ defmodule KetWeb.OpsRouter do
       {:ok, "events.tail", %{"env_id" => env_id}} ->
         EventsTail.call(conn, env_id, rid)
 
-      # 03 §22: SSE for an EventSource, the buffered page as JSON otherwise
-      {:ok, "scripts.scratch_stream", params} ->
+      # 03 §22, 04 §15.2: SSE for an EventSource, the Op's JSON answer otherwise
+      {:ok, name, params} when name in ["scripts.scratch_stream", "ai_playground.stream"] ->
         if event_stream?(conn),
-          do: ScratchStream.call(conn, params, rid),
-          else: op_route(conn, rid, "scripts.scratch_stream", params)
+          do: sse_route(conn, rid, name, params),
+          else: op_route(conn, rid, name, params)
 
       # 08 §2.14: the only public Op, its token is the credential
       {:ok, "shares.view", _} ->
@@ -233,6 +234,12 @@ defmodule KetWeb.OpsRouter do
       {:error, secs} -> {:error, secs}
     end
   end
+
+  defp sse_route(conn, rid, "scripts.scratch_stream", params),
+    do: ScratchStream.call(conn, params, rid)
+
+  defp sse_route(conn, rid, "ai_playground.stream", params),
+    do: PlaygroundStream.call(conn, params, rid)
 
   defp event_stream?(conn),
     do: conn |> get_req_header("accept") |> Enum.any?(&String.contains?(&1, "text/event-stream"))

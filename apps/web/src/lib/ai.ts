@@ -254,6 +254,9 @@ export interface PresetTemplate {
   log_level?: "none" | "metadata" | "full";
 }
 
+/** A request preset name, as the presets pages accept it. */
+export const PRESET_NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+
 export interface Preset {
   id: string;
   name: string;

@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { type Preset, parseJson } from "@/lib/ai";
+import { PRESET_NAME, type Preset, parseJson } from "@/lib/ai";
 import { useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatAgo, t } from "@/lib/i18n";
@@ -30,7 +30,7 @@ import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/presets/")({ component: PresetsPage });
 
-const NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+const NAME = PRESET_NAME;
 
 function PresetsPage() {
   const { project, env } = Route.useRouteContext();
