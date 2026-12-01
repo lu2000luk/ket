@@ -422,6 +422,7 @@ defmodule Ket.Ops do
     Ket.Ops.Surveys.List,
     Ket.Ops.Surveys.Results,
     Ket.Ops.Surveys.SetState,
+    Ket.Ops.Surveys.SubmitTest,
     Ket.Ops.Surveys.Update,
     Ket.Ops.ConsentConfigs.Update,
     Ket.Ops.ConsentRecords.List,

@@ -429,6 +429,140 @@ defmodule Ket.FeedbackSurveysTriageTest do
                })
     end
 
+    # owner item 3h: logic, Other / None answers and test responses
+    test "logic decides what is required; Other text and None; test responses stay out", c do
+      {:ok, s} =
+        op(c, "surveys.create", %{
+          "project_id" => c.prj.id,
+          "key" => "branch",
+          "name" => "Branch",
+          "questions" => [
+            %{
+              "id" => "nps",
+              "type" => "nps",
+              "prompt" => "Recommend us?",
+              "required" => true,
+              "logic" => [%{"if" => "gte", "value" => 9, "goto" => "end"}]
+            },
+            %{
+              "id" => "why",
+              "type" => "open_text",
+              "prompt" => "What went wrong?",
+              "required" => true
+            },
+            %{
+              "id" => "use",
+              "type" => "multi_choice",
+              "prompt" => "Where?",
+              "choices" => [
+                %{"value" => "web", "label" => "Web"},
+                %{"value" => "ios", "label" => "iOS"}
+              ],
+              "other" => true,
+              "none" => true
+            }
+          ]
+        })
+
+      assert [_, _, %{"other" => true, "none" => true}] = s.questions
+
+      # still a draft: an SDK response is refused, a test response is taken
+      assert {:error, %Error{details: %{reason: "survey_id"}}} = respond(c, s, %{"nps" => 10})
+
+      # a promoter ends after the score: "why" (required) is off the path, its stray answer dropped
+      assert {:ok, %{answers: %{"nps" => 10}, feedback_id: t1}} =
+               op(c, "surveys.submit_test", %{
+                 "env_id" => c.env.id,
+                 "survey_id" => "branch",
+                 "answers" => %{"nps" => 10, "why" => "nothing"}
+               })
+
+      # a detractor must say why; Other carries its text, None is exclusive
+      assert {:error, %Error{details: %{reason: "answers"}}} =
+               op(c, "surveys.submit_test", %{
+                 "env_id" => c.env.id,
+                 "survey_id" => s.id,
+                 "answers" => %{"nps" => 2}
+               })
+
+      assert {:error, %Error{code: :invalid_input}} =
+               op(c, "surveys.submit_test", %{
+                 "env_id" => c.env.id,
+                 "survey_id" => s.id,
+                 "answers" => %{"nps" => 2, "why" => "slow", "use" => ["none", "web"]}
+               })
+
+      assert {:ok, %{answers: a2}} =
+               op(c, "surveys.submit_test", %{
+                 "env_id" => c.env.id,
+                 "survey_id" => s.id,
+                 "answers" => %{
+                   "nps" => 2,
+                   "why" => "slow",
+                   "use" => ["web", "other"],
+                   "use.other" => "Android"
+                 }
+               })
+
+      assert a2 == %{
+               "nps" => 2,
+               "why" => "slow",
+               "use" => ["web", "other"],
+               "use.other" => "Android"
+             }
+
+      # an Other text without Other picked is dropped
+      assert {:ok, %{answers: a3}} =
+               op(c, "surveys.submit_test", %{
+                 "env_id" => c.env.id,
+                 "survey_id" => s.id,
+                 "answers" => %{"nps" => 5, "why" => "meh", "use" => ["none"], "use.other" => "x"}
+               })
+
+      assert a3 == %{"nps" => 5, "why" => "meh", "use" => ["none"]}
+
+      row = Repo.get!(Entry, t1)
+      assert row.metadata["test"] == true and row.source == "survey" and row.user_id == nil
+
+      # a client cannot flag its own response as a test
+      {:ok, _} =
+        op(c, "surveys.set_state", %{
+          "env_id" => c.env.id,
+          "survey_id" => s.id,
+          "status" => "active"
+        })
+
+      {:ok, real} =
+        respond(c, s, nil, %{
+          "rating" => 9,
+          "metadata" => %{"survey_id" => s.id, "answers" => %{"nps" => 9}, "test" => true}
+        })
+
+      refute Map.has_key?(real.metadata, "test")
+
+      {:ok, res} = op(c, "surveys.results", %{"env_id" => c.env.id, "survey_id" => s.id})
+      assert {res.responses, res.test_responses} == {1, 3}
+      assert Enum.find(res.questions, &(&1.id == "nps")).distribution == %{"9" => 1}
+
+      {:ok, all} =
+        op(c, "surveys.results", %{
+          "env_id" => c.env.id,
+          "survey_id" => s.id,
+          "include_test" => true
+        })
+
+      assert {all.responses, all.test_responses} == {4, 3}
+      use = Enum.find(all.questions, &(&1.id == "use"))
+      assert use.distribution == %{"web" => 1, "other" => 1, "none" => 1}
+
+      # the after-write job emits no $survey_response for a test (even when the row had a user)
+      Repo.update_all(from(x in Entry, where: x.id == ^t1), set: [app_user_id: "u_t"])
+      IngestWALMemory.reset()
+      job = Enum.find(jobs("Ket.Feedback.Jobs.Submitted"), &(&1.args["id"] == t1))
+      assert :ok = Oban.Testing.perform_job(Submitted, job.args, repo: Repo.impl())
+      assert find_props(IngestWALMemory.appended()) == nil
+    end
+
     test "NPS math" do
       assert Surveys.nps([]) == %{promoters: 0, passives: 0, detractors: 0, nps: nil}
       assert Surveys.nps([10, 9, 8, 7, 6, 0]).nps == 0.0

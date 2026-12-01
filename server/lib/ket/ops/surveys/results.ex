@@ -15,7 +15,11 @@ defmodule Ket.Ops.Surveys.Results do
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         survey_id: %Schema{type: :string, description: "`srv_` id or key"},
         since: %Schema{type: :string, format: :"date-time"},
-        until: %Schema{type: :string, format: :"date-time"}
+        until: %Schema{type: :string, format: :"date-time"},
+        include_test: %Schema{
+          type: :boolean,
+          description: "count test responses (surveys.submit_test) too; default false"
+        }
       },
       required: [:env_id, :survey_id],
       additionalProperties: false
@@ -32,6 +36,10 @@ defmodule Ket.Ops.Surveys.Results do
       properties: %{
         survey_id: %Schema{type: :string},
         responses: %Schema{type: :integer},
+        test_responses: %Schema{
+          type: :integer,
+          description: "test responses in the window (left out of the rest unless include_test)"
+        },
         questions: %Schema{
           type: :array,
           items: %Schema{
@@ -62,7 +70,8 @@ defmodule Ket.Ops.Surveys.Results do
     promoters - % detractors, -100..100), CSAT (% of answers 4-5 and the average), the average CES or rating, and
     choice counts; plus the stored sentiment (average score 0..1 and counts per option value, removed options
     included). Responses are feedback rows with source survey (feedback.list survey_id lists them); the
-    $survey_response event carries the same answers for insights such as an NPS trend.
+    $survey_response event carries the same answers for insights such as an NPS trend. Test responses are only
+    counted in test_responses unless include_test.
     """,
     permission: "surveys:read",
     scope: :environment,
@@ -77,6 +86,7 @@ defmodule Ket.Ops.Surveys.Results do
         output: %{
           survey_id: "srv_01h455vb4pex5vsknk084sn02q",
           responses: 4,
+          test_responses: 1,
           questions: [
             %{
               id: "nps",
@@ -103,6 +113,10 @@ defmodule Ket.Ops.Surveys.Results do
     with {:ok, s} <- Surveys.get(target.project_id, input.survey_id),
          do:
            {:ok,
-            Surveys.results(target.env_id, s, Map.take(Ket.Op.params(input), [:since, :until]))}
+            Surveys.results(
+              target.env_id,
+              s,
+              Map.take(Ket.Op.params(input), [:since, :until, :include_test])
+            )}
   end
 end

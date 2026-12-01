@@ -8,8 +8,20 @@ defmodule Ket.Feedback.Surveys do
   1..7, `rating` 1..`scale` (2..10, default 5), `single_choice`, `multi_choice` (`choices`: 2..20 `{value, label}`),
   `open_text`), `prompt` (1..500 chars), `required` (default false), optional `low_label` / `high_label` (≤ 60) and,
   on `rating` and `csat` questions, `sentiment_options` (the option schema and validation of
-  `Ket.Feedback.Sentiment`), which win over the env's options for that question (06 §3.6 precedence). Branching is
-  v1.1.
+  `Ket.Feedback.Sentiment`), which win over the env's options for that question (06 §3.6 precedence).
+
+  Optional per type: `other` (choice questions: an "Other" choice, value `"other"`, whose typed text is answered
+  under `"<id>.other"`), `none` (multi_choice: an exclusive "None of these", value `"none"`), `display`
+  (`rating`: `"numbers"` default or `"stars"`), `placeholder` (`open_text`, ≤ 100 chars) and `logic`: at most 10
+  rules `{if, value?, goto}` checked in order after the question is answered; the first that holds jumps to `goto`
+  (a later question's id, forward only, or `"end"`). `if`: `answered` / `skipped` on any type, `eq` `neq` `lt`
+  `lte` `gt` `gte` with a score on the question's scale, `is` / `is_not` with one of its choice values (a
+  multi_choice `is` means "includes"). `path/2` walks the rules; questions off the respondent's path are not
+  required and their answers are dropped.
+
+  Test responses (`surveys.submit_test`, the dashboard's "Take test survey"): `metadata.test = true`, accepted in
+  any state, left out of `results/3` unless `include_test`, never mark the user answered nor emit
+  `$survey_response`. Only that Op sets the flag: a client's `metadata.test` is dropped.
 
   Targeting (state `targeting`): `when`, a KEX boolean (`Ket.Flags.Expr`, the 05 §3.5 variables: properties,
   cohorts via `inCohort`, device, geo, app), and `percentage` 0..100 (default 100), hashed on the user's `usr_` id
@@ -30,6 +42,11 @@ defmodule Ket.Feedback.Surveys do
 
   @types ~w(nps csat ces rating single_choice multi_choice open_text)
   @scored ~w(nps csat ces rating)
+  @choice ~w(single_choice multi_choice)
+  @extras ~w(other none display placeholder)
+  @compare ~w(eq neq lt lte gt gte)
+  @max_rules 10
+  @max_other 500
   @id ~r/\A[a-z][a-z0-9_]{0,31}\z/
   @key ~r/\A[a-z][a-z0-9_-]{0,63}\z/
   @last_shown "$survey_last_shown"
@@ -162,12 +179,30 @@ defmodule Ket.Feedback.Surveys do
       qs = Enum.reverse(qs)
 
       if length(Enum.uniq_by(qs, & &1["id"])) == length(qs),
-        do: {:ok, qs},
+        do: forward_gotos(qs),
         else: invalid("question ids must be unique", "questions")
     end
   end
 
   def validate_questions(_), do: invalid("questions takes 1 to 20 questions", "questions")
+
+  # logic only jumps forward (no loops), to a question that exists or to the end
+  defp forward_gotos(qs) do
+    ids = Enum.map(qs, & &1["id"])
+
+    bad =
+      qs
+      |> Enum.with_index()
+      |> Enum.find(fn {q, i} ->
+        later = Enum.drop(ids, i + 1)
+        Enum.any?(q["logic"] || [], &(&1["goto"] != "end" and &1["goto"] not in later))
+      end)
+
+    case bad do
+      nil -> {:ok, qs}
+      {_, i} -> invalid("questions[#{i}]: logic goes to a later question id or end", "questions")
+    end
+  end
 
   defp question(%{"id" => id, "type" => type, "prompt" => prompt} = q) when type in @types do
     base = %{
@@ -198,8 +233,134 @@ defmodule Ket.Feedback.Surveys do
     with {:ok, base} <- labels(base, q),
          {:ok, base} <- scale(base, q),
          {:ok, base} <- choices(base, q),
+         {:ok, base} <- extras(base, q),
+         {:ok, base} <- rules(base, q),
          do: options(base, q)
   end
+
+  defp extras(base, q) do
+    Enum.reduce_while(@extras, {:ok, base}, fn k, {:ok, acc} ->
+      case extra(k, acc, q[k]) do
+        :skip -> {:cont, {:ok, acc}}
+        {:ok, v} -> {:cont, {:ok, Map.put(acc, k, v)}}
+        {:error, _} = e -> {:halt, e}
+      end
+    end)
+  end
+
+  defp extra(_k, _q, v) when v in [nil, false], do: :skip
+  defp extra("other", %{"type" => t} = q, true) when t in @choice, do: reserved(q, "other")
+  defp extra("none", %{"type" => "multi_choice"} = q, true), do: reserved(q, "none")
+  defp extra("display", %{"type" => "rating"}, "numbers"), do: :skip
+  defp extra("display", %{"type" => "rating"}, "stars"), do: {:ok, "stars"}
+
+  defp extra("placeholder", %{"type" => "open_text"}, v) when is_binary(v) do
+    if String.length(v) in 1..100, do: {:ok, v}, else: {:error, "placeholder is 1..100 chars"}
+  end
+
+  defp extra(k, %{"type" => t}, _v), do: {:error, "#{k} is not valid on a #{t} question"}
+
+  defp reserved(q, v) do
+    if Enum.any?(q["choices"], &(&1["value"] == v)),
+      do: {:error, "the choice value #{v} is reserved by the #{v} option"},
+      else: {:ok, true}
+  end
+
+  defp rules(base, q) do
+    case q["logic"] do
+      l when l in [nil, []] ->
+        {:ok, base}
+
+      l when is_list(l) and length(l) <= @max_rules ->
+        with {:ok, rs} <- each_rule(base, l), do: {:ok, Map.put(base, "logic", rs)}
+
+      _ ->
+        {:error, "logic takes at most #{@max_rules} rules"}
+    end
+  end
+
+  defp each_rule(q, rules) do
+    Enum.reduce_while(Enum.reverse(rules), {:ok, []}, fn r, {:ok, acc} ->
+      case rule(q, r) do
+        {:ok, r} -> {:cont, {:ok, [r | acc]}}
+        e -> {:halt, e}
+      end
+    end)
+  end
+
+  defp rule(q, %{"if" => op, "goto" => goto} = r) when is_binary(op) and is_binary(goto) do
+    with :ok <- rule_op(q, op, r["value"]) do
+      if op in ~w(answered skipped),
+        do: {:ok, %{"if" => op, "goto" => goto}},
+        else: {:ok, %{"if" => op, "value" => r["value"], "goto" => goto}}
+    end
+  end
+
+  defp rule(_q, _r), do: {:error, "a logic rule is {if, value, goto}"}
+
+  defp rule_op(_q, op, _v) when op in ~w(answered skipped), do: :ok
+
+  defp rule_op(%{"type" => t} = q, op, v) when op in @compare and t in @scored do
+    {lo, hi} = bounds(q)
+
+    if is_integer(v) and v >= lo and v <= hi,
+      do: :ok,
+      else: {:error, "logic #{op} takes a score from #{lo} to #{hi}"}
+  end
+
+  defp rule_op(%{"type" => t} = q, op, v) when op in ~w(is is_not) and t in @choice do
+    if v in choice_values(q),
+      do: :ok,
+      else: {:error, "logic #{op} takes one of the question's choice values"}
+  end
+
+  defp rule_op(%{"type" => t}, op, _v),
+    do: {:error, "logic #{inspect(op)} does not apply to a #{t} question"}
+
+  defp bounds(%{"type" => "nps"}), do: {0, 10}
+  defp bounds(%{"type" => "csat"}), do: {1, 5}
+  defp bounds(%{"type" => "ces"}), do: {1, 7}
+  defp bounds(%{"scale" => s}), do: {1, s}
+
+  # the declared choices plus the reserved other / none when the question offers them
+  defp choice_values(q) do
+    Enum.map(q["choices"] || [], & &1["value"]) ++
+      Enum.filter(~w(other none), &(q[&1] == true))
+  end
+
+  @doc """
+  The ids of the questions a respondent with `answers` (`%{id => answer}`) is shown, in order: after each question
+  its first `logic` rule that holds jumps forward to `goto` (or ends the survey), else the next question follows.
+  `@ket/ui`'s survey renderer walks the same rules.
+  """
+  @spec path([map()], map()) :: [String.t()]
+  def path(questions, answers), do: walk(questions, answers, [])
+
+  defp walk([], _a, acc), do: Enum.reverse(acc)
+
+  defp walk([q | rest], a, acc) do
+    acc = [q["id"] | acc]
+
+    case Enum.find(q["logic"] || [], &holds?(&1, Map.get(a, q["id"]))) do
+      nil -> walk(rest, a, acc)
+      %{"goto" => "end"} -> Enum.reverse(acc)
+      %{"goto" => id} -> walk(Enum.drop_while(rest, &(&1["id"] != id)), a, acc)
+    end
+  end
+
+  defp holds?(%{"if" => "answered"}, v), do: v != nil
+  defp holds?(%{"if" => "skipped"}, v), do: v == nil
+  defp holds?(_r, nil), do: false
+  defp holds?(%{"if" => "is", "value" => x}, v) when is_list(v), do: x in v
+  defp holds?(%{"if" => "is", "value" => x}, v), do: v == x
+  defp holds?(%{"if" => "is_not"} = r, v), do: not holds?(%{r | "if" => "is"}, v)
+  defp holds?(%{"if" => "eq", "value" => x}, v), do: v == x
+  defp holds?(%{"if" => "neq", "value" => x}, v), do: v != x
+  defp holds?(%{"if" => "lt", "value" => x}, v) when is_number(v), do: v < x
+  defp holds?(%{"if" => "lte", "value" => x}, v) when is_number(v), do: v <= x
+  defp holds?(%{"if" => "gt", "value" => x}, v) when is_number(v), do: v > x
+  defp holds?(%{"if" => "gte", "value" => x}, v) when is_number(v), do: v >= x
+  defp holds?(_r, _v), do: false
 
   defp labels(base, q) do
     Enum.reduce_while(~w(low_label high_label), {:ok, base}, fn k, {:ok, acc} ->
@@ -514,7 +675,7 @@ defmodule Ket.Feedback.Surveys do
   @doc """
   A survey's wire form for SDKs: `id`, `key`, `name`, `description`, `questions` (a `rating` or `csat` question
   carries its effective `sentiment_options`: its own, else the env's) and `feedback_config` (the widget config of
-  `Ket.Feedback.config/1`).
+  `Ket.Feedback.config/1`, with the env's widget `look`).
   """
   @spec wire(Survey.t(), map()) :: map()
   def wire(%Survey{} = s, cfg) do
@@ -532,7 +693,10 @@ defmodule Ket.Feedback.Surveys do
       "description" => s.description,
       "questions" => questions,
       "feedback_config" =>
-        Map.take(cfg, ~w(version kinds sentiment_options email_field screenshots consent_text))
+        Map.take(
+          cfg,
+          ~w(version kinds sentiment_options email_field screenshots consent_text look)
+        )
     }
   end
 
@@ -557,9 +721,11 @@ defmodule Ket.Feedback.Surveys do
   """
   @spec response(map(), String.t(), map()) :: {:ok, map(), map()} | {:error, Error.t()}
   def response(f, "survey", cfg) do
-    meta = f.metadata || %{}
+    test? = Map.get(f, :test) == true
+    # only surveys.submit_test marks a test response; a client's own flag is dropped
+    meta = Map.delete(f.metadata || %{}, "test")
 
-    with {:ok, s} <- responding(cfg, meta["survey_id"]),
+    with {:ok, s} <- responding(cfg, meta["survey_id"], test?),
          {:ok, answers} <- answers(s.questions, meta["answers"], f) do
       primary =
         Enum.find(s.questions, &(&1["type"] in @scored and Map.has_key?(answers, &1["id"])))
@@ -579,23 +745,35 @@ defmodule Ket.Feedback.Surveys do
           rating_scale: scale,
           message: f.message || (open && answers[open["id"]]),
           metadata:
-            Map.merge(meta, %{"survey_id" => s.id, "survey_key" => s.key, "answers" => answers})
+            meta
+            |> Map.merge(%{"survey_id" => s.id, "survey_key" => s.key, "answers" => answers})
+            |> Map.merge(if(test?, do: %{"test" => true}, else: %{}))
         })
         |> Map.put(:survey_id, s.id)
 
-      cfg =
-        case Enum.find(s.questions, &Map.has_key?(&1, "sentiment_options")) do
-          %{"sentiment_options" => [_ | _] = o} -> %{cfg | "sentiment_options" => o}
-          _ -> cfg
-        end
-
-      {:ok, f, cfg}
+      {:ok, f, question_options(s, cfg)}
     end
   end
 
   def response(f, _source, cfg), do: {:ok, f, cfg}
 
-  defp responding(cfg, id) when is_binary(id) do
+  # the first question carrying its own sentiment options wins over the env's
+  defp question_options(s, cfg) do
+    case Enum.find(s.questions, &Map.has_key?(&1, "sentiment_options")) do
+      %{"sentiment_options" => [_ | _] = o} -> %{cfg | "sentiment_options" => o}
+      _ -> cfg
+    end
+  end
+
+  # a test response may answer a survey in any state
+  defp responding(cfg, id, true) when is_binary(id) do
+    case get(cfg["project"].id, id) do
+      {:ok, s} -> {:ok, s}
+      _ -> invalid("no survey #{inspect(id)}", "survey_id")
+    end
+  end
+
+  defp responding(cfg, id, _test?) when is_binary(id) do
     with {:ok, s} <- get(cfg["project"].id, id),
          %SurveyState{status: st} when st in ~w(active paused) <- state(cfg["env"].id, s.id) do
       {:ok, s}
@@ -604,7 +782,7 @@ defmodule Ket.Feedback.Surveys do
     end
   end
 
-  defp responding(_cfg, _id),
+  defp responding(_cfg, _id, _test?),
     do: invalid("a survey response needs metadata.survey_id", "survey_id")
 
   defp answers(questions, nil, f) do
@@ -624,21 +802,50 @@ defmodule Ket.Feedback.Surveys do
 
     result =
       Enum.reduce_while(given, {:ok, %{}}, fn {id, v}, {:ok, acc} ->
-        case check_answer(by_id[id], id, v) do
+        case given_answer(by_id, id, v) do
           {:ok, v} -> {:cont, {:ok, Map.put(acc, id, v)}}
           e -> {:halt, e}
         end
       end)
 
     with {:ok, a} <- result do
-      case Enum.find(questions, &(&1["required"] and not Map.has_key?(a, &1["id"]))) do
-        nil -> {:ok, a}
+      seen = path(questions, a)
+      on_path = Enum.filter(questions, &(&1["id"] in seen))
+
+      case Enum.find(on_path, &(&1["required"] and not Map.has_key?(a, &1["id"]))) do
+        nil -> {:ok, Map.filter(a, fn {k, _} -> kept_answer?(k, a, seen) end)}
         q -> invalid("question #{q["id"]} is required", "answers")
       end
     end
   end
 
   defp answers(_questions, _given, _f), do: invalid("metadata.answers is an object", "answers")
+
+  # "<id>.other" is the text typed for the Other choice of question <id>
+  defp given_answer(by_id, id, v) when is_binary(id) do
+    case String.split(id, ".", parts: 2) do
+      [base, "other"] -> other_text(by_id[base], id, v)
+      _ -> check_answer(by_id[id], id, v)
+    end
+  end
+
+  defp given_answer(_by_id, id, _v), do: check_answer(nil, id, nil)
+
+  defp other_text(%{"other" => true}, _id, v) when is_binary(v) and v != "",
+    do: {:ok, v |> String.replace(<<0>>, "") |> String.slice(0, @max_other)}
+
+  defp other_text(_q, id, _v), do: invalid("invalid answer #{id}", "answers")
+
+  # answers off the respondent's path are dropped; an Other text only with Other picked
+  defp kept_answer?(k, a, seen) do
+    case String.split(k, ".", parts: 2) do
+      [base, "other"] -> base in seen and other_picked?(a[base])
+      _ -> k in seen
+    end
+  end
+
+  defp other_picked?(v) when is_list(v), do: "other" in v
+  defp other_picked?(v), do: v == "other"
 
   defp check_answer(nil, id, _v), do: invalid("unknown question #{inspect(id)}", "answers")
 
@@ -660,12 +867,18 @@ defmodule Ket.Feedback.Surveys do
   defp answer(%{"type" => "rating", "scale" => s}, v) when is_integer(v) and v >= 1 and v <= s,
     do: {:ok, v}
 
-  defp answer(%{"type" => "single_choice", "choices" => cs}, v) when is_binary(v),
-    do: if(Enum.any?(cs, &(&1["value"] == v)), do: {:ok, v}, else: :error)
+  defp answer(%{"type" => "single_choice"} = q, v) when is_binary(v),
+    do: if(v in choice_values(q), do: {:ok, v}, else: :error)
 
-  defp answer(%{"type" => "multi_choice", "choices" => cs}, [_ | _] = vs) do
-    values = Enum.map(cs, & &1["value"])
-    if Enum.all?(vs, &(&1 in values)), do: {:ok, Enum.uniq(vs)}, else: :error
+  defp answer(%{"type" => "multi_choice"} = q, [_ | _] = vs) do
+    vs = Enum.uniq(vs)
+
+    cond do
+      not Enum.all?(vs, &(&1 in choice_values(q))) -> :error
+      # "None of these" is exclusive
+      "none" in vs and q["none"] == true and length(vs) > 1 -> :error
+      true -> {:ok, vs}
+    end
   end
 
   defp answer(%{"type" => "open_text"}, v) when is_binary(v) and v != "",
@@ -684,7 +897,8 @@ defmodule Ket.Feedback.Surveys do
   The results of survey `s` in `env_id` (responses since `since` / until `until` when given): `responses`, per
   question stats (`nps/1` for nps, `csat` share and average for csat, averages for ces and rating, choice counts,
   open text answer counts; `distribution` maps an answer to its count) and the stored sentiment (average score and
-  per-value counts). At most 100,000 responses are read.
+  per-value counts). At most 100,000 responses are read. Test responses (`metadata.test`) are counted in
+  `test_responses` and left out of everything else unless `opts.include_test`.
   """
   @spec results(String.t(), Survey.t(), map()) :: map()
   def results(env_id, %Survey{} = s, opts \\ %{}) do
@@ -698,11 +912,21 @@ defmodule Ket.Feedback.Surveys do
       |> since(opts[:since])
       |> until(opts[:until])
 
-    acc = collect(q, nil, %{n: 0, answers: %{}, scores: [], values: []}, s.questions)
+    acc0 = %{
+      n: 0,
+      test: 0,
+      with_test: opts[:include_test] == true,
+      answers: %{},
+      scores: [],
+      values: []
+    }
+
+    acc = collect(q, nil, acc0, s.questions)
 
     %{
       survey_id: s.id,
       responses: acc.n,
+      test_responses: acc.test,
       questions: for(q <- s.questions, do: question_stats(q, Map.get(acc.answers, q["id"], []))),
       sentiment: %{average_score: average(acc.scores), counts: Enum.frequencies(acc.values)}
     }
@@ -723,7 +947,12 @@ defmodule Ket.Feedback.Surveys do
   defp after_row(q, nil), do: q
   defp after_row(q, id), do: where(q, [e], e.id > ^id)
 
+  defp add_row({_id, %{"test" => true}, _v, _s}, %{with_test: false} = acc, _questions),
+    do: %{acc | test: acc.test + 1}
+
   defp add_row({_id, meta, value, score}, acc, questions) do
+    acc = if match?(%{"test" => true}, meta), do: %{acc | test: acc.test + 1}, else: acc
+
     given =
       case meta do
         %{"answers" => %{} = a} -> a

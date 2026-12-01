@@ -60,12 +60,18 @@ defmodule Ket.Feedback.Jobs.Submitted do
   # 06 §3.5: a survey response is also `$survey_response` (the NPS trend), and its user is not asked again
   defp survey(%{survey_id: nil}), do: :ok
 
+  # a test response (surveys.submit_test) stays out of the NPS trend and never marks anyone answered
+  defp survey(%{metadata: %{"test" => true}}), do: :ok
+
   defp survey(e) do
     at = DateTime.to_unix(e.inserted_at, :millisecond)
     if e.user_id && markable?(e), do: Surveys.mark_responded(e.env_id, e.user_id, e.survey_id, at)
 
     # free text stays in the feedback row (masked there); the analytics event keeps scores and choices
-    answers = Map.drop((e.metadata || %{})["answers"] || %{}, open_text_ids(e.survey_id))
+    answers =
+      ((e.metadata || %{})["answers"] || %{})
+      |> Map.drop(open_text_ids(e.survey_id))
+      |> Map.reject(fn {k, _} -> String.ends_with?(k, ".other") end)
 
     props =
       %{

@@ -9682,6 +9682,32 @@
         "x-struct": "Elixir.Ket.Ops.Git.CommitsCreate.Output",
         "x-validate": null
       },
+      "SurveysSubmitTestOutput": {
+        "properties": {
+          "answers": {
+            "additionalProperties": true,
+            "description": "the answers as stored (questions off the logic path dropped)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "feedback_id": {
+            "description": "the stored response (`fbk_`)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "survey_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysSubmitTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.SubmitTest.Output",
+        "x-validate": null
+      },
       "AiPromptVersion": {
         "description": "an immutable prompt version (04 §15.1)",
         "properties": {
@@ -12343,6 +12369,12 @@
           },
           "survey_id": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "test_responses": {
+            "description": "test responses in the window (left out of the rest unless include_test)",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -27347,6 +27379,16 @@
             "x-struct": null,
             "x-validate": null
           },
+          "display": {
+            "description": "rating only",
+            "enum": [
+              "numbers",
+              "stars"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "high_label": {
             "maxLength": 60,
             "type": "string",
@@ -27360,8 +27402,86 @@
             "x-struct": null,
             "x-validate": null
           },
+          "logic": {
+            "description": "rules checked in order after this question; the first that holds jumps to goto (a later question id or end)",
+            "items": {
+              "properties": {
+                "goto": {
+                  "description": "a later question id or end",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "if": {
+                  "description": "answered/skipped: any type; eq..gte: a score; is/is_not: a choice value (multi: includes)",
+                  "enum": [
+                    "answered",
+                    "skipped",
+                    "eq",
+                    "neq",
+                    "lt",
+                    "lte",
+                    "gt",
+                    "gte",
+                    "is",
+                    "is_not"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "the score or choice value compared",
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  ],
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "if",
+                "goto"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 10,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "low_label": {
             "maxLength": 60,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "none": {
+            "description": "multi_choice: an exclusive \"None of these\" choice, value \"none\"",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "other": {
+            "description": "choice questions: an \"Other\" choice, value \"other\"; its text is answered under \"<id>.other\"",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "placeholder": {
+            "description": "open_text only",
+            "maxLength": 100,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -56983,7 +57103,7 @@
     "/api/v1/environments/{env_id}/surveys/{survey_id}/results": {
       "get": {
         "callbacks": {},
-        "description": "Aggregates a survey's responses in the environment (optionally since / until): the response count; per\nquestion the answer distribution and, by type, NPS (promoters 9-10, passives 7-8, detractors 0-6, nps = %\npromoters - % detractors, -100..100), CSAT (% of answers 4-5 and the average), the average CES or rating, and\nchoice counts; plus the stored sentiment (average score 0..1 and counts per option value, removed options\nincluded). Responses are feedback rows with source survey (feedback.list survey_id lists them); the\n$survey_response event carries the same answers for insights such as an NPS trend.\n",
+        "description": "Aggregates a survey's responses in the environment (optionally since / until): the response count; per\nquestion the answer distribution and, by type, NPS (promoters 9-10, passives 7-8, detractors 0-6, nps = %\npromoters - % detractors, -100..100), CSAT (% of answers 4-5 and the average), the average CES or rating, and\nchoice counts; plus the stored sentiment (average score 0..1 and counts per option value, removed options\nincluded). Responses are feedback rows with source survey (feedback.list survey_id lists them); the\n$survey_response event carries the same answers for insights such as an NPS trend. Test responses are only\ncounted in test_responses unless include_test.\n",
         "operationId": "surveys.results",
         "parameters": [
           {
@@ -57006,6 +57126,18 @@
             "schema": {
               "description": "`srv_` id or key",
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "count test responses (surveys.submit_test) too; default false",
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "description": "count test responses (surveys.submit_test) too; default false",
+              "type": "boolean",
               "x-struct": null,
               "x-validate": null
             }
@@ -57067,7 +57199,8 @@
                         "average_score": null,
                         "counts": {}
                       },
-                      "survey_id": "srv_01h455vb4pex5vsknk084sn02q"
+                      "survey_id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "test_responses": 1
                     }
                   }
                 },
@@ -61452,6 +61585,16 @@
                           "x-struct": null,
                           "x-validate": null
                         },
+                        "display": {
+                          "description": "rating only",
+                          "enum": [
+                            "numbers",
+                            "stars"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
                         "high_label": {
                           "maxLength": 60,
                           "type": "string",
@@ -61465,8 +61608,86 @@
                           "x-struct": null,
                           "x-validate": null
                         },
+                        "logic": {
+                          "description": "rules checked in order after this question; the first that holds jumps to goto (a later question id or end)",
+                          "items": {
+                            "properties": {
+                              "goto": {
+                                "description": "a later question id or end",
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "if": {
+                                "description": "answered/skipped: any type; eq..gte: a score; is/is_not: a choice value (multi: includes)",
+                                "enum": [
+                                  "answered",
+                                  "skipped",
+                                  "eq",
+                                  "neq",
+                                  "lt",
+                                  "lte",
+                                  "gt",
+                                  "gte",
+                                  "is",
+                                  "is_not"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "description": "the score or choice value compared",
+                                "oneOf": [
+                                  {
+                                    "type": "integer",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  {
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  }
+                                ],
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "if",
+                              "goto"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 10,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
                         "low_label": {
                           "maxLength": 60,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "none": {
+                          "description": "multi_choice: an exclusive \"None of these\" choice, value \"none\"",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "other": {
+                          "description": "choice questions: an \"Other\" choice, value \"other\"; its text is answered under \"<id>.other\"",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "placeholder": {
+                          "description": "open_text only",
+                          "maxLength": 100,
                           "type": "string",
                           "x-struct": null,
                           "x-validate": null
@@ -122032,6 +122253,16 @@
                           "x-struct": null,
                           "x-validate": null
                         },
+                        "display": {
+                          "description": "rating only",
+                          "enum": [
+                            "numbers",
+                            "stars"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
                         "high_label": {
                           "maxLength": 60,
                           "type": "string",
@@ -122045,8 +122276,86 @@
                           "x-struct": null,
                           "x-validate": null
                         },
+                        "logic": {
+                          "description": "rules checked in order after this question; the first that holds jumps to goto (a later question id or end)",
+                          "items": {
+                            "properties": {
+                              "goto": {
+                                "description": "a later question id or end",
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "if": {
+                                "description": "answered/skipped: any type; eq..gte: a score; is/is_not: a choice value (multi: includes)",
+                                "enum": [
+                                  "answered",
+                                  "skipped",
+                                  "eq",
+                                  "neq",
+                                  "lt",
+                                  "lte",
+                                  "gt",
+                                  "gte",
+                                  "is",
+                                  "is_not"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "description": "the score or choice value compared",
+                                "oneOf": [
+                                  {
+                                    "type": "integer",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  {
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  }
+                                ],
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "if",
+                              "goto"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 10,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
                         "low_label": {
                           "maxLength": 60,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "none": {
+                          "description": "multi_choice: an exclusive \"None of these\" choice, value \"none\"",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "other": {
+                          "description": "choice questions: an \"Other\" choice, value \"other\"; its text is answered under \"<id>.other\"",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "placeholder": {
+                          "description": "open_text only",
+                          "maxLength": 100,
                           "type": "string",
                           "x-struct": null,
                           "x-validate": null
@@ -131179,6 +131488,131 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/surveys/{survey_id}/test_responses": {
+      "post": {
+        "callbacks": {},
+        "description": "Stores one response to a survey in the environment, flagged as a test (metadata.test), with the same checks as\nan SDK response: answers validated per question type, logic followed (questions off the path are not required\nand their answers dropped), required questions enforced. The survey may be in any state, draft included. A test\nresponse has no user, is left out of surveys.results unless include_test (it is counted in test_responses),\nnever marks anyone answered and emits no $survey_response; it is a feedback row with source survey.\n",
+        "operationId": "surveys.submit_test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "answers": {
+                    "additionalProperties": true,
+                    "description": "{question_id: answer}, as an SDK sends them; \"<id>.other\" holds an Other choice's text",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "answers"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.SubmitTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a test run of the NPS survey",
+                    "value": {
+                      "answers": {
+                        "nps": 9,
+                        "why": "Fast checkout"
+                      },
+                      "feedback_id": "fbk_01h455vb4pex5vsknk084sn02q",
+                      "survey_id": "srv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysSubmitTestOutput"
+                }
+              }
+            },
+            "description": "Send a test response to a survey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a test response to a survey",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "answers": {
+                "nps": 9,
+                "why": "Fast checkout"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "survey_id": "nps-q4"
+            },
+            "note": "a test run of the NPS survey"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/artifacts/uploads": {
