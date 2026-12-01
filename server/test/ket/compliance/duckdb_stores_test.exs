@@ -194,7 +194,8 @@ defmodule Ket.Compliance.DuckDBStoresTest do
 
     q(
       c.duck,
-      "UPDATE crash_occurrences SET payload = #{lit(payload)} WHERE dump_key = #{lit(dump)}"
+      # payload is a compressed-String BLOB column: encode/1 keeps the JSON's backslashes literal
+      "UPDATE crash_occurrences SET payload = encode(#{lit(payload)}) WHERE dump_key = #{lit(dump)}"
     )
 
     # script log lines go with the subject's invocations (by inv_id)

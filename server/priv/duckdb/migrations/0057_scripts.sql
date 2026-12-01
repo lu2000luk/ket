@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS {database}.script_invocations
   "proc"          UTINYINT DEFAULT 0,
   "log_lines"     USMALLINT DEFAULT 0,
   "ctx_ref"       VARCHAR DEFAULT '',
-  "request_id"    VARCHAR DEFAULT ''
+  "request_id"    VARCHAR DEFAULT '',
+  "cache"         VARCHAR DEFAULT ''
 );
 
 -- ket:sql_exposed: false

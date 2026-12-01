@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0176_ai_error_message.sql (11 §6.1).
+-- ket:noop error_message is in the ai_requests (and stage_ai_requests) CREATE TABLE of 0005

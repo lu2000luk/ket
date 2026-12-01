@@ -386,7 +386,8 @@ defmodule Ket.Analytics.DuckDB do
       estimate: estimate?
     }
 
-    read? = Keyword.get(opts, :conn, :read) not in [:write, :batch]
+    # only the read pool is SELECT-only; an owner of its own (`ket migrate`'s target, a test's file) is the caller's
+    read? = Keyword.get(opts, :conn, :read) == :read
 
     run(time_limit(opts, settings), fn c ->
       with :ok <- search_path(c, path),

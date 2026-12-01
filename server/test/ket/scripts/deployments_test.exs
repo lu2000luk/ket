@@ -757,7 +757,12 @@ z"
              %{path: "old.ts", status: "removed", patch: "-x\n+"}
            ]
 
-    assert d.hooks == %{added: ["feedback.submitted"], removed: ["events.trigger:signup"]}
+    assert d.hooks == %{
+             added: ["feedback.submitted"],
+             removed: ["events.trigger:signup"],
+             cached: []
+           }
+
     assert d.capabilities == %{escalation: ["events: signup", "kv: write"], removed: []}
 
     assert d.deps == [

@@ -2,6 +2,10 @@ SELECT DISTINCT `env_id`, `user_id`, `device_id` FROM user_devices WHERE retenti
 
 DELETE FROM user_devices WHERE `env_id` = 'v_env_id' AND `user_id` = 'v_user_id' AND `device_id` IN ('v_device_id');
 
+SELECT DISTINCT `env_id`, `user_id`, `os`, `lib` FROM user_platforms WHERE retention_days > 0 AND days_add(last_seen, retention_days) < from_second(1790000000) LIMIT 10000;
+
+DELETE FROM user_platforms WHERE `env_id` = 'v_env_id' AND `user_id` = 'v_user_id' AND `os` = 'v_os' AND `lib` IN ('v_lib');
+
 SELECT DISTINCT `env_id`, `user_id` FROM users WHERE retention_days > 0 AND days_add(last_seen, retention_days) < from_second(1790000000) LIMIT 10000;
 
 DELETE FROM users WHERE `env_id` = 'v_env_id' AND `user_id` IN ('v_user_id');

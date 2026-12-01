@@ -2,7 +2,7 @@
 SELECT bd, cast(unix_timestamp(b) AS BIGINT) AS ts, concat(date_format(convert_tz(b, 'UTC', {tz:String}), '%Y-%m-%dT%H:%i:%S'), concat(if(timestampdiff(MINUTE, b, convert_tz(b, 'UTC', {tz:String})) < 0, '-', '+'), lpad(cast(abs(timestampdiff(MINUTE, b, convert_tz(b, 'UTC', {tz:String}))) DIV 60 AS STRING), 2, '0'), lpad(cast(abs(timestampdiff(MINUTE, b, convert_tz(b, 'UTC', {tz:String}))) % 60 AS STRING), 2, '0'))) AS bucket,
        c_new, c_ret, c_res, c_dor, cast(b = (convert_tz(date_trunc(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 'week'), {tz:String}, 'UTC')) AS TINYINT) AS running
 FROM (
-  SELECT k.bd AS bd, g.b AS b, ifnull(f.c_new, 0) AS c_new, ifnull(f.c_ret, 0) AS c_ret, ifnull(f.c_res, 0) AS c_res, ifnull(f.c_dor, 0) AS c_dor
+  SELECT k.bd AS bd, g.b AS b, ifnull(f.c_new, cast(0 AS BIGINT)) AS c_new, ifnull(f.c_ret, cast(0 AS BIGINT)) AS c_ret, ifnull(f.c_res, cast(0 AS BIGINT)) AS c_res, ifnull(f.c_dor, cast(0 AS BIGINT)) AS c_dor
   FROM (SELECT DISTINCT bd FROM (SELECT bd, struct_element(st, 1) AS b, coalesce(sum(CASE WHEN struct_element(st, 2) = 1 THEN 1 ELSE 0 END), 0) AS c_new, coalesce(sum(CASE WHEN struct_element(st, 2) = 2 THEN 1 ELSE 0 END), 0) AS c_ret,
          coalesce(sum(CASE WHEN struct_element(st, 2) = 3 THEN 1 ELSE 0 END), 0) AS c_res, coalesce(sum(CASE WHEN struct_element(st, 2) = 4 THEN 1 ELSE 0 END), 0) AS c_dor
   FROM (

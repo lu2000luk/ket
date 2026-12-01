@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS ket.script_invocations
   `proc`          SMALLINT,
   `log_lines`     INT,
   `ctx_ref`       STRING,
-  `request_id`    STRING
+  `request_id`    STRING,
+  `cache`         STRING
 )
 DUPLICATE KEY (`env_id`, `ts`)
 PARTITION BY RANGE (`ts`) ()

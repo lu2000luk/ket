@@ -5,8 +5,9 @@ defmodule Ket.Analytics.Doris.Rollups do
   rollup inside the batch's labeled transaction, next to the copy into the source table. Aggregate Key tables merge
   the inserted rows by key (`SUM`, `MIN`, `MAX`, `REPLACE_IF_NOT_NULL`, `HLL_UNION`, `AGG_STATE` `GENERIC`).
 
-  One function per ClickHouse MV (the latest version of each: 0003, 0004 with 0075's session columns, 0076, 0087,
-  0165's spend views), plus `user_overrides_map`, the Doris stand-in for the overrides dictionary (11 §4.1).
+  One function per ClickHouse MV (the latest version of each: 0003 with 0178's non-empty values, 0004 with 0075's
+  session columns, 0076, 0087, 0165's spend views, 0178's user_platforms_mv), plus `user_overrides_map`, the Doris
+  stand-in for the overrides dictionary (11 §4.1).
   `Ket.Analytics.Schema.rollups/0` lists the same targets; `doris_migrations_test.exs` checks both agree.
   """
   @zero "'00000000-0000-0000-0000-000000000000'"
@@ -14,7 +15,8 @@ defmodule Ket.Analytics.Doris.Rollups do
   @doc "The rollup targets of `source`, in statement order."
   @spec targets(String.t()) :: [String.t()]
   def targets("events"),
-    do: ~w(users user_event_counts user_devices sessions event_hourly web_hourly group_activity)
+    do:
+      ~w(users user_event_counts user_devices user_platforms sessions event_hourly web_hourly group_activity)
 
   def targets("ai_requests"), do: ~w(ai_spend_daily ai_spend_15m)
   def targets("release_sessions"), do: ~w(release_health_daily)
@@ -39,8 +41,7 @@ defmodule Ket.Analytics.Doris.Rollups do
     INSERT INTO #{db}.users (`env_id`, `user_id`, `first_seen`, `last_seen`, `event_count`, `app_user_id`,
       `last_country`, `last_os`, `last_app_version`, `initial_referring_domain`, `initial_utm_source`, `retention_days`)
     SELECT e.env_id, e.user_id, min(e.ts), max(e.ts), count(*),
-      max_by_state(if(e.app_user_id != '', e.app_user_id, NULL), if(e.app_user_id != '', e.ts, NULL)),
-      max_by_state(e.country_code, e.ts), max_by_state(e.os, e.ts), max_by_state(e.app_version, e.ts),
+      #{latest("e.app_user_id")}, #{latest("e.country_code")}, #{latest("e.os")}, #{latest("e.app_version")},
       min_by_state(e.referring_domain, e.ts), min_by_state(e.utm_source, e.ts), max(e.retention_days)
     FROM #{from} AND e.is_bot = 0
     GROUP BY e.env_id, e.user_id
@@ -61,11 +62,22 @@ defmodule Ket.Analytics.Doris.Rollups do
     INSERT INTO #{db}.user_devices (`env_id`, `user_id`, `device_id`, `first_seen`, `last_seen`, `event_count`,
       `client_id`, `os`, `os_version`, `browser`, `device_type`, `device_model`, `app_version`, `retention_days`)
     SELECT e.env_id, e.user_id, e.device_id, min(e.ts), max(e.ts), count(*), any_value(e.client_id),
-      max_by_state(e.os, e.ts), max_by_state(e.os_version, e.ts), max_by_state(e.browser, e.ts),
-      max_by_state(e.device_type, e.ts), max_by_state(e.device_model, e.ts), max_by_state(e.app_version, e.ts),
-      max(e.retention_days)
+      #{latest_of(~w(os os_version browser device_type device_model app_version))}, max(e.retention_days)
     FROM #{from} AND e.device_id != #{@zero}
     GROUP BY e.env_id, e.user_id, e.device_id
+    """
+  end
+
+  defp rollup("user_platforms", db, from) do
+    """
+    INSERT INTO #{db}.user_platforms (`env_id`, `user_id`, `os`, `lib`, `first_seen`, `last_seen`, `event_count`,
+      `os_version`, `device_type`, `device_model`, `browser`, `browser_version`, `lib_version`, `app_version`,
+      `retention_days`)
+    SELECT e.env_id, e.user_id, e.os, e.lib, min(e.ts), max(e.ts), count(*),
+      #{latest_of(~w(os_version device_type device_model browser browser_version lib_version app_version))},
+      max(e.retention_days)
+    FROM #{from} AND e.is_bot = 0 AND (e.os != '' OR e.lib != '')
+    GROUP BY e.env_id, e.user_id, e.os, e.lib
     """
   end
 
@@ -193,6 +205,10 @@ defmodule Ket.Analytics.Doris.Rollups do
     FROM #{from}
     """
   end
+
+  # 0178: the latest non-empty value (ClickHouse's argMaxStateIf(x, ts, x != ''))
+  defp latest(x), do: "max_by_state(if(#{x} != '', #{x}, NULL), if(#{x} != '', e.ts, NULL))"
+  defp latest_of(cols), do: Enum.map_join(cols, ", ", &latest("e.#{&1}"))
 
   defp prop(key), do: "e.properties['#{key}']"
 

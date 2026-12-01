@@ -145,7 +145,10 @@ CREATE TABLE IF NOT EXISTS ket.ai_requests
   `media_bytes_out`        LARGEINT,
   `app`                    STRING,
   `insured`                SMALLINT,
-  `provider_cost_micros`   BIGINT
+  `provider_cost_micros`   BIGINT,
+  `error_message`          STRING,
+  `conv_source`            STRING,
+  `cache_savings_micros`   BIGINT
 )
 UNIQUE KEY (`env_id`, `ts`, `uuid`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
@@ -226,7 +229,10 @@ CREATE TABLE IF NOT EXISTS ket.stage_ai_requests
   `media_bytes_out`        LARGEINT,
   `app`                    STRING,
   `insured`                SMALLINT,
-  `provider_cost_micros`   BIGINT
+  `provider_cost_micros`   BIGINT,
+  `error_message`          STRING,
+  `conv_source`            STRING,
+  `cache_savings_micros`   BIGINT
 )
 DUPLICATE KEY (`_batch`, `_at`)
 PARTITION BY RANGE (`_at`) ()

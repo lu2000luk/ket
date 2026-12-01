@@ -1,0 +1,1 @@
+-- ket:noop the column this version adds is in the ai_requests CREATE of 0005 (a DuckDB database starts at the final schema)

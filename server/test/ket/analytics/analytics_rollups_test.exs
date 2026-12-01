@@ -166,7 +166,7 @@ defmodule Ket.Analytics.RollupsTest do
     both(ctx, :release_sessions, @rs, rs_rows())
 
     targets = Rollups.specs() |> Enum.map(& &1.target) |> Enum.uniq()
-    assert length(targets) == 10
+    assert length(targets) == 11
 
     for t <- targets do
       {ch_sql, duck_sql} = reads(Layout.layout(Schema.table(t)), ctx.fx.db)

@@ -765,9 +765,12 @@ defmodule Ket.Analytics.Doris do
     url = String.trim_trailing(dest.url, "/") <> "/" <> Path.rootname(path)
     creds = %{key: dest.access_key_id, secret: dest.secret_access_key, region: dest.region}
     {rendered, _} = Dialect.render(sql, params)
-    sql = Export.outfile_sql(rendered, url, creds, dest.compression)
 
-    with {:ok, r} <- query({sql, %{}}, Keyword.put_new(opts, :conn, :batch)),
+    # rewritten before the OUTFILE clause is added: the rewrite drops a trailing `FORMAT …` (ClickHouse's)
+    sql = Export.outfile_sql(Compat.rewrite(rendered), url, creds, dest.compression)
+    opts = opts |> Keyword.put_new(:conn, :batch) |> Keyword.put(:raw, true)
+
+    with {:ok, r} <- query({sql, %{}}, opts),
          do: {:ok, %{files: Export.files(r)}}
   end
 

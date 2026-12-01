@@ -57,7 +57,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
       t0 = System.monotonic_time(:microsecond)
       result = execute(call, op, args)
       # 03 §6.4: a hook with deps whose call failed (even if the script caught it) is not cached
-      if call[:cached] and match?({:error, _, _, _}, result),
+      if call[:cached] == true and match?({:error, _, _, _}, result),
         do: Registry.count(call.inv, :failed, 1)
 
       scratch_call(call, label, args, result, System.monotonic_time(:microsecond) - t0)

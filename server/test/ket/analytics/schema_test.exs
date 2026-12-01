@@ -62,9 +62,9 @@ defmodule Ket.Analytics.SchemaTest do
     assert_raise ArgumentError, fn -> Schema.columns(:nope) end
   end
 
-  test "the 12 materialized views with their source and target" do
+  test "the 13 materialized views with their source and target" do
     mvs = Schema.rollups()
-    assert length(mvs) == 12
+    assert length(mvs) == 13
     assert %{source: "events", target: "users"} = Enum.find(mvs, &(&1.name == "users_mv"))
     for mv <- mvs, do: assert(Schema.table(mv.target), mv.name)
   end

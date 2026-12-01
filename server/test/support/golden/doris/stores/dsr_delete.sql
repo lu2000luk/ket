@@ -108,6 +108,10 @@ SELECT count(*) FROM user_kv_changes WHERE env_id = '00000000-0000-0000-0000-000
 
 DELETE FROM user_kv_changes WHERE `env_id` = '00000000-0000-0000-0000-000000000001' AND `user_id` IN ('e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353');
 
+SELECT count(*) FROM user_platforms WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
+
+DELETE FROM user_platforms WHERE `env_id` = '00000000-0000-0000-0000-000000000001' AND `user_id` IN ('e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353');
+
 SELECT count(*) FROM user_properties WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
 
 DELETE FROM user_properties WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));

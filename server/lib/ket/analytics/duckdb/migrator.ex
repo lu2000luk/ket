@@ -45,6 +45,9 @@ defmodule Ket.Analytics.DuckDB.Migrator do
   # sobelow_skip ["Traversal.FileModule"]
   defp compat!(conn, db, opts) do
     file = opts[:compat] || Application.app_dir(:ket, "priv/duckdb/compat.sql")
+
+    # the macros call each other unqualified; a handle outside the owner (boot, `ket migrate`) has no search_path yet
+    Conn.exec!(conn, "SET search_path = '#{db}'")
     Conn.exec!(conn, "BEGIN TRANSACTION")
 
     try do

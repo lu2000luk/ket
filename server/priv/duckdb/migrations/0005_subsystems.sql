@@ -137,7 +137,10 @@ CREATE TABLE IF NOT EXISTS {database}.ai_requests
   "media_bytes_out"        UBIGINT DEFAULT 0,
   "app"                    VARCHAR DEFAULT '',
   "insured"                UTINYINT DEFAULT 0,
-  "provider_cost_micros"   BIGINT DEFAULT 0
+  "provider_cost_micros"   BIGINT DEFAULT 0,
+  "error_message"          VARCHAR DEFAULT '',
+  "conv_source"            VARCHAR DEFAULT '',
+  "cache_savings_micros"   BIGINT DEFAULT 0
 );
 
 -- ket:sql_exposed: true

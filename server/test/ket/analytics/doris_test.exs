@@ -368,8 +368,8 @@ defmodule Ket.Analytics.DorisTest do
       targets = for s <- inserts, do: s |> String.split() |> Enum.at(2)
 
       assert targets ==
-               ~w(ket.events ket.users ket.user_event_counts ket.user_devices ket.sessions ket.event_hourly) ++
-                 ~w(ket.web_hourly ket.group_activity)
+               ~w(ket.events ket.users ket.user_event_counts ket.user_devices ket.user_platforms) ++
+                 ~w(ket.sessions ket.event_hourly ket.web_hourly ket.group_activity)
 
       assert Enum.all?(inserts, &(&1 =~ "_batch = '#{label}'"))
       assert FakeMySQL.labels(ctx.fe) == ["ket_r_" <> label]

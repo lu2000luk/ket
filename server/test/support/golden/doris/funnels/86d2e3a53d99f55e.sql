@@ -4,7 +4,7 @@ SELECT if(rk <= 10, bd, '$other') AS bdv,
        [if(sum(c2) = 0, NULL, sum(s2) / sum(c2))] AS avg_t,
        [if(sum(c2) = 0, NULL, percentile_approx_merge(q2))] AS med_t
 FROM (
-  SELECT bd, row_number() OVER (ORDER BY c1 DESC, bd ASC) AS rk,
+  SELECT bd, row_number() OVER (ORDER BY coalesce(sum(CASE WHEN level >= 1 THEN 1 ELSE 0 END), 0) DESC, bd ASC) AS rk,
          coalesce(sum(CASE WHEN level >= 1 THEN 1 ELSE 0 END), 0) AS c1, coalesce(sum(CASE WHEN level >= 2 THEN 1 ELSE 0 END), 0) AS c2,
          coalesce(sum(CASE WHEN level >= 2 THEN d2 END), 0) AS s2, percentile_approx_state(if(level >= 2, d2, NULL), 0.5) AS q2
   FROM (

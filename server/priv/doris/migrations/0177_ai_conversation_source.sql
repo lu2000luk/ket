@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0177_ai_conversation_source.sql (11 §6.1).
+-- ket:noop conv_source and cache_savings_micros are in the ai_requests (and stage_ai_requests) CREATE TABLE of 0005

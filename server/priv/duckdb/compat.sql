@@ -213,6 +213,9 @@ CREATE OR REPLACE MACRO {database}.startsWith(s, p) AS starts_with(CAST(s AS VAR
 CREATE OR REPLACE MACRO {database}.endsWith(s, p) AS ends_with(CAST(s AS VARCHAR), p);
 CREATE OR REPLACE MACRO {database}.notEmpty(x) AS len(x) > 0;
 CREATE OR REPLACE MACRO {database}.lowerUTF8(s) AS lower(s);
+CREATE OR REPLACE MACRO {database}.trimBoth(s) AS trim(s);
+CREATE OR REPLACE MACRO {database}.trimLeft(s) AS ltrim(s);
+CREATE OR REPLACE MACRO {database}.trimRight(s) AS rtrim(s);
 CREATE OR REPLACE MACRO {database}.leftUTF8(s, n) AS left(s, n);
 CREATE OR REPLACE MACRO {database}.positionCaseInsensitiveUTF8(h, n) AS instr(lower(h), lower(n));
 CREATE OR REPLACE MACRO {database}.replaceRegexpAll(s, re, r) AS regexp_replace(s, re, r, 'g');

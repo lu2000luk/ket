@@ -43,7 +43,7 @@ defmodule Ket.Analytics.Rollups do
             event_count: {:count},
             app_user_id: {:arg_max_if, "e.app_user_id", "e.ts", "e.app_user_id <> ''"}
           ] ++
-            for({c, x} <- @argmax_events, do: {c, {:arg_max, x, "e.ts"}}) ++
+            for({c, x} <- @argmax_events, do: {c, latest(x)}) ++
             [
               initial_referring_domain: {:arg_min, "e.referring_domain", "e.ts"},
               initial_utm_source: {:arg_min, "e.utm_source", "e.ts"},
@@ -78,7 +78,21 @@ defmodule Ket.Analytics.Rollups do
           ] ++
             for(
               c <- ~w(os os_version browser device_type device_model app_version)a,
-              do: {c, {:arg_max, "e.#{c}", "e.ts"}}
+              do: {c, latest("e.#{c}")}
+            ) ++ [retention_days: {:max, "e.retention_days"}]
+      },
+      %{
+        name: "user_platforms_mv",
+        source: "events",
+        target: "user_platforms",
+        where: "e.is_bot = 0 AND (e.os <> '' OR e.lib <> '')",
+        group: [env_id: "e.env_id", user_id: "e.user_id", os: "e.os", lib: "e.lib"],
+        aggs:
+          [first_seen: {:min, "e.ts"}, last_seen: {:max, "e.ts"}, event_count: {:count}] ++
+            for(
+              c <-
+                ~w(os_version device_type device_model browser browser_version lib_version app_version)a,
+              do: {c, latest("e.#{c}")}
             ) ++ [retention_days: {:max, "e.retention_days"}]
       },
       %{
@@ -208,6 +222,9 @@ defmodule Ket.Analytics.Rollups do
         exit_page: {:arg_max_if, @page, "e.ts", @paged}
       ]
   end
+
+  # 0178: the latest non-empty value, so an event without it never blanks what earlier events carried
+  defp latest(x), do: {:arg_max_if, x, "e.ts", "#{x} <> ''"}
 
   defp present(key), do: "json_extract_string(e.properties, '$.\"#{key}\"') IS NOT NULL"
 
