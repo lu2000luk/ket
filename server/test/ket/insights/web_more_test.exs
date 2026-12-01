@@ -3,7 +3,7 @@ defmodule Ket.Insights.WebMoreTest do
   # engagement, outbound links, 404 pages, goals), the path prefix, bot modes, $channel_type filters, a session
   # whose id carries a skewed client clock, realtime visitors and release adoption, on a fresh ClickHouse
   # database (the MVs fill `sessions`). Range 2026-05-01..02 UTC; every number below is hand-computed.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.Query.Web
@@ -183,11 +183,12 @@ defmodule Ket.Insights.WebMoreTest do
         over
       )
 
-    Insights.web(
-      q,
+    q
+    |> Insights.web(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now, prefer: :raw] ++
         opts
     )
+    |> parity(q)
   end
 
   defp run!(fx, over \\ %{}) do

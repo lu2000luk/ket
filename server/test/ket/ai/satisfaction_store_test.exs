@@ -6,7 +6,7 @@ defmodule Ket.AI.SatisfactionStoreTest do
   # Estimate job finalizes it with the message's $ai_interaction events, the sweep closes by time and re-estimates
   # late signals; the sampled judge answers through ket.judge; the labelled fixture trains and promotes a learned
   # model through the Ops. Shares the key cache, the AI snapshot, the shard and Oban: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
 

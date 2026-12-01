@@ -18,7 +18,8 @@ defmodule Ket.MixProject do
     ]
   end
 
-  def cli, do: [preferred_envs: ["ket.agent_eval": :test]]
+  # mix ket.golden.update runs the golden tests (11 §8)
+  def cli, do: [preferred_envs: ["ket.agent_eval": :test, "ket.golden.update": :test]]
 
   def application do
     [

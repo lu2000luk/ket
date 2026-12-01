@@ -1,7 +1,7 @@
 defmodule Ket.Insights.GroupsTest do
   # Group analytics (02 §10.2) on ClickHouse: unique groups in trends, funnels and retention, group property
   # filters and breakdowns, events without the group, env isolation. Type 0 = company, 1 = team.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -59,7 +59,7 @@ defmodule Ket.Insights.GroupsTest do
         group_types: @types
       ] ++ opts
 
-    Insights.run(ast, opts)
+    ast |> Insights.run(opts) |> parity(ast)
   end
 
   defp trends(fx, over, opts \\ []) do

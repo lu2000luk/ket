@@ -3,7 +3,7 @@ defmodule Ket.FeedbackTest do
   # links, consent, rate limits), the configurable sentiment options and their submit-time snapshot (06 §3.6), the
   # widget config route, the inbox Ops, estimated feedback and the after-write job against a fresh ClickHouse
   # database. Shares the edge ETS tables, the in-memory WAL and app env: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
   import Plug.Conn

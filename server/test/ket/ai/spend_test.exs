@@ -2,7 +2,7 @@ defmodule Ket.AI.SpendTest do
   # Spend counters (04 §10.1, R-12): exact in every window unit, minute to year, calendar-aligned in the project
   # timezone; per scope; cross-node deltas; the ClickHouse base after a restart (15-minute rollup + raw tail) and
   # the anti-entropy repair; pruning; the ai_spend.* Ops. The counters and the Spend process are node-global.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.AI.{Observe, Spend, Window}

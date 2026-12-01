@@ -2,6 +2,7 @@ defmodule Ket.Query.FunnelsCompileTest do
   # Structural asserts on compiled funnels: tenant scoping, bound params, injection safety, validation and
   # limits. No ClickHouse needed.
   use ExUnit.Case, async: true
+  @moduletag :golden
 
   alias Ket.Query
   alias Ket.Test.Golden
@@ -21,8 +22,9 @@ defmodule Ket.Query.FunnelsCompileTest do
   end
 
   defp compile!(over \\ %{}) do
-    {:ok, [c | _] = all} = Query.compile(ast(over), @opts)
-    Golden.check!("funnels", {ast(over), @opts}, all)
+    {:ok, [c | _]} =
+      Golden.check!("funnels", {ast(over), @opts}, fn -> Query.compile(ast(over), @opts) end)
+
     c
   end
 

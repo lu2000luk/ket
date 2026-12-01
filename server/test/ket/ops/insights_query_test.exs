@@ -1,6 +1,6 @@
 defmodule Ket.Ops.InsightsQueryTest do
   # `insights.query` end to end: Op registry, authz, cast, and a trends run on a fresh ClickHouse database.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.QueryFixture, as: F

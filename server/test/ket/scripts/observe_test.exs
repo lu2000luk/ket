@@ -2,7 +2,7 @@ defmodule Ket.Scripts.ObserveTest do
   # Script observability (03 §14): script_invocations / script_logs in a real ClickHouse through the writer,
   # redaction, filtered aggregation, ctx capture policy and PII masking, the Ops that read them, the live tail,
   # DSR erasure and the 7-day capture lifecycle. The writer, boot ch_url and storage root are node-global.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Ingest.Tail

@@ -3,7 +3,7 @@ defmodule Ket.GroupsMoreTest do
   # groups.list (last seen, properties, filters, search, paging), groups.users and groups.of_user (merged
   # identities), groups.property_definitions and groups.update_type (display names, audit). Both app DBs, real
   # ClickHouse; envs isolated.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Groups, Ops, Tenancy}
   alias Ket.Audit.Entry

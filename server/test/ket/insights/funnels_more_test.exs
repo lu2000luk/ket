@@ -1,7 +1,7 @@
 defmodule Ket.Insights.FunnelsMoreTest do
   # Funnel time-to-convert histograms, conversion trends and breakdown attribution on real ClickHouse, with
   # hand-computed expectations.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -53,10 +53,11 @@ defmodule Ket.Insights.FunnelsMoreTest do
         over
       )
 
-    Insights.run(
-      ast,
+    ast
+    |> Insights.run(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(ast)
   end
 
   defp run!(fx, over, opts \\ []) do
