@@ -1,6 +1,6 @@
 defmodule Ket.Compliance.DSR.Stores do
   @moduledoc """
-  The DSR stores `Ket.Compliance` owns (06 §5.6.2): every ClickHouse table with subject columns (deleted by the
+  The DSR stores `Ket.Compliance` owns (06 §5.6.2): every analytics table with subject columns (deleted by the
   delete batcher through `Ket.Compliance.DSR.CH`, whatever context writes it, as retention does) and the app-DB
   User Store and computed values. Stores of app-DB tables other contexts own live there (`Ket.Feedback.DSRStore`,
   `Ket.AI.DSRStore`, `Ket.Revenue.DSRStore`); `Ket.Compliance.DSR.Registry` lists them all.
@@ -49,10 +49,7 @@ defmodule Ket.Compliance.DSR.Stores do
     use Ket.Compliance.DSR.Store,
       name: "ch:crash_occurrences",
       tables: ~w(crash_occurrences release_sessions),
-      objects: [
-        {"crash_occurrences",
-         "arrayConcat(arrayMap(x -> JSONExtractString(x, 'key'), JSONExtractArrayRaw(payload, 'attachments')), [dump_key])"}
-      ]
+      objects: [{"crash_occurrences", :crash_keys}]
   end
 
   defmodule Feedback do

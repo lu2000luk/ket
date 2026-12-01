@@ -506,8 +506,10 @@ defmodule Ket.Compliance.DSR do
 
   @doc """
   `Jobs.PhysicalPurge` (weekly): `APPLY DELETED MASK` on every partition of the DSR stores' tables that holds
-  lightweight-deleted rows, one partition at a time; then every request logically complete before the run started
-  (and with its SweepLate run and no store task left) is `complete`, with its report and webhook. Returns the partitions purged.
+  lightweight-deleted rows, one partition at a time (ClickHouse; DuckDB rewrites each table a delete marked,
+  `Ket.Analytics.DuckDB.Compact`); then every request logically complete before the run started
+  (and with its SweepLate run and no store task left) is `complete`, with its report and webhook. Returns the
+  partitions (DuckDB: tables) purged.
   """
   @spec physical_purge(keyword()) :: {:ok, non_neg_integer()} | {:error, Error.t()}
   def physical_purge(opts \\ []) do
@@ -519,14 +521,7 @@ defmodule Ket.Compliance.DSR do
           CH.linked_tables()
       )
 
-    sql = """
-    SELECT table, partition_id FROM system.parts
-    WHERE database = currentDatabase() AND active AND has_lightweight_delete AND table IN {ts:Array(String)}
-    GROUP BY table, partition_id ORDER BY table, partition_id
-    """
-
-    with {:ok, %{rows: parts}} <- ch(opts, sql, %{"ts" => tables}),
-         :ok <- apply_masks(opts, parts) do
+    with {:ok, purged} <- purge_tables(opts, tables) do
       for r <-
             Repo.all(
               from(r in Request,
@@ -541,7 +536,33 @@ defmodule Ket.Compliance.DSR do
         notify("dsr.completed", r)
       end
 
-      {:ok, length(parts)}
+      {:ok, purged}
+    end
+  end
+
+  # ClickHouse (`physical_purge: :mask`): every partition holding lightweight-deleted rows; returns how many. Other
+  # backends purge per table (`Ket.Analytics.purge_physical/2`: DuckDB rewrites the tables a delete marked);
+  # returns how many tables were handled.
+  defp purge_tables(opts, tables) do
+    if Ket.Analytics.capabilities().physical_purge == :mask do
+      sql = """
+      SELECT table, partition_id FROM system.parts
+      WHERE database = currentDatabase() AND active AND has_lightweight_delete AND table IN {ts:Array(String)}
+      GROUP BY table, partition_id ORDER BY table, partition_id
+      """
+
+      with {:ok, %{rows: parts}} <- ch(opts, sql, %{"ts" => tables}),
+           :ok <- apply_masks(opts, parts),
+           do: {:ok, length(parts)}
+    else
+      Enum.reduce_while(tables, {:ok, 0}, &purge_table(opts, &1, &2))
+    end
+  end
+
+  defp purge_table(opts, table, {:ok, n}) do
+    case Ket.Analytics.purge_physical(table, conn: CH.conn(opts)) do
+      :ok -> {:cont, {:ok, n + 1}}
+      {:error, e} -> {:halt, {:error, Error.ch_unavailable(__MODULE__, e)}}
     end
   end
 

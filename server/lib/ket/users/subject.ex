@@ -54,11 +54,14 @@ defmodule Ket.Users.Subject do
   end
 
   defp seeds(env_id, :email, v, opts) do
+    d = Ket.Analytics.dialect()
+    email = d.json_string("value")
+
     sql = """
-    SELECT DISTINCT toString(user_id) FROM user_properties FINAL
+    SELECT DISTINCT #{d.str("user_id")} FROM #{d.final("user_properties")}
     WHERE env_id = {env:UUID} AND key IN ('$email', 'email') AND is_deleted = 0
-      AND (lowerUTF8(JSONExtractString(value)) = lowerUTF8({v:String})
-        OR JSONExtractString(value) IN {h:Array(String)})
+      AND (#{d.lower(email)} = #{d.lower("{v:String}")}
+        OR #{d.in_list(email, "{h:Array(String)}")})
     """
 
     params = %{"env" => env_uuid(env_id), "v" => v, "h" => opts[:hashes] || []}
@@ -97,15 +100,17 @@ defmodule Ket.Users.Subject do
 
   defp distinct_ids(env_id, users, opts) do
     p = %{"env" => env_uuid(env_id), "us" => Enum.map(users, &uuid/1)}
+    d = Ket.Analytics.dialect()
+    us = "{us:Array(UUID)}"
 
     events = """
     SELECT DISTINCT anonymous_id, app_user_id FROM events
-    WHERE env_id = {env:UUID} AND user_id IN {us:Array(UUID)}
+    WHERE env_id = {env:UUID} AND #{d.in_list("user_id", us)}
     """
 
     overrides = """
-    SELECT DISTINCT toString(from_user_id), from_distinct_id FROM user_id_overrides
-    WHERE env_id = {env:UUID} AND (from_user_id IN {us:Array(UUID)} OR to_user_id IN {us:Array(UUID)})
+    SELECT DISTINCT #{d.str("from_user_id")}, from_distinct_id FROM user_id_overrides
+    WHERE env_id = {env:UUID} AND (#{d.in_list("from_user_id", us)} OR #{d.in_list("to_user_id", us)})
       AND from_distinct_id != ''
     """
 
@@ -126,9 +131,11 @@ defmodule Ket.Users.Subject do
   defp devices(_env_id, [], _opts), do: {:ok, []}
 
   defp devices(env_id, users, opts) do
+    d = Ket.Analytics.dialect()
+
     sql = """
-    SELECT DISTINCT toString(device_id) FROM user_devices
-    WHERE env_id = {env:UUID} AND user_id IN {us:Array(UUID)}
+    SELECT DISTINCT #{d.str("device_id")} FROM user_devices
+    WHERE env_id = {env:UUID} AND #{d.in_list("user_id", "{us:Array(UUID)}")}
     """
 
     with {:ok, rows} <-

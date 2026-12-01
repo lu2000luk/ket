@@ -1,6 +1,6 @@
 defmodule Ket.Compliance.ObjectRefs do
   @moduledoc """
-  ClickHouse `object_refs` (06 §2.12.1): one row per stored object (attachments, crash dumps, feedback media,
+  Analytics `object_refs` (06 §2.12.1; SQL in the active backend's dialect): one row per stored object (attachments, crash dumps, feedback media,
   replay segments, exports) with its `retention_days`, so `Ket.Compliance.Jobs.PurgeObjects` finds expired keys and
   DSR erasure finds a subject's objects. Writers call `insert/2` after the object is stored, stamping
   `retention_days` from `Ket.Compliance.Retention` (kind `attachments`, `feedback_media`, `replay`). A ref outlives
@@ -86,10 +86,13 @@ defmodule Ket.Compliance.ObjectRefs do
   def purge_expired(opts \\ []) do
     now = opts[:now] || System.os_time(:second)
 
+    d = Ket.Analytics.dialect()
+    seek = ["{e:UUID}", "{k:String}", d.from_unix_ms("{t:Int64}"), "{key:String}"]
+
     sql = """
-    SELECT toString(env_id), kind, toUnixTimestamp64Milli(ts), key FROM object_refs
-    WHERE toDateTime(ts) + toIntervalDay(retention_days) < toDateTime({now:Int64}, 'UTC')
-      AND (env_id, kind, ts, key) > (toUUID({e:String}), {k:String}, fromUnixTimestamp64Milli({t:Int64}, 'UTC'), {key:String})
+    SELECT #{d.str("env_id")}, kind, #{d.to_unix_ms("ts")}, key FROM object_refs
+    WHERE #{d.add_days(d.to_datetime("ts"), "retention_days")} < #{d.from_unix_s("{now:Int64}")}
+      AND #{d.tuple_gt(~w(env_id kind ts key), seek)}
     ORDER BY env_id, kind, ts, key
     LIMIT #{@batch}
     """
@@ -110,10 +113,13 @@ defmodule Ket.Compliance.ObjectRefs do
   def purge_before(env_id, kinds, cutoff, opts \\ []) do
     env = Ecto.UUID.cast!(env_bin(env_id))
 
+    d = Ket.Analytics.dialect()
+
     sql = """
-    SELECT toUnixTimestamp64Milli(ts), key FROM object_refs
-    WHERE env_id = {env:UUID} AND kind IN {kinds:Array(String)} AND ts < toDateTime({cutoff:Int64}, 'UTC')
-      AND (ts, key) > (fromUnixTimestamp64Milli({t:Int64}, 'UTC'), {key:String})
+    SELECT #{d.to_unix_ms("ts")}, key FROM object_refs
+    WHERE env_id = {env:UUID} AND #{d.in_list("kind", "{kinds:Array(String)}")}
+      AND ts < #{d.from_unix_s("{cutoff:Int64}")}
+      AND #{d.tuple_gt(~w(ts key), [d.from_unix_ms("{t:Int64}"), "{key:String}"])}
     ORDER BY ts, key
     LIMIT #{@batch}
     """
@@ -158,11 +164,11 @@ defmodule Ket.Compliance.ObjectRefs do
         :ok
 
       {env, keys} ->
-        write(
-          opts,
-          "DELETE FROM object_refs WHERE env_id = {env:UUID} AND key IN {keys:Array(String)}",
-          %{"env" => env, "keys" => keys}
-        )
+        where =
+          "env_id = {env:UUID} AND " <>
+            Ket.Analytics.dialect().in_list("key", "{keys:Array(String)}")
+
+        delete(opts, where, %{"env" => env, "keys" => keys})
     end
   end
 
@@ -175,9 +181,9 @@ defmodule Ket.Compliance.ObjectRefs do
     :exit, _ -> unavailable()
   end
 
-  defp write(opts, sql, params) do
-    case Ket.Analytics.query({sql, params}, conn: conn(opts)) do
-      {:ok, _} -> :ok
+  defp delete(opts, where, params) do
+    case Ket.Analytics.delete("object_refs", {where, params}, conn: conn(opts)) do
+      :ok -> :ok
       {:error, _} -> unavailable()
     end
   catch

@@ -44,6 +44,27 @@ defmodule Ket.Analytics.Dialect.DuckDB do
     {sql, Map.new(types, fn {name, type} -> {name, value(type, Map.get(params, name))} end)}
   end
 
+  @doc """
+  `render/2` with every parameter as a literal, for statements DuckDB does not prepare (`COPY`, `DESCRIBE`). The
+  values are the ones `render/2` binds (text, numbers, booleans, lists), quoted with `lit/1`.
+  """
+  @spec inline(iodata, map) :: String.t()
+  def inline(sql, params) do
+    {sql, values} = render(sql, params)
+
+    Regex.replace(~r/'(?:[^']|'')*'|\$(\w+)/, IO.iodata_to_binary(sql), fn
+      whole, "" -> whole
+      _, name -> literal(Map.fetch!(values, name))
+    end)
+  end
+
+  defp literal(nil), do: "NULL"
+  defp literal(b) when is_boolean(b), do: to_string(b)
+  defp literal(n) when is_integer(n), do: Integer.to_string(n)
+  defp literal(f) when is_float(f), do: :erlang.float_to_binary(f, [:short])
+  defp literal(s) when is_binary(s), do: lit(s)
+  defp literal(l) when is_list(l), do: "[" <> Enum.map_join(l, ", ", &literal/1) <> "]"
+
   # a parameter value as duckdbex binds it: text for UUIDs and times, lists element-wise
   defp value(type, v) do
     case Values.ast(type) do
@@ -137,6 +158,8 @@ defmodule Ket.Analytics.Dialect.DuckDB do
 
   def merge(:arg_min, col), do: "arg_min(#{col}, #{col}__k)"
   def merge(:arg_max, col), do: "arg_max(#{col}, #{col}__k)"
+  # an argMaxIf state is stored like argMax, its non-matching rows keyed below every matching one
+  def merge(:arg_max_if, col), do: merge(:arg_max, col)
   def merge(:sum, col), do: "sum(#{col})"
   def merge(:count, col), do: "sum(#{col})"
 
@@ -363,4 +386,72 @@ defmodule Ket.Analytics.Dialect.DuckDB do
 
   @impl true
   def ttl_expired(ttl), do: Layout.ttl_expired(ttl)
+
+  # ---- stores (#195) ----
+
+  @impl true
+  def str(x), do: "CAST(#{x} AS VARCHAR)"
+
+  # the session time zone is UTC (`Ket.Analytics.DuckDB.Owner`), so the cast keeps UTC wall time
+  @impl true
+  def now64, do: "CAST(now() AS TIMESTAMP)"
+
+  @impl true
+  def from_unix_s(x), do: "make_timestamp(CAST(#{x} AS BIGINT) * 1000000)"
+
+  @impl true
+  def to_datetime(x), do: "CAST(#{x} AS TIMESTAMP)"
+
+  @impl true
+  def to_unix_ms(x), do: "epoch_ms(#{x})"
+
+  @impl true
+  def time_ms(x), do: "epoch_ms(CAST(#{x} AS TIMESTAMP))"
+
+  @impl true
+  def add_days(x, days), do: "#{x} + to_days(CAST(#{days} AS INTEGER))"
+
+  @impl true
+  def lower(x), do: "lower(#{x})"
+
+  @impl true
+  def to_float(x), do: "CAST(#{x} AS DOUBLE)"
+
+  @impl true
+  def position(haystack, needle), do: "strpos(#{haystack}, #{needle})"
+
+  @impl true
+  def in_list(x, list), do: "list_contains(#{list}, #{x})"
+
+  @impl true
+  def lookup(x, from, to) do
+    at = "coalesce(list_position(#{from}, #{x}), 0)"
+    "CASE WHEN #{at} > 0 THEN list_extract(#{to}, #{at}) ELSE #{x} END"
+  end
+
+  @impl true
+  def list_concat(a, b), do: "list_concat(#{a}, #{b})"
+
+  # the `field` of every object of the array at `key` (`[]` when there is none, or the text is no JSON: an
+  # empty payload, as ClickHouse's JSONExtract* answers a default)
+  @impl true
+  def json_array_field(col, key, field) do
+    path = lit("$.#{key}[*].#{field}")
+
+    "coalesce(CAST(json_extract_string(CASE WHEN json_valid(#{col}) THEN #{col} END, #{path}) AS VARCHAR[]), [])"
+  end
+
+  @impl true
+  def json_row(cols) do
+    pairs = Enum.map_join(cols, ", ", &"#{lit(&1)}, #{quote_ident(&1)}")
+    "CAST(json_object(#{pairs}) AS VARCHAR)"
+  end
+
+  @impl true
+  def star_except(cols), do: "* EXCLUDE (#{Enum.join(cols, ", ")})"
+
+  # expanded, so each column compares in its own type (a row value is a STRUCT, typed as a whole)
+  @impl true
+  def tuple_gt([a], [x]), do: "#{a} > #{x}"
+  def tuple_gt([a | as], [x | xs]), do: "(#{a} > #{x} OR (#{a} = #{x} AND #{tuple_gt(as, xs)}))"
 end

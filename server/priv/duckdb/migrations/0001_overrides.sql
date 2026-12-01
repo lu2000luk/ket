@@ -24,6 +24,14 @@ CREATE TABLE IF NOT EXISTS {database}.ket_insert_tokens
   inserted_at TIMESTAMP NOT NULL
 );
 
+-- DuckDB only (#195, 11 §4.4): tables a DELETE removed rows from since their last rewrite. The physical purge
+-- (`purge_physical/2`) rewrites only these, so erased rows leave the file's blocks.
+CREATE TABLE IF NOT EXISTS {database}.ket_purge_pending
+(
+  table_name VARCHAR PRIMARY KEY,
+  marked_at  TIMESTAMP NOT NULL
+);
+
 -- One row per key at its latest version (the table keeps only that row); an unmerged id maps to itself.
 CREATE OR REPLACE VIEW {database}.user_id_overrides_latest AS
 SELECT env_id, from_user_id,

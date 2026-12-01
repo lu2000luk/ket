@@ -61,4 +61,10 @@ defmodule Ket.Analytics.Backend do
   @callback editor_drop(env_id :: String.t(), opts :: keyword) :: :ok | {:error, term}
   @callback editor_forget(env_id :: String.t(), opts :: keyword) :: :ok
   @callback editor_check(sql :: String.t(), env_id :: String.t()) :: :ok | {:error, term}
+
+  # export files written by the database itself (`COPY … TO`, 11 §4.4; #195): `{:ok, %{path, bytes}}`. A backend
+  # that writes to destinations itself (ClickHouse `INSERT INTO FUNCTION`, `Ket.Pipelines.Export`) answers
+  # `{:error, :unsupported}`.
+  @callback export(stmt, path :: String.t(), format :: {atom, atom}, opts :: keyword) ::
+              {:ok, map} | {:error, term}
 end

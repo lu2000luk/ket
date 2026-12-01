@@ -337,6 +337,10 @@ defmodule Ket.Analytics.CH do
     :exit, _ -> %{}
   end
 
+  # ClickHouse writes exports to the destination itself (`Ket.Pipelines.Export`), never to a local file
+  @impl true
+  def export(_stmt, _path, _format, _opts), do: {:error, :unsupported}
+
   @impl true
   def describe(table, opts) do
     with {:ok, %Result{rows: rows}} <- query({"DESCRIBE TABLE #{table}", %{}}, opts),

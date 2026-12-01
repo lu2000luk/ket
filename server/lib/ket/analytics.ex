@@ -193,7 +193,7 @@ defmodule Ket.Analytics do
     "#{node()}:#{table}:#{hash}"
   end
 
-  @doc "`INSERT INTO table <select>`."
+  @doc "`INSERT INTO table [(columns)] <select>`; `columns:` names the select's columns (default: all, in order)."
   @spec insert_select(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
   def insert_select(table, stmt, opts \\ []), do: backend().insert_select(table, stmt, opts)
@@ -254,6 +254,20 @@ defmodule Ket.Analytics do
 
   @doc "This context's `Ket.Jobs` contribution: the hourly TTL janitor and the daily embedded backup (`ch_maint`)."
   def jobs, do: [crontab: [Janitor.cron(), Backup.cron()]]
+
+  @doc """
+  True when exports are files the database writes on this node (`export/4`, DuckDB `COPY`; capability
+  `server_export: [:file]`) that Ket then uploads; false when the database writes to the destination itself
+  (ClickHouse table functions).
+  """
+  @spec copies_exports?() :: boolean
+  def copies_exports?, do: capabilities().server_export == [:file]
+
+  @doc "Writes the rows of `stmt` to the local file `path` as `{format, compression}` (see `copies_exports?/0`)."
+  @spec export(Ket.Analytics.Backend.stmt(), String.t(), {atom, atom}, keyword) ::
+          {:ok, map} | {:error, term}
+  def export(stmt, path, format, opts \\ []),
+    do: backend().export(stmt, path, format, opts)
 
   # ---- SQL editor isolation (02 §10.7.4) ----
 
