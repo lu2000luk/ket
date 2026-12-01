@@ -4,14 +4,15 @@ defmodule Ket.Insights.Dashboards do
 
   A dashboard is a name, a description, an ordered list of `tiles` and dashboard-level `variables`. A tile is
 
-      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view" | "query" | "widget",
+      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view" | "query" | "widget" | "action",
         "insight_id" => "ins_…", "text" => "markdown", "query" => %{AST}, "widget" => "events.top",
-        "config" => %{...}, "lock" => %{"range" => "28d"}, "title" => "…", "w" => 1..12, "h" => 1..8, "viz" => %{...}}
+        "config" => %{...}, "action" => %{...}, "lock" => %{"range" => "28d"}, "title" => "…", "w" => 1..12, "h" => 1..8, "viz" => %{...}}
 
   `insight` draws a saved insight; `stat` shows one number of it (a trend's total, a SQL result's first value);
   `view` is a SQL insight whose transform returns UiBlocks (until transforms run, the tile shows its untransformed
   table); `text` is markdown; `query` draws an inline insight AST (no saved insight); `widget` a built-in block of
-  the closed catalog `Ket.Insights.Widgets` with its `config`. `lock` pins a tile's `range`/`interval` over the
+  the closed catalog `Ket.Insights.Widgets` with its `config`; `action` a button that runs a script's job with a
+  small form's values as its args (`Ket.Insights.Dashboards.Action`, Op `dashboards.run_action`). `lock` pins a tile's `range`/`interval` over the
   dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
   the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
   tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
@@ -27,13 +28,14 @@ defmodule Ket.Insights.Dashboards do
 
   alias Ket.{Error, Repo}
   alias Ket.Insights.{Saved, Widgets}
+  alias Ket.Insights.Dashboards.Action
   alias Ket.Query.Ast
 
   @type t :: %__MODULE__{}
 
-  @types ~w(insight text stat view query widget)
-  @tile_keys ~w(id type insight_id text title w h viz query widget config lock)
-  @compared ~w(type insight_id text query widget config)
+  @types ~w(insight text stat view query widget action)
+  @tile_keys ~w(id type insight_id text title w h viz query widget config lock action)
+  @compared ~w(type insight_id text query widget config action)
   @variable_keys ~w(range date_from date_to interval filters params)
   @intervals ~w(minute hour day week month year)
   @max_tiles 50
@@ -395,6 +397,12 @@ defmodule Ket.Insights.Dashboards do
       else: Widgets.check(t["widget"], Map.get(t, "config", %{}))
   end
 
+  defp target(_project_id, %{"type" => "action"} = t) do
+    if Enum.any?(~w(insight_id text query widget config), &Map.has_key?(t, &1)),
+      do: bad("an action tile holds an action and no insight_id, text, query, widget or config"),
+      else: Action.check(t["action"])
+  end
+
   defp target(_project_id, %{"type" => "query"} = t) do
     cond do
       Enum.any?(~w(insight_id text widget config), &Map.has_key?(t, &1)) ->
@@ -409,7 +417,9 @@ defmodule Ket.Insights.Dashboards do
   end
 
   defp target(project_id, t) do
-    with true <- is_binary(t["insight_id"]) and not Map.has_key?(t, "text"),
+    with true <-
+           is_binary(t["insight_id"]) and not Map.has_key?(t, "text") and
+             not Map.has_key?(t, "action"),
          {:ok, i} <- Saved.get(project_id, t["insight_id"]) do
       if t["type"] == "view" and i.query["kind"] != "sql",
         do: bad("a view tile shows a SQL insight"),
@@ -421,9 +431,10 @@ defmodule Ket.Insights.Dashboards do
   end
 
   defp default_w("widget"), do: 12
-  defp default_w("stat"), do: 3
+  defp default_w(t) when t in ["stat", "action"], do: 3
   defp default_w(_), do: 6
   defp default_h("stat"), do: 1
+  defp default_h("action"), do: 2
   defp default_h("text"), do: 2
   defp default_h(_), do: 3
 

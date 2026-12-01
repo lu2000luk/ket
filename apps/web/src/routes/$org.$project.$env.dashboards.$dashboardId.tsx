@@ -1,7 +1,8 @@
 // `/dashboards/$dashboardId` (08 §2.5, 02 §10.9): the tile grid (12 columns, tiles span their width in twelfths and
 // their height in rows; one column of tiles below `lg`), the dashboard's variables (time range in the URL, interval)
-// applied to every tile, "Refresh all", "Add tile" (an insight as a chart or a number, or text), and per-tile menus
-// to open, refresh, resize, move or remove a tile (removal undoable). Layout changes are optimistic with rollback.
+// applied to every tile, "Refresh all", "Add tile" (an insight as a chart or a number, text, or an action button
+// that runs a script's job), and per-tile menus to open, refresh, resize, move, edit (text, action, a SQL tile's
+// chart) or remove a tile (removal undoable). Layout changes are optimistic with rollback.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
@@ -17,8 +18,11 @@ import {
   Share2,
   Trash2,
   Type,
+  Zap,
 } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
+import { ActionTileDialog } from "@/components/dashboards/action-tile";
+import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
@@ -59,7 +63,7 @@ import {
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { INTERVALS } from "@/lib/insights/ast";
 import type { InsightFilter, Interval, SavedInsight } from "@/lib/insights/types";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/dashboards/$dashboardId")({
@@ -105,8 +109,17 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   const [refreshedAt, setRefreshedAt] = useState(() => Date.now());
   const [refresh, setRefresh] = useState(0);
   const [dialog, setDialog] = useState<
-    "insight" | "text" | "rename" | "delete" | { text: Tile } | null
+    | "insight"
+    | "text"
+    | "action"
+    | "rename"
+    | "delete"
+    | { text: Tile }
+    | { action: Tile }
+    | { chart: Tile }
+    | null
   >(null);
+  const editing = typeof dialog === "object" && dialog ? dialog : null;
   const insights = useOpQuery<{ insights: SavedInsight[] }>("insights.list", {
     project_id: project.id,
   });
@@ -145,6 +158,21 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     },
   });
   const update = useOpMutation<Dashboard>("dashboards.update", { onSuccess: onSaved });
+  const updateInsight = useOpMutation<SavedInsight>("insights.update");
+  // a tile edit rewrites the whole tile list: build it from a fresh read and make the write conditional on it, so a
+  // tile another member added or removed meanwhile is not lost (a race fails with conflict)
+  const editTile = async (id: string, patch: Partial<Tile>) => {
+    const fresh = await qc.fetchQuery({
+      ...opQuery<Dashboard>(api, "dashboards.get", { project_id: project.id, id: d.id }),
+      staleTime: 0,
+    });
+    return update.mutateAsync({
+      project_id: project.id,
+      id: d.id,
+      expected_updated_at: fresh.updated_at,
+      tiles: fresh.tiles.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+    });
+  };
   const variables = useOpMutation<Dashboard>("dashboards.variables_update", {
     onSuccess: (saved) => {
       onSaved(saved);
@@ -196,6 +224,9 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     variables: { ...d.variables, ...(interval ? { interval } : {}), filters },
     sqlVariables: sqlVariables(range, { ...d.variables, interval, filters }, refreshedAt),
     refresh,
+    dashboardId: d.id,
+    confirmActions: envSwitch(env, "confirm_changes"),
+    canRunActions: can(project, "jobs:write"),
   };
   const dirty =
     range !== savedRange(d.variables) ||
@@ -387,6 +418,11 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                   onMove: (by) => relayout(move(d.tiles, i, by)),
                   onRemove: () => remove(tile, i),
                   onEditText: () => setDialog({ text: tile }),
+                  onEditAction: () => setDialog({ action: tile }),
+                  onEditChart:
+                    canWrite && tile.type === "insight" && ins?.query.kind === "sql"
+                      ? () => setDialog({ chart: tile })
+                      : undefined,
                 }}
               />
             );
@@ -412,36 +448,59 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         }
       />
       <TextTileDialog
-        open={dialog === "text" || (typeof dialog === "object" && dialog !== null)}
-        initial={typeof dialog === "object" && dialog ? dialog.text : undefined}
+        open={dialog === "text" || (!!editing && "text" in editing)}
+        initial={editing && "text" in editing ? editing.text : undefined}
         onClose={() => setDialog(null)}
         onSave={async ({ title, text }) => {
-          const editing = typeof dialog === "object" && dialog ? dialog.text : null;
-          const tile = { type: "text", text, ...(title ? { title } : {}) };
-          // the edit rewrites the whole tile list: build it from a fresh read and make the write conditional on
-          // it, so a tile another member added or removed meanwhile is not lost (a race fails with conflict)
-          const editText = async (t: Tile) => {
-            const fresh = await qc.fetchQuery({
-              ...opQuery<Dashboard>(api, "dashboards.get", { project_id: project.id, id: d.id }),
-              staleTime: 0,
-            });
-            return update.mutateAsync({
-              project_id: project.id,
-              id: d.id,
-              expected_updated_at: fresh.updated_at,
-              tiles: fresh.tiles.map((x) =>
-                x.id === t.id ? { ...x, ...tile, title: title || undefined } : x,
-              ),
-            });
-          };
-          await (editing
-            ? editText(editing)
+          const tile = { type: "text" as const, text, ...(title ? { title } : {}) };
+          await (editing && "text" in editing
+            ? editTile(editing.text.id, { ...tile, title: title || undefined })
             : addTile.mutateAsync({ project_id: project.id, id: d.id, tile, index: 0 })
           ).catch((e) => {
             toast.error(e);
             refetch();
             throw e;
           });
+        }}
+      />
+      <ActionTileDialog
+        open={dialog === "action" || (!!editing && "action" in editing)}
+        envId={env.id}
+        initial={editing && "action" in editing ? editing.action : undefined}
+        onClose={() => setDialog(null)}
+        onSave={async ({ title, action }) => {
+          const tile = { type: "action" as const, action, ...(title ? { title } : {}) };
+          await (editing && "action" in editing
+            ? editTile(editing.action.id, { ...tile, title: title || undefined })
+            : addTile.mutateAsync({ project_id: project.id, id: d.id, tile })
+          ).catch((e) => {
+            refetch();
+            throw e;
+          });
+        }}
+      />
+      <ChartTileDialog
+        edit={(() => {
+          const tile = editing && "chart" in editing ? editing.chart : null;
+          const ins = tile?.insight_id ? byId.get(tile.insight_id) : undefined;
+          return tile && ins ? { tile, insight: ins } : null;
+        })()}
+        ctx={ctx}
+        onClose={() => setDialog(null)}
+        onSave={async (viz) => {
+          if (!editing || !("chart" in editing)) return;
+          const tile = editing.chart;
+          const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
+          if (!ins) return;
+          // the chart is the insight's: every tile and the SQL editor show it; a tile's own chart gives way
+          await updateInsight.mutateAsync({
+            project_id: project.id,
+            id: ins.id,
+            query: { ...ins.query, viz },
+          });
+          await qc.invalidateQueries({ queryKey: ["insights.list"] });
+          if (tile.viz) await editTile(tile.id, { viz: undefined });
+          toast.success(t("sql.chart_saved"));
         }}
       />
       <SaveDialog
@@ -586,7 +645,7 @@ function VariablesMenu({
   );
 }
 
-function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text") => void }) {
+function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text" | "action") => void }) {
   return (
     <Menu>
       <MenuTrigger render={<Button />}>
@@ -602,6 +661,10 @@ function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text") => void }) {
         <MenuItem onClick={() => onPick("text")}>
           <Type aria-hidden />
           {t("dash.add_text_ellipsis")}
+        </MenuItem>
+        <MenuItem onClick={() => onPick("action")}>
+          <Zap aria-hidden />
+          {t("dash.add_action_ellipsis")}
         </MenuItem>
       </MenuPopup>
     </Menu>

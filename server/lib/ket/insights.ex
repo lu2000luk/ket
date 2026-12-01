@@ -28,6 +28,7 @@ defmodule Ket.Insights do
       Async,
       Cache,
       Dashboards,
+      Dashboards.Action,
       Narrative,
       ReportRun,
       Reports,

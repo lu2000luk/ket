@@ -87,7 +87,9 @@ function Invocations() {
   const q = useDebounced(text);
   const [live, setLive] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
+  // `?inv=` (a dashboard action's "View invocation") opens that run
+  const [inv] = useUrlFilter("inv");
+  const [open, setOpen] = useState<string | null>(inv ?? null);
   const after = cursors.at(-1);
   const filterKey = [show, replayable, status, hook, slow, level, q].join("|");
   // any filter change starts again from the first page

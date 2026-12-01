@@ -5,7 +5,42 @@ import { isRange, type Range, rangeBounds } from "@/components/filter-bar";
 import type { IconSpec } from "@/components/icons/entity-icon";
 import type { InsightFilter, InsightQuery, Interval } from "@/lib/insights/types";
 
-export type TileType = "insight" | "stat" | "text" | "view" | "query" | "widget";
+export type TileType = "insight" | "stat" | "text" | "view" | "query" | "widget" | "action";
+
+export type ActionParamType = "text" | "number" | "boolean" | "select" | "date" | "user" | "json";
+export const ACTION_PARAM_TYPES: ActionParamType[] = [
+  "text",
+  "number",
+  "boolean",
+  "select",
+  "date",
+  "user",
+  "json",
+];
+
+/** One field of an action tile's form; its value goes to the job's args under `name`. */
+export interface ActionParam {
+  name: string;
+  label?: string;
+  type: ActionParamType;
+  required?: boolean;
+  default?: unknown;
+  /** a select's choices */
+  options?: string[];
+}
+
+/** An action tile's button: runs `jobs.run:<job>` of deployed script `script` (`dashboards.run_action`). */
+export interface TileAction {
+  script: string;
+  job: string;
+  label?: string;
+  /** a Lucide icon name of `ACTION_ICONS` */
+  icon?: string;
+  style?: "default" | "outline" | "destructive";
+  /** ask before running; unset follows the environment's "Ask for confirmation" switch */
+  confirm?: boolean;
+  params?: ActionParam[];
+}
 
 export interface Tile {
   id: string;
@@ -17,6 +52,8 @@ export interface Tile {
   /** a `widget` tile's catalog key (`dashboards.widgets`) and config */
   widget?: string;
   config?: Record<string, unknown>;
+  /** an `action` tile's button and form */
+  action?: TileAction;
   /** pins the tile's range/interval over the dashboard variables */
   lock?: { range?: string; interval?: Interval };
   title?: string;

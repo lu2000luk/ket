@@ -434,3 +434,11 @@ export function saveFile(content: string, type: string, filename: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** A viz's identity for "unsaved chart" (key order and unset options do not count). */
+export const vizKey = (v: Viz): string =>
+  JSON.stringify(
+    Object.entries(v)
+      .filter(([, x]) => x !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
