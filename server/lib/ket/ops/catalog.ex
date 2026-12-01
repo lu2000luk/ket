@@ -219,7 +219,9 @@ defmodule Ket.Ops.Catalog do
   defp description(op) do
     example =
       case op.examples do
-        [%{input: input} | _] -> "\nExample input: " <> Jason.encode!(input)
+        # string keys: atom keys of a small map encode in atom-table order, which differs per VM (prompt caches,
+        # eval hashes)
+        [%{input: input} | _] -> "\nExample input: " <> Jason.encode!(json(input))
         _ -> ""
       end
 
