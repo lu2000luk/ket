@@ -3,7 +3,9 @@ defmodule Ket.Query.Platforms do
   A user's platforms (02 §9.7, owner item 3j): the `os` list of users.get / users.list and the user filter
   properties `$os_name` / `$os_type` ("uses android", "has desktop"), from the `user_platforms` rollup (one row
   per user, raw OS and SDK `lib`). One rule table normalizes both in Elixir (`entries/1`) and in ClickHouse
-  (`filter_sql/3`), so a filter matches what the profile shows.
+  (`filter_sql/3`), so names agree. A filter matches any raw `(os, lib)` row, while the profile shows one entry per
+  name with the latest row's type and client: a user on macOS through a browser and a Node server SDK is one `macos`
+  entry, yet both `$os_type eq desktop` and `eq server` match.
 
   Names: `android`, `ios` (iOS and iPadOS), `win32`, `macos`, `linux` (and distributions), `chromeos`,
   `windows_phone`; any other OS lower-cased with `_` separators; `server` for a server SDK event without an OS,
@@ -37,9 +39,10 @@ defmodule Ket.Query.Platforms do
   ]
   @mobile ~w(android ios windows_phone)
   @desktop ~w(win32 macos linux chromeos)
-  # `$lib` of server SDKs (Ket's and the PostHog-compatible ones)
+  # `$lib` of server SDKs (Ket's and the PostHog-compatible ones; keep in step with `Ket.Ingest.Compat`)
   @server_libs ~w(ket-node ket-edge ket-go ket-jvm ket-elixir ket-python ket-dotnet ket-ruby ket-php ket-rust
-                  posthog-node posthog-python posthog-go posthog-ruby posthog-php posthog-java)
+                  posthog-node posthog-python posthog-go posthog-ruby posthog-php posthog-java posthog-dotnet
+                  posthog-elixir posthog-rs)
   @browser_libs ~w(web ket-js)
 
   @props ~w($os_name $os_type)

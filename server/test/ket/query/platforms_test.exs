@@ -22,6 +22,8 @@ defmodule Ket.Query.PlatformsTest do
           {" Tizen  OS ", nil, "tizen_os"},
           {"", "ket-node", "server"},
           {nil, "ket-go", "server"},
+          {"", "posthog-dotnet", "server"},
+          {nil, "posthog-rs", "server"},
           {"", "web", "unknown"}
         ],
         do: assert(Platforms.name(os, lib) == name, "#{inspect(os)} #{inspect(lib)}")

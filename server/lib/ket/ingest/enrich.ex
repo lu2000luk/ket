@@ -26,7 +26,8 @@ defmodule Ket.Ingest.Enrich do
       the event or 25 h before it warns `invalid_session_id` (kept);
     * geo from a trusted proxy's country header (`Ket.Ingest.Region`, publishable keys only): it wins over the IP
       database; a different database country drops that database's region and city. An explicit `$geo_country` /
-      `$geoip_country_code` property (two letters, any case) wins over both, also under `$geoip_disable`;
+      `$geoip_country_code` property (two letters, any case) fills the country only when neither gives one (no
+      database, no address, or `$geoip_disable`), so an end user cannot override the trusted sources;
     * governance (step 8, §13, `Ket.Ingest.EnvConfig`), here on both formats (the KPK path hands decoded JSON text,
       so one Elixir implementation serves both and the NIF stays a decoder): a `blocked_events` name or one outside
       `event_allowlist` is dropped (`blocked_event`); keys outside `property_allowlist` leave `properties` (`$`
@@ -367,12 +368,18 @@ defmodule Ket.Ingest.Enrich do
     Bots.code(if flagged? and reason in [nil, "datacenter"], do: "automation", else: reason)
   end
 
-  # an explicit country property wins (not an IP lookup, so also under `$geoip_disable`), then a trusted proxy's
-  # country; a database answer for another country keeps none of its region and city
+  # a trusted proxy's country, then the IP database (an answer for another country keeps none of its region and
+  # city); an explicit country property (client-controlled) only fills a missing country, also under `$geoip_disable`
   defp geo(props, ip, req) do
-    case explicit_country(props) do
-      nil -> located(props, ip, req)
-      c -> same_country(geo_columns(props, ip, req.geo_db), c)
+    case located(props, ip, req) do
+      %{country_code: c} = g when is_binary(c) ->
+        g
+
+      g ->
+        case explicit_country(props) do
+          nil -> g
+          c -> Map.put(g, :country_code, c)
+        end
     end
   end
 

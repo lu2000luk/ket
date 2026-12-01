@@ -48,7 +48,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { PlatformsGrid, PlatformsInline } from "@/components/users/platforms";
+import { PlatformsGrid } from "@/components/users/platforms";
 import {
   UserAiConversations,
   UserBehavior,
@@ -243,10 +243,6 @@ function Overview({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
                   </span>,
                 ],
                 [t("users.country"), user.country],
-                [
-                  t("users.os"),
-                  user.os?.length ? <PlatformsInline key="os" os={user.os} max={3} /> : null,
-                ],
                 [t("users.app_version"), mono(user.app_version)],
                 [t("user.referrer"), user.initial_referring_domain],
                 [t("user.utm_source"), user.initial_utm_source],

@@ -264,9 +264,10 @@ export function EventSheet({
   const owner = useOpQuery<UserProfile>(
     "users.get",
     { env_id: envId, user_id: e?.user_id },
-    { enabled: !!envId && !!e?.user_id },
+    { enabled: !!envId && !!e?.user_id, retry: false },
   );
-  const os = e?.user_id && owner.data?.user_id === e.user_id ? owner.data.os : null;
+  // no id check: users.get answers a merged-away id with the canonical user, and the query key follows `user_id`
+  const os = e?.user_id ? owner.data?.os : null;
   return (
     <Sheet open={!!e} onOpenChange={(o) => !o && onClose()}>
       <SheetPopup side="right" className="[--sheet-w:32rem]">

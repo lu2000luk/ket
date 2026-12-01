@@ -100,21 +100,29 @@ defmodule Ket.Ingest.EnrichTest do
       assert props == %{}
     end
 
-    test "an explicit $geo_country / $geoip_country_code wins; region and city only when they agree" do
-      {props, cols, _} = one(%{"$geo_country" => "br"})
+    test "an explicit $geo_country / $geoip_country_code fills the country only when no trusted source gives one" do
+      no_ip = [meta: [key_kind: :sk]]
+      {props, cols, _} = one(%{"$geo_country" => "br", "$ip" => "nope"}, no_ip)
       assert {cols.country_code, cols[:region], cols[:city]} == {"BR", nil, nil}
       assert props == %{"$geo_country" => "br"}
 
-      {_, cols, _} = one(%{"$geoip_country_code" => "GB"})
-      assert {cols.country_code, cols.city} == {"GB", "London"}
+      {_, cols, _} = one(%{"$geoip_country_code" => "de", "$ip" => "nope"}, no_ip)
+      assert cols.country_code == "DE"
 
       {_, cols, _} = one(%{"$geo_country" => "DE", "$geoip_disable" => true})
       assert cols.country_code == "DE"
 
-      # not an ISO code: the IP database answers
+      # the IP database and a trusted proxy header win over the client's claim
+      {_, cols, _} = one(%{"$geo_country" => "BR"})
+      assert {cols.country_code, cols.city} == {"GB", "London"}
+
+      {_, cols, _} = one(%{"$geo_country" => "BR"}, meta: [region: "FR"])
+      assert cols.country_code == "FR"
+
+      # not an ISO code: ignored
       for bad <- ["Brazil", "1A", "XX", 7] do
-        {_, cols, _} = one(%{"$geo_country" => bad})
-        assert cols.country_code == "GB", inspect(bad)
+        {_, cols, _} = one(%{"$geo_country" => bad, "$ip" => "nope"}, no_ip)
+        refute Map.has_key?(cols, :country_code), inspect(bad)
       end
     end
   end

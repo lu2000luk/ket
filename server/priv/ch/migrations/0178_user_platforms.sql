@@ -56,7 +56,7 @@ WHERE e.is_bot = 0 AND (e.os != '' OR e.lib != '')
 GROUP BY env_id, user_id, os, lib;
 
 -- The user summary's country, OS and app version are the latest NON-EMPTY values: an event without them (a server
--- SDK event, a `$set`) no longer blanks what earlier events carried. Rows aggregated before keep their value.
+-- SDK event, a `$set`) no longer blanks what earlier events carried.
 ALTER TABLE {database}.users_mv {on_cluster} MODIFY QUERY
 SELECT e.env_id AS env_id, e.user_id AS user_id,
        min(e.ts) AS first_seen, max(e.ts) AS last_seen, count() AS event_count,
@@ -69,6 +69,30 @@ SELECT e.env_id AS env_id, e.user_id AS user_id,
        max(e.retention_days) AS retention_days
 FROM {database}.events AS e WHERE e.is_bot = 0
 GROUP BY e.env_id, e.user_id;
+
+-- Users aggregated before this migration whose latest event had no country, OS or app version: one correction row
+-- with the latest non-empty values, stamped 1 ms after the user's last event so they outrank the stored empty state
+-- (a later event with a value still wins). It adds no events and leaves the other columns as they are; a re-run
+-- adds an identical state.
+-- shortcut: reads this node's events only (as the backfill above); run per shard if a cluster ever needs it.
+INSERT INTO {database}.users (env_id, user_id, first_seen, last_seen, event_count, app_user_id, last_country, last_os,
+  last_app_version, initial_referring_domain, initial_utm_source, retention_days)
+SELECT env_id, user_id, fs, ls, toUInt64(0), argMaxIfState('', ls, toUInt8(0)),
+       argMaxStateIf(c, t, c != ''), argMaxStateIf(o, t, o != ''), argMaxStateIf(v, t, v != ''),
+       argMinStateIf(c, t, 0), argMinStateIf(c, t, 0), rd
+FROM (
+  SELECT e.env_id AS env_id, e.user_id AS user_id, min(e.ts) AS fs, max(e.ts) AS ls,
+         max(e.ts) + toIntervalMillisecond(1) AS t, max(e.retention_days) AS rd,
+         argMaxIf(e.country_code, e.ts, e.country_code != '') AS c,
+         argMaxIf(e.os, e.ts, e.os != '') AS o,
+         argMaxIf(e.app_version, e.ts, e.app_version != '') AS v
+  FROM {database}.events AS e
+  WHERE e.is_bot = 0
+  GROUP BY e.env_id, e.user_id
+  HAVING (argMax(e.country_code, e.ts) = '' AND c != '') OR (argMax(e.os, e.ts) = '' AND o != '')
+      OR (argMax(e.app_version, e.ts) = '' AND v != '')
+)
+GROUP BY env_id, user_id, fs, ls, t, rd;
 
 ALTER TABLE {database}.user_devices_mv {on_cluster} MODIFY QUERY
 SELECT e.env_id AS env_id, e.user_id AS user_id, e.device_id AS device_id,

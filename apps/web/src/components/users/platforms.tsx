@@ -50,7 +50,7 @@ export function clientLabel(c: UserOs["associated_client"]): string {
   return [main, c.device_model].filter(Boolean).join(" · ");
 }
 
-/** Up to `max` OS names with their type icons, then "+n"; the full list on hover. */
+/** Up to `max` OS names with their type icons, then "+n"; the rest on hover and for screen readers. */
 export function PlatformsInline({
   os,
   max = 2,
@@ -66,14 +66,20 @@ export function PlatformsInline({
       title={os.map((o) => osLabel(o.name)).join(", ")}
     >
       {shown.map((o) => (
-        <span key={o.name} className="inline-flex min-w-0 items-center gap-1">
+        <span key={o.name} className="inline-flex min-w-0 items-center gap-1.5">
           <PlatformIcon type={o.type} />
           <span className="truncate">{osLabel(o.name)}</span>
         </span>
       ))}
       {os.length > max && (
         <span className="text-muted-foreground tabular-nums">
-          {t("user.os_more", { n: os.length - max })}
+          <span aria-hidden>{t("user.os_more", { n: os.length - max })}</span>
+          <span className="sr-only">
+            {os
+              .slice(max)
+              .map((o) => osLabel(o.name))
+              .join(", ")}
+          </span>
         </span>
       )}
     </span>
