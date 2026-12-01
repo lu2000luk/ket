@@ -1,6 +1,6 @@
 // `/users/$userId` (08 §2.5): one end user, Sentry-like (DESIGN.md "Lists → detail"): a header with the label, id
 // and last activity, URL tabs (`?tab=`), and on the overview a main column (activity chart, events by name,
-// devices) beside a 320 px sidebar of facts (profile, properties with edit, cohorts, groups, experiments).
+// platforms, devices with a `$device_id`) beside a 320 px sidebar of facts (profile, properties with edit, cohorts, groups, experiments).
 // Tabs: events timeline, identities (distinct and merged ids, merge/unmerge), User Store, computed values, behavior
 // (vectors, policy assignments with explain), flags (per-user overrides, OD-53), AI conversations, feedback,
 // crashes and privacy (consent decisions, data subject requests, export / erase). Every panel is its own Op;
@@ -48,6 +48,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { PlatformsGrid, PlatformsInline } from "@/components/users/platforms";
 import {
   UserAiConversations,
   UserBehavior,
@@ -242,7 +243,10 @@ function Overview({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
                   </span>,
                 ],
                 [t("users.country"), user.country],
-                [t("users.os"), user.os],
+                [
+                  t("users.os"),
+                  user.os?.length ? <PlatformsInline key="os" os={user.os} max={3} /> : null,
+                ],
                 [t("users.app_version"), mono(user.app_version)],
                 [t("user.referrer"), user.initial_referring_domain],
                 [t("user.utm_source"), user.initial_utm_source],
@@ -274,6 +278,11 @@ function Overview({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
       }
     >
       <Activity envId={ctx.env.id} userId={user.user_id} base={base} />
+      {user.os?.length ? (
+        <Section title={t("user.platforms")}>
+          <PlatformsGrid os={user.os} />
+        </Section>
+      ) : null}
       <Devices envId={ctx.env.id} userId={user.user_id} />
       {writeId && (
         <PropertiesDialog
@@ -538,6 +547,8 @@ function Devices({ envId, userId }: { envId: string; userId: string }) {
       cell: (d) => formatNumber(d.event_count),
     },
   ];
+  // devices exist only for SDKs that send a `$device_id`; the platforms above cover the rest
+  if (q.isSuccess && q.data.devices.length === 0) return null;
   return (
     <Section title={t("user.devices")}>
       {q.isError ? (

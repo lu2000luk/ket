@@ -49,6 +49,68 @@ const USERS = [
   ["usr_01jjoan", "u_77", "Joan Clarke", 4_320, 7, null, null, null, "free"],
 ] as const;
 
+// the users.get / users.list `os` list (02 §9.7) from a raw OS: that OS's app, plus a browser for every other user
+// and a server SDK for every third, so lists show one, two and "+n" platforms
+const OS_NAMES: Record<string, [string, "mobile" | "desktop"]> = {
+  iOS: ["ios", "mobile"],
+  Android: ["android", "mobile"],
+  macOS: ["macos", "desktop"],
+  Windows: ["win32", "desktop"],
+  Linux: ["linux", "desktop"],
+};
+const client = (kind: string, lib: string, extra: Record<string, string | null> = {}) => ({
+  kind,
+  lib,
+  lib_version: lib === "web" ? "1.4.0" : "2.3.1",
+  browser: null,
+  browser_version: null,
+  app_version: null,
+  device_model: null,
+  ...extra,
+});
+function platforms(os: string | null, version: string | null, mins: number, n: number, i: number) {
+  if (!os) return [];
+  const [name, type] = OS_NAMES[os];
+  const list: object[] = [
+    {
+      name,
+      type,
+      last_use: ago(mins),
+      first_use: ago(mins + 90_000),
+      event_count: Math.ceil(n * 0.7),
+      os_version: type === "mobile" ? "19.1" : "15.2",
+      associated_client:
+        type === "mobile"
+          ? client("app", name === "ios" ? "ket-swift" : "android", {
+              app_version: version,
+              device_model: name === "ios" ? "iPhone 17 Pro" : "Pixel 9",
+            })
+          : client("browser", "web", { browser: "Chrome", browser_version: "142.0" }),
+    },
+  ];
+  if (i % 2 === 0 && type === "mobile")
+    list.push({
+      name: "macos",
+      type: "desktop",
+      last_use: ago(mins + 600),
+      first_use: ago(mins + 80_000),
+      event_count: Math.floor(n * 0.2),
+      os_version: "15.2",
+      associated_client: client("browser", "web", { browser: "Safari", browser_version: "18.2" }),
+    });
+  if (i % 3 === 0)
+    list.push({
+      name: "server",
+      type: "server",
+      last_use: ago(mins + 1_200),
+      first_use: ago(mins + 85_000),
+      event_count: Math.floor(n * 0.1),
+      os_version: null,
+      associated_client: client("server", "ket-node"),
+    });
+  return list;
+}
+
 export const users = USERS.map(([user_id, app, name, mins, n, country, os, version, plan], i) => ({
   user_id,
   app_user_id: app,
@@ -56,7 +118,8 @@ export const users = USERS.map(([user_id, app, name, mins, n, country, os, versi
   last_seen: ago(mins),
   event_count: n,
   country,
-  os,
+  os: platforms(os, version, mins, n, i),
+  last_os: os,
   app_version: version,
   properties: {
     ...(app?.includes("@") ? { email: app } : {}),
@@ -98,7 +161,7 @@ export const events = Array.from({ length: 24 }, (_, i) => {
     user_id: u.user_id,
     session_id: `${["0193a1e2", "0193b7c4", "0193c9f0"][i % 3]}-5e55-7000-8000-00000000000${i % 3}`,
     properties,
-    os: u.os,
+    os: u.last_os,
     browser: i % 2 ? "Safari" : "Chrome",
     device_type: i % 2 ? "Mobile" : "Desktop",
     country: u.country,

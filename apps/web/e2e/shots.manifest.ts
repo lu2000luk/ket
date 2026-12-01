@@ -557,6 +557,29 @@ function peopleShots(): Shot[] {
     { area, name: "explore", route: `${p}/events/explore`, ops },
     {
       area,
+      name: "explore-event",
+      route: `${p}/events/explore`,
+      ops,
+      play: async (page) => {
+        await page
+          .getByRole("button", { name: /Details of/ })
+          .first()
+          .click();
+        await page.getByText("User OS").waitFor();
+      },
+    },
+    {
+      area,
+      name: "users-peek",
+      route: `${p}/users`,
+      ops,
+      play: async (page) => {
+        await page.getByRole("row").nth(1).getByRole("cell").last().click();
+        await page.getByRole("dialog").waitFor();
+      },
+    },
+    {
+      area,
       name: "live",
       route: `${p}/events/live`,
       ops,

@@ -4,7 +4,7 @@
 // event in a right-hand drawer (facts, properties, raw JSON, "open in scratchpad"); j/k and arrows move between
 // rows. `virtual` (the live tail's 10k-row buffer, 08 §2.3 UP12) renders only the rows in view through
 // `@tanstack/react-virtual` (fixed 36 px rows, spacer rows).
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { PanelRightOpen } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
@@ -22,7 +22,9 @@ import {
   SheetPopup,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { type EventRow, showValue } from "@/lib/data";
+import { PlatformsInline } from "@/components/users/platforms";
+import { useOpQuery } from "@/lib/api";
+import { type EventRow, showValue, type UserProfile } from "@/lib/data";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { parseUa, UA_KEYS } from "@/lib/ua";
 import { cn } from "@/lib/utils";
@@ -257,6 +259,14 @@ export function EventSheet({
   base: string;
   onClose: () => void;
 }) {
+  // the event's user's platforms (users.get, cached with the user page's)
+  const envId = (useRouteContext({ strict: false }) as { env?: { id: string } }).env?.id;
+  const owner = useOpQuery<UserProfile>(
+    "users.get",
+    { env_id: envId, user_id: e?.user_id },
+    { enabled: !!envId && !!e?.user_id },
+  );
+  const os = e?.user_id && owner.data?.user_id === e.user_id ? owner.data.os : null;
   return (
     <Sheet open={!!e} onOpenChange={(o) => !o && onClose()}>
       <SheetPopup side="right" className="[--sheet-w:32rem]">
@@ -287,6 +297,14 @@ export function EventSheet({
                       e.distinct_id
                     ),
                   ],
+                  ...(os?.length
+                    ? [
+                        [t("events.user_os"), <PlatformsInline key="os" os={os} max={3} />] as [
+                          string,
+                          ReactNode,
+                        ],
+                      ]
+                    : []),
                   [t("events.col_session_id"), mono(e.session_id)],
                   ...contextFacts(e),
                 ]}

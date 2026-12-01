@@ -16,6 +16,10 @@ describe("/users (users.list)", () => {
     const table = await findByRole("table", { name: "Users" });
     const link = await within(table).findByRole("link", { name: "u-ada" });
     expect(link.getAttribute("href")).toBe(`${base}/users/usr_ada`);
+    // the OS column: two platforms by name, then the count of the rest
+    expect(within(table).getByText("iOS")).toBeTruthy();
+    expect(within(table).getByText("macOS")).toBeTruthy();
+    expect(within(table).getByText("+1")).toBeTruthy();
     expect(inputs(api, "users.list")[0]).toEqual({ env_id: "env_production", limit: 100 });
 
     await user.type(await findByRole("searchbox", { name: "Search users" }), "nobody");
@@ -42,7 +46,14 @@ describe("/users (users.list)", () => {
     const { findByRole, user, router } = renderRoute(`${base}/users`, { api });
     await findByRole("table", { name: "Users" });
     await user.click(await findByRole("button", { name: "Add rule" }));
-    await user.type(await findByRole("textbox", { name: "Property of rule 1" }), "plan");
+    const prop = await findByRole("combobox", { name: "Property of rule 1" });
+    // the derived platform properties are suggested
+    const list = document.getElementById(prop.getAttribute("list") ?? "");
+    expect([...(list?.querySelectorAll("option") ?? [])].map((o) => o.value)).toEqual([
+      "$os_name",
+      "$os_type",
+    ]);
+    await user.type(prop, "plan");
     await user.type(await findByRole("textbox", { name: "Value of rule 1" }), "pro");
     await waitFor(() =>
       expect(inputs(api, "users.list").at(-1)).toMatchObject({
@@ -114,12 +125,23 @@ describe("/users/$userId", () => {
     }),
   };
 
-  it("shows the profile, properties, devices and activity", async () => {
+  it("shows the profile, properties, platforms, devices and activity", async () => {
     const api = dataApi(ops);
     const { findByRole, findByText } = renderRoute(`${base}/users/usr_ada`, { api });
     expect(await findByRole("heading", { name: "u-ada" })).toBeTruthy();
     expect(await findByText("ada@example.com")).toBeTruthy();
-    const devices = await findByRole("table", { name: "Devices and OSes" });
+    // platforms: one row per OS, latest first, with the client on it
+    const platforms = await findByRole("table", { name: "Platforms" });
+    const rows = within(platforms).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual([
+      "iOS 19.1Mobile",
+      "macOS 15.2Desktop",
+      "Server",
+    ]);
+    expect(within(rows[0]).getByText("ket-swift 1.2.0 · iPhone17,1")).toBeTruthy();
+    expect(within(rows[1]).getByText("Safari 18.2")).toBeTruthy();
+    expect(within(rows[2]).getByText("Server SDK")).toBeTruthy();
+    const devices = await findByRole("table", { name: "Devices" });
     expect(within(devices).getByText("iOS 19.1")).toBeTruthy();
     const counts = await findByRole("table", { name: "Events by name" });
     expect(within(counts).getByText("checkout")).toBeTruthy();
