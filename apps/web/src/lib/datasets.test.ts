@@ -50,8 +50,15 @@ describe("dataset tools", () => {
     // without ids: unchanged inputs pair with their source, a map pairs by position, a changing filter shows as is
     const kinds = (b: DatasetEntry[], a: DatasetEntry[]) => diffRows(b, a).map((r) => r.kind);
     const abc = [{ input: "a" }, { input: "b" }, { input: "c", expected: "x" }];
-    expect(kinds(abc, [{ input: "a" }, { input: "c", expected: "y" }])).toEqual(["same", "removed", "changed"]);
-    expect(kinds(abc.slice(0, 2), [{ input: "A" }, { input: "B" }])).toEqual(["changed", "changed"]);
+    expect(kinds(abc, [{ input: "a" }, { input: "c", expected: "y" }])).toEqual([
+      "same",
+      "removed",
+      "changed",
+    ]);
+    expect(kinds(abc.slice(0, 2), [{ input: "A" }, { input: "B" }])).toEqual([
+      "changed",
+      "changed",
+    ]);
     expect(kinds(abc.slice(0, 2), [{ input: "A" }])).toEqual(["removed", "removed", "added"]);
   });
 

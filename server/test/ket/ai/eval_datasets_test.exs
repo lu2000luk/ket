@@ -12,7 +12,7 @@ defmodule Ket.AI.EvalDatasetsTest do
   alias Ket.AI.Jobs.DatasetJob
   alias Ket.Scripts.Bridge.Registry, as: BridgeRegistry
   alias Ket.Scripts.{Dispatch, ElixirHooks, Scratch}
-  alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   @rows 250
 
@@ -303,7 +303,8 @@ defmodule Ket.AI.EvalDatasetsTest do
 
       # a token secret leaves the install: a developer (ai:write, no secrets:read) may not pick one
       dev = Repo.insert!(%Member{email: "d#{System.unique_integer([:positive])}@b.c"})
-      Repo.insert!(%Membership{org_id: c.org.id, member_id: dev.id, role: "developer"})
+      Repo.insert!(%Membership{org_id: c.org.id, member_id: dev.id, role: "member"})
+      Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: dev.id, role: "developer"})
       dev = %{c.actor | id: dev.id}
 
       assert {:error, %{code: :forbidden}} =
@@ -508,7 +509,7 @@ defmodule Ket.AI.EvalDatasetsTest do
       {:ok, _} = Evals.add_items(c.p.id, "qa", items)
 
       for format <- ~w(jsonl csv) do
-        assert {:ok, %{url: url, items: 3, expires_at: %DateTime{}}} =
+        assert {:ok, %{url: url, items: 4, expires_at: %DateTime{}}} =
                  run(c, "ai_eval_datasets.export", %{
                    "project_id" => c.p.id,
                    "dataset" => "qa",
@@ -523,7 +524,7 @@ defmodule Ket.AI.EvalDatasetsTest do
         slug = "copy-#{format}"
         {:ok, _} = Evals.create_dataset(c.p.id, %{slug: slug})
         assert {:ok, {_, ids}} = Evals.import_items(c.p.id, slug, format, data)
-        assert length(ids) == 3
+        assert length(ids) == 4
 
         assert Enum.map(items(c, slug), &Map.take(&1, [:input, :expected, :metadata])) ==
                  Enum.map(items(c, "qa"), &Map.take(&1, [:input, :expected, :metadata]))

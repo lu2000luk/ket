@@ -818,7 +818,9 @@ export function ExternalDialog({ scope, onClose }: { scope: Scope; onClose: () =
         }
       } catch (e) {
         // a half-filled copy would hold the slug: drop it (soft delete frees the slug for the retry)
-        await api.op("ai_eval_datasets.delete", { project_id: project.id, dataset: d.id }).catch(() => {});
+        await api
+          .op("ai_eval_datasets.delete", { project_id: project.id, dataset: d.id })
+          .catch(() => {});
         throw e;
       }
       toast.success(t("aio.imported", { n }));

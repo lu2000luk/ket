@@ -164,7 +164,8 @@ function pairByContent(before: DatasetEntry[], after: DatasetEntry[]): DiffRow[]
   });
   const restAfter = after.map((_, j) => j).filter((j) => !used.has(j));
   const restBefore = match.flatMap((i, k) => (i < 0 ? [k] : []));
-  if (restAfter.length === restBefore.length) restBefore.forEach((k, n) => (match[k] = restAfter[n]));
+  if (restAfter.length === restBefore.length)
+    for (const [n, k] of restBefore.entries()) match[k] = restAfter[n];
   const paired = new Set(match);
   return [
     ...before.map((b, k) => row(b, match[k] >= 0 ? [after[match[k]]] : [])),
