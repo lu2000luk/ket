@@ -38450,7 +38450,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Holds every write to the analytics database on every node, so `ket migrate` can copy it while Ket keeps\nrunning: the ingest batchers stop flushing (the write-ahead log keeps accepting events and drains them after\nthe freeze, into the new backend once KET_ANALYTICS_DB is switched), the queues that write analytics\n(cohorts, compliance, exports, ch_maint, rollups) pause, and other analytics writes are refused. Insights keep\nreading. The freeze is stored, so nodes that start later are frozen too; freezing twice keeps the first.\nLift it with analytics.unfreeze. Needs instance admin.\n",
+        "description": "Holds every write to the analytics database on every node, so `ket migrate` can copy it while Ket keeps\nrunning: the ingest batchers stop flushing (the write-ahead log keeps accepting events and drains them after\nthe freeze, into the new backend once KET_ANALYTICS_DB is switched), the queues that write analytics\n(cohorts, compliance, exports, ch_maint, rollups) pause, and other analytics writes are refused. Insights keep\nreading. It returns once this node's inserts in flight finished. The freeze is stored, so nodes that start\nlater (also after a restart) are frozen too; freezing twice keeps the first. Lift it with analytics.unfreeze. Needs instance admin.\n",
         "operationId": "analytics.freeze",
         "parameters": [
           {
@@ -86810,7 +86810,7 @@
     "/api/v1/orgs/{org_id}/admin/analytics/unfreeze": {
       "post": {
         "callbacks": {},
-        "description": "Lifts the analytics write freeze set by analytics.freeze or `ket analytics freeze`: the ingest batchers drain\nwhat the write-ahead log held, the paused queues resume and analytics writes are accepted again, on every\nnode. Unfreezing an install that is not frozen is a no-op. After `ket migrate` to another backend, switch\nKET_ANALYTICS_DB and restart instead, so the held events go to the new backend. Needs instance admin.\n",
+        "description": "Lifts the analytics write freeze set by analytics.freeze or `ket analytics freeze`: the ingest batchers drain\nwhat the write-ahead log held, the paused queues resume and analytics writes are accepted again, on every\nnode. Unfreezing an install that is not frozen is a no-op. After `ket migrate` to another backend, switch\nKET_ANALYTICS_DB, restart (the node comes up still frozen), then unfreeze, so the held events go to the new\nbackend. Needs instance admin.\n",
         "operationId": "analytics.unfreeze",
         "parameters": [
           {
