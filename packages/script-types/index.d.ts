@@ -88,7 +88,7 @@ declare global {
       connectors?: { [name: string]: "read" | "write" };
       computed?: "read" | "write";
       jobs?: boolean;
-      ai?: ReadonlyArray<"decide" | "complete">;
+      ai?: ReadonlyArray<"decide" | "complete" | "prompts">;
       flags?: "read" | "override" | "write";
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
       journeys?: boolean;                                     // journeys.enroll
@@ -586,6 +586,14 @@ declare global {
       get convertStream(): HookPoint<AiProviderStreamContext>; set convertStream(h: HookSlot<AiProviderStreamContext, AiStreamResult>);
       get convertError(): HookPoint<AiProviderResponseContext>; set convertError(h: HookSlot<AiProviderResponseContext, AiErrorVerdict>);
     }
+    interface AiPromptResult {
+      readonly type: "managed" | "basic"; readonly version: number; readonly versionId: string;
+      /** A basic prompt's text; null for a managed one. */
+      readonly content: string | null;
+      /** A managed prompt's model (alias or provider/model); null for a basic one. */
+      readonly model: string | null;
+      readonly messages: ReadonlyArray<AiMessage>;
+    }
     interface AiApi {
       /** Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, … */
       provider(slug: string): AiProviderHooks;
@@ -605,6 +613,13 @@ declare global {
       eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
       /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
       models(): ModelRegistry;
+      /** AI prompts of the project (04 §15.1); needs ai: ["prompts"]. Works whatever the AI request templating setting. */
+      prompts: {
+        /** The version a label points at in this env (default "production"), or version `version`. A basic prompt gives its
+         *  text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`.
+         *  Throws KetError("not_found") for an unknown prompt or label. */
+        get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>;
+      };
       /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
       complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
     }

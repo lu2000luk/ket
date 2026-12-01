@@ -15,10 +15,15 @@ defmodule Ket.AI.Prompts do
   Use (§15.1): `model: "ket/prompt:<slug>[@<label>]"` on any chat ingress (label default `production`) with
   `ket_prompt_variables` and extra turns in the body (`render/5`), `GET /ai/v1/prompts/<slug>` for SDKs, or Op
   `ai_prompts.render`.
+
+  A prompt's `type` (owner item 3k) is `managed` (all of the above) or `basic`: a versioned plain text (`content`, at
+  most 100 KB, stored as one system message without a model) that requests include in a system message as
+  `%{ket:prompts:<slug>}` (`Ket.AI.PromptTemplating`) and scripts read with `ai.prompts.get`. Changing the type
+  (`update/3`) writes a converted copy of the latest version and returns warnings: labels keep their versions.
   """
   import Ecto.Query
 
-  alias Ket.AI.{Prompt, PromptLabel, PromptVersion, Snapshot}
+  alias Ket.AI.{Prompt, PromptCache, PromptLabel, PromptVersion, Snapshot}
   alias Ket.{Error, Repo}
   alias Ket.Flags.Schema
 
@@ -31,6 +36,10 @@ defmodule Ket.AI.Prompts do
   @max_content 100_000
   @default_label "production"
   @an_default_max_tokens 1024
+  @types ~w(managed basic)
+
+  @doc "The prompt types."
+  def types, do: @types
 
   @doc "The label a `ket/prompt:<slug>` reference without `@label` uses."
   def default_label, do: @default_label
@@ -105,7 +114,10 @@ defmodule Ket.AI.Prompts do
           {:ok, {Prompt.t(), PromptVersion.t() | nil, [String.t()]}} | {:error, Error.t()}
   def create(project_id, attrs, created_by) do
     tx(fn ->
+      type = attrs[:type] || "managed"
+
       with :ok <- slug_ok(attrs[:slug]),
+           :ok <- type_ok(type),
            :ok <- description_ok(attrs[:description]),
            :ok <- free(project_id, attrs.slug) do
         now = DateTime.utc_now()
@@ -115,6 +127,7 @@ defmodule Ket.AI.Prompts do
             project_id: project_id,
             slug: attrs.slug,
             description: attrs[:description],
+            type: type,
             inserted_at: now,
             updated_at: now
           })
@@ -124,26 +137,116 @@ defmodule Ket.AI.Prompts do
     end)
   end
 
-  defp first_version(p, %{template: t} = attrs, created_by) when t not in [nil, false] do
-    with {:ok, {v, warnings}} <- insert_version(p, attrs, created_by), do: {:ok, {p, v, warnings}}
-  end
-
-  defp first_version(p, _attrs, _by), do: {:ok, {p, nil, []}}
-
-  @doc "Updates the description. Returns `{new, old}`."
-  @spec update(String.t(), String.t(), map()) ::
-          {:ok, {Prompt.t(), Prompt.t()}} | {:error, Error.t()}
-  def update(project_id, ref, attrs) do
-    with {:ok, old} <- fetch(project_id, ref),
-         :ok <- description_ok(attrs[:description]) do
-      p =
-        old
-        |> Ecto.Changeset.change(description: attrs[:description], updated_at: DateTime.utc_now())
-        |> Repo.update!()
-
-      {:ok, {p, old}}
+  defp first_version(p, attrs, created_by) do
+    if attrs[:template] not in [nil, false] or attrs[:content] != nil do
+      with {:ok, {v, warnings}} <- insert_version(p, attrs, created_by),
+           do: {:ok, {p, v, warnings}}
+    else
+      {:ok, {p, nil, []}}
     end
   end
+
+  defp type_ok(t) when t in @types, do: :ok
+  defp type_ok(_), do: {:error, Error.new(:invalid_input, "type is managed or basic")}
+
+  @doc """
+  Updates the description and, with `type`, converts the prompt: the latest version is copied as version N+1 of the
+  new type (to basic: its system and developer messages joined; to managed: the text as one system message on
+  `model`, which is then required). Returns `{new, old, warnings}`; labels keep pointing at their versions.
+  """
+  @spec update(String.t(), String.t(), map(), String.t() | nil) ::
+          {:ok, {Prompt.t(), Prompt.t(), [String.t()]}} | {:error, Error.t()}
+  def update(project_id, ref, attrs, created_by \\ nil) do
+    tx(fn ->
+      with {:ok, old} <- fetch(project_id, ref),
+           :ok <- description_ok(attrs[:description]),
+           :ok <- type_ok(attrs[:type] || old.type),
+           p = old |> Ecto.Changeset.change(changes(old, attrs)) |> Repo.update!(),
+           {:ok, warnings} <- convert(old, p, attrs, created_by || "system"),
+           do: {:ok, {p, old, warnings}}
+    end)
+  end
+
+  defp changes(old, attrs) do
+    [updated_at: DateTime.utc_now(), type: attrs[:type] || old.type] ++
+      if Map.has_key?(attrs, :description), do: [description: attrs.description], else: []
+  end
+
+  defp convert(%Prompt{type: t}, %Prompt{type: t}, _attrs, _by), do: {:ok, []}
+
+  defp convert(_old, p, attrs, by) do
+    # the snapshot of each env with a label on this prompt carries the labelled version's prompt type
+    from(l in PromptLabel, where: l.prompt_id == ^p.id, distinct: true, select: l.env_id)
+    |> Repo.all()
+    |> Enum.each(&changed/1)
+
+    case version(p, nil) do
+      {:ok, latest} -> convert_version(p, latest, attrs, by)
+      {:error, _} -> {:ok, []}
+    end
+  end
+
+  defp convert_version(%Prompt{type: "basic"} = p, latest, _attrs, by) do
+    dropped =
+      [
+        latest.model && "model",
+        latest.params not in [nil, %{}] && "params",
+        latest.variables_schema not in [nil, %{}] && "variables schema",
+        Enum.any?(latest.template, &(&1["role"] not in ["system", "developer"])) &&
+          "non-system messages"
+      ]
+      |> Enum.filter(&is_binary/1)
+
+    with {:ok, {v, _}} <- insert_version(p, %{content: text(latest)}, by) do
+      {:ok,
+       [
+         "version #{v.number} is a basic copy of version #{latest.number}" <>
+           if(dropped == [], do: "", else: " without its #{Enum.join(dropped, ", ")}")
+       ] ++ label_warning(p, v)}
+    end
+  end
+
+  defp convert_version(p, latest, attrs, by) do
+    with {:ok, {v, _}} <-
+           insert_version(
+             p,
+             %{
+               template: [%{"role" => "system", "content" => text(latest)}],
+               model: attrs[:model]
+             },
+             by
+           ),
+         do:
+           {:ok,
+            ["version #{v.number} is a managed copy of version #{latest.number}"] ++
+              label_warning(p, v)}
+  end
+
+  defp label_warning(p, v) do
+    if Repo.exists?(from(l in PromptLabel, where: l.prompt_id == ^p.id)),
+      do: [
+        "labels still point at the #{if p.type == "basic", do: "managed", else: "basic"} versions; " <>
+          "move them to version #{v.number}"
+      ],
+      else: []
+  end
+
+  @doc """
+  The text a basic prompt's version expands to: its content, or for a managed version its system and developer
+  messages joined by a blank line (every message when it has none).
+  """
+  @spec text(PromptVersion.t()) :: String.t()
+  def text(%PromptVersion{model: nil, template: [%{"content" => c}]}), do: c
+
+  def text(%PromptVersion{template: t}) do
+    sys = Enum.filter(t, &(&1["role"] in ["system", "developer"]))
+    Enum.map_join(if(sys == [], do: t, else: sys), "\n\n", & &1["content"])
+  end
+
+  @doc "Whether `v` is a basic version (no model: one system message of text)."
+  @spec basic_version?(PromptVersion.t()) :: boolean()
+  def basic_version?(%PromptVersion{model: nil}), do: true
+  def basic_version?(_), do: false
 
   @doc "Soft-deletes a prompt and drops its labels (its slug becomes free)."
   @spec delete(String.t(), String.t()) :: {:ok, Prompt.t()} | {:error, Error.t()}
@@ -195,6 +298,22 @@ defmodule Ket.AI.Prompts do
     end)
   end
 
+  defp insert_version(%Prompt{type: "basic"} = p, attrs, created_by) do
+    with :ok <- basic_attrs_ok(attrs),
+         :ok <- content_ok(attrs[:content]) do
+      v =
+        put_version(p, created_by, %{
+          template: [%{"role" => "system", "content" => attrs.content}],
+          variables_schema: %{},
+          model: nil,
+          params: %{},
+          cache_breakpoints: []
+        })
+
+      {:ok, {v, []}}
+    end
+  end
+
   defp insert_version(p, attrs, created_by) do
     template = attrs[:template]
     schema = attrs[:variables_schema] || %{}
@@ -205,31 +324,68 @@ defmodule Ket.AI.Prompts do
          :ok <- schema_ok(schema),
          :ok <- breakpoints_ok(bps, length(template)),
          :ok <- params_ok(params),
-         :ok <- model_ok(attrs[:model]) do
-      n =
-        (Repo.one(from(v in PromptVersion, where: v.prompt_id == ^p.id, select: max(v.number))) ||
-           0) + 1
-
+         :ok <- model_ok(attrs[:model]),
+         :ok <- no_content(attrs) do
       v =
-        Repo.insert!(%PromptVersion{
-          prompt_id: p.id,
-          number: n,
+        put_version(p, created_by, %{
           template: Enum.map(template, &Map.take(&1, ["role", "content"])),
           variables_schema: schema,
           model: attrs.model,
           params: params,
-          cache_breakpoints: Enum.sort(Enum.uniq(bps)),
-          created_by: created_by,
-          inserted_at: DateTime.utc_now()
+          cache_breakpoints: Enum.sort(Enum.uniq(bps))
         })
-
-      Repo.update_all(from(x in Prompt, where: x.id == ^p.id),
-        set: [updated_at: DateTime.utc_now()]
-      )
 
       {:ok, {v, warnings(v)}}
     end
   end
+
+  defp put_version(p, created_by, fields) do
+    n =
+      (Repo.one(from(v in PromptVersion, where: v.prompt_id == ^p.id, select: max(v.number))) ||
+         0) + 1
+
+    v =
+      Repo.insert!(
+        struct!(
+          PromptVersion,
+          Map.merge(fields, %{
+            prompt_id: p.id,
+            number: n,
+            created_by: created_by,
+            inserted_at: DateTime.utc_now()
+          })
+        )
+      )
+
+    Repo.update_all(from(x in Prompt, where: x.id == ^p.id),
+      set: [updated_at: DateTime.utc_now()]
+    )
+
+    v
+  end
+
+  defp basic_attrs_ok(attrs) do
+    case Enum.find([:template, :model, :variables_schema, :params, :cache_breakpoints], fn k ->
+           attrs[k] not in [nil, [], %{}]
+         end) do
+      nil ->
+        :ok
+
+      k ->
+        {:error, Error.new(:invalid_input, "a basic prompt takes content, not #{k}")}
+    end
+  end
+
+  defp no_content(%{content: c}) when is_binary(c),
+    do:
+      {:error, Error.new(:invalid_input, "a managed prompt takes template messages, not content")}
+
+  defp no_content(_), do: :ok
+
+  defp content_ok(c) when is_binary(c) and byte_size(c) in 1..@max_content, do: :ok
+
+  defp content_ok(_),
+    do: {:error, Error.new(:invalid_input, "content is the prompt text (1 byte to 100 KB)")}
 
   @doc "Editor warnings for a version: variables inside the cached prefix, variables the schema does not declare."
   @spec warnings(PromptVersion.t()) :: [String.t()]
@@ -452,10 +608,41 @@ defmodule Ket.AI.Prompts do
       join: p in Prompt,
       on: p.id == l.prompt_id,
       where: l.env_id == ^env_id and is_nil(p.deleted_at),
-      select: {{p.slug, l.label}, v}
+      select: {{p.slug, l.label}, v, p.type}
     )
     |> Repo.all()
-    |> Map.new()
+    |> Map.new(fn {k, v, type} -> {k, %{v | prompt_type: type}} end)
+  end
+
+  @doc """
+  Version `number` of the project's prompt `ref` (id or slug) with `prompt_type` set, for a `%{ket:prompts:<ref>@<n>}`
+  placeholder: versions are immutable, so a hit is cached per node for 60 s (a deleted prompt may expand that long).
+  """
+  @spec pinned_version(String.t(), String.t(), pos_integer()) ::
+          {:ok, PromptVersion.t()} | {:error, Error.t()}
+  def pinned_version(project_id, ref, number) do
+    key = {:pinned_prompt, project_id, ref, number}
+
+    case Cachex.get(PromptCache.cache(), key) do
+      {:ok, %PromptVersion{} = v} ->
+        {:ok, v}
+
+      {:ok, %Error{} = e} ->
+        {:error, e}
+
+      _ ->
+        with {:ok, p} <- fetch(project_id, ref),
+             {:ok, v} <- version(p, number) do
+          v = %{v | prompt_type: p.type}
+          Cachex.put(PromptCache.cache(), key, v, expire: 60_000)
+          {:ok, v}
+        else
+          # misses are cached briefly too, so `@1..@n` probes are not a database read each
+          {:error, e} ->
+            Cachex.put(PromptCache.cache(), key, e, expire: 5_000)
+            {:error, e}
+        end
+    end
   end
 
   # --- rendering --------------------------------------------------------------------------------------------------
@@ -465,6 +652,8 @@ defmodule Ket.AI.Prompts do
   `variables_schema` (defaults applied).
   """
   @spec messages(PromptVersion.t(), map()) :: {:ok, [map()]} | {:error, Error.t()}
+  def messages(%PromptVersion{model: nil} = v, _variables), do: {:ok, v.template}
+
   def messages(v, variables) do
     with {:ok, vars} <- variables(v.variables_schema, variables || %{}),
          {:ok, ms} <- Enum.reduce_while(v.template, {:ok, []}, &fill_message(&1, &2, vars)),

@@ -772,7 +772,7 @@ function LoadPicker({
         });
         const ver = got.version;
         if (!ver) return;
-        onLoad({ template: ver.template ?? [], model: ver.model, params: ver.params });
+        onLoad({ template: ver.template ?? [], model: ver.model ?? undefined, params: ver.params });
         toast.success(t("aio.loaded", { name: `${slug} v${ver.number}` }));
       }
     } catch (e) {

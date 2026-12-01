@@ -1387,6 +1387,60 @@
         "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.Summary.Output",
         "x-validate": null
       },
+      "AiRequestTemplating": {
+        "description": "AI request templating (04 §15.1): whether %{ket:prompts:<slug>} in system text includes a basic prompt",
+        "properties": {
+          "effective": {
+            "description": "env ?? project",
+            "enum": [
+              "off",
+              "on",
+              "reject"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env": {
+            "description": "the environment's override; null inherits the project's",
+            "enum": [
+              "off",
+              "on",
+              "reject"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project": {
+            "description": "the project's mode (default off)",
+            "enum": [
+              "off",
+              "on",
+              "reject"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiRequestTemplating",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Templating",
+        "x-validate": null
+      },
       "AiRequestsGetBodyOutput": {
         "properties": {
           "masked": {
@@ -6333,7 +6387,7 @@
         "x-validate": null
       },
       "AiPrompt": {
-        "description": "a managed prompt (04 §15.1)",
+        "description": "a prompt (04 §15.1): managed or basic",
         "properties": {
           "description": {
             "nullable": true,
@@ -6375,9 +6429,30 @@
             "x-struct": null,
             "x-validate": null
           },
+          "type": {
+            "description": "managed: messages, variables and a model, called as ket/prompt:<slug>; basic: a text included in system prompts as %{ket:prompts:<slug>}",
+            "enum": [
+              "managed",
+              "basic"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "what a type change did (ai_prompts.update only)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           }
@@ -9399,6 +9474,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "content": {
+            "description": "a basic version's text (null for a managed one)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "created_by": {
             "type": "string",
             "x-struct": null,
@@ -9416,6 +9498,8 @@
             "x-validate": null
           },
           "model": {
+            "description": "null for a basic version",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -17223,7 +17307,16 @@
         "properties": {
           "body": {
             "additionalProperties": true,
+            "description": "null for a basic prompt",
+            "nullable": true,
             "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content": {
+            "description": "a basic prompt's text (null for a managed one)",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -17239,6 +17332,16 @@
             "x-validate": null
           },
           "model": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "enum": [
+              "managed",
+              "basic"
+            ],
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -43336,7 +43439,7 @@
     "/api/v1/environments/{env_id}/ai/prompts/{prompt}/render": {
       "post": {
         "callbacks": {},
-        "description": "Renders a managed prompt without calling a model: the version a label points at in this environment (default\nproduction) or a given version number, with variables validated against its variables_schema. Returns the\nrendered messages and the request body of one wire format (oa_chat, oa_resp, an_msg, gm_gen) with the version's\nmodel and params, ready to send to the AI proxy or a provider.\n",
+        "description": "Renders a prompt without calling a model: the version a label points at in this environment (default\nproduction) or a given version number. Managed: variables are validated against its variables_schema, and the\noutput has the rendered messages and the request body of one wire format (oa_chat, oa_resp, an_msg, gm_gen)\nwith the version's model and params, ready to send to the AI proxy or a provider. Basic: the output has content\n(the text, to insert into a system prompt yourself) and no body. Scripts call this as ai.prompts.get.\n",
         "operationId": "ai_prompts.render",
         "parameters": [
           {
@@ -43444,6 +43547,7 @@
                         "model": "oai/gpt-5-mini",
                         "temperature": 0.2
                       },
+                      "content": null,
                       "messages": [
                         {
                           "content": "You answer support tickets for Acme.",
@@ -43455,6 +43559,24 @@
                         }
                       ],
                       "model": "oai/gpt-5-mini",
+                      "type": "managed",
+                      "version": 1,
+                      "version_id": "pmv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  },
+                  "example2": {
+                    "summary": "a basic prompt's text",
+                    "value": {
+                      "body": null,
+                      "content": "Answer in a warm, brief tone.",
+                      "messages": [
+                        {
+                          "content": "Answer in a warm, brief tone.",
+                          "role": "system"
+                        }
+                      ],
+                      "model": null,
+                      "type": "basic",
                       "version": 1,
                       "version_id": "pmv_01h455vb4pex5vsknk084sn02q"
                     }
@@ -43465,7 +43587,7 @@
                 }
               }
             },
-            "description": "Render a managed AI prompt"
+            "description": "Render an AI prompt"
           },
           "default": {
             "content": {
@@ -43478,7 +43600,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Render a managed AI prompt",
+        "summary": "Render an AI prompt",
         "tags": [
           "ai"
         ],
@@ -43502,6 +43624,13 @@
               }
             },
             "note": "render the production version"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "prompt": "tone"
+            },
+            "note": "a basic prompt's text"
           }
         ],
         "x-ket-permission": "ai:write",
@@ -58937,7 +59066,7 @@
     "/api/v1/projects/{project_id}/ai/prompts": {
       "get": {
         "callbacks": {},
-        "description": "Lists the managed prompts of a project (04 §15.1) by slug, each with its latest version number and its labels\nper environment (production, staging, custom). Paged by slug, limit (default 50) and after. A labelled prompt\nis called through the AI proxy as model \"ket/prompt:<slug>@<label>\".\n",
+        "description": "Lists the prompts of a project (04 §15.1) by slug, each with its type, latest version number and labels per\nenvironment (production, staging, custom). Paged by slug, limit (default 50) and after. A labelled managed\nprompt is called through the AI proxy as model \"ket/prompt:<slug>@<label>\"; a basic prompt is included in a\nsystem message as %{ket:prompts:<slug>@<label>} when AI request templating is on.\n",
         "operationId": "ai_prompts.list",
         "parameters": [
           {
@@ -59007,6 +59136,7 @@
                           "latest_version": 1,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                           "slug": "support-reply",
+                          "type": "managed",
                           "updated_at": "2026-03-01T10:00:00.000Z"
                         }
                       ]
@@ -59018,7 +59148,7 @@
                 }
               }
             },
-            "description": "List managed AI prompts"
+            "description": "List AI prompts"
           },
           "default": {
             "content": {
@@ -59031,7 +59161,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "List managed AI prompts",
+        "summary": "List AI prompts",
         "tags": [
           "ai"
         ],
@@ -59062,7 +59192,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a managed prompt in a project (04 §15.1). With template (and model, optional variables_schema, params,\ncache_breakpoints) it also creates version 1; the output then carries editor warnings, such as a {{variable}}\ninside the cached prefix (variables belong after the last breakpoint). Point a label at a version with\nai_prompts.set_label before calling it as model \"ket/prompt:<slug>@<label>\".\n",
+        "description": "Creates a prompt in a project (04 §15.1). type managed (default): with template (and model, optional\nvariables_schema, params, cache_breakpoints) it also creates version 1, and the output carries editor warnings,\nsuch as a {{variable}} inside the cached prefix. type basic: a plain versioned text; with content it creates\nversion 1. Point a label at a version with ai_prompts.set_label, then call a managed prompt as model\n\"ket/prompt:<slug>@<label>\", or include a basic one in a system message as %{ket:prompts:<slug>@<label>} (needs\nAI request templating on, ai_prompts.set_templating). Scripts read either with ai.prompts.get.\n",
         "operationId": "ai_prompts.create",
         "parameters": [
           {
@@ -59094,6 +59224,14 @@
                     },
                     "maxItems": 4,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "description": "a basic prompt's text (instead of template and model)",
+                    "maxLength": 100000,
+                    "minLength": 1,
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -59138,6 +59276,16 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "type": {
+                    "description": "default managed",
+                    "enum": [
+                      "managed",
+                      "basic"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "variables_schema": {
                     "additionalProperties": true,
                     "description": "JSON Schema (subset) for the variables; properties.*.default fills missing ones",
@@ -59173,12 +59321,14 @@
                         "latest_version": 1,
                         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                         "slug": "support-reply",
+                        "type": "managed",
                         "updated_at": "2026-03-01T10:00:00.000Z"
                       },
                       "version": {
                         "cache_breakpoints": [
                           0
                         ],
+                        "content": null,
                         "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                         "id": "pmv_01h455vb4pex5vsknk084sn02q",
                         "inserted_at": "2026-03-01T10:00:00.000Z",
@@ -59212,6 +59362,41 @@
                         "warnings": []
                       }
                     }
+                  },
+                  "example2": {
+                    "summary": "a basic prompt (a text for system prompts)",
+                    "value": {
+                      "prompt": {
+                        "description": null,
+                        "id": "prm_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-03-01T10:00:00.000Z",
+                        "labels": [],
+                        "latest_version": 1,
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "slug": "tone",
+                        "type": "basic",
+                        "updated_at": "2026-03-01T10:00:00.000Z"
+                      },
+                      "version": {
+                        "cache_breakpoints": [],
+                        "content": "Answer in a warm, brief tone.",
+                        "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                        "id": "pmv_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-03-01T10:00:00.000Z",
+                        "model": null,
+                        "number": 1,
+                        "params": {},
+                        "prompt_id": "prm_01h455vb4pex5vsknk084sn02q",
+                        "template": [
+                          {
+                            "content": "Answer in a warm, brief tone.",
+                            "role": "system"
+                          }
+                        ],
+                        "variables_schema": {},
+                        "warnings": []
+                      }
+                    }
                   }
                 },
                 "schema": {
@@ -59219,7 +59404,7 @@
                 }
               }
             },
-            "description": "Create a managed AI prompt"
+            "description": "Create an AI prompt"
           },
           "default": {
             "content": {
@@ -59232,7 +59417,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Create a managed AI prompt",
+        "summary": "Create an AI prompt",
         "tags": [
           "ai"
         ],
@@ -59270,6 +59455,15 @@
               ]
             },
             "note": "a prompt with its first version"
+          },
+          {
+            "input": {
+              "content": "Answer in a warm, brief tone.",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "slug": "tone",
+              "type": "basic"
+            },
+            "note": "a basic prompt (a text for system prompts)"
           }
         ],
         "x-ket-permission": "ai:write",
@@ -87801,6 +87995,234 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/ai/templating": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads \"AI request templating\": the project's mode (default off) and, with env_id, that environment's override\n(null inherits) and the effective mode. on: a %{ket:prompts:<slug>[@label|@version]} placeholder in a system\nor developer message (Responses instructions, Anthropic system, Gemini systemInstruction) is replaced by that\nbasic prompt's text; user messages are never expanded; %%{ket:prompts: writes it literally. off: placeholders\nare sent as written. reject: a request with one fails.\n",
+        "operationId": "ai_prompts.get_templating",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Environment id (`env_...`) of the project: its override",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "Environment id (`env_...`) of the project: its override",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "on for the project, inherited by the environment",
+                    "value": {
+                      "effective": "on",
+                      "env": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "project": "on",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiRequestTemplating"
+                }
+              }
+            },
+            "description": "Read the AI request templating setting"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the AI request templating setting",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "on for the project, inherited by the environment"
+          }
+        ],
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Sets \"AI request templating\" for the project or, with env_id, an environment override; null clears it at that\nscope (an env then inherits the project's, the project falls back to off). on expands\n%{ket:prompts:<slug>[@label|@version]} in system text with that basic prompt's text (an unknown or managed\nprompt fails the request; vk keys need ket/prompt:<slug> in their allowed models); off sends placeholders as\nwritten; reject fails requests that carry one. Proxy nodes apply the change within seconds.\n",
+        "operationId": "ai_prompts.set_templating",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "Environment id (`env_...`) of the project: its override",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "description": "off, on or reject; null clears the value at this scope",
+                    "enum": [
+                      "off",
+                      "on",
+                      "reject"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Prompts.SetTemplating.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "expand basic prompts in every environment of the project",
+                    "value": {
+                      "effective": "on",
+                      "env": null,
+                      "env_id": null,
+                      "project": "on",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  },
+                  "example2": {
+                    "summary": "but refuse placeholders in this environment",
+                    "value": {
+                      "effective": "reject",
+                      "env": "reject",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "project": "on",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiRequestTemplating"
+                }
+              }
+            },
+            "description": "Set the AI request templating setting"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the AI request templating setting",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "mode": "on",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "expand basic prompts in every environment of the project"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "mode": "reject",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "but refuse placeholders in this environment"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/halt": {
       "post": {
         "callbacks": {},
@@ -88804,7 +89226,7 @@
     "/api/v1/projects/{project_id}/ai/prompts/{prompt}/versions": {
       "get": {
         "callbacks": {},
-        "description": "The versions of a managed prompt, newest first, paged with limit (default 50) and after.",
+        "description": "The versions of a prompt, newest first, paged with limit (default 50) and after.",
         "operationId": "ai_prompts.list_versions",
         "parameters": [
           {
@@ -88872,6 +89294,7 @@
                           "cache_breakpoints": [
                             0
                           ],
+                          "content": null,
                           "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                           "id": "pmv_01h455vb4pex5vsknk084sn02q",
                           "inserted_at": "2026-03-01T10:00:00.000Z",
@@ -88912,7 +89335,7 @@
                 }
               }
             },
-            "description": "List versions of a managed AI prompt"
+            "description": "List versions of an AI prompt"
           },
           "default": {
             "content": {
@@ -88925,7 +89348,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "List versions of a managed AI prompt",
+        "summary": "List versions of an AI prompt",
         "tags": [
           "ai"
         ],
@@ -88957,7 +89380,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Adds the next immutable version of a managed prompt: template messages with {{variable}} placeholders, the\nmodel (alias or <provider>/<model>), optional variables_schema, params and cache_breakpoints (template message\nindexes ending a cached prefix, at most 4). Labels do not move: use ai_prompts.set_label. The output lists\neditor warnings (variables inside the cached prefix, variables missing from the schema).\n",
+        "description": "Adds the next immutable version of a prompt. Managed: template messages with {{variable}} placeholders and the\nmodel (alias or <provider>/<model>), both required, optional variables_schema, params and cache_breakpoints\n(template message indexes ending a cached prefix, at most 4); the output lists editor warnings (variables inside\nthe cached prefix, variables missing from the schema). Basic: content, the text (at most 100 KB). Labels do not\nmove: use ai_prompts.set_label.\n",
         "operationId": "ai_prompts.create_version",
         "parameters": [
           {
@@ -89004,6 +89427,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "content": {
+                    "description": "a basic prompt's text (instead of template and model)",
+                    "maxLength": 100000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "model": {
                     "description": "alias slug or <provider>/<model> the prompt runs on",
                     "maxLength": 512,
@@ -89041,10 +89472,6 @@
                     "x-validate": null
                   }
                 },
-                "required": [
-                  "template",
-                  "model"
-                ],
                 "type": "object",
                 "x-struct": "Elixir.Ket.Ops.AI.Prompts.CreateVersion.Input",
                 "x-validate": null
@@ -89062,6 +89489,7 @@
                     "summary": "a second version",
                     "value": {
                       "cache_breakpoints": [],
+                      "content": null,
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "id": "pmv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-03-01T10:00:00.000Z",
@@ -89094,6 +89522,28 @@
                       },
                       "warnings": []
                     }
+                  },
+                  "example2": {
+                    "summary": "a new version of a basic prompt",
+                    "value": {
+                      "cache_breakpoints": [],
+                      "content": "Answer in a warm, brief tone. Never use emoji.",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "id": "pmv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-03-01T10:00:00.000Z",
+                      "model": null,
+                      "number": 2,
+                      "params": {},
+                      "prompt_id": "prm_01h455vb4pex5vsknk084sn02q",
+                      "template": [
+                        {
+                          "content": "Answer in a warm, brief tone. Never use emoji.",
+                          "role": "system"
+                        }
+                      ],
+                      "variables_schema": {},
+                      "warnings": []
+                    }
                   }
                 },
                 "schema": {
@@ -89101,7 +89551,7 @@
                 }
               }
             },
-            "description": "Add a version to a managed AI prompt"
+            "description": "Add a version to an AI prompt"
           },
           "default": {
             "content": {
@@ -89114,7 +89564,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Add a version to a managed AI prompt",
+        "summary": "Add a version to an AI prompt",
         "tags": [
           "ai"
         ],
@@ -89148,6 +89598,14 @@
               ]
             },
             "note": "a second version"
+          },
+          {
+            "input": {
+              "content": "Answer in a warm, brief tone. Never use emoji.",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "prompt": "tone"
+            },
+            "note": "a new version of a basic prompt"
           }
         ],
         "x-ket-permission": "ai:write",
@@ -96077,6 +96535,7 @@
                       "latest_version": 1,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "slug": "support-reply",
+                      "type": "managed",
                       "updated_at": "2026-03-01T10:00:00.000Z"
                     }
                   }
@@ -96086,7 +96545,7 @@
                 }
               }
             },
-            "description": "Delete a managed AI prompt"
+            "description": "Delete an AI prompt"
           },
           "default": {
             "content": {
@@ -96099,7 +96558,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Delete a managed AI prompt",
+        "summary": "Delete an AI prompt",
         "tags": [
           "ai"
         ],
@@ -96129,7 +96588,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "One managed prompt by id or slug with its labels, and one version in full (template, variables schema, model,\nparams, cache breakpoints): the given version number or the latest; null when it has none yet.\n",
+        "description": "One prompt by id or slug with its type and labels, and one version in full: the given version number or the\nlatest, null when it has none yet. A managed version has template, variables schema, model, params and cache\nbreakpoints; a basic version has content (its text) and no model.\n",
         "operationId": "ai_prompts.get",
         "parameters": [
           {
@@ -96196,12 +96655,14 @@
                         "latest_version": 1,
                         "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                         "slug": "support-reply",
+                        "type": "managed",
                         "updated_at": "2026-03-01T10:00:00.000Z"
                       },
                       "version": {
                         "cache_breakpoints": [
                           0
                         ],
+                        "content": null,
                         "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                         "id": "pmv_01h455vb4pex5vsknk084sn02q",
                         "inserted_at": "2026-03-01T10:00:00.000Z",
@@ -96241,7 +96702,7 @@
                 }
               }
             },
-            "description": "Get a managed AI prompt"
+            "description": "Get an AI prompt"
           },
           "default": {
             "content": {
@@ -96254,7 +96715,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Get a managed AI prompt",
+        "summary": "Get an AI prompt",
         "tags": [
           "ai"
         ],
@@ -96282,7 +96743,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a managed prompt's description. Its slug is fixed, and its content changes only through new versions\n(ai_prompts.create_version) so that labels keep pointing at exactly what was reviewed.\n",
+        "description": "Changes a prompt's description, or converts its type. Its slug is fixed, and its content changes only through\nnew versions (ai_prompts.create_version) so that labels keep pointing at exactly what was reviewed. Converting\ncopies the latest version as the next one: to basic, its system and developer messages become the text (model,\nparams, variables and other messages are dropped); to managed, the text becomes one system message on model\n(required then). Labels do not move: requests for the old kind fail until they point at a new version. The\noutput's warnings say what was dropped and which labels to move.\n",
         "operationId": "ai_prompts.update",
         "parameters": [
           {
@@ -96322,6 +96783,24 @@
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "model": {
+                    "description": "the model of the copied version when converting to managed",
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "description": "convert the prompt; the latest version is copied as a version of the new type",
+                    "enum": [
+                      "managed",
+                      "basic"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "type": "object",
@@ -96357,7 +96836,36 @@
                       "latest_version": 1,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
                       "slug": "support-reply",
+                      "type": "managed",
                       "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  },
+                  "example2": {
+                    "summary": "convert to basic",
+                    "value": {
+                      "description": "first answer to a support ticket",
+                      "id": "prm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-03-01T10:00:00.000Z",
+                      "labels": [
+                        {
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "label": "production",
+                          "previous_version_id": null,
+                          "prompt_id": "prm_01h455vb4pex5vsknk084sn02q",
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "version": 1,
+                          "version_id": "pmv_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "latest_version": 2,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "slug": "support-reply",
+                      "type": "basic",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "warnings": [
+                        "version 2 is a basic copy of version 1 without its model, params, variables schema, non-system messages",
+                        "labels still point at the managed versions; move them to version 2"
+                      ]
                     }
                   }
                 },
@@ -96366,7 +96874,7 @@
                 }
               }
             },
-            "description": "Update a managed AI prompt"
+            "description": "Update an AI prompt"
           },
           "default": {
             "content": {
@@ -96379,7 +96887,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Update a managed AI prompt",
+        "summary": "Update an AI prompt",
         "tags": [
           "ai"
         ],
@@ -96403,6 +96911,14 @@
               "prompt": "support-reply"
             },
             "note": "describe a prompt"
+          },
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "prompt": "support-reply",
+              "type": "basic"
+            },
+            "note": "convert to basic"
           }
         ],
         "x-ket-permission": "ai:write",

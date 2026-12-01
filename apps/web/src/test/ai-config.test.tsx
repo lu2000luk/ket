@@ -735,4 +735,50 @@ describe("/ai/settings", () => {
     ]);
     expect(sent(a, "ai_settings.update")).toHaveLength(0);
   });
+
+  it("sets AI request templating for the project and overrides it for this env", async () => {
+    const a = api({
+      "ai_settings.get": () => ({
+        env_id: "env_production",
+        log_level: "metadata",
+        body_retention_days: 30,
+        redact_patterns: [],
+        drain_max_ms: null,
+        store_media: false,
+        media_retention_days: 30,
+        media_max_bytes: 536_870_912,
+        files_retention_days: null,
+        video_job_ttl_min: 120,
+      }),
+      "ai_satisfaction.get_settings": () => ({
+        env_id: "env_production",
+        enabled: false,
+        judge_sample: 0.05,
+        confidence_threshold: 0.6,
+      }),
+      "ai_direct_models.get_default": () => ({ project: false, env: null, effective: false }),
+      "ai_prompts.get_templating": () => ({ project: "off", env: null, effective: "off" }),
+      "ai_prompts.set_templating": (i) => ({ project: "on", env: null, effective: "on", ...i }),
+    });
+    const { findAllByRole, findByRole, findByText, getByRole, user } = renderRoute(
+      `${BASE}/settings`,
+      { api: a },
+    );
+    await user.click(await findByRole("combobox", { name: "All environments" }));
+    await user.click(await findByText("Expand", { selector: "[role=option], [role=option] *" }));
+    const envSelects = getByRole("region", { name: "Request templating" });
+    const envSelect = within(envSelects).getByRole("combobox", { name: /^In / });
+    expect(envSelect.textContent).toContain("Same as project (Expand)");
+    await user.click(envSelect);
+    // the project select's closed popup stays mounted: take the open one's option
+    const rejects = await findAllByRole("option", { name: "Reject" });
+    await user.click(rejects[rejects.length - 1]);
+    await user.click(getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(sent(a, "ai_prompts.set_templating")).toHaveLength(2));
+    expect(sent(a, "ai_prompts.set_templating")).toEqual([
+      { project_id: "prj_app", mode: "on" },
+      { project_id: "prj_app", env_id: "env_production", mode: "reject" },
+    ]);
+    expect(sent(a, "ai_direct_models.set_default")).toHaveLength(0);
+  });
 });

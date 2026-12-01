@@ -453,6 +453,7 @@ inv_id → %{env_id, scv_id, dpl_id | nil (tests/replay), hook_index (Ket.Script
 | 23 | `journeys.enroll` | `{journey, user, vars?}` → `{status}` | `journeys:enroll` | `Ket.Messaging.Journeys.enroll/3` | `journeys.enroll` |
 | 24 | `users.get_props` | `{user}` → `{props}` | `users:read` | late props load when prefetch missed | `users.get` |
 | 25 | `users.in_cohort` | `{user, cohort}` → `{member}` | `users:read` | cohort membership bitmap in the shard | `users.get` (`cohorts` field) |
+| 26 | `ai.prompts.get` **[added]** | `{prompt, label?, version?, variables?}` → `{type, version, version_id, content, model, messages}` | `ai:prompts` | Op `ai_prompts.render` as the script actor | `ai_prompts.render` |
 
 The `#` numbers are internal (they index the `ops` bitmask, §5.3) and can be renumbered freely between releases.
 
@@ -762,7 +763,7 @@ declare global {
       connectors?: { [name: string]: "read" | "write" };
       computed?: "read" | "write";
       jobs?: boolean;
-      ai?: ReadonlyArray<"decide" | "complete">;
+      ai?: ReadonlyArray<"decide" | "complete" | "prompts">;
       flags?: "read" | "override" | "write";
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
       journeys?: boolean;                                     // journeys.enroll
@@ -1260,6 +1261,14 @@ declare global {
       get convertStream(): HookPoint<AiProviderStreamContext>; set convertStream(h: HookSlot<AiProviderStreamContext, AiStreamResult>);
       get convertError(): HookPoint<AiProviderResponseContext>; set convertError(h: HookSlot<AiProviderResponseContext, AiErrorVerdict>);
     }
+    interface AiPromptResult {
+      readonly type: "managed" | "basic"; readonly version: number; readonly versionId: string;
+      /** A basic prompt's text; null for a managed one. */
+      readonly content: string | null;
+      /** A managed prompt's model (alias or provider/model); null for a basic one. */
+      readonly model: string | null;
+      readonly messages: ReadonlyArray<AiMessage>;
+    }
     interface AiApi {
       /** Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, … */
       provider(slug: string): AiProviderHooks;
@@ -1279,6 +1288,13 @@ declare global {
       eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
       /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
       models(): ModelRegistry;
+      /** AI prompts of the project (04 §15.1); needs ai: ["prompts"]. Works whatever the AI request templating setting. */
+      prompts: {
+        /** The version a label points at in this env (default "production"), or version `version`. A basic prompt gives its
+         *  text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`.
+         *  Throws KetError("not_found") for an unknown prompt or label. */
+        get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>;
+      };
       /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
       complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
     }
@@ -2297,7 +2313,7 @@ As built (Milestone B, #52, `Ket.Scripts.Deployments`): the escalation is comput
   - As built (Milestone F, #208): the shim's `capabilities("all")` stores `{all: true}`; `Ket.Scripts.Capabilities.validate/1` takes `"all"` or `{all: true}` alone (any other key next to `all`, `all: false` or another string is an error). `escalation/2` labels it `all capabilities (current and future)` (the dashboard prefixes `+ ` / `- ` like every diff line), `grants/1` gives every coarse permission of the bridge catalog plus each capability's widest grant (`connectors:write`, `pii:read`, both AI modes, ...), `decide?/1` counts it as `ai: ["decide"]` (manifest timeouts and the registry's `decide`), and `Bridge.Grants` passes every check and gives write on every connector (still `:read` in `scripts.test` and read-only scratch). The local runtime of `@ket/script-test` honours it the same way. The dashboard shows an "all capabilities" tag on the script list, the script header and the version page.
 - The dashboard shows the diff ("+ connectors.main: write, + ai: decide").
 - Capabilities are least privilege for a trusted team (R-1): they catch a script that touches more than its author meant, and make agent-written deploys reviewable. Hosts and secrets are not capabilities (§5.5, §11).
-- **As built (Milestone B, #53).** The fine-grained half runs on every bridge call in `Ket.Scripts.Bridge.Grants`, after the catalog's coarse permission: when the invocation context carries `grants` (the deployment's approved manifest, the handler target's `grants` field, set from `script_deployments.granted_caps`), `events.trigger` needs the event name in `events` (or `"*"`), `appdb.query` needs the connector in `connectors` (its level decides read vs write), `flags.set_state` needs `flags: "write"` (`"override"` allows `flags.override` only), `ai.smart_decide` / `ai.complete` need `"decide"` / `"complete"` in `ai`, and `jobs.enqueue`, `offers.*` and `journeys.enroll` need their boolean. Refusals are `forbidden_capability` with `details.capability` (`"events: churn"`). A context without `grants` (contract tests, replay with explicit capabilities) keeps the coarse check only, and connectors fall back to `appdb:<name>:read|write` / `connectors:read|write` in the capability list. The deploy-time escalation gate (`scripts:grant`) is #52's `scripts.deploy`.
+- **As built (Milestone B, #53).** The fine-grained half runs on every bridge call in `Ket.Scripts.Bridge.Grants`, after the catalog's coarse permission: when the invocation context carries `grants` (the deployment's approved manifest, the handler target's `grants` field, set from `script_deployments.granted_caps`), `events.trigger` needs the event name in `events` (or `"*"`), `appdb.query` needs the connector in `connectors` (its level decides read vs write), `flags.set_state` needs `flags: "write"` (`"override"` allows `flags.override` only), `ai.smart_decide` / `ai.complete` / `ai.prompts.get` need `"decide"` / `"complete"` / `"prompts"` in `ai` (`prompts`, added in Milestone F with 04 §15.1's basic prompts, grants `ai:read`), and `jobs.enqueue`, `offers.*` and `journeys.enroll` need their boolean. Refusals are `forbidden_capability` with `details.capability` (`"events: churn"`). A context without `grants` (contract tests, replay with explicit capabilities) keeps the coarse check only, and connectors fall back to `appdb:<name>:read|write` / `connectors:read|write` in the capability list. The deploy-time escalation gate (`scripts:grant`) is #52's `scripts.deploy`.
 
 ### 9.5 Canary and auto-rollback
 

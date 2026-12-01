@@ -1,6 +1,6 @@
-// Managed prompts (08 §2.5 `/ai/prompts`, 04 §15): the project's prompts through ai_prompts.list with their latest
-// version and the labels this environment points at; "New prompt" creates one with its first version
-// (ai_prompts.create) and opens it.
+// Prompts (08 §2.5 `/ai/prompts`, 04 §15): the project's prompts through ai_prompts.list with their type, latest
+// version and the labels this environment points at; "New prompt" creates a managed prompt (messages on a model) or
+// a basic one (a text that system prompts include) with its first version (ai_prompts.create) and opens it.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -23,8 +23,9 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
-import { type Prompt, SLUG } from "@/lib/ai-obs";
+import { type Prompt, type PromptType, promptPlaceholder, SLUG } from "@/lib/ai-obs";
 import { useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
@@ -61,6 +62,16 @@ function PromptsPage() {
         </span>
       ),
       title: (p) => p.description ?? p.slug,
+    },
+    {
+      id: "type",
+      header: t("aio.prompt_type"),
+      cell: (p) => (
+        <span className="text-muted-foreground">
+          {p.type === "basic" ? t("aio.prompt_basic") : t("aio.prompt_managed")}
+        </span>
+      ),
+      className: "w-28",
     },
     {
       id: "labels",
@@ -163,8 +174,10 @@ function CreatePrompt({
   projectId: string;
   onCreated: (slug: string) => void;
 }) {
+  const [type, setType] = useState<PromptType>("managed");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [text, setText] = useState("");
   const [model, setModel] = useState("");
   const [system, setSystem] = useState("");
   const [user, setUser] = useState("{{question}}");
@@ -192,8 +205,15 @@ function CreatePrompt({
     create.mutate({
       project_id: projectId,
       slug,
+      type,
       ...(description.trim() ? { description: description.trim() } : {}),
-      ...(model.trim() ? { model: model.trim(), template } : {}),
+      ...(type === "basic"
+        ? text.trim()
+          ? { content: text }
+          : {}
+        : model.trim()
+          ? { model: model.trim(), template }
+          : {}),
     });
   };
   return (
@@ -204,6 +224,26 @@ function CreatePrompt({
             <DialogTitle>{t("aio.new_prompt")}</DialogTitle>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel id="prompt-type">{t("aio.prompt_type")}</FieldLabel>
+              <SegmentedControl role="group" aria-labelledby="prompt-type">
+                {(["managed", "basic"] as const).map((v) => (
+                  <SegmentedControlItem
+                    key={v}
+                    aria-pressed={type === v}
+                    data-pressed={type === v ? "" : undefined}
+                    onClick={() => setType(v)}
+                  >
+                    {v === "basic" ? t("aio.prompt_basic") : t("aio.prompt_managed")}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+              <FieldDescription>
+                {type === "basic"
+                  ? t("aio.prompt_basic_hint", { placeholder: promptPlaceholder(slug || "slug") })
+                  : t("aio.prompt_managed_hint", { slug: slug || "slug" })}
+              </FieldDescription>
+            </Field>
             <Field>
               <FieldLabel>{t("aio.slug")}</FieldLabel>
               <Input
@@ -227,19 +267,32 @@ function CreatePrompt({
               </FieldLabel>
               <Input value={description} onChange={(e) => setDescription(e.target.value)} />
             </Field>
-            <Field>
-              <FieldLabel>
-                {t("aio.model")} <span className="text-muted-foreground">{t("aio.optional")}</span>
-              </FieldLabel>
-              <ModelCombobox
-                label={t("aio.model")}
-                value={model}
-                placeholder={t("aio.model_placeholder")}
-                onChange={setModel}
-              />
-              <FieldDescription>{t("aio.first_version_hint")}</FieldDescription>
-            </Field>
-            {model.trim() && (
+            {type === "basic" ? (
+              <Field>
+                <FieldLabel>{t("aio.prompt_text")}</FieldLabel>
+                <Textarea
+                  rows={6}
+                  className="font-mono text-mono"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field>
+                <FieldLabel>
+                  {t("aio.model")}{" "}
+                  <span className="text-muted-foreground">{t("aio.optional")}</span>
+                </FieldLabel>
+                <ModelCombobox
+                  label={t("aio.model")}
+                  value={model}
+                  placeholder={t("aio.model_placeholder")}
+                  onChange={setModel}
+                />
+                <FieldDescription>{t("aio.first_version_hint")}</FieldDescription>
+              </Field>
+            )}
+            {type === "managed" && model.trim() && (
               <>
                 <Field>
                   <FieldLabel>{t("aio.system_message")}</FieldLabel>

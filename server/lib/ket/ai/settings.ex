@@ -147,7 +147,31 @@ defmodule Ket.AI.Settings do
 
   @doc "`settings` with the direct-access default set to `v` (nil removes it: the scope inherits)."
   @spec put_direct_default(map() | nil, boolean() | nil) :: map()
-  def put_direct_default(settings, v) do
+  def put_direct_default(settings, v), do: put_ai(settings, "direct_access_default", v)
+
+  @templating ~w(off on reject)
+
+  @doc "The \"AI request templating\" modes (04 §15.1): `off` (placeholders stay as sent), `on`, `reject`."
+  def templating_modes, do: @templating
+
+  @doc """
+  "AI request templating" (04 §15.1, `Ket.AI.PromptTemplating`): the env's override ?? the project's value ?? `off`.
+  Both are `"request_templating"` under `"ai"` in that scope's `settings` JSON.
+  """
+  @spec templating(map() | nil, map() | nil) :: String.t()
+  def templating(project_settings, env_settings),
+    do: templating_at(env_settings) || templating_at(project_settings) || "off"
+
+  @doc "The templating mode stored at one scope, nil when unset."
+  @spec templating_at(map() | nil) :: String.t() | nil
+  def templating_at(%{"ai" => %{"request_templating" => v}}) when v in @templating, do: v
+  def templating_at(_), do: nil
+
+  @doc "`settings` with the templating mode set to `v` (nil removes it: the scope inherits)."
+  @spec put_templating(map() | nil, String.t() | nil) :: map()
+  def put_templating(settings, v), do: put_ai(settings, "request_templating", v)
+
+  defp put_ai(settings, key, v) do
     settings = settings || %{}
 
     ai =
@@ -156,12 +180,7 @@ defmodule Ket.AI.Settings do
         _ -> %{}
       end
 
-    ai =
-      if v == nil,
-        do: Map.delete(ai, "direct_access_default"),
-        else: Map.put(ai, "direct_access_default", v)
-
-    Map.put(settings, "ai", ai)
+    Map.put(settings, "ai", if(v == nil, do: Map.delete(ai, key), else: Map.put(ai, key, v)))
   end
 
   @doc "After the outermost commit: the env's AI snapshot (and so these settings) reloads on every node."

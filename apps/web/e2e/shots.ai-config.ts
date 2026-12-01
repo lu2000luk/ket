@@ -1086,6 +1086,13 @@ export const AI_CONFIG_SHOTS: Shot[] = [
         env: null,
         effective: true,
       },
+      "ai_prompts.get_templating": {
+        project_id: "prj_app",
+        env_id: "env_production",
+        project: "on",
+        env: null,
+        effective: "on",
+      },
     },
   },
 ];
