@@ -236,13 +236,12 @@ defmodule Ket.CLI.Doctor do
     case Ket.Analytics.server_info(boot) do
       {:ok, %{version: version, now: now}} ->
         skew = abs(DateTime.diff(DateTime.utc_now(), now, :millisecond))
-        cluster = boot[:ch_cluster] || "none"
         threshold = boot[:ingest_skew_threshold_ms] || 60_000
 
         [
-          {"ClickHouse", if(major(version) >= 25, do: :ok, else: :warn),
-           "#{version}, cluster #{cluster}"},
-          skew_check(skew, threshold)
+          {label, if(major(version) >= min_major, do: :ok, else: :warn),
+           "#{version}#{where(name, boot)}"},
+          skew_check(skew, threshold, label)
         ]
 
       {:error, reason} ->

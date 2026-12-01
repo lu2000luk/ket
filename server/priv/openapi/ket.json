@@ -7592,6 +7592,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "dialect": {
+            "description": "the analytics backend's raw dialect (clickhouse, duckdb or doris); column types use its names",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "group_types": {
             "description": "[{name, index}]",
             "items": {
@@ -19095,6 +19101,127 @@
         "title": "CrashAlertRule",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.RuleView",
+        "x-validate": null
+      },
+      "InstanceAnalyticsInfoOutput": {
+        "properties": {
+          "backend": {
+            "description": "KET_ANALYTICS_DB: clickhouse, duckdb or doris",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "backends": {
+            "description": "the backends this build supports",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "backup": {
+            "additionalProperties": true,
+            "description": "the last backup run: {last_run_at, status}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "capabilities": {
+            "additionalProperties": true,
+            "description": "11 §3.3 flags: cluster, native_ttl, insert_dedup, rollups, ...",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "configured": {
+            "description": "the boot config names a database",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "database": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dialects": {
+            "description": "what the SQL editor accepts: ketql and the backend's raw dialect",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "freeze": {
+            "properties": {
+              "available": {
+                "description": "analytics.freeze exists on this build (#200)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "by": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "frozen": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "since": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "janitor": {
+            "additionalProperties": true,
+            "description": "TTL deletes for backends without native TTL: {last_run_at, deleted}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reachable": {
+            "description": "the read pool answered a ping",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "running": {
+            "description": "this node runs the backend's pools",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the backend server's version (null when unreachable)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InstanceAnalyticsInfoOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.AnalyticsInfo.Output",
         "x-validate": null
       },
       "ExportDestinationsTestOutput": {
@@ -44368,7 +44495,7 @@
     "/api/v1/environments/{env_id}/schema": {
       "get": {
         "callbacks": {},
-        "description": "Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, the event\nand user property keys with their inferred types (what `properties.<key>` and `user.properties.<key>` cast\nto), the project's group types and the cohort names `inCohort` takes, for editor completion and for writing\nqueries. sql.column_values gives sample values of a column.\n",
+        "description": "Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, the event\nand user property keys with their inferred types (what `properties.<key>` and `user.properties.<key>` cast\nto), the project's group types and the cohort names `inCohort` takes, for editor completion and for writing\nqueries; `dialect` names the backend's raw SQL dialect (the editor offers it beside ketql). sql.column_values\ngives sample values of a column.\n",
         "operationId": "sql.schema",
         "parameters": [
           {
@@ -44392,6 +44519,7 @@
                   "example1": {
                     "summary": "views and columns",
                     "value": {
+                      "dialect": "clickhouse",
                       "properties": [],
                       "views": [
                         {
@@ -45196,6 +45324,109 @@
         ],
         "x-ket-permission": "mcp:admin",
         "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/instance/analytics": {
+      "get": {
+        "callbacks": {},
+        "description": "The analytics database this instance runs on (KET_ANALYTICS_DB: clickhouse, duckdb or doris), the server's\nversion, the database name, whether this node runs and reaches it, the capability flags code branches on\n(cluster, native TTL, insert dedup, rollups, update and delete kinds, export sinks, sampling, async queries), the\nSQL dialects the editor accepts (ketql plus the backend's raw dialect) and the analytics write freeze state used\nwhile `ket migrate` copies the data. janitor and backup are null until a run exists. Needs instance admin.\n",
+        "operationId": "instance.analytics_info",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a single-node ClickHouse install",
+                    "value": {
+                      "backend": "clickhouse",
+                      "backends": [
+                        "clickhouse"
+                      ],
+                      "backup": null,
+                      "capabilities": {
+                        "cluster": false,
+                        "native_ttl": true,
+                        "rollups": "mv",
+                        "server_export": [
+                          "s3"
+                        ]
+                      },
+                      "configured": true,
+                      "database": "ket",
+                      "dialects": [
+                        "ketql",
+                        "clickhouse"
+                      ],
+                      "freeze": {
+                        "available": false,
+                        "by": null,
+                        "frozen": false,
+                        "since": null
+                      },
+                      "janitor": null,
+                      "reachable": true,
+                      "running": true,
+                      "version": "25.8.33.6"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceAnalyticsInfoOutput"
+                }
+              }
+            },
+            "description": "The analytics backend: kind, version, capabilities, freeze"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "The analytics backend: kind, version, capabilities, freeze",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a single-node ClickHouse install"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
         "x-ket-scope": "org"
       }
     },
