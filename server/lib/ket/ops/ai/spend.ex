@@ -327,3 +327,150 @@ defmodule Ket.Ops.AI.Spend.Query do
     end
   end
 end
+
+defmodule Ket.Ops.AI.Spend.Cache do
+  @moduledoc "Op `ai_spend.cache` (04 §8.5, owner item 3i): prompt-cache hits and savings per alias, provider or model."
+  alias Ket.AI.Observe.Read
+  alias Ket.Error
+  alias OpenApiSpex.Schema
+
+  @groups %{"alias" => :alias, "provider" => :provider, "model" => :model}
+  @max_days 93
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiSpendCacheInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        group_by: %Schema{
+          type: :string,
+          enum: ["alias", "provider", "model"],
+          description: "default provider"
+        },
+        from: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "default 7 days before to"
+        },
+        to: %Schema{type: :string, format: :"date-time", description: "exclusive, default now"}
+      },
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiSpendCacheOutput",
+      type: :object,
+      properties: %{
+        group_by: %Schema{type: :string},
+        rows: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              group: %Schema{type: :string, nullable: true},
+              requests: %Schema{type: :integer},
+              cache_hits: %Schema{type: :integer, description: "requests that read the cache"},
+              input_tokens: %Schema{type: :integer, description: "uncached input tokens"},
+              cache_read_tokens: %Schema{type: :integer},
+              cache_write_tokens: %Schema{type: :integer},
+              savings_micros: %Schema{
+                type: :integer,
+                description: "what cache reads saved against the uncached input price"
+              },
+              cost_micros: %Schema{type: :integer}
+            }
+          }
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "ai_spend.cache",
+    summary: "Query AI prompt-cache hits and savings",
+    description: """
+    How well the provider prompt cache works for the environment's chat requests in [from, to) (default the last
+    7 days, at most 93), grouped by alias, provider (default) or model, most expensive first (at most 200 groups):
+    requests, cache_hits (requests that read the cache), uncached input, cache read and cache write tokens,
+    savings_micros (micro-USD the reads saved against the uncached input price) and cost_micros. The hit ratio is
+    cache_hits / requests; the token hit ratio cache_read / (input + cache_read + cache_write). Sticky routing
+    keeps a conversation on its provider to raise both.
+    """,
+    permission: "ai:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/ai/spend/cache"},
+    risk: :read,
+    toolset: :ai,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", group_by: "provider"},
+        output: %{
+          group_by: "provider",
+          rows: [
+            %{
+              group: "prv_01h455vb4pex5vsknk084sn02q",
+              requests: 1_200,
+              cache_hits: 930,
+              input_tokens: 410_000,
+              cache_read_tokens: 2_900_000,
+              cache_write_tokens: 120_000,
+              savings_micros: 6_525_000,
+              cost_micros: 3_100_000
+            }
+          ]
+        },
+        note: "cache reads per provider this week"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    to = parse(input.to) || DateTime.utc_now()
+    from = parse(input.from) || DateTime.add(to, -7 * 86_400, :second)
+    group = input.group_by || "provider"
+
+    with :ok <- check(from, to),
+         {:ok, rows} <-
+           Read.cache(
+             opts[:target].env_id,
+             %{group_by: @groups[group], from: from, to: to},
+             Keyword.take(opts, [:conn])
+           ),
+         do: {:ok, %{group_by: group, rows: rows}}
+  end
+
+  defp check(from, to) do
+    cond do
+      DateTime.compare(from, to) != :lt ->
+        {:error, Error.new(:invalid_input, "from must be before to")}
+
+      DateTime.diff(to, from) > @max_days * 86_400 ->
+        {:error, Error.new(:invalid_input, "the range covers at most #{@max_days} days")}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp parse(nil), do: nil
+  defp parse(%DateTime{} = d), do: d
+
+  defp parse(s) when is_binary(s) do
+    case DateTime.from_iso8601(s) do
+      {:ok, d, _} -> d
+      _ -> nil
+    end
+  end
+end

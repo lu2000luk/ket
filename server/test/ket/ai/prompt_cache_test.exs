@@ -217,6 +217,50 @@ defmodule Ket.AI.PromptCacheTest do
     refute Sticky.eligible?(%{provider: provider(:custom, "prv_x"), upstream_model: "m"})
   end
 
+  test "cache keys (owner item 3i): ket-cache-key, prompt_cache_key and the first Anthropic breakpoint outrank the history hash" do
+    chat = %{"messages" => [%{"role" => "user", "content" => "u"}], "prompt_cache_key" => "pk"}
+    assert {:cache_key, "ck"} = Sticky.key(:oa_chat, chat, [{"ket-cache-key", "ck"}])
+    assert {:cache_key, "pk"} = Sticky.key(:oa_chat, chat, [])
+
+    assert {:explicit, "s"} =
+             Sticky.key(:oa_chat, chat, [{"x-session-id", "s"}, {"ket-cache-key", "ck"}])
+
+    sys = [
+      %{"type" => "text", "text" => "long rules", "cache_control" => %{"type" => "ephemeral"}}
+    ]
+
+    a = %{"system" => sys, "messages" => [%{"role" => "user", "content" => "one"}]}
+    b = %{"system" => sys, "messages" => [%{"role" => "user", "content" => "two"}]}
+    # two conversations sharing the cached system prompt get one key, so they land on one target
+    assert {:cache_key, k} = Sticky.key(:an_msg, a, [])
+    assert Sticky.key(:an_msg, b, []) == {:cache_key, k}
+    # without a marker the history hash decides as before
+    assert {:hash, _} = Sticky.key(:an_msg, %{a | "system" => "long rules"}, [])
+  end
+
+  test "a continuing conversation goes to its previous target, cold, unless it is unhealthy or not a candidate" do
+    e = env()
+    ts = [target("prv_a"), target("prv_b")]
+    b = Enum.at(ts, 1)
+
+    # no warm-up needed and no session key: the previous target comes first
+    assert {[^b, _], %{sticky: true}} = Sticky.order(ts, e, {:hash, "cold"}, last: {"prv_b", "m"})
+    assert {[^b, _], %{sticky: true}} = Sticky.order(ts, e, nil, last: {"prv_b", "m"})
+
+    assert {^ts, %{sticky: false, cache_reset_reason: "sticky_unhealthy"}} =
+             Sticky.order(ts, e, nil, last: {"prv_b", "m"}, healthy?: &(&1 != b))
+
+    # gone from the candidates (an override moved the conversation) or pinned by the request: normal order
+    assert {^ts, %{sticky: false}} = Sticky.order(ts, e, nil, last: {"prv_z", "m"})
+
+    assert {^ts, %{sticky: false}} =
+             Sticky.order(ts, e, nil, last: {"prv_b", "m"}, route_pinned: true)
+
+    # an alias with sticky routing off
+    off = Enum.map(ts, &Map.put(&1, :mapping, %{sticky: false}))
+    assert {^off, %{sticky: false}} = Sticky.order(off, e, nil, last: {"prv_b", "m"})
+  end
+
   test "auto prompt_cache_key: stable 32 chars per env and key, shards from the previous minute's rate" do
     e = env()
     k = Sticky.prompt_cache_key(e, {:hash, "x"}, "c1")

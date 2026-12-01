@@ -264,7 +264,7 @@ defmodule Ket.AI.Router do
     body = input.req.body
     prefs = prefs(body)
     rules = Map.get(snap, :rules, [])
-    f = stage_flags(input)
+    f = stage_flags(snap, input)
     conv = f.conv
 
     input =
@@ -289,9 +289,9 @@ defmodule Ket.AI.Router do
     end
   end
 
-  defp stage_flags(input) do
+  defp stage_flags(snap, input) do
     hook? = Hooks.installed?(input.env_id)
-    conv = open_conversation(input)
+    conv = open_conversation(snap, input)
 
     %{
       hook?: hook?,
@@ -1076,11 +1076,11 @@ defmodule Ket.AI.Router do
   # --- conversation ---------------------------------------------------------------------------------------------------
 
   # count_tokens is not a message of the conversation
-  defp open_conversation(%{req: %{op: :count_tokens}}), do: nil
+  defp open_conversation(_snap, %{req: %{op: :count_tokens}}), do: nil
   # conversations are chat-only (04 §24.1)
-  defp open_conversation(%{req: %{kind: kind}}) when kind != :chat, do: nil
+  defp open_conversation(_snap, %{req: %{kind: kind}}) when kind != :chat, do: nil
 
-  defp open_conversation(input) do
+  defp open_conversation(snap, input) do
     {uid, _app, _anon} = user_ids(input)
 
     input.env_id
@@ -1090,8 +1090,38 @@ defmodule Ket.AI.Router do
       input.headers,
       {uid, input.auth[:key_id]}
     )
-    |> Conversations.open()
+    |> Conversations.open(store: store?(snap, input))
   end
+
+  @doc """
+  Whether this request's conversation is stored (owner item 3i): the env's "Store conversations", else a virtual
+  key's `store_conversations` when set, then the `ket-store-conversation` header (`false` from any key, `true` only
+  from an `sk` key: an end user must not turn on history an admin turned off).
+  """
+  @spec store?(map(), map()) :: boolean()
+  def store?(snap, input) do
+    base =
+      case input.auth do
+        %{kind: :vk, vk: %{store_conversations: v}} when is_boolean(v) -> v
+        _ -> Map.get(snap, :store_conversations, true)
+      end
+
+    case input.headers |> header("ket-store-conversation") |> flag() do
+      false -> false
+      true when input.auth.kind == :sk -> true
+      _ -> base
+    end
+  end
+
+  defp flag(v) when is_binary(v) do
+    case String.downcase(String.trim(v)) do
+      f when f in ["false", "0", "off", "no"] -> false
+      t when t in ["true", "1", "on", "yes"] -> true
+      _ -> nil
+    end
+  end
+
+  defp flag(_), do: nil
 
   # messages in the conversation as of this request (§9.3): the request's messages[] for stateless APIs, the stored
   # count plus this input for a stateful Responses request (previous_response_id)

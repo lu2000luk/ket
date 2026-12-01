@@ -142,6 +142,7 @@ defmodule Ket.Roles do
       Ket.AI.Conns,
       Ket.AI.PromptCache,
       {Ket.AI.PromptCache, :rpm},
+      {Ket.AI.PromptCache, :conversations},
       Ket.AI.Router.Health,
       Ket.AI.Decide,
       Ket.AI.Spend,

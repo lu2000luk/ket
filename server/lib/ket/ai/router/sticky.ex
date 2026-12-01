@@ -3,9 +3,12 @@ defmodule Ket.AI.Router.Sticky do
   Sticky provider routing (04 §8.4), OpenRouter's key and activation rules with stateless placement.
 
     * `key/3`: `session_id` (body, ≤ 256 bytes) > `x-session-id` > `ket-conversation-id` (headers) → `{:explicit, k}`;
-      else `sha256(canonical first system|developer message ‖ canonical first non-system message)` → `{:hash, k}`;
-      else `prompt_cache_key` → `{:cache_key, k}`. Canonical = the JSON of that one message with sorted keys.
-      Gemini bodies are not decoded on the hot path (§19 L1), so they only get explicit keys.
+      else a cache key the client chose → `{:cache_key, k}`: the `ket-cache-key` header, the body's
+      `prompt_cache_key`, or (Anthropic) the hash of the prompt through its first `cache_control` breakpoint (tools,
+      system, messages); else `sha256(canonical first system|developer message ‖ canonical first non-system
+      message)` → `{:hash, k}`. Canonical = the JSON of that one message with sorted keys. A cache key outranks the
+      history hash (owner item 3i): requests that share a cached prefix belong on one target even when they are
+      different conversations. Gemini bodies are not decoded on the hot path (§19 L1), so they only get explicit keys.
     * `active?/2`: an explicit key from the first request; a derived key only after a cache hit for it was seen on
       this node (`warm/2`, kept 60 min, refreshed on use).
     * `eligible?/2`: the target's cache read is cheaper than its input (`settings.prices`; with no prices, any
@@ -14,7 +17,10 @@ defmodule Ket.AI.Router.Sticky do
     * `pick/2`: the target maximizing the weighted rendezvous score `-weight / ln(u)`, `u = hash_unit(key ‖ id)`:
       every node agrees with no shared state, traffic still follows weights, and a target leaving moves only its keys.
     * `order/3` puts the sticky target first when it is healthy, else keeps the normal order and reports
-      `cache_reset_reason: "sticky_unhealthy"`.
+      `cache_reset_reason: "sticky_unhealthy"`. A continuing conversation (`last:` its previous turn's
+      `{prv_id, upstream_model}`, owner item 3i) goes to that same target whenever it is still a candidate,
+      eligible and healthy, with no warm-up: the provider's prompt cache holds its history. New conversations keep
+      the weighted order (or the rendezvous pick once their key is warm).
     * `prompt_cache_key/4`: the auto OpenAI `prompt_cache_key` of §8.3, `base32(sha256(env_id ‖ key))[0..31]`, with
       `-<n>` (`n = phash2(conversation_id, ceil(rpm / 15))`, `rpm` of the previous minute; random without a
       conversation id) above 15 requests per minute on one derived key, for providers with `auto_key?/1`.
@@ -43,22 +49,63 @@ defmodule Ket.AI.Router.Sticky do
       |> Enum.find(&(is_binary(&1) and byte_size(&1) in 1..@max_explicit))
 
     cond do
-      explicit ->
-        {:explicit, explicit}
+      explicit -> {:explicit, explicit}
+      k = cache_key(format, body, headers) -> {:cache_key, k}
+      h = is_map(body) && hash(format, body) -> {:hash, h}
+      true -> nil
+    end
+  end
+
+  # a cache key the client chose: the header, the body's prompt_cache_key, an Anthropic breakpoint
+  defp cache_key(format, body, headers) do
+    h = header(headers, "ket-cache-key")
+
+    cond do
+      is_binary(h) and byte_size(h) in 1..@max_explicit ->
+        h
 
       not is_map(body) ->
         nil
 
-      h = hash(format, body) ->
-        {:hash, h}
-
       is_binary(body["prompt_cache_key"]) and body["prompt_cache_key"] != "" ->
-        {:cache_key, body["prompt_cache_key"]}
+        body["prompt_cache_key"]
 
       true ->
-        nil
+        breakpoint(format, body)
     end
   end
+
+  # Anthropic: the prompt through its first cache_control marker, in cache order (tools, system, messages)
+  defp breakpoint(:an_msg, body) do
+    parts =
+      list(body["tools"]) ++
+        system_blocks(body["system"]) ++ Enum.flat_map(list(body["messages"]), &message_parts/1)
+
+    case Enum.find_index(parts, &marked?/1) do
+      nil -> nil
+      i -> :crypto.hash(:sha256, ["bp:", canonical(Enum.take(parts, i + 1))])
+    end
+  end
+
+  defp breakpoint(_format, _body), do: nil
+
+  defp list(l) when is_list(l), do: l
+  defp list(_), do: []
+
+  defp system_blocks(l) when is_list(l), do: l
+  defp system_blocks(s) when is_binary(s) and s != "", do: [%{"type" => "text", "text" => s}]
+  defp system_blocks(_), do: []
+
+  # a message's content blocks, each tagged with its role so a marker splits the history between messages
+  defp message_parts(%{"content" => c} = m) when is_list(c),
+    do: Enum.map(c, &%{"role" => m["role"], "block" => &1})
+
+  defp message_parts(m) when is_map(m), do: [m]
+  defp message_parts(_), do: []
+
+  defp marked?(%{"cache_control" => %{}}), do: true
+  defp marked?(%{"block" => %{"cache_control" => %{}}}), do: true
+  defp marked?(_), do: false
 
   defp header(headers, name) do
     case List.keyfind(headers, name, 0) do
@@ -155,8 +202,12 @@ defmodule Ket.AI.Router.Sticky do
   @spec eligible?(map(), keyword()) :: boolean()
   def eligible?(t, opts \\ []) do
     not Keyword.get(opts, :route_pinned, false) and Keyword.get(opts, :alias_sticky, true) and
-      cheaper_read?(t)
+      alias_sticky?(t) and cheaper_read?(t)
   end
+
+  # the target's alias setting (`sticky`, default on); direct targets have none
+  defp alias_sticky?(%{mapping: %{sticky: false}}), do: false
+  defp alias_sticky?(_t), do: true
 
   defp cheaper_read?(t) do
     case Cost.prices(t.provider, t.upstream_model) do
@@ -188,6 +239,29 @@ defmodule Ket.AI.Router.Sticky do
   def order(targets, env_id, key, opts \\ []) do
     none = %{sticky: false, cache_reset_reason: nil}
 
+    case previous(targets, opts) do
+      nil ->
+        keyed(targets, env_id, key, opts, none)
+
+      t ->
+        if Keyword.get(opts, :healthy?, fn _ -> true end).(t),
+          do: {[t | List.delete(targets, t)], %{none | sticky: true}},
+          else: {targets, %{none | cache_reset_reason: "sticky_unhealthy"}}
+    end
+  end
+
+  # the conversation's previous target, when it is still one of this request's candidates and may be sticky
+  defp previous(targets, opts) do
+    with {p, m} <- opts[:last],
+         %{} = t <- Enum.find(targets, &(&1.provider.id == p and &1.upstream_model == m)),
+         true <- eligible?(t, opts) do
+      t
+    else
+      _ -> nil
+    end
+  end
+
+  defp keyed(targets, env_id, key, opts, none) do
     with true <- active?(env_id, key),
          {_, k} = key,
          %{} = t <- pick(Enum.filter(targets, &eligible?(&1, opts)), k) do

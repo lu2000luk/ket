@@ -50,9 +50,10 @@ defmodule KetWeb.AI do
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
                    "ket-translation, ket-timeout-ms, ket-consent, x-ket-consent, x-session-id, ket-on-client-abort, " <>
-                   "if-none-match, ket-app, http-referer, x-title, range"
+                   "if-none-match, ket-app, http-referer, x-title, range, ket-cache-key, ket-store-conversation"
   @expose_headers "ket-request-id, ket-message-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, " <>
                     "ket-route-reason, ket-estimated, ket-cache, ket-warning, ket-healed, x-ket-dropped-params, x-ket-clamped-params, " <>
+                    "ket-conversation-id, " <>
                     "retry-after, server-timing, etag, ratelimit-limit, ratelimit-remaining, ratelimit-reset, " <>
                     "content-range, accept-ranges"
 

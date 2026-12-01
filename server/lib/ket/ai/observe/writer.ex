@@ -40,7 +40,7 @@ defmodule Ket.AI.Observe.Writer do
     ingress_format egress_format translated attempts abort_action finish_reason ket_overhead_us
     tokens_cache_write_5m tokens_cache_write_1h usage_estimated upstream_cost_micros client trace_id log_level
     log_level_source model_kind units_audio_s_in units_audio_s_out app insured provider_cost_micros origin purpose
-    error_message)
+    error_message conv_source cache_savings_micros)
   @req_types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -101,7 +101,9 @@ defmodule Ket.AI.Observe.Writer do
     "Int64",
     "LowCardinality(String)",
     "LowCardinality(String)",
-    "String"
+    "String",
+    "LowCardinality(String)",
+    "Int64"
   ]
   @body_columns ~w(env_id ts request_id user_id request response request_ref response_ref response_kind redactions
     body_retention_days)
@@ -546,7 +548,9 @@ defmodule Ket.AI.Observe.Writer do
       Map.get(r, :provider_cost_micros) || r.cost_micros,
       Map.get(r, :origin, "app"),
       Map.get(r, :purpose, ""),
-      Map.get(r, :error_message, "")
+      Map.get(r, :error_message, ""),
+      Map.get(r, :conv_source, ""),
+      Map.get(r, :cache_savings_micros, 0)
     ]
   end
 

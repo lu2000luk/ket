@@ -19,11 +19,20 @@ defmodule Ket.AI.Conversations do
   Effects (§9.3, `changes/2`): `ai.conversation.set_model` (alias slug, `mdl_` id, `<provider>/<model>` or a
   ModelRef; null clears; drops the `ket.auto` pin), `set_model_reasoning_effort` (a `ReasoningEffort` or null),
   `set_metadata` (≤ 50 keys) and `clear_overrides`.
+
+  Storage (owner item 3i, 04 §9 as built): with "Store conversations" off (`Ket.AI.Settings`, a virtual key's
+  `store_conversations`, or `ket-store-conversation: false`) a conversation is still identified (sticky routing,
+  the prompt cache, the request rows' `conversation_id`), but its entry lives only in this node's memory
+  (`Ket.AI.PromptCache.conversations/0`, expiring after `conversation_idle_ms` idle): no `ai_conversations` row, no
+  `shard_state`. Hooks see it (`stored: false`); their overrides last while it stays in memory on the node that
+  served it; `ai.conversation.ended` never fires for it. `list/2` and `get/2` then read conversations derived from
+  the request log (`Ket.AI.Observe.Read.conversations/3`).
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AI.{Conversation, Hooks, Snapshot}
+  alias Ket.AI.{Conversation, Hooks, PromptCache, Snapshot}
   alias Ket.AI.Conversations.Writer
+  alias Ket.AI.Observe.Read
   alias Ket.{Error, Repo}
   alias Ket.Scripts.Dispatch
   alias Ket.Scripts.Dispatch.Registry
@@ -43,7 +52,8 @@ defmodule Ket.AI.Conversations do
           env_id: String.t(),
           key_hash: binary(),
           external_id: String.t() | nil,
-          user_id: String.t() | nil
+          user_id: String.t() | nil,
+          source: String.t()
         }
 
   @doc "Reasoning effort levels (03 §7 `ReasoningEffort`), lowest first."
@@ -66,31 +76,55 @@ defmodule Ket.AI.Conversations do
       ]
       |> Enum.find(&valid_key?/1)
 
-    cond do
-      explicit ->
-        explicit(env_id, explicit, user_id)
+    if explicit,
+      do: explicit(env_id, explicit, user_id),
+      else: implicit(env_id, format, body, headers, {user_id, user_id || key_id || ""})
+  end
 
-      format != :gm_gen and is_map(body) ->
-        derived(env_id, first_messages(format, body), user_id, user_id || key_id || "")
+  defp implicit(env_id, format, body, headers, {user_id, scope}) do
+    cache_key = header(headers, "ket-cache-key")
+
+    cond do
+      valid_key?(cache_key) ->
+        keyed(env_id, cache_key, user_id, scope)
+
+      d = history(env_id, format, body, user_id, scope) ->
+        d
+
+      is_map(body) and valid_key?(body["prompt_cache_key"]) ->
+        keyed(env_id, body["prompt_cache_key"], user_id, scope)
 
       true ->
         nil
     end
   end
 
+  defp history(env_id, format, body, user_id, scope) when format != :gm_gen and is_map(body),
+    do: derived(env_id, first_messages(format, body), user_id, scope)
+
+  defp history(_env_id, _format, _body, _user_id, _scope), do: nil
+
   defp derived(_env_id, {nil, nil}, _user_id, _scope), do: nil
 
   defp derived(env_id, {sys, first}, user_id, scope) do
     hash = :crypto.hash(:sha256, ["d:", scope, 0, canonical(sys), 0, canonical(first)])
+    ident(env_id, hash, user_id, "history")
+  end
 
-    %{
+  # a cache key the client chose (`ket-cache-key`, else the body's `prompt_cache_key` when there is no history to
+  # hash), scoped like the derived hash: one app-wide key must not merge every user into one conversation
+  defp keyed(env_id, k, user_id, scope),
+    do: ident(env_id, :crypto.hash(:sha256, ["k:", scope, 0, k]), user_id, "cache_key")
+
+  defp ident(env_id, hash, user_id, source),
+    do: %{
       id: Ket.ID.derive_conversation(env_id, hash),
       env_id: env_id,
       key_hash: hash,
       external_id: nil,
-      user_id: user_id
+      user_id: user_id,
+      source: source
     }
-  end
 
   # headers may carry obs-text: a key that is not UTF-8 or holds NUL would fail the row insert and JSON encoding
   defp valid_key?(k),
@@ -109,7 +143,14 @@ defmodule Ket.AI.Conversations do
         :error -> {Ket.ID.derive_conversation(env_id, hash), ref}
       end
 
-    %{id: id, env_id: env_id, key_hash: hash, external_id: external, user_id: user_id}
+    %{
+      id: id,
+      env_id: env_id,
+      key_hash: hash,
+      external_id: external,
+      user_id: user_id,
+      source: "explicit"
+    }
   end
 
   defp first_messages(:an_msg, body) do
@@ -160,8 +201,9 @@ defmodule Ket.AI.Conversations do
   # --- request path -------------------------------------------------------------------------------------------------
 
   @doc """
-  Reads the entry of `ident` at its owner: `ident` plus `entry` (a fresh one for a new conversation) and `state`
-  (`ok`, `new`, or `timeout` when the owner did not answer within `conversation_timeout_ms`).
+  Reads the entry of `ident` at its owner: `ident` plus `entry` (a fresh one for a new conversation), `state`
+  (`ok`, `new`, or `timeout` when the owner did not answer within `conversation_timeout_ms`) and `store`.
+  `opts`: `store: false` reads the node-memory entry instead (storage off), `now`.
   """
   @spec open(ident() | nil, keyword()) :: map() | nil
   def open(ident, opts \\ [])
@@ -169,16 +211,48 @@ defmodule Ket.AI.Conversations do
 
   def open(ident, opts) do
     now = Keyword.get(opts, :now, now_ms())
+    store = Keyword.get(opts, :store, true)
+
+    found =
+      if store,
+        do: read(ident, cfg(:conversation_timeout_ms, @timeout_ms)),
+        else: mem_read(ident)
 
     {state, entry} =
-      case read(ident, cfg(:conversation_timeout_ms, @timeout_ms)) do
+      case found do
         {:ok, %{} = e} -> {"ok", e}
         {:ok, nil} -> {"new", new_entry(ident, now)}
         _ -> {"timeout", new_entry(ident, now)}
       end
 
-    Map.merge(ident, %{entry: entry, state: state})
+    Map.merge(ident, %{entry: entry, state: state, store: store})
   end
+
+  # --- node memory (storage off) ----------------------------------------------------------------------------------
+
+  defp mem_read(ident) do
+    case Cachex.get(PromptCache.conversations(), key(ident)) do
+      {:ok, %{} = e} -> {:ok, e}
+      _ -> {:ok, nil}
+    end
+  end
+
+  # read-modify-write of one key (Cachex locks it), idle expiry renewed on every change
+  defp mem_update(conv, fun) do
+    cache = PromptCache.conversations()
+    k = key(conv)
+    fresh = new_entry(ident(conv), now_ms())
+
+    Cachex.get_and_update(cache, k, fn
+      %{} = e -> {:commit, fun.(e)}
+      _ -> {:commit, fun.(fresh)}
+    end)
+
+    Cachex.expire(cache, k, cfg(:conversation_idle_ms, @idle_ms))
+    :ok
+  end
+
+  defp stored?(conv), do: Map.get(conv, :store, true) != false
 
   defp read(ident, timeout) do
     Ket.Shard.read(key(ident), {__MODULE__, :peek, []}, timeout: timeout)
@@ -196,6 +270,11 @@ defmodule Ket.AI.Conversations do
       key_hash: ident.key_hash,
       external_id: ident.external_id,
       user_id: ident.user_id,
+      source: Map.get(ident, :source),
+      cache_hits: 0,
+      key_id: nil,
+      alias_id: nil,
+      provider: nil,
       first_seen_ms: now,
       last_seen_ms: now,
       turns: 0,
@@ -285,20 +364,30 @@ defmodule Ket.AI.Conversations do
   def persist(conv, changes) when changes == %{}, do: conv
 
   def persist(conv, changes) do
-    Ket.Shard.cast(key(conv), {__MODULE__, :change, [ident(conv), changes, now_ms()]})
+    if stored?(conv),
+      do: Ket.Shard.cast(key(conv), {__MODULE__, :change, [ident(conv), changes, now_ms()]}),
+      else: mem_update(conv, &put_changes(&1, changes))
+
     %{conv | entry: put_changes(conv.entry, changes)}
   end
 
   @doc """
-  After the response (cast to the owner): counters (`usage` normalized, `cost_micros`), `messages` (the request's
-  conversation length), `target` (`{prv_id, upstream_model}`), `message_id`, and optional entry `changes`.
+  After the response (cast to the owner, or the node-memory entry with storage off): counters (`usage` normalized,
+  `cost_micros`), `messages` (the request's conversation length), `target` (`{prv_id, upstream_model}`),
+  `provider` (its slug), `key_id`, `alias_id`, `user_id` (the request's verified `usr_` id), `message_id`, and
+  optional entry `changes`.
   """
   @spec record(map(), map()) :: :ok
   def record(conv, delta) do
-    Ket.Shard.cast(key(conv), {__MODULE__, :add, [ident(conv), delta, now_ms()]})
+    if stored?(conv) do
+      Ket.Shard.cast(key(conv), {__MODULE__, :add, [ident(conv), delta, now_ms()]})
+    else
+      now = now_ms()
+      mem_update(conv, &counted(&1, ident(conv), delta, now))
+    end
   end
 
-  defp ident(conv), do: Map.take(conv, [:id, :env_id, :key_hash, :external_id, :user_id])
+  defp ident(conv), do: Map.take(conv, [:id, :env_id, :key_hash, :external_id, :user_id, :source])
 
   # --- owner ops (`Ket.Shard.run/3`) --------------------------------------------------------------------------------
 
@@ -314,56 +403,97 @@ defmodule Ket.AI.Conversations do
 
   @doc false
   def add(state, ident, delta, now) do
-    e = Map.get(state, :cnv) || new_entry(ident, now)
-    u = delta[:usage] || %{}
-
-    e =
-      %{
-        e
-        | turns: e.turns + 1,
-          messages: max(delta[:messages] || 0, e.messages),
-          tokens_in: e.tokens_in + int(u[:input]),
-          tokens_out: e.tokens_out + int(u[:output]),
-          cache_read: e.cache_read + int(u[:cache_read]),
-          cache_write: e.cache_write + int(u[:cache_write_5m]) + int(u[:cache_write_1h]),
-          cost_micros: e.cost_micros + int(delta[:cost_micros]),
-          last_seen_ms: max(now, e.last_seen_ms),
-          last_target: delta[:target] || e.last_target,
-          last_message_id: delta[:message_id] || e.last_message_id,
-          user_id: e.user_id || ident.user_id
-      }
-      |> Map.put(:ended_ms, nil)
-      |> put_changes(delta[:changes] || %{})
-
+    e = counted(Map.get(state, :cnv) || new_entry(ident, now), ident, delta, now)
     Writer.put(row(e))
     {:ok, Map.put(state, :cnv, e)}
   end
+
+  # the entry after one response; entries persisted before 3i lack the routing fields
+  defp counted(e, ident, delta, now) do
+    e = Map.merge(%{source: nil, cache_hits: 0, key_id: nil, alias_id: nil, provider: nil}, e)
+    u = delta[:usage] || %{}
+
+    %{
+      e
+      | turns: e.turns + 1,
+        messages: max(delta[:messages] || 0, e.messages),
+        tokens_in: e.tokens_in + int(u[:input]),
+        tokens_out: e.tokens_out + int(u[:output]),
+        cache_read: e.cache_read + int(u[:cache_read]),
+        cache_write: e.cache_write + int(u[:cache_write_5m]) + int(u[:cache_write_1h]),
+        cost_micros: e.cost_micros + int(delta[:cost_micros]),
+        last_seen_ms: max(now, e.last_seen_ms),
+        last_target: delta[:target] || e.last_target,
+        last_message_id: delta[:message_id] || e.last_message_id
+    }
+    |> Map.merge(routed(e, ident, delta, u))
+    |> Map.put(:ended_ms, nil)
+    |> put_changes(delta[:changes] || %{})
+  end
+
+  # who, how identified, where served and whether the turn read the prompt cache
+  defp routed(e, ident, delta, u),
+    do: %{
+      user_id: e.user_id || delta[:user_id] || ident.user_id,
+      source: e.source || Map.get(ident, :source),
+      cache_hits: e.cache_hits + if(int(u[:cache_read]) > 0, do: 1, else: 0),
+      provider: delta[:provider] || e.provider,
+      key_id: delta[:key_id] || e.key_id,
+      alias_id: Map.get(delta, :alias_id, e.alias_id)
+    }
 
   defp int(n) when is_integer(n) and n > 0, do: n
   defp int(_), do: 0
 
   defp row(e),
-    do: %{
-      id: e.id,
-      env_id: e.env_id,
-      key_hash: e.key_hash,
-      external_id: e.external_id,
-      user_id: e.user_id,
-      model_override: e.model_override,
-      effort_override: e.effort_override,
-      params_override: e.params_override,
-      metadata: e.metadata,
-      turns: e.turns,
-      messages: e.messages,
-      tokens_in: e.tokens_in,
-      tokens_out: e.tokens_out,
-      cache_read: e.cache_read,
-      cache_write: e.cache_write,
-      cost_micros: e.cost_micros,
-      first_seen_at: dt(e.first_seen_ms),
-      last_seen_at: dt(e.last_seen_ms),
-      ended_at: Map.get(e, :ended_ms) && dt(e.ended_ms)
+    do:
+      %{
+        id: e.id,
+        env_id: e.env_id,
+        key_hash: e.key_hash,
+        external_id: e.external_id,
+        user_id: e.user_id,
+        model_override: e.model_override,
+        effort_override: e.effort_override,
+        params_override: e.params_override,
+        metadata: e.metadata,
+        turns: e.turns,
+        messages: e.messages,
+        tokens_in: e.tokens_in,
+        tokens_out: e.tokens_out,
+        cache_read: e.cache_read,
+        cache_write: e.cache_write,
+        cost_micros: e.cost_micros,
+        first_seen_at: dt(e.first_seen_ms),
+        last_seen_at: dt(e.last_seen_ms),
+        ended_at: Map.get(e, :ended_ms) && dt(e.ended_ms)
+      }
+      |> Map.merge(routing(e))
+
+  # how the conversation was identified and the target it is pinned to (its last turn's)
+  defp routing(e) do
+    {prv, model} = e.last_target || {nil, nil}
+
+    %{
+      identified_by: Map.get(e, :source),
+      provider_id: id_or_nil(prv, "prv"),
+      provider: Map.get(e, :provider),
+      upstream_model: model,
+      key_id: id_or_nil(Map.get(e, :key_id), "key"),
+      alias_id: id_or_nil(Map.get(e, :alias_id), "mdl"),
+      cache_hits: Map.get(e, :cache_hits, 0)
     }
+  end
+
+  # a reserved alias has no `mdl_` row: a value that is not an id of its kind would fail the row's insert
+  defp id_or_nil(v, prefix) when is_binary(v) do
+    case Ket.ID.decode(v, prefix) do
+      {:ok, _} -> v
+      _ -> nil
+    end
+  end
+
+  defp id_or_nil(_v, _prefix), do: nil
 
   defp dt(ms), do: DateTime.from_unix!(ms * 1000, :microsecond)
 
@@ -404,7 +534,9 @@ defmodule Ket.AI.Conversations do
       "reasoningEffort" => e.effort_override,
       "metadata" => e.metadata,
       "startedAt" => e.first_seen_ms,
-      "lastMessageAt" => e.last_seen_ms
+      "lastMessageAt" => e.last_seen_ms,
+      "stored" => stored?(conv),
+      "identifiedBy" => Map.get(conv, :source) || Map.get(e, :source)
     }
   end
 
@@ -633,35 +765,98 @@ defmodule Ket.AI.Conversations do
 
   # --- Ops --------------------------------------------------------------------------------------------------------
 
-  @doc "A page of `env_id`'s conversations, newest first; `user_id` filters to one user."
-  @spec list(String.t(), keyword()) :: {:ok, {[map()], String.t() | nil}} | {:error, Error.t()}
+  @doc """
+  A page of `env_id`'s conversations, newest first: `{:ok, {rows, next, source}}`. `opts`: `limit`, `after`,
+  filters `user_id`, `key_id`, `alias_id`, `provider_id`, `q` (a `cnv_` id, or a substring of the app's id), and
+  `source`: `:stored` (the `ai_conversations` rows), `:requests` (derived from the request log, last 30 days or
+  `from`; `conn` is the ClickHouse connection) or `:auto` (default: stored while the env's "Store conversations" is
+  on, else requests).
+  """
+  @spec list(String.t(), keyword()) ::
+          {:ok, {[map()], String.t() | nil, :stored | :requests}} | {:error, Error.t()}
   def list(env_id, opts) do
-    q = from(c in Conversation, where: c.env_id == ^env_id)
-    q = if opts[:user_id], do: from(c in q, where: c.user_id == ^opts[:user_id]), else: q
+    case source(env_id, opts[:source]) do
+      :requests ->
+        with {:ok, %{conversations: rows, next: next}} <-
+               Read.conversations(env_id, read_filters(opts), Keyword.take(opts, [:conn])),
+             do: {:ok, {rows, next, :requests}}
 
-    with {:ok, {rows, next}} <-
-           Repo.Page.query(q, [desc: :first_seen_at, desc: :id], opts[:limit], opts[:after]),
-         do: {:ok, {Enum.map(rows, &row_view/1), next}}
+      :stored ->
+        with {:ok, {rows, next}} <-
+               Repo.Page.query(
+                 stored_query(env_id, opts),
+                 [desc: :first_seen_at, desc: :id],
+                 opts[:limit],
+                 opts[:after]
+               ),
+             do: {:ok, {Enum.map(rows, &row_view/1), next, :stored}}
+    end
   end
 
-  @doc "One conversation (`ref`: a `cnv_` id or the app's id): the owner's entry, else the stored row."
-  @spec get(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
-  def get(env_id, ref) do
+  defp source(env_id, s) when s in [nil, :auto],
+    do:
+      if(Map.get(Snapshot.get(env_id), :store_conversations, true), do: :stored, else: :requests)
+
+  defp source(_env_id, s), do: s
+
+  defp stored_query(env_id, opts) do
+    q = from(c in Conversation, where: c.env_id == ^env_id)
+
+    q =
+      Enum.reduce([:user_id, :key_id, :alias_id, :provider_id], q, fn f, q ->
+        case opts[f] do
+          nil -> q
+          v -> from(c in q, where: field(c, ^f) == ^v)
+        end
+      end)
+
+    case opts[:q] && Ket.ID.decode(String.trim(opts[:q]), "cnv") do
+      {:ok, _} -> from(c in q, where: c.id == ^String.trim(opts[:q]))
+      _ -> Repo.Page.search(q, [:external_id], opts[:q])
+    end
+  end
+
+  defp read_filters(opts) do
+    q = opts[:q] && String.trim(opts[:q])
+
+    opts
+    |> Keyword.take([:user_id, :key_id, :alias_id, :provider_id, :limit, :after, :from])
+    |> Map.new()
+    |> Map.put(:conversation_id, if(q not in [nil, ""], do: q))
+  end
+
+  @doc """
+  One conversation (`ref`: a `cnv_` id or the app's id): the owner's entry, else the stored row, else the one
+  derived from the request log (storage off; `opts` `conn`).
+  """
+  @spec get(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def get(env_id, ref, opts \\ []) do
     with {:ok, ident} <- ref(env_id, ref) do
       case Ket.Shard.read(key(ident), {__MODULE__, :peek, []}, timeout: 2_000) do
         {:ok, %{} = e} ->
           {:ok, entry_view(e, Repo.get_by(Conversation, id: ident.id, env_id: env_id))}
 
         _ ->
-          stored(env_id, ident, ref)
+          stored(env_id, ident, ref, opts)
       end
     end
   end
 
-  defp stored(env_id, ident, ref) do
+  defp stored(env_id, ident, ref, opts) do
     case Repo.get_by(Conversation, id: ident.id, env_id: env_id) do
-      nil -> {:error, Error.new(:not_found, "no conversation #{ref} in this environment")}
+      nil -> derived_row(env_id, ident, ref, opts)
       r -> {:ok, row_view(r)}
+    end
+  end
+
+  defp derived_row(env_id, ident, ref, opts) do
+    case Read.conversations(
+           env_id,
+           %{conversation_id: ident.id, limit: 1},
+           Keyword.take(opts, [:conn])
+         ) do
+      {:ok, %{conversations: [c]}} -> {:ok, c}
+      _ -> {:error, Error.new(:not_found, "no conversation #{ref} in this environment")}
     end
   end
 
@@ -675,6 +870,7 @@ defmodule Ket.AI.Conversations do
     snap = Snapshot.get(env_id)
 
     with {:ok, ident} <- ref(env_id, ref),
+         :ok <- storable(snap, ident),
          {:ok, changes} <- override_changes(snap, attrs) do
       write(ident, changes)
     end
@@ -684,7 +880,24 @@ defmodule Ket.AI.Conversations do
   @spec clear_override(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
   def clear_override(env_id, ref) do
     with {:ok, ident} <- ref(env_id, ref),
+         :ok <- storable(Snapshot.get(env_id), ident),
          do: write(ident, changes([%{"t" => "ai.conversation.clear_overrides"}]))
+  end
+
+  # an override is durable state: with storage off only a conversation already stored (a key or request that
+  # stores) takes one, the others would never read it back
+  defp storable(snap, ident) do
+    if Map.get(snap, :store_conversations, true) or
+         Repo.exists?(
+           from c in Conversation, where: c.id == ^ident.id and c.env_id == ^ident.env_id
+         ),
+       do: :ok,
+       else:
+         {:error,
+          Error.new(
+            :conflict,
+            "Store conversations is off in this environment: overrides need a stored conversation"
+          )}
   end
 
   defp write(ident, changes) do
@@ -775,8 +988,10 @@ defmodule Ket.AI.Conversations do
       metadata: e.metadata,
       first_seen_at: dt(e.first_seen_ms),
       last_seen_at: dt(e.last_seen_ms),
-      ended_at: row && row.ended_at
+      ended_at: row && row.ended_at,
+      stored: true
     }
+    |> Map.merge(routing(e))
   end
 
   defp row_view(r),
@@ -794,7 +1009,15 @@ defmodule Ket.AI.Conversations do
       metadata: r.metadata || %{},
       first_seen_at: r.first_seen_at,
       last_seen_at: r.last_seen_at,
-      ended_at: r.ended_at
+      ended_at: r.ended_at,
+      stored: true,
+      identified_by: r.identified_by,
+      provider_id: r.provider_id,
+      provider: r.provider,
+      upstream_model: r.upstream_model,
+      key_id: r.key_id,
+      alias_id: r.alias_id,
+      cache_hits: r.cache_hits || 0
     }
 
   defp usage(e),

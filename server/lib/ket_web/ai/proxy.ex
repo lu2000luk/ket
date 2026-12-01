@@ -481,6 +481,7 @@ defmodule KetWeb.AI.Proxy do
          {[t | _] = targets, sticky} <-
            Sticky.order(plan.targets, auth.env_id, sticky_key,
              route_pinned: pinned?(conn, req.body),
+             last: last_target(plan),
              healthy?: &Health.admit?(Health.key(auth.env_id, &1))
            ),
          :ok <- kind_ok(t, req.kind),
@@ -3563,9 +3564,16 @@ defmodule KetWeb.AI.Proxy do
 
   defp conversation_headers(conn, _ctx), do: conn
 
-  # the row joins ai_conversations by the derived cnv_ id
-  defp conv_obs(obs, %{conversation: %{id: id}}), do: %{obs | conversation_id: id}
+  # the row joins ai_conversations by the derived cnv_ id, and says how the conversation was identified
+  defp conv_obs(obs, %{conversation: %{id: id} = conv}),
+    do:
+      Map.merge(obs, %{conversation_id: id, conv_source: conv[:source], conv_store: conv[:store]})
+
   defp conv_obs(obs, _plan), do: obs
+
+  # a continuing conversation's previous target (owner item 3i): its history is in that provider's prompt cache
+  defp last_target(%{conversation: %{state: "ok", entry: %{last_target: {_, _} = t}}}), do: t
+  defp last_target(_plan), do: nil
 
   defp fallback?(ctx),
     do:
@@ -3866,6 +3874,12 @@ defmodule KetWeb.AI.Proxy do
       cost_micros: cost,
       messages: Map.get(conv, :length, 0),
       target: {t.provider.id, t.upstream_model},
+      provider: t.provider.slug,
+      key_id: ctx.auth.key_id,
+      alias_id: t[:alias_id],
+      # the verified user (ket-user-token, a bound key) the request row carries too
+      user_id:
+        ctx.obs.app_user_id && Ket.ID.derive_user(ctx.auth.env_id, :app_user, ctx.obs.app_user_id),
       message_id: ctx.obs.message_id,
       # regenerate vs edit detection on the next request (04 §13.1)
       changes: if(follow, do: follow.changes, else: %{})

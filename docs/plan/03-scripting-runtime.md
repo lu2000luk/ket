@@ -1112,6 +1112,13 @@ declare global {
       readonly model: ModelRef | null;       // current sticky override (null = none)
       readonly reasoningEffort: ReasoningEffort | null;   // current sticky override
       readonly startedAt: EpochMs; readonly lastMessageAt: EpochMs;
+      /** How the proxy recognised it: an explicit id (session_id, x-session-id, ket-conversation-id), a cache key
+       *  (ket-cache-key, prompt_cache_key) or its opening messages (history). */
+      readonly identifiedBy: "explicit" | "cache_key" | "history";
+      /** false when "Store conversations" is off (env, key or ket-store-conversation): no row or history is kept;
+       *  the state lives in proxy memory for 30 idle minutes, so overrides last that long on the node that served
+       *  it, and ai.conversation.ended never fires (04 §9). */
+      readonly stored: boolean;
       messages(opts?: { last?: number }): Promise<AiMessage[]>;   // only if body logging is on
       /** Sticky override. From a sync hook that runs before routing (newMessage, started, initialPickModel) it also applies to this
        *  request; from any other hook it applies from the next request. Effect ai.conversation.set_model; changes prompt-cache key (provider+model). */

@@ -348,6 +348,54 @@ defmodule Ket.AI.ConversationsTest do
     assert %{ended_at: nil, turns: 2} = Repo.get(Ket.AI.Conversation, ident.id)
   end
 
+  test "identified by explicit id, cache key or history (owner item 3i)", c do
+    body = %{"messages" => [%{"role" => "user", "content" => "hi"}]}
+    id = fn b, h, who -> Conversations.identify(c.env, :oa_chat, b, h, who) end
+
+    assert %{source: "explicit"} = id.(body, [{"ket-conversation-id", "x"}], {nil, "k"})
+    assert %{source: "history"} = h = id.(body, [], {"usr_a", "k"})
+
+    # ket-cache-key outranks the history; the body's prompt_cache_key only stands in for missing history
+    assert %{source: "cache_key"} = ck = id.(body, [{"ket-cache-key", "bot"}], {"usr_a", "k"})
+    refute ck.id == h.id
+    other = %{"messages" => [%{"role" => "user", "content" => "other"}]}
+    assert id.(other, [{"ket-cache-key", "bot"}], {"usr_a", "k"}).id == ck.id
+    refute id.(body, [{"ket-cache-key", "bot"}], {"usr_b", "k"}).id == ck.id
+    assert %{source: "history"} = id.(Map.put(body, "prompt_cache_key", "pk"), [], {"usr_a", "k"})
+    assert %{source: "cache_key"} = id.(%{"prompt_cache_key" => "pk"}, [], {"usr_a", "k"})
+  end
+
+  test "storage off: the entry lives in node memory, no row and no shard state (owner item 3i)",
+       c do
+    ident = Conversations.explicit(c.env, "mem-1", nil)
+    conv = Conversations.open(ident, store: false)
+    assert %{state: "new", store: false} = conv
+
+    Conversations.record(conv, %{
+      usage: %{input: 10, output: 2, cache_read: 5},
+      messages: 2,
+      target: {"prv_x", "m"},
+      user_id: "usr_v"
+    })
+
+    fx = [%{"t" => "ai.conversation.set_model", "model" => "cheaper"}]
+    conv = Conversations.persist(conv, Conversations.changes(fx))
+    again = Conversations.open(ident, store: false)
+
+    assert %{
+             state: "ok",
+             entry: %{turns: 1, cache_hits: 1, last_target: {"prv_x", "m"}, user_id: "usr_v"}
+           } = again
+
+    assert again.entry.model_override == conv.entry.model_override
+    assert Conversations.view(again, [])["stored"] == false
+
+    :ok = Writer.flush()
+    refute Repo.get(Ket.AI.Conversation, ident.id)
+    # nothing reached the owner either: the stored side starts fresh
+    assert %{state: "new"} = Conversations.open(ident)
+  end
+
   defp eventually(fun, stop \\ System.monotonic_time(:millisecond) + 2_000) do
     cond do
       fun.() -> :ok

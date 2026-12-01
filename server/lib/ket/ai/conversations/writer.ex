@@ -17,7 +17,8 @@ defmodule Ket.AI.Conversations.Writer do
   @flush_ms 1_000
   @max_rows 100_000
   @fields ~w(external_id user_id model_override effort_override params_override metadata turns messages tokens_in
-             tokens_out cache_read cache_write cost_micros last_seen_at ended_at)a
+             tokens_out cache_read cache_write cost_micros last_seen_at ended_at identified_by provider_id provider
+             upstream_model key_id alias_id cache_hits)a
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 

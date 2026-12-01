@@ -37,7 +37,8 @@ defmodule Ket.AI.Observe do
   `http_status`, `usage` (with `audio_seconds_in` /
   `audio_seconds_out` for realtime sessions), `usage_estimated`, `model_kind` (default `chat`),
   `finish_reason`, `prices` (`Ket.AI.Cost.prices/2`), `duration_us`, `ttft_us`, `overhead_us`, `upstream_us`,
-  `app`, `origin` (`app` default, `ket_agent`, `ket_feature`) and `purpose` (04 §17.2); `charge` when the proxy already
+  `app`, `origin` (`app` default, `ket_agent`, `ket_feature`), `purpose` (04 §17.2) and `conv_source` (how the
+  conversation was identified: `explicit`, `cache_key`, `history`); `charge` when the proxy already
   computed `Ket.AI.Cost.charge/4`), the log inputs (`log_header`,
   `consent_denied`, `script_log_mode`) and the bodies (`request_body`, `response`: a binary or a
   `Ket.AI.Capture`, `response_kind`: `:json | :sse`). Returns the effective `{level, source}`.
@@ -64,6 +65,7 @@ defmodule Ket.AI.Observe do
         r[:script_log_mode],
         r[:consent_denied] == true
       )
+      |> unstored(r)
 
     {response, kind} = truncate(response(r[:response], level), r[:response_kind] || :json)
 
@@ -111,6 +113,10 @@ defmodule Ket.AI.Observe do
   rescue
     e -> Logger.warning("AI budget alerts of #{r.request_id} not sent: #{Exception.message(e)}")
   end
+
+  # "Store conversations" off (owner item 3i): no conversation bodies, so a conversation's requests keep their row only
+  defp unstored({:full, _}, %{conv_store: false}), do: {:metadata, :conversation}
+  defp unstored(level, _r), do: level
 
   defp charge_fields(r, charge),
     do: %{
@@ -211,9 +217,21 @@ defmodule Ket.AI.Observe do
       audio_s_in: default(u[:audio_seconds_in], 0) * 1.0,
       audio_s_out: default(u[:audio_seconds_out], 0) * 1.0,
       origin: to_string(r[:origin] || :app),
-      purpose: to_string(r[:purpose] || "")
+      purpose: to_string(r[:purpose] || ""),
+      conv_source: to_string(r[:conv_source] || ""),
+      cache_savings_micros: savings(r)
     }
   end
+
+  # what the request's prompt-cache reads saved against the uncached input price (0 without prices); a usage map
+  # short of the normalized keys (realtime) saves nothing rather than losing the row
+  defp savings(%{usage: %{cache_read: n} = u} = r) when is_integer(n) and n > 0 do
+    Cost.breakdown(u, r[:prices], r[:egress_format] || r[:ingress_format]).cache_discount
+  rescue
+    _ -> 0
+  end
+
+  defp savings(_r), do: 0
 
   defp default(v, d), do: v || d
 

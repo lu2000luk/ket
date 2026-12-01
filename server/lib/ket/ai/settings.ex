@@ -171,6 +171,28 @@ defmodule Ket.AI.Settings do
   @spec put_templating(map() | nil, String.t() | nil) :: map()
   def put_templating(settings, v), do: put_ai(settings, "request_templating", v)
 
+  @doc """
+  "Store conversations" (04 §9, owner item 3i): the env's override ?? the project's value ?? true. Both are
+  `"store_conversations"` under `"ai"` in that scope's `settings` JSON. Off: no `ai_conversations` rows and no
+  `shard_state` entries; a conversation's state lives in node memory for the idle timeout (`Ket.AI.Conversations`).
+  """
+  @spec store_conversations(map() | nil, map() | nil) :: boolean()
+  def store_conversations(project_settings, env_settings) do
+    case store_conversations_at(env_settings) do
+      nil -> store_conversations_at(project_settings) != false
+      v -> v
+    end
+  end
+
+  @doc "The \"Store conversations\" value stored at one scope, nil when unset."
+  @spec store_conversations_at(map() | nil) :: boolean() | nil
+  def store_conversations_at(%{"ai" => %{"store_conversations" => v}}) when is_boolean(v), do: v
+  def store_conversations_at(_), do: nil
+
+  @doc "`settings` with \"Store conversations\" set to `v` (nil removes it: the scope inherits)."
+  @spec put_store_conversations(map() | nil, boolean() | nil) :: map()
+  def put_store_conversations(settings, v), do: put_ai(settings, "store_conversations", v)
+
   defp put_ai(settings, key, v) do
     settings = settings || %{}
 
