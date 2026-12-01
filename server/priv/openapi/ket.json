@@ -80846,7 +80846,7 @@
     "/api/v1/environments/{env_id}/agent/runs": {
       "get": {
         "callbacks": {},
-        "description": "The environment's agent runs the caller sees, newest first: their own and shared ones (every run for agent\nadmins). Filter by status. Paged with limit (default 50) and after.\n",
+        "description": "The environment's agent runs the caller sees, newest first: their own and shared ones (every run for agent\nadmins). Filter by status, `mine` (only the caller's own) and `q` (title search). Paged with limit (default 50)\nand after.\n",
         "operationId": "agent.runs_list",
         "parameters": [
           {
@@ -80883,6 +80883,31 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only the caller's own runs",
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "description": "only the caller's own runs",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the title",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the title",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }

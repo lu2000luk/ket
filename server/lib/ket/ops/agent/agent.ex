@@ -593,13 +593,14 @@ defmodule Ket.Ops.Agent.RunsList do
       title: "AgentRunsListInput",
       type: :object,
       properties:
-        Map.merge(Page.input(), %{
+        Map.merge(Page.search_input("title"), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           status: %Schema{
             type: :string,
             enum:
               ~w(running awaiting_approval awaiting_input completed stopped_limit cancelled failed interrupted)
-          }
+          },
+          mine: %Schema{type: :boolean, description: "only the caller's own runs"}
         }),
       required: [:env_id],
       additionalProperties: false
@@ -622,7 +623,8 @@ defmodule Ket.Ops.Agent.RunsList do
     summary: "List agent runs",
     description: """
     The environment's agent runs the caller sees, newest first: their own and shared ones (every run for agent
-    admins). Filter by status. Paged with limit (default 50) and after.
+    admins). Filter by status, `mine` (only the caller's own) and `q` (title search). Paged with limit (default 50)
+    and after.
     """,
     permission: "agent:read",
     scope: :environment,
@@ -644,7 +646,9 @@ defmodule Ket.Ops.Agent.RunsList do
 
   @impl true
   def run(actor, input, opts) do
-    page = Page.opts(input) ++ [status: input.status && Map.fetch!(@statuses, input.status)]
+    page =
+      Page.opts(input) ++
+        [status: input.status && Map.fetch!(@statuses, input.status), mine: input.mine == true]
 
     with {:ok, {runs, next}} <- Ket.Agent.list(actor, opts[:target], page),
          do: {:ok, %{runs: Enum.map(runs, &Schemas.run_view/1), next: next}}
