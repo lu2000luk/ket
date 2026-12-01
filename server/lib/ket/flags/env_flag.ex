@@ -30,7 +30,8 @@ defmodule Ket.Flags.EnvFlag do
     :tags,
     :expires_on,
     :client_visible,
-    :archived_at
+    :archived_at,
+    :icon
   ]
 
   @state_fields [

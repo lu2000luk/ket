@@ -14,6 +14,7 @@ defmodule Ket.Events.EventDefinition do
     field :tags, Ket.Types.JSON, default: []
     field :verified, :boolean, default: false
     field :hidden, :boolean, default: false
+    field :icon, Ket.Types.Icon
     field :first_seen, :utc_datetime_usec
     field :last_seen, :utc_datetime_usec
     field :volume_30d, :integer, default: 0
@@ -23,7 +24,7 @@ defmodule Ket.Events.EventDefinition do
   @doc false
   def changeset(d, attrs) do
     d
-    |> cast(attrs, [:description, :tags, :verified, :hidden])
+    |> cast(attrs, [:description, :tags, :verified, :hidden, :icon])
     |> validate_length(:description, max: 2000)
     |> Ket.Events.validate_tags()
   end

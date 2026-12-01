@@ -4,7 +4,8 @@ defmodule KetWeb.PathDispatch do
 
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
-  (`KetWeb.Objects`) and presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
+  (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
+  `GET /api/v1/icons/<file>` (`KetWeb.Icons`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
   banner, 06 §5.3.5), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
@@ -15,7 +16,19 @@ defmodule KetWeb.PathDispatch do
   @behaviour Plug
 
   alias Ket.Error
-  alias KetWeb.{Edge.Router, Git, MCP, OAuth, Objects, OpsRouter, Problem, Session, Uploads}
+
+  alias KetWeb.{
+    Edge.Router,
+    Git,
+    Icons,
+    MCP,
+    OAuth,
+    Objects,
+    OpsRouter,
+    Problem,
+    Session,
+    Uploads
+  }
 
   @edge ~w(i f c ofrep)
   # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
@@ -64,6 +77,10 @@ defmodule KetWeb.PathDispatch do
 
   def call(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Uploads.call(conn, token) end)
+
+  # uploaded entity icons (`KetWeb.Icons`): content-addressed, no session
+  def call(%{path_info: ["api", "v1", "icons", file]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Icons.call(conn, file) end)
 
   # the MCP server (07 §4.3): Bearer only, outside the browser pipeline
   def call(%{path_info: ["mcp"]} = conn, roles),

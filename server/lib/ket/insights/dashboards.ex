@@ -38,6 +38,7 @@ defmodule Ket.Insights.Dashboards do
     field :description, :string
     field :tiles, Ket.Types.JSON, default: []
     field :variables, Ket.Types.JSON, default: %{}
+    field :icon, Ket.Types.Icon
     field :created_by, :string
     timestamps()
     field :deleted_at, :utc_datetime_usec
@@ -46,7 +47,7 @@ defmodule Ket.Insights.Dashboards do
   @doc false
   def changeset(d, attrs) do
     d
-    |> cast(attrs, [:name, :description, :tiles, :variables])
+    |> cast(attrs, [:name, :description, :tiles, :variables, :icon])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 1000)

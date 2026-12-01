@@ -124,6 +124,7 @@ defmodule Ket.Experiments.Experiment do
 
     # set on the experiment a behavior policy runs (05 §8.6.5): arms by the policy's bucket, no bound rule
     field :policy_id, Ket.ID.Type, prefix: "pol"
+    field :icon, Ket.Types.Icon
     timestamps()
   end
 

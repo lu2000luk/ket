@@ -45,6 +45,7 @@ defmodule Ket.Experiments do
       Ket.Query,
       Ket.Repo,
       Ket.Tenancy,
+      Ket.Types.Icon,
       Ket.Types.JSON,
       Ket.Webhooks
     ],
@@ -561,6 +562,18 @@ defmodule Ket.Experiments do
 
   defp prob?(x), do: is_number(x) and x > 0 and x < 0.5
   defp window?(w), do: w == nil or (is_integer(w) and w in 1..8784)
+
+  @doc """
+  Sets (or clears, nil) an experiment's icon (`Ket.Types.Icon`, owner item 3n): display only, so it is allowed in
+  every status, archived and policy experiments included.
+  """
+  @spec set_icon(String.t(), String.t(), map() | nil) ::
+          {:ok, Experiment.t()} | {:error, Error.t()}
+  def set_icon(env_id, ref, icon) do
+    with {:ok, e} <- get(env_id, ref) do
+      e |> Ecto.Changeset.cast(%{icon: icon}, [:icon]) |> Repo.update() |> result()
+    end
+  end
 
   @doc "An experiment of the environment by `exp_` id or key."
   @spec get(String.t(), String.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}

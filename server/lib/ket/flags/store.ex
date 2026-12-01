@@ -483,6 +483,17 @@ defmodule Ket.Flags.Store do
     end)
   end
 
+  @doc """
+  Sets (or clears, nil) a flag's icon (`Ket.Types.Icon`, owner item 3n). Display only: no revision, no new
+  environment version and no snapshot change; archived flags take it too.
+  """
+  @spec set_icon(String.t(), String.t(), map() | nil) :: {:ok, Flag.t()} | {:error, Error.t()}
+  def set_icon(project_id, key, icon) do
+    with {:ok, flag} <- get_definition(project_id, key) do
+      flag |> Ecto.Changeset.cast(%{icon: icon}, [:icon]) |> Repo.update() |> result()
+    end
+  end
+
   @doc "Restores an archived flag."
   @spec restore(String.t(), String.t(), Actor.t()) :: {:ok, Flag.t()} | {:error, Error.t()}
   def restore(project_id, key, actor) do

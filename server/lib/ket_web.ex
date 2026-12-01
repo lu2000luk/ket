@@ -20,6 +20,7 @@ defmodule KetWeb do
       Ket.Health,
       Ket.Idempotency,
       Ket.ID,
+      Ket.Icons,
       Ket.Ingest,
       Ket.Insights,
       Ket.AI,

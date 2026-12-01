@@ -3,6 +3,7 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
 
   alias Ket.Flags.{Check, Store}
   alias Ket.Ops.Flags.Definition
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -17,6 +18,7 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
           project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
           key: Definition.key_property(),
           new_key: %Schema{type: :string, description: "renames the flag (SDK code must follow)"},
+          icon: Icon.input(),
           clear: %Schema{
             type: :array,
             items: %Schema{
@@ -36,7 +38,8 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
     summary: "Change a flag's definition",
     description: """
     Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,
-    owner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are
+    owner, tags, expires_on, client_visible, icon (display only: no new version; null removes it), or the key
+    (new_key). value_type cannot change. Fields not passed are
     kept (clear unsets owner_member_id, expires_on, description or value_schema); variants replaces the whole list. A variant still served in an environment (off_variant, rules,
     targets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's
     prerequisite cannot be renamed.
@@ -88,17 +91,28 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
 
     attrs =
       params
-      |> Map.drop([:project_id, :key, :new_key, :clear])
+      |> Map.drop([:project_id, :key, :new_key, :clear, :icon])
       |> Map.merge(Map.new(params[:clear] || [], &{clear_field(&1), nil}))
-      |> Map.put(:key, params[:new_key] || input.key)
 
     project_id = opts[:target].project_id
 
-    with {:ok, old} <- Store.get_definition(project_id, input.key),
-         {:ok, flag} <- Store.update_definition(project_id, input.key, attrs, actor) do
-      {:ok, Definition.render(flag), Definition.diff(old, flag, @fields)}
+    with {:ok, icon} <- Icon.attrs(input, opts),
+         {:ok, old} <- Store.get_definition(project_id, input.key),
+         {:ok, flag} <- definition(project_id, input.key, attrs, params[:new_key], icon, actor),
+         {:ok, flag} <- icon(project_id, flag, icon) do
+      {:ok, Definition.render(flag), Definition.diff(old, flag, [:icon | @fields])}
     end
   end
+
+  # an icon alone is display only: it skips the definition write (no revision, no new env versions)
+  defp definition(project_id, key, attrs, nil, %{icon: _}, _actor) when attrs == %{},
+    do: Store.get_definition(project_id, key)
+
+  defp definition(project_id, key, attrs, new_key, _icon, actor),
+    do: Store.update_definition(project_id, key, Map.put(attrs, :key, new_key || key), actor)
+
+  defp icon(_project_id, flag, icon) when icon == %{}, do: {:ok, flag}
+  defp icon(project_id, flag, %{icon: icon}), do: Store.set_icon(project_id, flag.key, icon)
 
   defp clear_field("owner_member_id"), do: :owner_member_id
   defp clear_field("expires_on"), do: :expires_on

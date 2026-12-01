@@ -1616,6 +1616,52 @@
             "x-struct": null,
             "x-validate": null
           },
+          "icon": {
+            "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+            "nullable": true,
+            "properties": {
+              "color": {
+                "enum": [
+                  "brand",
+                  "success",
+                  "warning",
+                  "destructive",
+                  "info",
+                  "chart-1",
+                  "chart-2",
+                  "chart-3",
+                  "chart-4",
+                  "chart-5",
+                  "chart-6",
+                  "chart-7",
+                  "chart-8",
+                  "chart-9",
+                  "chart-10"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "emoji",
+                  "icon",
+                  "image"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "value": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "id": {
             "description": "`exp_` id",
             "type": "string",
@@ -3861,7 +3907,7 @@
           },
           "target": {
             "additionalProperties": true,
-            "description": "type, id, name, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}]",
+            "description": "type, id, name, icon, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}]",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -4383,6 +4429,52 @@
           "branch_priority": {
             "nullable": true,
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "icon": {
+            "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+            "nullable": true,
+            "properties": {
+              "color": {
+                "enum": [
+                  "brand",
+                  "success",
+                  "warning",
+                  "destructive",
+                  "info",
+                  "chart-1",
+                  "chart-2",
+                  "chart-3",
+                  "chart-4",
+                  "chart-5",
+                  "chart-6",
+                  "chart-7",
+                  "chart-8",
+                  "chart-9",
+                  "chart-10"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "emoji",
+                  "icon",
+                  "image"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "value": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -6301,6 +6393,52 @@
             "x-struct": null,
             "x-validate": null
           },
+          "icon": {
+            "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+            "nullable": true,
+            "properties": {
+              "color": {
+                "enum": [
+                  "brand",
+                  "success",
+                  "warning",
+                  "destructive",
+                  "info",
+                  "chart-1",
+                  "chart-2",
+                  "chart-3",
+                  "chart-4",
+                  "chart-5",
+                  "chart-6",
+                  "chart-7",
+                  "chart-8",
+                  "chart-9",
+                  "chart-10"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "emoji",
+                  "icon",
+                  "image"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "value": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "id": {
             "description": "`ins_` id",
             "type": "string",
@@ -8145,6 +8283,52 @@
               },
               "hidden": {
                 "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "icon": {
+                "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+                "nullable": true,
+                "properties": {
+                  "color": {
+                    "enum": [
+                      "brand",
+                      "success",
+                      "warning",
+                      "destructive",
+                      "info",
+                      "chart-1",
+                      "chart-2",
+                      "chart-3",
+                      "chart-4",
+                      "chart-5",
+                      "chart-6",
+                      "chart-7",
+                      "chart-8",
+                      "chart-9",
+                      "chart-10"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "enum": [
+                      "emoji",
+                      "icon",
+                      "image"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "value": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -10254,6 +10438,52 @@
                 },
                 "hidden": {
                   "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "icon": {
+                  "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+                  "nullable": true,
+                  "properties": {
+                    "color": {
+                      "enum": [
+                        "brand",
+                        "success",
+                        "warning",
+                        "destructive",
+                        "info",
+                        "chart-1",
+                        "chart-2",
+                        "chart-3",
+                        "chart-4",
+                        "chart-5",
+                        "chart-6",
+                        "chart-7",
+                        "chart-8",
+                        "chart-9",
+                        "chart-10"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": {
+                      "enum": [
+                        "emoji",
+                        "icon",
+                        "image"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "value": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
                   "x-struct": null,
                   "x-validate": null
                 },
@@ -14262,6 +14492,52 @@
           "description": {
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "icon": {
+            "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+            "nullable": true,
+            "properties": {
+              "color": {
+                "enum": [
+                  "brand",
+                  "success",
+                  "warning",
+                  "destructive",
+                  "info",
+                  "chart-1",
+                  "chart-2",
+                  "chart-3",
+                  "chart-4",
+                  "chart-5",
+                  "chart-6",
+                  "chart-7",
+                  "chart-8",
+                  "chart-9",
+                  "chart-10"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "emoji",
+                  "icon",
+                  "image"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "value": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -28279,6 +28555,52 @@
             "format": "date",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "icon": {
+            "description": "the entity's icon or null: {\"type\": \"emoji\", \"value\": \"🚀\"}, {\"type\": \"icon\", \"value\": \"<lucide name>\",\n\"color\"?: theme color} or {\"type\": \"image\", \"value\": \"<sha256>.<ext>\"}, served at /api/v1/icons/<value>\n",
+            "nullable": true,
+            "properties": {
+              "color": {
+                "enum": [
+                  "brand",
+                  "success",
+                  "warning",
+                  "destructive",
+                  "info",
+                  "chart-1",
+                  "chart-2",
+                  "chart-3",
+                  "chart-4",
+                  "chart-5",
+                  "chart-6",
+                  "chart-7",
+                  "chart-8",
+                  "chart-9",
+                  "chart-10"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "emoji",
+                  "icon",
+                  "image"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "value": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -50964,6 +51286,63 @@
                   "description": {
                     "maxLength": 1000,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -82103,7 +82482,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a saved insight's name, description, query or view_name; fields not passed are kept (`view_name: \"\"`\nremoves the view).\n",
+        "description": "Changes a saved insight's name, description, icon (null removes it), query or view_name; fields not passed are\nkept (`view_name: \"\"` removes the view).\n",
         "operationId": "insights.update",
         "parameters": [
           {
@@ -82140,6 +82519,63 @@
                   "description": {
                     "maxLength": 1000,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -87288,7 +87724,7 @@
     "/api/v1/projects/{project_id}/flags/{key}": {
       "patch": {
         "callbacks": {},
-        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\nowner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are\nkept (clear unsets owner_member_id, expires_on, description or value_schema); variants replaces the whole list. A variant still served in an environment (off_variant, rules,\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\nprerequisite cannot be renamed.\n",
+        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\nowner, tags, expires_on, client_visible, icon (display only: no new version; null removes it), or the key\n(new_key). value_type cannot change. Fields not passed are\nkept (clear unsets owner_member_id, expires_on, description or value_schema); variants replaces the whole list. A variant still served in an environment (off_variant, rules,\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\nprerequisite cannot be renamed.\n",
         "operationId": "flags.update_definition",
         "parameters": [
           {
@@ -87385,6 +87821,63 @@
                   "expires_on": {
                     "format": "date",
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -89121,7 +89614,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a dashboard's name, description, tiles (the whole list, in layout order) or variables; fields not\npassed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n",
+        "description": "Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or\nvariables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n",
         "operationId": "dashboards.update",
         "parameters": [
           {
@@ -89165,6 +89658,63 @@
                     "description": "the updated_at last read: a dashboard changed since is refused (conflict)",
                     "format": "date-time",
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -96463,7 +97013,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets the description, tags, verified and hidden flags of an event name (created if never seen, so a schema can\nbe declared first). Omitted fields are kept. Verified names are the allowlist of the environment setting\nstrict_schema: other names are still stored but marked $unverified. Hidden names leave pickers and lists.\nApplies to every environment of the project at once.\n",
+        "description": "Sets the description, tags, icon (null removes it), verified and hidden flags of an event name (created if never seen, so a schema can\nbe declared first). Omitted fields are kept. Verified names are the allowlist of the environment setting\nstrict_schema: other names are still stored but marked $unverified. Hidden names leave pickers and lists.\nApplies to every environment of the project at once.\n",
         "operationId": "events.update_definition",
         "parameters": [
           {
@@ -96507,6 +97057,63 @@
                   },
                   "hidden": {
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -104560,7 +105167,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes an experiment; fields not passed are kept. Draft and stopped experiments take every field but key and\nflag; running ones only name, hypothesis, metrics, analysis and stop_on_guardrail (the rule and layer are\nfrozen while running). Concluded and archived experiments are read-only.\n",
+        "description": "Changes an experiment; fields not passed are kept. Draft and stopped experiments take every field but key and\nflag; running ones only name, hypothesis, metrics, analysis and stop_on_guardrail (the rule and layer are\nfrozen while running). Concluded and archived experiments are read-only, except the icon (any status; null\nremoves it).\n",
         "operationId": "experiments.update",
         "parameters": [
           {
@@ -104627,6 +105234,63 @@
                   "hypothesis": {
                     "maxLength": 4000,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -111864,7 +112528,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile.\n",
+        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n",
         "operationId": "dashboards.create",
         "parameters": [
           {
@@ -111889,6 +112553,63 @@
                   "description": {
                     "maxLength": 1000,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },

@@ -3,6 +3,7 @@ defmodule Ket.Ops.Insights.Insight do
   # the saved insight (`ins_`) and the shared input fields of `insights.create/update/delete/get/list/run`
   require OpenApiSpex
   alias Ket.Insights.Saved
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   @doc false
@@ -24,13 +25,14 @@ defmodule Ket.Ops.Insights.Insight do
       description: %Schema{type: :string, nullable: true},
       query: %Schema{type: :object, description: "insight AST or SQL insight"},
       view_name: %Schema{type: :string, nullable: true},
+      icon: Icon.schema(),
       created_by: %Schema{type: :string, nullable: true},
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
   })
 
-  @fields [:id, :project_id, :name, :description, :query, :view_name, :created_by]
+  @fields [:id, :project_id, :name, :description, :query, :view_name, :icon, :created_by]
 
   @doc false
   def render(i),
@@ -62,6 +64,7 @@ defmodule Ket.Ops.Insights.Create do
   @moduledoc "Op `insights.create` (02 §15)."
 
   alias Ket.Insights.Saved
+  alias Ket.Ops.Icon
   alias Ket.Ops.Insights.Insight
   alias OpenApiSpex.Schema
 
@@ -78,7 +81,8 @@ defmodule Ket.Ops.Insights.Create do
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
         description: %Schema{type: :string, maxLength: 1000},
         query: Insight.query_schema(),
-        view_name: Insight.view_name_schema()
+        view_name: Insight.view_name_schema(),
+        icon: Icon.input()
       },
       required: [:project_id, :name, :query],
       additionalProperties: false
@@ -137,9 +141,11 @@ defmodule Ket.Ops.Insights.Create do
 
   @impl true
   def run(actor, input, opts) do
-    attrs = input |> Ket.Op.params() |> Map.delete(:project_id)
+    project_id = opts[:target].project_id
 
-    with {:ok, i} <- Saved.create(opts[:target].project_id, attrs, actor.id) do
+    with {:ok, icon} <- Icon.attrs(input, opts),
+         attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :icon]) |> Map.merge(icon),
+         {:ok, i} <- Saved.create(project_id, attrs, actor.id) do
       {:ok, Insight.render(i), %{name: [nil, i.name], view_name: [nil, i.view_name]}}
     end
   end
@@ -149,6 +155,7 @@ defmodule Ket.Ops.Insights.Update do
   @moduledoc "Op `insights.update` (02 §15)."
 
   alias Ket.Insights.Saved
+  alias Ket.Ops.Icon
   alias Ket.Ops.Insights.Insight
   alias OpenApiSpex.Schema
 
@@ -166,7 +173,8 @@ defmodule Ket.Ops.Insights.Update do
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
         description: %Schema{type: :string, maxLength: 1000},
         query: Insight.query_schema(),
-        view_name: Insight.view_name_schema()
+        view_name: Insight.view_name_schema(),
+        icon: Icon.input()
       },
       required: [:project_id, :id],
       additionalProperties: false
@@ -177,8 +185,8 @@ defmodule Ket.Ops.Insights.Update do
     name: "insights.update",
     summary: "Update a saved insight",
     description: """
-    Changes a saved insight's name, description, query or view_name; fields not passed are kept (`view_name: ""`
-    removes the view).
+    Changes a saved insight's name, description, icon (null removes it), query or view_name; fields not passed are
+    kept (`view_name: ""` removes the view).
     """,
     permission: "insights:write",
     resource_key: {:insight, {Ket.Ops.Insights.Insight, :name_of}},
@@ -218,9 +226,11 @@ defmodule Ket.Ops.Insights.Update do
   @impl true
   def run(actor, input, opts) do
     project_id = opts[:target].project_id
-    attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :id])
 
-    with {:ok, old} <- Saved.get(project_id, input.id),
+    with {:ok, icon} <- Icon.attrs(input, opts),
+         attrs =
+           input |> Ket.Op.params() |> Map.drop([:project_id, :id, :icon]) |> Map.merge(icon),
+         {:ok, old} <- Saved.get(project_id, input.id),
          :ok <- renamable(actor, input.name, opts[:target]),
          {:ok, i} <- Saved.update(project_id, input.id, attrs) do
       {:ok, Insight.render(i),

@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Experiments.Experiment do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -59,6 +60,7 @@ defmodule Ket.Ops.Experiments.Experiment do
           "the behavior policy this experiment evaluates (05 §8.6.5; arms holdout / explore / policy, driven by " <>
             "the policy's lifecycle)"
       },
+      icon: Icon.schema(),
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
@@ -91,7 +93,8 @@ defmodule Ket.Ops.Experiments.Experiment do
     :stop_reason,
     :analyzed_at,
     :decision,
-    :policy_id
+    :policy_id,
+    :icon
   ]
 
   @doc false

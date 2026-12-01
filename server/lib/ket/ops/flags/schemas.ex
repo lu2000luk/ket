@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Flags.Definition do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
 
   @fields [
@@ -20,7 +21,8 @@ defmodule Ket.Ops.Flags.Definition do
     :client_visible,
     :branch_scope,
     :branch_priority,
-    :archived_at
+    :archived_at,
+    :icon
   ]
 
   OpenApiSpex.schema(%{
@@ -47,6 +49,7 @@ defmodule Ket.Ops.Flags.Definition do
       branch_scope: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},
       branch_priority: %Schema{type: :integer, nullable: true},
       archived_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      icon: Icon.schema(),
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }

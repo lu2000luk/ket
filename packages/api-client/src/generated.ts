@@ -2846,6 +2846,12 @@ export interface Schemas {
     created_at?: string;
     created_by?: string | null;
     description?: string | null;
+    /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
+    icon?: {
+      color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+      type?: "emoji" | "icon" | "image";
+      value?: string;
+    } | null;
     /** `dsh_` id */
     id?: string;
     name?: string;
@@ -3088,6 +3094,12 @@ export interface Schemas {
     env_id?: string;
     expires_on?: string | null;
     hook_enabled?: boolean;
+    /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
+    icon?: {
+      color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+      type?: "emoji" | "icon" | "image";
+      value?: string;
+    } | null;
     /** `flg_` id */
     id?: string;
     key?: string;
@@ -3177,6 +3189,12 @@ export interface Schemas {
       description?: string | null;
       first_seen?: string | null;
       hidden?: boolean;
+      /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        type?: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       last_seen?: string | null;
       name?: string;
       tags?: Array<string>;
@@ -3193,6 +3211,12 @@ export interface Schemas {
       description?: string | null;
       first_seen?: string | null;
       hidden?: boolean;
+      /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        type?: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       last_seen?: string | null;
       name?: string;
       tags?: Array<string>;
@@ -3292,6 +3316,12 @@ export interface Schemas {
     guardrail_metric_ids?: Array<string>;
     holdout_opt_out?: boolean;
     hypothesis?: string | null;
+    /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
+    icon?: {
+      color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+      type?: "emoji" | "icon" | "image";
+      value?: string;
+    } | null;
     /** `exp_` id */
     id?: string;
     key?: string;
@@ -3734,6 +3764,12 @@ export interface Schemas {
     description?: string | null;
     enum_values?: Array<string> | null;
     expires_on?: string | null;
+    /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
+    icon?: {
+      color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+      type?: "emoji" | "icon" | "image";
+      value?: string;
+    } | null;
     /** `flg_` id */
     id?: string;
     key?: string;
@@ -4398,6 +4434,12 @@ export interface Schemas {
     created_at?: string;
     created_by?: string | null;
     description?: string | null;
+    /** the entity's icon or null: {"type": "emoji", "value": "🚀"}, {"type": "icon", "value": "<lucide name>", "color"?: theme color} or {"type": "image", "value": "<sha256>.<ext>"}, served at /api/v1/icons/<value> */
+    icon?: {
+      color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+      type?: "emoji" | "icon" | "image";
+      value?: string;
+    } | null;
     /** `ins_` id */
     id?: string;
     name?: string;
@@ -5963,7 +6005,7 @@ export interface Schemas {
       mode?: string;
       timezone?: string;
     };
-    /** type, id, name, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}] */
+    /** type, id, name, icon, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}] */
     target?: { [key: string]: unknown };
   };
   SocketTokensCreateOutput: {
@@ -10272,6 +10314,13 @@ export interface Ops {
   "dashboards.create": {
     input: {
       description?: string;
+      /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        data?: string;
+        type: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       name: string;
       /** Project id (`prj_...`) */
       project_id: string;
@@ -10349,6 +10398,13 @@ export interface Ops {
       description?: string;
       /** the updated_at last read: a dashboard changed since is refused (conflict) */
       expected_updated_at?: string;
+      /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        data?: string;
+        type: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       /** `dsh_` id */
       id: string;
       name?: string;
@@ -10897,6 +10953,13 @@ export interface Ops {
       /** an empty string clears it (null is ignored, as an omitted field) */
       description?: string | null;
       hidden?: boolean;
+      /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        data?: string;
+        type: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       name: string;
       /** Project id (`prj_...`) */
       project_id: string;
@@ -11169,6 +11232,13 @@ export interface Ops {
       /** ignore the env's holdouts */
       holdout_opt_out?: boolean;
       hypothesis?: string;
+      /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        data?: string;
+        type: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       /** `exp_` id or the experiment key */
       id: string;
       /** `lyr_` id or key of a layer of this env */
@@ -12377,6 +12447,13 @@ export interface Ops {
       /** enum flags: ordered members, 1..50, `[A-Za-z0-9_.-]{1,64}`, unique */
       enum_values?: Array<string>;
       expires_on?: string;
+      /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        data?: string;
+        type: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       /** Flag key */
       key: string;
       lifecycle?: "temporary" | "permanent";
@@ -13108,6 +13185,13 @@ export interface Ops {
   "insights.create": {
     input: {
       description?: string;
+      /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        data?: string;
+        type: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       name: string;
       /** Project id (`prj_...`) */
       project_id: string;
@@ -13411,6 +13495,13 @@ export interface Ops {
   "insights.update": {
     input: {
       description?: string;
+      /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
+      icon?: {
+        color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";
+        data?: string;
+        type: "emoji" | "icon" | "image";
+        value?: string;
+      } | null;
       /** `ins_` id */
       id: string;
       name?: string;
