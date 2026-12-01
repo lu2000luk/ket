@@ -228,9 +228,22 @@ defmodule Ket.Pipelines.Export do
     "flag_exposures" => ~w(env_id flag_key day user_id variant),
     "heatmap_points" => ~w(env_id ts uuid)
   }
+  # (a selection that drops a key column leaves ties, so every other orderable selected column breaks them: OFFSET
+  # pages then neither overlap nor skip)
   defp order(table, out_cols) do
     names = Enum.map(out_cols, &elem(&1, 0))
-    Enum.filter(Map.get(@order, table, ~w(env_id received_at uuid)), &(&1 in names))
+    key = Map.get(@order, table, ~w(env_id received_at uuid))
+    picked = Enum.filter(key, &(&1 in names))
+
+    if picked == key do
+      picked
+    else
+      picked ++
+        for {n, t} <- out_cols,
+            n not in picked,
+            not (t =~ ~r/\A(Nullable\()?(JSON|Array|Map|Tuple)/),
+            do: n
+    end
   end
 
   # reads on a local-file backend stay off its writer (`:batch` is a writer pool there)

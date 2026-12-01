@@ -109,6 +109,14 @@ defmodule Ket.Compliance.DSR.CH do
     end)
   end
 
+  # a backend that keeps a canonical map beside `user_id_overrides` (Doris, `canon: :join`) re-syncs it on every
+  # delete, so a retry after a failed map sync (the overrides already gone) still drops the erased ids from it
+  defp delete_rows(opts, "user_id_overrides" = table, 0, cond, params) do
+    if Ket.Analytics.capabilities().canon == :join,
+      do: delete_rows(opts, table, 1, cond, params),
+      else: :ok
+  end
+
   defp delete_rows(_opts, _table, 0, _cond, _params), do: :ok
 
   defp delete_rows(opts, table, _n, cond, params),
