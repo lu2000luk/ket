@@ -1,5 +1,6 @@
 // A KEX condition (05 §3): a coss Input checked by `flags.validate_expression` 300 ms after typing stops (08 §2.4);
-// "Expand" opens the multi-line editor (Monaco with the KEX grammar, lazy).
+// "Expand" opens the multi-line editor (Monaco with the KEX grammar, lazy) across the form's width, 16 lines high and
+// growing with the content up to 40, with the collapse toggle in its header.
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CodeEditor } from "@/components/editor";
@@ -33,6 +34,9 @@ export function LocalityBadge({ locality }: { locality: "local" | "server" | nul
     </Badge>
   );
 }
+
+// 16 to 40 lines of 18px plus the editor's 8px top and bottom padding
+const EXPANDED = { min: 16 * 18 + 16, max: 40 * 18 + 16 };
 
 export function KexInput({
   projectId,
@@ -73,20 +77,36 @@ export function KexInput({
   }, [ok, onValidity]);
 
   const id = `kex-${label.replace(/\W+/g, "-")}`;
+  const toggle = (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      aria-label={expanded ? t("flags.collapse_editor") : t("flags.expand_editor")}
+      aria-pressed={expanded}
+      onClick={() => setExpanded((x) => !x)}
+    >
+      {expanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+    </Button>
+  );
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-start gap-2">
-        {expanded ? (
-          <div className="flex-1">
-            <CodeEditor
-              language="kex"
-              label={label}
-              value={value}
-              onChange={onChange}
-              height={120}
-            />
+    <div className="flex w-full min-w-0 flex-col gap-1">
+      {expanded ? (
+        <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border">
+          <div className="flex h-8 items-center justify-between border-b bg-muted ps-3 pe-0.5">
+            <span className="text-meta text-muted-foreground">KEX</span>
+            {toggle}
           </div>
-        ) : (
+          <CodeEditor
+            language="kex"
+            label={label}
+            value={value}
+            onChange={onChange}
+            bare
+            grow={EXPANDED}
+          />
+        </div>
+      ) : (
+        <div className="flex items-start gap-2">
           <Input
             aria-label={label}
             aria-describedby={`${id}-status`}
@@ -97,17 +117,9 @@ export function KexInput({
             value={value}
             onChange={(e) => onChange(e.target.value)}
           />
-        )}
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={expanded ? t("flags.collapse_editor") : t("flags.expand_editor")}
-          aria-pressed={expanded}
-          onClick={() => setExpanded((x) => !x)}
-        >
-          {expanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-        </Button>
-      </div>
+          {toggle}
+        </div>
+      )}
       <div
         id={`${id}-status`}
         className="flex min-h-5 items-center gap-2 text-xs"

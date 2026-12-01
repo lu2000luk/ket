@@ -1301,6 +1301,16 @@ export const CRASH_SHOTS: Shot[] = [
   },
   {
     area: "feedback",
+    name: "survey-targeting-kex",
+    route: "/acme/app/production/surveys/srv_1?tab=targeting",
+    ops: feedbackOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Expand editor" }).first().click();
+      await page.locator(".monaco-editor").first().waitFor();
+    },
+  },
+  {
+    area: "feedback",
     name: "settings",
     route: "/acme/app/production/settings/feedback",
     ops: feedbackOps,

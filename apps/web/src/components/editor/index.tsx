@@ -7,7 +7,11 @@ const Monaco = lazy(() => import("./monaco"));
 
 export function CodeEditor(props: CodeEditorProps) {
   return (
-    <Suspense fallback={<Skeleton style={{ height: props.height ?? 240 }} className="w-full" />}>
+    <Suspense
+      fallback={
+        <Skeleton style={{ height: props.grow?.min ?? props.height ?? 240 }} className="w-full" />
+      }
+    >
       <Monaco {...props} />
     </Suspense>
   );
