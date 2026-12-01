@@ -35,18 +35,8 @@ defmodule KetWeb.AISemanticTest do
     previous = Application.get_env(:ket, Ket.AI)
     Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"], keepalive_ms: 50)
     test_pid = self()
-    handler = "ai-semantic-test-#{System.unique_integer([:positive])}"
-
-    :telemetry.attach_many(
-      handler,
-      [[:ket, :ai, :request], [:ket, :ai, :semantic_cache, :store]],
-      &__MODULE__.forward_event/4,
-      test_pid
-    )
 
     on_exit(fn ->
-      :telemetry.detach(handler)
-
       if previous,
         do: Application.put_env(:ket, Ket.AI, previous),
         else: Application.delete_env(:ket, Ket.AI)
@@ -65,6 +55,19 @@ defmodule KetWeb.AISemanticTest do
         name: "P",
         kind: :production
       })
+
+    # the handlers are global and a store runs in the background: only this test's env reaches this test (a
+    # previous test's late store once satisfied the next test's `stored/1` before its own store committed)
+    handler = "ai-semantic-test-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach_many(
+      handler,
+      [[:ket, :ai, :request], [:ket, :ai, :semantic_cache, :store]],
+      &__MODULE__.forward_event/4,
+      {test_pid, env.id}
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
 
     {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
 
@@ -113,10 +116,14 @@ defmodule KetWeb.AISemanticTest do
   end
 
   @doc false
-  def forward_event([:ket, :ai, :semantic_cache, :store], _m, meta, pid),
+  def forward_event(_event, _m, %{env_id: other}, {_pid, env}) when other not in [nil, env],
+    do: :ok
+
+  def forward_event([:ket, :ai, :semantic_cache, :store], _m, meta, {pid, _env}),
     do: send(pid, {:stored, meta.result})
 
-  def forward_event(_event, measurements, meta, pid), do: send(pid, {:ai, measurements, meta})
+  def forward_event(_event, measurements, meta, {pid, _env}),
+    do: send(pid, {:ai, measurements, meta})
 
   # the `chat` alias with semantic settings (a long lookup deadline: the test database is not the hot path)
   defp semantic(c, settings, extra \\ %{}) do
@@ -441,5 +448,6 @@ defmodule KetWeb.AISemanticTest do
     r = ask(c, @golden["seed"])
     assert h(r, "ket-cache-semantic") == "miss"
     assert r.chat_calls == 1
+    stored()
   end
 end
