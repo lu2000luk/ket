@@ -15,7 +15,8 @@ defmodule Ket.Feedback.Jobs.Submitted do
        `rating`, `rating_scale`, `nps_category`, `sentiment_value`, `sentiment_score`, `answers`) and the user's
        `$survey.<srv_id>` User Store mark.
 
-  Estimated rows (`source = "estimated"`) and re-mirrors after an edit (`mirror_only`) do step 3 only. A retry
+  Estimated rows (`source = "estimated"`) and re-mirrors after an edit (`mirror_only`) do step 3 only. A test
+  survey response (`metadata.test`, `surveys.submit_test`) does none: no hook, webhook, mirror or event. A retry
   repeats every step; each is idempotent (hook bridge writes dedupe on the trigger id, the tables replace by id).
   """
   use Oban.Worker, queue: :default, max_attempts: 10
@@ -31,12 +32,13 @@ defmodule Ket.Feedback.Jobs.Submitted do
   @impl true
   def perform(%Oban.Job{args: %{"id" => id} = args}) do
     with %Entry{deleted_at: nil} = e <- Repo.get(Entry, id),
+         false <- match?(%{"test" => true}, e.metadata),
          %{} = cfg <- Settings.for_env(e.env_id) do
       if args["mirror_only"] == true or e.source == "estimated",
         do: mirror(e, cfg),
         else: submitted(e, cfg)
     else
-      # deleted meanwhile: nothing left to tell
+      # deleted meanwhile, or a test response: nothing to tell
       _ -> :ok
     end
   end
@@ -65,7 +67,10 @@ defmodule Ket.Feedback.Jobs.Submitted do
     if e.user_id && markable?(e), do: Surveys.mark_responded(e.env_id, e.user_id, e.survey_id, at)
 
     # free text stays in the feedback row (masked there); the analytics event keeps scores and choices
-    answers = Map.drop((e.metadata || %{})["answers"] || %{}, open_text_ids(e.survey_id))
+    answers =
+      ((e.metadata || %{})["answers"] || %{})
+      |> Map.drop(open_text_ids(e.survey_id))
+      |> Map.reject(fn {k, _} -> String.ends_with?(k, ".other") end)
 
     props =
       %{

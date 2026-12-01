@@ -44,6 +44,41 @@ defmodule Ket.Ops.Surveys.Question do
         type: :array,
         items: Option.schema(),
         description: "rating / csat only: overrides the env's sentiment options for this question"
+      },
+      other: %Schema{
+        type: :boolean,
+        description:
+          ~s(choice questions: an "Other" choice, value "other"; its text is answered under "<id>.other")
+      },
+      none: %Schema{
+        type: :boolean,
+        description: ~s(multi_choice: an exclusive "None of these" choice, value "none")
+      },
+      display: %Schema{type: :string, enum: ~w(numbers stars), description: "rating only"},
+      placeholder: %Schema{type: :string, maxLength: 100, description: "open_text only"},
+      logic: %Schema{
+        type: :array,
+        maxItems: 10,
+        description:
+          "rules checked in order after this question; the first that holds jumps to goto (a later " <>
+            "question id or end)",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            if: %Schema{
+              type: :string,
+              enum: ~w(answered skipped eq neq lt lte gt gte is is_not),
+              description:
+                "answered/skipped: any type; eq..gte: a score; is/is_not: a choice value (multi: includes)"
+            },
+            value: %Schema{
+              oneOf: [%Schema{type: :integer}, %Schema{type: :string}],
+              description: "the score or choice value compared"
+            },
+            goto: %Schema{type: :string, description: "a later question id or end"}
+          },
+          required: [:if, :goto]
+        }
       }
     },
     required: [:id, :type, :prompt]

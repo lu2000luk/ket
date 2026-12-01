@@ -1,4 +1,4 @@
-import { waitFor, within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OpInput } from "@/lib/api";
 import {
@@ -7,7 +7,10 @@ import {
   distributionRows,
   type FeedbackItem,
   type FeedbackSettings,
+  fitLogic,
+  idFromPrompt,
   keyFromName,
+  type Question,
   questionsProblem,
   rowLabel,
   type Survey,
@@ -193,9 +196,15 @@ function api(ops: Record<string, (i: OpInput) => unknown> = {}, m = member()) {
       "surveys.create": (i) => ({ ...survey, id: "srv_2", key: i.key, name: i.name }),
       "surveys.update": (i) => ({ ...survey, ...(i as Partial<Survey>) }),
       "surveys.set_state": (i) => ({ ...survey.states?.[0], ...(i as object) }),
+      "surveys.submit_test": (i) => ({
+        feedback_id: "fbk_t",
+        survey_id: "srv_1",
+        answers: i.answers,
+      }),
       "surveys.results": () => ({
         survey_id: "srv_1",
         responses: 4,
+        test_responses: 2,
         questions: [
           {
             id: "nps",
@@ -271,6 +280,81 @@ describe("feedback helpers", () => {
     ]);
   });
 
+  it("labels Other and None, derives ids and checks logic targets", () => {
+    expect(
+      distributionRows(
+        {
+          id: "c",
+          type: "multi_choice",
+          prompt: "p",
+          choices: [{ value: "a", label: "Alpha" }],
+          other: true,
+          none: true,
+        },
+        { id: "c", type: "multi_choice", answered: 2, distribution: { other: 1, none: 1 } },
+      ),
+    ).toEqual([
+      ["Alpha", 0],
+      ["Other", 1],
+      ["None of these", 1],
+    ]);
+    expect(idFromPrompt("How likely are you to recommend us?", new Set(), "q1")).toBe(
+      "how_likely_are_you_to_recomm",
+    );
+    expect(idFromPrompt("Why?", new Set(["why"]), "q1")).toBe("why_2");
+    expect(idFromPrompt("¿?", new Set(), "q3")).toBe("q3");
+    const nps = { id: "nps", type: "nps" as const, prompt: "p" };
+    const why = { id: "why", type: "open_text" as const, prompt: "w" };
+    // a rule must go forward, compare a value on the scale and fit the type
+    expect(questionsProblem([{ ...nps, logic: [{ if: "lte", value: 6, goto: "why" }] }, why])).toBe(
+      null,
+    );
+    expect(
+      questionsProblem([why, { ...nps, logic: [{ if: "lte", value: 6, goto: "why" }] }]),
+    ).toEqual({ index: 1, problem: "logic" });
+    expect(questionsProblem([{ ...nps, logic: [{ if: "lte", value: 11, goto: "end" }] }])).toEqual({
+      index: 0,
+      problem: "logic",
+    });
+    expect(questionsProblem([{ ...why, logic: [{ if: "is", value: "x", goto: "end" }] }])).toEqual({
+      index: 0,
+      problem: "logic",
+    });
+    // fitLogic drops what a move, delete or option change broke and keeps the rest (and the same objects)
+    const ok: Question[] = [{ ...nps, logic: [{ if: "lte", value: 6, goto: "why" }] }, why];
+    expect(fitLogic(ok)).toBe(ok);
+    expect(fitLogic([why, ok[0]] as Question[])[1].logic).toBeUndefined();
+    expect(
+      fitLogic([
+        {
+          ...nps,
+          logic: [
+            { if: "lte" as const, value: 11, goto: "end" },
+            { if: "answered" as const, goto: "end" },
+          ],
+        },
+      ])[0].logic,
+    ).toEqual([{ if: "answered", goto: "end" }]);
+    expect(
+      cleanQuestion({
+        id: "r",
+        type: "rating",
+        prompt: "p",
+        display: "stars",
+        other: true,
+        logic: [{ if: "answered", value: 3, goto: "end" }],
+      }),
+    ).toEqual({
+      id: "r",
+      type: "rating",
+      prompt: "p",
+      required: false,
+      scale: 5,
+      display: "stars",
+      logic: [{ if: "answered", goto: "end" }],
+    });
+  });
+
   it("checks questions and drops fields a type does not take", () => {
     expect(questionsProblem([])).toEqual({ index: -1, problem: "count" });
     expect(questionsProblem([{ id: "q1", type: "nps", prompt: " " }])).toEqual({
@@ -314,6 +398,14 @@ describe("feedback helpers", () => {
       env_id: "env_1",
       status: "new",
       triaged: true,
+      limit: 50,
+    });
+    expect(
+      listInput("env_1", parseFeedbackSearch({ survey_id: "srv_1", include_test: "yes" })),
+    ).toEqual({
+      env_id: "env_1",
+      survey_id: "srv_1",
+      include_test: true,
       limit: 50,
     });
   });
@@ -572,11 +664,18 @@ describe("surveys", () => {
       api: a,
     });
     await findByRole("form", { name: "Survey builder" });
-    await user.click(getByRole("combobox", { name: "Type of the new question" }));
-    await user.click(await findByRole("option", { name: "CSAT (1-5)" }));
     await user.click(getByRole("button", { name: "Add question" }));
-    const q3 = getByRole("region", { name: "Question 3" });
+    await user.click(await findByRole("menuitem", { name: "CSAT (1-5)" }));
+    const q3 = getByRole("listitem", { name: "Question 3" });
+    // the new question opens with its prompt focused
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(q3).getByRole("textbox", { name: "Prompt" })),
+    );
     await user.type(within(q3).getByRole("textbox", { name: "Prompt" }), "Happy?");
+    // its id follows the prompt
+    expect(
+      within(q3).getByRole("button", { name: "Edit the id of question 3: happy" }),
+    ).toBeTruthy();
     await user.click(
       within(q3).getByRole("button", { name: "Add Own sentiment options for this question" }),
     );
@@ -587,7 +686,7 @@ describe("surveys", () => {
     await waitFor(() => expect(callOf(a, "surveys.update")).toBeTruthy());
     const sent = callOf(a, "surveys.update") as { questions: Record<string, unknown>[] };
     expect(sent.questions[2]).toEqual({
-      id: "q3",
+      id: "happy",
       type: "csat",
       prompt: "Happy?",
       required: true,
@@ -607,9 +706,122 @@ describe("surveys", () => {
     );
     await findByRole("form", { name: "Survey builder" });
     await user.click(getByRole("button", { name: "Add question" }));
+    await user.click(await findByRole("menuitem", { name: "Open text" }));
     await user.click(getByRole("button", { name: "Save survey" }));
     expect(await findByText("Write a prompt.")).toBeTruthy();
     expect(a.calls.some((c) => c.name === "surveys.update")).toBe(false);
+  });
+
+  it("edits choices with Other and None, logic and order, and discards", async () => {
+    const a = api();
+    const { findByRole, getByRole, queryByRole, user } = renderRoute(
+      `${BASE}/surveys/srv_1?tab=questions`,
+      { api: a },
+    );
+    await findByRole("form", { name: "Survey builder" });
+    // no save bar until something changed
+    expect(queryByRole("button", { name: "Save survey" })).toBeNull();
+    await user.click(getByRole("button", { name: "Add question" }));
+    await user.click(await findByRole("menuitem", { name: "Multiple choice" }));
+    const q3 = getByRole("listitem", { name: "Question 3" });
+    await user.type(within(q3).getByRole("textbox", { name: "Prompt" }), "Where?");
+    await user.type(within(q3).getByRole("textbox", { name: "Label of choice 1" }), "Web app");
+    await user.type(within(q3).getByRole("textbox", { name: "Label of choice 2" }), "iOS");
+    // values follow the labels while new
+    expect(
+      within(q3).getByRole("button", { name: "Value of option 1: web_app. Edit" }),
+    ).toBeTruthy();
+    await user.click(
+      within(q3).getByRole("switch", { name: "Question 3 offers Other with a text field" }),
+    );
+    await user.click(within(q3).getByRole("switch", { name: "Question 3 offers None of these" }));
+    // the first question gets a rule: low scores skip to the end
+    await user.click(
+      within(getByRole("listitem", { name: "Question 1" })).getByRole("button", {
+        name: /How likely/,
+      }),
+    );
+    const q1 = getByRole("listitem", { name: "Question 1" });
+    await user.click(within(q1).getByRole("button", { name: "Add Logic" }));
+    await user.click(within(q1).getByRole("combobox", { name: "Where rule 1 goes" }));
+    await user.click(await findByRole("option", { name: "End of survey" }));
+    // move question 3 above question 2 with the keyboard
+    const handle = getByRole("button", { name: "Move question 3" });
+    handle.focus();
+    fireEvent.keyDown(handle, { key: "ArrowUp" });
+    await user.click(getByRole("button", { name: "Save survey" }));
+    await waitFor(() => expect(callOf(a, "surveys.update")).toBeTruthy());
+    const sent = callOf(a, "surveys.update") as { questions: Record<string, unknown>[] };
+    expect(sent.questions.map((q) => q.id)).toEqual(["nps", "where", "why"]);
+    expect(sent.questions[0].logic).toEqual([{ if: "lte", value: 5, goto: "end" }]);
+    expect(sent.questions[1]).toEqual({
+      id: "where",
+      type: "multi_choice",
+      prompt: "Where?",
+      required: true,
+      choices: [
+        { value: "web_app", label: "Web app" },
+        { value: "ios", label: "iOS" },
+      ],
+      other: true,
+      none: true,
+    });
+  });
+
+  it("discards unsaved edits", async () => {
+    const { findByRole, getByRole, queryByRole, user } = renderRoute(
+      `${BASE}/surveys/srv_1?tab=questions`,
+      { api: api() },
+    );
+    await findByRole("form", { name: "Survey builder" });
+    const prompt = getByRole("textbox", { name: "Prompt" });
+    await user.type(prompt, " today");
+    await user.click(getByRole("button", { name: "Discard" }));
+    expect((getByRole("textbox", { name: "Prompt" }) as HTMLInputElement).value).toBe(
+      "How likely are you to recommend us?",
+    );
+    expect(queryByRole("button", { name: "Save survey" })).toBeNull();
+  });
+
+  it("takes a test survey with the real renderer and shows test responses on request", async () => {
+    const a = api();
+    const { findByRole, getByRole, user } = renderRoute(`${BASE}/surveys/srv_1`, { api: a });
+    // results leave test responses out until asked
+    const toggle = await findByRole("switch", { name: "Test responses (2)" });
+    expect(callOf(a, "surveys.results")).toEqual({ env_id: "env_production", survey_id: "srv_1" });
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(callOf(a, "surveys.results")).toEqual({
+        env_id: "env_production",
+        survey_id: "srv_1",
+        include_test: true,
+      }),
+    );
+    await user.click(getByRole("button", { name: "Take test survey" }));
+    const dialog = await findByRole("dialog");
+    const host = await waitFor(() => {
+      const h = dialog.querySelector("[data-ket-survey]");
+      if (!h?.shadowRoot) throw new Error("not rendered yet");
+      return h.shadowRoot;
+    });
+    expect(host.querySelector("h2")?.textContent).toBe("How likely are you to recommend us? *");
+    const nine = host.querySelector('input[value="9"]') as HTMLInputElement;
+    nine.checked = true;
+    nine.dispatchEvent(new Event("change"));
+    (host.querySelector("form") as HTMLFormElement).requestSubmit();
+    await waitFor(() => expect(host.querySelector("textarea")).toBeTruthy());
+    const ta = host.querySelector("textarea") as HTMLTextAreaElement;
+    ta.value = "Fast";
+    ta.dispatchEvent(new Event("input"));
+    (host.querySelector("form") as HTMLFormElement).requestSubmit();
+    await waitFor(() =>
+      expect(callOf(a, "surveys.submit_test")).toEqual({
+        env_id: "env_production",
+        survey_id: "srv_1",
+        answers: { nps: 9, why: "Fast" },
+      }),
+    );
+    expect(await within(dialog).findByRole("button", { name: "Take again" })).toBeTruthy();
   });
 
   it("targets the survey in this env and confirms going live in production", async () => {

@@ -25,6 +25,10 @@ Size: the widget chunk has a 14 KB gz budget without the screenshot library (`no
 
 Not here: the shadcn registry item of the React version (needs the registry hosting of 06 §5.3.5) and native screenshots (the mobile SDKs).
 
+## Survey renderer
+
+`@ket/ui/survey`: `createSurvey(survey, client, options)` renders one survey (the SDK form `/f/v1/evaluate` serves under `surveys`, 06 §3.5) in a Shadow DOM card (`[data-ket-survey]`): floating in a corner (`position`, default the look's trigger corner) or `inline` in a container. One question per step with a progress bar, Back and Next; the question's `logic` rules pick the next one (`path`, `nextIndex`, the server's `Ket.Feedback.Surveys.path/2` rules) and the last step on the path sends `client.submit(survey, answers)` (`answers` only for questions on the path; `"<id>.other"` holds an Other choice's text). Scores are radio groups (numbers, or stars for `rating` with `display: "stars"`; a pointer click on a score moves on, arrow keys only select), choices radios or checkboxes with Other and an exclusive None, open text a textarea. Esc or × dismisses a floating survey (`onClose(answered)`). It takes the feedback widget's look and variables (`envLook`, `look`, `theme`, `colorScheme`) and bundles en, de, fr, es, it (`strings` overrides). `@ket/js` wires it as `ket.surveys`; the dashboard uses it for the live preview and "Take test survey".
+
 ## Cookie consent banner
 
 `<ket-consent-banner>`: a vanilla custom element (Shadow DOM, CSS variables, no framework) that asks the

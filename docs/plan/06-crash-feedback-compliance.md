@@ -977,6 +977,24 @@ column (and CH `feedback.survey_id`). `$survey_response` carries `$survey_id`, `
 (`surveys:read|write`); `surveys.results` computes NPS (promoters 9-10, detractors 0-6), CSAT (% of 4-5), averages
 and choice counts in Elixir over at most 100,000 responses.
 
+As built (owner item 3h, 2026-12-01): questions take optional `other` (choice types: an "Other" choice, value
+`other`, its text answered as `"<id>.other"`, ≤ 500 chars), `none` (multi_choice: an exclusive "None of these",
+value `none`), `display` (`rating`: `numbers` or `stars`), `placeholder` (`open_text`) and `logic` (branching, no
+longer "v1.1"): ≤ 10 rules `{if, value?, goto}` checked in order after the question; `if` is `answered` / `skipped`
+on any type, `eq` `neq` `lt` `lte` `gt` `gte` with a score on the scale, `is` / `is_not` with a choice value (a
+multi_choice `is` = includes); `goto` is a later question id (forward only, so no loops) or `end`.
+`Ket.Feedback.Surveys.path/2` walks it: questions off the respondent's path are not required and their answers are
+dropped. The SDK renders surveys: `@ket/ui/survey` (`createSurvey`: Shadow DOM, one question per step, the same
+logic walk, the widget look `--ket-fb-*` with the env's `look` now also in the served `feedback_config`, i18n en/de/
+fr/es/it) and `@ket/js` `ket.surveys.check()/show()/close()` (`/f/v1/evaluate` with `include: ["surveys"]`,
+answers sent through `ket.feedback.send` with `source = "survey"`; `surveys.auto` shows one after init). The
+in-app messages renderer of #214 (OXU-387) reuses this module instead of building a second one. Test responses: Op
+`surveys.submit_test` (`surveys:write`) stores a response with `metadata.test = true` (only that Op sets it; a
+client's flag is dropped), in any survey state, without a user; `surveys.results` leaves test responses out unless
+`include_test` and counts them in `test_responses`, and `feedback.list` lists them only with `include_test`; the
+after-write job skips them entirely (no hook, webhook, ClickHouse mirror, `$feedback` or `$survey_response`, no one
+marked answered) and AI triage and clustering never take them.
+
 Imported surveys (R-32, 14 Part B): a survey may be linked to a form on Google Forms, Typeform, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey or Fillout (or any tool through the `form_webhook` kind); its questions map to the types above and its responses are imported as `source = 'survey'` feedback items with `metadata.import`, so results, the inbox, triage, cohorts and the `feedback.surveyResponse` hook treat them like native responses.
 
 ### 3.6 Configurable sentiment options [added, v1; owner ruling R-10]
@@ -995,7 +1013,7 @@ The set of sentiment/rating choices is data, not a hardcoded enum.
 
 As built (Milestone E, #90): `Ket.Feedback.Sentiment` (validation, resolution, nearest option) and `Ket.Feedback.Settings` store the settings under `"feedback"` in the project and environment `settings` JSON; besides `sentiment_options` they hold `kinds`, `email_field`, `screenshots`, `consent_text` and `ai_triage`, each resolved env ?? project ?? built-in. `feedback_settings.get/update` are project-scoped Ops with an optional `env_id` (the env scope); `get` returns `stored`, `effective` (with `version`, the widget ETag) and `source`. The 24 h grace keeps removed options (with `removed_at`) under `"sentiment_removed"` at the scope that removed them. Estimated feedback stores `estimated_score` and the estimator's `predicted_value`, `confidence`, `model_version`, `stage` and `signals` in `metadata`; `sentiment_*` stay null (never "the user said"). The estimator reads the effective options through a 30 s cache.
 
-As built (widget studio, #298, owner 2026-11-30): the embedded widgets' look is the feedback settings key `look` (`Ket.Feedback.Look` validates it; env override ?? project default, whole value; `feedback_settings.get/update`, `feedback:write`, audited). Shape: `scheme` light/dark/auto; `accent`, `background` (`#rrggbb`) and `contrast` 0–100, from which `@ket/ui` `derive` computes every widget color in OKLCH and holds WCAG 2 minimums (text 4.5:1, controls 3:1) by moving lightness, the dashboard's 3-input rule; `radius`, `font`, `z`, `branding` (the "Powered by Ket" line, default on, feedback widget only), `vars` (CSS custom properties), `trigger` `{position, x, y, label ("" = icon only), icon, size}` and `strings` by locale (any widget text and kind label). Values that reach CSS refuse `;{}<>\`. It is served in `GET /i/v1/feedback/config` (`look`, so a change applies within the 60 s cache, no redeploy) and as `banner.look` in `GET /f/v1/bootstrap`; the feedback widget, crash dialog and `<ket-consent-banner>` apply it under the options passed in code (`look` option field by field, then `theme`/`strings`/`colorScheme` and outer CSS variables). The floating trigger shows once the config was read, so it never jumps. Surveys are not rendered by the SDK yet: their look waits for #214.
+As built (widget studio, #298, owner 2026-11-30): the embedded widgets' look is the feedback settings key `look` (`Ket.Feedback.Look` validates it; env override ?? project default, whole value; `feedback_settings.get/update`, `feedback:write`, audited). Shape: `scheme` light/dark/auto; `accent`, `background` (`#rrggbb`) and `contrast` 0–100, from which `@ket/ui` `derive` computes every widget color in OKLCH and holds WCAG 2 minimums (text 4.5:1, controls 3:1) by moving lightness, the dashboard's 3-input rule; `radius`, `font`, `z`, `branding` (the "Powered by Ket" line, default on, feedback widget only), `vars` (CSS custom properties), `trigger` `{position, x, y, label ("" = icon only), icon, size}` and `strings` by locale (any widget text and kind label). Values that reach CSS refuse `;{}<>\`. It is served in `GET /i/v1/feedback/config` (`look`, so a change applies within the 60 s cache, no redeploy) and as `banner.look` in `GET /f/v1/bootstrap`; the feedback widget, crash dialog and `<ket-consent-banner>` apply it under the options passed in code (`look` option field by field, then `theme`/`strings`/`colorScheme` and outer CSS variables). The floating trigger shows once the config was read, so it never jumps. Surveys rendered by `@ket/ui/survey` take the same look (owner item 3h).
 
 Decided (formerly open)
 - Widget look: neutral default theme with coss-inspired CSS-variable tokens (it ships inside the customer's app, not our dashboard). The React version is also a shadcn registry item (§5.3.5 for hosting) so coss/shadcn users get native-looking source.

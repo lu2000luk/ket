@@ -1,19 +1,21 @@
 // One survey (08 §2.5 `/surveys/$surveyId`, 06 §3.5): results in this environment (`surveys.results`: NPS, CSAT,
-// averages, distributions, stored sentiment), the question builder (`surveys.update`, per-question sentiment option
-// overrides on rating/csat questions, 06 §3.6), and targeting per environment (`surveys.set_state`: status, KEX
-// condition, percentage, window); archive and delete.
+// averages, distributions, stored sentiment; test responses only when shown), the question editor with its live
+// preview (`components/feedback/survey-editor.tsx`, owner item 3h), and targeting per environment
+// (`surveys.set_state`: status, KEX condition, percentage, window); "Take test survey" runs the real renderer
+// against this environment (`surveys.submit_test`); archive and delete.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Ellipsis, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { Ellipsis, Play, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { Bars } from "@/components/charts/bars";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { Choice, Confirm } from "@/components/data/parts";
-import { OptionsEditor, useFeedbackSettings } from "@/components/feedback/parts";
+import { useFeedbackSettings } from "@/components/feedback/parts";
+import { SurveyEditor } from "@/components/feedback/survey-editor";
+import { TestSurveyDialog } from "@/components/feedback/survey-run";
 import { KexInput } from "@/components/flags/kex-input";
 import { KpiCard, KpiStrip } from "@/components/kpi";
-import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { ConfirmButton } from "@/components/settings/kit";
 import {
@@ -38,25 +40,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, useOpMutation, useOpQuery } from "@/lib/api";
 import {
   BUILTIN_OPTIONS,
-  cleanQuestion,
   distributionRows,
-  newQuestion,
-  nextQuestionId,
-  QUESTION_TYPES,
   type Question,
   type QuestionResult,
-  type QuestionType,
-  questionsProblem,
   type SentimentOption,
   type Survey,
   type SurveyResults,
   type SurveyState,
   type SurveyStatus,
-  scaleOf,
 } from "@/lib/feedback";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -86,6 +80,8 @@ function SurveyDetail() {
   const { tab = "results" } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const q = useOpQuery<Survey>("surveys.get", { project_id: project.id, id: params.surveyId });
+  // unsaved question edits: "Take test survey" runs the saved survey and says so
+  const [dirty, setDirty] = useState(false);
   const crumbs = (last: string) => [
     { label: t("fb.surveys"), href: `/${params.org}/${params.project}/${params.env}/surveys` },
     { label: last },
@@ -128,7 +124,7 @@ function SurveyDetail() {
             {s.archived && <StatusBadge tone="neutral" label={t("fb.archived")} />}
           </>
         }
-        actions={can(project, "surveys:write") && <SurveyActions s={s} />}
+        actions={can(project, "surveys:write") && <SurveyActions s={s} dirty={dirty} />}
       />
       <AgentChangeLine type="surveys" id={s.id} />
       <Tabs
@@ -146,7 +142,7 @@ function SurveyDetail() {
         </TabsPanel>
         <TabsPanel value="questions">
           {/* keyed on the questions, not updated_at: archive/restore must not discard unsaved edits */}
-          <Builder key={JSON.stringify(s.questions)} s={s} />
+          <Builder key={JSON.stringify(s.questions)} s={s} onDirty={setDirty} />
         </TabsPanel>
         <TabsPanel value="targeting">
           <Targeting s={s} />
@@ -156,8 +152,8 @@ function SurveyDetail() {
   );
 }
 
-function SurveyActions({ s }: { s: Survey }) {
-  const { project } = Route.useRouteContext();
+function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
+  const { project, env } = Route.useRouteContext();
   const params = Route.useParams();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
@@ -165,6 +161,8 @@ function SurveyActions({ s }: { s: Survey }) {
     onSuccess: (r) => toast.success(r.archived ? t("fb.survey_archived") : t("fb.survey_restored")),
     onError: (e) => toast.error(e),
   });
+  const [testing, setTesting] = useState(false);
+  const settings = useFeedbackSettings(project.id, env.id);
   const del = useOpMutation<Survey>("surveys.delete", {
     onSuccess: () => {
       toast.success(t("fb.survey_deleted"));
@@ -174,6 +172,18 @@ function SurveyActions({ s }: { s: Survey }) {
   });
   return (
     <div className="flex gap-2">
+      <Button variant="outline" onClick={() => setTesting(true)}>
+        <Play aria-hidden />
+        {t("fb.take_test")}
+      </Button>
+      <TestSurveyDialog
+        s={s}
+        envId={env.id}
+        look={settings.data?.effective.look}
+        open={testing}
+        unsaved={dirty}
+        onOpenChange={setTesting}
+      />
       <Button
         variant="outline"
         loading={archive.isPending}
@@ -219,10 +229,11 @@ function SurveyActions({ s }: { s: Survey }) {
 function Results({ s }: { s: Survey }) {
   const { project, env } = Route.useRouteContext();
   const params = Route.useParams();
+  const [withTest, setWithTest] = useState(false);
   const q = useOpQuery<SurveyResults>(
     "surveys.results",
-    { env_id: env.id, survey_id: s.id },
-    { staleTime: 0 },
+    { env_id: env.id, survey_id: s.id, ...(withTest ? { include_test: true } : {}) },
+    { staleTime: 0, placeholderData: (prev) => prev },
   );
   const settings = useFeedbackSettings(project.id, env.id);
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
@@ -231,6 +242,7 @@ function Results({ s }: { s: Survey }) {
   const byId = new Map(s.questions.map((x) => [x.id, x]));
   const nps = r.questions.find((x) => x.type === "nps");
   const csat = r.questions.find((x) => x.type === "csat");
+  const tests = r.test_responses ?? 0;
   return (
     <div className="flex flex-col gap-8">
       <KpiStrip label={t("fb.results")}>
@@ -238,17 +250,28 @@ function Results({ s }: { s: Survey }) {
           label={t("fb.responses_in", { env: env.name })}
           value={r.responses}
           footer={
-            can(project, "feedback:read") &&
-            r.responses > 0 && (
-              <Link
-                to="/$org/$project/$env/feedback"
-                params={params}
-                search={{ survey_id: s.id }}
-                className="text-meta text-brand-text underline-offset-2 hover:underline"
-              >
-                {t("fb.view_responses")}
-              </Link>
-            )
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+              {can(project, "feedback:read") && r.responses > 0 && (
+                <Link
+                  to="/$org/$project/$env/feedback"
+                  params={params}
+                  search={withTest ? { survey_id: s.id, include_test: "yes" } : { survey_id: s.id }}
+                  className="text-meta text-brand-text underline-offset-2 hover:underline"
+                >
+                  {t("fb.view_responses")}
+                </Link>
+              )}
+              {(tests > 0 || withTest) && (
+                <div className="flex items-center gap-2 text-meta text-muted-foreground">
+                  <Switch
+                    aria-label={t("fb.show_test", { n: formatNumber(tests) })}
+                    checked={withTest}
+                    onCheckedChange={setWithTest}
+                  />
+                  <span aria-hidden>{t("fb.show_test", { n: formatNumber(tests) })}</span>
+                </div>
+              )}
+            </div>
           }
         />
         {nps && <KpiCard label={t("fb.nps")} value={nps.nps ?? null} format={(n) => num(n)} />}
@@ -296,7 +319,7 @@ const num = (n: number | null | undefined, digits = 1) =>
   n == null ? "—" : formatNumber(Number(n.toFixed(digits)));
 
 function QuestionCard({ q, r }: { q: Question | undefined; r: QuestionResult }) {
-  const rows = distributionRows(q, r);
+  const rows = distributionRows(q, r, { other: t("fb.choice_other"), none: t("fb.choice_none") });
   const title = q?.prompt ?? r.id;
   return (
     <Section
@@ -403,381 +426,18 @@ function SentimentCard({ r, options }: { r: SurveyResults; options: SentimentOpt
 
 // --- builder ----------------------------------------------------------------------------------------------------
 
-const PROBLEMS: Record<string, MessageKey> = {
-  count: "fb.q_err_count",
-  id: "fb.q_err_id",
-  prompt: "fb.q_err_prompt",
-  choices: "fb.q_err_choices",
-  sentiment: "fb.q_err_sentiment",
-};
-
-function Builder({ s }: { s: Survey }) {
+function Builder({ s, onDirty }: { s: Survey; onDirty: (dirty: boolean) => void }) {
   const { project, env } = Route.useRouteContext();
   const settings = useFeedbackSettings(project.id, env.id);
-  const writable = can(project, "surveys:write");
-  const [name, setName] = useState(s.name);
-  const [description, setDescription] = useState(s.description ?? "");
-  const [questions, setQuestions] = useState<Question[]>(s.questions);
-  const [addType, setAddType] = useState<QuestionType>("open_text");
-  const [shown, setShown] = useState(false);
-  const save = useOpMutation<Survey>("surveys.update", {
-    onSuccess: () => toast.success(t("fb.saved")),
-    onError: (e) => toast.error(e),
-  });
-  const problem = questionsProblem(questions);
-  const set = (i: number, q: Question) => setQuestions((qs) => qs.map((x, j) => (j === i ? q : x)));
-  const move = (i: number, by: number) =>
-    setQuestions((qs) => {
-      const next = [...qs];
-      const [q] = next.splice(i, 1);
-      next.splice(i + by, 0, q);
-      return next;
-    });
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    setShown(true);
-    if (problem || !name.trim()) return;
-    save.mutate({
-      project_id: project.id,
-      id: s.id,
-      name: name.trim(),
-      description: description.trim() || null,
-      questions: questions.map(cleanQuestion),
-    });
-  }
-
-  const defaults = settings.data?.effective.sentiment_options ?? BUILTIN_OPTIONS;
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t("fb.builder")}>
-      <fieldset className="flex flex-col gap-4" disabled={!writable}>
-        <Panel className="flex flex-col gap-4 p-4">
-          <Field>
-            <FieldLabel>{t("fb.survey_name")}</FieldLabel>
-            <Input
-              value={name}
-              required
-              maxLength={200}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Field>
-          <OptionalFields>
-            <OptionalField label={t("fb.survey_description")} set={!!s.description}>
-              <Field>
-                <FieldLabel>{t("fb.survey_description")}</FieldLabel>
-                <Textarea
-                  value={description}
-                  rows={2}
-                  maxLength={2000}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </Field>
-            </OptionalField>
-          </OptionalFields>
-        </Panel>
-        {questions.map((q, i) => (
-          <QuestionEditor
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional rows; an id edit must keep focus
-            key={i}
-            q={q}
-            n={i + 1}
-            total={questions.length}
-            defaults={defaults}
-            error={shown && problem?.index === i ? t(PROBLEMS[problem.problem]) : undefined}
-            onChange={(next) => set(i, next)}
-            onMove={(by) => move(i, by)}
-            onRemove={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}
-          />
-        ))}
-      </fieldset>
-      {shown && problem?.index === -1 && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {t(PROBLEMS.count)}
-        </p>
-      )}
-      {writable && (
-        <div className="flex flex-wrap items-end gap-2">
-          <Choice
-            label={t("fb.new_question_type")}
-            value={addType}
-            options={QUESTION_TYPES.map((x) => ({
-              value: x,
-              label: t(`fb.qtype_${x}` as MessageKey),
-            }))}
-            onChange={(v) => setAddType(v as QuestionType)}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={questions.length >= 20}
-            onClick={() => setQuestions((qs) => [...qs, newQuestion(addType, nextQuestionId(qs))])}
-          >
-            <Plus aria-hidden />
-            {t("fb.add_question")}
-          </Button>
-          <div className="flex-1" />
-          <Button type="submit" loading={save.isPending}>
-            {t("fb.save_survey")}
-          </Button>
-        </div>
-      )}
-    </form>
-  );
-}
-
-function QuestionEditor({
-  q,
-  n,
-  total,
-  defaults,
-  error,
-  onChange,
-  onMove,
-  onRemove,
-}: {
-  q: Question;
-  n: number;
-  total: number;
-  defaults: SentimentOption[];
-  error?: string;
-  onChange: (q: Question) => void;
-  onMove: (by: number) => void;
-  onRemove: () => void;
-}) {
-  const set = (patch: Partial<Question>) => onChange({ ...q, ...patch });
-  const scored = scaleOf(q) !== null;
-  const choice = q.type === "single_choice" || q.type === "multi_choice";
-  const overridable = q.type === "rating" || q.type === "csat";
-  return (
-    <section aria-label={t("fb.question_n", { n })}>
-      <Panel>
-        <div className="flex flex-wrap items-center gap-1 border-b px-4 py-2">
-          <h3 className="flex-1 font-semibold text-body">{t("fb.question_n", { n })}</h3>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("fb.q_up", { n })}
-            disabled={n === 1}
-            onClick={() => onMove(-1)}
-          >
-            <ArrowUp aria-hidden />
-          </Button>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("fb.q_down", { n })}
-            disabled={n === total}
-            onClick={() => onMove(1)}
-          >
-            <ArrowDown aria-hidden />
-          </Button>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("fb.q_remove", { n })}
-            disabled={total <= 1}
-            onClick={onRemove}
-          >
-            <Trash2 aria-hidden />
-          </Button>
-        </div>
-        <div className="flex flex-col gap-4 p-4">
-          <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
-            <Field>
-              <FieldLabel>{t("fb.q_prompt")}</FieldLabel>
-              <Input
-                value={q.prompt}
-                maxLength={500}
-                onChange={(e) => set({ prompt: e.target.value })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel>{t("fb.question_type")}</FieldLabel>
-              <Choice
-                className="w-full"
-                label={t("fb.question_type")}
-                value={q.type}
-                options={QUESTION_TYPES.map((x) => ({
-                  value: x,
-                  label: t(`fb.qtype_${x}` as MessageKey),
-                }))}
-                onChange={(v) => {
-                  const type = v as QuestionType;
-                  const fresh = newQuestion(type, q.id);
-                  onChange({
-                    ...fresh,
-                    ...q,
-                    type,
-                    choices: q.choices ?? fresh.choices,
-                    scale: q.scale ?? fresh.scale,
-                  });
-                }}
-              />
-            </Field>
-          </div>
-          <div className="flex items-center gap-2 text-sm">
-            <Switch
-              aria-label={t("fb.q_required_n", { n })}
-              checked={!!q.required}
-              onCheckedChange={(c) => set({ required: c })}
-            />
-            <span aria-hidden>{t("fb.q_required")}</span>
-          </div>
-          {q.type === "rating" && (
-            <Field className="w-32">
-              <FieldLabel>{t("fb.q_scale")}</FieldLabel>
-              <Input
-                type="number"
-                min={2}
-                max={10}
-                value={String(q.scale ?? 5)}
-                onChange={(e) =>
-                  set({ scale: Math.min(10, Math.max(2, Math.round(Number(e.target.value) || 5))) })
-                }
-              />
-            </Field>
-          )}
-          {choice && <ChoicesEditor q={q} n={n} onChange={(choices) => set({ choices })} />}
-          <OptionalFields>
-            <OptionalField label={t("fb.q_id")} set={!!error}>
-              <Field>
-                <FieldLabel>{t("fb.q_id")}</FieldLabel>
-                <Input
-                  value={q.id}
-                  className="font-mono"
-                  maxLength={32}
-                  onChange={(e) => set({ id: e.target.value })}
-                />
-              </Field>
-            </OptionalField>
-            {scored && (
-              <OptionalField label={t("fb.q_low_label")} set={!!q.low_label}>
-                <Field>
-                  <FieldLabel>{t("fb.q_low_label")}</FieldLabel>
-                  <Input
-                    value={q.low_label ?? ""}
-                    maxLength={60}
-                    onChange={(e) => set({ low_label: e.target.value })}
-                  />
-                </Field>
-              </OptionalField>
-            )}
-            {scored && (
-              <OptionalField label={t("fb.q_high_label")} set={!!q.high_label}>
-                <Field>
-                  <FieldLabel>{t("fb.q_high_label")}</FieldLabel>
-                  <Input
-                    value={q.high_label ?? ""}
-                    maxLength={60}
-                    onChange={(e) => set({ high_label: e.target.value })}
-                  />
-                </Field>
-              </OptionalField>
-            )}
-            {overridable && (
-              <OptionalField
-                label={t("fb.q_override")}
-                set={!!q.sentiment_options}
-                onOpen={() => set({ sentiment_options: defaults.map((o) => ({ ...o })) })}
-              >
-                <div className="flex flex-col gap-3 rounded-lg border p-3">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Switch
-                      aria-label={t("fb.q_override_n", { n })}
-                      checked={!!q.sentiment_options}
-                      onCheckedChange={(c) =>
-                        set({ sentiment_options: c ? defaults.map((o) => ({ ...o })) : undefined })
-                      }
-                    />
-                    <span aria-hidden>{t("fb.q_override")}</span>
-                  </div>
-                  <p className="text-muted-foreground text-xs">{t("fb.q_override_help")}</p>
-                  {q.sentiment_options && (
-                    <OptionsEditor
-                      label={t("fb.q_options_n", { n })}
-                      value={q.sentiment_options}
-                      onChange={(sentiment_options) => set({ sentiment_options })}
-                    />
-                  )}
-                </div>
-              </OptionalField>
-            )}
-          </OptionalFields>
-          {error && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {error}
-            </p>
-          )}
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
-function ChoicesEditor({
-  q,
-  n,
-  onChange,
-}: {
-  q: Question;
-  n: number;
-  onChange: (c: { value: string; label: string }[]) => void;
-}) {
-  const cs = q.choices ?? [];
-  const set = (i: number, patch: Partial<{ value: string; label: string }>) =>
-    onChange(cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  return (
-    <fieldset className="flex flex-col gap-2" aria-label={t("fb.q_choices_n", { n })}>
-      <legend className="mb-1 font-medium text-sm">{t("fb.q_choices")}</legend>
-      {cs.map((c, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: positional rows
-        <div key={i} className="grid grid-cols-[8rem_1fr_auto] gap-2">
-          <Input
-            aria-label={t("fb.choice_value_n", { n: i + 1 })}
-            className="font-mono"
-            value={c.value}
-            maxLength={32}
-            onChange={(e) => set(i, { value: e.target.value })}
-          />
-          <Input
-            aria-label={t("fb.choice_label_n", { n: i + 1 })}
-            value={c.label}
-            maxLength={100}
-            onChange={(e) => set(i, { label: e.target.value })}
-          />
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("fb.choice_remove_n", { n: i + 1 })}
-            disabled={cs.length <= 2}
-            onClick={() => onChange(cs.filter((_, j) => j !== i))}
-          >
-            <Trash2 aria-hidden />
-          </Button>
-        </div>
-      ))}
-      <div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={cs.length >= 20}
-          onClick={() => {
-            const used = new Set(cs.map((c) => c.value));
-            let k = cs.length + 1;
-            while (used.has(`choice_${k}`)) k++;
-            onChange([...cs, { value: `choice_${k}`, label: "" }]);
-          }}
-        >
-          <Plus aria-hidden />
-          {t("fb.add_choice")}
-        </Button>
-      </div>
-    </fieldset>
+    <SurveyEditor
+      s={s}
+      projectId={project.id}
+      writable={can(project, "surveys:write")}
+      defaults={settings.data?.effective.sentiment_options ?? BUILTIN_OPTIONS}
+      look={settings.data?.effective.look}
+      onDirty={onDirty}
+    />
   );
 }
 

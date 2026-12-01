@@ -1,4 +1,5 @@
 import type { FeedbackClient, Look, OpenOptions, WidgetOptions } from "@ket/ui/feedback";
+import type { SurveyDef, SurveyOptions } from "@ket/ui/survey";
 import type { KpkEvent, Props } from "@ket/wire";
 
 export type {
@@ -10,6 +11,12 @@ export type {
   OpenOptions as FeedbackOpenOptions,
   WidgetOptions as FeedbackWidgetOptions,
 } from "@ket/ui/feedback";
+export type {
+  Answers as SurveyAnswers,
+  SurveyDef,
+  SurveyOptions,
+  SurveyQuestion,
+} from "@ket/ui/survey";
 
 export type { Props };
 /** A logical event in the JSON batch shape (02 §2.1); what `beforeSend` sees and may redact. */
@@ -242,6 +249,13 @@ export interface KetOptions {
     /** Open the crash report dialog after each unhandled crash (opt-in). */
     crashDialog?: boolean;
   };
+  /** In-app surveys (06 §3.5). */
+  surveys?: {
+    /** Check once after init and show the survey this user may see (identify first when you know the user). */
+    auto?: boolean;
+    /** Options of every survey `ket.surveys.show()` renders. */
+    widget?: SurveyOptions;
+  };
   /**
    * `forgetMe()` (06 §5.3.2): ask your backend to file the erasure request (`dsr.create` needs a
    * `ket_sk_`); called before the local wipe.
@@ -253,6 +267,19 @@ export interface KetOptions {
 export interface KetFeedback extends FeedbackClient {
   /** Shows the widget (a no-op while it is open). */
   open(o?: OpenOptions): Promise<void>;
+  close(): void;
+}
+
+/** `ket.surveys`: in-app surveys (06 §3.5), rendered by `@ket/ui/survey` (a lazy chunk). */
+export interface KetSurveys {
+  /** The survey this user may see now (at most one; being served starts the user's cooldown), or null. */
+  check(): Promise<SurveyDef | null>;
+  /**
+   * Shows `survey`, or the one `check()` finds; resolves true when one is shown. The answers are sent as a
+   * `ket.feedback` item with source `survey`.
+   */
+  show(survey?: SurveyDef | null, o?: SurveyOptions): Promise<boolean>;
+  /** Removes the survey on screen. */
   close(): void;
 }
 
@@ -414,6 +441,8 @@ export interface Ket {
   addBreadcrumb(b: Omit<Breadcrumb, "ts"> & { ts?: number }): void;
   /** Feedback: `send` a `ket.feedback` item through `POST /i/v1/envelope`, read the widget `config`, `open` the widget. */
   readonly feedback: KetFeedback;
+  /** In-app surveys: `check` which survey the user may see, `show` it (06 §3.5). */
+  readonly surveys: KetSurveys;
   /** The crash report dialog (06 §3.1): the widget in crash mode, linked to `crashId` (default the last crash). */
   showReportDialog(o?: ReportDialogOptions): Promise<void>;
 }

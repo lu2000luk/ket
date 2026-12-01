@@ -10,6 +10,10 @@ export default defineConfig({
       { find: "@ket/wire/decode", replacement: wire("src/decode.ts") },
       { find: "@ket/wire", replacement: wire("src/index.ts") },
       {
+        find: "@ket/ui/survey",
+        replacement: fileURLToPath(new URL("../ui/src/survey/index.ts", import.meta.url)),
+      },
+      {
         find: "@ket/ui/feedback",
         replacement: fileURLToPath(new URL("../ui/src/feedback/index.ts", import.meta.url)),
       },

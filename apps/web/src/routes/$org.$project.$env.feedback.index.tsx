@@ -50,6 +50,8 @@ export interface FeedbackSearch {
   assignee_member_id?: string;
   cluster_id?: string;
   survey_id?: string;
+  /** test survey responses (surveys.submit_test) are listed only when asked */
+  include_test?: "yes";
   tag?: string;
 }
 
@@ -72,6 +74,7 @@ export function parseFeedbackSearch(s: Record<string, unknown>): FeedbackSearch 
     assignee_member_id: str(s.assignee_member_id, 64),
     cluster_id: str(s.cluster_id, 64),
     survey_id: str(s.survey_id, 64),
+    include_test: s.include_test === "yes" ? "yes" : undefined,
     tag: str(s.tag, 64),
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
@@ -79,11 +82,12 @@ export function parseFeedbackSearch(s: Record<string, unknown>): FeedbackSearch 
 
 /** The Op input of a search: `triaged` is a boolean there. */
 export function listInput(envId: string, s: FeedbackSearch) {
-  const { triaged, ...rest } = s;
+  const { triaged, include_test, ...rest } = s;
   return {
     env_id: envId,
     ...rest,
     ...(triaged ? { triaged: triaged === "yes" } : {}),
+    ...(include_test ? { include_test: true } : {}),
     limit: PAGE,
   };
 }
@@ -231,6 +235,15 @@ function useFilters(search: FeedbackSearch): FilterDef[] {
     },
     ...free("cluster_id", t("fb.cluster")),
     ...free("survey_id", t("fb.survey")),
+    ...(search.include_test
+      ? [
+          {
+            key: "include_test",
+            label: t("fb.test_responses"),
+            options: [{ value: "yes", label: t("fb.test_included") }],
+          },
+        ]
+      : []),
     ...free("tag", t("fb.tag")),
   ];
 }

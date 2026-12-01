@@ -123,6 +123,34 @@ export interface Question {
   high_label?: string;
   choices?: { value: string; label: string }[];
   sentiment_options?: SentimentOption[];
+  /** choice questions: an "Other" choice (value `other`) with a text field */
+  other?: boolean;
+  /** multi_choice: an exclusive "None of these" (value `none`) */
+  none?: boolean;
+  /** rating: numbers (default) or stars */
+  display?: "numbers" | "stars";
+  /** open_text */
+  placeholder?: string;
+  logic?: LogicRule[];
+}
+
+export type LogicOp =
+  | "answered"
+  | "skipped"
+  | "eq"
+  | "neq"
+  | "lt"
+  | "lte"
+  | "gt"
+  | "gte"
+  | "is"
+  | "is_not";
+
+/** After its question: when `if` (with `value`) holds, go to `goto` (a later question id or "end"). */
+export interface LogicRule {
+  if: LogicOp;
+  value?: number | string;
+  goto: string;
 }
 
 export type SurveyStatus = "draft" | "active" | "paused" | "completed";
@@ -167,6 +195,8 @@ export interface QuestionResult {
 export interface SurveyResults {
   survey_id: string;
   responses: number;
+  /** test responses (surveys.submit_test), left out of the rest unless include_test */
+  test_responses?: number;
   questions: QuestionResult[];
   sentiment: { average_score: number | null; counts: Record<string, number> };
 }
@@ -262,14 +292,58 @@ export function scaleOf(q: Pick<Question, "type" | "scale">): number[] | null {
   return null;
 }
 
-/** Distribution bars in answer order: the scale for scored questions, the choices (then unknown answers) else. */
-export function distributionRows(q: Question | undefined, r: QuestionResult): [string, number][] {
+/** The values a choice question takes: its choices, then `other` / `none` when offered. */
+export function choiceValues(q: Question): string[] {
+  return [
+    ...(q.choices ?? []).map((c) => c.value),
+    ...(q.other ? ["other"] : []),
+    ...(q.type === "multi_choice" && q.none ? ["none"] : []),
+  ];
+}
+
+/**
+ * Distribution bars in answer order: the scale for scored questions, the choices (then Other, None and unknown
+ * answers) else. `reserved` labels the `other` / `none` values.
+ */
+export function distributionRows(
+  q: Question | undefined,
+  r: QuestionResult,
+  reserved: { other: string; none: string } = { other: "Other", none: "None of these" },
+): [string, number][] {
   const d = r.distribution ?? {};
   const scale = q ? scaleOf(q) : null;
-  const keys = scale ? scale.map(String) : [...(q?.choices ?? []).map((c) => c.value)];
+  const keys = scale ? scale.map(String) : q ? choiceValues(q) : [];
   for (const k of Object.keys(d)) if (!keys.includes(k)) keys.push(k);
-  const label = (k: string) => q?.choices?.find((c) => c.value === k)?.label ?? k;
+  const label = (k: string) =>
+    q?.choices?.find((c) => c.value === k)?.label ??
+    (k === "other" || k === "none" ? reserved[k] : k);
   return keys.map((k) => [label(k), d[k] ?? 0]);
+}
+
+/** The logic operators a question type takes, in menu order. */
+export function logicOps(type: QuestionType): LogicOp[] {
+  if (type === "open_text") return ["answered", "skipped"];
+  if (type === "single_choice" || type === "multi_choice")
+    return ["is", "is_not", "answered", "skipped"];
+  return ["eq", "neq", "lt", "lte", "gt", "gte", "answered", "skipped"];
+}
+
+/** Whether operator `op` compares against a value. */
+export const opTakesValue = (op: LogicOp) => op !== "answered" && op !== "skipped";
+
+/** A question id from its prompt (`how_likely_are_you`), unique among `taken`; `fallback` when nothing is left. */
+export function idFromPrompt(prompt: string, taken: Set<string>, fallback: string): string {
+  const base =
+    prompt
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^[^a-z]+/, "")
+      .slice(0, 28)
+      .replace(/_+$/, "") || fallback;
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+  return id;
 }
 
 /** A blank question of `type` with id `id`. */
@@ -278,8 +352,8 @@ export function newQuestion(type: QuestionType, id: string): Question {
   if (type === "rating") q.scale = 5;
   if (type === "single_choice" || type === "multi_choice")
     q.choices = [
-      { value: "a", label: "" },
-      { value: "b", label: "" },
+      { value: "option_1", label: "" },
+      { value: "option_2", label: "" },
     ];
   return q;
 }
@@ -308,6 +382,11 @@ export function questionsProblem(qs: Question[]): { index: number; problem: stri
       if (cs.some((c) => !VALUE_RE.test(c.value) || c.label.trim() === ""))
         return { index, problem: "choices" };
     }
+    if (q.other && (q.choices ?? []).some((c) => c.value === "other"))
+      return { index, problem: "choices" };
+    if (q.type === "multi_choice" && q.none && (q.choices ?? []).some((c) => c.value === "none"))
+      return { index, problem: "choices" };
+    if (logicProblem(qs, index)) return { index, problem: "logic" };
     // only rating/csat send overrides (cleanQuestion), so a hidden stale override never blocks Save
     if (
       (q.type === "rating" || q.type === "csat") &&
@@ -319,17 +398,58 @@ export function questionsProblem(qs: Question[]): { index: number; problem: stri
   return null;
 }
 
+/** Whether a logic rule of question `i` no longer fits: a target not after it, or a value it cannot take. */
+function logicProblem(qs: Question[], i: number): boolean {
+  return (qs[i].logic ?? []).some((r) => !ruleFits(qs, i, r));
+}
+
+function ruleFits(qs: Question[], i: number, r: LogicRule): boolean {
+  const q = qs[i];
+  const scale = scaleOf(q);
+  return (
+    logicOps(q.type).includes(r.if) &&
+    (r.goto === "end" || qs.slice(i + 1).some((x) => x.id === r.goto)) &&
+    (!opTakesValue(r.if) ||
+      (scale ? scale.includes(r.value as number) : choiceValues(q).includes(r.value as string)))
+  );
+}
+
+/**
+ * Drops the logic rules a reorder, delete or option change broke (a target no longer after the question, a value
+ * it no longer takes), so the editor never holds a rule Save would refuse. Unchanged questions keep their identity.
+ */
+export function fitLogic<T extends Question>(qs: T[]): T[] {
+  let changed = false;
+  const out = qs.map((q, i) => {
+    if (!q.logic?.length) return q;
+    const logic = q.logic.filter((r) => ruleFits(qs, i, r));
+    if (logic.length === q.logic.length) return q;
+    changed = true;
+    return { ...q, logic: logic.length ? logic : undefined };
+  });
+  return changed ? out : qs;
+}
+
 /** Keeps only the fields a question type takes, so a type change does not send stale ones. */
 export function cleanQuestion(q: Question): Question {
   const out: Question = { id: q.id, type: q.type, prompt: q.prompt.trim(), required: !!q.required };
   const scored = scaleOf(q) !== null;
+  const choice = q.type === "single_choice" || q.type === "multi_choice";
   if (q.type === "rating") out.scale = q.scale ?? 5;
-  if (scored && q.low_label) out.low_label = q.low_label;
-  if (scored && q.high_label) out.high_label = q.high_label;
-  if (q.type === "single_choice" || q.type === "multi_choice")
+  if (q.type === "rating" && q.display === "stars") out.display = "stars";
+  if (scored && q.low_label?.trim()) out.low_label = q.low_label.trim();
+  if (scored && q.high_label?.trim()) out.high_label = q.high_label.trim();
+  if (choice)
     out.choices = (q.choices ?? []).map((c) => ({ value: c.value, label: c.label.trim() }));
+  if (choice && q.other) out.other = true;
+  if (q.type === "multi_choice" && q.none) out.none = true;
+  if (q.type === "open_text" && q.placeholder?.trim()) out.placeholder = q.placeholder.trim();
   if ((q.type === "rating" || q.type === "csat") && q.sentiment_options)
     out.sentiment_options = cleanOptions(q.sentiment_options);
+  if (q.logic?.length)
+    out.logic = q.logic.map((r) =>
+      opTakesValue(r.if) ? { if: r.if, value: r.value, goto: r.goto } : { if: r.if, goto: r.goto },
+    );
   return out;
 }
 

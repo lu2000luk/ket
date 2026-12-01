@@ -1121,6 +1121,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       },
     ));
 
+  // ---- surveys (06 §3.5): the check and the renderer (@ket/ui/survey) are one lazy chunk ----
+  let surveysP: Promise<typeof import("./surveys.ts")> | undefined;
+  const loadSurveys = () => (surveysP ??= import("./surveys.ts"));
+  let shownSurvey: import("@ket/ui/survey").SurveyHandle | undefined;
+
   const identityChanged = (clear = false) => {
     if (!flagsInst) return;
     if (clear) flagsInst.clear();
@@ -1310,6 +1315,21 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       open: async (op) => (await widget()).open(op),
       close: () => void widgetP?.then((w) => w.close()),
     },
+    surveys: {
+      check: async () => (await loadSurveys()).check(api()),
+      async show(survey, op) {
+        if (typeof document === "undefined") return false;
+        const m = await loadSurveys();
+        const s = survey ?? (await m.check(api()));
+        if (!s || stopped) return false;
+        shownSurvey?.destroy();
+        const h = m.show(ket, s, { ...o.surveys?.widget, ...op });
+        shownSurvey = h;
+        teardowns.add(h.destroy);
+        return true;
+      },
+      close: () => shownSurvey?.close(),
+    },
     showReportDialog(op = {}) {
       const crashId = op.crashId ?? lastCrash;
       return ket.feedback.open({
@@ -1422,6 +1442,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   if (Object.values(ac).some(Boolean))
     void loadAutocapture().then((p) => p && !stopped && ket.use(p));
   if (crashOpts && typeof window !== "undefined") void loadCrash();
+  if (o.surveys?.auto && typeof document !== "undefined")
+    void ket.surveys.show().catch((e) => log("survey check failed", e));
   if (fbo.widget?.trigger && typeof document !== "undefined")
     void widget().catch((e) => log("feedback widget failed to load", e));
   return ket;

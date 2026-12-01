@@ -1947,6 +1947,7 @@ Browser SDK additions **[added]**: `setOnce`, `unset`, `registerOnce`, `superPro
 | + crash capture (lazy chunk, 06 §2.1) **[added]** | ≤ 4.5 KB gz (was 4 KB) | size-limit |
 | + feedback send (lazy chunk, 06 §3.1) **[added]** | ≤ 2 KB gz (raised from 1.5 KB, owner 2026-11-24, R-21) | size-limit |
 | + feedback widget (lazy chunk, 06 §3.1, without the screenshot library) **[added]** | ≤ 14 KB gz | size-limit |
+| + surveys (lazy chunk, 06 §3.5: the survey check and the `@ket/ui/survey` renderer) **[added]** | ≤ 10 KB gz (As built, Milestone F, owner item 3h) | size-limit |
 | KPK encoder alone | ≤ 2 KB gz | size-limit |
 | Browser encode 50 events | ≤ 1 ms p95 on 4× CPU throttle (Playwright, Moto-G-class profile) | `sdk-js/bench` |
 | iOS SDK binary | ≤ 600 KB added to app (arm64) | CI size report |
