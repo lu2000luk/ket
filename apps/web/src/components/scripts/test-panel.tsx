@@ -3,6 +3,7 @@
 // test is the editor's (built as a version, run by its version key) or the version deployed in this env.
 import { Check, FlaskConical, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { GenerateWand } from "@/components/generate-wand";
 import {
   Autocomplete,
   AutocompleteInput,
@@ -27,7 +28,6 @@ import {
 import { can } from "@/lib/session";
 import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { GenerateWand } from "./generate-wand";
 import { ChoiceField, Json, JsonField, LogLines, parseJson, StatusBadge, useScope } from "./parts";
 
 type Result = Out<"scripts.test">;

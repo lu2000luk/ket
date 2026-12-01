@@ -46,6 +46,7 @@ import {
   plural,
   type RepoEnv,
   tagsOf,
+  useEnvBranch,
   useGo,
   useRepo,
 } from "./shared";
@@ -177,6 +178,7 @@ function EnvBadge({ env }: { env: RepoEnv }) {
 export function BranchesView() {
   const { project } = useScope();
   const { repo, refs } = useRepo();
+  const envBranch = useEnvBranch();
   const api = useApi();
   const qc = useQueryClient();
   const [filter, setFilter] = useState("");
@@ -304,7 +306,7 @@ export function BranchesView() {
         <CreateRefDialog
           kind="branch"
           refs={refs.data.refs ?? []}
-          defaultFrom={def}
+          defaultFrom={envBranch}
           onClose={() => setCreating(false)}
         />
       )}
@@ -314,7 +316,8 @@ export function BranchesView() {
 
 export function TagsView() {
   const { project } = useScope();
-  const { repo, refs } = useRepo();
+  const { refs } = useRepo();
+  const envBranch = useEnvBranch();
   const api = useApi();
   const qc = useQueryClient();
   const [filter, setFilter] = useState("");
@@ -395,7 +398,7 @@ export function TagsView() {
         <CreateRefDialog
           kind="tag"
           refs={refs.data.refs ?? []}
-          defaultFrom={repo.data?.default_branch ?? "main"}
+          defaultFrom={envBranch}
           onClose={() => setCreating(false)}
           onTag={(name, sha) => setTag(name, ZERO, sha)}
         />

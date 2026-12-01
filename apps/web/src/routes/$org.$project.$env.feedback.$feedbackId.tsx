@@ -1,10 +1,11 @@
 // One piece of feedback (08 §2.5 `/feedback/$feedbackId`): message, screenshot (a 1 h link from feedback.get),
 // sentiment frozen at submit time, AI triage, links to the crash, user, cluster and survey, metadata; and the triage
-// panel (status, assignee, priority, category, tags, re-classified sentiment) through feedback.update.
+// panel (status, assignee, priority, category, tags, re-classified sentiment) through feedback.update, with an AI
+// wand (feedback.suggest_triage) whose proposal is applied or discarded.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
-import { ExternalLink, Plus, X } from "lucide-react";
+import { ArrowRight, ExternalLink, Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice, PropList } from "@/components/data/parts";
 import { Ago, AsideSection, DetailLayout, Facts } from "@/components/detail";
@@ -14,6 +15,7 @@ import {
   useFeedbackSettings,
   useMembers,
 } from "@/components/feedback/parts";
+import { GenerateWand } from "@/components/generate-wand";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
@@ -306,6 +308,24 @@ function ReadOnlyPanel({ f }: { f: FeedbackItem }) {
 
 const NONE = "none";
 
+type Triage = {
+  status: string;
+  assignee_member_id: string | null;
+  priority: number | null;
+  sentiment: string | null;
+  category: string | null;
+  tags: string[];
+};
+type Suggestion = Triage & { reason?: string };
+const TRIAGE_KEYS = [
+  "status",
+  "assignee_member_id",
+  "priority",
+  "sentiment",
+  "category",
+  "tags",
+] as const;
+
 function TriagePanel({ f, input }: { f: FeedbackItem; input: { env_id: string; id: string } }) {
   const { org, project, env, me } = Route.useRouteContext();
   const api = useApi();
@@ -324,6 +344,15 @@ function TriagePanel({ f, input }: { f: FeedbackItem; input: { env_id: string; i
     onError: (e) => toast.error(e),
   });
   const save = (patch: Record<string, unknown>) => update.mutate({ ...input, ...patch });
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  async function suggest(instruction: string) {
+    setSuggestion(
+      await api.op<Suggestion>("feedback.suggest_triage", {
+        ...input,
+        ...(instruction ? { instruction } : {}),
+      }),
+    );
+  }
 
   const assignees = [
     { value: NONE, label: t("fb.unassigned") },
@@ -344,9 +373,47 @@ function TriagePanel({ f, input }: { f: FeedbackItem; input: { env_id: string; i
     ...options.map((o) => ({ value: o.value, label: o.label })),
   ];
 
+  const current: Triage = {
+    status: f.status,
+    assignee_member_id: f.assignee_member_id,
+    priority: f.priority,
+    sentiment: f.sentiment?.value ?? null,
+    category: f.category,
+    tags: f.tags,
+  };
+  const show = (key: keyof Triage, v: Triage[keyof Triage]): string => {
+    if (key === "status") return t(`fb.status_${v}` as MessageKey);
+    if (key === "assignee_member_id")
+      return typeof v === "string" ? memberName(members.get(v), v) : t("fb.unassigned");
+    if (key === "priority") return v == null ? t("fb.no_priority") : `P${v}`;
+    if (key === "sentiment")
+      return v == null
+        ? t("fb.no_sentiment")
+        : (sentiments.find((o) => o.value === v)?.label ?? String(v));
+    if (key === "tags") return (v as string[]).join(", ") || "–";
+    return (v as string | null) ?? "–";
+  };
+
   return (
-    <AsideSection title={t("fb.triage_panel")}>
+    <AsideSection
+      title={t("fb.triage_panel")}
+      actions={
+        <GenerateWand label={t("fb.suggest")} tooltip={t("fb.suggest")} onGenerate={suggest} />
+      }
+    >
       <div className="flex flex-col gap-4">
+        {suggestion && (
+          <TriageProposal
+            current={current}
+            suggestion={suggestion}
+            show={show}
+            onDiscard={() => setSuggestion(null)}
+            onApply={(patch) => {
+              save(patch);
+              setSuggestion(null);
+            }}
+          />
+        )}
         <Field>
           <FieldLabel>{t("fb.status")}</FieldLabel>
           <Choice
@@ -421,6 +488,71 @@ function TriagePanel({ f, input }: { f: FeedbackItem; input: { env_id: string; i
         <TagsField tags={f.tags} onSave={(tags) => save({ tags })} />
       </div>
     </AsideSection>
+  );
+}
+
+const triageLabel: Record<keyof Triage, MessageKey> = {
+  status: "fb.status",
+  assignee_member_id: "fb.assignee",
+  priority: "fb.priority",
+  sentiment: "fb.sentiment",
+  category: "fb.category",
+  tags: "fb.tags",
+};
+
+/** The wand's answer: the fields it would change (current → suggested), applied in one feedback.update. */
+function TriageProposal({
+  current,
+  suggestion,
+  show,
+  onApply,
+  onDiscard,
+}: {
+  current: Triage;
+  suggestion: Suggestion;
+  show: (key: keyof Triage, v: Triage[keyof Triage]) => string;
+  onApply: (patch: Partial<Triage>) => void;
+  onDiscard: () => void;
+}) {
+  const changed = TRIAGE_KEYS.filter(
+    (k) => JSON.stringify(current[k]) !== JSON.stringify(suggestion[k]),
+  );
+  return (
+    <section
+      aria-label={t("fb.suggestion")}
+      className="flex flex-col gap-2 rounded-lg border border-brand/40 p-3"
+    >
+      {suggestion.reason && <p className="text-body">{suggestion.reason}</p>}
+      {changed.length === 0 ? (
+        <p className="text-meta text-muted-foreground">{t("wand.no_change")}</p>
+      ) : (
+        <dl className="flex flex-col gap-1.5">
+          {changed.map((k) => (
+            <div key={k} className="flex flex-col">
+              <dt className="text-meta text-muted-foreground">{t(triageLabel[k])}</dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-1 text-body">
+                <span className="text-muted-foreground">{show(k, current[k])}</span>
+                <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="break-words">{show(k, suggestion[k])}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button size="xs" variant="ghost" onClick={onDiscard}>
+          {t("wand.discard")}
+        </Button>
+        {changed.length > 0 && (
+          <Button
+            size="xs"
+            onClick={() => onApply(Object.fromEntries(changed.map((k) => [k, suggestion[k]])))}
+          >
+            {t("fb.apply")}
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }
 

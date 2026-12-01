@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   EnvKind,
   envKinds,
+  envSwitchFields,
   type FieldSpec,
   Loaded,
   Section,
@@ -83,6 +84,7 @@ function EnvironmentSettings() {
                 ]}
               />
             </Section>
+            <Behaviour env={e} admin={admin} />
             <IdentityLink env={e} project={project} admin={admin} />
             <Protection env={e} admin={admin} />
           </>
@@ -135,6 +137,23 @@ function EnvGeneral({
         }}
       />
     </>
+  );
+}
+
+/** The behaviour switches (environments.update `behaviour`): the kind's defaults until set here. */
+function Behaviour({ env, admin }: { env: Schemas["EnvironmentDetail"]; admin: boolean }) {
+  const save = useSave("environments.update");
+  return (
+    <Section title={t("settings.behaviour")}>
+      <SettingsForm
+        key={`${env.kind}:${JSON.stringify(env.behaviour)}`}
+        value={env.behaviour ?? {}}
+        fields={envSwitchFields()}
+        disabled={!admin}
+        pending={save.isPending}
+        onSave={(c) => save.mutate({ env_id: env.id, behaviour: c })}
+      />
+    </Section>
   );
 }
 

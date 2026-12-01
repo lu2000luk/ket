@@ -118,6 +118,45 @@ defmodule Ket.Feedback.Inbox do
 
   defp not_found, do: {:error, Error.new(:not_found, "no such feedback")}
 
+  @doc """
+  The env's triage vocabulary from its latest `n` rows (default 2000): `categories` and `tags` most used first, and
+  `assignees` (member id => the categories of the rows assigned to them, most used first).
+  """
+  @spec vocabulary(String.t(), pos_integer()) :: %{
+          categories: [String.t()],
+          tags: [String.t()],
+          assignees: %{String.t() => [String.t()]}
+        }
+  def vocabulary(env_id, n \\ 2_000) do
+    rows =
+      Repo.all(
+        from(e in Entry,
+          where: e.env_id == ^env_id and is_nil(e.deleted_at),
+          order_by: [desc: e.inserted_at],
+          limit: ^n,
+          select: {e.category, e.tags, e.assignee_member_id}
+        )
+      )
+
+    %{
+      categories: rows |> Enum.map(&elem(&1, 0)) |> Enum.reject(&is_nil/1) |> by_use(50),
+      tags: rows |> Enum.flat_map(&List.wrap(elem(&1, 1))) |> by_use(100),
+      assignees:
+        rows
+        |> Enum.filter(fn {c, _, a} -> c && a end)
+        |> Enum.group_by(&elem(&1, 2), &elem(&1, 0))
+        |> Map.new(fn {a, cs} -> {a, by_use(cs, 5)} end)
+    }
+  end
+
+  defp by_use(values, n),
+    do:
+      values
+      |> Enum.frequencies()
+      |> Enum.sort_by(fn {v, c} -> {-c, v} end)
+      |> Enum.take(n)
+      |> Enum.map(&elem(&1, 0))
+
   @doc "The JSON view of a row. Opts: `mask_pii` (true hides email and the app's user ids), `screenshot_url`."
   @spec render(Entry.t(), keyword()) :: map()
   def render(%Entry{} = e, opts \\ []) do

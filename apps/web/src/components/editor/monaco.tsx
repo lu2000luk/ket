@@ -36,6 +36,10 @@ export interface CodeEditorProps {
   language: "json" | "kex";
   label: string;
   height?: number;
+  /** the height follows the content between these two (px) instead of a fixed `height` */
+  grow?: { min: number; max: number };
+  /** no border or radius: the caller frames the editor (a header above it) */
+  bare?: boolean;
 }
 
 export default function MonacoEditor({
@@ -44,6 +48,8 @@ export default function MonacoEditor({
   language,
   label,
   height = 240,
+  grow,
+  bare,
 }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -65,10 +71,18 @@ export default function MonacoEditor({
     // the token theme follows the theme toggle (it flips the `dark` class on <html>)
     const unfollow = followKetTheme(monaco);
     const sub = e.onDidChangeModelContent(() => changed.current(e.getValue()));
+    const fitHeight = () => {
+      if (!grow || !host.current) return;
+      const h = Math.min(grow.max, Math.max(grow.min, e.getContentHeight()));
+      host.current.style.height = `${h}px`;
+    };
+    const sized = e.onDidContentSizeChange(fitHeight);
+    fitHeight();
     editor.current = e;
     return () => {
       unfollow();
       sub.dispose();
+      sized.dispose();
       e.dispose();
       editor.current = null;
     };
@@ -79,5 +93,11 @@ export default function MonacoEditor({
     if (e && e.getValue() !== value) e.setValue(value);
   }, [value]);
 
-  return <div ref={host} style={{ height }} className="overflow-hidden rounded-lg border" />;
+  return (
+    <div
+      ref={host}
+      style={{ height: grow ? grow.min : height }}
+      className={bare ? "overflow-hidden" : "overflow-hidden rounded-lg border"}
+    />
+  );
 }

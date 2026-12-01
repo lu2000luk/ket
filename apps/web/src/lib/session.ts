@@ -3,11 +3,44 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { Api } from "./api";
 
 export type EnvKind = "production" | "staging" | "development" | "custom";
+/** The behaviour switches an environment's kind implies (server: Ket.Tenancy.EnvBehaviour). */
+export const ENV_SWITCHES = [
+  "confirm_changes",
+  "production_warnings",
+  "agent_auto_mode",
+  "deploy_elsewhere_first",
+  "bridge_read_only",
+  "lock_secret_redaction",
+] as const;
+export type EnvSwitch = (typeof ENV_SWITCHES)[number];
 export interface MeEnv {
   id: string;
   slug: string;
   name: string;
   kind: EnvKind;
+  /** the switches in effect */
+  behaviour?: Partial<Record<EnvSwitch, boolean>>;
+}
+
+/** The switches `kind` implies: production is strict, every other kind relaxed. */
+export function switchDefaults(kind: string | undefined): Record<EnvSwitch, boolean> {
+  const prod = kind === "production";
+  return {
+    confirm_changes: prod,
+    production_warnings: prod,
+    agent_auto_mode: !prod,
+    deploy_elsewhere_first: prod,
+    bridge_read_only: prod,
+    lock_secret_redaction: prod,
+  };
+}
+
+/** Whether switch `key` is on for `env` (the kind's default when the server sent none). */
+export function envSwitch(
+  env: { kind?: string; behaviour?: Partial<Record<EnvSwitch, boolean>> } | undefined,
+  key: EnvSwitch,
+): boolean {
+  return env?.behaviour?.[key] ?? switchDefaults(env?.kind)[key];
 }
 export interface MeProject {
   id: string;

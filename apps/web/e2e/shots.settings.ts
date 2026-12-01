@@ -781,12 +781,33 @@ export const SETTINGS_SHOTS_2: Shot[] = [
   },
   {
     area: "settings",
+    name: "environment-create-custom",
+    route: "/acme/app/production/settings/environments",
+    ops: { "environments.list": environments },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Create environment" }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("combobox", { name: "Kind" }).click();
+      await page.getByRole("option", { name: "Custom" }).click();
+      await sheet.getByText("Ask for confirmation").waitFor();
+    },
+  },
+  {
+    area: "settings",
     name: "environment",
     route: "/acme/app/production/settings/environments/env_staging",
     ops: {
       "environments.get": {
         ...environments.environments[1],
         require_approval: ["scripts:deploy"],
+        behaviour: {
+          confirm_changes: true,
+          production_warnings: false,
+          agent_auto_mode: true,
+          deploy_elsewhere_first: false,
+          bridge_read_only: false,
+          lock_secret_redaction: false,
+        },
         config_version: 7,
         inserted_at: ago(60 * 24 * 200),
         updated_at: ago(60 * 24 * 3),

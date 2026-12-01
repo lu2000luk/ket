@@ -26,8 +26,8 @@ import {
 import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AgentHelper, canUseHelper } from "@/components/agent/helper";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
+import { GenerateWand } from "@/components/generate-wand";
 import { CodeEditor } from "@/components/scripts/editor-loader";
-import { GenerateWand } from "@/components/scripts/generate-wand";
 import { ConfirmDialog, parseJson } from "@/components/scripts/parts";
 import { isMac } from "@/components/shell/hotkeys";
 import { StatusBadge, type Tone } from "@/components/status-badge";
@@ -88,7 +88,7 @@ import {
   toEntry,
 } from "@/lib/scratchpad";
 import type { Out } from "@/lib/scripts";
-import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
+import { can, envSwitch, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -143,7 +143,7 @@ export function Scratchpad({
   const api = useApi();
   const navigate = useNavigate();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
-  const prod = env.kind === "production";
+  const prod = envSwitch(env, "confirm_changes");
   const [context, setContext] = useState<ScratchContext | undefined>(initialContext);
   // a page context prefills its loader line; otherwise the last unsent draft of this env comes back
   const draft = draftKey(env.id, initialContext);

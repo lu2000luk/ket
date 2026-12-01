@@ -383,9 +383,8 @@ defmodule Ket.Agent do
            permission: "agent:write"
          })}
 
-      mode == :auto and target.env.kind == :production ->
-        {:error,
-         Error.new(:invalid_input, "auto mode is not available in production environments")}
+      mode == :auto and not Ket.Tenancy.env_behaviour?(target.env, "agent_auto_mode") ->
+        {:error, Error.new(:invalid_input, "auto mode is turned off in this environment")}
 
       true ->
         :ok

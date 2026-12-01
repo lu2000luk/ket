@@ -779,8 +779,9 @@ function RemoteDialog({
 }
 
 function History({ branch }: { branch: string }) {
-  const { project } = Route.useRouteContext();
-  const [ref, setRef] = useState(branch);
+  const { project, env } = Route.useRouteContext();
+  // opens on the current environment's branch; `branch` (the clone HEAD) stays a choice
+  const [ref, setRef] = useState(`env/${env.slug}`);
   const q = useOpQuery<Out<"git.log">>("git.log", { project_id: project.id, ref, limit: 30 });
   const envs = project.environments.map((e) => `env/${e.slug}`);
   return (

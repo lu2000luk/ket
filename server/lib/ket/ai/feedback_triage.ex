@@ -80,7 +80,9 @@ defmodule Ket.AI.FeedbackTriage do
     end
   end
 
-  defp redact(text) do
+  @doc "`text` with PII redacted by every built-in detector, before it goes to a model."
+  @spec redact(String.t()) :: String.t()
+  def redact(text) do
     {t, _} = PII.redact(text, %{detectors: PII.detectors(), custom: []}, PII.new())
     t
   end

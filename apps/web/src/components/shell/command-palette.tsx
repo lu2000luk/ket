@@ -34,7 +34,7 @@ import { OPS } from "@/lib/api/ops.gen";
 import { t } from "@/lib/i18n";
 import { NAV_ITEMS } from "@/lib/nav";
 import { SCRATCH_PERMISSION } from "@/lib/scratchpad";
-import { can, type MeEnv } from "@/lib/session";
+import { can, envSwitch, type MeEnv } from "@/lib/session";
 import { setTheme } from "@/lib/theme";
 import { toast } from "@/lib/toast";
 import { envBase, type Scope } from "./app-shell";
@@ -237,7 +237,9 @@ export function CommandPalette({
                 }),
                 keywords: "toggle flag kill switch",
                 run: () =>
-                  env.kind === "production" ? setConfirm({ flag: f, env }) : runToggle(f, env),
+                  envSwitch(env, "confirm_changes")
+                    ? setConfirm({ flag: f, env })
+                    : runToggle(f, env),
               });
           } else if (s.op === "events.list_definitions") {
             const d = row as { name: string; icon?: unknown };

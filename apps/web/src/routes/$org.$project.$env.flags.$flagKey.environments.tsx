@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { describeServe, type EnvFlag } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { can, type MeEnv } from "@/lib/session";
+import { can, envSwitch, type MeEnv } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/environments")({
@@ -187,7 +187,7 @@ function Environments() {
           title={t("flags.copy_title", { from: copy.name, to: env.name })}
           envId={env.id}
           envName={env.name}
-          production={env.kind === "production"}
+          production={envSwitch(env, "confirm_changes")}
           flagKey={flagKey}
           preview={{ from_env_id: copy.id }}
           confirmLabel={t("flags.copy_here")}

@@ -19,7 +19,7 @@ import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpAll } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { bpToPercent, type Deployment, formatUs, type Out } from "@/lib/scripts";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -258,7 +258,7 @@ function StablePanel({
             title={t("deployments.confirm_rollback", { env: env.name })}
             body={t("deployments.confirm_rollback_body")}
             confirm={t("deployments.rollback")}
-            production={env.kind === "production"}
+            production={envSwitch(env, "confirm_changes")}
             pending={rollback.isPending}
             onConfirm={() =>
               rollback.mutate(
@@ -275,7 +275,7 @@ function StablePanel({
 
 function Canary({ scriptId, deploy }: { scriptId: string; deploy: boolean }) {
   const { env } = Route.useRouteContext();
-  const production = env.kind === "production";
+  const production = envSwitch(env, "confirm_changes");
   const q = useOpQuery<Out<"scripts.canary_status">>(
     "scripts.canary_status",
     { env_id: env.id, script_id: scriptId },

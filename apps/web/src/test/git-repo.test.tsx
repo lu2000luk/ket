@@ -244,7 +244,8 @@ describe("repo home", () => {
     });
     await user.click(await findByRole("link", { name: "scripts" }));
     await user.click(await findByRole("link", { name: "Parent directory" }));
-    await waitFor(() => expect(router.state.location.search).toEqual({ ref: "main" }));
+    // the views open on the current environment's branch, not the clone HEAD (main)
+    await waitFor(() => expect(router.state.location.search).toEqual({ ref: "env/production" }));
     expect(getByRole("table", { name: "Files" })).toBeTruthy();
   });
 

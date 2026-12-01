@@ -17,7 +17,7 @@ import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import type { EnvFlag } from "@/lib/flags";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/history")({
@@ -263,7 +263,7 @@ function History() {
           title={t("flags.restore_title", { v: restore, env: env.name })}
           envId={env.id}
           envName={env.name}
-          production={env.kind === "production"}
+          production={envSwitch(env, "confirm_changes")}
           flagKey={flagKey}
           preview={{ revision: restore }}
           confirmLabel={t("flags.restore_version")}

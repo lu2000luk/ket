@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, invalidateOp, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Out, Script, ScriptVersion } from "@/lib/scripts";
+import { envSwitch } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 import { ChoiceField, capDiff, useScope } from "./parts";
 
@@ -65,7 +66,7 @@ export function DeployDialog({
   }, [open]);
 
   const targetEnv = project.environments.find((e) => e.id === target) ?? env;
-  const production = targetEnv.kind === "production";
+  const production = envSwitch(targetEnv, "confirm_changes");
 
   async function submit(e: FormEvent) {
     e.preventDefault();

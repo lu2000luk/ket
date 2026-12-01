@@ -3,7 +3,7 @@
 // confirm button for destructive or egress Ops.
 
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, Trash2 } from "lucide-react";
+import { Code, Ellipsis, FlaskConical, Globe, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -58,6 +58,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { type OpInput, type OpName, useOpMutation } from "@/lib/api";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
+import { ENV_SWITCHES } from "@/lib/session";
 import type { SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -253,10 +254,27 @@ export function Loaded<T>({
   );
 }
 
+const ENV_KIND_ICONS = {
+  production: Globe,
+  staging: FlaskConical,
+  development: Code,
+  custom: SlidersHorizontal,
+} as const;
+
 export const envKinds = () =>
-  (["production", "staging", "development", "custom"] as const).map((k) => ({
-    value: k,
-    label: t(`env.${k}`),
+  (["production", "staging", "development", "custom"] as const).map((k) => {
+    const Icon = ENV_KIND_ICONS[k];
+    return { value: k, label: t(`env.${k}`), icon: <Icon aria-hidden /> };
+  });
+
+/** The behaviour switches as `bool` fields named by switch (environments.create / update `behaviour`). */
+export const envSwitchFields = (visible?: FieldSpec["visible"]): FieldSpec[] =>
+  ENV_SWITCHES.map((k) => ({
+    name: k,
+    label: t(`settings.switch_${k}`),
+    help: t(`settings.switch_${k}_help`),
+    kind: "bool",
+    visible,
   }));
 
 /** An environment kind with its accent dot (production red, staging amber; DESIGN.md "Color"). */
@@ -347,6 +365,8 @@ export interface FieldSpec {
   agent?: { label: string; purpose: string; dialect: string; prompt: string };
   /** rarely used: hidden behind a "+ <label>" chip until it has a value (DESIGN.md "Opinionated forms") */
   optional?: boolean;
+  /** shown only while this holds for the form's current values (e.g. switches for one select value) */
+  visible?: (draft: Record<string, string | boolean>) => boolean;
 }
 
 type Draft = Record<string, string | boolean>;
@@ -476,7 +496,7 @@ export function SettingsForm({
     <>
       {children}
       {fields
-        .filter((f) => !f.optional)
+        .filter((f) => !f.optional && (f.visible?.(draft) ?? true))
         .map((f) => (
           <FieldInput
             key={`${f.name}-${resets}`}

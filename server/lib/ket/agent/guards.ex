@@ -91,7 +91,7 @@ defmodule Ket.Agent.Guards do
     env_id = if is_binary(args["env_id"]), do: args["env_id"], else: ctx.run.env_id
 
     case Ket.Tenancy.get_environment(env_id) do
-      %{kind: kind} -> kind == :production
+      %{} = env -> Ket.Tenancy.env_behaviour?(env, "deploy_elsewhere_first")
       # an unknown env: the Op answers not_found
       nil -> false
     end

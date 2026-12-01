@@ -437,6 +437,22 @@ defmodule Ket.Tenancy do
   def get_environment(id), do: fetch(Environment, id)
   def list_environments(project_id), do: list(Environment, project_id: project_id)
 
+  @doc "Every behaviour switch of `env` (`Ket.Tenancy.EnvBehaviour`): the stored ones over its kind's."
+  @spec env_behaviour(map()) :: %{String.t() => boolean()}
+  defdelegate env_behaviour(env), to: Ket.Tenancy.EnvBehaviour, as: :effective
+
+  @doc "Whether behaviour switch `key` is on for `env` (`Ket.Tenancy.EnvBehaviour`)."
+  @spec env_behaviour?(map(), String.t()) :: boolean()
+  defdelegate env_behaviour?(env, key), to: Ket.Tenancy.EnvBehaviour, as: :on?
+
+  @doc "The behaviour switch names."
+  @spec env_behaviour_keys() :: [String.t()]
+  defdelegate env_behaviour_keys(), to: Ket.Tenancy.EnvBehaviour, as: :keys
+
+  @doc "`patch` applied to an environment's stored behaviour switches (`Ket.Tenancy.EnvBehaviour.merge/2`)."
+  @spec merge_env_behaviour(map() | nil, map()) :: {:ok, map()} | {:error, String.t()}
+  defdelegate merge_env_behaviour(old, patch), to: Ket.Tenancy.EnvBehaviour, as: :merge
+
   def update_environment(%Environment{} = env, attrs),
     do: Repo.update(Environment.changeset(env, attrs))
 

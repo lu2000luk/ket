@@ -281,6 +281,72 @@ describe("project and environment settings", () => {
     expect(await findByText("shh-new-secret")).toBeTruthy();
   });
 
+  it("a custom environment states its behaviour switches; the env page edits them", async () => {
+    const a = api(adminMe(), {
+      "environments.list": () => ({ environments: [], next: null }),
+      "environments.create": (i) => ({ id: "env_qa", ...i }),
+      "environments.get": () => ({
+        id: "env_staging",
+        slug: "staging",
+        name: "Staging",
+        kind: "staging",
+        retention_days: 365,
+        identity_link_env_id: null,
+        require_approval: [],
+        behaviour: {
+          confirm_changes: false,
+          production_warnings: false,
+          agent_auto_mode: true,
+          deploy_elsewhere_first: false,
+          bridge_read_only: false,
+          lock_secret_redaction: false,
+        },
+      }),
+      "environments.update": (i) => i,
+      "environments.identity_get": () => ({ id: "env_staging", secrets: [] }),
+    });
+    const list = renderRoute("/acme/app/production/settings/environments", { api: a });
+    await list.user.click(await list.findByRole("button", { name: "Create environment" }));
+    const sheet = await list.findByRole("dialog");
+    expect(within(sheet).queryByRole("switch", { name: /Ask for confirmation/ })).toBeNull();
+    await list.user.type(within(sheet).getByRole("textbox", { name: "Name" }), "QA");
+    await list.user.click(within(sheet).getByRole("combobox", { name: "Kind" }));
+    await list.user.click(await list.findByRole("option", { name: "Custom" }));
+    await list.user.click(within(sheet).getByRole("switch", { name: /Ask for confirmation/ }));
+    await list.user.click(within(sheet).getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(opCalls(a, "environments.create")).toEqual([
+        {
+          project_id: "prj_app",
+          kind: "custom",
+          name: "QA",
+          slug: "qa",
+          behaviour: {
+            confirm_changes: true,
+            production_warnings: false,
+            agent_auto_mode: true,
+            deploy_elsewhere_first: false,
+            bridge_read_only: false,
+            lock_secret_redaction: false,
+          },
+        },
+      ]),
+    );
+    list.unmount();
+
+    const page = renderRoute("/acme/app/production/settings/environments/env_staging", { api: a });
+    const read = await page.findByRole("switch", { name: /Read-only dev bridge/ });
+    await page.user.click(read);
+    await page.user.click(
+      within(read.closest("section") as HTMLElement).getByRole("button", { name: "Save" }),
+    );
+    await waitFor(() =>
+      expect(opCalls(a, "environments.update")).toEqual([
+        { env_id: "env_staging", behaviour: { bridge_read_only: true } },
+      ]),
+    );
+  });
+
   it("an unknown environment id is not found", async () => {
     const { findByText } = renderRoute("/acme/app/production/settings/environments/env_nope", {
       api: api(adminMe()),

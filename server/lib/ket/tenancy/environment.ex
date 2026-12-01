@@ -13,13 +13,23 @@ defmodule Ket.Tenancy.Environment do
     field :identity_link_env_id, Ket.ID.Type, prefix: "env"
     field :identity_secrets, Ket.Types.JSON, default: [], redact: true
     field :settings, Ket.Types.JSON, default: %{}
+    # the behaviour switches set explicitly (Ket.Tenancy.EnvBehaviour); the rest follow the kind
+    field :behaviour, Ket.Types.JSON, default: %{}
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
 
   def changeset(env, attrs) do
     env
-    |> cast(attrs, [:slug, :name, :kind, :retention_days, :identity_link_env_id, :settings])
+    |> cast(attrs, [
+      :slug,
+      :name,
+      :kind,
+      :retention_days,
+      :identity_link_env_id,
+      :settings,
+      :behaviour
+    ])
     |> validate_required([:slug, :name, :kind])
     |> validate_number(:retention_days, greater_than: 0)
     |> Ket.Tenancy.validate_slug()

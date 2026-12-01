@@ -1,5 +1,5 @@
-// The "Generate with AI" wand of JSON example fields: a popover with an optional instruction. The caller runs
-// `scripts.generate_test_input` and hands the answer to the field as a proposal (JsonField `proposal`).
+// The "Generate with AI" wand: a popover with an optional instruction. The caller runs its Op (e.g.
+// `scripts.generate_test_input`, `feedback.suggest_triage`) and shows the answer as a proposal to apply or discard.
 import { WandSparkles } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";

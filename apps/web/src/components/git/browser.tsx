@@ -79,6 +79,7 @@ import {
   resolveRepoPath,
   subject,
   tagsOf,
+  useEnvBranch,
   useGitHref,
   useGo,
   useRepo,
@@ -125,10 +126,11 @@ const TAB_OF: Record<GitView, Tab> = {
 
 export function RepoBrowser({ search }: { search: GitSearch }) {
   const { repo, refs } = useRepo();
+  const envBranch = useEnvBranch();
   if (repo.isError)
     return <QueryError error={repo.error} retry={() => repo.refetch()} className="" />;
   if (!repo.data) return <Skeleton className="h-64 w-full" />;
-  const ref = search.ref ?? repo.data.default_branch ?? "main";
+  const ref = search.ref ?? envBranch;
   const view = search.view ?? (search.sha ? "commit" : "tree");
   const path = search.path ?? "";
   const allRefs = refs.data?.refs ?? [];

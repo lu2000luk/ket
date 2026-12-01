@@ -403,6 +403,7 @@ defmodule Ket.Ops do
     Ket.Ops.Feedback.Create,
     Ket.Ops.Feedback.Get,
     Ket.Ops.Feedback.List,
+    Ket.Ops.Feedback.SuggestTriage,
     Ket.Ops.Feedback.Triage,
     Ket.Ops.Feedback.Update,
     Ket.Ops.FeedbackClusters.Get,
@@ -1038,7 +1039,10 @@ defmodule Ket.Ops do
   defp confirm(_actor, _op, _target, _input, _opts), do: :ok
 
   defp confirm_needed?(op, target, input) do
-    production = if is_nil(target.env), do: not op.inert, else: target.env.kind == :production
+    production =
+      if is_nil(target.env),
+        do: not op.inert,
+        else: Ket.Tenancy.env_behaviour?(target.env, "confirm_changes")
 
     # a scratch run is a read Op, but with allow_writes its script may change anything the member may (08 §13)
     (op.name == "scripts.scratch_run" and Map.get(input, :allow_writes) == true) or
@@ -1055,7 +1059,7 @@ defmodule Ket.Ops do
     env = target.env
 
     protected =
-      env != nil and env.kind == :production and
+      env != nil and Ket.Tenancy.env_behaviour?(env, "confirm_changes") and
         List.wrap((env.settings || %{})["require_approval"]) != []
 
     policy =

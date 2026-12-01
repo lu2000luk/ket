@@ -53,7 +53,7 @@ import {
   type SurveyStatus,
 } from "@/lib/feedback";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 const TABS = ["results", "questions", "targeting"] as const;
@@ -538,7 +538,7 @@ function TargetingForm({ s, state }: { s: Survey; state: SurveyState | undefined
 
   // activating in production asks first; Enter in the form does not skip that
   const confirmFirst =
-    status === "active" && state?.status !== "active" && env.kind === "production";
+    status === "active" && state?.status !== "active" && envSwitch(env, "confirm_changes");
   const blocked = !valid || !pctOk || !windowOk;
   const saveButton = confirmFirst ? (
     <ConfirmButton

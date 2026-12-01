@@ -28,7 +28,7 @@ import {
   type ThreadItem,
 } from "@/lib/agent";
 import { type MessageKey, t } from "@/lib/i18n";
-import type { MeEnv } from "@/lib/session";
+import { envSwitch, type MeEnv } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   AgentMarkdown,
@@ -310,7 +310,8 @@ export function ProposalCard({
           data-env-kind={env.kind}
           className={cn(
             "inline-flex h-5 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro",
-            env.kind === "production" && "border-destructive/40 text-destructive-foreground",
+            envSwitch(env, "production_warnings") &&
+              "border-destructive/40 text-destructive-foreground",
           )}
         >
           <span aria-hidden className="size-1.5 rounded-full bg-(--env-accent)" />

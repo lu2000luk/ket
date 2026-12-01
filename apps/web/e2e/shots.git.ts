@@ -297,4 +297,11 @@ export const GIT_SHOTS: Shot[] = [
   shot("tags", r("?view=tags"), "v1.2.0"),
   shot("compare", r("?view=compare&base=env%2Fproduction&head=main"), "Create deploy request"),
   shot("staging-ahead", "/acme/app/staging/git?ref=env%2Fstaging", "README.md"),
+  {
+    ...shot("ref-picker", r(""), "README.md"),
+    play: async (page) => {
+      await page.getByRole("combobox", { name: "Branch or tag" }).first().click();
+      await page.getByRole("listbox").waitFor();
+    },
+  },
 ];

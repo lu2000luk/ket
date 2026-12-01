@@ -7,7 +7,7 @@ import { NoAccess } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { t } from "@/lib/i18n";
 import { parseContext, SCRATCH_PERMISSION, type ScratchContext } from "@/lib/scratchpad";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/scratchpad")({
   validateSearch: parseContext,
@@ -25,7 +25,13 @@ function ScratchpadPage() {
         title={t("scratch.title")}
         meta={
           <StatusBadge
-            tone={env.kind === "production" ? "error" : env.kind === "staging" ? "warning" : "info"}
+            tone={
+              envSwitch(env, "production_warnings")
+                ? "error"
+                : env.kind === "staging"
+                  ? "warning"
+                  : "info"
+            }
             label={t("scratch.runs_in", { env: env.name })}
           />
         }

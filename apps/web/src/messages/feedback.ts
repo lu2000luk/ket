@@ -129,6 +129,8 @@ export const feedbackEn = {
   "fb.add_tag": "Add",
   "fb.remove_tag": "Remove tag {tag}",
   "fb.saved": "Saved",
+  "fb.suggest": "Suggest triage with AI",
+  "fb.suggestion": "Suggested triage",
   "fb.crash_feedback": "Feedback on this crash",
   "fb.user_feedback": "Feedback from this user",
   "fb.clusters_off": "AI triage is off for this environment, so no new clusters form.",

@@ -16,7 +16,7 @@ import { invalidateOp, useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type Out, type ScriptVersion, shortSha } from "@/lib/scripts";
-import { can } from "@/lib/session";
+import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/$scriptId/versions/")({
@@ -203,7 +203,7 @@ function Versions() {
         title={t("versions.confirm_rollback", { n: rollingTo?.number ?? 0, env: env.name })}
         body={t("versions.confirm_rollback_body", { n: rollingTo?.number ?? 0, env: env.name })}
         confirm={t("versions.rollback_to")}
-        production={env.kind === "production"}
+        production={envSwitch(env, "confirm_changes")}
         pending={rollback.isPending}
         onConfirm={() =>
           rollingTo &&

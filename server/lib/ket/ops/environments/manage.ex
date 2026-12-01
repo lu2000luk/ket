@@ -13,6 +13,7 @@ defmodule Ket.Ops.Environments.Example do
           config_version: 3,
           retention_days: 365,
           identity_link_env_id: nil,
+          behaviour: Ket.Tenancy.env_behaviour(%{kind: :production}),
           inserted_at: "2026-03-01T10:00:00.000Z",
           updated_at: "2026-03-01T10:00:00.000Z"
         },
@@ -182,7 +183,8 @@ defmodule Ket.Ops.Environments.Update do
           type: :integer,
           minimum: 1,
           description: "days raw events are kept"
-        }
+        },
+        behaviour: Ket.Ops.Environments.Behaviour.schema(:input)
       },
       required: [:env_id],
       additionalProperties: false
@@ -191,11 +193,13 @@ defmodule Ket.Ops.Environments.Update do
 
   use Ket.Op,
     name: "environments.update",
-    summary: "Rename an environment, change its kind or retention",
+    summary: "Rename an environment, change its kind, behaviour or retention",
     description: """
-    Changes an environment's display name, kind (production, staging, development, custom: production gets the
-    stricter confirmation rules) and/or raw event retention in days. A shorter retention drops older data at the
-    next cleanup. The slug stays. Needs project admin.
+    Changes an environment's display name, kind (production, staging, development, custom), behaviour switches
+    and/or raw event retention in days. The kind sets the default of each switch (production strict, the rest
+    relaxed); behaviour sets switches explicitly (confirm_changes, production_warnings, agent_auto_mode,
+    deploy_elsewhere_first, bridge_read_only, lock_secret_redaction; null returns one to the kind's value). A shorter
+    retention drops older data at the next cleanup. The slug stays. Needs project admin.
     """,
     permission: "projects:admin",
     scope: :environment,
@@ -216,9 +220,11 @@ defmodule Ket.Ops.Environments.Update do
   @impl true
   def run(_actor, input, opts) do
     env = opts[:target].env
-    attrs = input |> Ket.Op.params() |> Map.take([:name, :kind, :retention_days])
+    params = Ket.Op.params(input)
+    attrs = Map.take(params, [:name, :kind, :retention_days])
 
-    with {:ok, updated} <- Ket.Tenancy.update_environment(env, attrs) do
+    with {:ok, attrs} <- behaviour(env, attrs, params[:behaviour]),
+         {:ok, updated} <- Ket.Tenancy.update_environment(env, attrs) do
       # 06 §5.5.2: a shorter events retention deletes the older rows at the next daily window
       if updated.retention_days != env.retention_days,
         do:
@@ -230,5 +236,12 @@ defmodule Ket.Ops.Environments.Update do
 
       {:ok, Env.render(updated), OrgUpdate.changes(env, updated, Map.keys(attrs))}
     end
+  end
+
+  defp behaviour(_env, attrs, nil), do: {:ok, attrs}
+
+  defp behaviour(env, attrs, patch) do
+    with {:ok, m} <- Ket.Ops.Environments.Behaviour.merge(env.behaviour, patch),
+         do: {:ok, Map.put(attrs, :behaviour, m)}
   end
 end
