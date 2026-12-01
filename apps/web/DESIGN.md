@@ -325,8 +325,10 @@ this density).
   chunk, after Notion's): tabs Emoji | Icons | Upload and Remove; the filter is focused and keeps focus (arrows
   move the active cell, Enter picks, Esc closes; Left/Right move the caret until a cell is active); Random and the
   skin tone (Emoji) or the color (Icons) sit right of the filter; Recent (per member, this browser) leads, then the
-  groups, with a bottom category bar that jumps and marks the group in view; rows are virtualized. A pick shows at
-  once, saves through the entity's update Op and rolls back with a toast when it fails. Every picker or select that
+  groups, with a bottom category bar that jumps and marks the group in view; rows are virtualized. The picker's
+  emoji come in one chunk per group (and per skin tone) as data URLs, and the Lucide set is one chunk of icon data
+  (`icon-sets.ts`), never a request per glyph. A pick shows at once (an upload as the file itself), saves through
+  the entity's update Op, stays until the entity's refetch brings it, and rolls back with a toast when it fails. Every picker or select that
   lists these entities shows the icon before each option and in the trigger (`PickerOption icon`,
   `SelectItem icon` + `SelectIconValue`, `Choice iconOf`, `SuggestField icons`), and a pinned page keeps its
   entity's icon.

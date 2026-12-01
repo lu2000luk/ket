@@ -1,6 +1,6 @@
 // Screenshot fixtures of entity icons (owner item 3n, area `icons`): dashboards with emoji and Lucide icons in the
 // list, a dashboard page with its icon (pinned in the sidebar), the picker open on each tab, and event definitions.
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { dashboardRows, insightsOps } from "./shots.insights";
 import type { Shot } from "./shots.manifest";
 
@@ -59,16 +59,22 @@ const pinned = {
   ]),
 };
 
-const openPicker = (tab?: string, filter?: string) => async (page: Page) => {
-  await page.getByRole("button", { name: "Change icon" }).click();
-  await page.getByRole("tab", { name: "Emoji" }).waitFor();
-  if (tab) await page.getByRole("tab", { name: tab }).click();
-  const box = page.getByRole("combobox", { name: tab ?? "Emoji" });
-  await box.waitFor();
-  if (filter) await box.fill(filter);
-  // the emoji (or icon) images of the first rows
-  await page.waitForTimeout(600);
-};
+// Opens the picker on `tab` (default Emoji); its grid must draw: emoji from their chunk (data URLs, not a request
+// per emoji), Lucide icons from the set's chunk
+const openPicker =
+  (tab = "Emoji", filter?: string) =>
+  async (page: Page) => {
+    await page.getByRole("button", { name: "Change icon" }).click();
+    await page.getByRole("tab", { name: tab }).click();
+    const box = page.getByRole("combobox", { name: tab });
+    await box.waitFor();
+    const cells = page.getByRole("listbox").getByRole("option");
+    await expect(
+      cells.locator(tab === "Emoji" ? 'img[src^="data:image/svg+xml"]' : "svg").nth(60),
+    ).toBeVisible();
+    if (filter) await box.fill(filter);
+    await expect(cells.first()).toBeVisible();
+  };
 
 // Lucide icons draw from a lazy chunk: give it a moment before the shot
 const settle = async (page: Page) => {
@@ -136,6 +142,25 @@ export const ICON_SHOTS: Shot[] = [
     ops,
     storage: pinned,
     play: openPicker("Icons", "chart"),
+  },
+  {
+    area: "icons",
+    name: "picker-upload",
+    route: `${BASE}/dashboards/dsh_growth`,
+    ops,
+    storage: pinned,
+    // every tab in turn, back to Emoji (its chunk stays loaded), then Upload for the shot
+    play: async (page) => {
+      await openPicker("Icons")(page);
+      const tab = (name: string) => page.getByRole("tab", { name }).click();
+      await tab("Upload");
+      await expect(page.getByRole("button", { name: "Choose an image" })).toBeVisible();
+      await tab("Emoji");
+      await expect(
+        page.locator('[role=option] img[src^="data:image/svg+xml"]').first(),
+      ).toBeVisible();
+      await tab("Upload");
+    },
   },
   {
     area: "icons",

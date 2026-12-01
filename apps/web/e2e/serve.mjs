@@ -1,5 +1,6 @@
 // Stand-in for Phoenix's SPA plug (01 D12, 08 U1) until KetWeb.Endpoint exists. Rules to mirror in Elixir:
 //  - /assets/* : hashed, `immutable`, 1 year; a missing asset is a real 404 (never the shell)
+//  - /emoji/* : the Twemoji files, named by code point (new art only with a Twemoji upgrade): 1 week
 //  - precompressed .br/.gz picked by Accept-Encoding
 //  - any other GET without a static-file extension (so /releases/web@1.4.3 too) falls back to _shell.html (200, no-cache)
 //  - strict CSP on every response
@@ -66,7 +67,9 @@ createServer((req, res) => {
       ...(enc && { "Content-Encoding": enc }),
       "Cache-Control": path.startsWith("/assets/")
         ? "public, max-age=31536000, immutable"
-        : "no-cache",
+        : path.startsWith("/emoji/")
+          ? "public, max-age=604800"
+          : "no-cache",
     })
     .end(body);
 }).listen(port, "127.0.0.1");

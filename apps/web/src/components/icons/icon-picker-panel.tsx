@@ -1,5 +1,5 @@
 // The icon picker's popup (owner item 3n, after Notion's): tabs Emoji | Icons | Upload and Remove; a lazy chunk with
-// the emoji data set (the Lucide set is a further chunk, loaded with the Icons tab).
+// the emoji data set (the emoji images and the Lucide set are further chunks, loaded when they show).
 import {
   Apple,
   Clock,
@@ -14,13 +14,14 @@ import {
   Smile,
   Volleyball,
 } from "lucide-react";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { type MessageKey, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { emojiStore } from "./emoji-chunks";
 import emojiJson from "./emoji-data.json?raw";
 import { emojiSrc, type IconInput, type IconSpec } from "./entity-icon";
 import { type GridSection, IconGrid } from "./icon-grid";
@@ -36,7 +37,32 @@ import {
 import { UploadTab } from "./upload-tab";
 
 const EMOJI = JSON.parse(emojiJson) as EmojiData;
-const IconsTab = lazy(() => import("./icons-tab"));
+const CHUNKS: Record<string, () => Promise<{ default: Record<string, string> }>> = {
+  "smileys-emotion": () => import("virtual:emoji/smileys-emotion"),
+  "people-body": () => import("virtual:emoji/people-body"),
+  "animals-nature": () => import("virtual:emoji/animals-nature"),
+  "food-drink": () => import("virtual:emoji/food-drink"),
+  "travel-places": () => import("virtual:emoji/travel-places"),
+  activities: () => import("virtual:emoji/activities"),
+  objects: () => import("virtual:emoji/objects"),
+  symbols: () => import("virtual:emoji/symbols"),
+  flags: () => import("virtual:emoji/flags"),
+  "tone-1": () => import("virtual:emoji/tone-1"),
+  "tone-2": () => import("virtual:emoji/tone-2"),
+  "tone-3": () => import("virtual:emoji/tone-3"),
+  "tone-4": () => import("virtual:emoji/tone-4"),
+  "tone-5": () => import("virtual:emoji/tone-5"),
+};
+const SVGS = emojiStore(EMOJI, async (chunk) => {
+  const get = CHUNKS[chunk];
+  if (!get) throw new Error(`no emoji chunk ${chunk}`);
+  return (await get()).default;
+});
+// the first screen's chunk loads with this one
+SVGS.ensure(EMOJI[0]?.[1][0]?.[0] ?? "");
+// held in state once loaded, not lazy + Suspense (see icon-picker.tsx)
+type IconsTabType = typeof import("./icons-tab")["default"];
+const loadIcons = () => import("./icons-tab").then((m) => m.default);
 
 const GROUP_ICONS: Record<string, LucideIcon> = {
   "smileys-emotion": Smile,
@@ -68,6 +94,20 @@ export default function IconPickerPanel({
   );
   // read once per open: picks made while it is open show up next time (rows never move under the pointer)
   const [recent] = useState(() => readRecent(member));
+  const [IconsTab, setIconsTab] = useState<IconsTabType | null>(null);
+  // the Icons tab's chunk (the Lucide set) loads once the emoji are up, at once when it is the first tab
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per open
+  useEffect(() => {
+    const id = setTimeout(
+      () =>
+        loadIcons().then(
+          (c) => setIconsTab(() => c),
+          () => {},
+        ),
+      tab === "icons" ? 0 : 500,
+    );
+    return () => clearTimeout(id);
+  }, []);
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as PickerTab)} className="gap-2">
       <div className="flex items-center justify-between gap-2 border-b px-2">
@@ -90,19 +130,17 @@ export default function IconPickerPanel({
         />
       </TabsPanel>
       <TabsPanel value="icons">
-        <Suspense
-          fallback={
-            <div className="flex h-[22.5rem] items-center justify-center">
-              <Spinner className="text-muted-foreground" />
-            </div>
-          }
-        >
+        {IconsTab ? (
           <IconsTab
             recent={recent}
             current={value?.type === "icon" ? value : null}
             onPick={onPick}
           />
-        </Suspense>
+        ) : (
+          <div className="flex h-[22.5rem] items-center justify-center">
+            <Spinner className="text-muted-foreground" />
+          </div>
+        )}
       </TabsPanel>
       <TabsPanel value="upload">
         <UploadTab recent={recent} onPick={onPick} />
@@ -198,7 +236,7 @@ function SkinTone({ tone, onTone }: { tone: number; onTone: (tone: number) => vo
           />
         }
       >
-        <EmojiImg emoji={withTone(HAND, tone)} size={18} />
+        <EmojiImg emoji={withTone(HAND, tone)} size={18} single />
       </PopoverTrigger>
       <PopoverPopup
         align="end"
@@ -219,7 +257,7 @@ function SkinTone({ tone, onTone }: { tone: number; onTone: (tone: number) => vo
                 setOpen(false);
               }}
             >
-              <EmojiImg emoji={withTone(HAND, n)} size={20} />
+              <EmojiImg emoji={withTone(HAND, n)} size={20} single />
             </Button>
           ))}
         </div>
@@ -228,14 +266,30 @@ function SkinTone({ tone, onTone }: { tone: number; onTone: (tone: number) => vo
   );
 }
 
-export function EmojiImg({ emoji, size }: { emoji: string; size: number }) {
+export function EmojiImg({
+  emoji,
+  size,
+  single,
+}: {
+  emoji: string;
+  size: number;
+  /** one emoji outside the grid: its own file, not its group's chunk */
+  single?: boolean;
+}) {
+  const chunked = useSyncExternalStore(SVGS.subscribe, () => SVGS.get(emoji));
+  const url = single ? null : chunked;
+  useEffect(() => {
+    if (url === undefined) SVGS.ensure(emoji);
+  }, [emoji, url]);
+  if (url === undefined)
+    return <span aria-hidden style={{ width: size, height: size }} className="shrink-0" />;
   return (
     <img
       alt=""
       aria-hidden
       draggable={false}
       decoding="async"
-      src={emojiSrc(emoji)}
+      src={url ?? emojiSrc(emoji)}
       width={size}
       height={size}
       className="pointer-events-none shrink-0 select-none"

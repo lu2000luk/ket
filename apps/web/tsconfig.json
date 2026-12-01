@@ -17,5 +17,5 @@
       "@ket/ui/*": ["../../packages/ui/src/*/index.ts"]
     }
   },
-  "include": ["src", "bench", "e2e", "vite.config.ts"]
+  "include": ["src", "bench", "e2e", "vite.config.ts", "vitest.config.ts", "icon-sets.ts"]
 }

@@ -175,12 +175,14 @@ describe("the icon picker on a dashboard", () => {
     updated_at: at,
   });
 
-  function setup(initial: unknown = null) {
+  /** `hold`: the update Op answers once it resolves */
+  function setup(initial: unknown = null, hold?: Promise<void>) {
     let current = initial;
     const ops: Partial<Record<OpName, (input: Record<string, unknown>) => unknown>> = {
       "insights.list": () => ({ insights: [] }),
       "dashboards.get": () => dashboard(current),
-      "dashboards.update": (input) => {
+      "dashboards.update": async (input) => {
+        await hold;
         const icon = input.icon as { data?: string } | null;
         current = icon && "data" in icon ? { type: "image", value: `${"b".repeat(64)}.png` } : icon;
         return dashboard(current);
@@ -265,8 +267,14 @@ describe("the icon picker on a dashboard", () => {
     await waitFor(() => expect(pins()[0]).toEqual({ path: "/dashboards/dsh_1", label: "Growth" }));
   });
 
-  it("uploads an image as base64 and shows the stored file", async () => {
-    const { api, r } = setup();
+  it("uploads an image as base64, shows it at once, then the stored file", async () => {
+    let answer = () => {};
+    const { api, r } = setup(
+      null,
+      new Promise<void>((done) => {
+        answer = done;
+      }),
+    );
     await r.user.click(await r.findByRole("button", { name: "Add icon" }));
     await r.user.click(await r.findByRole("tab", { name: "Upload" }));
     const input = (await r.findByTestId("icon-upload-input")) as HTMLInputElement;
@@ -278,7 +286,12 @@ describe("the icon picker on a dashboard", () => {
         { project_id: "prj_app", id: "dsh_1", icon: { type: "image", data: btoa("<svg/>") } },
       ]),
     );
+    // the file itself while the Op runs
     const button = await r.findByRole("button", { name: "Change icon" });
+    expect(button.querySelector("img")?.getAttribute("src")).toBe(
+      `data:image/svg+xml;base64,${btoa("<svg/>")}`,
+    );
+    answer();
     await waitFor(() =>
       expect(button.querySelector("img")?.getAttribute("src")).toBe(
         `/api/v1/icons/${"b".repeat(64)}.png`,

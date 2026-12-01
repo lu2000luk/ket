@@ -8,7 +8,8 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ICON_COLORS, type IconInput, type IconSpec } from "./entity-icon";
 import { type GridSection, IconGrid } from "./icon-grid";
-import { LUCIDE, LUCIDE_NAMES } from "./lucide-set";
+import LucideGlyph from "./lucide-glyph";
+import { LUCIDE_NAMES, lucideNode } from "./lucide-set";
 import { searchIcons } from "./picker-model";
 
 const COLORS = [null, ...Object.keys(ICON_COLORS)];
@@ -27,7 +28,7 @@ export default function IconsTab({
   const q = query.trim();
   const sections = useMemo<GridSection<string>[]>(() => {
     if (q) return [{ id: "results", label: "", cells: searchIcons(LUCIDE_NAMES, q) }];
-    const mine = recent.filter((r) => r.type === "icon" && LUCIDE.has(r.value)).map((r) => r.value);
+    const mine = recent.filter((r) => r.type === "icon" && lucideNode(r.value)).map((r) => r.value);
     return [
       { id: "recent", label: t("icons.recent"), icon: Clock, cells: mine },
       { id: "all", label: mine.length ? t("icons.icons") : "", cells: LUCIDE_NAMES },
@@ -50,10 +51,7 @@ export default function IconsTab({
       bar={false}
       cellKey={(n) => n}
       cellLabel={(n) => n.replaceAll("-", " ")}
-      renderCell={(n) => {
-        const Icon = LUCIDE.get(n);
-        return Icon ? <Icon aria-hidden className={cn("size-[18px]", tone)} /> : null;
-      }}
+      renderCell={(n) => <LucideGlyph name={n} size={18} className={tone} />}
       onPick={pick}
       tools={
         <>
