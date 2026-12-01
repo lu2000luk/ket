@@ -382,6 +382,29 @@ defmodule Ket.Ops.ReportsTest do
       assert {:ok, %{last_run: %{status: "delivered"}}} = op(c, "reports.get", %{"id" => r.id})
     end
 
+    test "a query tile freezes as an unsaved insight; widget tiles stay out (15 §5.1)", c do
+      for tile <- [
+            %{"type" => "widget", "widget" => "events.top"},
+            %{"type" => "query", "title" => "Signups", "query" => c.signups.query}
+          ] do
+        {:ok, _} =
+          Ops.run("dashboards.add_tile", c.actor, %{
+            "project_id" => c.p.id,
+            "id" => c.dash.id,
+            "tile" => tile
+          })
+      end
+
+      r = report!(c)
+      {:ok, started} = op(c, "reports.run_now", %{"id" => r.id})
+      assert {:ok, _} = Runner.run(ReportRun.fetch(started.id), run_tile: stub(self()))
+
+      assert {:ok, %{frozen: %{"tiles" => tiles}}} =
+               op(c, "report_runs.get", %{"id" => r.id, "run_id" => started.id})
+
+      assert [_, _, _, %{"type" => "query", "result" => %{"kind" => "trends"}}] = tiles
+    end
+
     test "a crash outside a tile fails the run instead of leaving it running", c do
       r = report!(c)
       {:ok, run} = ReportRun.start(r, "manual", DateTime.utc_now())

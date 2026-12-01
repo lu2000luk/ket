@@ -20,8 +20,10 @@ defmodule Ket.Ops.Dashboards.Dashboard do
     do: %Schema{
       type: :object,
       description: """
-      a tile: {"id"?, "type": "insight"|"text"|"stat"|"view", "insight_id"?: "ins_…" (insight, stat, view),
-      "text"?: markdown (text), "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...}}
+      a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget", "insight_id"?: "ins_…" (insight,
+      stat, view), "text"?: markdown (text), "query"?: an insight query (query), "widget"?: a dashboards.widgets
+      key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the
+      width), "h"?: 1..8 (rows), "viz"?: {...}}
       """,
       additionalProperties: true
     }
