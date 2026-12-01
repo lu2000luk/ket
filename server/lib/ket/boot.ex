@@ -19,10 +19,13 @@ defmodule Ket.Boot do
         url -> [{Ket.Repo, url: url, pool_size: boot[:app_db_pool_size]}]
       end
 
+    # every node with an app DB beats, so `ket migrate` can refuse while one runs (11 ง10.3)
+    heartbeat = if boot[:app_db_url], do: [Ket.Boot.Heartbeat], else: []
+
     # migrate before the analytics pools: they connect eagerly and the database may not exist yet
     repo ++
       [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++
-      Ket.Analytics.child_specs(boot)
+      heartbeat ++ Ket.Analytics.child_specs(boot)
   end
 
   @doc false
@@ -136,6 +139,50 @@ defmodule Ket.Boot do
     if n == 0 do
       Process.sleep(wait_ms)
       acquire(repo, owner, min(wait_ms * 2, 1_000))
+    end
+  end
+
+  @doc """
+  Why the app DB behind `repo` is in use, or `nil`: a node heartbeat (`Ket.Boot.Heartbeat`) newer than `window_ms`, or
+  a held migrate lock (`with_lock/1`). `ket migrate` refuses then (11 ยง10.3). `repo` is a repo module; the caller
+  sets its dynamic repo first.
+  """
+  @spec in_use(module, non_neg_integer) :: String.t() | nil
+  def in_use(repo, window_ms \\ 30_000) do
+    now = System.system_time(:millisecond)
+    pg? = Ket.Repo.dialect(repo) == :postgres
+
+    sql =
+      "SELECT count(*) FROM ket_node_heartbeats WHERE seen_at > " <> if(pg?, do: "$1", else: "?")
+
+    cond do
+      count(repo, sql, [now - window_ms]) > 0 ->
+        "a Ket node heartbeated in the last #{div(window_ms, 1000)} s: stop every node first"
+
+      lock_held?(repo, pg?, now) ->
+        "a node holds the migrate lock (migrations are running)"
+
+      true ->
+        nil
+    end
+  end
+
+  # the free lock is taken and given back in one statement, so it never stays held
+  defp lock_held?(repo, true, _now) do
+    sql =
+      "SELECT CASE WHEN pg_try_advisory_lock($1) THEN NOT pg_advisory_unlock($1) ELSE true END"
+
+    match?({:ok, %{rows: [[true]]}}, repo.query(sql, [@lock_key]))
+  end
+
+  defp lock_held?(repo, false, now),
+    do: count(repo, "SELECT count(*) FROM ket_boot_locks WHERE expires_at > ?", [now]) > 0
+
+  # a missing table (never booted) counts as none
+  defp count(repo, sql, params) do
+    case repo.query(sql, params) do
+      {:ok, %{rows: [[n]]}} -> n
+      {:error, _} -> 0
     end
   end
 
