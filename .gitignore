@@ -2,6 +2,13 @@
 /server/_build/
 /server/deps/
 /server/priv/native/
+# single-file binaries (scripts/binaries/sidecars.sh, burrito_out)
+/server/burrito_out/
+/server/rel/overlays/bin/workerd
+/server/rel/overlays/bin/esbuild
+/server/rel/overlays/bin/ket-symbolizer
+/server/rel/overlays/tsc/
+/server/priv/static/app/
 erl_crash.dump
 *.ez
 

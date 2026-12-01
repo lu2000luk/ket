@@ -16,7 +16,7 @@ defmodule Ket.CLI do
   """
   use Boundary,
     deps: [Ket.Accounts, Ket.Analytics, Ket.Boot, Ket.Config, Ket.Repo],
-    exports: [Prompt]
+    exports: [Prompt, Standalone]
 
   alias Ket.CLI.{Doctor, Migrate, Prompt, Remote, Secrets}
 

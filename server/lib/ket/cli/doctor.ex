@@ -180,27 +180,12 @@ defmodule Ket.CLI.Doctor do
       not File.exists?(Path.join(root, "cgroup.controllers")) ->
         {"cgroups", :warn, "no cgroup v2 at #{root}: set #{Enum.join(modes, " and ")}=nocgroup"}
 
-      delegated?(root, self_cgroup) ->
+      Ket.Config.cgroup_delegated?(root, self_cgroup || "") ->
         {"cgroups", :ok, "cgroup v2 subtree is writable"}
 
       true ->
         {"cgroups", :warn,
          "this process cannot write its cgroup subtree: delegate it or set #{Enum.join(modes, " and ")}=nocgroup"}
-    end
-  end
-
-  defp delegated?(root, self_cgroup) do
-    case Regex.run(~r/^0::(\S+)$/m, self_cgroup || "") do
-      [_, path] ->
-        file = Path.join([root, String.trim_leading(path, "/"), "cgroup.subtree_control"])
-
-        match?(
-          {:ok, %File.Stat{access: access}} when access in [:write, :read_write],
-          File.stat(file)
-        )
-
-      _ ->
-        false
     end
   end
 
@@ -262,7 +247,10 @@ defmodule Ket.CLI.Doctor do
 
       {:doris, {:ok, %{version: version, now: now}}} ->
         skew = abs(DateTime.diff(DateTime.utc_now(), now, :millisecond))
-        [{"Doris", :ok, version}, skew_check(skew, boot[:ingest_skew_threshold_ms] || 60_000)]
+        [
+          {"Doris", :ok, version},
+          skew_check(skew, boot[:ingest_skew_threshold_ms] || 60_000, "Doris")
+        ]
 
       {name, {:error, reason}} ->
         [{label(name), :error, "unreachable: #{format(reason)}"}]
@@ -281,17 +269,17 @@ defmodule Ket.CLI.Doctor do
   end
 
   @doc false
-  @spec skew_check(non_neg_integer, pos_integer) :: check
-  def skew_check(ms, threshold) do
+  @spec skew_check(non_neg_integer, pos_integer, String.t()) :: check
+  def skew_check(ms, threshold, label \\ "ClickHouse") do
     cond do
       ms > threshold ->
-        {"clock skew", :error, "#{ms} ms against ClickHouse (over #{threshold} ms): fix NTP"}
+        {"clock skew", :error, "#{ms} ms against #{label} (over #{threshold} ms): fix NTP"}
 
       ms > 2_000 ->
-        {"clock skew", :warn, "#{ms} ms against ClickHouse"}
+        {"clock skew", :warn, "#{ms} ms against #{label}"}
 
       true ->
-        {"clock skew", :ok, "#{ms} ms against ClickHouse"}
+        {"clock skew", :ok, "#{ms} ms against #{label}"}
     end
   end
 
