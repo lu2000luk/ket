@@ -1252,6 +1252,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_SCRIPTS_ALLOW_HTTP` | `false` | allow plain `http://` egress from scripts (03 §5.5) |
 | `KET_SCRIPTS_GROUPING` / `KET_SCRIPTS_PREWARM` / `KET_SCRIPTS_PREWARM_MAX_ISOLATES` | `on` / `auto` / 64 | request script grouping kill switch (`off` wins over every setting); prewarming `on`, `off` or `auto` (on except with `KET_MEMORY_PROFILE=small`); isolates per workerd process that prewarming may load (17 §7.7, §8.5, R-36) |
 | `KET_SCRIPTS_WAL_HOOK_MAX_BYTES` / `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | 2 GiB / 3600 | hook WAL consumer budget (D16) |
+| `KET_HOOK_CACHE_MAX_MB` | 64 | node-local cache of hook results with `deps` (03 §6.4, R-27) |
 | `KET_PLUGINS_ENABLED` / `KET_PLUGINS_DIR` | `true` / — | Elixir hook modules loaded dynamically by admins (OD-08, 03 §13); `false` turns the feature off |
 | `KET_TSC_BIN` / `KET_ESBUILD_BIN` | bundled (`/opt/tsc/lib/tsc`, `esbuild` on `PATH`; elsewhere `tsc` / `esbuild` on `PATH`) | script build (03 §9.2); without tsc the advisory type-check is skipped with an info diagnostic |
 | `KET_TAILWIND_BIN` / `KET_UI_VENDOR_DIR` / `KET_UI_COMPILE_CONCURRENCY` | bundled (`tailwindcss` 4.3.5 standalone on `PATH`) / `/opt/ket/ui-vendor` / 2 | UI Kit compiler (19 §6): the Tailwind v4 binary, the vendored library allow-list with its lock, compiles at once per node |
