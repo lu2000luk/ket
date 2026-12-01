@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { render } from "../scripts/gen-env.ts";
+import { fromBill, toBill } from "../src/bill.ts";
 import { parseArgs, run } from "../src/cli.ts";
 import type { Docker, RunOpts } from "../src/docker.ts";
 import {
@@ -21,6 +22,7 @@ import {
   type Answers,
   type AppDbKind,
   defaultAnalytics,
+  IMAGES,
   validAbsPath,
   validHttpUrl,
   validKeyBase,
@@ -82,6 +84,7 @@ function answers(
     publicUrl: "http://localhost:8080",
     secrets,
     env: {},
+    images: { ...IMAGES },
     admin: null,
   };
 }
@@ -549,6 +552,7 @@ test("install creates the owner account through docker exec with the password on
     "me@example.com",
     "a-long-password!",
     "y",
+    "n",
   ];
   const t = memTerm(lines);
   const code = await install(f.docker, makeUi(t), {
@@ -584,7 +588,7 @@ test("args: flags, --version alone vs with a tag, bad names", async () => {
   assert.match(parseArgs(["--name", "Bad Name"]) as string, /--name/);
   assert.match(parseArgs(["--frobnicate"]) as string, /unknown flag/);
   const t = memTerm([]);
-  assert.equal(await run(["status"], makeUi(t), {}), 2);
+  assert.equal(await run(["--bill"], makeUi(t), {}), 2);
   assert.equal(await run(["--help"], makeUi(memTerm([])), {}), 0);
 });
 
@@ -672,4 +676,28 @@ test("tui: a piped password is read hidden and keeps its spaces", async () => {
   assert.equal(await ui.text("name"), "name");
   assert.equal(t.hidden(), 1);
   assert.ok(!t.output().includes("pass word"));
+});
+
+test("bill: every combination round-trips through bill.toml without a secret value", () => {
+  for (const [k, m, app, am] of combos) {
+    const a = answers(k, m, app, am);
+    a.env = { KET_LOG_LEVEL: "debug" };
+    a.secrets.KET_SMTP_URL = { value: "smtp://u:s3cr3tsmtp@mail", source: "pasted" };
+    const text = toBill(a, "1.0.0", "2026-11-25");
+    assert.ok(!text.includes("s3cr3t"), `${k}/${m}/${app}/${am}: secret in the bill`);
+    const b = fromBill(text);
+    const strip = (x: Answers) => ({
+      ...x,
+      secrets: Object.fromEntries(Object.entries(x.secrets).map(([f, s]) => [f, s.source])),
+    });
+    assert.deepEqual(strip(b), strip(a), `${k}/${m}/${app}/${am}`);
+    // the same answers plan the same containers (spec labels included)
+    assert.deepEqual(
+      planInstall({ ...b, secrets: a.secrets }, "2").map((s) => s.kind === "docker" && s.args),
+      planInstall(a, "2").map((s) => s.kind === "docker" && s.args),
+    );
+  }
+  const c = answers("clickhouse", true, "sqlite", false);
+  c.storage = { kind: "bind", source: "/srv/ket" };
+  assert.deepEqual(fromBill(toBill(c, "1", "d")).storage, c.storage);
 });

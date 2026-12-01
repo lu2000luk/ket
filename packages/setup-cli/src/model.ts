@@ -4,13 +4,21 @@ export const VERSION = "0.1.0";
 export const IMAGE_REPO = "ghcr.io/lu2000luk/ket";
 
 /** Database images run by ket-setup when the operator wants them in containers (pinned, 11 §12.3). */
-export const IMAGES = {
+export const IMAGES: Images = {
   clickhouse: "clickhouse/clickhouse-server:25.8.33.6",
   postgres: "postgres:17.12",
   libsql: "ghcr.io/tursodatabase/libsql-server:v0.24.33",
   dorisFe: "apache/doris:fe-4.1.5",
   dorisBe: "apache/doris:be-4.1.5",
 };
+
+export interface Images {
+  clickhouse: string;
+  postgres: string;
+  libsql: string;
+  dorisFe: string;
+  dorisBe: string;
+}
 
 export const MIN_DOCKER_MAJOR = 24;
 export const DORIS_MAP_COUNT = 2_000_000;
@@ -70,6 +78,8 @@ export interface Answers {
   secrets: Record<string, Secret>;
   /** Expert mode: non-secret KET_* values changed from their defaults. */
   env: Record<string, string>;
+  /** Database images (IMAGES unless the bill pins others, 11 §12.5). */
+  images: Images;
   /** First owner account, created once Ket is ready. */
   admin: { email: string; password: string } | null;
 }
@@ -137,6 +147,12 @@ export const validSubnet = (v: string): string | null => {
     ? null
     : "an IPv4 /24 like 172.28.0.0/24";
 };
+
+/** A Docker image reference with a tag (`repo:tag`). */
+export const validImage = (v: string): string | null =>
+  /^[a-z0-9][a-z0-9.:/_-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(v)
+    ? null
+    : "an image like repo:tag";
 
 export const validEmail = (v: string): string | null =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : "an email address";

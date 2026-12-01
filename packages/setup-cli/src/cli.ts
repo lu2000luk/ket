@@ -1,6 +1,9 @@
 // ket-setup commands and flags (11 §12.2). Exit codes: 0 ok, 1 failed, 2 usage, 130 cancelled.
-import { realDocker } from "./docker.ts";
-import { install } from "./install.ts";
+import { isAbsolute, join } from "node:path";
+import { fromBill, setBillTag } from "./bill.ts";
+import { type Docker, realDocker } from "./docker.ts";
+import { type FileIo, type InstallOpts, install, nodeIo } from "./install.ts";
+import { billInstall, status, uninstall, upgrade } from "./manage.ts";
 import { IMAGE_REPO, VERSION, validName } from "./model.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
@@ -13,6 +16,8 @@ usage:
   ket-setup status                   containers, health, image tags, volumes, bill drift
   ket-setup uninstall [--volumes]    remove the install's containers and network (volumes only with --volumes)
 
+  status, upgrade and uninstall read ./bill.toml when it exists (or --bill <file>); bill.toml is never deleted.
+
 flags:
   --name <install>    prefix of every container, volume and network (default: asked, ket)
   --version <tag>     image tag (default ${VERSION}); alone, prints the ket-setup version
@@ -20,6 +25,8 @@ flags:
   --dry-run           print the docker commands instead of running them
   --yes               accept every default without asking
   --expert            ask every KET_* setting
+  --volumes           uninstall: also delete the volumes (asks to type the install name)
+  --images            uninstall: also remove the pulled images
   -h, --help          this text
 `;
 
@@ -89,7 +96,11 @@ export async function run(
   argv: string[],
   ui: Ui,
   env: Record<string, string | undefined>,
+  deps?: { docker: Docker; cwd: string; io: FileIo },
 ): Promise<number> {
+  const docker = deps?.docker ?? realDocker();
+  const cwd = deps?.cwd ?? process.cwd();
+  const io = deps?.io ?? nodeIo;
   const args = parseArgs(argv);
   if (typeof args === "string") {
     ui.fail(args);
@@ -104,23 +115,51 @@ export async function run(
     ui.say(VERSION);
     return 0;
   }
-  if (args.command !== "install" || args.bill !== undefined) {
-    // shortcut: bill.toml, upgrade, status and uninstall are roadmap #204; until then only the interactive install
-    ui.fail(
-      "this build of ket-setup only runs the interactive install (bill.toml, upgrade, status and uninstall come next)",
-    );
-    return 2;
-  }
   const repo = args.image ?? env.KET_SETUP_IMAGE ?? IMAGE_REPO;
-  const image = `${repo}:${args.tag ?? VERSION}`;
+  const opts: InstallOpts = {
+    image: `${repo}:${args.tag ?? VERSION}`,
+    setupVersion: VERSION,
+    name: args.name,
+    dryRun: args.dryRun,
+    yes: args.yes,
+    expert: args.expert,
+    cwd,
+    io,
+  };
+  const here = join(cwd, "bill.toml");
+  const billPath =
+    args.bill === undefined ? null : isAbsolute(args.bill) ? args.bill : join(cwd, args.bill);
+  const readBill = (path: string): string => {
+    if (!io.exists(path)) throw new SetupError(`${path} does not exist`, 2);
+    return io.read(path);
+  };
   try {
-    return await install(realDocker(), ui, {
-      image,
-      setupVersion: VERSION,
-      name: args.name,
-      dryRun: args.dryRun,
+    if (args.command === "install" && billPath === null) return await install(docker, ui, opts);
+    if (args.command === "install" && billPath !== null) {
+      const text = readBill(billPath);
+      // --version X with a bill: that tag for this run, the file is left as it is
+      const bill = args.tag === undefined ? text : setBillTag(text, args.tag);
+      return await billInstall(docker, ui, { ...opts, bill });
+    }
+    if (args.command === "upgrade") {
+      return await upgrade(docker, ui, {
+        ...opts,
+        billPath: billPath ?? here,
+        tag: args.tag ?? VERSION,
+      });
+    }
+    const path = billPath ?? (io.exists(here) ? here : null);
+    const bill = path === null ? undefined : readBill(path);
+    if (args.command === "status") {
+      return await status(docker, ui, { name: args.name ?? "ket", bill, setupVersion: VERSION });
+    }
+    const name = args.name ?? (bill === undefined ? "ket" : fromBill(bill).name);
+    return await uninstall(docker, ui, {
+      name,
+      volumes: args.volumes,
+      images: args.images,
       yes: args.yes,
-      expert: args.expert,
+      dryRun: args.dryRun,
     });
   } catch (e) {
     if (e instanceof SetupError) {

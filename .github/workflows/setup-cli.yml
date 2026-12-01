@@ -1,0 +1,71 @@
+name: setup-cli
+
+# ket-setup native binaries (docs/plan/11 §12.1): scriptc builds one binary per runner, no cross-compiling.
+# Manual only (R-25): it uploads ket-setup-<version>-<target>.zip as artifacts and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "git ref to build (empty: the selected branch or tag)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: windows-x64
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15
+            target: macos-arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      # only what the CLI needs: node and pnpm from the root pin, zig from packages/setup-cli/mise.toml
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - run: pnpm install --frozen-lockfile --filter @ket/setup-cli...
+      - name: Install zig (packages/setup-cli/mise.toml)
+        working-directory: packages/setup-cli
+        run: mise trust && mise install zig
+      - name: Typecheck and test
+        working-directory: packages/setup-cli
+        run: mise x -- pnpm typecheck && mise x -- pnpm test
+      - name: scriptc coverage (no blockers) and build
+        working-directory: packages/setup-cli
+        run: mise x -- pnpm coverage && mise x -- pnpm compile
+      - name: Smoke and zip
+        working-directory: packages/setup-cli
+        run: |
+          set -euo pipefail
+          bin=dist/ket-setup
+          [ -f dist/ket-setup.exe ] && bin=dist/ket-setup.exe
+          version="$("$bin" --version)"
+          "$bin" --bill test/fixtures/bill.toml --dry-run
+          mkdir -p out
+          cp "$bin" ../../LICENSE out/
+          (cd out && if command -v sha256sum >/dev/null; then sha256sum "$(basename "$bin")"; else shasum -a 256 "$(basename "$bin")"; fi > SHA256SUMS)
+          zipname="ket-setup-${version}-${{ matrix.target }}.zip"
+          if command -v zip >/dev/null; then (cd out && zip -q "../$zipname" ./*); else (cd out && 7z a -tzip "../$zipname" ./* >/dev/null); fi
+          echo "ZIP=packages/setup-cli/$zipname" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ket-setup-${{ matrix.target }}
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
