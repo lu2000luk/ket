@@ -46228,6 +46228,20 @@
           "200": {
             "content": {
               "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every cached result of the environment",
+                    "value": {
+                      "cleared": 12
+                    }
+                  },
+                  "example2": {
+                    "summary": "one script's",
+                    "value": {
+                      "cleared": 3
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ScriptCacheClearOutput"
                 }
@@ -46251,6 +46265,32 @@
           "scripts"
         ],
         "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every cached result of the environment"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "script_id": "scr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one script's"
+          }
+        ],
         "x-ket-idempotent": true,
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "write",
@@ -94705,6 +94745,15 @@
                         "added": [
                           "events.trigger:signup"
                         ],
+                        "cached": [
+                          {
+                            "cache_ttl_ms": null,
+                            "deps": [
+                              "user.flags.new-router"
+                            ],
+                            "hook": "ai.onRequest.initialPickModel"
+                          }
+                        ],
                         "removed": []
                       },
                       "package_json_changed": false,
@@ -117100,7 +117149,23 @@
                     "summary": "metrics",
                     "value": {
                       "hooks": {
+                        "ai.onRequest.initialPickModel": {
+                          "cache": {
+                            "hit": 1000,
+                            "miss": 40
+                          },
+                          "counts": {
+                            "ok": 1040
+                          },
+                          "p50": {
+                            "dpl_01h455vb4pex5vsknk084sn02q": {
+                              "p50_us": 3100,
+                              "samples": 40
+                            }
+                          }
+                        },
                         "crash.report": {
+                          "cache": {},
                           "counts": {
                             "error": 2,
                             "ok": 120
@@ -120273,6 +120338,7 @@
                     "value": {
                       "capture": null,
                       "invocation": {
+                        "cache": "miss",
                         "ctx_ref": null,
                         "error": null,
                         "hook": "crash.report",
