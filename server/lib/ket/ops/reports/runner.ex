@@ -427,7 +427,14 @@ defmodule Ket.Ops.Reports.Runner do
 
   defp narrative(%{narrative: true} = report, facts, window, project, opts) do
     snap = opts[:snap] || Snapshot.get(report.env_id)
-    who = %{org_id: project.org_id, env_id: report.env_id, purpose: "report_narrative"}
+
+    who = %{
+      org_id: project.org_id,
+      env_id: report.env_id,
+      purpose: "report_narrative",
+      properties: %{report_id: report.id}
+    }
+
     {system, user} = Narrative.prompt(report.name, window.label, facts)
 
     ask = fn ->

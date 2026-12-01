@@ -65,6 +65,9 @@ defmodule Ket.AI.FeedbackTriage do
     texts = Enum.map(rows, &redact(&1.message))
     {system, user} = Triage.prompt(texts, cfg)
 
+    # the request rows name the feedback entries (at most 20) they triaged
+    who = Map.put(who, :properties, %{feedback_ids: Enum.map_join(rows, ",", & &1.id)})
+
     with {:ok, answer} <- Internal.classify(snap, who, @chat, system, user, @timeout, @max_tokens),
          results = Triage.parse(answer, length(rows), cfg["sentiment_options"]),
          {:ok, updated} <- Triage.apply_results(rows, results, cfg["sentiment_options"]) do
@@ -136,6 +139,8 @@ defmodule Ket.AI.FeedbackTriage do
       |> Enum.map_join("\n", fn {t, i} ->
         "<item id=\"#{i}\">#{t |> redact() |> Triage.escape()}</item>"
       end)
+
+    who = Map.put(who, :properties, %{cluster_id: c.id})
 
     with {:ok, answer} <- Internal.classify(snap, who, @chat, @title_system, user, @timeout, 400),
          %{"title" => t} = j when is_binary(t) and t != "" <- json(answer) do

@@ -3,12 +3,18 @@ defmodule Ket.AI.Internal do
   Ket's own upstream calls for proxy features (#167): embeddings for the semantic cache (04 §8.8, §25.8) and the
   moderation endpoint or a classifier chat model for guardrails (§14). The model is resolved in the env AI snapshot
   like a client request with `sk` rights (an alias, or a `<provider>/<model>` name with direct access on) and the
-  call is non-streamed, in a format the target serves natively. Each call ends with the `[:ket, :ai, :request]`
-  event (`origin: :ket_feature`, `purpose`), so it counts toward the environment's spend.
+  call is non-streamed, in a format the target serves natively. Each call is recorded by `record/1`
+  (`origin: :ket_feature`, `purpose`), so it has its `ai_requests` row and counts toward the environment's spend.
 
-  `who` is `%{org_id, env_id, purpose}`.
+  `record/1` is the one recorder of every built-in caller outside the proxy (guardrails, semantic cache, feedback
+  triage, report narratives here; decide, the satisfaction judge, batches, videos and the playground on their own
+  calls): a caller of `request/5` records its call itself.
+
+  `who` is `%{org_id, env_id, purpose}` and optional `properties` (the caller's ids, on the row).
   """
-  alias Ket.AI.{Adapter, Attempt, Catalog, Relay, Snapshot, Text, Usage}
+  require Logger
+
+  alias Ket.AI.{Adapter, Attempt, Catalog, Cost, Observe, Relay, Snapshot, Text, Usage}
   alias Ket.Error
 
   @max_body 8 * 1024 * 1024
@@ -156,7 +162,8 @@ defmodule Ket.AI.Internal do
 
   @doc false
   # build and one non-streamed call, retried once when the adapter can heal a rejected param (04 §5.3,
-  # `Ket.AI.Adapter.heal/4`); shared with the agent, the decider, the judge and the playground
+  # `Ket.AI.Adapter.heal/4`); shared with the agent, the decider, the judge and the playground, which record
+  # their call (`record/1`, the agent `Observe.record/1`)
   @spec request(module(), map(), Attempt.t(), iodata(), pos_integer()) ::
           {:ok, %{status: pos_integer(), body: binary()}} | {:error, Error.t()}
   def request(adapter, p, %Attempt{} = a, raw, timeout) do
@@ -298,36 +305,108 @@ defmodule Ket.AI.Internal do
     {usage, finish} = usage(resp, format)
     err = error_code(value)
 
-    :telemetry.execute(
-      [:ket, :ai, :request],
-      %{duration_us: now_us() - t0, overhead_us: 0, ttft_us: nil},
-      Map.merge(target_meta(t), %{
+    record(%{
+      target: t,
+      duration_us: now_us() - t0,
+      org_id: who[:org_id],
+      env_id: who[:env_id],
+      model: model,
+      model_kind: if(format in [:oa_embed, :gm_embed], do: :embedding, else: :chat),
+      ingress_format: format,
+      egress_format: format,
+      attempts: if(t, do: 1, else: 0),
+      usage: usage,
+      usage_estimated: false,
+      finish_reason: finish,
+      error: err,
+      error_message: error_message(value),
+      status: if(err, do: :error, else: :ok),
+      http_status: resp && resp.status,
+      properties: who[:properties] || %{},
+      purpose: who[:purpose]
+    })
+  end
+
+  @doc """
+  Records one call a Ket feature made outside the proxy, like a proxy request: `Ket.AI.Observe.record/1` (its
+  `ai_requests` row at the env's log level, the spend counters, budget alerts), then the `[:ket, :ai, :request]`
+  telemetry event. `fields` are `Observe.record/1`'s; also `target` (a resolved snapshot target: provider, upstream
+  model, alias and catalog prices come from it) and `duration_us`. Defaults: a new `air_` `request_id`, `ts_ms` =
+  now minus the duration, no key, `origin: :ket_feature`, the charge at the target's prices. Property values are
+  stringified. A failure to record never fails the call (logged, `:none`). Returns the effective log level.
+  """
+  @spec record(map()) :: Ket.AI.LogLevel.level()
+  def record(fields) do
+    {t, fields} = Map.pop(fields, :target)
+    duration = fields[:duration_us] || 0
+
+    fields =
+      %{
         request_id: Ket.ID.generate("air"),
-        org_id: who[:org_id],
-        env_id: who[:env_id],
+        ts_ms: System.os_time(:millisecond) - div(duration, 1000),
         key_id: nil,
         key_kind: nil,
-        model: model,
-        model_kind: if(format in [:oa_embed, :gm_embed], do: :embedding, else: :chat),
-        ingress_format: format,
-        egress_format: format,
+        provider_id: nil,
+        upstream_model: nil,
         translated: false,
         stream: false,
         abort_action: nil,
-        usage: usage,
-        usage_estimated: false,
-        finish_reason: finish,
-        error: err,
-        status: if(err, do: :error, else: :ok),
-        http_status: resp && resp.status,
         cache_status: :none,
         saved_usage: nil,
         guardrail_flags: [],
         prompt_version_id: nil,
-        origin: :ket_feature,
-        purpose: who[:purpose]
-      })
+        overhead_us: 0,
+        ttft_us: nil,
+        origin: :ket_feature
+      }
+      |> Map.merge(target_fields(t))
+      |> Map.merge(fields)
+      |> Map.update(:properties, %{}, &Map.new(&1, fn {k, v} -> {to_string(k), to_string(v)} end))
+
+    fields =
+      Map.put_new_lazy(fields, :charge, fn ->
+        Cost.charge(
+          fields[:usage],
+          fields[:prices],
+          fields[:egress_format] || fields[:ingress_format],
+          fields.status
+        )
+      end)
+
+    level = observe(fields)
+
+    :telemetry.execute(
+      [:ket, :ai, :request],
+      Map.take(fields, [:duration_us, :overhead_us, :ttft_us]),
+      Map.drop(fields, [:duration_us, :overhead_us, :ttft_us, :ts_ms, :prices, :charge])
     )
+
+    level
+  end
+
+  defp observe(fields) do
+    fields |> Observe.record() |> elem(0)
+  rescue
+    e ->
+      Logger.warning(
+        "AI request #{fields.request_id} (#{fields[:purpose]}) not recorded: #{Exception.message(e)}"
+      )
+
+      :none
+  end
+
+  defp target_fields(nil), do: %{}
+
+  defp target_fields(t) do
+    %{
+      alias: t[:alias],
+      alias_id: t[:alias_id],
+      provider_id: t.provider.id,
+      provider_slug: t.provider.slug,
+      api_type: t.provider.api_type,
+      upstream_model: t.upstream_model,
+      prices: Cost.prices(t.provider, t.upstream_model)
+    }
   end
 
   defp usage(nil, _format), do: {nil, nil}
@@ -341,18 +420,8 @@ defmodule Ket.AI.Internal do
   defp error_code({:error, %Error{code: c}}), do: c
   defp error_code(_value), do: nil
 
-  defp target_meta(nil),
-    do: %{alias_id: nil, provider_id: nil, api_type: nil, upstream_model: nil, attempts: 0}
-
-  defp target_meta(t) do
-    %{
-      alias_id: t[:alias_id],
-      provider_id: t.provider.id,
-      api_type: t.provider.api_type,
-      upstream_model: t.upstream_model,
-      attempts: 1
-    }
-  end
+  defp error_message({:error, %Error{message: m}}), do: m
+  defp error_message(_value), do: nil
 
   defp now_us, do: System.monotonic_time(:microsecond)
 end

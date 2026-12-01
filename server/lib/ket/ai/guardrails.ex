@@ -713,8 +713,8 @@ defmodule Ket.AI.Guardrails do
   # model checks: {:ok, hit?} | {:error, error}
   defp moderate(_g, [], _ctx), do: {:ok, false}
 
-  defp moderate(%{cfg: %{mode: :endpoint} = c}, texts, ctx) do
-    with {:ok, snap, who} <- call_ctx(ctx),
+  defp moderate(%{cfg: %{mode: :endpoint} = c} = g, texts, ctx) do
+    with {:ok, snap, who} <- call_ctx(ctx, g),
          {:ok, rs} <- Internal.moderate(snap, who, c.model, texts, c.timeout_ms) do
       {:ok, Enum.any?(rs, &moderation_hit?(&1, c))}
     end
@@ -727,8 +727,8 @@ defmodule Ket.AI.Guardrails do
   defp moderation_hit?(r, c),
     do: Enum.any?(c.categories, &((r.scores[&1] || 0) >= c.threshold))
 
-  defp classify(%{cfg: c}, text, ctx) do
-    with {:ok, snap, who} <- call_ctx(ctx),
+  defp classify(%{cfg: c} = g, text, ctx) do
+    with {:ok, snap, who} <- call_ctx(ctx, g),
          {:ok, answer} <- Internal.classify(snap, who, c.model, c.prompt, text, c.timeout_ms) do
       # no verdict (empty, a refusal, thinking that used the budget) is a failed check: `on_error` decides
       case verdict(answer) do
@@ -738,10 +738,20 @@ defmodule Ket.AI.Guardrails do
     end
   end
 
-  defp call_ctx(%{snap: %{} = snap} = ctx),
-    do: {:ok, snap, Map.put(ctx[:who] || %{}, :purpose, "guardrail")}
+  # the request row of a check carries the guardrail and the checked request (`who.request_id`)
+  defp call_ctx(%{snap: %{} = snap} = ctx, g) do
+    who = ctx[:who] || %{}
 
-  defp call_ctx(_),
+    ids =
+      Map.reject(
+        %{guardrail_id: g[:id], parent_request_id: who[:request_id]},
+        &is_nil(elem(&1, 1))
+      )
+
+    {:ok, snap, Map.merge(who, %{purpose: "guardrail", properties: ids})}
+  end
+
+  defp call_ctx(_, _g),
     do: {:error, Error.new(:unsupported_feature, "no model context for this check")}
 
   @doc """

@@ -19,8 +19,8 @@ defmodule Ket.AI.Decide do
      set, so decision calls hit the provider prompt cache. A `decision`-kind target (OpenRouter Decisions, §7.5
      step 6) gets one `choice` question over the candidates or labels (criteria = usage descriptions) or a `noul`
      question; its probabilities fill `confidence`.
-  3. The decision call emits `[:ket, :ai, :request]` with `origin: "ket_feature"`, `purpose: "decision"` and
-     `parent_request_id`.
+  3. The decision call is recorded (`Ket.AI.Internal.record/1`: its `ai_requests` row, spend, the
+     `[:ket, :ai, :request]` event) with `origin: "ket_feature"`, `purpose: "decision"` and `parent_request_id`.
 
   Result: `%{choice, confidence, status}` with `status` `ok`, `cached`, `timeout`, `error`, `low_confidence` or
   `no_decider`; `choice` is nil unless `ok`/`cached` (the script then keeps the requested model). Invalid input is
@@ -67,7 +67,7 @@ defmodule Ket.AI.Decide do
   @doc """
   Runs one decision for `env_id`. Opts: `deadline_mono_ms` (cap), `parent_request_id`, `snap`; for other callers
   (eval judges, #168) `alias` (the deciding model, default `ket.decider`: any alias or `<provider>/<model>`),
-  `purpose` (the request row's, default `decision`) and `with_usage` (the answer also carries `usage` and
+  `purpose` (the request row's, default `decision`), `meta` (the caller's ids, the row's properties) and `with_usage` (the answer also carries `usage` and
   `cost_micros` at the target's catalog price; 0 on a cache hit).
   """
   @spec run(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -593,40 +593,34 @@ defmodule Ket.AI.Decide do
 
   # --- telemetry ----------------------------------------------------------------------------------------------------
 
+  # the decision call's request row (`Ket.AI.Internal.record/1`); the parent request and `meta` are its properties
   defp emit(env_id, t, format, usage, status, t0, opts) do
-    p = t.provider
-    t1 = System.monotonic_time(:microsecond)
-
-    :telemetry.execute(
-      [:ket, :ai, :request],
-      %{duration_us: t1 - t0, overhead_us: 0, ttft_us: nil},
-      %{
-        request_id: Ket.ID.generate("air"),
-        parent_request_id: opts[:parent_request_id],
-        origin: "ket_feature",
-        purpose: opts[:purpose] || "decision",
-        org_id: p.org_id,
-        env_id: env_id,
-        key_id: nil,
-        key_kind: nil,
-        model: opts[:alias] || "ket.decider",
-        alias_id: t[:alias_id],
-        provider_id: p.id,
-        api_type: p.api_type,
-        upstream_model: t.upstream_model,
-        ingress_format: format,
-        egress_format: format,
-        translated: false,
-        stream: false,
-        attempts: 1,
-        abort_action: nil,
-        usage: usage,
-        usage_estimated: usage == nil,
-        finish_reason: nil,
-        status: status,
-        error: if(status == :ok, do: nil, else: :upstream_error)
-      }
-    )
+    Internal.record(%{
+      target: t,
+      duration_us: System.monotonic_time(:microsecond) - t0,
+      parent_request_id: opts[:parent_request_id],
+      origin: "ket_feature",
+      purpose: opts[:purpose] || "decision",
+      org_id: t.provider.org_id,
+      env_id: env_id,
+      model: opts[:alias] || "ket.decider",
+      ingress_format: format,
+      egress_format: format,
+      attempts: 1,
+      usage: usage,
+      usage_estimated: usage == nil,
+      finish_reason: nil,
+      status: status,
+      error: if(status == :ok, do: nil, else: :upstream_error),
+      properties:
+        Map.merge(
+          Keyword.get(opts, :meta, %{}),
+          if(opts[:parent_request_id],
+            do: %{parent_request_id: opts[:parent_request_id]},
+            else: %{}
+          )
+        )
+    })
   end
 
   defp stringify(m), do: Map.new(m, fn {k, v} -> {to_string(k), v} end)

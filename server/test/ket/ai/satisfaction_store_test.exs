@@ -309,6 +309,20 @@ defmodule Ket.AI.SatisfactionStoreTest do
     assert w.conversation_id == cnv and w.messages == 2
   end
 
+  test "a judge call is one request row, counted once", c do
+    map!(c, "ket.judge", "gpt")
+    Ket.Test.AIRecorded.attach()
+
+    assert {:ok, %{satisfaction: 4}} =
+             Judge.run(c.env, {"how do I sort", "use sorted()", "thanks!"},
+               parent_request_id: "air_parent"
+             )
+
+    row = Ket.Test.AIRecorded.recorded_once("judge")
+    assert row.properties == %{"parent_request_id" => "air_parent"}
+    assert Ket.Test.AIRecorded.env_requests(c.env) == 1
+  end
+
   test "the sampled judge rates the previous exchange through ket.judge; settings gate it", c do
     map!(c, "ket.judge", "gpt")
 

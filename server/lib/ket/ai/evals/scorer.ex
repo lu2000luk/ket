@@ -235,7 +235,14 @@ defmodule Ket.AI.Evals.Scorer do
         alias: model,
         purpose: "eval",
         with_usage: true,
-        parent_request_id: ctx[:request_id]
+        parent_request_id: ctx[:request_id],
+        meta:
+          %{
+            eval_run_id: ctx[:run_id],
+            eval_item_id: ctx[:item_id],
+            online_eval_id: ctx[:online_eval_id]
+          }
+          |> Map.reject(fn {_k, v} -> is_nil(v) end)
       )
 
     cost = a[:cost_micros] || 0

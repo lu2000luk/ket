@@ -658,6 +658,29 @@ defmodule Ket.FeedbackSurveysTriageTest do
       %{ids: ids}
     end
 
+    test "each triage call is one request row, counted once, naming what it triaged", c do
+      {:ok, _} =
+        op(c, "feedback_settings.update", %{
+          "project_id" => c.prj.id,
+          "env_id" => c.env.id,
+          "ai_triage" => true,
+          "sentiment_options" => @glad
+        })
+
+      Ket.Test.AIRecorded.attach()
+      assert {:ok, 3} = FeedbackTriage.run(c.env.id)
+
+      rows = Ket.Test.AIRecorded.recorded_all()
+      assert length(rows) >= 2
+      assert Enum.all?(rows, &(&1.origin == :ket_feature and &1.purpose == "feedback_triage"))
+      [label | _] = rows
+
+      assert label.properties["feedback_ids"] |> String.split(",") |> Enum.sort() ==
+               Enum.sort(c.ids)
+
+      assert Ket.Test.AIRecorded.env_requests(c.env.id) == length(rows)
+    end
+
     test "off by default; labels use the configured options; clusters, search and the embedding mirror",
          c do
       [a, b, d] = c.ids

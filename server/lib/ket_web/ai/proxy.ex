@@ -476,7 +476,7 @@ defmodule KetWeb.AI.Proxy do
          # a preset or variant may have rewritten the body (04 §25.1)
          req = %{req | body: Map.get(plan, :body, req.body)},
          {:ok, req, plan} <- templating(snap, req, plan, auth, conn),
-         {:ok, req, plan, guard} <- pre_guard(snap, req, plan, auth, requested),
+         {:ok, req, plan, guard} <- pre_guard(snap, req, plan, {auth, rid}, requested),
          sticky_key = Sticky.key(format, req.body, conn.req_headers),
          {[t | _] = targets, sticky} <-
            Sticky.order(plan.targets, auth.env_id, sticky_key,
@@ -949,7 +949,7 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp pre_guard(snap, req, plan, auth, requested) do
+  defp pre_guard(snap, req, plan, {auth, rid}, requested) do
     models = Enum.uniq([requested, req.model])
     pre = Guardrails.applicable(snap.guardrails, :pre, models, auth.key_id)
     post = Guardrails.applicable(snap.guardrails, :post, models, auth.key_id)
@@ -957,10 +957,10 @@ defmodule KetWeb.AI.Proxy do
 
     if pre == [],
       do: {:ok, req, plan, guard},
-      else: run_pre(pre, snap, decoded(req), {plan, auth, guard})
+      else: run_pre(pre, snap, decoded(req), {plan, auth, guard}, rid)
   end
 
-  defp run_pre(pre, snap, req, {plan, auth, guard}) do
+  defp run_pre(pre, snap, req, {plan, auth, guard}, rid) do
     with {:ok, _} <- json_object(req.body),
          {:ok, r} <-
            Guardrails.pre(pre, %{
@@ -968,7 +968,7 @@ defmodule KetWeb.AI.Proxy do
              body: req.body,
              est_input_tokens: req.est_input_tokens,
              snap: snap,
-             who: %{org_id: auth.org_id, env_id: auth.env_id}
+             who: %{org_id: auth.org_id, env_id: auth.env_id, request_id: rid}
            }) do
       req = if r.changed, do: rebody(req, r.body), else: req
       pre_route(r.route, snap, req, {plan, auth, %{guard | back: r.back, flags: r.flags}})
@@ -1712,7 +1712,9 @@ defmodule KetWeb.AI.Proxy do
   defp semantic(conn, %{semantic: %{partition: _} = plan} = ctx) do
     env_id = ctx.auth.env_id
 
-    case SemanticCache.lookup(plan, ctx.snap, %{org_id: ctx.auth.org_id, env_id: env_id}) do
+    who = %{org_id: ctx.auth.org_id, env_id: env_id, properties: %{parent_request_id: ctx.rid}}
+
+    case SemanticCache.lookup(plan, ctx.snap, who) do
       {:hit, value, sim, _vector} ->
         Cache.count(env_id, :semantic_hit)
         hit(conn, %{ctx | semantic: Map.merge(plan, %{status: :hit, similarity: sim})}, value)
@@ -2267,7 +2269,10 @@ defmodule KetWeb.AI.Proxy do
 
   # model checks in guardrails call through the request's snapshot (#167)
   defp guard_ctx(ctx),
-    do: %{snap: ctx.snap, who: %{org_id: ctx.auth.org_id, env_id: ctx.auth.env_id}}
+    do: %{
+      snap: ctx.snap,
+      who: %{org_id: ctx.auth.org_id, env_id: ctx.auth.env_id, request_id: ctx.rid}
+    }
 
   defp store(ctx, value) do
     v =
