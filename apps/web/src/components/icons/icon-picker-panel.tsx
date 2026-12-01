@@ -14,7 +14,7 @@ import {
   Smile,
   Volleyball,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
@@ -60,10 +60,9 @@ const SVGS = emojiStore(EMOJI, async (chunk) => {
 });
 // the first screen's chunk loads with this one
 SVGS.ensure(EMOJI[0]?.[1][0]?.[0] ?? "");
-// rendered directly once loaded (see icon-picker.tsx)
-let iconsTab: typeof import("./icons-tab") | undefined;
-const loadIcons = () => import("./icons-tab").then((m) => (iconsTab = m));
-const LazyIconsTab = lazy(loadIcons);
+// held in state once loaded, not lazy + Suspense (see icon-picker.tsx)
+type IconsTabType = typeof import("./icons-tab")["default"];
+const loadIcons = () => import("./icons-tab").then((m) => m.default);
 
 const GROUP_ICONS: Record<string, LucideIcon> = {
   "smileys-emotion": Smile,
@@ -95,22 +94,22 @@ export default function IconPickerPanel({
   );
   // read once per open: picks made while it is open show up next time (rows never move under the pointer)
   const [recent] = useState(() => readRecent(member));
-  // chosen when the tab opens (the Icons panel is unmounted while another tab shows)
-  const [IconsTab, setIconsTab] = useState(() => iconsTab?.default ?? LazyIconsTab);
-  // the Icons tab's chunk (the Lucide set) loads once the emoji are up
+  const [IconsTab, setIconsTab] = useState<IconsTabType | null>(null);
+  // the Icons tab's chunk (the Lucide set) loads once the emoji are up, at once when it is the first tab
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per open
   useEffect(() => {
-    const id = setTimeout(loadIcons, 500);
+    const id = setTimeout(
+      () =>
+        loadIcons().then(
+          (c) => setIconsTab(() => c),
+          () => {},
+        ),
+      tab === "icons" ? 0 : 500,
+    );
     return () => clearTimeout(id);
   }, []);
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(v) => {
-        if (v === "icons" && iconsTab) setIconsTab(() => iconsTab?.default ?? LazyIconsTab);
-        setTab(v as PickerTab);
-      }}
-      className="gap-2"
-    >
+    <Tabs value={tab} onValueChange={(v) => setTab(v as PickerTab)} className="gap-2">
       <div className="flex items-center justify-between gap-2 border-b px-2">
         <TabsList className="w-auto border-b-0">
           <TabsTab value="emoji">{t("icons.emoji")}</TabsTab>
@@ -131,19 +130,17 @@ export default function IconPickerPanel({
         />
       </TabsPanel>
       <TabsPanel value="icons">
-        <Suspense
-          fallback={
-            <div className="flex h-[22.5rem] items-center justify-center">
-              <Spinner className="text-muted-foreground" />
-            </div>
-          }
-        >
+        {IconsTab ? (
           <IconsTab
             recent={recent}
             current={value?.type === "icon" ? value : null}
             onPick={onPick}
           />
-        </Suspense>
+        ) : (
+          <div className="flex h-[22.5rem] items-center justify-center">
+            <Spinner className="text-muted-foreground" />
+          </div>
+        )}
       </TabsPanel>
       <TabsPanel value="upload">
         <UploadTab recent={recent} onPick={onPick} />

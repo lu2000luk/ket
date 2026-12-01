@@ -2,15 +2,7 @@
 // the title showing the icon (or the entity's own icon, muted, when there is none), opening the icon picker. The
 // picker body is a lazy chunk (emoji data, Lucide set). The pick shows at once and rolls back when the save fails.
 import { useLocation, useRouteContext } from "@tanstack/react-router";
-import {
-  type ComponentProps,
-  type ComponentType,
-  lazy,
-  Suspense,
-  useContext,
-  useEffect,
-  useState,
-} from "react";
+import { useContext, useEffect, useState } from "react";
 import { PageIcon } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
@@ -27,11 +19,10 @@ import {
 } from "./entity-icon";
 import { rememberIcon } from "./picker-model";
 
-// once loaded, the panel renders directly: a lazy component suspends on every first render, and React holds a
-// revealed Suspense boundary back for ~300 ms
-let loaded: typeof import("./icon-picker-panel") | undefined;
-const loadPanel = () => import("./icon-picker-panel").then((m) => (loaded = m));
-const LazyPanel = lazy(loadPanel);
+// The panel's chunk, held in state rather than through lazy + Suspense: React holds a Suspense boundary's content
+// back for ~300 ms after its fallback showed, which would delay every first open
+type PanelType = typeof import("./icon-picker-panel")["default"];
+const loadPanel = () => import("./icon-picker-panel").then((m) => m.default);
 
 const iconKey = (i: IconSpec | null | undefined) =>
   i ? `${i.type}:${i.value}:${i.color ?? ""}` : "";
@@ -62,10 +53,15 @@ export function EntityIconButton({
   const { me } = useRouteContext({ from: "/$org/$project/$env" });
   const member = me.member.id;
   const [open, setOpen] = useState(false);
-  // chosen on open, so the panel never changes type (and state) while it shows
-  const [Panel, setPanel] = useState<ComponentType<ComponentProps<typeof LazyPanel>>>(
-    () => LazyPanel,
-  );
+  const [Panel, setPanel] = useState<PanelType | null>(null);
+  // a failed load is tried again on the next hover, focus or open
+  const load = () => {
+    if (!Panel)
+      loadPanel().then(
+        (p) => setPanel(() => p),
+        () => {},
+      );
+  };
   // the pick being saved: shown at once (an upload as its local data URL), then the stored icon until the entity's
   // refetch brings a new icon (`saved`), or dropped when the save fails
   const [pending, setPending] = useState<{ icon: IconSpec | null; saved?: boolean } | null>(null);
@@ -87,9 +83,10 @@ export function EntityIconButton({
   }, [publish, key, path]);
   useEffect(() => () => publish?.(null), [publish]);
   // the picker's chunks load soon after the page, so the first open draws at once
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per page, unless read-only
   useEffect(() => {
     if (disabled) return;
-    const id = setTimeout(loadPanel, 1000);
+    const id = setTimeout(load, 1000);
     return () => clearTimeout(id);
   }, [disabled]);
 
@@ -129,7 +126,7 @@ export function EntityIconButton({
     <Popover
       open={open}
       onOpenChange={(o) => {
-        if (o && loaded) setPanel(() => loaded?.default ?? LazyPanel);
+        if (o) load();
         setOpen(o);
       }}
     >
@@ -141,8 +138,8 @@ export function EntityIconButton({
             aria-label={shown ? t("icons.change") : t("icons.add")}
             className="shrink-0"
             // the picker's chunks start loading before the click
-            onPointerEnter={loadPanel}
-            onFocus={loadPanel}
+            onPointerEnter={load}
+            onFocus={load}
           />
         }
       >
@@ -157,15 +154,13 @@ export function EntityIconButton({
         aria-label={t("icons.picker")}
         className="w-[25.5rem] max-w-[calc(100vw-2rem)] [--viewport-inline-padding:0px] [&_[data-slot=popover-viewport]]:py-0"
       >
-        <Suspense
-          fallback={
-            <div className="flex h-[25rem] items-center justify-center">
-              <Spinner className="text-muted-foreground" />
-            </div>
-          }
-        >
+        {Panel ? (
           <Panel value={shown} member={member} onPick={save} onRemove={() => save(null)} />
-        </Suspense>
+        ) : (
+          <div className="flex h-[25rem] items-center justify-center">
+            <Spinner className="text-muted-foreground" />
+          </div>
+        )}
       </PopoverPopup>
     </Popover>
   );
