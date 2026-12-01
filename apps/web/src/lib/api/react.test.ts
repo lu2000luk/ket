@@ -17,6 +17,18 @@ describe("invalidateOp (08 §2.6)", () => {
     expect(stale).toEqual([keys[0], keys[1]]);
   });
 
+  it("refreshes the lists a resource is shown in (direct access in the catalog)", async () => {
+    const qc = new QueryClient();
+    const keys = [
+      ["ai_catalog.list", { env_id: "e1" }],
+      ["ai_catalog.list", { env_id: "e2" }],
+      ["ai_providers.list", { env_id: "e1" }],
+    ];
+    for (const k of keys) qc.setQueryData(k, {});
+    await invalidateOp(qc, "ai_direct_models.set", { env_id: "e1" });
+    expect(keys.filter((k) => qc.getQueryState(k)?.isInvalidated)).toEqual([keys[0]]);
+  });
+
   it("does not re-run analytics results when a definition changes", async () => {
     const qc = new QueryClient();
     const keys = [

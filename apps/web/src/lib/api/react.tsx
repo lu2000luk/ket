@@ -27,6 +27,8 @@ export function useApi(): Api {
 
 const SCOPE_KEYS = ["org_id", "project_id", "env_id"] as const;
 const resource = (name: string) => name.split(".")[0];
+// resources whose rows show up in another resource's lists (the catalog shows each model's direct access)
+const SHOWN_IN: Record<string, string[]> = { ai_direct_models: ["ai_catalog"] };
 // results of analytics runs, not definitions: a save must not re-run a (possibly minutes-long) query
 const COMPUTE = new Set([
   "insights.query",
@@ -66,6 +68,7 @@ export function invalidateOp(qc: QueryClient, name: string, input: OpInput = {})
       // the "Changed by the agent" line of an object goes when anyone else changes it
       const same =
         resource(n) === resource(name) ||
+        SHOWN_IN[resource(name)]?.includes(resource(n)) ||
         (n === "agent.changes_get" && i?.resource_type === resource(name));
       if (!same) return false;
       return SCOPE_KEYS.every((k) => !i?.[k] || !input[k] || i[k] === input[k]);
