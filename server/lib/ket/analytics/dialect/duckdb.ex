@@ -437,6 +437,7 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   @impl true
   def json_array_field(col, key, field) do
     path = lit("$.#{key}[*].#{field}")
+
     # a BLOB column (`Layout`'s compressed-String columns, e.g. crash payloads) as UTF-8 text; bytes that are not
     # UTF-8 (a zstd payload) read as no keys instead of failing the statement
     text = "try(decode(CAST(#{col} AS BLOB)))"

@@ -326,7 +326,8 @@ defmodule Ket.Analytics.Migrate do
   defp quote_ident(s, name), do: s.backend.dialect().quote_ident(name)
 
   defp query(%__MODULE__{} = s, sql, params) do
-    s.backend.query({sql, params}, conn: s.conn, timeout: @timeout)
+    # the target's statements write (checkpoints, truncates); a DuckDB owner reads only without `write: true`
+    s.backend.query({sql, params}, conn: s.conn, timeout: @timeout, write: s.role == :target)
   catch
     :exit, reason -> {:error, {:exit, reason}}
   end

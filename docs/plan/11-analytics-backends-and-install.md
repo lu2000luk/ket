@@ -272,6 +272,8 @@ Boot preflight (`Ket.Config.preflight/2`): `duckdb` with `KET_CH_CLUSTER`, a `KE
 - Test `analytics_migrations_parity_test.exs`: every CH version exists for both backends; every `CREATE TABLE` exists in all three with the same column names in the same order (types per §4.2) and the same headers; every rollup spec in `Ket.Analytics.Rollups` matches the CH MV text it replaces.
 - `Ket.Analytics.Schema` (generated at compile time from the CH migrations plus a small per-table override map) supplies the column lists, logical types, keys, TTL expressions and rollups the writers, Janitor, DSR and `ket migrate` use, so none of them hard-codes a table again.
 
+As built (track I, #207): master's `0176`–`0178` and #209's `0209` got their twins during the verification. The added columns sit in the existing `CREATE TABLE`s (`ai_requests` and `stage_ai_requests` of 0005, `script_invocations` of 0057), so those versions are `ket:noop`; `0178` creates `user_platforms` on both backends. A DuckDB or Doris database starts at the final schema, so ClickHouse backfill and repair statements (0178's `INSERT … SELECT` into `user_platforms` and `users`) have no twin. The 0178 MV changes (latest non-empty country/OS/app version in `users`, the same per column in `user_devices`, and the new `user_platforms_mv`) are writer rollup specs (`arg_max_if … <> ''`) on DuckDB and `max_by_state(if(x != '', x, NULL), …)` statements on Doris.
+
 ### 6.2 Migrator per backend
 
 - DuckDB: one transaction per version (DuckDB DDL is transactional), bookkeeping `schema_migrations`; runs inside the owning node at boot before the pools start (same place as today).

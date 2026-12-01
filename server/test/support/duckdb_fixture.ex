@@ -25,9 +25,10 @@ defmodule Ket.DuckDBFixture do
     %{duck: name, duck_path: path, duck_dir: dir}
   end
 
-  @doc "The rows of a statement on the owner (raises on error)."
+  @doc "The rows of a statement on the owner (raises on error); a fixture write goes through the owner's writer."
   def q(owner, sql, params \\ %{}) do
-    {:ok, r} = DuckDB.query({sql, params}, conn: owner)
+    write = Regex.match?(~r/\A\s*(INSERT|UPDATE|DELETE)\b/i, sql)
+    {:ok, r} = DuckDB.query({sql, params}, conn: owner, write: write)
     r.rows
   end
 

@@ -133,8 +133,13 @@ defmodule Ket.Migrate.AnalyticsMigrateTest do
     {0, _, _} = run(~w(migrate clickhouse duckdb --from-url #{c.ch_url} --to-url #{path} --yes))
 
     with_side(duck(path), :target, fn s ->
-      {:ok, _} = DuckDB.query({"DELETE FROM events WHERE distinct_id = 'e5'", %{}}, conn: s.conn)
-      {:ok, _} = DuckDB.query({"DELETE FROM ket_migrate_runs", %{}}, conn: s.conn)
+      {:ok, _} =
+        DuckDB.query({"DELETE FROM events WHERE distinct_id = 'e5'", %{}},
+          conn: s.conn,
+          write: true
+        )
+
+      {:ok, _} = DuckDB.query({"DELETE FROM ket_migrate_runs", %{}}, conn: s.conn, write: true)
     end)
 
     {3, out, err} =

@@ -386,8 +386,10 @@ defmodule Ket.Analytics.DuckDB do
       estimate: estimate?
     }
 
-    # only the read pool is SELECT-only; an owner of its own (`ket migrate`'s target, a test's file) is the caller's
-    read? = Keyword.get(opts, :conn, :read) == :read
+    # reads are SELECT-only; `write: true` writes through a named owner (`ket migrate`'s target)
+    read? =
+      Keyword.get(opts, :conn, :read) not in [:write, :batch] and
+        not Keyword.get(opts, :write, false)
 
     run(time_limit(opts, settings), fn c ->
       with :ok <- search_path(c, path),
@@ -600,7 +602,8 @@ defmodule Ket.Analytics.DuckDB do
   defp run(opts, fun) do
     pool = Keyword.get(opts, :conn, :read)
 
-    if pool in [:write, :batch] and not Keyword.get(opts, :read_only, false) do
+    if (pool in [:write, :batch] or Keyword.get(opts, :write, false)) and
+         not Keyword.get(opts, :read_only, false) do
       write(opts, fun)
     else
       timeout = Keyword.get(opts, :timeout, if(pool == :batch, do: 600_000, else: 30_000))
