@@ -12,5 +12,12 @@ export default defineConfig({
     restoreMocks: true,
     // a multi-step route test is ~2 s of real rendering here and several times that on a loaded CI runner
     testTimeout: 20_000,
+    // Monaco under happy-dom, not our code: its overview ruler finds no 2D canvas, and its WebKit clipboard
+    // workaround cancels promises happy-dom's clipboard never reads
+    onUnhandledError: (e) =>
+      !(
+        (e.stack ?? "").includes("monaco-editor") &&
+        (e.name === "Canceled" || (e.stack ?? "").includes("decorationsOverviewRuler"))
+      ),
   },
 });
