@@ -27,7 +27,8 @@
       "!apps/web/src/lib/utils.ts",
       "!apps/web/src/components/icons/emoji-data.json",
       "!apps/web/public/emoji",
-      "!.claude"
+      "!.claude",
+      "!packages/setup-cli/src/env-catalog.ts"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },

@@ -19,7 +19,7 @@ defmodule Ket.Boot do
         url -> [{Ket.Repo, url: url, pool_size: boot[:app_db_pool_size]}]
       end
 
-    # every node with an app DB beats, so `ket migrate` can refuse while one runs (11 ง10.3)
+    # every node with an app DB beats, so `ket migrate` can refuse while one runs (11 ยง10.3)
     heartbeat = if boot[:app_db_url], do: [Ket.Boot.Heartbeat], else: []
 
     # migrate before the analytics pools: they connect eagerly and the database may not exist yet
