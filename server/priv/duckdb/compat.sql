@@ -269,7 +269,8 @@ CREATE OR REPLACE MACRO {database}.JSONAllPathsWithTypes(j) AS
       WHEN 'BIGINT' THEN 'Int64' WHEN 'UBIGINT' THEN 'UInt64' WHEN 'DOUBLE' THEN 'Float64'
       WHEN 'VARCHAR' THEN 'String' WHEN 'BOOLEAN' THEN 'Bool' ELSE json_type(j, '$."' || replace(k, '"', '\"') || '"') END}));
 CREATE OR REPLACE MACRO {database}.JSONExtractString(j, k) AS coalesce(json_extract_string(j, '$."' || k || '"'), ''),
-  (j) AS CASE WHEN json_type(CAST(j AS JSON)) = 'VARCHAR' THEN json_extract_string(j, '$') ELSE '' END;
+  -- TRY_CAST: a non-JSON value is '' like ClickHouse, never a conversion error for the whole scan
+  (j) AS coalesce(CASE WHEN json_type(TRY_CAST(j AS JSON)) = 'VARCHAR' THEN json_extract_string(TRY_CAST(j AS JSON), '$') END, '');
 -- (key, value) tuples of the top-level keys; the type argument is ClickHouse's and is read as text
 CREATE OR REPLACE MACRO {database}.JSONExtractKeysAndValues(j, t) AS
   list_transform(coalesce(json_keys(j), []), lambda k: row(k, json_extract_string(j, '$."' || k || '"')));

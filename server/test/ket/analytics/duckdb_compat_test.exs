@@ -99,4 +99,14 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
            SELECT sumMap([k], [CAST(v AS DOUBLE)]) FROM (SELECT * FROM (VALUES (1, 2.0), (1, -2.0), (3, 1.0), (2, 0.5)) AS t(k, v))
            """) == [[[[2, 3], [0.5, 1.0]]]]
   end
+
+  test "one-argument JSONExtractString reads a JSON string and returns '' for anything else" do
+    %{duck: duck} = Ket.DuckDBFixture.start()
+
+    # ClickHouse: 'ads' (not JSON), '{"a":1}', '1', NULL-free: '', '', '', and the string itself for '"pro"'
+    assert Ket.DuckDBFixture.q(duck, """
+           SELECT list(JSONExtractString(v) ORDER BY i)
+           FROM (VALUES (1, 'ads'), (2, '"pro"'), (3, '{"a":1}'), (4, '1'), (5, 'a@x.io')) AS t(i, v)
+           """) == [[["", "pro", "", "", ""]]]
+  end
 end

@@ -118,7 +118,8 @@ defmodule Ket.Policies.Assign do
 
   defp vectors(ctx) do
     """
-    SELECT user_id AS u, vec, cluster FROM #{ctx.database}.user_behavior_vectors FINAL
+    SELECT user_id AS u, arrayMap(x -> toFloat64(x), vec) AS vec, cluster
+    FROM #{ctx.database}.user_behavior_vectors FINAL
     WHERE env_id = {env:UUID} AND space_id = {space:UUID} AND model_version = {mv:UInt32}
       AND version > {wmin:UInt64} AND version <= {wmax:UInt64}
     """
