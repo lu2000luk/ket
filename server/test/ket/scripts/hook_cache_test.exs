@@ -166,6 +166,16 @@ defmodule Ket.Scripts.HookCacheTest do
     assert Cache.ttl_ms(%{cache_ttl_ms: 5_000}) == 5_000
   end
 
+  test "a resolveAlias key always includes the alias, declared or not" do
+    s = %{env_id: Ket.ID.generate("env"), hook: "ai.onRequest.resolveAlias"}
+    h = %{deps: ["env"]}
+    t = %{version_key: "scv_ok:1"}
+    key = fn hook, alias -> Cache.key(h, t, %{"alias" => alias}, %{s | hook: hook}) end
+
+    refute key.(s.hook, "a") == key.(s.hook, "b")
+    assert key.(@hook, "a") == key.(@hook, "b")
+  end
+
   # --- the read-only bridge -------------------------------------------------------------------------------------
 
   describe "the bridge of a hook with deps" do

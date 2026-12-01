@@ -531,6 +531,7 @@ defmodule KetWeb.AIRoutingTest do
         "chain" -> {:ok, "$$ket:alias=hop1", []}
         "loop" -> {:ok, "$$ket:alias=loop", []}
         "unknown" -> {:ok, "$$ket:alias=nope", []}
+        "budget" -> {:ok, List.duplicate("$$ket:alias=hop1", 5), []}
         _ -> {:ok, nil, []}
       end
     end
@@ -660,5 +661,51 @@ defmodule KetWeb.AIRoutingTest do
     assert r.status == 500
     assert %{"error" => %{"code" => "alias_loop"}} = JSON.decode!(r.body)
     refute_received {:mock_request, _}
+  end
+
+  test "a requested placeholder runs resolveAlias for a secret key only; a virtual key gets a table lookup",
+       c do
+    map!(c, "default", [{"oai", "gpt", %{}}])
+    allow(c, "or", "direct")
+    late_bound!(c)
+
+    r = chat(c, "$$ket:alias=hop1")
+    assert r.status == 200
+    assert h(r, "ket-model") == "or/direct"
+    {_, meta} = event()
+    assert [%{decision: %{alias: "hop1", model: "or/direct"}}] = stage_4b(meta)
+
+    runs = fn ->
+      Dispatch.stats(c.env)["ai.onRequest.resolveAlias"].counts |> Map.values() |> Enum.sum()
+    end
+
+    before = runs.()
+
+    # a virtual key (an end user's) allowed to name the placeholder still gets no resolveAlias run
+    {:ok, %{token: vk}} =
+      Ket.Ops.run("ai_virtual_keys.create", %Ket.Actor{kind: :system, id: "system"}, %{
+        "env_id" => c.env,
+        "name" => "vk",
+        "allowed_aliases" => ["$$ket:alias=hop1"]
+      })
+
+    r = chat(%{c | sk: vk}, "$$ket:alias=hop1")
+    assert r.status == 404, r.body
+    assert %{"error" => %{"code" => "unknown_model"}} = JSON.decode!(r.body)
+    assert runs.() == before
+  end
+
+  test "resolveAlias runs at most 8 times per request; entries past the budget fall back to the table",
+       c do
+    map!(c, "default", [{"oai", "gpt", %{}}])
+    allow(c, "or", "direct")
+    late_bound!(c)
+
+    # 5 placeholders of 2 hook runs each: the 5th (unknown to the table) is dropped from the chain
+    r = say(c, "budget")
+    assert r.status == 200
+    assert h(r, "ket-model") == "or/direct"
+    {_, meta} = event()
+    assert length(stage_4b(meta)) == 4
   end
 end
