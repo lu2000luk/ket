@@ -4,6 +4,19 @@
 // and the ranked breakdown of the same grouping, with prompt-cache hits and savings per alias / provider / model
 // (ai_spend.cache, owner item 3i). `?group=`, `?metric=` and `?range=` live in the URL.
 import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  Activity,
+  AppWindow,
+  Bot,
+  CircleDollarSign,
+  Hash,
+  KeyRound,
+  type LucideIcon,
+  Server,
+  Sigma,
+  Tag,
+  User,
+} from "lucide-react";
 import { aiBase, Cost, Mono, QLink, ShareBar, useBounds } from "@/components/ai-obs/parts";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import type { Columns } from "@/components/charts/data";
@@ -36,6 +49,21 @@ const GROUPS = ["none", "alias", "model", "provider", "key", "user", "app"] as c
 type Group = (typeof GROUPS)[number];
 const METRICS = ["cost", "requests", "tokens"] as const;
 type Metric = (typeof METRICS)[number];
+const METRIC_ICON: Record<Metric, LucideIcon> = {
+  cost: CircleDollarSign,
+  requests: Activity,
+  tokens: Hash,
+};
+const GROUP_ICON: Record<Group, LucideIcon> = {
+  none: Sigma,
+  alias: Tag,
+  model: Bot,
+  provider: Server,
+  key: KeyRound,
+  user: User,
+  app: AppWindow,
+};
+const icon = (I: LucideIcon) => <I aria-hidden />;
 
 const metricValue = (m: Metric) => (r: SpendRow | SpendWindow) =>
   m === "cost" ? (r.cost_micros ?? 0) : m === "requests" ? (r.requests ?? 0) : (r.tokens ?? 0);
@@ -238,7 +266,11 @@ function SpendPage() {
           <Choice
             label={t("aio.metric")}
             value={metric}
-            options={METRICS.map((m) => ({ value: m, label: t(`aio.metric_${m}` as MessageKey) }))}
+            options={METRICS.map((m) => ({
+              value: m,
+              label: t(`aio.metric_${m}` as MessageKey),
+              icon: icon(METRIC_ICON[m]),
+            }))}
             onChange={(m) => setMetric(m === "cost" ? undefined : m)}
           />
           <Choice
@@ -246,6 +278,7 @@ function SpendPage() {
             value={group}
             options={GROUPS.map((g) => ({
               value: g,
+              icon: icon(GROUP_ICON[g]),
               label:
                 g === "none"
                   ? t("aio.group_total")
