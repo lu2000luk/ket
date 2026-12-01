@@ -619,7 +619,9 @@ function InvocationDetail({
           t("invocations.node"),
           `${inv.node ?? "—"}${inv.cold ? ` (${t("invocations.cold")})` : ""}`,
         ],
-        ...(inv.cache ? ([[t("invocations.cache"), String(inv.cache)]] as [string, ReactNode][]) : []),
+        ...(inv.cache
+          ? ([[t("invocations.cache"), String(inv.cache)]] as [string, ReactNode][])
+          : []),
       ]
     : [];
 

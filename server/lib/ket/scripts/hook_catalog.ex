@@ -207,7 +207,7 @@ defmodule Ket.Scripts.HookCatalog do
      "an eval dataset preprocess (dry run or apply) sends a batch of 1-200 entries to the chosen script " <>
        "(04 §15.3)", "the batch is written to the new dataset", {10_000, 60_000}, :closed,
      "DatasetPreprocessContext", "DatasetEntry[] | undefined", [],
-     no_background: true, fanout: :pick}
+     no_background: true, fanout: :pick},
     {41, "ai.onRequest.resolveAlias", "ai.onRequest.resolveAlias", :ai,
      "stage 4b of the routing pipeline: a $$ket:alias=<alias> placeholder is resolved (04 §7.3b, R-27)",
      "routing", {20, 200}, :open, "ResolveAliasContext", "AliasResolution", [],

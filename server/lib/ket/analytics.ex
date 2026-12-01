@@ -65,11 +65,11 @@ defmodule Ket.Analytics do
 
   @doc "The migration versions the database lacks (`ket schema status`); `{:error, reason}` when unreachable."
   @spec pending_versions(keyword) :: {:ok, [pos_integer]} | {:error, term}
-  def pending_versions(boot \ boot()), do: backend(boot).pending_versions(boot)
+  def pending_versions(boot \\ boot()), do: backend(boot).pending_versions(boot)
 
   @doc "One round trip to the server (`ket doctor`): `%{version: \"25.8…\", now: DateTime}`."
   @spec server_info(keyword) :: {:ok, %{version: String.t(), now: DateTime.t()}} | {:error, term}
-  def server_info(boot \ boot()), do: backend(boot).server_info(boot)
+  def server_info(boot \\ boot()), do: backend(boot).server_info(boot)
 
   @doc "True when this node runs the backend's pools."
   @spec running?() :: boolean

@@ -36,6 +36,7 @@ defmodule Ket.Agent do
   use Boundary,
     deps: [
       Ket.AI,
+      Ket.Analytics,
       Ket.Actor,
       Ket.Audit,
       Ket.Authz,
