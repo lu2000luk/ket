@@ -17,6 +17,9 @@ defmodule Ket.Analytics.DuckDB.Compat do
   String literals, quoted identifiers and comments are masked before any rewrite, so their text never changes.
   """
 
+  alias Ket.Analytics.Dialect.DuckDB, as: DuckDBDialect
+  alias Ket.Analytics.DuckDB.Layout
+
   @parametric ~w(quantile quantiles quantileExact quantilesExact quantileIf quantilesIf quantileIfState
                  quantileIfMerge quantilesStateIf quantilesMerge groupUniqArray groupUniqArrayIf groupArray
                  groupArraySorted windowFunnel)
@@ -31,6 +34,7 @@ defmodule Ket.Analytics.DuckDB.Compat do
     |> parametric()
     |> multi_lambdas()
     |> multi_ifs()
+    |> maps()
     |> array_join()
     |> limit_by()
     |> json_paths()
@@ -105,7 +109,7 @@ defmodule Ket.Analytics.DuckDB.Compat do
       ~r/\b(uniqMerge|argMaxIfMerge|argMaxMerge|argMinIfMerge|argMinMerge)\(([\w.]+)\)/,
       text,
       fn
-        _, f, col -> Ket.Analytics.Dialect.DuckDB.merge(Map.fetch!(@merges, f), col)
+        _, f, col -> DuckDBDialect.merge(Map.fetch!(@merges, f), col)
       end
     )
   end
@@ -263,7 +267,7 @@ defmodule Ket.Analytics.DuckDB.Compat do
       "coalesce(list_slice(list(#{x} ORDER BY #{x}) FILTER (WHERE #{x} IS NOT NULL), 1, #{n}), [])"
 
   defp aggregate("windowFunnel", [w], [ts | conds]),
-    do: Ket.Analytics.Dialect.DuckDB.window_funnel_expr(w, ts, conds)
+    do: DuckDBDialect.window_funnel_expr(w, ts, conds)
 
   defp aggregate(name, params, args),
     do:
@@ -313,14 +317,20 @@ defmodule Ket.Analytics.DuckDB.Compat do
     with [x, t] <- args(inner),
          [_, i] <- Regex.run(~r/\A\x01(\d+)\x02\z/, t),
          "'" <> quoted <- elem(lits, String.to_integer(i)) do
-      type = quoted |> String.trim_trailing("'") |> Ket.Analytics.DuckDB.Layout.type()
-      "CAST(#{x} AS #{type})"
+      cast_to(x, String.trim_trailing(quoted, "'"))
     else
       _ -> "CAST(" <> inner <> ")"
     end
   rescue
     # a type DuckDB has no name for: DuckDB reports the original text
     ArgumentError -> "CAST(" <> inner <> ")"
+  end
+
+  # a tuple type names no DuckDB type (a STRUCT needs field names): the value already has the positional shape
+  defp cast_to(x, ch_type) do
+    if String.contains?(ch_type, "Tuple("),
+      do: x,
+      else: "CAST(#{x} AS #{Layout.type(ch_type)})"
   end
 
   # ClickHouse's regex `extract(s, re)` returns the first group when `re` has one, else the match (DuckDB's
@@ -368,6 +378,24 @@ defmodule Ket.Analytics.DuckDB.Compat do
           |> Enum.map_join(" ", fn [c, v] -> "WHEN #{c} THEN #{v}" end)
 
         binary_part(text, 0, start) <> "(CASE #{whens} ELSE #{default} END)" <> multi_ifs(rest)
+    end
+  end
+
+  # ClickHouse's `map(k1, v1, k2, v2, …)` is DuckDB's `map([k1, k2, …], [v1, v2, …])`
+  defp maps(text) do
+    case Regex.run(~r/(?<![\w.])map\((?!\s*\))/, text, return: :index) do
+      nil ->
+        text
+
+      [{start, len}] ->
+        open = start + len - 1
+        stop = close(text, open)
+        parts = text |> binary_part(open + 1, stop - open - 2) |> maps() |> args()
+        rest = binary_part(text, stop, byte_size(text) - stop)
+        pairs = Enum.chunk_every(parts, 2)
+        keys = Enum.map_join(pairs, ", ", &hd/1)
+        vals = Enum.map_join(pairs, ", ", &List.last/1)
+        binary_part(text, 0, start) <> "map([#{keys}], [#{vals}])" <> maps(rest)
     end
   end
 
@@ -589,20 +617,19 @@ defmodule Ket.Analytics.DuckDB.Compat do
       pairs = for item <- scalars, do: scalar(item)
       names = Enum.map(pairs, &elem(&1, 1))
       select = "SELECT " <> Enum.map_join(pairs, ", ", fn {e, n} -> "#{e} AS #{n}" end)
-      body = if ctes == [], do: rest, else: "WITH " <> Enum.join(ctes, ",\n") <> "\n" <> rest
+      body = with_body(ctes, rest)
       re = ~r/(?<![\w.$])(#{Enum.join(names, "|")})(?![\w(])/
-
-      template = fn values ->
-        re
-        |> Regex.replace(body, fn _, name -> Map.fetch!(values, name) end)
-        |> unmask(lits)
-      end
-
-      {:ok, unmask(select, lits), names, template}
+      {:ok, unmask(select, lits), names, &fill(&1, re, body, lits)}
     else
       _ -> :none
     end
   end
+
+  defp fill(values, re, body, lits),
+    do: re |> Regex.replace(body, fn _, name -> Map.fetch!(values, name) end) |> unmask(lits)
+
+  defp with_body([], rest), do: rest
+  defp with_body(ctes, rest), do: "WITH " <> Enum.join(ctes, ",\n") <> "\n" <> rest
 
   # scalar WITHs of a subquery (`… FROM (WITH now() AS t SELECT …)`, a compiled insight inside a cohort's INSERT)
   # move to the statement's own WITH, in order and before its own scalars, so they are evaluated once like those
@@ -615,29 +642,22 @@ defmodule Ket.Analytics.DuckDB.Compat do
 
       [{rel, len}] ->
         open = from + rel
-        stop = close(text, open)
-        inner = binary_part(text, open + 1, stop - open - 2)
+        hoist_at(text, open, close(text, open), len, acc)
+    end
+  end
 
-        case with_items(inner, len - 1) do
-          {items, rest} ->
-            case Enum.split_with(items, &scalar?/1) do
-              {[], _} ->
-                hoist(text, open + 1, acc)
+  defp hoist_at(text, open, stop, len, acc) do
+    inner = binary_part(text, open + 1, stop - open - 2)
 
-              {scalars, ctes} ->
-                body =
-                  if ctes == [], do: rest, else: "WITH " <> Enum.join(ctes, ",\n") <> "\n" <> rest
+    with {items, rest} <- with_items(inner, len - 1),
+         {[_ | _] = scalars, ctes} <- Enum.split_with(items, &scalar?/1) do
+      text =
+        binary_part(text, 0, open + 1) <>
+          with_body(ctes, rest) <> binary_part(text, stop - 1, byte_size(text) - stop + 1)
 
-                text =
-                  binary_part(text, 0, open + 1) <>
-                    body <> binary_part(text, stop - 1, byte_size(text) - stop + 1)
-
-                hoist(text, open + 1, Enum.reverse(scalars) ++ acc)
-            end
-
-          :error ->
-            hoist(text, open + 1, acc)
-        end
+      hoist(text, open + 1, Enum.reverse(scalars) ++ acc)
+    else
+      _ -> hoist(text, open + 1, acc)
     end
   end
 

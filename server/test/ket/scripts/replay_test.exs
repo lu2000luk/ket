@@ -131,7 +131,7 @@ defmodule Ket.Scripts.ReplayTest do
       Application.delete_env(:ket, Ket.Storage)
     end)
 
-    {:ok, w} = Ch.start_link(F.conn() ++ [database: fx.db])
+    w = F.db_conn(fx)
     start_supervised!({Writer, conn: w, flush_ms: 3_600_000})
 
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -466,7 +466,7 @@ defmodule Ket.Scripts.ReplayTest do
       ])
 
     %{rows: [[uuid]]} =
-      Ch.query!(fx.w, "SELECT toString(uuid) FROM #{fx.db}.events WHERE distinct_id = 'e-replay'")
+      F.exec!(fx, "SELECT toString(uuid) FROM #{fx.db}.events WHERE distinct_id = 'e-replay'")
 
     assert {:ok, out} =
              test_op(c, c.owner, %{"version_key" => @calc, "from" => %{"event_id" => uuid}})

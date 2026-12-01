@@ -263,8 +263,8 @@ defmodule Ket.Policies.EvaluationTest do
             FROM (#{us}))
       """)
 
-      Ch.query!(
-        c.fx.w,
+      F.exec!(
+        c.fx,
         """
         INSERT INTO #{c.fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot,
           retention_days, received_at, properties)

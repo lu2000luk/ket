@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS {database}.ai_spend_daily
   "cost_micros"    UBIGINT DEFAULT 0,
   "cache_read"     UBIGINT DEFAULT 0,
   "app"            VARCHAR DEFAULT '',
-  PRIMARY KEY ("env_id", "day", "key_id", "user_id", "alias_id", "provider_id", "model_kind", "upstream_model")
+  PRIMARY KEY ("env_id", "day", "key_id", "user_id", "alias_id", "provider_id", "model_kind", "upstream_model", "app")
 );
 
 -- ket:sql_exposed: false
@@ -55,5 +55,5 @@ CREATE TABLE IF NOT EXISTS {database}.ai_spend_15m
   "cost_micros"    UBIGINT DEFAULT 0,
   "cache_read"     UBIGINT DEFAULT 0,
   "app"            VARCHAR DEFAULT '',
-  PRIMARY KEY ("env_id", "bucket", "key_id", "user_id", "alias_id", "provider_id", "model_kind", "upstream_model")
+  PRIMARY KEY ("env_id", "bucket", "key_id", "user_id", "alias_id", "provider_id", "model_kind", "upstream_model", "app")
 );

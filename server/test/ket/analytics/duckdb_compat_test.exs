@@ -38,6 +38,14 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
 
     assert Compat.rewrite("CAST(x, 'Array(String)')") == "CAST(x AS VARCHAR[])"
     assert Compat.rewrite("CAST(x AS UUID)") == "CAST(x AS UUID)"
+    # a tuple type has no DuckDB name: the value keeps its positional shape
+    assert Compat.rewrite("CAST(f(x, 'String'), 'Array(Tuple(String, String))')") ==
+             "f(x, 'String')"
+
+    assert Compat.rewrite("[map('a', 'x', 'b', toString(y)), map('a', 'z')]") ==
+             "[map(['a', 'b'], ['x', toString(y)]), map(['a'], ['z'])]"
+
+    assert Compat.rewrite("mapKeys(m), map()") == "mapKeys(m), map()"
     assert Compat.rewrite("SELECT t.1, f(x).2, a[i].3") == "SELECT t[1], f(x)[2], a[i][3]"
 
     assert Compat.rewrite("FROM db.cohort_members FINAL WHERE x") ==
@@ -75,5 +83,20 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
     assert Compat.split_scalars("SELECT 1") == :none
     assert Compat.literal("it's") == "'it''s'"
     assert Compat.literal([1, nil, true]) == "[1, NULL, true]"
+  end
+
+  test "murmurHash3_32 and sumMap macros return ClickHouse's values" do
+    %{duck: duck} = Ket.DuckDBFixture.start()
+
+    # ClickHouse: SELECT murmurHash3_32('hello'), murmurHash3_32(''), murmurHash3_32('a'), murmurHash3_32('$pageview')
+    assert Ket.DuckDBFixture.q(
+             duck,
+             "SELECT murmurHash3_32('hello'), murmurHash3_32(''), murmurHash3_32('a'), murmurHash3_32('$pageview')"
+           ) == [[613_153_351, 0, 1_009_084_850, 1_677_373_870]]
+
+    # ClickHouse: ([2,3],[0.5,1]) (the zero sum of key 1 is left out)
+    assert Ket.DuckDBFixture.q(duck, """
+           SELECT sumMap([k], [CAST(v AS DOUBLE)]) FROM (SELECT * FROM (VALUES (1, 2.0), (1, -2.0), (3, 1.0), (2, 0.5)) AS t(k, v))
+           """) == [[[[2, 3], [0.5, 1.0]]]]
   end
 end

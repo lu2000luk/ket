@@ -42,6 +42,6 @@ server/lib/ket/revenue/query.ex 8 #194 #197 query dialect
 server/lib/ket/users/identity/store.ex 3 #195 #198 stores
 server/lib/ket/users/jobs/squash.ex 5 #195 #198 stores
 server/lib/ket/users/links.ex 4 #195 #198 stores
-server/lib/ket/users/read.ex 19 #195 #198 stores
+server/lib/ket/users/read.ex 20 #195 #198 stores
 server/lib/ket/users/subject.ex 3 #195 #198 stores
 server/lib/ket/users/unmerge.ex 3 #195 #198 stores

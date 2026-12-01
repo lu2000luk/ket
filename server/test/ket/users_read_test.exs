@@ -86,8 +86,8 @@ defmodule Ket.UsersReadTest do
         """
       end
 
-    Ch.query!(
-      c.fx.w,
+    F.exec!(
+      c.fx,
       """
       INSERT INTO #{c.fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, app_user_id, device_id, os,
         country_code, is_bot, retention_days, received_at, properties)
@@ -107,19 +107,19 @@ defmodule Ket.UsersReadTest do
         "SELECT toUUID('#{env || c.env.uuid}'), toUUID('#{F.uuid(user)}'), '#{key}', '#{value}', 'string', #{version}, 0, now64(3), generateUUIDv4()"
       end
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
     #{Enum.join(selects, "\nUNION ALL\n")}
     """)
   end
 
   defp merge(c, from, to) do
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, is_deleted, created_at)
     SELECT toUUID('#{c.env.uuid}'), toUUID('#{F.uuid(from)}'), toUUID('#{F.uuid(to)}'), 'anon-#{from}', 'identify', 1, 0, now64(3)
     """)
 
-    Ch.query!(c.fx.w, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+    F.exec!(c.fx, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
   end
 
   defp run(c, op, actor \\ nil, input) do

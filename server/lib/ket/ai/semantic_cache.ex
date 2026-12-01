@@ -291,7 +291,6 @@ defmodule Ket.AI.SemanticCache do
   @doc false
   def insert(plan, vector, env_id, model, bin) do
     sql = """
-    INSERT INTO #{@table} (env_id, partition, model, app_user_id, embedding, value, created_at, expires_at)
     SELECT toUUID({env:String}), {p:String}, {m:String}, {u:String}, {v:Array(Float32)}, {val:String}, now64(3),
       now64(3) + toIntervalMillisecond({ttl:UInt64})
     """
@@ -306,10 +305,10 @@ defmodule Ket.AI.SemanticCache do
       "ttl" => plan.ttl_ms
     }
 
-    case Ket.Analytics.query({sql, params}, conn: conn(:write)) do
-      {:ok, _} -> :ok
-      {:error, e} -> {:error, e}
-    end
+    Ket.Analytics.insert_select(@table, {sql, params},
+      columns: ~w(env_id partition model app_user_id embedding value created_at expires_at),
+      conn: conn(:write)
+    )
   rescue
     e -> {:error, e}
   catch
@@ -324,15 +323,9 @@ defmodule Ket.AI.SemanticCache do
         do: {" AND model = {m:String}", %{"env" => uuid(env_id), "m" => model}},
         else: {"", %{"env" => uuid(env_id)}}
 
-    sql = "DELETE FROM #{@table} WHERE env_id = toUUID({env:String})" <> where
-
-    case Ket.Analytics.query({sql, params},
-           conn: conn(:write),
-           settings: [lightweight_deletes_sync: 2]
-         ) do
-      {:ok, _} -> :ok
-      {:error, e} -> {:error, e}
-    end
+    Ket.Analytics.delete(@table, {"env_id = toUUID({env:String})" <> where, params},
+      conn: conn(:write)
+    )
   rescue
     e -> {:error, e}
   catch

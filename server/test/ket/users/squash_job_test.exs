@@ -1,6 +1,7 @@
 defmodule Ket.Users.Jobs.SquashJobTest do
   # The Oban side of the squash: uniqueness, the crontab entry, perform/1 reading `config :ket, Ket.Users`.
-  use Ket.AnalyticsCase, repo: true
+  # ClickHouse only: it drives the ClickHouse store below Ket.Analytics; the DuckDB store is #195's (its own tests)
+  use Ket.AnalyticsCase, repo: true, backends: [:clickhouse]
 
   alias Ket.QueryFixture, as: F
   alias Ket.Users.Jobs.Squash

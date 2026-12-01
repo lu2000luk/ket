@@ -176,9 +176,6 @@ defmodule Ket.Analytics.DuckDB do
     columns = opts[:columns] || Schema.columns(Writer.bare(table))
     {sql, params} = Dialect.render(sql, params)
     sql = Compat.rewrite(sql)
-    # TMPDEBUG194
-    if System.get_env("KET_DUCK_DEBUG") == "all",
-      do: IO.puts(:stderr, "\n=== DUCK INSERT_SELECT #{table}\n#{sql}\n")
 
     write(opts, fn conn ->
       try do
@@ -247,10 +244,6 @@ defmodule Ket.Analytics.DuckDB do
            Keyword.get(opts, :timeout, 600_000)
          ) do
       {:error, %Error{}} = e ->
-        # TMPDEBUG194
-        if System.get_env("KET_DUCK_DEBUG"),
-          do: IO.puts(:stderr, "\n=== DUCK WRITE ERROR #{inspect(e) |> String.slice(0, 1500)}\n")
-
         e
 
       {:error, %{__exception__: true} = e} ->
@@ -290,26 +283,13 @@ defmodule Ket.Analytics.DuckDB do
 
     read? = Keyword.get(opts, :conn, :read) not in [:write, :batch]
 
-    res =
-      run(time_limit(opts, settings), fn c ->
-        with :ok <- search_path(c, path),
-             :ok <- read_only(c, sql, read?),
-             {:ok, r} <- statement(c, sql, params, mode) do
-          row_limit(r, settings)
-        end
-      end)
-
-    # TMPDEBUG194
-    dbg = System.get_env("KET_DUCK_DEBUG")
-
-    if dbg == "all" or (dbg && match?({:error, _}, res)),
-      do:
-        IO.puts(
-          :stderr,
-          "\n=== DUCK SQL\n#{sql}\n--- params #{inspect(params)}\n--- #{inspect(res, limit: 30) |> String.slice(0, 3000)}\n"
-        )
-
-    res
+    run(time_limit(opts, settings), fn c ->
+      with :ok <- search_path(c, path),
+           :ok <- read_only(c, sql, read?),
+           {:ok, r} <- statement(c, sql, params, mode) do
+        row_limit(r, settings)
+      end
+    end)
   end
 
   defp estimate_prefix(sql) do
@@ -480,19 +460,16 @@ defmodule Ket.Analytics.DuckDB do
 
   # duckdbex returns UUIDs as text: when a row holds one, the column types (DESCRIBE) say which columns to decode
   defp typed(conn, sql, params, %Result{rows: rows} = r) do
-    if Enum.any?(rows, fn row -> Enum.any?(row, &uuidish?/1) end) do
-      case Conn.query(conn, "DESCRIBE " <> sql, params, :read) do
-        {:ok, %Result{rows: cols}} ->
-          kinds = Enum.map(cols, fn [_name, type | _] -> type end)
-          %{r | rows: Enum.map(rows, &uuid_row(&1, kinds))}
-
-        _ ->
-          r
-      end
+    with true <- Enum.any?(rows, &uuid_row?/1),
+         {:ok, %Result{rows: cols}} <- Conn.query(conn, "DESCRIBE " <> sql, params, :read) do
+      kinds = Enum.map(cols, fn [_name, type | _] -> type end)
+      %{r | rows: Enum.map(rows, &uuid_row(&1, kinds))}
     else
-      r
+      _ -> r
     end
   end
+
+  defp uuid_row?(row), do: Enum.any?(row, &uuidish?/1)
 
   defp uuidish?(v) when is_binary(v) and byte_size(v) == 36, do: Regex.match?(@uuid, v)
   defp uuidish?([v | _]), do: uuidish?(v)

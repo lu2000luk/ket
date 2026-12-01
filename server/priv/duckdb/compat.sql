@@ -219,7 +219,12 @@ CREATE OR REPLACE MACRO {database}.replaceRegexpAll(s, re, r) AS regexp_replace(
 CREATE OR REPLACE MACRO {database}.replaceRegexpOne(s, re, r) AS regexp_replace(s, re, r);
 CREATE OR REPLACE MACRO {database}.domainWithoutWWW(u) AS
   regexp_extract(u, '^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^@/]*@)?(?:www\.)?([^/:?#]+)', 1);
-CREATE OR REPLACE MACRO {database}.cityHash64(x) AS hash(x);
+CREATE OR REPLACE MACRO {database}.cityHash64(x) AS hash(x), (x, y) AS hash(x, y);
+CREATE OR REPLACE MACRO {database}.cosineDistance(a, b) AS
+  1 - list_cosine_similarity(CAST(a AS FLOAT[]), CAST(b AS FLOAT[]));
+CREATE OR REPLACE MACRO {database}.L2Norm(a) AS sqrt(list_sum(list_transform(a, lambda _n2: _n2 * _n2)));
+CREATE OR REPLACE MACRO {database}.L2SquaredDistance(a, b) AS
+  list_sum(list_transform(list_zip(a, b), lambda _d2: (_d2[1] - _d2[2]) * (_d2[1] - _d2[2])));
 CREATE OR REPLACE MACRO {database}.sipHash64(x) AS hash(x);
 CREATE OR REPLACE MACRO {database}.bitTest(n, i) AS CAST((CAST(n AS UBIGINT) >> CAST(i AS UBIGINT)) & 1 AS UTINYINT);
 CREATE OR REPLACE MACRO {database}.bitAnd(a, b) AS a & b;
@@ -263,7 +268,8 @@ CREATE OR REPLACE MACRO {database}.JSONAllPathsWithTypes(j) AS
     CASE json_type(j, '$."' || replace(k, '"', '\"') || '"')
       WHEN 'BIGINT' THEN 'Int64' WHEN 'UBIGINT' THEN 'UInt64' WHEN 'DOUBLE' THEN 'Float64'
       WHEN 'VARCHAR' THEN 'String' WHEN 'BOOLEAN' THEN 'Bool' ELSE json_type(j, '$."' || replace(k, '"', '\"') || '"') END}));
-CREATE OR REPLACE MACRO {database}.JSONExtractString(j, k) AS coalesce(json_extract_string(j, '$."' || k || '"'), '');
+CREATE OR REPLACE MACRO {database}.JSONExtractString(j, k) AS coalesce(json_extract_string(j, '$."' || k || '"'), ''),
+  (j) AS CASE WHEN json_type(CAST(j AS JSON)) = 'VARCHAR' THEN json_extract_string(j, '$') ELSE '' END;
 -- (key, value) tuples of the top-level keys; the type argument is ClickHouse's and is read as text
 CREATE OR REPLACE MACRO {database}.JSONExtractKeysAndValues(j, t) AS
   list_transform(coalesce(json_keys(j), []), lambda k: row(k, json_extract_string(j, '$."' || k || '"')));
@@ -283,6 +289,47 @@ CREATE OR REPLACE MACRO {database}._ket_erfc_pos(v) AS
   END;
 CREATE OR REPLACE MACRO {database}.erfc(x) AS
   list_transform([CAST(x AS DOUBLE)], lambda v: CASE WHEN v < 0 THEN 2 - _ket_erfc_pos(-v) ELSE _ket_erfc_pos(v) END)[1];
+-- log(1 + x) without the cancellation of a small x (DuckDB has no log1p): the series below 1e-4
+CREATE OR REPLACE MACRO {database}.log1p(x) AS
+  list_transform([CAST(x AS DOUBLE)], lambda _l1: CASE WHEN abs(_l1) < 1e-4
+    THEN _l1 - _l1 * _l1 / 2 + _l1 * _l1 * _l1 / 3 - _l1 * _l1 * _l1 * _l1 / 4 ELSE ln(1 + _l1) END)[1];
+-- the per-index population standard deviation of array rows (two passes over the group's rows, as exact as
+-- ClickHouse's stable variant; shortcut: holds the group's arrays in memory, fine at DuckDB's single-node scale)
+CREATE OR REPLACE MACRO {database}.stddevPopStableForEach(a) AS
+  list_transform([coalesce(list(a), [])], lambda _sl:
+    list_transform(range(1, coalesce(len(_sl[1]), 0) + 1), lambda _si:
+      list_transform([list_transform(_sl, lambda _sr: CAST(_sr[_si] AS DOUBLE))], lambda _sc:
+        list_transform([list_avg(_sc)], lambda _sm:
+          sqrt(list_avg(list_transform(_sc, lambda _sx: (_sx - _sm) * (_sx - _sm)))))[1])[1]))[1];
+-- ClickHouse's murmurHash3_32 (x86_32, seed 0) over the UTF-8 bytes, bit-exact (feature hashing buckets by it);
+-- the bytes come from the hex text, 32-bit arithmetic is UBIGINT masked to 32 bits
+CREATE OR REPLACE MACRO {database}._ket_rotl32(x, r) AS
+  list_transform([CAST(x AS UBIGINT)], lambda _r32: ((_r32 << r) | (_r32 >> (32 - r))) & 4294967295)[1];
+CREATE OR REPLACE MACRO {database}._ket_mm3k(k) AS
+  (_ket_rotl32((CAST(k AS UBIGINT) * 3432918353) & 4294967295, 15) * 461845907) & 4294967295;
+CREATE OR REPLACE MACRO {database}._ket_mm3fmix(h) AS
+  list_transform([CAST(h AS UBIGINT)], lambda _f1:
+    list_transform([(xor(_f1, _f1 >> 16) * 2246822507) & 4294967295], lambda _f2:
+      list_transform([(xor(_f2, _f2 >> 13) * 3266489909) & 4294967295], lambda _f3: xor(_f3, _f3 >> 16))[1])[1])[1];
+CREATE OR REPLACE MACRO {database}.murmurHash3_32(s) AS
+  list_transform([hex(CAST(s AS VARCHAR))], lambda _mh:
+    list_transform([list_transform(range(0, strlen(_mh) // 2), lambda _mi:
+        CAST((instr('0123456789ABCDEF', substr(_mh, 2 * _mi + 1, 1)) - 1) * 16
+          + instr('0123456789ABCDEF', substr(_mh, 2 * _mi + 2, 1)) - 1 AS UBIGINT))],
+      lambda _mb: _ket_mm3fmix(xor(xor(
+        list_reduce(range(0, len(_mb) // 4), lambda _ma, _mj:
+          (_ket_rotl32(xor(_ma, _ket_mm3k(_mb[4 * _mj + 1] | (_mb[4 * _mj + 2] << 8) | (_mb[4 * _mj + 3] << 16)
+            | (_mb[4 * _mj + 4] << 24))), 13) * 5 + 3864292196) & 4294967295, CAST(0 AS UBIGINT)),
+        CASE WHEN len(_mb) % 4 = 0 THEN CAST(0 AS UBIGINT)
+          ELSE _ket_mm3k(list_reduce(list_reverse(_mb[len(_mb) - len(_mb) % 4 + 1:]), lambda _mt, _mx:
+            (_mt << 8) | _mx, CAST(0 AS UBIGINT))) END),
+        CAST(len(_mb) AS UBIGINT))))[1])[1];
+-- ClickHouse's sumMap(keys, values): (sorted keys, their sums), keys whose sum is 0 left out like ClickHouse
+CREATE OR REPLACE MACRO {database}.sumMap(ks, vs) AS
+  list_transform([row(flatten(list(ks)), flatten(list(vs)))], lambda _sm:
+    list_transform([list_filter(list_transform(list_sort(list_distinct(_sm[1])), lambda _sk:
+        row(_sk, list_sum(list_filter(_sm[2], lambda _sv, _si: _sm[1][_si] = _sk)))), lambda _se: _se[2] != 0)],
+      lambda _sl: row(list_transform(_sl, lambda _sa: _sa[1]), list_transform(_sl, lambda _sb: _sb[2])))[1])[1];
 -- the property paths of a group of JSON values and the ClickHouse type names each holds: top-level keys and, inside
 -- an object, `key.inner` like ClickHouse's JSON paths (shortcut: two levels; deeper objects are one 'JSON' path)
 CREATE OR REPLACE MACRO {database}._ket_ch_json_type(t) AS

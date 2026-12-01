@@ -147,18 +147,18 @@ defmodule Ket.Analytics.DuckDB.Editor do
   defp halt(:ok), do: {:cont, :ok}
   defp halt(error), do: {:halt, error}
 
-  defp table(t, %{schema: schema, ctes: ctes}) do
-    name = String.downcase(t["table_name"] || "")
-    s = String.downcase(t["schema_name"] || "")
-    catalog = t["catalog_name"] || ""
-
-    cond do
-      catalog != "" -> refuse(t)
-      s == "" and (name in @views or MapSet.member?(ctes, name)) -> :ok
-      s == schema and name in @views -> :ok
-      true -> refuse(t)
-    end
+  defp table(t, st) do
+    if (t["catalog_name"] || "") == "" and readable?(lower(t["schema_name"]), lower(t["table_name"]), st),
+      do: :ok,
+      else: refuse(t)
   end
+
+  defp lower(nil), do: ""
+  defp lower(s), do: String.downcase(s)
+
+  defp readable?("", name, %{ctes: ctes}), do: name in @views or MapSet.member?(ctes, name)
+  defp readable?(schema, name, %{schema: schema}), do: name in @views
+  defp readable?(_, _, _), do: false
 
   # the refused name is not echoed: it may name another environment's schema
   defp refuse(%{} = _table), do: refuse("only the environment's views can be read")

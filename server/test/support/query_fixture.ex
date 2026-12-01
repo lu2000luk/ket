@@ -8,6 +8,8 @@ defmodule Ket.QueryFixture do
   # DuckDB: a migrated temp file per module (`Ket.DuckDBFixture`); the inserts go through `Ket.Analytics.insert/3`
   # with the same values as the ClickHouse SQL (event uuids are a hash of the id, as sipHash128 there).
   alias Ket.Analytics.CH.Migrator
+  alias Ket.Analytics.DuckDB.Values
+  alias Ket.Analytics.Schema
 
   @path Path.expand("../../priv/ch/migrations", __DIR__)
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
@@ -287,7 +289,7 @@ defmodule Ket.QueryFixture do
   fixture database on either backend.
   """
   def insert(%{db: db, w: w}, table, columns, rows) do
-    types = Map.new(Ket.Analytics.Schema.table(table).columns, &{&1.name, &1.type})
+    types = Map.new(Schema.table(table).columns, &{&1.name, &1.type})
 
     Ket.Analytics.insert!("#{db}.#{table}", rows,
       columns: columns,
@@ -305,7 +307,7 @@ defmodule Ket.QueryFixture do
 
   # the event uuid of an id (ClickHouse: reinterpretAsUUID(sipHash128(id)); any stable hash serves)
   defp hash_uuid(id),
-    do: :crypto.hash(:md5, to_string(id)) |> Ket.Analytics.DuckDB.Values.uuid()
+    do: :crypto.hash(:md5, to_string(id)) |> Values.uuid()
 
   defp lit(s),
     do:

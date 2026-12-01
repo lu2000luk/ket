@@ -339,7 +339,7 @@ defmodule KetWeb.AIObserveTest do
       F.db_exec!(
         c.fx,
         c.ch,
-        "SELECT request_ref, length(request) FROM ai_bodies WHERE request_id = {id:UUID}",
+        "SELECT request_ref, length(hex(request)) FROM ai_bodies WHERE request_id = {id:UUID}",
         %{"id" => Ecto.UUID.cast!(rid_bin)}
       ).rows
 

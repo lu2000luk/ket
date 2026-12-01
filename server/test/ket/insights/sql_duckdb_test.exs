@@ -6,6 +6,7 @@ defmodule Ket.Insights.SQLDuckDBTest do
   # nothing env A gets back, rows or error text, may contain one.
   use Ket.AnalyticsCase, repo: true, backends: [:duckdb]
 
+  alias Ket.Analytics.DuckDB.{Editor, Owner}
   alias Ket.Error
   alias Ket.Insights.SQL
   alias Ket.QueryFixture, as: F
@@ -133,7 +134,7 @@ defmodule Ket.Insights.SQLDuckDBTest do
         assert {:ok, %{rows: [[~s("zza_prop")]]}} =
                  run(ctx, "SELECT value FROM user_properties_latest", dialect)
 
-        for view <- Ket.Analytics.DuckDB.Editor.views() do
+        for view <- Editor.views() do
           res = run(ctx, "SELECT * FROM #{view}", dialect)
           assert {:ok, _} = res, "#{view}: #{inspect(res)}"
           no_leak!(ctx, res)
@@ -193,7 +194,7 @@ defmodule Ket.Insights.SQLDuckDBTest do
     test "sql.schema lists the env's views and their columns", ctx do
       assert {:ok, %{views: views}} = SQL.schema(ctx.opts_a)
       names = Enum.map(views, & &1.name)
-      assert Enum.sort(names) == Enum.sort(Ket.Analytics.DuckDB.Editor.views())
+      assert Enum.sort(names) == Enum.sort(Editor.views())
       assert %{columns: cols} = Enum.find(views, &(&1.name == "events"))
       assert %{name: "event"} = Enum.find(cols, &(&1.name == "event"))
     end
@@ -225,8 +226,5 @@ defmodule Ket.Insights.SQLDuckDBTest do
   # on the fixture's owner (`Ket.Analytics.editor_check/2` uses the node's, which tests do not start)
   defp owner_check(ctx, schema, sql),
     do:
-      Ket.Analytics.DuckDB.Owner.read(
-        ctx.fx.r,
-        &Ket.Analytics.DuckDB.Editor.check(&1, sql, schema)
-      )
+      Owner.read(ctx.fx.r, &Editor.check(&1, sql, schema))
 end

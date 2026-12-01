@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS {database}.feedback
   "attachment_keys"    VARCHAR[] DEFAULT [],
   "properties"         JSON DEFAULT '{}',
   "received_at"        TIMESTAMP DEFAULT '1970-01-01 00:00:00',
-  "retention_days"     USMALLINT DEFAULT 0
+  "retention_days"     USMALLINT DEFAULT 0,
+  PRIMARY KEY ("env_id", "uuid")
 );
 
 -- ket:sql_exposed: true

@@ -22,8 +22,8 @@ defmodule Ket.Analytics.DuckDB.Layout do
 
   @sentinel "ffffffff-ffff-ffff-ffff-ffffffffffff"
   @zero_uuid "00000000-0000-0000-0000-000000000000"
-  # versionless ReplacingMergeTree tables Ket rewrites by key (regroup, SDK session retries)
-  @replace ~w(release_sessions crash_occurrences)
+  # versionless ReplacingMergeTree tables Ket rewrites by key (regroup, SDK session retries, feedback triage)
+  @replace ~w(release_sessions crash_occurrences feedback)
   # ClickHouse String columns that hold compressed bytes: BLOB here (a VARCHAR rejects non-UTF-8), staged as hex
   @binary %{"ai_bodies" => ~w(request response), "crash_occurrences" => ~w(payload)}
 
@@ -52,12 +52,7 @@ defmodule Ket.Analytics.DuckDB.Layout do
   def layout(%{name: name, engine: engine} = spec) do
     merge? = engine in ["AggregatingMergeTree", "SummingMergeTree"]
     sum_cols = sum_columns(spec)
-    binary = Map.get(@binary, name, [])
-
-    cols =
-      spec.columns
-      |> Enum.flat_map(&columns(&1, merge?, sum_cols))
-      |> Enum.map(&if(&1.name in binary, do: %{&1 | type: "BLOB"}, else: &1))
+    cols = spec.columns |> Enum.flat_map(&columns(&1, merge?, sum_cols)) |> blobs(name)
 
     uniq = for c <- cols, c.merge == :uniq, do: c.name
     names = MapSet.new(spec.columns, & &1.name)
@@ -288,6 +283,11 @@ defmodule Ket.Analytics.DuckDB.Layout do
 
   defp zero(t) do
     if String.ends_with?(t, "[]"), do: "[]", else: "0"
+  end
+
+  defp blobs(cols, table) do
+    binary = Map.get(@binary, table, [])
+    Enum.map(cols, &if(&1.name in binary, do: %{&1 | type: "BLOB"}, else: &1))
   end
 
   @doc "Whether column `c` is a ClickHouse `String` stored as BLOB (its staged text is the hex of the bytes)."
