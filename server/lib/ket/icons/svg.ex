@@ -3,9 +3,9 @@ defmodule Ket.Icons.Svg do
   Rebuilds an uploaded SVG icon from an allowlist (owner item 3n): shape, gradient, clip and mask elements with
   their geometry and presentation attributes. Everything else is dropped with its subtree (scripts, foreignObject,
   images, links, animation, event handlers), comments and the XML declaration go, `href`s may only point inside the
-  file (`#id`), and `url(…)` in attributes and `<style>` only at `#id`. A DOCTYPE, entity or CDATA section, or a
-  file that does not parse as tags, is refused. The output is serialized from the parsed tokens, so nothing that
-  was not understood passes through.
+  file (`#id`), and `url(…)` in attributes and `<style>` only at `#id` (character references there are dropped too).
+  A DOCTYPE, entity or CDATA section, or a file that does not parse as tags, is refused. The output is serialized
+  from the parsed tokens, so nothing that was not understood passes through.
   """
 
   @elements ~w(svg g path circle ellipse rect line polyline polygon defs linearGradient radialGradient stop clipPath
@@ -25,8 +25,9 @@ defmodule Ket.Icons.Svg do
   @attr ~r/([A-Za-z_:][A-Za-z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/
   @close ~r/\A<\/([A-Za-z][A-Za-z0-9:_.-]*)\s*>\z/
   @entity ~r/&(?!(?:amp|lt|gt|quot|apos|#[0-9]{1,7}|#x[0-9A-Fa-f]{1,6});)/
-  # a url() reference that is not to an id in the file, an import, a backslash escape or a script scheme
-  @unsafe ~r/url\s*\(\s*['"]?\s*[^#'"\s]|@import|\\|javascript:|expression\s*\(/i
+  # a url() reference that is not to an id in the file, an import, a backslash escape, a script scheme, or a
+  # character reference (the browser decodes it, so `u&#114;l(` would hide a url( from the check)
+  @unsafe ~r/url\s*\(\s*['"]?\s*[^#'"\s]|@import|\\|javascript:|expression\s*\(|&#/i
 
   @doc "The sanitized SVG, `{:error, :not_svg}` when it is not one, or `{:error, message}` when it is refused."
   @spec sanitize(binary()) :: {:ok, binary()} | {:error, :not_svg | String.t()}

@@ -26,8 +26,13 @@ import { cn } from "@/lib/utils";
 /** Set by the app shell: a page's breadcrumb goes to the top bar, so the path shows once (DESIGN.md "Page header"). */
 export const PageCrumbs = createContext<((crumbs: Crumb[] | null) => void) | null>(null);
 
-/** Set by the app shell: the entity icon of the page (`EntityIconButton`), for its pin in the sidebar. */
-export const PageIcon = createContext<((icon: IconSpec | null) => void) | null>(null);
+/**
+ * Set by the app shell: the entity icon of the page (`EntityIconButton`), for its pin in the sidebar. The path it was
+ * published for keeps one page's icon off the next page's pin during a navigation.
+ */
+export const PageIcon = createContext<
+  ((entry: { path: string; icon: IconSpec | null } | null) => void) | null
+>(null);
 
 /**
  * How many first-run empty states (`EmptyState firstRun`) the page shows: while one does, the header's create action

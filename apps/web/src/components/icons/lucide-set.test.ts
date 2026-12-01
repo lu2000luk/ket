@@ -10,4 +10,9 @@ describe("lucide set", () => {
     expect(LUCIDE.get("alarm-check")).toBeTruthy();
     expect(LUCIDE_NAMES).not.toContain("alarm-check");
   });
+
+  it("splits into parts that together hold every icon file", () => {
+    const files = import.meta.glob("/node_modules/lucide-react/dist/esm/icons/*.mjs");
+    expect(LUCIDE.size).toBe(Object.keys(files).length);
+  });
 });

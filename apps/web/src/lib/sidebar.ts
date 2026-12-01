@@ -141,6 +141,7 @@ export function usePins(member: string, project: string | undefined): Pins {
       const at = now.findIndex((p) => p.path === path);
       if (at < 0) return;
       const merged = { ...now[at], ...patch };
+      if (merged.icon == null) delete merged.icon;
       if (JSON.stringify(merged) === JSON.stringify(now[at])) return;
       set(key, JSON.stringify(now.map((p, i) => (i === at ? merged : p))));
     },

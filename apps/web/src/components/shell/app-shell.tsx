@@ -114,7 +114,7 @@ export function AppShell({
   const [drawer, setDrawer] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [pageCrumbs, setPageCrumbs] = useState<Crumb[] | null>(null);
-  const [pageIcon, setPageIcon] = useState<IconSpec | null>(null);
+  const [published, setPageIcon] = useState<{ path: string; icon: IconSpec | null } | null>(null);
   const base = envBase(scope);
   const pathname = useLocation({ select: (l) => l.pathname });
   const pins = usePins(scope.me.member.id, scope.project?.id);
@@ -122,9 +122,11 @@ export function AppShell({
   const rest = base && pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : null;
   // a pinned entity page keeps its pin's icon current (owner item 3n)
   const pinUpdate = pins.update;
+  const own = published?.path === pathname;
+  const pageIcon = own ? (published?.icon ?? null) : null;
   useEffect(() => {
-    if (rest && pageIcon) pinUpdate(rest, { icon: pageIcon });
-  }, [rest, pageIcon, pinUpdate]);
+    if (rest && own) pinUpdate(rest, { icon: pageIcon });
+  }, [rest, own, pageIcon, pinUpdate]);
   // "Save as script" (or any link) navigates away: overlays close with the page they belonged to
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per navigation
   useEffect(() => {

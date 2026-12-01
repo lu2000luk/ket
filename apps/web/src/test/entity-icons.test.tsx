@@ -261,6 +261,8 @@ describe("the icon picker on a dashboard", () => {
       expect(updates(api).at(-1)).toEqual({ project_id: "prj_app", id: "dsh_1", icon: null }),
     );
     expect(await r.findByRole("button", { name: "Add icon" })).toBeTruthy();
+    // a removed icon leaves the pin too
+    await waitFor(() => expect(pins()[0]).toEqual({ path: "/dashboards/dsh_1", label: "Growth" }));
   });
 
   it("uploads an image as base64 and shows the stored file", async () => {

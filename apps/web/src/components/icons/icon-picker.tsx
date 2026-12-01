@@ -1,7 +1,7 @@
 // The clickable entity icon of a detail page's title (owner item 3n, like Notion's page icon): a 40 square left of
 // the title showing the icon (or the entity's own icon, muted, when there is none), opening the icon picker. The
 // picker body is a lazy chunk (emoji data, Lucide set). The pick shows at once and rolls back when the save fails.
-import { useRouteContext } from "@tanstack/react-router";
+import { useLocation, useRouteContext } from "@tanstack/react-router";
 import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { PageIcon } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -35,11 +35,12 @@ export function EntityIconButton({
   const shown = pending ? pending.icon : (icon ?? null);
 
   const publish = useContext(PageIcon);
+  const path = useLocation({ select: (l) => l.pathname });
   const key = JSON.stringify(shown);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the icon's JSON
   useEffect(() => {
-    publish?.(shown);
-  }, [publish, key]);
+    publish?.({ path, icon: shown });
+  }, [publish, key, path]);
   useEffect(() => () => publish?.(null), [publish]);
 
   const save = (input: IconInput | null) => {

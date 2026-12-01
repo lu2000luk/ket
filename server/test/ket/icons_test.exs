@@ -78,6 +78,7 @@ defmodule Ket.IconsTest do
         <defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/></linearGradient></defs>
         <path d="M0 0h24v24H0z" fill="url(#g)" onclick="x()"/>
         <rect width="4" height="4" fill="url(https://evil.test/x)" style="fill:url('http://e')"/>
+        <rect width="2" height="2" style="fill:u&#114;l(//evil.test/x)"/>
         <use href="#g"/><use xlink:href="https://evil.test/s.svg#x"/>
         <foreignObject><div xmlns="http://www.w3.org/1999/xhtml">hi<script>x</script></div></foreignObject>
         <a href="javascript:alert(1)"><circle r="2"/></a>
@@ -89,6 +90,7 @@ defmodule Ket.IconsTest do
       assert out =~ ~s(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24">)
       assert out =~ ~s|<path d="M0 0h24v24H0z" fill="url(#g)"/>|
       assert out =~ ~s(<rect width="4" height="4"/>)
+      assert out =~ ~s(<rect width="2" height="2"/>)
       assert out =~ ~s(<use href="#g"/><use/>)
       assert out =~ "<title>Logo &amp; mark</title>"
 
