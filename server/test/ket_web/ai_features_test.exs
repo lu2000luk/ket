@@ -671,7 +671,8 @@ defmodule KetWeb.AIFeaturesTest do
              })
   end
 
-  test "ai_playground.stream needs ai:write on the run's environment, and a run is followed only there", c do
+  test "ai_playground.stream needs ai:write on the run's environment, and a run is followed only there",
+       c do
     {:ok, other} =
       Tenancy.create_environment(%{project_id: c.project, slug: "stg", name: "S", kind: :staging})
 
@@ -684,9 +685,10 @@ defmodule KetWeb.AIFeaturesTest do
 
     # following the same id in another environment sees nothing of this run
     assert {:ok, _} =
-             Ops.run("ai_playground.stream", c.actor, %{"env_id" => other.id, "run_id" => "run-0002"},
-               subscribe: true
-             )
+             Ops.run(
+               "ai_playground.stream",
+               c.actor,
+               %{"env_id" => other.id, "run_id" => "run-0002"}, subscribe: true)
 
     assert {:ok, _} =
              Ops.run("ai_playground.run", c.actor, %{

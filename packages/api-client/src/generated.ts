@@ -7506,7 +7506,7 @@ export interface Ops {
       params?: { [key: string]: unknown };
       /** {slug, label?, version?, variables?}: render a managed prompt as the messages */
       prompt?: { [key: string]: unknown };
-      /** client-chosen id for the ai_playground:<run_id> stream; default generated */
+      /** client-chosen id of the run's stream (ai_playground.stream); default generated */
       run_id?: string;
       /** stream each model and publish its text as it arrives on the run's stream (ai_playground.stream) */
       stream?: boolean;

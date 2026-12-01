@@ -108704,8 +108704,8 @@
                     "x-validate": null
                   },
                   "run_id": {
-                    "description": "client-chosen id for the ai_playground:<run_id> stream; default generated",
-                    "maxLength": 64,
+                    "description": "client-chosen id of the run's stream (ai_playground.stream); default generated",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null

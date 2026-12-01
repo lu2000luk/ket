@@ -52,10 +52,16 @@ describe("parameter support", () => {
     // nothing picked yet: everything
     expect(paramSupport([])).toMatchObject({ sampling: true, json: true, unknown: true });
     // an alias next to a known model: the known model's gaps are still named
-    expect(paramSupport([["support-chat", null], ["ant/sonnet", sonnet]]).notFor.json).toEqual([
-      "ant/sonnet",
-    ]);
-    const loaded = fromParams({ response_format: { type: "json_object" }, reasoning_effort: "xhigh" });
+    expect(
+      paramSupport([
+        ["support-chat", null],
+        ["ant/sonnet", sonnet],
+      ]).notFor.json,
+    ).toEqual(["ant/sonnet"]);
+    const loaded = fromParams({
+      response_format: { type: "json_object" },
+      reasoning_effort: "xhigh",
+    });
     expect(toParams(loaded, s).params).toEqual({
       response_format: { type: "json_object" },
       reasoning_effort: "xhigh",

@@ -35,7 +35,10 @@ defmodule Ket.AI.Playground do
     else
       snap = Snapshot.get(target.env_id)
       topic = topic(target.env_id, run_id)
-      call = fn mi -> one(snap, target, {topic, run_id}, mi, messages, params, timeout, stream?) end
+
+      call = fn mi ->
+        one(snap, target, {topic, run_id}, mi, messages, params, timeout, stream?)
+      end
 
       results =
         targets

@@ -25,8 +25,8 @@ defmodule KetWeb.PlaygroundStream do
   """
   import Plug.Conn
 
-  alias Ket.{Error, Ops}
   alias Ket.AI.Playground
+  alias Ket.{Error, Ops}
   alias KetWeb.{EventsTail, Problem}
 
   @ping_ms 15_000
