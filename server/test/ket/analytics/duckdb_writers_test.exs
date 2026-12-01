@@ -192,8 +192,36 @@ defmodule Ket.Analytics.DuckDBWritersTest do
            ]
 
     # a content token: a retry after a timeout that did commit is dropped, not counted twice
-    assert q(ctx.duck, "SELECT count(*) FROM ket_insert_tokens WHERE token LIKE '%:ai_requests:%'") ==
+    assert q(
+             ctx.duck,
+             "SELECT count(*) FROM ket_insert_tokens WHERE token LIKE '%:ai_requests:%'"
+           ) ==
              [[1]]
+  end
+
+  test "compressed bytes in String columns (AI bodies, crash payloads) round-trip as BLOB", ctx do
+    bytes = <<0x28, 0xB5, 0x2F, 0xFD, 0xFF, 0x00, 0xC3>>
+    hex = Base.encode16(bytes)
+    cols = ~w(env_id ts request_id request response)
+    by_name = Map.new(Schema.table(:ai_bodies).columns, &{&1.name, &1.type})
+    types = Enum.map(cols, &Map.fetch!(by_name, &1))
+    row = fn -> [ctx.env_uuid, DateTime.utc_now(), Ecto.UUID.generate(), bytes, nil] end
+
+    # the direct insert and the WAL path (encode, then insert_encoded)
+    :ok = Ket.Analytics.insert(:ai_bodies, [row.()], columns: cols, types: types)
+
+    :ok =
+      Ket.Analytics.insert_encoded(:ai_bodies, Ket.Analytics.encode([row.()], types),
+        columns: cols
+      )
+
+    assert q(
+             ctx.duck,
+             "SELECT hex(request), hex(response) FROM ai_bodies WHERE env_id = {e:UUID}",
+             %{
+               "e" => ctx.env_uuid
+             }
+           ) == [[hex, ""], [hex, ""]]
   end
 
   defp ai_row(env, key) do

@@ -44,9 +44,26 @@ defmodule Ket.Analytics.DuckDB.Writer do
     transaction(conn, token, fn ->
       cols = Enum.map_join(columns, ", ", &(q(&1) <> " VARCHAR"))
       Conn.exec!(conn, "CREATE OR REPLACE TEMP TABLE ket_stage (#{cols})")
-      append!(conn, "ket_stage", rows)
+      append!(conn, "ket_stage", hex_binary(rows, lay, columns))
       write!(conn, lay, columns, "ket_stage", :text)
       Conn.exec!(conn, "DROP TABLE IF EXISTS temp.ket_stage")
+    end)
+  end
+
+  # bytes of a String column stored as BLOB go through the VARCHAR stage as hex (`Layout.cast/3` unhexes them)
+  defp hex_binary(rows, lay, columns) do
+    by_name = Map.new(lay.columns, &{&1.name, &1})
+    hex? = Enum.map(columns, &Layout.binary?(by_name[&1]))
+
+    if Enum.any?(hex?),
+      do: Enum.map(rows, &hex_row(&1, hex?)),
+      else: rows
+  end
+
+  defp hex_row(row, hex?) do
+    Enum.zip_with(row, hex?, fn
+      v, true when is_binary(v) -> Base.encode16(v)
+      v, _ -> v
     end)
   end
 

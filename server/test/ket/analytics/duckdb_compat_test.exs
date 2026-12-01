@@ -6,7 +6,8 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
   alias Ket.Analytics.DuckDB.Compat
 
   test "parametric aggregates" do
-    assert Compat.rewrite("SELECT quantile(0.5)(x) FROM t") == "SELECT quantile_cont(x, 0.5) FROM t"
+    assert Compat.rewrite("SELECT quantile(0.5)(x) FROM t") ==
+             "SELECT quantile_cont(x, 0.5) FROM t"
 
     assert Compat.rewrite("SELECT quantilesIf(0.5, 0.9)(x, c > 1)") ==
              "SELECT coalesce(quantile_cont(x, [0.5, 0.9]) FILTER (WHERE c > 1), list_resize([]::DOUBLE[], 2))"
@@ -20,7 +21,9 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
 
   test "lambdas over several arrays run over the first array's indexes" do
     out = Compat.rewrite("arrayMap((a, b) -> a * b, xs, ys)")
-    assert out =~ ~r/\Alist_transform\(range\(1, len\(xs\) \+ 1\), lambda (__k\d+): \(xs\)\[\1\] \* \(ys\)\[\1\]\)\z/
+
+    assert out =~
+             ~r/\Alist_transform\(range\(1, len\(xs\) \+ 1\), lambda (__k\d+): \(xs\)\[\1\] \* \(ys\)\[\1\]\)\z/
 
     out = Compat.rewrite("arrayFilter((x, i) -> i = 1, a0, arrayEnumerate(a0))")
     assert out =~ "list_transform(list_filter(range(1, len(a0) + 1)"
@@ -36,7 +39,10 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
     assert Compat.rewrite("CAST(x, 'Array(String)')") == "CAST(x AS VARCHAR[])"
     assert Compat.rewrite("CAST(x AS UUID)") == "CAST(x AS UUID)"
     assert Compat.rewrite("SELECT t.1, f(x).2, a[i].3") == "SELECT t[1], f(x)[2], a[i][3]"
-    assert Compat.rewrite("FROM db.cohort_members FINAL WHERE x") == "FROM db.cohort_members WHERE x"
+
+    assert Compat.rewrite("FROM db.cohort_members FINAL WHERE x") ==
+             "FROM db.cohort_members WHERE x"
+
     assert Compat.rewrite("argMaxMerge(u.os)") == "arg_max(u.os, u.os__k)"
     assert Compat.rewrite("SELECT `a b` FROM `t`") == ~s(SELECT "a b" FROM "t")
   end
@@ -59,7 +65,9 @@ defmodule Ket.Analytics.DuckDB.CompatTest do
 
   test "scalar WITHs are split off and inlined as literals" do
     assert {:ok, select, ["a", "b"], template} =
-             Compat.split_scalars("WITH 1 + 1 AS a, a * 2 AS b, x AS (SELECT a) SELECT a, b FROM x")
+             Compat.split_scalars(
+               "WITH 1 + 1 AS a, a * 2 AS b, x AS (SELECT a) SELECT a, b FROM x"
+             )
 
     assert select == "SELECT 1 + 1 AS a, a * 2 AS b"
 

@@ -260,7 +260,7 @@ defmodule Ket.RevenueTest do
   defp sql!(sql) do
     case Process.get(:revenue_fx) do
       %{backend: :duckdb} = fx -> F.exec!(fx, sql)
-      _ -> sql!(sql)
+      _ -> Ch.query!(@pool, sql)
     end
   end
 

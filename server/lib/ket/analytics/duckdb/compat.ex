@@ -41,11 +41,23 @@ defmodule Ket.Analytics.DuckDB.Compat do
     # ClickHouse's window `lagInFrame` over Ket's unbounded-preceding frames is `lag`
     |> then(&Regex.replace(~r/(?<![\w.])lagInFrame\(/, &1, "lag("))
     # a statement's trailing `SETTINGS k = v, …` (join_use_nulls: DuckDB's outer joins give NULLs anyway)
-    |> then(&Regex.replace(~r/\s+SETTINGS\s+\w+\s*=\s*[^,()\s]+(?:\s*,\s*\w+\s*=\s*[^,()\s]+)*\s*\z/, &1, "\n"))
+    |> then(
+      &Regex.replace(
+        ~r/\s+SETTINGS\s+\w+\s*=\s*[^,()\s]+(?:\s*,\s*\w+\s*=\s*[^,()\s]+)*\s*\z/,
+        &1,
+        "\n"
+      )
+    )
     # a bound interval length (`INTERVAL {n:UInt32} DAY`) needs parentheses in DuckDB
     |> then(&Regex.replace(~r/\bINTERVAL\s+(CAST\(\$\w+ AS \w+\))/, &1, "INTERVAL (\\1)"))
     # `now('UTC')`: the zone only names how ClickHouse shows the instant
-    |> then(&Regex.replace(~r/(?<![\w.])now\(\s*\x01\d+\x02\s*\)/, &1, "CAST(current_timestamp AS TIMESTAMP)"))
+    |> then(
+      &Regex.replace(
+        ~r/(?<![\w.])now\(\s*\x01\d+\x02\s*\)/,
+        &1,
+        "CAST(current_timestamp AS TIMESTAMP)"
+      )
+    )
     # ClickHouse's `log` is the natural logarithm (DuckDB's is base 10)
     |> then(&Regex.replace(~r/(?<![\w.])log\(/, &1, "ln("))
     |> merges()
@@ -71,8 +83,11 @@ defmodule Ket.Analytics.DuckDB.Compat do
 
   defp backticks(sql) do
     Regex.replace(@quoted, sql, fn
-      whole, "" -> whole
-      _, name -> ~s(") <> (name |> String.replace("``", "`") |> String.replace(~s("), ~s(""))) <> ~s(")
+      whole, "" ->
+        whole
+
+      _, name ->
+        ~s(") <> (name |> String.replace("``", "`") |> String.replace(~s("), ~s(""))) <> ~s(")
     end)
   end
 
@@ -86,9 +101,13 @@ defmodule Ket.Analytics.DuckDB.Compat do
   }
 
   defp merges(text) do
-    Regex.replace(~r/\b(uniqMerge|argMaxIfMerge|argMaxMerge|argMinIfMerge|argMinMerge)\(([\w.]+)\)/, text, fn
-      _, f, col -> Ket.Analytics.Dialect.DuckDB.merge(Map.fetch!(@merges, f), col)
-    end)
+    Regex.replace(
+      ~r/\b(uniqMerge|argMaxIfMerge|argMaxMerge|argMinIfMerge|argMinMerge)\(([\w.]+)\)/,
+      text,
+      fn
+        _, f, col -> Ket.Analytics.Dialect.DuckDB.merge(Map.fetch!(@merges, f), col)
+      end
+    )
   end
 
   # ---- masking ----
@@ -110,8 +129,7 @@ defmodule Ket.Analytics.DuckDB.Compat do
 
   @doc false
   def unmask(text, lits),
-    do:
-      Regex.replace(~r/\x01(\d+)\x02/, text, fn _, i -> elem(lits, String.to_integer(i)) end)
+    do: Regex.replace(~r/\x01(\d+)\x02/, text, fn _, i -> elem(lits, String.to_integer(i)) end)
 
   # ---- balanced scanning (masked text: only parentheses matter) ----
 
@@ -136,12 +154,23 @@ defmodule Ket.Analytics.DuckDB.Compat do
       for <<c <- text>>, reduce: {[], [], 0} do
         {cur, acc, d} ->
           case c do
-            ?, when d == 0 -> {[], [cur |> Enum.reverse() |> to_string() |> String.trim() | acc], d}
-            ?( -> {[c | cur], acc, d + 1}
-            ?[ -> {[c | cur], acc, d + 1}
-            ?) -> {[c | cur], acc, d - 1}
-            ?] -> {[c | cur], acc, d - 1}
-            _ -> {[c | cur], acc, d}
+            ?, when d == 0 ->
+              {[], [cur |> Enum.reverse() |> to_string() |> String.trim() | acc], d}
+
+            ?( ->
+              {[c | cur], acc, d + 1}
+
+            ?[ ->
+              {[c | cur], acc, d + 1}
+
+            ?) ->
+              {[c | cur], acc, d - 1}
+
+            ?] ->
+              {[c | cur], acc, d - 1}
+
+            _ ->
+              {[c | cur], acc, d}
           end
       end
 
@@ -197,14 +226,18 @@ defmodule Ket.Analytics.DuckDB.Compat do
   defp aggregate("quantile", [q], [x]), do: "quantile_cont(#{x}, #{q})"
   # a group without values: one NULL per level (ClickHouse: nan)
   defp aggregate("quantiles", q, [x]), do: nulls("quantile_cont(#{x}, #{qlist(q)})", q)
+
   # ClickHouse's exact quantile is the sorted values' element at floor(level * n) (0-based): the upper median
   defp aggregate("quantileExact", [q], [x]), do: exact(x, q)
 
   defp aggregate("quantilesExact", q, [x]),
     do: nulls("[" <> Enum.map_join(q, ", ", &exact(x, &1)) <> "]", q)
+
   defp aggregate("quantileIf", [q], [x, c]), do: "quantile_cont(#{x}, #{q}) FILTER (WHERE #{c})"
+
   defp aggregate("quantilesIf", q, [x, c]),
     do: nulls("quantile_cont(#{x}, #{qlist(q)}) FILTER (WHERE #{c})", q)
+
   # a quantile state is the list of its values; the merge flattens the states of the group
   defp aggregate(state, _q, [x, c]) when state in ["quantileIfState", "quantilesStateIf"],
     do: "coalesce(list(#{x}) FILTER (WHERE (#{c}) AND #{x} IS NOT NULL), [])"
@@ -226,7 +259,8 @@ defmodule Ket.Analytics.DuckDB.Compat do
     do: "coalesce(list_slice(list(#{x}) FILTER (WHERE #{x} IS NOT NULL), 1, #{n}), [])"
 
   defp aggregate("groupArraySorted", [n], [x]),
-    do: "coalesce(list_slice(list(#{x} ORDER BY #{x}) FILTER (WHERE #{x} IS NOT NULL), 1, #{n}), [])"
+    do:
+      "coalesce(list_slice(list(#{x} ORDER BY #{x}) FILTER (WHERE #{x} IS NOT NULL), 1, #{n}), [])"
 
   defp aggregate("windowFunnel", [w], [ts | conds]),
     do: Ket.Analytics.Dialect.DuckDB.window_funnel_expr(w, ts, conds)
@@ -327,7 +361,12 @@ defmodule Ket.Analytics.DuckDB.Compat do
         parts = text |> binary_part(open + 1, stop - open - 2) |> multi_ifs() |> args()
         rest = binary_part(text, stop, byte_size(text) - stop)
         {pairs, [default]} = Enum.split(parts, length(parts) - 1)
-        whens = pairs |> Enum.chunk_every(2) |> Enum.map_join(" ", fn [c, v] -> "WHEN #{c} THEN #{v}" end)
+
+        whens =
+          pairs
+          |> Enum.chunk_every(2)
+          |> Enum.map_join(" ", fn [c, v] -> "WHEN #{c} THEN #{v}" end)
+
         binary_part(text, 0, start) <> "(CASE #{whens} ELSE #{default} END)" <> multi_ifs(rest)
     end
   end
@@ -357,13 +396,26 @@ defmodule Ket.Analytics.DuckDB.Compat do
     each = "lambda #{k}: #{body}"
 
     case name do
-      "arrayMap" -> "list_transform(#{idx}, #{each})"
-      "arrayFilter" -> "list_transform(list_filter(#{idx}, #{each}), lambda #{k}: (#{first})[#{k}])"
-      "arrayExists" -> "(len(list_filter(#{idx}, #{each})) > 0)"
-      "arrayCount" -> "len(list_filter(#{idx}, #{each}))"
-      "arraySum" -> "coalesce(list_sum(list_transform(#{idx}, #{each})), 0)"
-      "arrayAll" -> "(len(list_filter(#{idx}, lambda #{k}: NOT (#{body}))) = 0)"
-      "arrayFirst" -> "(#{first})[list_filter(#{idx}, #{each})[1]]"
+      "arrayMap" ->
+        "list_transform(#{idx}, #{each})"
+
+      "arrayFilter" ->
+        "list_transform(list_filter(#{idx}, #{each}), lambda #{k}: (#{first})[#{k}])"
+
+      "arrayExists" ->
+        "(len(list_filter(#{idx}, #{each})) > 0)"
+
+      "arrayCount" ->
+        "len(list_filter(#{idx}, #{each}))"
+
+      "arraySum" ->
+        "coalesce(list_sum(list_transform(#{idx}, #{each})), 0)"
+
+      "arrayAll" ->
+        "(len(list_filter(#{idx}, lambda #{k}: NOT (#{body}))) = 0)"
+
+      "arrayFirst" ->
+        "(#{first})[list_filter(#{idx}, #{each})[1]]"
     end
   end
 
@@ -418,7 +470,9 @@ defmodule Ket.Analytics.DuckDB.Compat do
 
         {head, order} = last_order(head)
 
-        over = if order, do: "PARTITION BY #{keys} ORDER BY #{order}", else: "PARTITION BY #{keys}"
+        over =
+          if order, do: "PARTITION BY #{keys} ORDER BY #{order}", else: "PARTITION BY #{keys}"
+
         qualify = "QUALIFY row_number() OVER (#{over}) <= #{n}"
         ordered = if order, do: " ORDER BY #{order}", else: ""
 
@@ -553,7 +607,9 @@ defmodule Ket.Analytics.DuckDB.Compat do
   # scalar WITHs of a subquery (`… FROM (WITH now() AS t SELECT …)`, a compiled insight inside a cohort's INSERT)
   # move to the statement's own WITH, in order and before its own scalars, so they are evaluated once like those
   defp hoist(text, from, acc) do
-    case Regex.run(~r/\(\s*WITH\s+/, binary_part(text, from, byte_size(text) - from), return: :index) do
+    case Regex.run(~r/\(\s*WITH\s+/, binary_part(text, from, byte_size(text) - from),
+           return: :index
+         ) do
       nil ->
         prepend(text, Enum.reverse(acc))
 
@@ -569,8 +625,13 @@ defmodule Ket.Analytics.DuckDB.Compat do
                 hoist(text, open + 1, acc)
 
               {scalars, ctes} ->
-                body = if ctes == [], do: rest, else: "WITH " <> Enum.join(ctes, ",\n") <> "\n" <> rest
-                text = binary_part(text, 0, open + 1) <> body <> binary_part(text, stop - 1, byte_size(text) - stop + 1)
+                body =
+                  if ctes == [], do: rest, else: "WITH " <> Enum.join(ctes, ",\n") <> "\n" <> rest
+
+                text =
+                  binary_part(text, 0, open + 1) <>
+                    body <> binary_part(text, stop - 1, byte_size(text) - stop + 1)
+
                 hoist(text, open + 1, Enum.reverse(scalars) ++ acc)
             end
 
@@ -586,12 +647,18 @@ defmodule Ket.Analytics.DuckDB.Compat do
     list = Enum.join(scalars, ",\n     ")
 
     case Regex.run(~r/\A\s*WITH\s+/, text) do
-      [pre] -> "WITH " <> list <> ",\n     " <> binary_part(text, byte_size(pre), byte_size(text) - byte_size(pre))
-      nil -> "WITH " <> list <> "\n" <> text
+      [pre] ->
+        "WITH " <>
+          list <>
+          ",\n     " <> binary_part(text, byte_size(pre), byte_size(text) - byte_size(pre))
+
+      nil ->
+        "WITH " <> list <> "\n" <> text
     end
   end
 
-  defp scalar?(item), do: not Regex.match?(~r/\A\s*[A-Za-z_]\w*\s+AS\s+(MATERIALIZED\s+)?\(/is, item)
+  defp scalar?(item),
+    do: not Regex.match?(~r/\A\s*[A-Za-z_]\w*\s+AS\s+(MATERIALIZED\s+)?\(/is, item)
 
   defp scalar(item) do
     [_, e, n] = Regex.run(~r/\A\s*(.*?)\s+AS\s+([A-Za-z_]\w*)\s*\z/s, item)

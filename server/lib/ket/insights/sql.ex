@@ -127,7 +127,12 @@ defmodule Ket.Insights.SQL do
 
         with {:ok, r} <-
                ctx
-               |> execute(compiled, id, creds, opts |> Keyword.delete(:cache) |> Keyword.put(:raw, raw?(input)))
+               |> execute(
+                 compiled,
+                 id,
+                 creds,
+                 opts |> Keyword.delete(:cache) |> Keyword.put(:raw, raw?(input))
+               )
                |> shape(t, id, src, Keyword.put(opts, :row_limit, @download_limit)) do
           {:ok, encode(format, r)}
         end
@@ -377,7 +382,12 @@ defmodule Ket.Insights.SQL do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
          {:ok, %{rows: rows}} <-
-           ch_run(ctx, columns_compiled(creds), [conn: opts[:conn] || :read, trusted: true] ++ creds, opts) do
+           ch_run(
+             ctx,
+             columns_compiled(creds),
+             [conn: opts[:conn] || :read, trusted: true] ++ creds,
+             opts
+           ) do
       views =
         rows
         |> Enum.chunk_by(&hd/1)

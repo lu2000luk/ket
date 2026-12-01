@@ -89,7 +89,10 @@ defmodule Ket.Analytics do
   defp override do
     if :persistent_term.get(@used, false) do
       Process.get(@override) ||
-        Enum.find_value(Process.get(:"$callers", []) ++ Process.get(:"$ancestors", []), &caller_override/1)
+        Enum.find_value(
+          Process.get(:"$callers", []) ++ Process.get(:"$ancestors", []),
+          &caller_override/1
+        )
     end
   end
 

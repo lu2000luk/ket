@@ -17,8 +17,9 @@ defmodule Ket.AnalyticsCase do
 
   Result parity: `parity(result, key)` records a normalized result (insight `meta` dropped, integral floats to
   integers (`1.0` equals `1`), errors to their code) per test and call; the second backend to record the same call
-  must equal the first, other floats within 1e-9 relative (as built #194: not a fixed number of digits, which
-  flips at a rounding boundary). With one backend it only records.
+  must equal the first, other floats within 1e-8 relative (as built #194: not a fixed number of digits, which
+  flips at a rounding boundary; ClickHouse's `log` is a fast approximation, about 1e-10 relative). With one
+  backend it only records.
   """
   use Boundary, check: [in: false, out: false]
   import ExUnit.Assertions
@@ -151,20 +152,24 @@ defmodule Ket.AnalyticsCase do
     end
   end
 
-  # equal, floats within 1e-9 relative (two engines' libm differ in the last bits; a fixed number of digits flips
+  # equal, floats within 1e-8 relative (two engines' libm differ in the last bits; a fixed number of digits flips
   # at a rounding boundary)
-  defp same?(a, b) when is_float(a) and is_float(b), do: abs(a - b) <= 1.0e-9 * max(abs(a), abs(b))
-  defp same?(a, b) when is_list(a) and is_list(b), do: length(a) == length(b) and Enum.all?(Enum.zip(a, b), fn {x, y} -> same?(x, y) end)
+  @doc false
+  def same?(a, b) when is_float(a) and is_float(b),
+    do: abs(a - b) <= 1.0e-8 * max(abs(a), abs(b))
 
-  defp same?(a, b) when is_tuple(a) and is_tuple(b),
+  def same?(a, b) when is_list(a) and is_list(b),
+    do: length(a) == length(b) and Enum.all?(Enum.zip(a, b), fn {x, y} -> same?(x, y) end)
+
+  def same?(a, b) when is_tuple(a) and is_tuple(b),
     do: same?(Tuple.to_list(a), Tuple.to_list(b))
 
-  defp same?(%_{} = a, b), do: a == b
+  def same?(%_{} = a, b), do: a == b
 
-  defp same?(a, b) when is_map(a) and is_map(b),
+  def same?(a, b) when is_map(a) and is_map(b),
     do: Map.keys(a) == Map.keys(b) and Enum.all?(a, fn {k, v} -> same?(v, Map.fetch!(b, k)) end)
 
-  defp same?(a, b), do: a == b
+  def same?(a, b), do: a == b
 
   defp show(v), do: v |> inspect(limit: 60, printable_limit: 200) |> String.slice(0, 3000)
 

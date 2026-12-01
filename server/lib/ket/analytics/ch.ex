@@ -177,7 +177,10 @@ defmodule Ket.Analytics.CH do
   @impl true
   def insert_select(table, {sql, params}, opts) do
     cols = if c = opts[:columns], do: ["(", Enum.join(c, ", "), ") "], else: []
-    ok(query({["INSERT INTO ", to_string(table), " ", cols, sql], params}, with_conn(opts, :write)))
+
+    ok(
+      query({["INSERT INTO ", to_string(table), " ", cols, sql], params}, with_conn(opts, :write))
+    )
   end
 
   # lightweight delete, waited for: the rows are invisible when it returns

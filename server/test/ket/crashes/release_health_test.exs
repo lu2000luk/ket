@@ -28,10 +28,37 @@ defmodule Ket.Crashes.ReleaseHealthTest do
 
     rows =
       for {{release, s, u, status, h}, seq} <- Enum.with_index(sessions) do
-        [F.env(), release, ago.(h), F.uuid(0x500 + s), F.uuid(0), F.uuid(u), status, seq, 0, 1000, 365]
+        [
+          F.env(),
+          release,
+          ago.(h),
+          F.uuid(0x500 + s),
+          F.uuid(0),
+          F.uuid(u),
+          status,
+          seq,
+          0,
+          1000,
+          365
+        ]
       end
 
-    other = [[F.other_env(), "web@1.0", now, F.uuid(0x599), F.uuid(0), F.uuid(9), "crashed", 0, 0, 1, 365]]
+    other = [
+      [
+        F.other_env(),
+        "web@1.0",
+        now,
+        F.uuid(0x599),
+        F.uuid(0),
+        F.uuid(9),
+        "crashed",
+        0,
+        0,
+        1,
+        365
+      ]
+    ]
+
     F.insert(fx, "release_sessions", @cols, rows ++ other)
     fx
   end
@@ -48,7 +75,8 @@ defmodule Ket.Crashes.ReleaseHealthTest do
     |> parity(params)
   end
 
-  test "sketches and exact counts agree; crashed sessions and users, adoption; other envs never leak", fx do
+  test "sketches and exact counts agree; crashed sessions and users, adoption; other envs never leak",
+       fx do
     for exact <- [false, true] do
       assert {:ok, %{releases: [v1, v2]}} = get(fx, %{exact: exact})
 
@@ -56,7 +84,9 @@ defmodule Ket.Crashes.ReleaseHealthTest do
       assert %{crashed_sessions: 1, users: 2, crashed_users: 1} = v1
       assert v1.crash_free_sessions == 0.75 and v1.crash_free_users == 0.5
 
-      assert %{release: "web@2.0", sessions: 2, crashed_sessions: 1, users: 2, crashed_users: 1} = v2
+      assert %{release: "web@2.0", sessions: 2, crashed_sessions: 1, users: 2, crashed_users: 1} =
+               v2
+
       # sessions of the last 24 h: web@1.0 has 3 of 4
       assert_in_delta v1.adoption, 0.75, 1.0e-9
     end

@@ -133,7 +133,8 @@ defmodule Ket.Analytics.Dialect.CH do
   def fold(lambda, list, init), do: "arrayFold(#{lambda}, #{list},\n          #{init})"
 
   @impl true
-  def funnel_states(n), do: "arrayResize(CAST([], 'Array(Tuple(Array(UInt64), Array(UInt64)))'), #{n})"
+  def funnel_states(n),
+    do: "arrayResize(CAST([], 'Array(Tuple(Array(UInt64), Array(UInt64)))'), #{n})"
 
   @impl true
   def inline_alias(expr, name), do: {"#{expr} AS #{name}", name}

@@ -615,6 +615,7 @@ defmodule Ket.Insights.TrendsTest do
           now: @now,
           prefer: :raw
         )
+
       assert r.meta.sampled == 0.5
       assert hd(r.series).total in 0..20
     end

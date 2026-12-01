@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS {database}.crash_occurrences
   "properties"        JSON DEFAULT '{}',
   "received_at"       TIMESTAMP DEFAULT '1970-01-01 00:00:00',
   "retention_days"    USMALLINT DEFAULT 0,
-  "payload"           VARCHAR DEFAULT '',
+  "payload"           BLOB DEFAULT '',
   "identity_verified" UTINYINT DEFAULT 0,
   PRIMARY KEY ("env_id", "issue_id", "uuid")
 );

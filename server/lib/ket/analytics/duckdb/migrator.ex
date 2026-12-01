@@ -33,7 +33,10 @@ defmodule Ket.Analytics.DuckDB.Migrator do
     (version UINTEGER PRIMARY KEY, name VARCHAR, applied_at TIMESTAMP DEFAULT current_timestamp)
     """)
 
-    applied = for {version, name, file} <- pending_migrations(conn, db, path(opts)), do: apply!(conn, db, version, name, file)
+    applied =
+      for {version, name, file} <- pending_migrations(conn, db, path(opts)),
+          do: apply!(conn, db, version, name, file)
+
     compat!(conn, db, opts)
     applied
   end
@@ -56,30 +59,29 @@ defmodule Ket.Analytics.DuckDB.Migrator do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp apply!(conn, db, version, name, file) do
-      Conn.exec!(conn, "BEGIN TRANSACTION")
+    Conn.exec!(conn, "BEGIN TRANSACTION")
 
-      try do
-        for sql <- file |> File.read!() |> statements(), do: Conn.exec!(conn, render(sql, db))
+    try do
+      for sql <- file |> File.read!() |> statements(), do: Conn.exec!(conn, render(sql, db))
 
-        Conn.exec!(conn, "INSERT INTO #{db}.schema_migrations (version, name) VALUES ($1, $2)", [
-          version,
-          name
-        ])
+      Conn.exec!(conn, "INSERT INTO #{db}.schema_migrations (version, name) VALUES ($1, $2)", [
+        version,
+        name
+      ])
 
-        Conn.exec!(conn, "COMMIT")
-      rescue
-        e ->
-          Duckdbex.query(conn, "ROLLBACK")
+      Conn.exec!(conn, "COMMIT")
+    rescue
+      e ->
+        Duckdbex.query(conn, "ROLLBACK")
 
-          reraise RuntimeError,
-                  [
-                    message:
-                      "DuckDB migration #{version}_#{name} failed: " <> Exception.message(e)
-                  ],
-                  __STACKTRACE__
-      end
+        reraise RuntimeError,
+                [
+                  message: "DuckDB migration #{version}_#{name} failed: " <> Exception.message(e)
+                ],
+                __STACKTRACE__
+    end
 
-      version
+    version
   end
 
   @doc "Versions not yet applied (every version when the schema or bookkeeping table is missing)."

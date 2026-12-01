@@ -209,7 +209,9 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   @spec window_funnel_expr(String.t(), String.t(), [String.t()]) :: String.t()
   def window_funnel_expr(window, ts, conds) do
     n = length(conds)
-    t = "CAST(CASE WHEN typeof(#{ts}) LIKE 'TIMESTAMP%' THEN epoch(_ket_ts(#{ts})) ELSE CAST(CAST(#{ts} AS VARCHAR) AS DOUBLE) END AS DOUBLE)"
+
+    t =
+      "CAST(CASE WHEN typeof(#{ts}) LIKE 'TIMESTAMP%' THEN epoch(_ket_ts(#{ts})) ELSE CAST(CAST(#{ts} AS VARCHAR) AS DOUBLE) END AS DOUBLE)"
 
     steps =
       conds
@@ -316,8 +318,7 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   # histogram/1 is an ordered map
   @impl true
   def histogram(x),
-    do:
-      "row(coalesce(map_keys(histogram(#{x})), []), coalesce(map_values(histogram(#{x})), []))"
+    do: "row(coalesce(map_keys(histogram(#{x})), []), coalesce(map_values(histogram(#{x})), []))"
 
   @impl true
   def add_days(x, n), do: "CAST((#{x}) + CAST(#{n} AS INTEGER) AS DATE)"

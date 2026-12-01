@@ -1,8 +1,9 @@
 defmodule Ket.Compliance.RetentionCHTest do
   # 06 §5.5.2 against a throwaway ClickHouse database migrated with the real migrations: TTLs remove rows past
   # their stamped retention, ApplyRetention deletes existing rows past a shortened policy, PurgeObjects deletes
-  # expired objects.
-  use Ket.AnalyticsCase, repo: true
+  # expired objects. ClickHouse only: it drives TTL merges and the ClickHouse connection below Ket.Analytics; the
+  # DuckDB retention is tested by #195's store tests.
+  use Ket.AnalyticsCase, repo: true, backends: [:clickhouse]
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Compliance.Jobs.{ApplyRetention, PurgeObjects}

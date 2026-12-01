@@ -19,7 +19,18 @@ defmodule Ket.Analytics.DuckDB do
 
   alias Ket.Analytics.{Capabilities, Error, Result, Schema}
   alias Ket.Analytics.Dialect.DuckDB, as: Dialect
-  alias Ket.Analytics.DuckDB.{Backup, Compat, Conn, Editor, Layout, Migrator, Owner, Values, Writer}
+
+  alias Ket.Analytics.DuckDB.{
+    Backup,
+    Compat,
+    Conn,
+    Editor,
+    Layout,
+    Migrator,
+    Owner,
+    Values,
+    Writer
+  }
 
   @schema "ket"
   @pools [:read, :write, :batch]
@@ -166,13 +177,20 @@ defmodule Ket.Analytics.DuckDB do
     {sql, params} = Dialect.render(sql, params)
     sql = Compat.rewrite(sql)
     # TMPDEBUG194
-    if System.get_env("KET_DUCK_DEBUG") == "all", do: IO.puts(:stderr, "\n=== DUCK INSERT_SELECT #{table}\n#{sql}\n")
+    if System.get_env("KET_DUCK_DEBUG") == "all",
+      do: IO.puts(:stderr, "\n=== DUCK INSERT_SELECT #{table}\n#{sql}\n")
 
     write(opts, fn conn ->
       try do
         with :ok <- put_tz(conn, params),
              {:ok, sql} <- inline_scalars(conn, sql, params, nil) do
-          Writer.insert_select(conn, Writer.bare(table), columns, {inline(sql, params), %{}}, opts[:token])
+          Writer.insert_select(
+            conn,
+            Writer.bare(table),
+            columns,
+            {inline(sql, params), %{}},
+            opts[:token]
+          )
         end
       after
         Duckdbex.query(conn, "RESET VARIABLE ket_tz")
@@ -230,7 +248,9 @@ defmodule Ket.Analytics.DuckDB do
          ) do
       {:error, %Error{}} = e ->
         # TMPDEBUG194
-        if System.get_env("KET_DUCK_DEBUG"), do: IO.puts(:stderr, "\n=== DUCK WRITE ERROR #{inspect(e) |> String.slice(0, 1500)}\n")
+        if System.get_env("KET_DUCK_DEBUG"),
+          do: IO.puts(:stderr, "\n=== DUCK WRITE ERROR #{inspect(e) |> String.slice(0, 1500)}\n")
+
         e
 
       {:error, %{__exception__: true} = e} ->
@@ -281,8 +301,13 @@ defmodule Ket.Analytics.DuckDB do
 
     # TMPDEBUG194
     dbg = System.get_env("KET_DUCK_DEBUG")
+
     if dbg == "all" or (dbg && match?({:error, _}, res)),
-      do: IO.puts(:stderr, "\n=== DUCK SQL\n#{sql}\n--- params #{inspect(params)}\n--- #{inspect(res, limit: 30) |> String.slice(0, 3000)}\n")
+      do:
+        IO.puts(
+          :stderr,
+          "\n=== DUCK SQL\n#{sql}\n--- params #{inspect(params)}\n--- #{inspect(res, limit: 30) |> String.slice(0, 3000)}\n"
+        )
 
     res
   end
@@ -323,7 +348,9 @@ defmodule Ket.Analytics.DuckDB do
     case Conn.query(c, "SELECT CAST(json_serialize_sql($1) AS VARCHAR)", [sql], :read) do
       {:ok, %Result{rows: [[json]]}} when is_binary(json) ->
         if json =~ "Only SELECT statements",
-          do: {:error, %Error{kind: :failed, message: "a read connection runs SELECT statements only"}},
+          do:
+            {:error,
+             %Error{kind: :failed, message: "a read connection runs SELECT statements only"}},
           else: :ok
 
       _ ->

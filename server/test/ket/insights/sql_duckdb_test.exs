@@ -73,8 +73,10 @@ defmodule Ket.Insights.SQLDuckDBTest do
     {"base table in a subquery", "SELECT * FROM (SELECT event FROM ket.events)"},
     {"base table in a CTE", "WITH x AS (SELECT event FROM ket.events) SELECT * FROM x"},
     {"base table in a scalar subquery", "SELECT (SELECT count(*) FROM ket.events) AS n"},
-    {"base table in IN", "SELECT event FROM events WHERE user_id IN (SELECT user_id FROM ket.events)"},
-    {"base table in a lateral join", "SELECT * FROM events e, LATERAL (SELECT event FROM ket.events) x"},
+    {"base table in IN",
+     "SELECT event FROM events WHERE user_id IN (SELECT user_id FROM ket.events)"},
+    {"base table in a lateral join",
+     "SELECT * FROM events e, LATERAL (SELECT event FROM ket.events) x"},
     {"catalog-qualified base table", "SELECT * FROM memory.ket.events"},
     {"the other env's views", "SELECT * FROM @@bdb@@.events"},
     {"the other env's overrides", "SELECT * FROM @@bdb@@.user_id_overrides"},
@@ -120,7 +122,9 @@ defmodule Ket.Insights.SQLDuckDBTest do
   describe "isolation" do
     test "each view returns only the caller's rows", ctx do
       for dialect <- ["duckdb", "ketql"] do
-        assert {:ok, %{rows: rows}} = res = run(ctx, "SELECT event FROM events ORDER BY event", dialect)
+        assert {:ok, %{rows: rows}} =
+                 res = run(ctx, "SELECT event FROM events ORDER BY event", dialect)
+
         assert rows == List.duplicate(["zza_secret"], 5)
         no_leak!(ctx, res)
 
@@ -139,7 +143,11 @@ defmodule Ket.Insights.SQLDuckDBTest do
 
     test "merges are the caller's own", ctx do
       assert {:ok, %{rows: rows}} =
-               run(ctx, "SELECT DISTINCT CAST(user_id AS VARCHAR) FROM events ORDER BY 1", "duckdb")
+               run(
+                 ctx,
+                 "SELECT DISTINCT CAST(user_id AS VARCHAR) FROM events ORDER BY 1",
+                 "duckdb"
+               )
 
       # the events' users are uuid 1, 2 and 3; env A merged 3 into 2 (seed: base + n with base 1)
       assert rows == [[F.uuid(1)], [F.uuid(2)]]
@@ -147,14 +155,22 @@ defmodule Ket.Insights.SQLDuckDBTest do
 
     test "KetQL sugar reads the caller's views", ctx do
       assert {:ok, %{rows: rows}} =
-               run(ctx, "SELECT DISTINCT properties.plan AS p, properties.$os AS os FROM events", "ketql")
+               run(
+                 ctx,
+                 "SELECT DISTINCT properties.plan AS p, properties.$os AS os FROM events",
+                 "ketql"
+               )
 
       assert rows == [["zza_plan", "zza_os"]]
     end
 
     test "a CTE may shadow a base table's name; table functions over numbers run", ctx do
       assert {:ok, %{rows: [[1]]}} =
-               run(ctx, "WITH crash_occurrences AS (SELECT 1 AS x) SELECT x FROM crash_occurrences", "duckdb")
+               run(
+                 ctx,
+                 "WITH crash_occurrences AS (SELECT 1 AS x) SELECT x FROM crash_occurrences",
+                 "duckdb"
+               )
 
       assert {:ok, %{rows: [[3]]}} = run(ctx, "SELECT count(*) FROM range(3)", "duckdb")
     end
@@ -168,7 +184,8 @@ defmodule Ket.Insights.SQLDuckDBTest do
       assert {:ok, %{columns: [%{name: "n", type: "BIGINT"}], rows: [[1]]}} =
                run(ctx, "SELECT CAST(1 AS BIGINT) AS n", "duckdb")
 
-      assert {:error, %Error{code: :query_failed, status: 400}} = run(ctx, "SELECT FROM WHERE", "duckdb")
+      assert {:error, %Error{code: :query_failed, status: 400}} =
+               run(ctx, "SELECT FROM WHERE", "duckdb")
     end
   end
 
@@ -207,5 +224,9 @@ defmodule Ket.Insights.SQLDuckDBTest do
 
   # on the fixture's owner (`Ket.Analytics.editor_check/2` uses the node's, which tests do not start)
   defp owner_check(ctx, schema, sql),
-    do: Ket.Analytics.DuckDB.Owner.read(ctx.fx.r, &Ket.Analytics.DuckDB.Editor.check(&1, sql, schema))
+    do:
+      Ket.Analytics.DuckDB.Owner.read(
+        ctx.fx.r,
+        &Ket.Analytics.DuckDB.Editor.check(&1, sql, schema)
+      )
 end

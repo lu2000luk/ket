@@ -355,7 +355,15 @@ defmodule Ket.Revenue.Query do
   # `body` (ending in its GROUP BY) ordered by `keys` and `b`, with every bucket of the range (ClickHouse: WITH FILL
   # after `sep`); filled rows get `defaults`
   defp fill(prep, body, keys, defaults, sep),
-    do: Ket.Analytics.dialect().fill(body, keys, "b", Range.interval_sql(prep.interval), defaults, sep)
+    do:
+      Ket.Analytics.dialect().fill(
+        body,
+        keys,
+        "b",
+        Range.interval_sql(prep.interval),
+        defaults,
+        sep
+      )
 
   defp zeros(cols), do: for(c <- cols, do: {c, "0"})
 
@@ -378,7 +386,8 @@ defmodule Ket.Revenue.Query do
       GROUP BY bd, b\
     """
 
-    cols = ~w(xdm xda xdt dc new_mrr expansion contraction churned reactivation n_new n_churned n_react)
+    cols =
+      ~w(xdm xda xdt dc new_mrr expansion contraction churned reactivation n_new n_churned n_react)
 
     sql = """
     #{c}

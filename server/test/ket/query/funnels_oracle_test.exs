@@ -73,7 +73,8 @@ defmodule Ket.Query.FunnelsOracleTest do
   end
 
   defp run(conn, %{events: evs, n: n, funnel: f}) do
-    list = Enum.map_join(Enum.sort(evs), ", ", fn {t, m} -> "(toUInt64(#{t}), toUInt32(#{m}))" end)
+    list =
+      Enum.map_join(Enum.sort(evs), ", ", fn {t, m} -> "(toUInt64(#{t}), toUInt32(#{m}))" end)
 
     # DuckDB's list of unnamed structs has no type name to cast to; its elements are typed already
     evs =

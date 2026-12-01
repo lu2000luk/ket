@@ -84,9 +84,24 @@ defmodule Ket.QueryFixture do
 
     values =
       for {id, user, event, ts, opts} <- rows do
-        [opts[:env] || @env, ts, event, hash_uuid(id), id, uuid(user), sid(opts[:session]), opts[:bot] || 0, 365, ts] ++
+        [
+          opts[:env] || @env,
+          ts,
+          event,
+          hash_uuid(id),
+          id,
+          uuid(user),
+          sid(opts[:session]),
+          opts[:bot] || 0,
+          365,
+          ts
+        ] ++
           [opts[:os] || "", opts[:country] || "", opts[:group0] || "", opts[:group1] || ""] ++
-          [Keyword.get(opts, :path, ""), Keyword.get(opts, :screen, ""), Jason.encode!(Keyword.get(opts, :props, %{}))]
+          [
+            Keyword.get(opts, :path, ""),
+            Keyword.get(opts, :screen, ""),
+            Jason.encode!(Keyword.get(opts, :props, %{}))
+          ]
       end
 
     insert(fx, "events", cols, values)
@@ -127,7 +142,10 @@ defmodule Ket.QueryFixture do
       fx,
       "user_properties",
       ~w(env_id user_id key value value_type version is_deleted ts source_uuid),
-      for({user, key, value, type, version} <- rows, do: [@env, uuid(user), key, value, type, version, 0, now(), Ecto.UUID.generate()])
+      for(
+        {user, key, value, type, version} <- rows,
+        do: [@env, uuid(user), key, value, type, version, 0, now(), Ecto.UUID.generate()]
+      )
     )
   end
 
@@ -257,7 +275,8 @@ defmodule Ket.QueryFixture do
       fx,
       "group_properties",
       ~w(env_id group_type_index group_key key value value_type version is_deleted ts),
-      for({i, group, key, value, type, version} <- rows,
+      for(
+        {i, group, key, value, type, version} <- rows,
         do: [opts[:env] || @env, i, group, key, value, type, version, 0, now()]
       )
     )
