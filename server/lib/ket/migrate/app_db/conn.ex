@@ -16,11 +16,22 @@ defmodule Ket.Migrate.AppDB.Conn do
 
   @doc "Starts the repo for `url` (a Postgres target database is created when missing). Errors never echo the URL."
   @spec open(String.t(), String.t(), keyword) :: {:ok, t} | {:error, String.t()}
+  # the path is the operator's own --from-url/--to-url
+  # sobelow_skip ["Traversal.FileModule"]
   def open(kind, url, opts \\ []) do
     {repo, repo_opts} = Ket.Repo.config(url)
     if opts[:create] && repo == Ket.Repo.PG, do: repo.__adapter__().storage_up(repo_opts)
     Process.flag(:trap_exit, true)
 
+    # libSQL creates a missing file: a mistyped source path would open as an empty database
+    if kind == "sqlite" and !opts[:create] and not File.exists?(repo_opts[:database]),
+      do: {:error, "no SQLite file at #{repo_opts[:database]}"},
+      else: start(kind, url, repo, repo_opts)
+  rescue
+    e in ArgumentError -> {:error, Exception.message(e)}
+  end
+
+  defp start(kind, url, repo, repo_opts) do
     case repo.start_link(Keyword.merge(repo_opts, name: nil, pool_size: 2, log: false)) do
       {:ok, pid} ->
         conn = %__MODULE__{
@@ -36,8 +47,44 @@ defmodule Ket.Migrate.AppDB.Conn do
       {:error, reason} ->
         {:error, "cannot open the #{kind} app DB: #{describe(reason)}"}
     end
-  rescue
-    e in ArgumentError -> {:error, Exception.message(e)}
+  end
+
+  @doc """
+  What the side physically is, so two spellings of one database compare equal: a SQLite file's device and inode,
+  a Postgres cluster's system identifier plus database name, a remote libSQL host and path.
+  """
+  @spec identity(t) :: term
+  def identity(%{dialect: :postgres} = conn) do
+    sql =
+      "SELECT current_database(), (SELECT system_identifier::text FROM pg_control_system())"
+
+    case query(conn, sql) do
+      {:ok, %{rows: [row]}} ->
+        {:postgres, row}
+
+      # pg_control_system() may be revoked: fall back to what the server says it listens on
+      {:error, _} ->
+        addr = "SELECT current_database(), inet_server_addr()::text, inet_server_port()"
+        {:postgres, query!(conn, addr).rows}
+    end
+  end
+
+  def identity(conn) do
+    {_repo, opts} = Ket.Repo.config(conn.url)
+
+    case opts[:database] do
+      nil -> {:remote, opts[:uri]}
+      path -> file_identity(path)
+    end
+  end
+
+  # the path is the operator's own --from-url/--to-url
+  # sobelow_skip ["Traversal.FileModule"]
+  defp file_identity(path) do
+    case File.stat(path) do
+      {:ok, %{inode: inode, major_device: dev}} when inode != 0 -> {:file, dev, inode}
+      _ -> {:file, Path.expand(path)}
+    end
   end
 
   defp ping(conn) do
@@ -107,10 +154,29 @@ defmodule Ket.Migrate.AppDB.Conn do
   @doc "The app DB migrations not applied on the side."
   @spec pending(t) :: {:ok, [integer]} | {:error, String.t()}
   def pending(conn) do
-    repo = use_repo(conn)
-    {:ok, quiet(fn -> for({:down, v, _} <- Ecto.Migrator.migrations(repo), do: v) end)}
-  rescue
-    _ -> {:error, "the #{conn.kind} source has no Ket schema (no schema_migrations table)"}
+    if table?(conn, "schema_migrations") do
+      repo = use_repo(conn)
+
+      # skip_table_creation: the migrator would otherwise CREATE schema_migrations on the (read-only) source
+      migrations =
+        quiet(fn ->
+          Ecto.Migrator.migrations(repo, [Ecto.Migrator.migrations_path(repo)],
+            skip_table_creation: true
+          )
+        end)
+
+      {:ok, for({:down, v, _} <- migrations, do: v)}
+    else
+      {:error, "the #{conn.kind} source has no Ket schema (no schema_migrations table)"}
+    end
+  end
+
+  defp table?(%{dialect: :postgres} = conn, name),
+    do: query!(conn, "SELECT to_regclass($1) IS NOT NULL", [name]).rows == [[true]]
+
+  defp table?(conn, name) do
+    sql = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1"
+    query!(conn, sql, [name]).rows == [[1]]
   end
 
   @doc "Applies every app DB migration on the side."

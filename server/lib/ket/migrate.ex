@@ -5,7 +5,7 @@ defmodule Ket.Migrate do
   2 usage, 3 verify mismatch). Analytics kinds (`clickhouse | duckdb | doris`) run in `Ket.Migrate.Analytics`
   (#200); app DB kinds (`turso | sqlite | postgres`) in `Ket.Migrate.AppDB` (#201).
   """
-  use Boundary, deps: [Ket.Analytics, Ket.Boot, Ket.CLI, Ket.Repo], exports: []
+  use Boundary, deps: [Ket.Analytics, Ket.Boot, Ket.CLI, Ket.Config, Ket.Repo], exports: []
 
   alias Ket.Migrate.{Analytics, AppDB}
 

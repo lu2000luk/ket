@@ -19,17 +19,32 @@ defmodule Ket.Migrate.AppDB do
   @spec run(map, keyword) :: non_neg_integer
   def run(%{from: from, to: to, opts: flags}, opts) do
     Ket.CLI.ensure_started([:ecto_sql, :postgrex, :ecto_libsql])
-    opts = Keyword.merge(opts, interactive: Prompt.tty?(opts), yes_bill: flags[:yes] == true)
+    device = if flags[:json], do: :stderr, else: :stdio
+
+    opts =
+      Keyword.merge(opts,
+        interactive: Prompt.tty?(opts),
+        yes_bill: flags[:yes] == true,
+        device: device
+      )
+
     prefill = prefill(from, to, opts)
 
+    # --verify-only never creates the target
+    to_opts = Keyword.put(opts, :create, flags[:verify_only] != true)
+
     result =
-      with {:ok, src} <- side(:from, from, flags, prefill[:from], opts),
-           {:ok, dst} <- side(:to, to, flags, prefill[:to], Keyword.put(opts, :create, true)) do
+      with {:ok, src} <- side(:from, from, flags, prefill[:from], opts) do
         try do
-          migrate(src, dst, flags, opts)
+          with {:ok, dst} <- side(:to, to, flags, prefill[:to], to_opts) do
+            try do
+              migrate(src, dst, flags, opts)
+            after
+              Conn.close(dst)
+            end
+          end
         after
           Conn.close(src)
-          Conn.close(dst)
         end
       end
 
@@ -133,21 +148,9 @@ defmodule Ket.Migrate.AppDB do
 
   defp put_secret(url, _kind, _secret), do: url
 
-  @doc "`url` with its password and auth token replaced by `***`."
+  @doc "`url` with its password, bare-token userinfo and secret query params masked (`Ket.Config`'s rules)."
   @spec redact(String.t()) :: String.t()
-  def redact(url) do
-    uri = URI.parse(url)
-
-    userinfo =
-      case uri.userinfo && String.split(uri.userinfo, ":", parts: 2) do
-        [user, _] -> user <> ":***"
-        other -> other && hd(other)
-      end
-
-    query = uri.query && Regex.replace(~r/(authToken=)[^&]*/, uri.query, "\\1***")
-
-    URI.to_string(%{uri | userinfo: userinfo, query: query})
-  end
+  defdelegate redact(url), to: Ket.Config, as: :redact_url
 
   # --- interactive fields (11 §10.2) --------------------------------------------------------------------------------
 
@@ -246,17 +249,22 @@ defmodule Ket.Migrate.AppDB do
          :ok <- source_current(src),
          :ok <- if(flags[:verify_only], do: :ok, else: Conn.migrate(dst)),
          {:ok, specs} <- specs(src, dst, flags) do
-      Copy.ensure_runs(dst)
       batch = flags[:batch_rows] || @default_batch
 
-      if flags[:verify_only],
-        do: verify(src, dst, specs, batch, opts),
-        else: copy(src, dst, specs, batch, flags, opts)
+      if flags[:verify_only] do
+        verify(src, dst, specs, batch, opts)
+      else
+        Copy.ensure_runs(dst)
+        copy(src, dst, specs, batch, flags, opts)
+      end
     end
   end
 
+  # by identity, not URL text: `--restart` on two spellings of one database would empty the source
   defp distinct(src, dst) do
-    if src.url == dst.url, do: {:error, 2, "source and target are the same database"}, else: :ok
+    if Conn.identity(src) == Conn.identity(dst),
+      do: {:error, 2, "source and target are the same database"},
+      else: :ok
   end
 
   defp idle(conn, label) do
@@ -288,10 +296,33 @@ defmodule Ket.Migrate.AppDB do
     counts = Map.new(specs, &{&1.name, Copy.count(src, &1.name, &1.filter)})
 
     with {:ok, run, state} <- target_state(dst, specs, state, flags, opts),
+         :ok <- unchanged(state, counts),
          :ok <- disk(src, dst),
          :ok <- plan_screen(src, dst, specs, counts, batch, state, flags, opts) do
+      Copy.fingerprint(dst, run, counts)
       Copy.copy(src, dst, specs, run, state, batch, progress(counts, flags, opts))
-      verify(src, dst, specs, batch, opts) |> finish(dst, opts)
+
+      # a node started on the source mid-copy would leave a torn copy that sampled verify can miss
+      with :ok <- idle(src, "source"),
+           do: verify(src, dst, specs, batch, opts) |> finish(dst, flags, opts)
+    end
+  end
+
+  # a resumed run copies after its cursors: a source that changed in between would lose rows below them
+  defp unchanged(state, counts) do
+    case state[Copy.source_key()] do
+      %{last_key: before} when is_map(before) ->
+        changed = for {t, n} <- before, Map.has_key?(counts, t), counts[t] != n, do: t
+
+        if changed == [],
+          do: :ok,
+          else:
+            {:error, 1,
+             "the source changed since the run started (row counts differ in: " <>
+               Enum.join(Enum.sort(changed), ", ") <> "): pass --restart"}
+
+      _ ->
+        :ok
     end
   end
 
@@ -308,7 +339,7 @@ defmodule Ket.Migrate.AppDB do
 
         Prompt.status(
           :info,
-          "resuming run #{run} (#{Enum.count(tables, &elem(&1, 1).done)} tables done)",
+          "resuming run #{run} (#{tables_done(tables)} tables done)",
           opts
         )
 
@@ -321,6 +352,10 @@ defmodule Ket.Migrate.AppDB do
         {:ok, new_run(), %{}}
     end
   end
+
+  # the checkpoint's own rows (#fixups, #source) are not tables
+  defp tables_done(tables),
+    do: Enum.count(tables, fn {t, s} -> s.done and not String.starts_with?(t, "#") end)
 
   defp new_run, do: Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)
 
@@ -374,21 +409,23 @@ defmodule Ket.Migrate.AppDB do
   end
 
   defp plan_screen(src, dst, specs, counts, batch, state, flags, opts) do
-    IO.puts(
+    say(
+      flags,
       "\nPlan: #{src.kind} → #{dst.kind}, #{length(specs)} tables, batches of #{fmt(batch)} rows"
     )
 
-    IO.puts("source size about #{fmt(Conn.size(src))} bytes")
+    say(flags, "source size about #{fmt(Conn.size(src))} bytes")
 
     for s <- specs do
       done = if state[s.name][:done], do: "  done", else: ""
 
-      IO.puts(
+      say(
+        flags,
         "  #{String.pad_trailing(s.name, 32)} #{String.pad_leading(fmt(counts[s.name]), 14)}#{done}"
       )
     end
 
-    IO.puts("target: " <> if(state == %{}, do: "empty", else: "resuming"))
+    say(flags, "target: " <> if(state == %{}, do: "empty", else: "resuming"))
 
     cond do
       flags[:yes] -> :ok
@@ -398,10 +435,16 @@ defmodule Ket.Migrate.AppDB do
     end
   end
 
+  # with --json stdout carries only the JSON lines
+  defp say(flags, text), do: IO.puts(if(flags[:json], do: :stderr, else: :stdio), text)
+
   # one line per table, redrawn on a terminal; `--json`: one object per second and per finished table
   defp progress(counts, flags, opts) do
     json? = flags[:json] == true
-    tty? = opts[:interactive] and not json?
+
+    # redraws only when stdout itself is a terminal (`ket migrate … > log` from a shell writes plain lines)
+    stdout? = Keyword.get_lazy(opts, :tty, fn -> Keyword.get(:io.getopts(), :stdout, false) end)
+    tty? = opts[:interactive] and stdout? and not json?
 
     fn
       {:table, name, done} ->
@@ -467,16 +510,21 @@ defmodule Ket.Migrate.AppDB do
     end
   end
 
-  defp finish(0, dst, opts) do
-    IO.puts(
-      "\nSwitch the server to the new app DB and restart it:\n  KET_APP_DB_URL=#{redact(dst.url)}"
-    )
-
+  defp finish(0, dst, flags, opts) do
+    say(flags, "\nSwitch the server to the new app DB and restart it:\n  " <> switch(dst))
     bill(dst, opts)
     0
   end
 
-  defp finish(error, _dst, _opts), do: error
+  defp finish(error, _dst, _flags, _opts), do: error
+
+  # a file URL holds no secret; a masked password pasted into an env file would be wrong
+  defp switch(%{kind: "sqlite", url: url}), do: "KET_APP_DB_URL=" <> url
+
+  defp switch(dst) do
+    "set KET_APP_DB_URL to the target URL (#{redact(dst.url)}, secret not shown); " <>
+      "store it with `ket secrets put KET_APP_DB_URL`"
+  end
 
   # the setup CLI's bill.toml (11 §12.4) in the working directory: its [app_db] table follows the target
   # bill.toml of the working directory, never a path from input
@@ -488,7 +536,10 @@ defmodule Ket.Migrate.AppDB do
          true <- opts[:interactive] || opts[:yes_bill] == true,
          {:ok, true} <-
            if(opts[:yes_bill], do: {:ok, true}, else: Prompt.confirm("Update #{path}?", opts)) do
-      File.write!(path, bill_update(File.read!(path), dst))
+      # temp file + rename: an interrupted write never leaves a truncated bill.toml
+      tmp = path <> ".tmp"
+      File.write!(tmp, bill_update(File.read!(path), dst))
+      File.rename!(tmp, path)
       Prompt.status(:ok, "bill.toml updated", opts)
 
       if dst.kind != "sqlite",
@@ -510,7 +561,7 @@ defmodule Ket.Migrate.AppDB do
     body =
       case dst do
         %{kind: "sqlite", url: "file:" <> path} ->
-          ~s(kind = "sqlite"\nmanaged = false\npath = "#{path}")
+          ~s(kind = "sqlite"\nmanaged = false\npath = "#{toml_escape(path)}")
 
         %{kind: kind} ->
           ~s(kind = "#{kind}"\nmanaged = false\nurl = { secret = "KET_APP_DB_URL", source = "pasted" })
@@ -518,7 +569,7 @@ defmodule Ket.Migrate.AppDB do
 
     lines = String.split(text, "\n")
 
-    case Enum.find_index(lines, &(String.trim(&1) == "[app_db]")) do
+    case Enum.find_index(lines, &Regex.match?(~r/^\s*\[\s*app_db\s*\]\s*(#.*)?$/, &1)) do
       nil ->
         String.trim_trailing(text) <> "\n\n[app_db]\n" <> body <> "\n"
 
@@ -530,6 +581,9 @@ defmodule Ket.Migrate.AppDB do
         Enum.join(Enum.take(lines, i + 1) ++ [body] ++ sep ++ tail, "\n")
     end
   end
+
+  defp toml_escape(text),
+    do: text |> String.replace("\\", "\\\\") |> String.replace(~s("), ~s(\\"))
 
   defp fmt(n) when is_integer(n) do
     n
