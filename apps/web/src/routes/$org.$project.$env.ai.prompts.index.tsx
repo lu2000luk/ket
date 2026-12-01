@@ -280,7 +280,8 @@ function CreatePrompt({
             ) : (
               <Field>
                 <FieldLabel>
-                  {t("aio.model")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+                  {t("aio.model")}{" "}
+                  <span className="text-muted-foreground">{t("aio.optional")}</span>
                 </FieldLabel>
                 <ModelCombobox
                   label={t("aio.model")}

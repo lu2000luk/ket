@@ -427,7 +427,9 @@ function SettingsForm({
               </div>
               {(envTpl === "inherit" ? projTpl : envTpl) !== "reject" && (
                 <p className="text-muted-foreground text-xs">
-                  {t(`ai.templating_${envTpl === "inherit" ? projTpl : envTpl}_hint`)}
+                  {(envTpl === "inherit" ? projTpl : envTpl) === "on"
+                    ? t("ai.templating_on_hint")
+                    : t("ai.templating_off_hint")}
                 </p>
               )}
             </div>

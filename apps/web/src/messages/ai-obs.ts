@@ -624,7 +624,8 @@ export const aiObsEn = {
   "aio.prompt_text": "Text",
   "aio.use_in_system": "Use in a system prompt",
   "aio.use_in_system_off": "AI request templating is off in {env}.",
-  "aio.use_in_system_no_label": "No label in {env} points at a basic version yet, so this placeholder fails.",
+  "aio.use_in_system_no_label":
+    "No label in {env} points at a basic version yet, so this placeholder fails.",
   "aio.templating_settings": "AI settings",
   "aio.convert_to_basic": "Convert to basic",
   "aio.convert_to_managed": "Convert to managed",

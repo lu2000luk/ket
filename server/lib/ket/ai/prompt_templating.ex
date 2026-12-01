@@ -195,14 +195,7 @@ defmodule Ket.AI.PromptTemplating do
   defp resolve(ref, label, placeholder, ctx) do
     label = if label in [nil, ""], do: Prompts.default_label(), else: label
 
-    id? = match?({:ok, _}, Ket.ID.decode(ref, "prm"))
-
-    unless id? or Regex.match?(@slug, ref),
-      do: fail("#{placeholder}: the prompt is a slug or prm_ id", "templating_invalid")
-
-    # a vk learns nothing about prompts it may not use: no lookup, and the same error for unknown ones
-    if not id? and not vk_allowed?(ctx.auth, ref, label), do: not_allowed(ref)
-
+    check_ref(ref, label, placeholder, ctx.auth)
     {v, slug} = lookup(ref, label, ctx.snap)
 
     cond do
@@ -224,6 +217,16 @@ defmodule Ket.AI.PromptTemplating do
       true ->
         {v, slug}
     end
+  end
+
+  defp check_ref(ref, label, placeholder, auth) do
+    id? = match?({:ok, _}, Ket.ID.decode(ref, "prm"))
+
+    unless id? or Regex.match?(@slug, ref),
+      do: fail("#{placeholder}: the prompt is a slug or prm_ id", "templating_invalid")
+
+    # a vk learns nothing about prompts it may not use: no lookup, and the same error for unknown ones
+    if not id? and not vk_allowed?(auth, ref, label), do: not_allowed(ref)
   end
 
   defp not_allowed(ref) do

@@ -138,18 +138,18 @@ function PromptPage() {
               />
             </>
           ) : (
-          <>
-            <Editor
-              key={version?.id ?? "new"}
-              prompt={p}
-              version={version}
-              projectId={project.id}
-              canWrite={canWrite}
-            />
-            {version && (
-              <Preview key={`r-${version.id}`} envId={env.id} slug={p.slug} version={version} />
-            )}
-          </>
+            <>
+              <Editor
+                key={version?.id ?? "new"}
+                prompt={p}
+                version={version}
+                projectId={project.id}
+                canWrite={canWrite}
+              />
+              {version && (
+                <Preview key={`r-${version.id}`} envId={env.id} slug={p.slug} version={version} />
+              )}
+            </>
           )
         }
         side={
@@ -165,12 +165,7 @@ function PromptPage() {
           </>
         }
       />
-      <ConvertDialog
-        open={convert}
-        onOpenChange={setConvert}
-        prompt={p}
-        projectId={project.id}
-      />
+      <ConvertDialog open={convert} onOpenChange={setConvert} prompt={p} projectId={project.id} />
     </Page>
   );
 }
@@ -770,9 +765,7 @@ function History({
             className="flex items-center gap-2 px-2 pb-1 text-micro text-muted-foreground"
           >
             <span className="w-8 shrink-0" />
-            <span className="min-w-0 flex-1">
-              {basic ? t("aio.prompt_text") : t("aio.model")}
-            </span>
+            <span className="min-w-0 flex-1">{basic ? t("aio.prompt_text") : t("aio.model")}</span>
             <span className="shrink-0">{t("aio.created")}</span>
           </li>
           {list.map((v) => (
