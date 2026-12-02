@@ -27,6 +27,7 @@ import { renderMarkdown } from "@/components/git/highlight";
 import { EntityIcon } from "@/components/icons/entity-icon";
 import { KindLabel } from "@/components/insights/kinds";
 import { ResultView, type Viz } from "@/components/insights/result-view";
+import { isShareViz, ShareChart, ShareTable } from "@/components/insights/share-viz";
 import { formatKpi, KpiCard } from "@/components/kpi";
 import { Panel } from "@/components/page";
 import { SqlChart } from "@/components/sql/sql-chart";
@@ -35,6 +36,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
+  MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
@@ -154,6 +156,7 @@ export function DashboardTile({
   fill?: boolean;
 }) {
   const [refreshing, setRefreshing] = useState(0);
+  const [asTable, setAsTable] = useState(false);
   const lg = useMedia("(min-width: 1024px)");
   const ctx = lockedCtx(tile, dashCtx);
   // a query tile draws its inline AST as an unsaved insight
@@ -184,6 +187,10 @@ export function DashboardTile({
         href={insight && tile.type !== "query" ? href : undefined}
         actions={actions}
         onRefresh={onRefresh}
+        asTable={
+          insight && (tile.type === "insight" || tile.type === "query") ? asTable : undefined
+        }
+        onAsTable={setAsTable}
       />
     ) : null;
   const tick = ctx.refresh + refreshing;
@@ -231,9 +238,23 @@ export function DashboardTile({
         />
       );
     return insight.query.kind === "sql" ? (
-      <SqlTileBody tile={tile} insight={insight} ctx={ctx} tick={tick} height={bodyPx} />
+      <SqlTileBody
+        tile={tile}
+        insight={insight}
+        ctx={ctx}
+        tick={tick}
+        height={bodyPx}
+        asTable={asTable}
+      />
     ) : (
-      <AstTileBody tile={tile} insight={insight} ctx={ctx} tick={tick} height={bodyPx} />
+      <AstTileBody
+        tile={tile}
+        insight={insight}
+        ctx={ctx}
+        tick={tick}
+        height={bodyPx}
+        asTable={asTable}
+      />
     );
   })();
 
@@ -291,11 +312,16 @@ function TileMenu({
   href,
   actions,
   onRefresh,
+  asTable,
+  onAsTable,
 }: {
   tile: Tile;
   href?: string;
   actions: TileActions;
   onRefresh?: () => void;
+  /** the "View as table" state of a chart tile; undefined hides the item */
+  asTable?: boolean;
+  onAsTable?: (on: boolean) => void;
 }) {
   const name = tile.title || t("dash.tile");
   return (
@@ -324,6 +350,11 @@ function TileMenu({
             <RefreshCw aria-hidden />
             {t("dash.refresh_tile")}
           </MenuItem>
+        )}
+        {asTable !== undefined && (
+          <MenuCheckboxItem checked={asTable} onCheckedChange={(on) => onAsTable?.(on)}>
+            {t("chart.view_table")}
+          </MenuCheckboxItem>
         )}
         {actions.canWrite && (
           <>
@@ -400,12 +431,14 @@ function AstTileBody({
   ctx,
   tick,
   height,
+  asTable,
 }: {
   tile: Tile;
   insight: SavedInsight;
   ctx: TileContext;
   tick: number;
   height: number;
+  asTable?: boolean;
 }) {
   const { viz: saved, ...ast } = insight.query as InsightQuery & { viz?: Viz };
   const viz = { ...saved, ...(tile.viz as Viz | undefined) };
@@ -442,6 +475,7 @@ function AstTileBody({
       height={height}
       timeZone={ctx.timeZone}
       fetching={result.isFetching}
+      asTable={asTable}
     />
   );
 }
@@ -455,6 +489,7 @@ export function AstResult({
   height,
   timeZone,
   fetching,
+  asTable,
 }: {
   result: InsightResult;
   viz: Viz;
@@ -463,11 +498,20 @@ export function AstResult({
   height: number;
   timeZone: string;
   fetching?: boolean;
+  /** "View as table" from the tile menu */
+  asTable?: boolean;
 }) {
   if (stat) return <AstStat label={label} result={r} />;
+  const share = r.kind === "trends" && isShareViz(viz.type);
   return (
     <div className={cn(fetching && "opacity-60")}>
-      {r.kind === "trends" && viz.type !== "number" && viz.type !== "table" ? (
+      {r.kind === "trends" && share && asTable ? (
+        <ShareTable result={r} caption={label} />
+      ) : r.kind === "trends" && share ? (
+        <ShareChart result={r} viz={viz} label={label} height={height - 36} />
+      ) : r.kind === "trends" && asTable ? (
+        <ResultView result={r} viz={{ type: "table" }} timeZone={r.timezone ?? timeZone} />
+      ) : r.kind === "trends" && viz.type !== "number" && viz.type !== "table" ? (
         <TrendsChart
           result={r}
           mode={(viz.type ?? "line") as TimeSeriesMode}
@@ -612,12 +656,14 @@ function SqlTileBody({
   ctx,
   tick,
   height,
+  asTable,
 }: {
   tile: Tile;
   insight: SavedInsight;
   ctx: TileContext;
   tick: number;
   height: number;
+  asTable?: boolean;
 }) {
   const q = insight.query as { viz?: SqlViz; transform?: { name: string } };
   const run = useOpQuery<SqlResult>(
@@ -674,7 +720,7 @@ function SqlTileBody({
           </AlertDescription>
         </Alert>
       )}
-      {tile.type !== "view" && vizReady(viz) ? (
+      {tile.type !== "view" && !asTable && vizReady(viz) ? (
         <SqlChart result={r} viz={viz} label={label} height={height - 36} timeZone={ctx.timeZone} />
       ) : (
         table

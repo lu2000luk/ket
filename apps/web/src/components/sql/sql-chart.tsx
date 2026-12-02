@@ -15,8 +15,10 @@ import {
   Grid3x3,
   Hash,
   LayoutGrid,
+  Plus,
   RotateCcw,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { BarList } from "@/components/charts/bar-list";
@@ -32,6 +34,8 @@ import {
 import { calendarWeeks, HeatGrid, weekdayHour, weekdayNames } from "@/components/charts/heat-grid";
 import {
   cartesianOption,
+  type GaugeBand,
+  type GaugeTone,
   gaugeOption,
   pieOption,
   scatterOption,
@@ -148,9 +152,11 @@ export function SqlChart({
           return gaugeOption(
             {
               value: headline(data).value,
-              name: viz.y?.[0] ?? "",
+              name: gaugeName(viz.y?.[0] ?? "", viz.target, fmt),
               min: viz.min,
               max: viz.max,
+              target: viz.target,
+              bands: viz.bands,
               format: fmt,
             },
             th,
@@ -678,9 +684,101 @@ export function ChartControls({
   );
 }
 
+/** A typed number, or undefined for empty or non-numeric text. */
+const num = (s: string) => (s.trim() === "" || !Number.isFinite(Number(s)) ? undefined : Number(s));
+
+/** The gauge caption: the measure, and its target when set ("revenue · Target 10k"). */
+export const gaugeName = (name: string, target: number | undefined, fmt: (n: number) => string) =>
+  target == null ? name : `${name} · ${t("share.target", { value: fmt(target) })}`;
+
+const TONES: GaugeTone[] = ["good", "warn", "bad"];
+
+/** The gauge's range, target and coloured bands, as cells of a two-column options grid (the SQL chart options and
+ * the insight chart options share them). */
+export function GaugeFields({
+  v,
+  set,
+}: {
+  v: Pick<Viz, "min" | "max" | "target" | "bands">;
+  set: (patch: Partial<Pick<Viz, "min" | "max" | "target" | "bands">>) => void;
+}) {
+  const bands = v.bands ?? [];
+  const setBands = (next: GaugeBand[]) => set({ bands: next.length ? next : undefined });
+  const field = (key: "min" | "max" | "target", label: string, placeholder?: string) => (
+    <Ctl label={label} className="w-full">
+      <Input
+        size="sm"
+        type="number"
+        placeholder={placeholder}
+        value={v[key] ?? ""}
+        onChange={(e) => set({ [key]: num(e.target.value) })}
+      />
+    </Ctl>
+  );
+  return (
+    <>
+      {field("min", t("sqlc.min"), "0")}
+      {field("max", t("sqlc.max"))}
+      {field("target", t("sqlc.target"))}
+      <span aria-hidden />
+      <fieldset className="col-span-2 flex flex-col gap-2">
+        <legend className="mb-2 font-medium text-muted-foreground text-sm/4">
+          {t("sqlc.bands")}
+        </legend>
+        {bands.map((b, i) => (
+          // bands are positional: the row index is their identity
+          // biome-ignore lint/suspicious/noArrayIndexKey: positional rows
+          <div key={i} className="flex items-center gap-2">
+            <Input
+              size="sm"
+              type="number"
+              aria-label={`${t("sqlc.band_to")} ${i + 1}`}
+              placeholder={t("sqlc.band_to")}
+              value={Number.isFinite(b.to) ? b.to : ""}
+              onChange={(e) =>
+                setBands(
+                  bands.map((x, k) =>
+                    k === i ? { ...x, to: num(e.target.value) ?? Number.NaN } : x,
+                  ),
+                )
+              }
+            />
+            <Choice
+              label={`${t("sqlc.band_tone")} ${i + 1}`}
+              size="sm"
+              className="w-32 min-w-0"
+              value={b.tone}
+              options={TONES.map((tone) => ({ value: tone, label: t(`sqlc.tone_${tone}`) }))}
+              onChange={(tone) =>
+                setBands(bands.map((x, k) => (k === i ? { ...x, tone: tone as GaugeTone } : x)))
+              }
+            />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("sqlc.remove_band", { n: i + 1 })}
+              onClick={() => setBands(bands.filter((_, k) => k !== i))}
+            >
+              <X aria-hidden />
+            </Button>
+          </div>
+        ))}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          // a new band starts empty (NaN until typed; gaugeOption skips it)
+          onClick={() => setBands([...bands, { to: Number.NaN, tone: TONES[bands.length % 3] }])}
+        >
+          <Plus aria-hidden />
+          {t("sqlc.add_band")}
+        </Button>
+      </fieldset>
+    </>
+  );
+}
+
 function ChartOptions({ v, set }: { v: Viz; set: (patch: Partial<Viz>) => void }) {
-  const num = (s: string) =>
-    s.trim() === "" || !Number.isFinite(Number(s)) ? undefined : Number(s);
   const formats: AxisFormat[] = ["number", "percent", "currency", "bytes", "duration"];
   const categorical = CATEGORICAL.has(v.type);
   const toggle = (label: string, checked: boolean, on: (c: boolean) => void) => (
@@ -744,27 +842,7 @@ function ChartOptions({ v, set }: { v: Viz; set: (patch: Partial<Viz>) => void }
               />
             </Ctl>
           )}
-          {v.type === "gauge" && (
-            <>
-              <Ctl label={t("sqlc.min")} className="w-full">
-                <Input
-                  size="sm"
-                  type="number"
-                  placeholder="0"
-                  value={v.min ?? ""}
-                  onChange={(e) => set({ min: num(e.target.value) })}
-                />
-              </Ctl>
-              <Ctl label={t("sqlc.max")} className="w-full">
-                <Input
-                  size="sm"
-                  type="number"
-                  value={v.max ?? ""}
-                  onChange={(e) => set({ max: num(e.target.value) })}
-                />
-              </Ctl>
-            </>
-          )}
+          {v.type === "gauge" && <GaugeFields v={v} set={set} />}
           {LOGABLE.has(v.type) &&
             toggle(t("sqlc.log"), !!v.log, (c) => set({ log: c || undefined }))}
           {LEGEND.has(v.type) &&

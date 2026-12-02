@@ -11,6 +11,15 @@ export interface ChartTheme {
   /** gridlines and empty gauge track */
   grid: string;
   tip: { bg: string; fg: string; border: string };
+  /** gauge band colours (success, warning, destructive); the first series colour without them */
+  tones?: Record<GaugeTone, string>;
+}
+
+export type GaugeTone = "good" | "warn" | "bad";
+/** A gauge band: the arc from the previous band's end up to `to` drawn in `tone` (15 §4). */
+export interface GaugeBand {
+  to: number;
+  tone: GaugeTone;
 }
 
 export type Fmt = (n: number) => string;
@@ -265,44 +274,84 @@ export function niceMax(v: number): number {
   return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
 }
 
-/** One value on an arc between `min` and `max`. */
+/** One value on an arc between `min` and `max`, with an optional `target` tick and coloured `bands` (the value's
+ * band colours the progress arc). With no `max` the range rounds up from the larger of value and target. */
 export function gaugeOption(
-  s: { value: number | null; name: string; min?: number; max?: number; format: Fmt },
+  s: {
+    value: number | null;
+    name: string;
+    min?: number;
+    max?: number;
+    target?: number;
+    bands?: GaugeBand[];
+    format: Fmt;
+  },
   th: ChartTheme,
 ): Option {
   const min = s.min ?? 0;
-  const max = s.max != null && s.max > min ? s.max : niceMax(Math.max(s.value ?? 0, min + 1));
-  return {
-    ...base(th, s.format, "item", false),
-    tooltip: { show: false },
-    series: [
-      {
-        type: "gauge",
-        min,
-        max,
-        startAngle: 210,
-        endAngle: -30,
-        radius: "92%",
-        center: ["50%", "58%"],
-        progress: { show: true, width: 12, roundCap: true, itemStyle: { color: th.colors[0] } },
-        axisLine: { roundCap: true, lineStyle: { width: 12, color: [[1, th.grid]] } },
-        pointer: { show: false },
-        axisTick: { show: false },
-        splitLine: { show: false },
-        axisLabel: { show: false },
-        anchor: { show: false },
-        title: { offsetCenter: [0, "36%"], color: th.ink, fontSize: 12 },
-        detail: {
-          offsetCenter: [0, "0%"],
-          color: th.tip.fg,
-          fontSize: 24,
-          fontWeight: 500,
-          formatter: (v: number) => s.format(v),
-        },
-        data: [{ value: s.value ?? 0, name: s.name }],
+  const top = Math.max(s.value ?? 0, s.target ?? Number.NEGATIVE_INFINITY, min + 1);
+  const max = s.max != null && s.max > min ? s.max : niceMax(top);
+  const frac = (v: number) => Math.min(1, Math.max(0, (v - min) / (max - min)));
+  const bands = (s.bands ?? []).filter((b) => Number.isFinite(b.to)).sort((a, b) => a.to - b.to);
+  const tone = (b: GaugeBand) => th.tones?.[b.tone] ?? th.colors[0];
+  const v = s.value;
+  const hit = v == null ? undefined : bands.find((b) => v <= b.to);
+  const track: [number, string][] = [
+    ...bands.map((b): [number, string] => [frac(b.to), alpha(tone(b), 0.3)]),
+    [1, th.grid],
+  ];
+  const ring = { startAngle: 210, endAngle: -30, radius: "92%", center: ["50%", "58%"], min, max };
+  const series: Option[] = [
+    {
+      type: "gauge",
+      ...ring,
+      progress: {
+        show: true,
+        width: 12,
+        roundCap: true,
+        itemStyle: { color: hit ? tone(hit) : th.colors[0] },
       },
-    ],
-  };
+      axisLine: { roundCap: true, lineStyle: { width: 12, color: track } },
+      pointer: { show: false },
+      axisTick: { show: false },
+      splitLine: { show: false },
+      axisLabel: { show: false },
+      anchor: { show: false },
+      title: { offsetCenter: [0, "36%"], color: th.ink, fontSize: 12 },
+      detail: {
+        offsetCenter: [0, "0%"],
+        color: th.tip.fg,
+        fontSize: 24,
+        fontWeight: 500,
+        formatter: (v: number) => s.format(v),
+      },
+      data: [{ value: s.value ?? 0, name: s.name }],
+    },
+  ];
+  if (s.target != null && Number.isFinite(s.target))
+    // the target: a short tick across the arc (a pointer pushed out to the track)
+    series.push({
+      type: "gauge",
+      ...ring,
+      axisLine: { show: false },
+      progress: { show: false },
+      axisTick: { show: false },
+      splitLine: { show: false },
+      axisLabel: { show: false },
+      anchor: { show: false },
+      title: { show: false },
+      detail: { show: false },
+      pointer: {
+        show: true,
+        icon: "rect",
+        length: "16%",
+        width: 3,
+        offsetCenter: [0, "-80%"],
+        itemStyle: { color: th.tip.fg },
+      },
+      data: [{ value: Math.min(max, Math.max(min, s.target)), name: "target" }],
+    });
+  return { ...base(th, s.format, "item", false), tooltip: { show: false }, series };
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

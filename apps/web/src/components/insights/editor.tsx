@@ -6,16 +6,21 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   AreaChart,
+  ChartBar,
   ChartColumn,
   ChartColumnStacked,
   ChartLine,
+  ChartPie,
   ChevronDown,
   CircleAlert,
   CircleDashed,
   Copy,
+  Donut,
   Ellipsis,
+  Gauge,
   Hash,
   LayoutDashboard,
+  LayoutGrid,
   type LucideIcon,
   Play,
   RefreshCw,
@@ -68,9 +73,18 @@ import {
 } from "./options";
 import { type CohortChoice, ResultView, type Viz } from "./result-view";
 import { SeriesEditor } from "./series";
+import { isShareViz, SHARE_VIZ, ShareVizOptions } from "./share-viz";
 import { useVocab } from "./vocab";
 
-const VIZ: NonNullable<Viz["type"]>[] = ["line", "area", "bar", "stacked", "number", "table"];
+const VIZ: NonNullable<Viz["type"]>[] = [
+  "line",
+  "area",
+  "bar",
+  "stacked",
+  "number",
+  "table",
+  ...SHARE_VIZ,
+];
 const VIZ_ICON: Record<NonNullable<Viz["type"]>, LucideIcon> = {
   line: ChartLine,
   area: AreaChart,
@@ -78,6 +92,11 @@ const VIZ_ICON: Record<NonNullable<Viz["type"]>, LucideIcon> = {
   stacked: ChartColumnStacked,
   number: Hash,
   table: Table2,
+  pie: ChartPie,
+  donut: Donut,
+  treemap: LayoutGrid,
+  gauge: Gauge,
+  bar_list: ChartBar,
 };
 const DEBOUNCE_MS = 300;
 
@@ -363,6 +382,9 @@ export function InsightEditor({
                       );
                     })}
                   </SegmentedControl>
+                )}
+                {q.kind === "trends" && isShareViz(viz.type) && (
+                  <ShareVizOptions viz={viz} onChange={setViz} />
                 )}
                 <CacheMenu envId={env.id} canClear={canWrite} />
                 <Button
