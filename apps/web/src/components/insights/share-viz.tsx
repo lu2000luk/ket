@@ -40,16 +40,23 @@ export function trendShares(r: TrendsResult): Share[] {
   }));
 }
 
-const label = (s: Share) => (s.breakdown == null ? s.series : `${s.series} · ${s.breakdown}`);
+/** A slice's name: "series · value", just the breakdown value when every slice is of one series. */
+function labeler(shares: Share[]): (s: Share) => string {
+  const one = new Set(shares.map((s) => s.series)).size === 1;
+  return (s) =>
+    s.breakdown == null ? s.series : one ? s.breakdown : `${s.series} · ${s.breakdown}`;
+}
 
 /** The shares as a SQL result and the SQL viz that draws them. A treemap of several series with a breakdown nests
  * breakdown values under their series; the others draw one slice per series · breakdown value, largest first. */
 export function shareChart(r: TrendsResult, viz: Viz): { result: SqlResult; viz: SqlViz } {
   const shares = trendShares(r);
+  const label = labeler(shares);
   const type = viz.type as ShareVizType;
   const X = t("share.series");
   const SPLIT = t("funnel.breakdown");
-  const Y = t("share.total");
+  // a gauge is captioned by its measure: the series it shows
+  const Y = type === "gauge" && shares[0] ? label(shares[0]) : t("share.total");
   const nested =
     type === "treemap" &&
     new Set(shares.map((s) => s.series)).size > 1 &&
@@ -91,6 +98,7 @@ export function shareChart(r: TrendsResult, viz: Viz): { result: SqlResult; viz:
 /** "View as table" of a share viz: each slice's total and its share of the positive total. */
 export function ShareTable({ result, caption }: { result: TrendsResult; caption: string }) {
   const shares = trendShares(result);
+  const label = labeler(shares);
   const sum = shares.reduce((a, s) => a + Math.max(0, s.value), 0);
   return (
     <DataTable

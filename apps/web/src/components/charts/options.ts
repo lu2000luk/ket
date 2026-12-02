@@ -296,10 +296,13 @@ export function gaugeOption(
   const tone = (b: GaugeBand) => th.tones?.[b.tone] ?? th.colors[0];
   const v = s.value;
   const hit = v == null ? undefined : bands.find((b) => v <= b.to);
-  const track: [number, string][] = [
+  // colour stops, strictly increasing: ECharts draws a zero-length stop as a full disc
+  const track: [number, string][] = [];
+  for (const [at, color] of [
     ...bands.map((b): [number, string] => [frac(b.to), alpha(tone(b), 0.3)]),
-    [1, th.grid],
-  ];
+    [1, th.grid] as [number, string],
+  ])
+    if (at > (track.at(-1)?.[0] ?? 0)) track.push([at, color]);
   const ring = { startAngle: 210, endAngle: -30, radius: "92%", center: ["50%", "58%"], min, max };
   const series: Option[] = [
     {

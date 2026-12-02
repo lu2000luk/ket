@@ -162,11 +162,11 @@ const QUERIES: Record<string, Record<string, unknown>> = {
           type === "gauge"
             ? {
                 type,
-                target: 30_000,
+                target: 60_000,
                 bands: [
-                  { to: 12_000, tone: "bad" },
-                  { to: 24_000, tone: "warn" },
-                  { to: 40_000, tone: "good" },
+                  { to: 20_000, tone: "bad" },
+                  { to: 45_000, tone: "warn" },
+                  { to: 100_000, tone: "good" },
                 ],
               }
             : { type },

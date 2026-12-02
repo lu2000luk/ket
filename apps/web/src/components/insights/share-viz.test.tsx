@@ -81,7 +81,7 @@ describe("share vizzes of trends", () => {
     render(<ResultView result={byCountry} viz={{ type: "pie" }} />);
     const rows = rowsOf(screen.getByRole("table"));
     expect(rows).toHaveLength(13);
-    expect(rows[0][0]).toBe("$pageview · IT");
+    expect(rows[0][0]).toBe("IT");
     expect(rows[12][0]).toBe("Other");
     // the two smallest (CA 200, AU 100) sum into Other
     expect(rows[12][1]).toBe("300");
@@ -89,17 +89,12 @@ describe("share vizzes of trends", () => {
 
   it("donut honours a custom top N", () => {
     render(<ResultView result={byCountry} viz={{ type: "donut", limit: 3 }} />);
-    expect(rowsOf(screen.getByRole("table")).map((r) => r[0])).toEqual([
-      "$pageview · IT",
-      "$pageview · DE",
-      "$pageview · FR",
-      "Other",
-    ]);
+    expect(rowsOf(screen.getByRole("table")).map((r) => r[0])).toEqual(["IT", "DE", "FR", "Other"]);
   });
 
   it("bar list draws every value", () => {
     render(<ResultView result={byCountry} viz={{ type: "bar_list" }} />);
-    expect(screen.getByText("$pageview · AU")).toBeTruthy();
+    expect(screen.getByText("AU")).toBeTruthy();
   });
 
   it("treemap nests breakdown values under their series when there are several", () => {
@@ -121,7 +116,8 @@ describe("share vizzes of trends", () => {
       target: 2000,
       bands: [{ to: 1000, tone: "bad" }],
     });
-    expect(c.result.rows).toEqual([["$pageview · IT", 1400]]);
+    expect(c.result.rows).toEqual([["IT", 1400]]);
+    expect(c.viz.y).toEqual(["IT"]);
     expect(c.viz).toMatchObject({
       type: "gauge",
       target: 2000,
@@ -135,7 +131,7 @@ describe("share vizzes of trends", () => {
     render(<ResultView result={r} viz={{ type: "pie" }} />);
     await user.click(screen.getByRole("switch", { name: "View as table" }));
     const rows = rowsOf(screen.getByRole("table"));
-    expect(rows.map((x) => x[0])).toEqual(["a · x", "a · y"]);
+    expect(rows.map((x) => x[0])).toEqual(["x", "y"]);
     expect(rows[0][2]).toMatch(/75/);
   });
 
@@ -188,6 +184,12 @@ describe("gaugeOption target and bands", () => {
     expect(g.series[0].axisLine.lineStyle.color.map((s) => s[0])).toEqual([0.5, 0.9, 1]);
     expect(g.series).toHaveLength(2);
     expect(g.series[1].data[0].value).toBe(800);
+    // a band ending at the max: no zero-length grey stop after it
+    const full = gaugeOption(
+      { value: 5, name: "n", max: 10, bands: [{ to: 10, tone: "good" }], format: fmt },
+      th,
+    ) as unknown as G;
+    expect(full.series[0].axisLine.lineStyle.color.map((s) => s[0])).toEqual([1]);
   });
 
   it("without bands or target: one series in the first colour", () => {
