@@ -99,28 +99,46 @@
       },
       {
         "match": "gpt-5.2",
-        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh"],
+          "default_effort": "none"
+        }
       },
       {
         "match": "gpt-5.2-20*",
-        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh"],
+          "default_effort": "none"
+        }
       },
       { "match": "gpt-5.2-pro*", "flags": { "effort_levels": ["medium", "high", "xhigh"] } },
       {
         "match": "gpt-5.4",
-        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh"],
+          "default_effort": "none"
+        }
       },
       {
         "match": "gpt-5.4-20*",
-        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "none" }
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh"],
+          "default_effort": "none"
+        }
       },
       {
         "match": "gpt-5.5",
-        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "medium" }
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh"],
+          "default_effort": "medium"
+        }
       },
       {
         "match": "gpt-5.5-20*",
-        "flags": { "effort_levels": ["none", "low", "medium", "high", "xhigh"], "default_effort": "medium" }
+        "flags": {
+          "effort_levels": ["none", "low", "medium", "high", "xhigh"],
+          "default_effort": "medium"
+        }
       },
       {
         "match": "gpt-5.6-sol*",
@@ -213,7 +231,11 @@
       {
         "match": "claude-opus-4-5*",
         "note": "effort low..high (platform.claude.com/docs/en/build-with-claude/effort, 2026-12-01); Sonnet 4.5, Haiku 4.5 and older reject effort",
-        "flags": { "effort_levels": ["low", "medium", "high"], "default_effort": "high", "max_output": 64000 }
+        "flags": {
+          "effort_levels": ["low", "medium", "high"],
+          "default_effort": "high",
+          "max_output": 64000
+        }
       },
       {
         "match": "claude-opus-4-6*",
@@ -367,15 +389,24 @@
       },
       {
         "match": "gemini-3.1-flash-lite*",
-        "flags": { "effort_levels": ["minimal", "low", "medium", "high"], "default_effort": "minimal" }
+        "flags": {
+          "effort_levels": ["minimal", "low", "medium", "high"],
+          "default_effort": "minimal"
+        }
       },
       {
         "match": "gemini-3.5-flash*",
-        "flags": { "effort_levels": ["minimal", "low", "medium", "high"], "default_effort": "medium" }
+        "flags": {
+          "effort_levels": ["minimal", "low", "medium", "high"],
+          "default_effort": "medium"
+        }
       },
       {
         "match": "gemini-3.6-flash*",
-        "flags": { "effort_levels": ["minimal", "low", "medium", "high"], "default_effort": "medium" }
+        "flags": {
+          "effort_levels": ["minimal", "low", "medium", "high"],
+          "default_effort": "medium"
+        }
       },
       {
         "match": "gemini-3.7-flash*",
