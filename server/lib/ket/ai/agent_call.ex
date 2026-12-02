@@ -116,9 +116,9 @@ defmodule Ket.AI.AgentCall do
            op: :chat,
            stream: false
          },
-         {:ok, resp} <-
-           Internal.request(adapter, t.provider, attempt, Text.encode(up_body), timeout) do
-      {:ok, egress, resp}
+         raw = Text.encode(up_body),
+         {:ok, resp} <- Internal.request(adapter, t.provider, attempt, raw, timeout) do
+      {:ok, egress, Map.put(resp, :request_body, raw)}
     end
   end
 
@@ -264,6 +264,8 @@ defmodule Ket.AI.AgentCall do
       ttft_us: nil,
       overhead_us: 0,
       properties: %{"agr_id" => meta[:agr_id] || ""},
+      request_body: resp && resp.request_body,
+      response: resp && resp.body,
       origin: :ket_agent,
       purpose: meta[:purpose]
     }

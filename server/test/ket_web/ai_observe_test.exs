@@ -9,7 +9,7 @@ defmodule KetWeb.AIObserveTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.AI.{Observe, Providers, Spend}
+  alias Ket.AI.{Internal, Observe, Playground, Providers, Spend}
   alias Ket.AI.Observe.Writer
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
@@ -395,6 +395,58 @@ defmodule KetWeb.AIObserveTest do
     assert {:ok, b} = body(c, rid)
     assert %{"$truncated" => %{"bytes" => n}} = b.request
     assert n > 9 * 1_048_576
+  end
+
+  defp full!(c),
+    do:
+      {:ok, %{log_level: "full"}} =
+        Ops.run("ai_settings.update", c.owner, %{"env_id" => c.env, "log_level" => "full"})
+
+  test "a Ket call recorded without bodies at level full stores none", c do
+    full!(c)
+    rid = Ket.ID.generate("air")
+
+    assert :full =
+             Internal.record(%{
+               request_id: rid,
+               org_id: c.owner.org_id,
+               env_id: c.env,
+               model: "oai/gpt",
+               ingress_format: :oa_chat,
+               egress_format: :oa_chat,
+               attempts: 0,
+               usage: nil,
+               usage_estimated: false,
+               status: :error,
+               error: :upstream_error,
+               purpose: "decision"
+             })
+
+    :ok = Writer.flush()
+    assert {:ok, %{has_body: false, log_level: "full"}} = get(c, rid)
+  end
+
+  test "playground calls at level full store their request and response", c do
+    full!(c)
+    model = "gpt;chunks=1;reply=" <> @reply
+    allow(c, model)
+    msgs = [%{"role" => "user", "content" => "hi ana@example.com"}]
+    target = %{env_id: c.env, org_id: c.owner.org_id}
+
+    for {stream?, kind} <- [{false, "json"}, {true, "sse"}] do
+      run = "run-b#{stream?}"
+
+      assert {:ok, %{results: [%{ok: true, request_id: "air_" <> _ = rid}]}} =
+               Playground.run(target, run, ["oai/" <> model], msgs, %{}, stream: stream?)
+
+      :ok = Writer.flush()
+      assert {:ok, %{has_body: true}} = get(c, rid)
+      assert {:ok, b} = body(c, rid)
+      assert b.response_kind == kind
+      assert hd(b.request["messages"])["content"] == "hi [EMAIL_1]"
+      # JSON comes back decoded, SSE as text
+      assert JSON.encode!(b.response) =~ "write to [EMAIL_1]"
+    end
   end
 
   # a template request row (the shape Ket.AI.Observe hands the writer)
