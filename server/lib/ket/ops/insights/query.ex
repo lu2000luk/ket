@@ -64,16 +64,15 @@ defmodule Ket.Ops.Insights.Query do
     description: """
     Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:
     `kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like
-    `-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,
-    `exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and
-    `total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or
-    property values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),
-    `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no
-    `series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,
-    not users. `meta` reports query time, rows read, the plan, the sampling fraction, and
-    `cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with
-    `details.errors`. Per-kind options (funnel `viz`, retention `brackets`, paths `cleaning`, `compare_to`) are
-    in the input schema.
+    `-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`. Kinds: `trends`
+    (`breakdown`, `formula`, `compare`; `data` buckets and `total` for additive maths), `funnel`, `retention`,
+    `funnel_correlation` (a funnel plus `correlation`; `odds_ratio`, `p_value`), `stickiness` (users by number of
+    active windows), `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant`), `paths` (no
+    `series`; `nodes` and `edges` per level), `time_heatmap` (one series, `$any` = every event; `time_heatmap.axes`
+    weekday_hour, monthday_hour, date_hour or calendar, `segments`; per segment `[row, col, value]` cells, totals
+    and summary facts). `aggregation_group_type` counts groups, not users. `meta` reports query time, rows read,
+    the plan, sampling and `cached`/`computed_at` (`refresh: true` recomputes). Invalid queries: `invalid_input`
+    with `details.errors`. Per-kind options are in the input schema.
     """,
     permission: "insights:read",
     scope: :environment,
