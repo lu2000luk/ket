@@ -97,6 +97,7 @@ defmodule Ket.Ops.Shares.Create do
   @moduledoc "Op `shares.create` (08 §2.14)."
 
   alias Ket.Insights.Shares
+  alias Ket.Ops.Dashboards.Dashboard
   alias Ket.Ops.Shares.Share
   alias OpenApiSpex.Schema
 
@@ -219,7 +220,8 @@ defmodule Ket.Ops.Shares.Create do
   def run(actor, input, opts) do
     attrs = input |> Ket.Op.params() |> Map.delete(:env_id)
 
-    with {:ok, s, token, secret} <- Shares.create(opts[:target], attrs, actor.id) do
+    with :ok <- private_dashboard(actor, opts[:target], attrs),
+         {:ok, s, token, secret} <- Shares.create(opts[:target], attrs, actor.id) do
       share = Share.render(s)
 
       {:ok, %{share: share, token: token, url: url(token), embed_secret: secret},
@@ -237,6 +239,13 @@ defmodule Ket.Ops.Shares.Create do
     base = Application.get_env(:ket, :boot, [])[:public_url] || "http://localhost:8080"
     String.trim_trailing(base, "/") <> "/s/" <> token
   end
+
+  # another member's private dashboard cannot be shared (15 §5.1)
+  defp private_dashboard(actor, t, %{target_type: "dashboard", target_id: id}) do
+    with {:ok, _} <- Dashboard.fetch(actor, t.project_id, id), do: :ok
+  end
+
+  defp private_dashboard(_actor, _t, _attrs), do: :ok
 end
 
 defmodule Ket.Ops.Shares.List do
