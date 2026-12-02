@@ -26,6 +26,7 @@ defmodule Ket.Query do
       Ast.DateRange,
       Ast.Filter,
       Ast.Series,
+      Builder,
       Compiled,
       Ctx,
       Executor,

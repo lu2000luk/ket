@@ -1186,6 +1186,7 @@ defmodule Ket.Analytics.Doris.Compat do
     "replaceAll" => "replace",
     "replaceRegexpOne" => "regexp_replace_one",
     "replaceRegexpAll" => "regexp_replace",
+    "regexpExtract" => "regexp_extract",
     "match" => "regexp",
     "domainWithoutWWW" => "domain_without_www",
     "concatWithSeparator" => "concat_ws",

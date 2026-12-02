@@ -86,6 +86,9 @@ defmodule Ket.Query.KetQL do
   @doc "The visible `ket_sql` view names."
   def views, do: @views |> Map.keys() |> Enum.sort()
 
+  @doc "The sugar a view supports as a `FROM` source (`:props`, `:promoted`, `:user`, `:session`, `:groups`)."
+  def caps(view), do: Map.get(@views, view, [])
+
   @doc """
   Translates (KetQL) or checks (raw) one query. Options: `:dialect` (`"ketql"` default, or the active analytics backend's own name: `"clickhouse"`, `"duckdb"`, `"doris"`), `:database`
   (the env's view database, qualifies generated joins), `:params` (values of `{name:Type}` parameters),
