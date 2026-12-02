@@ -3534,6 +3534,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "files_editable": {
+            "description": "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS: the plugin_files.* Ops are available",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "plugins": {
             "items": {
               "$ref": "#/components/schemas/Plugin"
@@ -5051,6 +5057,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "files_editable": {
+            "description": "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS: the plugin_files.* Ops are available",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "plugins": {
             "items": {
               "$ref": "#/components/schemas/Plugin"
@@ -5537,6 +5549,31 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.CustomersList.Output",
         "x-validate": null
       },
+      "PluginFile": {
+        "properties": {
+          "modified_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "description": "relative to KET_PLUGINS_DIR",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PluginFile",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PluginFiles.PluginFile",
+        "x-validate": null
+      },
       "AdminHealthOutput": {
         "properties": {
           "checks": {
@@ -5739,6 +5776,25 @@
         "x-struct": "Elixir.Ket.Ops.AI.Evals.Score.Output",
         "x-validate": null
       },
+      "InstanceRestartOutput": {
+        "properties": {
+          "nodes": {
+            "description": "nodes restarting",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InstanceRestartOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.Restart.Output",
+        "x-validate": null
+      },
       "AiBatchesListOutput": {
         "properties": {
           "batches": {
@@ -5903,6 +5959,111 @@
         "title": "AiEvalDatasetsExportOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Export.Output",
+        "x-validate": null
+      },
+      "InstanceSettingsOutput": {
+        "properties": {
+          "restart_allowed": {
+            "description": "KET_ALLOW_DASHBOARD_RESTART: instance.restart is available",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "settings": {
+            "items": {
+              "properties": {
+                "default": {
+                  "nullable": true,
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_var": {
+                  "description": "the KET_* variable that overrides it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "min": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "options": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restart": {
+                  "description": "read when a process starts: a change applies after a restart",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "enum": [
+                    "env",
+                    "instance",
+                    "default"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "bool",
+                    "integer",
+                    "string",
+                    "list",
+                    "enum"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unit": {
+                  "enum": [
+                    "bytes",
+                    "s",
+                    "ms",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "effective value",
+                  "nullable": true,
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InstanceSettingsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.InstanceSettings",
         "x-validate": null
       },
       "InsightFilter": {
@@ -12013,6 +12174,19 @@
         "title": "FeedbackTriageOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Feedback.Triage.Output",
+        "x-validate": null
+      },
+      "PluginFilesDeleteOutput": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PluginFilesDeleteOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PluginFiles.Delete.Output",
         "x-validate": null
       },
       "VaultRewrapOutput": {
@@ -26626,6 +26800,28 @@
         "x-struct": "Elixir.Ket.Ops.Exports.Backfill.Output",
         "x-validate": null
       },
+      "PluginFilesListOutput": {
+        "properties": {
+          "dir": {
+            "description": "KET_PLUGINS_DIR",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PluginFile"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PluginFilesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PluginFiles.List.Output",
+        "x-validate": null
+      },
       "FlagsUploadTargetsOutput": {
         "properties": {
           "committed": {
@@ -28683,6 +28879,24 @@
         "title": "ExportRun",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Run",
+        "x-validate": null
+      },
+      "PluginFilesGetOutput": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PluginFilesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PluginFiles.Get.Output",
         "x-validate": null
       },
       "LayersListOutput": {
@@ -58714,6 +58928,95 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/plugins/files/content": {
+      "get": {
+        "callbacks": {},
+        "description": "The text of one .ex/.exs file under KET_PLUGINS_DIR. Instance admin only, audited; unavailable unless KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS is true and KET_PLUGINS_DIR is set.",
+        "operationId": "plugin_files.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "relative .ex/.exs path in KET_PLUGINS_DIR",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "relative .ex/.exs path in KET_PLUGINS_DIR",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "read one",
+                    "value": {
+                      "content": "defmodule KetLdap do\nend\n",
+                      "path": "ket_ldap/lib/ket_ldap.ex"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFilesGetOutput"
+                }
+              }
+            },
+            "description": "Read an Elixir source file of the plugins directory"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an Elixir source file of the plugins directory",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "path": "ket_ldap/lib/ket_ldap.ex"
+            },
+            "note": "read one"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/surveys/{survey_id}/results": {
       "get": {
         "callbacks": {},
@@ -58941,6 +59244,407 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "The boot settings an instance admin can also store in the instance (worker counts, private-network egress,\nWAL and spool caps, ingest proxy headers, MCP, public URL, ...): each with its KET_* variable, type and unit,\neffective value, default, source (env: the variable is set and wins, read-only; instance: stored; default) and\nrestart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\nNeeds instance admin.\n",
+        "operationId": "instance_settings.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "two of the settings",
+                    "value": {
+                      "restart_allowed": false,
+                      "settings": [
+                        {
+                          "default": 1,
+                          "env_var": "KET_WORKERD_PROCS",
+                          "key": "workerd_procs",
+                          "min": 1,
+                          "restart": true,
+                          "source": "instance",
+                          "type": "integer",
+                          "unit": null,
+                          "value": 4
+                        },
+                        {
+                          "default": false,
+                          "env_var": "KET_SCRIPTS_ALLOW_HTTP",
+                          "key": "scripts_allow_http",
+                          "restart": false,
+                          "source": "env",
+                          "type": "bool",
+                          "value": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsOutput"
+                }
+              }
+            },
+            "description": "The instance settings and where each value comes from"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "The instance settings and where each value comes from",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "two of the settings"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Stores instance settings (see instance_settings.get for the keys) in the app DB; null clears one back to its\ndefault. Values take the same form and checks as their KET_* variable (mcp_profile full | docs-only,\ningest_trusted_proxies a list of IPs/CIDRs); a setting whose variable is set is refused (the environment wins).\nApplied on every node at once: settings with restart true take effect after instance.restart. Needs instance\nadmin; audited.\n",
+        "operationId": "instance_settings.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "connectors_allow_local_files": {
+                    "description": "KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "crash_spool_max_bytes": {
+                    "description": "KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "crash_spool_retention_s": {
+                    "description": "KET_CRASH_SPOOL_RETENTION_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "esm_url": {
+                    "description": "KET_ESM_URL; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "exports_allow_private_network": {
+                    "description": "KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_region_header": {
+                    "description": "KET_INGEST_REGION_HEADER; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_region_subdivision_header": {
+                    "description": "KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_skew_threshold_ms": {
+                    "description": "KET_INGEST_SKEW_THRESHOLD_MS; null clears back to the default",
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_sync_hook_max_ms": {
+                    "description": "KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_trusted_proxies": {
+                    "description": "KET_INGEST_TRUSTED_PROXIES; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mcp_profile": {
+                    "description": "KET_MCP_PROFILE; null clears back to the default",
+                    "enum": [
+                      "full",
+                      "docs-only"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mcp_public_docs": {
+                    "description": "KET_MCP_PUBLIC_DOCS; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "plugins_enabled": {
+                    "description": "KET_PLUGINS_ENABLED; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "public_url": {
+                    "description": "KET_PUBLIC_URL; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_allow_http": {
+                    "description": "KET_SCRIPTS_ALLOW_HTTP; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_max_inflight": {
+                    "description": "KET_SCRIPTS_MAX_INFLIGHT; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_sandbox_procs": {
+                    "description": "KET_SCRIPTS_SANDBOX_PROCS; null clears back to the default",
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_wal_hook_max_bytes": {
+                    "description": "KET_SCRIPTS_WAL_HOOK_MAX_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_wal_hook_max_lag_s": {
+                    "description": "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "symbolizer_threads": {
+                    "description": "KET_SYMBOLIZER_THREADS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wal_max_bytes": {
+                    "description": "KET_WAL_MAX_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "webhooks_allow_private_network": {
+                    "description": "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "workerd_memory_max": {
+                    "description": "KET_WORKERD_MEMORY_MAX; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "workerd_procs": {
+                    "description": "KET_WORKERD_PROCS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Admin.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "four script workers after the next restart",
+                    "value": {
+                      "restart_allowed": false,
+                      "settings": [
+                        {
+                          "default": 1,
+                          "env_var": "KET_WORKERD_PROCS",
+                          "key": "workerd_procs",
+                          "min": 1,
+                          "restart": true,
+                          "source": "instance",
+                          "type": "integer",
+                          "unit": null,
+                          "value": 4
+                        },
+                        {
+                          "default": false,
+                          "env_var": "KET_SCRIPTS_ALLOW_HTTP",
+                          "key": "scripts_allow_http",
+                          "restart": false,
+                          "source": "env",
+                          "type": "bool",
+                          "value": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsOutput"
+                }
+              }
+            },
+            "description": "Store instance settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Store instance settings",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "workerd_procs": 4
+            },
+            "note": "four script workers after the next restart"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/export_destinations/{id}/backfill": {
@@ -75484,6 +76188,121 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/plugins/files/rename": {
+      "post": {
+        "callbacks": {},
+        "description": "Renames one .ex/.exs file under KET_PLUGINS_DIR to `to` (also .ex/.exs, inside the directory; never overwrites). Instance admin only, audited; unavailable unless KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS is true and KET_PLUGINS_DIR is set.",
+        "operationId": "plugin_files.rename",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "description": "relative .ex/.exs path in KET_PLUGINS_DIR",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "relative .ex/.exs path in KET_PLUGINS_DIR",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "path",
+                  "to"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.PluginFiles.Rename.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "rename",
+                    "value": {
+                      "modified_at": "2026-12-01T10:00:00Z",
+                      "path": "ket_ldap/lib/ket_ldap.ex",
+                      "size": 2048
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFile"
+                }
+              }
+            },
+            "description": "Rename or move an Elixir source file in the plugins directory"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rename or move an Elixir source file in the plugins directory",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "path": "ket_ldap/lib/old.ex",
+              "to": "ket_ldap/lib/ket_ldap.ex"
+            },
+            "note": "rename"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/api/v1/environments/{env_id}/ai/cache/stats": {
       "get": {
         "callbacks": {},
@@ -85374,6 +86193,88 @@
         "x-ket-permission": "agent:read",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/restart": {
+      "post": {
+        "callbacks": {},
+        "description": "Restarts every node of the instance about a second after answering: the BEAM reboots in place, so env vars and\nstored instance settings are read again (settings with restart true take effect). Requests in flight fail and\nthe dashboard is away until the nodes are back. Unavailable unless KET_ALLOW_DASHBOARD_RESTART (default: the\nvalue of KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS) is true. Needs instance admin; audited.\n",
+        "operationId": "instance.restart",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "apply restart-only settings",
+                    "value": {
+                      "nodes": [
+                        "ket@10.0.0.4"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceRestartOutput"
+                }
+              }
+            },
+            "description": "Restart every node of the instance"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Restart every node of the instance",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "apply restart-only settings"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/me": {
@@ -99488,6 +100389,292 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/plugins/files": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes one .ex/.exs file under KET_PLUGINS_DIR. Instance admin only, audited; unavailable unless KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS is true and KET_PLUGINS_DIR is set.",
+        "operationId": "plugin_files.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "relative .ex/.exs path in KET_PLUGINS_DIR",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "relative .ex/.exs path in KET_PLUGINS_DIR",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete",
+                    "value": {
+                      "path": "ket_ldap/lib/old.ex"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFilesDeleteOutput"
+                }
+              }
+            },
+            "description": "Delete an Elixir source file from the plugins directory"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an Elixir source file from the plugins directory",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "path": "ket_ldap/lib/old.ex"
+            },
+            "note": "delete"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      },
+      "get": {
+        "callbacks": {},
+        "description": "The .ex/.exs files under KET_PLUGINS_DIR (recursive, symlinks skipped): path, size, modified_at. Instance admin only, audited; unavailable unless KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS is true and KET_PLUGINS_DIR is set.",
+        "operationId": "plugin_files.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one source",
+                    "value": {
+                      "dir": "/var/lib/ket/plugins",
+                      "files": [
+                        {
+                          "modified_at": "2026-12-01T10:00:00Z",
+                          "path": "ket_ldap/lib/ket_ldap.ex",
+                          "size": 2048
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFilesListOutput"
+                }
+              }
+            },
+            "description": "List the Elixir source files in the plugins directory"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the Elixir source files in the plugins directory",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one source"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Writes one .ex/.exs file under KET_PLUGINS_DIR (created with its directories, or replaced), at most 1 MiB of UTF-8. The loader loads compiled apps only: build the plugin, then plugins.reload. Instance admin only, audited; unavailable unless KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS is true and KET_PLUGINS_DIR is set.",
+        "operationId": "plugin_files.put",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "content": {
+                    "description": "UTF-8 text, at most 1 MiB",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path": {
+                    "description": "relative .ex/.exs path in KET_PLUGINS_DIR",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "path",
+                  "content"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.PluginFiles.Put.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "upload a source",
+                    "value": {
+                      "modified_at": "2026-12-01T10:00:00Z",
+                      "path": "ket_ldap/lib/ket_ldap.ex",
+                      "size": 2048
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFile"
+                }
+              }
+            },
+            "description": "Upload or replace an Elixir source file in the plugins directory"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Upload or replace an Elixir source file in the plugins directory",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "content": "defmodule KetLdap do\nend\n",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "path": "ket_ldap/lib/ket_ldap.ex"
+            },
+            "note": "upload a source"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/orgs/{org_id}/plugins/reload": {

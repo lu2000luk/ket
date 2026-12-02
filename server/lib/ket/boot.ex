@@ -8,9 +8,9 @@ defmodule Ket.Boot do
   nodes through the app DB, so no clustering is needed (Ecto's own lock is a no-op on libSQL and
   the analytics migrators have none).
   """
-  use Boundary, deps: [Ket.Repo, Ket.Analytics], exports: []
+  use Boundary, deps: [Ket.Repo, Ket.Analytics, Ket.Config], exports: []
 
-  @doc "Child specs, in start order: repo, migrations, analytics pools."
+  @doc "Child specs, in start order: repo, migrations, stored instance settings, analytics pools."
   @spec child_specs(keyword) :: [Supervisor.child_spec() | {module, keyword}]
   def child_specs(boot) do
     repo =
@@ -22,10 +22,18 @@ defmodule Ket.Boot do
     # every node with an app DB beats, so `ket migrate` can refuse while one runs (11 §10.3)
     heartbeat = if boot[:app_db_url], do: [Ket.Boot.Heartbeat], else: []
 
+    # instance settings (Ket.Config.Instance) once the table exists, before every reader of `config :ket, :boot`
+    settings =
+      if boot[:app_db_url],
+        do: [
+          %{id: :instance_settings, start: {Ket.Config.Instance, :load, []}, restart: :temporary}
+        ],
+        else: []
+
     # migrate before the analytics pools: they connect eagerly and the database may not exist yet
     repo ++
       [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++
-      heartbeat ++ Ket.Analytics.child_specs(boot)
+      settings ++ heartbeat ++ Ket.Analytics.child_specs(boot)
   end
 
   @doc false

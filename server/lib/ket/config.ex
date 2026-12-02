@@ -6,7 +6,7 @@ defmodule Ket.Config do
   config/runtime.exs stores under `config :ket, :boot`. Errors are one line
   naming the var, what was expected and what was given.
   """
-  use Boundary, deps: [Ket.Repo, Ket.Vault], exports: []
+  use Boundary, deps: [Ket.Repo, Ket.Vault], exports: [Instance]
 
   require Logger
 
@@ -94,6 +94,8 @@ defmodule Ket.Config do
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
     mcp_profile: [type: {:in, [:full, :docs_only]}, default: :full],
     mcp_public_docs: [type: :boolean, default: false],
+    allow_dashboard_upload_elixir_plugins: [type: :boolean, default: false],
+    allow_dashboard_restart: [type: {:or, [:boolean, nil]}],
     hook_cache_max_mb: [type: :pos_integer, default: 64],
     valkey_url: [type: {:or, [:string, nil]}],
     data_dir: [type: :string, default: "/var/lib/ket"],
@@ -214,12 +216,46 @@ defmodule Ket.Config do
     {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)
     {:valkey_url, "KET_VALKEY_URL", :url, false},
+    # env-only security gates: the dashboard edits KET_PLUGINS_DIR sources (plugin_files.*) and restarts the instance
+    # (instance.restart); the restart gate follows the upload gate when unset
+    {:allow_dashboard_upload_elixir_plugins, "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS", :bool,
+     false},
+    {:allow_dashboard_restart, "KET_ALLOW_DASHBOARD_RESTART", :bool, false},
     # alert email (06 §2.10): smtp[s]://[user:pass@]host[:port][?from=address] (Ket.Alerts.SMTP)
     {:smtp_url, "KET_SMTP_URL", :url, false},
     # base of the default data paths (11 §5): app.db, wal/, objects/, geoip/, symcache/, analytics.duckdb (`data_dir_defaults/1`)
     {:data_dir, "KET_DATA_DIR", :abs_path, false},
     # one file per secret var, read when the var is unset (11 §5, `with_secrets_dir/1`, `ket secrets put`)
     {:secrets_dir, "KET_SECRETS_DIR", :abs_path, false}
+  ]
+
+  # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
+  # stored value, then the default. `restart`: read only when a process starts (the rest are read on each use).
+  @instance [
+    workerd_procs: :restart,
+    workerd_memory_max: :restart,
+    webhooks_allow_private_network: :live,
+    exports_allow_private_network: :live,
+    symbolizer_threads: :restart,
+    wal_max_bytes: :restart,
+    scripts_wal_hook_max_bytes: :restart,
+    scripts_wal_hook_max_lag_s: :restart,
+    scripts_sandbox_procs: :restart,
+    scripts_max_inflight: :restart,
+    scripts_allow_http: :live,
+    public_url: :live,
+    plugins_enabled: :restart,
+    mcp_public_docs: :live,
+    mcp_profile: :live,
+    ingest_trusted_proxies: :live,
+    ingest_region_header: :live,
+    ingest_region_subdivision_header: :live,
+    ingest_sync_hook_max_ms: :live,
+    ingest_skew_threshold_ms: :live,
+    esm_url: :live,
+    crash_spool_retention_s: :live,
+    crash_spool_max_bytes: :live,
+    connectors_allow_local_files: :live
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
@@ -232,6 +268,38 @@ defmodule Ket.Config do
 
   @doc "Every env var `from_env/2` reads (deploy/compose/.env.example must list each, `Ket.ConfigTest`)."
   def env_vars, do: Enum.map(@vars, &elem(&1, 1))
+
+  @doc "The instance-editable settings: `[{key, :live | :restart}]` (`Ket.Config.Instance`)."
+  def instance_settings, do: @instance
+
+  @doc "`{env var, parser}` of a config key."
+  def var(key) do
+    {^key, var, type, _} = List.keyfind(@vars, key, 0)
+    {var, type}
+  end
+
+  @doc "The default of a config key (nil when it has none)."
+  def default(key), do: get_in(@schema, [key, :default])
+
+  @doc """
+  Parses one raw value of `key` as its env var would be: the same parser, NimbleOptions type and one-line error.
+  """
+  @spec parse_setting(atom, String.t()) :: {:ok, term} | {:error, String.t()}
+  def parse_setting(key, raw) do
+    {var, type} = var(key)
+    raw = String.trim(raw)
+
+    with {:cont, {:ok, [{^key, v}]}} <- handle_parsed(parse(type, raw), key, var, raw, type, []),
+         {:ok, _} <- NimbleOptions.validate([{key, v}], Keyword.take(@schema, [key])) do
+      {:ok, v}
+    else
+      {:halt, {:error, _} = e} ->
+        e
+
+      {:error, %NimbleOptions.ValidationError{} = e} ->
+        {:error, "#{var}: #{Exception.message(e)}"}
+    end
+  end
 
   @doc """
   Parses and validates env (a map of name => value). With `prod?: true`
@@ -246,7 +314,14 @@ defmodule Ket.Config do
          {:ok, config} <- validate(parsed),
          :ok <- distinct_ports(config),
          :ok <- single_node(config) do
-      {:ok, config |> Keyword.update!(:roles, &with_implied_state/1) |> put_ch_credentials()}
+      {:ok,
+       config
+       |> Keyword.update!(:roles, &with_implied_state/1)
+       |> Keyword.update!(:allow_dashboard_restart, fn
+         nil -> config[:allow_dashboard_upload_elixir_plugins]
+         set -> set
+       end)
+       |> put_ch_credentials()}
     end
   end
 

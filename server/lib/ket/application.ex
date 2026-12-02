@@ -137,7 +137,8 @@ defmodule Ket.Application do
       # durable .background hooks fired on this node become Oban jobs, batched (03 §10.1)
       Ket.Scripts.Dispatch.DurableBuffer,
       # every node loads Elixir hook modules and plugins: they run where the hook is dispatched (03 §13)
-      {Ket.Scripts.ElixirHooks, boot: boot, load: boot[:app_db_url] != nil}
+      # reads `config :ket, :boot` at init: the stored instance settings are merged by then
+      {Ket.Scripts.ElixirHooks, load: boot[:app_db_url] != nil}
     ] ++
       Ket.Scripts.child_specs() ++
       Ket.Git.child_specs() ++

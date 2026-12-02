@@ -53,6 +53,11 @@ defmodule Ket.Ops.Plugins.Schemas do
       properties: %{
         dir: %Schema{type: :string, nullable: true, description: "KET_PLUGINS_DIR"},
         enabled: %Schema{type: :boolean, description: "KET_PLUGINS_ENABLED"},
+        files_editable: %Schema{
+          type: :boolean,
+          description:
+            "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS: the plugin_files.* Ops are available"
+        },
         plugins: %Schema{type: :array, items: __MODULE__}
       }
     }
@@ -117,6 +122,7 @@ defmodule Ket.Ops.Plugins.List do
        %{
          dir: ElixirHooks.plugins_dir(),
          enabled: ElixirHooks.enabled?(),
+         files_editable: Ket.Ops.PluginFiles.Files.allowed?(),
          plugins: Enum.map(ElixirHooks.plugins(), &Schemas.render/1)
        }}
 end

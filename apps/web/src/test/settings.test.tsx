@@ -751,6 +751,80 @@ describe("instance admin", () => {
   });
 });
 
+describe("instance settings and plugin sources (/admin/settings)", () => {
+  const settings = [
+    {
+      key: "workerd_procs",
+      env_var: "KET_WORKERD_PROCS",
+      type: "integer",
+      min: 1,
+      unit: null,
+      value: 4,
+      default: 1,
+      source: "instance",
+      restart: true,
+    },
+    {
+      key: "scripts_allow_http",
+      env_var: "KET_SCRIPTS_ALLOW_HTTP",
+      type: "bool",
+      value: true,
+      default: false,
+      source: "env",
+      restart: false,
+    },
+  ];
+  const ops = (flags: boolean): Partial<Record<OpName, Handler>> => ({
+    "admin.config": () => ({ config: {}, env_vars: [] }),
+    "vault.status": () => ({ backend: "keyring", active_kid: "k1", kids: [] }),
+    "instance_settings.get": () => ({ settings, restart_allowed: flags }),
+    "instance_settings.update": () => ({ settings, restart_allowed: flags }),
+    "plugins.list": () => ({ enabled: true, files_editable: flags, dir: "/p", plugins: [] }),
+    "plugin_files.list": () => ({
+      dir: "/p",
+      files: [{ path: "a/lib/a.ex", size: 10, modified_at: "2026-12-01T10:00:00Z" }],
+    }),
+  });
+  const admin = () => adminMe(ADMIN, ["instance:admin", "projects:read"]);
+
+  it("shows each value's source, locks env-set ones and saves the rest", async () => {
+    const a = api(admin(), ops(false));
+    const r = renderRoute("/admin/settings", { api: a });
+    const procs = (await r.findByRole("spinbutton", {
+      name: "Script workers",
+    })) as HTMLInputElement;
+    expect(procs.value).toBe("4");
+    expect(procs.disabled).toBe(false);
+    expect(r.getByText("Instance · Applies after restart")).toBeTruthy();
+    expect(r.getByText("Set by KET_SCRIPTS_ALLOW_HTTP")).toBeTruthy();
+    const http = r.getByRole("switch", { name: "Scripts may fetch plain http://" });
+    expect(
+      http.hasAttribute("data-disabled") || http.getAttribute("aria-disabled") === "true",
+    ).toBe(true);
+
+    // flags off: no restart, no plugin source buttons, no plugin_files call
+    expect(r.queryByRole("button", { name: "Restart instance" })).toBeNull();
+    expect(r.queryByRole("button", { name: "Upload" })).toBeNull();
+    expect(opCalls(a, "plugin_files.list")).toEqual([]);
+
+    await r.user.clear(procs);
+    await r.user.type(procs, "6");
+    await r.user.click(r.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(opCalls(a, "instance_settings.update")).toEqual([
+        { org_id: "org_acme", workerd_procs: 6 },
+      ]),
+    );
+  });
+
+  it("the restart and plugin source buttons follow the env flags", async () => {
+    const r = renderRoute("/admin/settings", { api: api(admin(), ops(true)) });
+    expect(await r.findByRole("button", { name: "Restart instance" })).toBeTruthy();
+    expect(await r.findByRole("button", { name: "Upload" })).toBeTruthy();
+    expect(await r.findByText("a/lib/a.ex")).toBeTruthy();
+  });
+});
+
 describe("analytics backend (11 §13)", () => {
   const CAPS = {
     clickhouse: { cluster: false, native_ttl: true, rollups: "mv", server_export: ["s3", "file"] },

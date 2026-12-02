@@ -38,7 +38,7 @@ defmodule Ket.Roles do
           id: {:role, role},
           type: :supervisor,
           restart: :transient,
-          start: {Supervisor, :start_link, [children(role), [strategy: :one_for_one]]}
+          start: {__MODULE__, :start_role, [role]}
         }
       end
 
@@ -47,6 +47,11 @@ defmodule Ket.Roles do
       do: specs ++ [Ket.Roles.Keeper],
       else: specs
   end
+
+  @doc false
+  # children at start, not at Application.start: they read `config :ket, :boot` after the stored instance settings
+  # merged (Ket.Config.Instance), and a role restart picks up changed settings
+  def start_role(role), do: Supervisor.start_link(children(role), strategy: :one_for_one)
 
   @doc """
   Restarts the role subtree `role` of `sup` now, running or not (`POST /_admin/roles/<role>/restart`), and resets

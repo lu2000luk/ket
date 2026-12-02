@@ -31,6 +31,12 @@ first_run = fn env ->
     else: :ok
 end
 
+# dev (`just dev`, scripts/dev-win) edits plugin sources and restarts from the dashboard unless the env says otherwise
+env =
+  if config_env() == :dev,
+    do: Map.put_new(env, "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS", "true"),
+    else: env
+
 result =
   with {:ok, env} <- Ket.Config.with_secrets_dir(env),
        :ok <- first_run.(env),

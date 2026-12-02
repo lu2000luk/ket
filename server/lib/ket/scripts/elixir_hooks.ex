@@ -47,7 +47,7 @@ defmodule Ket.Scripts.ElixirHooks do
 
   @impl true
   def init(opts) do
-    boot = opts[:boot] || []
+    boot = opts[:boot] || Application.get_env(:ket, :boot, [])
     enabled = Keyword.get(boot, :plugins_enabled, true)
     :persistent_term.put({__MODULE__, :enabled}, enabled)
     :persistent_term.put({__MODULE__, :plugins_dir}, boot[:plugins_dir])

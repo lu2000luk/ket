@@ -2,8 +2,8 @@
 // analytics backend (11 §13: instance.analytics_info and the write freeze).
 import type { Schemas } from "@ket/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Ellipsis, Search, Upload } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel } from "@/components/page";
@@ -11,8 +11,19 @@ import { EmptyState } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Table,
   TableBody,
@@ -21,15 +32,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { type OpName, useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { DIALECT_LABEL, RAW_DIALECTS, type RawDialect } from "@/lib/sql";
 import {
   CodeBlock,
   ConfirmButton,
+  ConfirmDialog,
   Facts,
+  type FieldSpec,
   Loaded,
   Section,
+  SettingsForm,
   StatusBadge,
   useSave,
   when,
@@ -332,6 +347,82 @@ export function Queues({ orgId }: { orgId: string }) {
   );
 }
 
+type Setting = NonNullable<Schemas["InstanceSettingsOutput"]["settings"]>[number];
+
+const KINDS = { bool: "bool", integer: "number", list: "lines", enum: "select" } as const;
+
+/** One instance setting as a form field: an env-set one is read-only and names its variable. Exported for tests. */
+export function settingField(s: Setting): FieldSpec {
+  const source =
+    s.source === "env"
+      ? t("admin.source_env", { var: s.env_var ?? "" })
+      : t(s.source === "instance" ? "admin.source_instance" : "admin.source_default");
+  const name = t(`admin.setting.${s.key}` as MessageKey);
+  return {
+    name: s.key ?? "",
+    label: s.unit ? `${name} (${s.unit})` : name,
+    kind: KINDS[s.type as keyof typeof KINDS] ?? "text",
+    min: s.min ?? undefined,
+    step: 1,
+    nullable: true,
+    options: s.options?.map((o) => ({ value: o, label: o })),
+    readOnly: s.source === "env",
+    help: s.restart ? `${source} · ${t("admin.applies_after_restart")}` : source,
+  };
+}
+
+export function InstanceSettings({ orgId }: { orgId: string }) {
+  const q = useOpQuery<Schemas["InstanceSettingsOutput"]>("instance_settings.get", {
+    org_id: orgId,
+  });
+  const save = useSave("instance_settings.update");
+  const restart = useSave("instance.restart", undefined, t("admin.restarting"));
+  return (
+    <Loaded q={q}>
+      {(v) => {
+        const settings = v.settings ?? [];
+        return (
+          <Section
+            title={t("admin.instance_values")}
+            actions={
+              v.restart_allowed && (
+                <ConfirmButton
+                  label={t("admin.restart")}
+                  title={t("admin.restart_title")}
+                  description={t("admin.restart_body")}
+                  confirmLabel={t("admin.restart")}
+                  pending={restart.isPending}
+                  onConfirm={() => restart.mutate({ org_id: orgId })}
+                />
+              )
+            }
+          >
+            <SettingsForm
+              // a saved value resets the draft
+              key={JSON.stringify(settings)}
+              fields={settings.map(settingField)}
+              value={Object.fromEntries(settings.map((s) => [s.key, s.value]))}
+              pending={save.isPending}
+              onSave={(changes) =>
+                save.mutate({
+                  org_id: orgId,
+                  // an emptied list clears back to the default, like an emptied text or number
+                  ...Object.fromEntries(
+                    Object.entries(changes).map(([k, x]) => [
+                      k,
+                      Array.isArray(x) && x.length === 0 ? null : x,
+                    ]),
+                  ),
+                })
+              }
+            />
+          </Section>
+        );
+      }}
+    </Loaded>
+  );
+}
+
 export function InstanceConfig({ orgId }: { orgId: string }) {
   const q = useOpQuery<Schemas["AdminConfigOutput"]>("admin.config", { org_id: orgId });
   const [filter, setFilter] = useState("");
@@ -491,22 +582,226 @@ export function Plugins({ orgId }: { orgId: string }) {
       }
     >
       <Loaded q={q}>
-        {(p) =>
-          !p.enabled ? (
-            <Panel className="p-4 text-body text-muted-foreground">{t("admin.plugins_off")}</Panel>
-          ) : (
-            <DataGrid
-              label={t("admin.plugins")}
-              columns={columns}
-              rows={p.plugins ?? []}
-              rowKey={(x) => x.path ?? ""}
-              controls={false}
-              empty={<EmptyState title={t("admin.no_plugins")} />}
-            />
-          )
-        }
+        {(p) => (
+          <div className="flex flex-col gap-4">
+            {!p.enabled ? (
+              <Panel className="p-4 text-body text-muted-foreground">
+                {t("admin.plugins_off")}
+              </Panel>
+            ) : (
+              <DataGrid
+                label={t("admin.plugins")}
+                columns={columns}
+                rows={p.plugins ?? []}
+                rowKey={(x) => x.path ?? ""}
+                controls={false}
+                empty={<EmptyState title={t("admin.no_plugins")} />}
+              />
+            )}
+            {p.files_editable && p.dir && <PluginFiles orgId={orgId} />}
+          </div>
+        )}
       </Loaded>
     </Section>
+  );
+}
+
+type PluginFile = Schemas["PluginFile"];
+
+/** The .ex/.exs sources of KET_PLUGINS_DIR (KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS). */
+export function PluginFiles({ orgId }: { orgId: string }) {
+  const q = useOpQuery<Schemas["PluginFilesListOutput"]>("plugin_files.list", { org_id: orgId });
+  const put = useSave("plugin_files.put");
+  const del = useSave("plugin_files.delete", undefined, t("settings.done"));
+  const picker = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const columns: Column<PluginFile>[] = [
+    {
+      id: "path",
+      header: t("admin.file_path"),
+      cell: (f) => <span className="font-mono font-normal text-mono">{f.path}</span>,
+    },
+    {
+      id: "size",
+      header: t("admin.file_size"),
+      numeric: true,
+      cell: (f) => formatNumber(f.size ?? 0),
+    },
+    { id: "modified", header: t("settings.updated"), cell: (f) => when(f.modified_at) },
+    {
+      id: "actions",
+      header: "",
+      className: "w-10",
+      cell: (f) => (
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("settings.more_actions")}
+                title={t("settings.more_actions")}
+              />
+            }
+          >
+            <Ellipsis aria-hidden />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem onClick={() => setEditing(f.path ?? null)}>{t("settings.edit")}</MenuItem>
+            <MenuItem onClick={() => setRenaming(f.path ?? null)}>{t("admin.rename")}</MenuItem>
+            <MenuItem variant="destructive" onClick={() => setDeleting(f.path ?? null)}>
+              {t("settings.delete")}
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      ),
+    },
+  ];
+  return (
+    <>
+      <DataGrid
+        label={t("admin.plugin_files")}
+        columns={columns}
+        rows={q.data?.files ?? []}
+        loading={q.isPending}
+        rowKey={(f) => f.path ?? ""}
+        onOpen={(f) => setEditing(f.path ?? null)}
+        controls={false}
+        toolbar={
+          <>
+            <span className="font-medium text-body">{t("admin.plugin_files")}</span>
+            <input
+              ref={picker}
+              type="file"
+              accept=".ex,.exs"
+              multiple
+              hidden
+              onChange={async (e) => {
+                for (const file of Array.from(e.target.files ?? []))
+                  put.mutate({ org_id: orgId, path: file.name, content: await file.text() });
+                e.target.value = "";
+              }}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              className="ms-auto"
+              loading={put.isPending}
+              onClick={() => picker.current?.click()}
+            >
+              <Upload aria-hidden />
+              {t("admin.upload")}
+            </Button>
+          </>
+        }
+        empty={<EmptyState title={t("admin.no_plugin_files")} />}
+      />
+      {editing && <EditPluginFile orgId={orgId} path={editing} onClose={() => setEditing(null)} />}
+      {renaming && (
+        <RenamePluginFile orgId={orgId} path={renaming} onClose={() => setRenaming(null)} />
+      )}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={t("settings.delete_title", { name: deleting ?? "" })}
+        description={t("admin.delete_file_body")}
+        confirmLabel={t("settings.delete")}
+        pending={del.isPending}
+        onConfirm={() => deleting && del.mutate({ org_id: orgId, path: deleting })}
+      />
+    </>
+  );
+}
+
+function EditPluginFile({
+  orgId,
+  path,
+  onClose,
+}: {
+  orgId: string;
+  path: string;
+  onClose: () => void;
+}) {
+  const q = useOpQuery<Schemas["PluginFilesGetOutput"]>("plugin_files.get", {
+    org_id: orgId,
+    path,
+  });
+  const put = useSave("plugin_files.put", onClose);
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogPopup size="lg">
+        <DialogHeader>
+          <DialogTitle className="font-mono">{path}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <Loaded q={q}>
+            {(f) => (
+              <Textarea
+                aria-label={path}
+                className="h-[60vh] font-mono"
+                spellCheck={false}
+                value={text ?? f.content ?? ""}
+                onChange={(e) => setText(e.target.value)}
+              />
+            )}
+          </Loaded>
+        </DialogPanel>
+        <DialogFooter>
+          <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
+          <Button
+            loading={put.isPending}
+            disabled={text === null}
+            onClick={() => put.mutate({ org_id: orgId, path, content: text ?? "" })}
+          >
+            {t("common.save")}
+          </Button>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+function RenamePluginFile({
+  orgId,
+  path,
+  onClose,
+}: {
+  orgId: string;
+  path: string;
+  onClose: () => void;
+}) {
+  const rename = useSave("plugin_files.rename", onClose);
+  const [to, setTo] = useState(path);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogPopup>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            rename.mutate({ org_id: orgId, path, to });
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("admin.rename_named", { name: path })}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <Field>
+              <FieldLabel>{t("admin.file_path")}</FieldLabel>
+              <Input className="font-mono" value={to} onChange={(e) => setTo(e.target.value)} />
+            </Field>
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
+            <Button type="submit" loading={rename.isPending} disabled={!to || to === path}>
+              {t("admin.rename")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
   );
 }
 

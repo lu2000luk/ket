@@ -36,6 +36,29 @@ restarts it after 5 s, 30 s, 2 min, then every 10 min. After 5 restarts that did
 the node running instead (liveness still fails; restart it yourself or with the admin restart command above). A role that stays up for 10 min has its count reset. The node log has a
 `role <name> is down` line for each attempt.
 
+## Instance settings (`/admin/settings`)
+
+These boot settings can also be stored in the instance (app DB) from the dashboard or `instance_settings.update`:
+`KET_WORKERD_PROCS`, `KET_WORKERD_MEMORY_MAX`, `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK`,
+`KET_EXPORTS_ALLOW_PRIVATE_NETWORK`, `KET_SYMBOLIZER_THREADS`, `KET_WAL_MAX_BYTES`, `KET_SCRIPTS_WAL_HOOK_MAX_BYTES`,
+`KET_SCRIPTS_WAL_HOOK_MAX_LAG_S`, `KET_SCRIPTS_SANDBOX_PROCS`, `KET_SCRIPTS_MAX_INFLIGHT`, `KET_SCRIPTS_ALLOW_HTTP`,
+`KET_PUBLIC_URL`, `KET_PLUGINS_ENABLED`, `KET_MCP_PUBLIC_DOCS`, `KET_MCP_PROFILE`, `KET_INGEST_TRUSTED_PROXIES`,
+`KET_INGEST_REGION_HEADER`, `KET_INGEST_REGION_SUBDIVISION_HEADER`, `KET_INGEST_SYNC_HOOK_MAX_MS`,
+`KET_INGEST_SKEW_THRESHOLD_MS`, `KET_ESM_URL`, `KET_CRASH_SPOOL_RETENTION_S`, `KET_CRASH_SPOOL_MAX_BYTES`,
+`KET_CONNECTORS_ALLOW_LOCAL_FILES`. A set env var wins (the dashboard shows it read-only), then the stored value,
+then the default. Stored values are validated like the env var and loaded at boot right after the migrations. A change
+applies on every node at once; the worker, WAL, symbolizer and plugin settings are read when their process starts and
+are marked "applies after restart".
+
+Two env-only gates (default false; `scripts/dev-win` and `mix` in dev turn the first on):
+
+- `KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS`: the Elixir plugins section can upload, edit, rename and delete the
+  `.ex`/`.exs` files under `KET_PLUGINS_DIR` (`plugin_files.*`, 1 MiB per file, paths confined to the directory).
+  The loader loads compiled apps only: build the plugin, then Reload.
+- `KET_ALLOW_DASHBOARD_RESTART` (unset: the value of the first): the dashboard shows "Restart instance"
+  (`instance.restart`). Each node reboots its BEAM in place (`:init.restart/0`): the container keeps running and the
+  env and stored settings are read again.
+
 ## Edge WAL corruption
 
 The WAL is `KET_WAL_DIR/<20-digit segment>.seg` files plus `KET_WAL_DIR/checkpoints/<consumer>.ckpt`. Each record
