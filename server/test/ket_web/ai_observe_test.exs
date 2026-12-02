@@ -6,10 +6,10 @@ defmodule KetWeb.AIObserveTest do
   # vk, none, consent header, the $ai_logging_opt_out property), redacted bodies for JSON and SSE, object storage
   # for large sides, the ai_requests.* and ai_settings.* Ops with masking, DSR erasure and the body lifecycle.
   # Shares the key cache, the AI snapshot and the spend counters: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.AI.{Observe, Providers, Spend}
+  alias Ket.AI.{Internal, Observe, Playground, Providers, Spend}
   alias Ket.AI.Observe.Writer
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
@@ -26,7 +26,7 @@ defmodule KetWeb.AIObserveTest do
     previous = Application.get_env(:ket, Ket.AI)
     Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"])
     Application.put_env(:ket, Ket.Storage, root: dir)
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.AI.Spend, conn: ch)
 
     on_exit(fn ->
@@ -242,7 +242,8 @@ defmodule KetWeb.AIObserveTest do
     {:ok, env_bin} = Ket.ID.decode(c.env, "env")
     {:ok, user_bin} = Ket.ID.decode(user, "usr")
 
-    Ch.query!(
+    F.db_exec!(
+      c.fx,
       c.ch,
       """
       INSERT INTO user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
@@ -335,9 +336,10 @@ defmodule KetWeb.AIObserveTest do
     {:ok, rid_bin} = Ket.ID.decode(rid, "air")
 
     [[ref, inline]] =
-      Ch.query!(
+      F.db_exec!(
+        c.fx,
         c.ch,
-        "SELECT request_ref, length(request) FROM ai_bodies WHERE request_id = {id:UUID}",
+        "SELECT request_ref, length(hex(request)) FROM ai_bodies WHERE request_id = {id:UUID}",
         %{"id" => Ecto.UUID.cast!(rid_bin)}
       ).rows
 
@@ -395,6 +397,58 @@ defmodule KetWeb.AIObserveTest do
     assert {:ok, b} = body(c, rid)
     assert %{"$truncated" => %{"bytes" => n}} = b.request
     assert n > 9 * 1_048_576
+  end
+
+  defp full!(c),
+    do:
+      {:ok, %{log_level: "full"}} =
+        Ops.run("ai_settings.update", c.owner, %{"env_id" => c.env, "log_level" => "full"})
+
+  test "a Ket call recorded without bodies at level full stores none", c do
+    full!(c)
+    rid = Ket.ID.generate("air")
+
+    assert :full =
+             Internal.record(%{
+               request_id: rid,
+               org_id: c.owner.org_id,
+               env_id: c.env,
+               model: "oai/gpt",
+               ingress_format: :oa_chat,
+               egress_format: :oa_chat,
+               attempts: 0,
+               usage: nil,
+               usage_estimated: false,
+               status: :error,
+               error: :upstream_error,
+               purpose: "decision"
+             })
+
+    :ok = Writer.flush()
+    assert {:ok, %{has_body: false, log_level: "full"}} = get(c, rid)
+  end
+
+  test "playground calls at level full store their request and response", c do
+    full!(c)
+    model = "gpt;chunks=1;reply=" <> @reply
+    allow(c, model)
+    msgs = [%{"role" => "user", "content" => "hi ana@example.com"}]
+    target = %{env_id: c.env, org_id: c.owner.org_id}
+
+    for {stream?, kind} <- [{false, "json"}, {true, "sse"}] do
+      run = "run-b#{stream?}"
+
+      assert {:ok, %{results: [%{ok: true, request_id: "air_" <> _ = rid}]}} =
+               Playground.run(target, run, ["oai/" <> model], msgs, %{}, stream: stream?)
+
+      :ok = Writer.flush()
+      assert {:ok, %{has_body: true}} = get(c, rid)
+      assert {:ok, b} = body(c, rid)
+      assert b.response_kind == kind
+      assert hd(b.request["messages"])["content"] == "hi [EMAIL_1]"
+      # JSON comes back decoded, SSE as text
+      assert JSON.encode!(b.response) =~ "write to [EMAIL_1]"
+    end
   end
 
   # a template request row (the shape Ket.AI.Observe hands the writer)

@@ -3,7 +3,7 @@ defmodule Ket.UserKVTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Error, Ops, Shard, Tenancy, UserKV}
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Tenancy.{Member, ProjectGrant}
   alias Ket.UserKV.Store
   alias Ket.UserKV.Store.Row

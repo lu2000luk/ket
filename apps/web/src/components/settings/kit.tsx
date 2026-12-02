@@ -59,7 +59,7 @@ import { type OpInput, type OpName, useOpMutation } from "@/lib/api";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
 import { ENV_SWITCHES } from "@/lib/session";
-import type { SqlSchema } from "@/lib/sql";
+import { activeDialect, type SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -359,6 +359,8 @@ export interface FieldSpec {
   placeholder?: string;
   /** textarea: monospaced (SQL, code) */
   mono?: boolean;
+  /** text that runs long (URLs): a full row of the field grid instead of a column */
+  wide?: boolean;
   /** sql: views and columns for completion */
   schema?: SqlSchema;
   /** sql: a "Create with agent" button; the agent reads the purpose, dialect, views and text (owner item 16) */
@@ -641,6 +643,8 @@ function SqlField({
             onChange={onChange}
             onRun={() => {}}
             schema={f.schema}
+            dialect="ketql"
+            active={activeDialect(f.schema)}
             label={f.label}
             onReady={(h) => {
               editor.current = h;
@@ -724,7 +728,7 @@ function FieldInput({
   const long = f.kind === "lines" || f.kind === "json" || f.kind === "textarea";
   return (
     // long fields take a full row of the field grid
-    <Field className={long ? "col-span-full" : undefined}>
+    <Field className={long || f.wide ? "col-span-full" : undefined}>
       <FieldLabel>{f.label}</FieldLabel>
       {long ? (
         <Textarea

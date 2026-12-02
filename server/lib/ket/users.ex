@@ -9,10 +9,20 @@ defmodule Ket.Users do
     * Jobs (`jobs/0`, run by `Ket.Jobs` on `jobs`-role nodes): `Ket.Users.Jobs.Squash` (daily literal-mapping
       squash, 02 §8.4) and `Ket.Users.Jobs.Reconcile` (identity replay backstop, 02 §8.3 step 3).
 
-  ClickHouse: `config :ket, Ket.Users, ch: pool, database:, cluster:` (tests), else the `Ket.CH` pools.
+  ClickHouse: `config :ket, Ket.Users, ch: pool, database:, cluster:` (tests), else the `Ket.Analytics` pools.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.ID, Ket.Keys, Ket.Query, Ket.Repo, Ket.Shard, Ket.Tenancy, Ket.UserKV],
+    deps: [
+      Ket.Analytics,
+      Ket.Error,
+      Ket.ID,
+      Ket.Keys,
+      Ket.Query,
+      Ket.Repo,
+      Ket.Shard,
+      Ket.Tenancy,
+      Ket.UserKV
+    ],
     exports: [Identity, Unmerge, Links, Read]
 
   alias Ket.Users.Jobs.{Reconcile, Squash}

@@ -99,7 +99,10 @@ defmodule Ket.Config.Instance do
       # shortcut: a rolled-back transaction leaves this node's env changed until the next boot; the only write in the
       # Op's transaction is this one, so only a DB failure here rolls back, and that fails before this line
       apply_values(values)
-      Ket.Repo.after_commit(fn -> :erpc.multicast(Node.list(), __MODULE__, :apply_values, [values]) end)
+
+      Ket.Repo.after_commit(fn ->
+        :erpc.multicast(Node.list(), __MODULE__, :apply_values, [values])
+      end)
 
       {:ok, diff}
     end

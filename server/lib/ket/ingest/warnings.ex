@@ -32,7 +32,7 @@ defmodule Ket.Ingest.Warnings do
   `ingest.list_warnings` with `value_truncated` also matches `string_truncated`; the stored names stay the ones
   the SDKs report.
 
-  Config `config :ket, #{inspect(__MODULE__)}`: `conn` (default `Ket.CH.Write`), `max_keys`, `max_env_keys`.
+  Config `config :ket, #{inspect(__MODULE__)}`: `conn` (default `:write`), `max_keys`, `max_env_keys`.
   Telemetry `[:ket, :ingest, :warnings, :flush]` (`%{rows}`, `%{result: :ok | :error}`).
   """
   use GenServer
@@ -201,7 +201,7 @@ defmodule Ket.Ingest.Warnings do
   @doc """
   The warnings of `env_id` with `ts` in `[from, to)` (epoch ms), aggregated per `(code, event)`, most frequent first.
   `filters`: `from`, `to`, `limit`, optional `code` (list; plan names match their stored aliases), `event` and
-  `lib`. Each row has the `libs` it was seen from. Opts: `database` (required), `conn` (default `Ket.CH.Read`).
+  `lib`. Each row has the `libs` it was seen from. Opts: `database` (required), `conn` (default `:read`).
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
   def list(env_id, filters, opts) do
@@ -238,8 +238,11 @@ defmodule Ket.Ingest.Warnings do
       "limit" => filters.limit
     }
 
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params, settings: [readonly: 2]) do
-      {:ok, %Ch.Result{rows: rows}} ->
+    case Ket.Analytics.query({sql, params},
+           conn: Keyword.get(opts, :conn, :read),
+           settings: [readonly: 2]
+         ) do
+      {:ok, %Ket.Analytics.Result{rows: rows}} ->
         {:ok,
          for [code, event, n, first, last, sample, libs] <- rows do
            %{
@@ -248,7 +251,8 @@ defmodule Ket.Ingest.Warnings do
              count: n,
              first_seen: iso(first),
              last_seen: iso(last),
-             sample: sample,
+             # nil: no row had a sample (DuckDB's filtered arg_max; ClickHouse's default is '')
+             sample: sample || "",
              libs: libs
            }
          end}
@@ -311,11 +315,12 @@ defmodule Ket.Ingest.Warnings do
   defp insert([]), do: {:ok, 0}
 
   defp insert(rows) do
-    data = Ch.RowBinary.encode_rows(rows, @types)
+    data = Ket.Analytics.encode(rows, @types)
 
     result =
-      Ket.CH.insert_rowbinary("ingest_warnings", @columns, data,
-        conn: config(:conn, Ket.CH.Write)
+      Ket.Analytics.insert_encoded("ingest_warnings", data,
+        columns: @columns,
+        conn: config(:conn, :write)
       )
 
     :telemetry.execute([:ket, :ingest, :warnings, :flush], %{rows: length(rows)}, %{

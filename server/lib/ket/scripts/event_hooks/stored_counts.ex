@@ -1,7 +1,7 @@
 defmodule Ket.Scripts.EventHooks.StoredCounts do
   @moduledoc """
   The default counter bootstrap of `Ket.Scripts.EventHooks` (03 §19): a user's stored count of each event name, from
-  ClickHouse `user_event_counts` on the `Ket.CH.Read` pool, at most 200 ms; on any failure the names count 0.
+  ClickHouse `user_event_counts` on the `:read` pool, at most 200 ms; on any failure the names count 0.
   Asked once per (user, event name) whose shard counter does not exist yet.
   """
   @behaviour Ket.Scripts.EventHooks
@@ -21,7 +21,8 @@ defmodule Ket.Scripts.EventHooks.StoredCounts do
     with {:ok, env} <- uuid(env_id, "env"),
          {:ok, user} <- uuid(user_id, "usr"),
          {:ok, %{rows: rows}} <-
-           Ch.query(Ket.CH.Read, @sql, %{"env" => env, "user" => user, "names" => names},
+           Ket.Analytics.query({@sql, %{"env" => env, "user" => user, "names" => names}},
+             conn: :read,
              timeout: @timeout_ms
            ) do
       Map.new(rows, fn [event, n] -> {event, n} end)

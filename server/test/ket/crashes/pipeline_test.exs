@@ -9,7 +9,7 @@ defmodule Ket.Crashes.PipelineTest do
   import Plug.Test
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Crashes.{Grouping, Issue, IssueWriter, Pipeline, Release, Spool}
   alias Ket.Crashes.Grouping.Rules
   alias Ket.Crashes.Jobs.IgnoreConditions

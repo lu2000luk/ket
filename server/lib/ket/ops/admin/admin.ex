@@ -299,3 +299,164 @@ defmodule Ket.Ops.Admin.Config do
 
   defp json_safe(v), do: v
 end
+
+defmodule Ket.Ops.Admin.AnalyticsInfo do
+  @moduledoc """
+  Op `instance.analytics_info` (11 §13): the analytics backend, its version and database, its capabilities (§3.3),
+  the dialects the SQL editor offers and the write freeze state.
+  """
+  alias Ket.Analytics.Capabilities
+  alias Ket.Ops.Admin.Input
+  alias OpenApiSpex.Schema
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "InstanceAnalyticsInfoOutput",
+      type: :object,
+      properties: %{
+        backend: %Schema{
+          type: :string,
+          description: "KET_ANALYTICS_DB: clickhouse, duckdb or doris"
+        },
+        backends: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "the backends this build supports"
+        },
+        version: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the backend server's version (null when unreachable)"
+        },
+        database: %Schema{type: :string, nullable: true},
+        configured: %Schema{type: :boolean, description: "the boot config names a database"},
+        running: %Schema{type: :boolean, description: "this node runs the backend's pools"},
+        reachable: %Schema{type: :boolean, description: "the read pool answered a ping"},
+        dialects: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "what the SQL editor accepts: ketql and the backend's raw dialect"
+        },
+        capabilities: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description: "11 §3.3 flags: cluster, native_ttl, insert_dedup, rollups, ..."
+        },
+        freeze: %Schema{
+          type: :object,
+          properties: %{
+            available: %Schema{
+              type: :boolean,
+              description: "analytics.freeze exists on this build (#200)"
+            },
+            frozen: %Schema{type: :boolean},
+            since: %Schema{type: :string, format: :"date-time", nullable: true},
+            by: %Schema{type: :string, nullable: true}
+          }
+        },
+        janitor: %Schema{
+          type: :object,
+          nullable: true,
+          description: "TTL deletes for backends without native TTL: {last_run_at, deleted}",
+          additionalProperties: true
+        },
+        backup: %Schema{
+          type: :object,
+          nullable: true,
+          description: "the last backup run: {last_run_at, status}",
+          additionalProperties: true
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "instance.analytics_info",
+    summary: "The analytics backend: kind, version, capabilities, freeze",
+    description: """
+    The analytics database this instance runs on (KET_ANALYTICS_DB: clickhouse, duckdb or doris), the server's
+    version, the database name, whether this node runs and reaches it, the capability flags code branches on
+    (cluster, native TTL, insert dedup, rollups, update and delete kinds, export sinks, sampling, async queries), the
+    SQL dialects the editor accepts (ketql plus the backend's raw dialect) and the analytics write freeze state used
+    while `ket migrate` copies the data. janitor and backup are null until a run exists. Needs instance admin.
+    """,
+    permission: "instance:admin",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/instance/analytics"},
+    risk: :read,
+    toolset: :projects,
+    examples: [
+      %{
+        input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          backend: "clickhouse",
+          backends: ["clickhouse"],
+          version: "25.8.33.6",
+          database: "ket",
+          configured: true,
+          running: true,
+          reachable: true,
+          dialects: ["ketql", "clickhouse"],
+          capabilities: %{cluster: false, native_ttl: true, rollups: "mv", server_export: ["s3"]},
+          freeze: %{available: false, frozen: false, since: nil, by: nil},
+          janitor: nil,
+          backup: nil
+        },
+        note: "a single-node ClickHouse install"
+      }
+    ]
+
+  @impl true
+  def run(_actor, _input, opts) do
+    caps = Ket.Analytics.capabilities()
+    name = to_string(caps.name || Ket.Analytics.name())
+    running? = safe(&Ket.Analytics.running?/0, false)
+    # tests pass `ping:`; the real one probes the read pool
+    reachable? = running? and Keyword.get_lazy(opts, :ping, &ping/0) == :ok
+
+    {:ok,
+     %{
+       backend: name,
+       backends: Enum.map(Ket.Analytics.names(), &to_string/1),
+       version: if(reachable?, do: version(name)),
+       database: safe(fn -> Ket.Analytics.database() end, nil),
+       configured: safe(fn -> Ket.Analytics.configured?() end, false),
+       running: running?,
+       reachable: reachable?,
+       dialects: ["ketql", name],
+       capabilities: caps |> Capabilities.to_map() |> Map.delete(:name),
+       # shortcut: no freeze until #200 adds Ket.Analytics.Freeze and the analytics.freeze Ops; it fills this then
+       freeze: %{available: false, frozen: false, since: nil, by: nil},
+       janitor: nil,
+       backup: nil
+     }}
+  end
+
+  defp ping, do: safe(fn -> Ket.Analytics.ping(:read, 2_000) end, :error)
+
+  # Doris answers `version()` with its MySQL-compat string (5.7.99); its own version is in @@version_comment
+  @doc false
+  def version_sql("doris"), do: "SELECT @@version_comment"
+  def version_sql(_clickhouse_or_duckdb), do: "SELECT version()"
+
+  defp version(name) do
+    case safe(fn -> Ket.Analytics.query({version_sql(name), %{}}, conn: :read) end, :error) do
+      {:ok, %{rows: [[v | _] | _]}} -> to_string(v)
+      _ -> nil
+    end
+  end
+
+  # health answers even when the backend's pools are away
+  defp safe(fun, default) do
+    fun.()
+  rescue
+    _ -> default
+  catch
+    :exit, _ -> default
+  end
+end

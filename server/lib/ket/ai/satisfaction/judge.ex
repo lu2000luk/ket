@@ -99,14 +99,14 @@ defmodule Ket.AI.Satisfaction.Judge do
         t0 = System.monotonic_time(:microsecond)
 
         case once(t, user, snap, left) do
-          {:ok, answer, usage, format} ->
+          {{:ok, answer, usage, format}, bodies} ->
             Health.record(hkey, :ok)
-            emit(env_id, t, format, usage, :ok, t0, opts)
+            emit(env_id, t, {format, bodies}, usage, :ok, t0, opts)
             {:ok, answer}
 
-          {:error, why, format} ->
+          {{:error, why, format}, bodies} ->
             Health.record(hkey, :error)
-            emit(env_id, t, format, nil, :error, t0, opts)
+            emit(env_id, t, {format, bodies}, nil, :error, t0, opts)
             next_target(why, rest, env_id, user, snap, deadline, opts)
         end
     end
@@ -125,28 +125,29 @@ defmodule Ket.AI.Satisfaction.Judge do
 
     attempt = %Attempt{format: format, upstream_model: t.upstream_model, body: body}
 
-    with {:ok, adapter} <- ok_or(Adapter.module(p)),
-         {:ok, %{status: s, body: bin}} when s in 200..299 <-
-           Internal.request(adapter, p, attempt, "", max(left, 1)) do
-      case parse(format, Usage.decode(bin)) do
-        {:ok, answer} ->
-          {u, _} = Usage.extract(format, bin)
-          {:ok, answer, Usage.normalize(format, u), format}
+    resp =
+      with {:ok, adapter} <- ok_or(Adapter.module(p)),
+           do: Internal.request(adapter, p, attempt, "", max(left, 1))
 
-        :error ->
-          {:error, :unparsable, format}
-      end
-    else
-      {:error, %Ket.Error{code: :upstream_timeout}} ->
-        {:error, :timeout, format}
+    {outcome(resp, format), Internal.bodies(body, resp)}
+  end
 
-      {:ok, %{status: _}} ->
-        {:error, :status, format}
+  defp outcome({:ok, %{status: s, body: bin}}, format) when s in 200..299 do
+    case parse(format, Usage.decode(bin)) do
+      {:ok, answer} ->
+        {u, _} = Usage.extract(format, bin)
+        {:ok, answer, Usage.normalize(format, u), format}
 
-      _ ->
-        {:error, :failed, format}
+      :error ->
+        {:error, :unparsable, format}
     end
   end
+
+  defp outcome({:error, %Ket.Error{code: :upstream_timeout}}, format),
+    do: {:error, :timeout, format}
+
+  defp outcome({:ok, %{status: _}}, format), do: {:error, :status, format}
+  defp outcome(_resp, format), do: {:error, :failed, format}
 
   defp ok_or({:ok, v}), do: {:ok, v}
   defp ok_or(_), do: {:error, :failed}
@@ -270,8 +271,9 @@ defmodule Ket.AI.Satisfaction.Judge do
 
   defp answer(_), do: :error
 
-  defp emit(env_id, t, format, usage, status, t0, opts) do
-    Internal.record(%{
+  defp emit(env_id, t, {format, bodies}, usage, status, t0, opts) do
+    bodies
+    |> Map.merge(%{
       target: t,
       duration_us: System.monotonic_time(:microsecond) - t0,
       parent_request_id: opts[:parent_request_id],
@@ -294,5 +296,6 @@ defmodule Ket.AI.Satisfaction.Judge do
           else: %{}
         )
     })
+    |> Internal.record()
   end
 end

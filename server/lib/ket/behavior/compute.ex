@@ -155,7 +155,7 @@ defmodule Ket.Behavior.Compute do
   @session_aggs %{
     "sessions_per_day" => "count()",
     "avg_duration_s" => "avg(dateDiff('millisecond', s, e)) / 1000",
-    "bounce_rate" => "avg(views <= 1 AND dateDiff('millisecond', s, e) < 10000)"
+    "bounce_rate" => "avg(toFloat64(views <= 1 AND dateDiff('millisecond', s, e) < 10000))"
   }
 
   defp session_source(feats, %{database: db, canon_fn: canon}, uf) do
@@ -249,7 +249,7 @@ defmodule Ket.Behavior.Compute do
     dims = length(scale)
 
     # clamped and finite: end-user sums can overflow to ±inf, which f32 vectors and the kernels refuse
-    "arrayMap((i, s) -> ifNotFinite(least(greatest(m.2[indexOf(m.1, toUInt16(i))] * s, -3.0e38), 3.0e38), 0), " <>
+    "arrayMap((i, s) -> ifNotFinite(least(greatest(coalesce(m.2[indexOf(m.1, toUInt16(i))], 0) * s, -3.0e38), 3.0e38), 0), " <>
       "range(1, #{dims + 1}), #{lit(scale)}) AS r_, " <>
       "#{f_layer(d)} AS f_"
   end
@@ -281,7 +281,9 @@ defmodule Ket.Behavior.Compute do
     c =
       case stats["clusters"] do
         %{"centroids" => cents} when cents != [] ->
-          "toUInt16(indexOf(arrayMap(c -> L2SquaredDistance(y_, c), #{lit(cents)}) AS ds_, arrayMin(ds_)))"
+          # no alias inside the expression (DuckDB has none there): the distances are written twice
+          ds = "arrayMap(c -> L2SquaredDistance(y_, c), #{lit(cents)})"
+          "toUInt16(indexOf(#{ds}, arrayMin(#{ds})))"
 
         _ ->
           "toUInt16(0)"
@@ -375,12 +377,18 @@ defmodule Ket.Behavior.Compute do
     ORDER BY cityHash64(u), u LIMIT {limit:UInt64}
     """
 
-    with {:ok, %{data: data}} <-
+    with {:ok, %{rows: data}} <-
            query(ctx, sql, Map.put(params, "limit", limit), format: "RowBinary", decode: false) do
-      bin = IO.iodata_to_binary(data)
+      bin = packed(data)
       {:ok, bin, div(byte_size(bin), 4 * dims)}
     end
   end
+
+  # ClickHouse returns the RowBinary bytes undecoded; a backend without the format returns rows of floats
+  defp packed([row | _] = rows) when is_list(row),
+    do: for(r <- rows, v <- r, into: <<>>, do: <<v::float-32-little>>)
+
+  defp packed(data), do: IO.iodata_to_binary(data)
 
   @doc """
   Writes the vectors of every user of the window (or, with `since`, of users active since then); the count. A full
@@ -400,11 +408,17 @@ defmodule Ket.Behavior.Compute do
 
     params = Map.merge(params, %{"space" => space, "mv" => mv})
 
+    count = """
+    SELECT count() FROM #{ctx.database}.user_behavior_vectors
+    WHERE env_id = {env:UUID} AND space_id = {space:UUID} AND version = {ver:UInt64}
+    """
+
     with {:ok, ver} <- next_version(ctx, params),
          params = Map.put(params, "ver", ver),
-         {:ok, r} <- query(ctx, sql, params),
+         {:ok, _} <- query(ctx, sql, params),
+         {:ok, %{rows: [[n]]}} <- query(ctx, count, Map.take(params, ["env", "space", "ver"])),
          :ok <- drop_older(ctx, w, params) do
-      {:ok, r.num_rows || 0}
+      {:ok, n}
     end
   end
 
@@ -416,7 +430,7 @@ defmodule Ket.Behavior.Compute do
     """
 
     with {:ok, %{rows: [[top]]}} <- query(ctx, sql, Map.take(params, ["env", "space"])),
-         do: {:ok, max(top + 1, System.os_time(:microsecond))}
+         do: {:ok, max((top || 0) + 1, System.os_time(:microsecond))}
   end
 
   # a full run rewrote every user of the window: older rows are users who left it or merged ids
@@ -512,7 +526,8 @@ defmodule Ket.Behavior.Compute do
     rates =
       Enum.flat_map(d["features"], &List.duplicate(rate?(&1), length(Definition.names([&1]))))
 
-    get = fn i -> "m.2[indexOf(m.1, toUInt16(#{i}))]" end
+    # a missing dim is 0 (ClickHouse's out-of-range element; DuckDB's is NULL, which least/greatest skip)
+    get = fn i -> "coalesce(m.2[indexOf(m.1, toUInt16(#{i}))], 0)" end
 
     avg =
       for {%{"kind" => "session", "metric" => mt}, i} <- feats,
@@ -637,14 +652,38 @@ defmodule Ket.Behavior.Compute do
     with {:ok, _} <- query(ctx, sql, %{"env" => ctx.env_id, "space" => space}), do: :ok
   end
 
-  @doc false
+  @insert ~r/\A\s*INSERT INTO\s+(\S+)\s*\(([^)]*)\)\s*(.*)\z/s
+  @delete ~r/\A\s*DELETE FROM\s+(\S+)\s+WHERE\s+(.*)\z/s
+
+  @doc """
+  Runs a statement of this module or `Ket.Policies` on `ctx.conn`. `INSERT INTO t (cols) …` and `DELETE FROM t
+  WHERE …` go through `Ket.Analytics.insert_select/3` and `delete/3`, so each backend writes them its way
+  (DuckDB's read connections run SELECTs only; its writer keeps the table layout).
+  """
   def query(ctx, sql, params, opts \\ []) do
-    case Ch.query(ctx.conn, sql, params, [settings: @settings, timeout: @timeout] ++ opts) do
+    case run({sql, params}, [conn: ctx.conn] ++ [settings: @settings, timeout: @timeout] ++ opts) do
       {:ok, _} = ok -> ok
-      {:error, %Ch.Error{code: code}} -> {:error, Executor.map_error(code)}
+      :ok -> {:ok, %{rows: [], num_rows: nil}}
+      {:error, %Ket.Analytics.Error{} = e} -> {:error, Executor.map_error(e)}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch
     :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
+  end
+
+  defp run({sql, params}, opts) do
+    cond do
+      m = Regex.run(@insert, sql) ->
+        [_, table, cols, body] = m
+        columns = cols |> String.split(",") |> Enum.map(&String.trim/1)
+        Ket.Analytics.insert_select(table, {body, params}, [columns: columns] ++ opts)
+
+      m = Regex.run(@delete, sql) ->
+        [_, table, where] = m
+        Ket.Analytics.delete(table, {where, params}, opts)
+
+      true ->
+        Ket.Analytics.query({sql, params}, opts)
+    end
   end
 end

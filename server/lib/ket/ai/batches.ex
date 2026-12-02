@@ -815,7 +815,9 @@ defmodule Ket.AI.Batches do
         batch_id: b.id,
         batch_mode: b.mode,
         custom_id: i.custom_id,
-        properties: %{batch_id: b.id, batch_mode: b.mode, custom_id: i.custom_id || ""}
+        properties: %{batch_id: b.id, batch_mode: b.mode, custom_id: i.custom_id || ""},
+        # shortcut: the item's request is not kept past submit (only its result), so only the response is stored
+        response: i.body && Jason.encode!(i.body)
       })
     end
 

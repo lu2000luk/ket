@@ -156,6 +156,8 @@ export class LocalRuntime {
       trace: newTrace(),
       hook,
       capabilities: s.manifest.capabilities ?? {},
+      // 03 §6.4: a handler with deps gets a read-only bridge here too (the cache itself never applies locally)
+      readOnly: !background && Array.isArray(handler?.options?.deps),
       opsAllowed: fam
         ? background
           ? fam.ops_allowed.background
@@ -202,8 +204,8 @@ export class LocalRuntime {
   }
 
   private models(world: World) {
+    // `id` is the late-bound alias placeholder (R-27); a configured `id` is the target, shown as resolvedId
     return world.models.map((m) => ({
-      id: `mdl_${m.alias}`,
       provider: "local",
       apiType: "openai",
       model: m.alias,
@@ -212,6 +214,8 @@ export class LocalRuntime {
       contextWindow: 128_000,
       pricing: { inputPerMTokMicros: 0, outputPerMTokMicros: 0 },
       ...m,
+      id: `$$ket:alias=${m.alias}`,
+      resolvedId: m.id ?? `mdl_${m.alias}`,
     }));
   }
 

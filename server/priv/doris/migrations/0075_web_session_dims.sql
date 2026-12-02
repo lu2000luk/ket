@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0075_web_session_dims.sql (11 §6.1).
+-- ket:noop the session columns are in the sessions CREATE TABLE of 0004; Ket.Analytics.Doris.Rollups writes them

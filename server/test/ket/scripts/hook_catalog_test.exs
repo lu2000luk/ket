@@ -14,7 +14,7 @@ defmodule Ket.Scripts.HookCatalogTest do
               ai.provider.convertError ai.onResponse ai.satisfactionEstimated ai.budgetExceeded ai.eval.score
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
               messaging.beforeSend journeys.step insights.transform policies.target policies.decide
-              dataset.preprocess)
+              dataset.preprocess ai.onRequest.resolveAlias)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
@@ -33,12 +33,38 @@ defmodule Ket.Scripts.HookCatalogTest do
     assert Enum.map(C.families(), &{&1.id, &1.index}) == Enum.with_index(@indexes)
   end
 
+  test "cacheable families (03 §6.4): a result, not http.route or a provider conversion" do
+    cacheable = for f <- C.families(), f.cacheable?, do: f.id
+
+    assert "ai.onRequest.initialPickModel" in cacheable and "flags.evaluate" in cacheable
+    assert "computed.compute" in cacheable
+
+    refute Enum.any?(
+             cacheable,
+             &(&1 == "http.route" or String.starts_with?(&1, "ai.provider.") or
+                 &1 == "crash.report")
+           )
+
+    {:ok, pick} = C.family("ai.onRequest.initialPickModel")
+    assert pick.dep_roots == ~w(user config env input request conversation)
+    {:ok, flag} = C.family("flags.evaluate")
+    assert flag.dep_roots == ~w(user config env input)
+
+    # R-27: the stage-4b resolver is cacheable with the AI request roots, has no effects and fails open
+    {:ok, ra} = C.family("ai.onRequest.resolveAlias")
+    assert ra.cacheable? and ra.dep_roots == pick.dep_roots
+    assert %{effects_allowed: [], fail_mode: :open, fanout: :pick} = ra.sync
+    assert {ra.sync.default_timeout_ms, ra.sync.max_timeout_ms} == {20, 200}
+    {:ok, route} = C.family("http.route")
+    assert route.dep_roots == []
+  end
+
   test "every family has exactly the §6.1 fields" do
     for f <- C.families() do
       assert Map.keys(f) |> Enum.sort() ==
                Enum.sort(
                  ~w(id index api fires call_site keyed? request_path? always_durable? no_background
-                            sync background ctx_schema ops_allowed max_handlers tier)a
+                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots)a
                )
 
       assert Map.keys(f.sync) |> Enum.sort() ==

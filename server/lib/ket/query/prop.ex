@@ -15,6 +15,16 @@ defmodule Ket.Query.Prop do
 
   alias Ket.Query.Channels
 
+  @doc "`expr` at the row's latest `version` (user, group and KV property stores)."
+  @spec latest(String.t()) :: String.t()
+  def latest(expr), do: Ket.Analytics.dialect().arg_max(expr, "version", nil)
+
+  @doc "A property row's value as text: JSON strings and datetimes unquoted, anything else its JSON."
+  @spec typed_value() :: String.t()
+  def typed_value,
+    do:
+      "if(value_type IN ('string', 'datetime'), #{Ket.Analytics.dialect().json_string("value")}, value)"
+
   @promoted ~w(os os_version browser browser_version device_type device_model device_manufacturer app_version
                app_build app_namespace lib lib_version locale timezone country_code region city url host pathname referrer
                referring_domain utm_source utm_medium utm_campaign utm_content utm_term screen_name)

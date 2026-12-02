@@ -22,7 +22,7 @@ defmodule Ket.Ops.Exports.Create do
               description:
                 "sql: the query text (as sql.query); insight: the insights.query input without env_id"
             },
-            dialect: %Schema{type: :string, enum: ["ketql", "clickhouse"]},
+            dialect: %Schema{type: :string, enum: ["ketql", "clickhouse", "duckdb"]},
             params: %Schema{type: :object, additionalProperties: true},
             variables: %Schema{type: :object, additionalProperties: true}
           },

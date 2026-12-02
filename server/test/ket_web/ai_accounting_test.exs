@@ -6,7 +6,7 @@ defmodule KetWeb.AIAccountingTest do
   # (rows, live counters, the rollup), GET /ai/v1/models/{model}/endpoints and /ai/v1/generation against
   # OpenRouter's shapes (handwritten golden fixtures in bench/fixtures/ai), and the ai_endpoints.list /
   # ai_status.get Ops with breaker incidents. Shares the key cache, the AI snapshot, health and spend: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
   alias Ket.AI.{Aliases, Catalog, Cost, Providers, Spend, Usage}
@@ -40,7 +40,7 @@ defmodule KetWeb.AIAccountingTest do
     previous = Application.get_env(:ket, Ket.AI)
     Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"], max_attempts: 1)
     Application.put_env(:ket, Ket.Storage, root: dir)
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.AI.Spend, conn: ch)
     Application.put_env(:ket, Ket.AI.Endpoints, conn: ch)
     Catalog.invalidate()

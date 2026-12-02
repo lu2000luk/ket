@@ -9,6 +9,7 @@ defmodule KetWeb.AIDecisionsTest do
 
   alias Ket.AI.{Aliases, Catalog, Decide, Decisions, Providers, Snapshot, Usage}
   alias Ket.{Keys, Tenancy}
+  alias Ket.Test.AIRecorded
 
   @fixtures Path.expand("../../../bench/fixtures/ai/kinds", __DIR__)
   @golden ~w(openrouter_decisions openai_chat_decisions anthropic_chat_decisions google_chat_decisions)
@@ -632,7 +633,7 @@ defmodule KetWeb.AIDecisionsTest do
   end
 
   test "a decision call is one request row, counted once, with the caller's ids", c do
-    Ket.Test.AIRecorded.attach()
+    AIRecorded.attach()
 
     assert {:ok, %{status: "ok"}} =
              Decide.run(c.env, %{"mode" => "classify", "labels" => ["a", "b"], "input" => "once"},
@@ -640,9 +641,9 @@ defmodule KetWeb.AIDecisionsTest do
                meta: %{eval_run_id: "evr_1"}
              )
 
-    row = Ket.Test.AIRecorded.recorded_once("decision")
+    row = AIRecorded.recorded_once("decision")
     assert row.origin == "ket_feature"
     assert row.properties == %{"parent_request_id" => "air_parent", "eval_run_id" => "evr_1"}
-    assert Ket.Test.AIRecorded.env_requests(c.env) == 1
+    assert AIRecorded.env_requests(c.env) == 1
   end
 end

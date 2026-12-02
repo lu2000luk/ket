@@ -104,7 +104,8 @@ defmodule Ket.Ops.PluginFiles.Files do
   def not_found(rel), do: {:error, Error.new(:not_found, "no plugin file #{rel}")}
 
   @doc false
-  def io_error(reason), do: {:error, Error.new(:internal, "file error: #{:file.format_error(reason)}")}
+  def io_error(reason),
+    do: {:error, Error.new(:internal, "file error: #{:file.format_error(reason)}")}
 
   @doc false
   def input(title, props, required),
@@ -118,10 +119,12 @@ defmodule Ket.Ops.PluginFiles.Files do
     }
 
   @doc false
-  def path_prop, do: %Schema{type: :string, description: "relative .ex/.exs path in KET_PLUGINS_DIR"}
+  def path_prop,
+    do: %Schema{type: :string, description: "relative .ex/.exs path in KET_PLUGINS_DIR"}
 
   @doc false
-  def example, do: %{path: "ket_ldap/lib/ket_ldap.ex", size: 2048, modified_at: "2026-12-01T10:00:00Z"}
+  def example,
+    do: %{path: "ket_ldap/lib/ket_ldap.ex", size: 2048, modified_at: "2026-12-01T10:00:00Z"}
 
   @doc false
   def gate_note,
@@ -280,7 +283,8 @@ defmodule Ket.Ops.PluginFiles.Put do
     summary: "Upload or replace an Elixir source file in the plugins directory",
     description:
       "Writes one .ex/.exs file under KET_PLUGINS_DIR (created with its directories, or replaced), at most 1 MiB " <>
-        "of UTF-8. The loader loads compiled apps only: build the plugin, then plugins.reload. " <> Files.gate_note(),
+        "of UTF-8. The loader loads compiled apps only: build the plugin, then plugins.reload. " <>
+        Files.gate_note(),
     permission: "instance:admin",
     scope: :org,
     input: Input,
@@ -314,8 +318,7 @@ defmodule Ket.Ops.PluginFiles.Put do
            :ok <- File.mkdir_p(Path.dirname(path)),
            :ok <- File.write(path, input.content),
            {:ok, stat} <- File.stat(path, time: :posix) do
-        {:ok,
-         %{path: input.path, size: stat.size, modified_at: DateTime.from_unix!(stat.mtime)},
+        {:ok, %{path: input.path, size: stat.size, modified_at: DateTime.from_unix!(stat.mtime)},
          %{path: [nil, input.path], size: [nil, stat.size]}}
       else
         true -> {:error, Ket.Error.new(:conflict, "#{input.path} is not a regular file")}
@@ -386,7 +389,8 @@ defmodule Ket.Ops.PluginFiles.Rename do
           with :ok <- File.mkdir_p(Path.dirname(to)),
                :ok <- File.rename(from, to),
                {:ok, stat} <- File.stat(to, time: :posix) do
-            {:ok, %{path: input.to, size: stat.size, modified_at: DateTime.from_unix!(stat.mtime)},
+            {:ok,
+             %{path: input.to, size: stat.size, modified_at: DateTime.from_unix!(stat.mtime)},
              %{path: [input.path, input.to]}}
           else
             {:error, reason} -> Files.io_error(reason)

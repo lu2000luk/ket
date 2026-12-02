@@ -4,6 +4,7 @@ defmodule Ket.Ops.SettingsOpsTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry
+  alias Ket.Ops.Admin.AnalyticsInfo
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do
@@ -255,5 +256,35 @@ defmodule Ket.Ops.SettingsOpsTest do
     assert "KET_ADMIN_PORT" in vars
     assert Jason.encode!(config)
     assert [%Entry{op: "read:admin.config"}] = Repo.all(Entry)
+  end
+
+  test "instance.analytics_info: instance admins see the backend, its capabilities and the freeze state",
+       c do
+    admin = org_member(c, "owner")
+    dev = project_member(c, "project_admin")
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("instance.analytics_info", dev, %{"org_id" => c.org.id})
+
+    assert {:ok, info} =
+             Ops.run("instance.analytics_info", admin, %{"org_id" => c.org.id},
+               ping: {:error, :down}
+             )
+
+    assert info.backend == to_string(Ket.Analytics.name())
+    assert info.backend in info.backends
+    assert info.dialects == ["ketql", info.backend]
+    # an unreachable read pool: no version, still an answer
+    assert info.reachable == false and info.version == nil
+    assert %{rollups: _, native_ttl: _, editor_isolation: _} = info.capabilities
+    refute Map.has_key?(info.capabilities, :name)
+    assert info.freeze == %{available: false, frozen: false, since: nil, by: nil}
+    assert Jason.encode!(info)
+  end
+
+  test "instance.analytics_info asks Doris for its own version, not the MySQL-compat one" do
+    assert AnalyticsInfo.version_sql("doris") == "SELECT @@version_comment"
+    assert AnalyticsInfo.version_sql("clickhouse") == "SELECT version()"
+    assert AnalyticsInfo.version_sql("duckdb") == "SELECT version()"
   end
 end

@@ -155,6 +155,12 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :crashes, :spool],
         measurement: :files
       ),
+      # analytics write freeze (11 §10.5): observe rows dropped past the frozen buffer
+      sum("ket.analytics.frozen.dropped.total",
+        event_name: [:ket, :analytics, :frozen, :dropped],
+        measurement: :rows,
+        tags: [:table]
+      ),
       # scripts (03)
       # durable hooks (03 §10.1): ket_scripts_hook_dropped_total{env}, spills and the hook WAL consumer's lag
       sum("ket.scripts.hook.dropped.total",
@@ -226,6 +232,11 @@ defmodule Ket.Telemetry do
       counter("ket.scripts.invocations.total",
         event_name: [:ket, :scripts, :dispatch],
         tags: [:class, :status]
+      ),
+      # 03 §6.4: hook output cache lookups (outcome: hit, miss, bypass)
+      counter("ket.scripts.hook_cache.total",
+        event_name: [:ket, :scripts, :hook_cache],
+        tags: [:outcome]
       ),
       counter("ket.scripts.shed.total",
         event_name: [:ket, :scripts, :dispatch],

@@ -127,7 +127,11 @@ defmodule Ket.Ops.Admin.SettingsUpdate do
                     pos_int: %Schema{type: :integer, minimum: 1, nullable: true},
                     non_neg_int: %Schema{type: :integer, minimum: 0, nullable: true},
                     cidrs: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},
-                    mcp_profile: %Schema{type: :string, enum: ["full", "docs-only"], nullable: true}
+                    mcp_profile: %Schema{
+                      type: :string,
+                      enum: ["full", "docs-only"],
+                      nullable: true
+                    }
                   },
                   type,
                   %Schema{type: :string, nullable: true}
@@ -204,7 +208,11 @@ defmodule Ket.Ops.Admin.Restart do
       title: "InstanceRestartOutput",
       type: :object,
       properties: %{
-        nodes: %Schema{type: :array, items: %Schema{type: :string}, description: "nodes restarting"}
+        nodes: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "nodes restarting"
+        }
       }
     })
   end
@@ -242,6 +250,7 @@ defmodule Ket.Ops.Admin.Restart do
   def run(_actor, _input, opts) do
     if allowed?() do
       nodes = [node() | Node.list()]
+
       # tests pass `restart:`; after commit, so the audit row is written and the answer leaves first
       restart = Keyword.get(opts, :restart, &restart/1)
       Ket.Repo.after_commit(fn -> restart.(nodes) end)
@@ -260,6 +269,7 @@ defmodule Ket.Ops.Admin.Restart do
   # same args run mix again in the same dmix container (a `System.stop/1` would end that container for good).
   defp restart(nodes) do
     :erpc.multicast(nodes -- [node()], :init, :restart, [])
+
     Task.start(fn ->
       Process.sleep(1_000)
       :init.restart()

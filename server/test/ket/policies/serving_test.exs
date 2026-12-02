@@ -4,7 +4,7 @@ defmodule Ket.Policies.ServingTest do
   # every combination) reference solver does; hysteresis and dwell, changed-only User Store writes, stale and
   # incremental runs, caps, cosine scoring; the `policy` flag rule (validation, step 7p in the evaluator); the
   # lifecycle, assignment, explain and preview Ops. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
 
@@ -130,7 +130,7 @@ defmodule Ket.Policies.ServingTest do
       end
 
     c = %{
-      fx: Map.take(fx, [:db, :canon, :w, :r]),
+      fx: Map.take(fx, [:backend, :db, :canon, :w, :r]),
       prj: prj,
       env: env.id,
       envu: uuid(env.id, "env"),
@@ -159,7 +159,7 @@ defmodule Ket.Policies.ServingTest do
         "(toUUID('#{c.envu}'), toUUID('#{c.spaceu}'), #{mv}, today(), toUUID('#{u}'), [#{a}, #{b}], 0, #{ver})"
       end)
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_behavior_vectors
       (env_id, space_id, model_version, window_end, user_id, vec, cluster, version)
     VALUES #{values}
@@ -311,7 +311,7 @@ defmodule Ket.Policies.ServingTest do
 
   defp rows(c, run_ms) do
     %{rows: rows} =
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       SELECT toString(user_id), arrayStringConcat([assignment['banner'], assignment['onb']], '|'), margin, changed
       FROM #{c.fx.db}.policy_assignments
       WHERE env_id = toUUID('#{c.envu}') AND ts = fromUnixTimestamp64Milli(#{run_ms}, 'UTC')

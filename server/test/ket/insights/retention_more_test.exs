@@ -1,7 +1,7 @@
 defmodule Ket.Insights.RetentionMoreTest do
   # Retention options beyond 02 §10.3 (cumulative, brackets, breakdown, average row) on real ClickHouse, with
   # hand-computed triangles.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -53,10 +53,11 @@ defmodule Ket.Insights.RetentionMoreTest do
         over
       )
 
-    Insights.run(
-      ast,
+    ast
+    |> Insights.run(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(ast)
   end
 
   defp run!(fx, over, opts \\ []) do

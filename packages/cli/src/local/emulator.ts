@@ -113,6 +113,8 @@ export interface Invocation {
   capabilities: Obj;
   /** the hook's op allowlist from hooks.json, when known */
   opsAllowed?: string[];
+  /** the handler declares `deps` (03 §6.4): its result may be cached, so its bridge is read-only */
+  readOnly?: boolean;
 }
 
 // ───────── capabilities (Ket.Scripts.Capabilities + Bridge.Catalog, simplified to the manifest) ─────────
@@ -201,6 +203,13 @@ const WRITES = new Set([
   "journeys.enroll",
 ]);
 
+// what a hook with deps may not do (Ket.Scripts.Bridge.Dispatch cached_allows): writes, ext.call, net.fetch other
+// than GET/HEAD; ai.complete is a read there
+const cachedWrite = (op: string, args: Obj) =>
+  op === "net.fetch"
+    ? !["GET", "HEAD"].includes(String(args.method ?? "GET").toUpperCase())
+    : op === "ext.call" || (op !== "ai.complete" && WRITES.has(op));
+
 /** Runs one bridge op for `inv`. Never throws: failures are `{ok: false, error}` like the server's. */
 export async function runOp(inv: Invocation, op: string, args: Obj): Promise<OpResult> {
   try {
@@ -209,6 +218,11 @@ export async function runOp(inv: Invocation, op: string, args: Obj): Promise<OpR
         throw new BridgeError("forbidden_capability", `${op} is not available in ${inv.hook}`);
       const why = capable(inv.capabilities, op, args);
       if (why) throw new BridgeError("forbidden_capability", why);
+      if (inv.readOnly && cachedWrite(op, args))
+        throw new BridgeError(
+          "read_only_cached_hook",
+          `${op} is not available in a hook with deps: its result is cached, so it may only read`,
+        );
     }
     const data = await execute(inv, op, args);
     inv.trace.ops.push({ op, args, ok: true });
@@ -428,9 +442,9 @@ function secret(w: World, name: string): string {
   return w.secrets[name];
 }
 
+// `id` is the late-bound alias placeholder (R-27); a configured `id` is the alias's target, shown as resolvedId
 function models(w: World) {
   return w.models.map((m) => ({
-    id: m.id ?? `mdl_${m.alias}`,
     provider: m.provider ?? "local",
     apiType: m.apiType ?? "openai",
     model: m.model ?? m.alias,
@@ -439,6 +453,8 @@ function models(w: World) {
     contextWindow: m.contextWindow ?? 128_000,
     pricing: m.pricing ?? { inputPerMTokMicros: 0, outputPerMTokMicros: 0 },
     ...m,
+    id: `$$ket:alias=${m.alias}`,
+    resolvedId: m.id ?? `mdl_${m.alias}`,
   }));
 }
 

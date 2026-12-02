@@ -8,7 +8,7 @@ defmodule KetWeb.PathDispatch do
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
-  banner, 06 §5.3.5), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
+  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
@@ -117,6 +117,10 @@ defmodule KetWeb.PathDispatch do
   def call(%{path_info: ["ai" | _]} = conn, roles),
     do: serve(conn, roles, :ai, fn -> KetWeb.AI.call(conn) end)
 
+  # the bundled ket_funnel UDAF jar Doris BEs fetch at registration (11 §5 KET_DORIS_UDF_URL, §7.6)
+  def call(%{method: "GET", path_info: ["_ket", "doris", "ket-udf.jar"]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> udf_jar(conn) end)
+
   def call(conn, roles),
     do:
       serve(conn, roles, :api, fn ->
@@ -131,6 +135,20 @@ defmodule KetWeb.PathDispatch do
     |> Plug.Conn.put_resp_header("access-control-allow-origin", "*")
     |> Plug.Conn.put_resp_header("cache-control", "public, max-age=3600")
     |> Plug.Conn.send_file(200, Application.app_dir(:ket, Path.join("priv/static/r", name)))
+  end
+
+  # a fixed release path, never a client path; absent in builds without a JDK
+  # sobelow_skip ["Traversal.SendFile"]
+  defp udf_jar(conn) do
+    path = Application.app_dir(:ket, "priv/doris/udf/ket-udf.jar")
+
+    if File.regular?(path) do
+      conn
+      |> Plug.Conn.put_resp_content_type("application/java-archive", nil)
+      |> Plug.Conn.send_file(200, path)
+    else
+      Problem.send(conn, Error.new(:not_found, "no ket_funnel jar in this build"))
+    end
   end
 
   defp serve(conn, roles, role, fun) do

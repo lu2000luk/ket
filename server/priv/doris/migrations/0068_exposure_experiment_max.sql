@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0068_exposure_experiment_max.sql (11 §6.1).
+-- ket:noop experiment_id is a MAX column in the flag_exposures CREATE TABLE of 0005

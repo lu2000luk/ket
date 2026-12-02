@@ -4,14 +4,18 @@ defmodule Ket.Application do
 
   require Logger
 
+  alias Ket.CLI.Standalone
+
   use Boundary,
     deps: [
       Ket.AI,
       Ket.Accounts,
       Ket.Agent,
+      Ket.Analytics,
       Ket.Audit,
       Ket.Behavior,
       Ket.Boot,
+      Ket.CLI,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Compliance,
@@ -47,6 +51,25 @@ defmodule Ket.Application do
   def start(_type, _args) do
     boot = Application.get_env(:ket, :boot, [])
 
+    # the single-file binary (11 §9.2, §11): a command runs here and halts; no arguments or `start` is the server
+    if Standalone.standalone?() do
+      case Standalone.mode(Standalone.argv()) do
+        :server -> standalone_server(boot)
+        {:command, argv} -> Standalone.main(argv)
+      end
+    end
+
+    start_server(boot)
+  end
+
+  defp standalone_server(boot) do
+    case Standalone.start_distribution(System.get_env(), boot[:data_dir]) do
+      :ok -> :ok
+      {:error, message} -> Logger.warning("ket-server remote is unavailable: " <> message)
+    end
+  end
+
+  defp start_server(boot) do
     if boot[:wal_fsync] == :none and :edge in Keyword.get(boot, :roles, []),
       do: Logger.warning("ingest acks are not durable: the WAL never fsyncs (KET_WAL_FSYNC=none)")
 
@@ -60,6 +83,7 @@ defmodule Ket.Application do
   # admin first: liveness must answer (and readiness report `migrations: pending`) while boot migrates
   def children(boot) do
     # after Ket.PubSub: the result cache subscribes to overrides changes
+    # after Oban: a stored analytics write freeze pauses this node's queues at start (11 §10.5)
     admin(boot) ++
       Ket.Telemetry.child_specs(boot) ++
       Ket.Boot.child_specs(boot) ++
@@ -67,6 +91,7 @@ defmodule Ket.Application do
       keys(boot) ++
       [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
+      [{Ket.Analytics.Freeze, load: boot[:app_db_url] != nil}] ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
   end
 
@@ -149,7 +174,8 @@ defmodule Ket.Application do
       Ket.Crashes.jobs(),
       Ket.Audit.jobs(),
       Ket.Agent.jobs(),
-      ReportsRunner.jobs()
+      ReportsRunner.jobs(),
+      Ket.Analytics.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

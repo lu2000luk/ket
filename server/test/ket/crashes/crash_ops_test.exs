@@ -1,7 +1,7 @@
 defmodule Ket.Crashes.CrashOpsTest do
   # crash_settings.*, crashes.list / crashes.get against a real ClickHouse, crashes.spool_status and the spool
   # janitor sweep. The app env (boot ch_url, :ingest wal_dir) is node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.Audit.Entry
@@ -86,8 +86,8 @@ defmodule Ket.Crashes.CrashOpsTest do
       |> Jason.encode!()
       |> Base.encode16()
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.crash_occurrences (env_id, ts, uuid, user_id, distinct_id, release, platform, level,
         handled, exception_type, message, received_at, retention_days, payload, identity_verified)

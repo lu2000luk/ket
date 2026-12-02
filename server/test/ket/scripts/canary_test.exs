@@ -2,7 +2,7 @@ defmodule Ket.Scripts.CanaryTest do
   # Canary monitor (03 §9.5): a bad canary is rolled back automatically from real ClickHouse invocation rows, a
   # healthy one steps up and is promoted, the verdict rules, the monitor job and its sweep, the manual share and the
   # scripts.canary_status Op. The registry tables, Oban and the PubSub topics are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry
@@ -119,8 +119,8 @@ defmodule Ket.Scripts.CanaryTest do
 
   # n invocations of version `v` at `at`, the first `bad` failing, each taking `wall` us
   defp invocations(fx, c, v, at, n, bad, wall, status \\ nil) do
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.script_invocations
         (env_id, ts, inv_id, script_id, version_id, hook, hook_class, runtime, trigger_id, status, wall_us)

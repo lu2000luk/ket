@@ -1,8 +1,11 @@
 // Screenshot fixtures of the crash and feedback areas (issues, crashes, releases, debug artifacts, alerts, feedback,
 // clusters, surveys): deterministic, realistic data keyed by Op name, spread into SHOTS by shots.manifest.ts.
+import type { Page } from "@playwright/test";
 import type { Fixture, Shot } from "./shots.manifest";
 
 const NOW = Date.now();
+/** Whether the shot's viewport is Tailwind's xl or wider. */
+const wideShot = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1280;
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
 const HOUR = 3_600_000;
 
@@ -1269,7 +1272,9 @@ export const CRASH_SHOTS: Shot[] = [
     route: "/acme/app/production/surveys/srv_1?tab=questions",
     ops: feedbackOps,
     play: async (page) => {
-      await page.locator("[data-ket-survey]").first().waitFor({ state: "attached" });
+      // the preview is mounted beside the editor only from xl (1280px) up (survey-editor.tsx useWide)
+      if (wideShot(page))
+        await page.locator("[data-ket-survey]").first().waitFor({ state: "attached" });
     },
   },
   {
@@ -1280,7 +1285,8 @@ export const CRASH_SHOTS: Shot[] = [
     play: async (page) => {
       await page.getByRole("button", { name: /Where do you shop/ }).click();
       await page.getByRole("button", { name: "Add Logic" }).click();
-      await page.locator("[data-ket-survey]").first().waitFor({ state: "attached" });
+      if (wideShot(page))
+        await page.locator("[data-ket-survey]").first().waitFor({ state: "attached" });
     },
   },
   {

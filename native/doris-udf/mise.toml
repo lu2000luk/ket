@@ -1,0 +1,4 @@
+# UDAF-local toolchain (the root mise.toml does not carry it, so `mise install` at the root downloads no JDK).
+# The jar targets Java 8 bytecode (build.sh); any JDK 17+ builds it, this one keeps its md5 stable.
+[tools]
+java = "21"

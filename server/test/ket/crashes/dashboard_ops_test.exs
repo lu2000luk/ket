@@ -2,7 +2,7 @@ defmodule Ket.Crashes.DashboardOpsTest do
   # The read Ops the crash dashboard added (#103): issues.trends and issues.tags against a real ClickHouse,
   # issues.list first_release and artifacts.list_uploads. The issue writer, boot ch_url and storage root are
   # node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Crashes.{Grouping, IssueWriter}
@@ -89,8 +89,8 @@ defmodule Ket.Crashes.DashboardOpsTest do
       |> DateTime.add(-ago_s, :second)
       |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.crash_occurrences (env_id, ts, uuid, issue_id, release, os, platform, level,
         properties, received_at, retention_days)

@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0165_ai_accounting.sql (11 §6.1).
+-- ket:noop the columns are in the CREATE TABLEs of 0005 and 0079; Ket.Analytics.Doris.Rollups writes the spend rollups

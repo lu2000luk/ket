@@ -3,7 +3,7 @@ defmodule Ket.Insights.WebMoreTest do
   # engagement, outbound links, 404 pages, goals), the path prefix, bot modes, $channel_type filters, a session
   # whose id carries a skewed client clock, realtime visitors and release adoption, on a fresh ClickHouse
   # database (the MVs fill `sessions`). Range 2026-05-01..02 UTC; every number below is hand-computed.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.Query.Web
@@ -135,20 +135,19 @@ defmodule Ket.Insights.WebMoreTest do
         sid = if sess, do: v7(@starts[sess], sess), else: F.uuid(0)
         url = if path == "", do: "", else: "https://#{a[:host] || "example.com"}#{path}"
 
-        json =
-          props |> Jason.encode!() |> String.replace("\\", "\\\\") |> String.replace("'", "\\'")
+        json = F.str(fx, Jason.encode!(props))
 
         """
         SELECT toUUID('#{opts[:env] || F.env()}'), toDateTime64('#{ts}', 3, 'UTC'), '#{event}',
           reinterpretAsUUID(sipHash128('#{id}')), '#{id}', toUUID('#{F.uuid(user)}'), toUUID('#{sid}'),
           #{opts[:bot] || 0}, 1, 365, toDateTime64('#{ts}', 3, 'UTC'), '#{url}', '#{a[:host]}', '#{path}',
           '#{a[:ref]}', '#{a[:src]}', '#{a[:med]}', '#{a[:cmp]}', '#{a[:cnt]}', '#{a[:trm]}', '#{a[:ctry]}',
-          '#{a[:reg]}', '#{a[:city]}', '#{a[:loc]}', '#{a[:app]}', CAST('#{json}' AS JSON)
+          '#{a[:reg]}', '#{a[:city]}', '#{a[:loc]}', '#{a[:app]}', CAST(#{json} AS JSON)
         """
       end
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot, consent,
         retention_days, received_at, url, host, pathname, referring_domain, utm_source, utm_medium,
@@ -183,11 +182,12 @@ defmodule Ket.Insights.WebMoreTest do
         over
       )
 
-    Insights.web(
-      q,
+    q
+    |> Insights.web(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now, prefer: :raw] ++
         opts
     )
+    |> parity(q)
   end
 
   defp run!(fx, over \\ %{}) do

@@ -1,7 +1,9 @@
-// Instance admin screens (08 §2.5 `/admin*`, §9.4) over admin.health, admin.config, vault.* and plugins.*.
+// Instance admin screens (08 §2.5 `/admin*`, §9.4) over admin.health, admin.config, vault.* and plugins.*, plus the
+// analytics backend (11 §13: instance.analytics_info and the write freeze).
 import type { Schemas } from "@ket/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Search, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel } from "@/components/page";
@@ -22,9 +24,18 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { useOpQuery } from "@/lib/api";
-import { formatNumber, t } from "@/lib/i18n";
+import { type OpName, useOpQuery } from "@/lib/api";
+import { formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { DIALECT_LABEL, RAW_DIALECTS, type RawDialect } from "@/lib/sql";
 import {
   CodeBlock,
   ConfirmButton,
@@ -58,6 +69,22 @@ export function useHealth(orgId: string) {
 }
 
 type Health = Schemas["AdminHealthOutput"];
+function KeyValues({ label, rows }: { label: string; rows: [string, ReactNode][] }) {
+  return (
+    <Table aria-label={label}>
+      <TableBody>
+        {rows.map(([k, v]) => (
+          <TableRow key={k}>
+            <TableHead scope="row" className="w-56">
+              {k}
+            </TableHead>
+            <TableCell className="font-mono text-xs">{v}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
 
 export function Nodes({ orgId }: { orgId: string }) {
   const q = useHealth(orgId);
@@ -330,9 +357,10 @@ export function settingField(s: Setting): FieldSpec {
     s.source === "env"
       ? t("admin.source_env", { var: s.env_var ?? "" })
       : t(s.source === "instance" ? "admin.source_instance" : "admin.source_default");
+  const name = t(`admin.setting.${s.key}` as MessageKey);
   return {
     name: s.key ?? "",
-    label: s.unit ? `${t(`admin.setting.${s.key}`)} (${s.unit})` : t(`admin.setting.${s.key}`),
+    label: s.unit ? `${name} (${s.unit})` : name,
     kind: KINDS[s.type as keyof typeof KINDS] ?? "text",
     min: s.min ?? undefined,
     step: 1,
@@ -774,5 +802,207 @@ function RenamePluginFile({
         </form>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+// --- analytics backend (11 §13) ----------------------------------------------------------------------------------
+
+/** The 11 §3.3 capability flags in the plan's order; unknown flags from a newer server follow, sorted. */
+const CAPABILITIES = [
+  "cluster",
+  "native_ttl",
+  "insert_dedup",
+  "rollups",
+  "uniq_state",
+  "delete_predicate",
+  "update",
+  "physical_purge",
+  "fold",
+  "canon",
+  "editor_isolation",
+  "server_export",
+  "sample",
+  "async_query",
+];
+
+export const backendLabel = (name: string | undefined) =>
+  RAW_DIALECTS.includes(name as RawDialect) ? DIALECT_LABEL[name as RawDialect] : (name ?? "—");
+
+/** A capability value as text: yes/no, a list, or the backend's kind (mv, token, sketch...). */
+export function capabilityValue(v: unknown): string {
+  if (v === true) return t("admin.yes");
+  if (v === false) return t("admin.no");
+  if (Array.isArray(v)) return v.length ? v.join(", ") : "—";
+  return v == null ? "—" : String(v);
+}
+
+export function useAnalyticsInfo(orgId: string) {
+  return useOpQuery<Schemas["InstanceAnalyticsInfoOutput"]>(
+    "instance.analytics_info",
+    { org_id: orgId },
+    { staleTime: 0, refetchInterval: 10_000 },
+  );
+}
+
+// shortcut: analytics.freeze / analytics.unfreeze land with #200; the control shows only when the server says
+// `freeze.available`, so these names are not in the generated Op list yet
+const FREEZE = "analytics.freeze" as OpName;
+const UNFREEZE = "analytics.unfreeze" as OpName;
+
+function FreezeControl({ orgId, frozen }: { orgId: string; frozen: boolean }) {
+  const qc = useQueryClient();
+  // the info lives under another resource name (`instance.`), so the Ops' own invalidation misses it
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["instance.analytics_info"] });
+  const freeze = useSave(FREEZE, refresh, t("admin.freeze_done"));
+  const unfreeze = useSave(UNFREEZE, refresh, t("admin.unfreeze_done"));
+  return frozen ? (
+    <ConfirmButton
+      variant="outline"
+      label={t("admin.unfreeze")}
+      title={t("admin.unfreeze")}
+      description={t("admin.unfreeze_body")}
+      pending={unfreeze.isPending}
+      onConfirm={() => unfreeze.mutate({ org_id: orgId })}
+    />
+  ) : (
+    <ConfirmButton
+      variant="destructive-outline"
+      label={t("admin.freeze")}
+      title={t("admin.freeze")}
+      description={t("admin.freeze_body")}
+      pending={freeze.isPending}
+      onConfirm={() => freeze.mutate({ org_id: orgId })}
+    />
+  );
+}
+
+type Info = Schemas["InstanceAnalyticsInfoOutput"];
+
+function FreezeState({ freeze }: { freeze: Info["freeze"] }) {
+  if (!freeze?.available)
+    return <span className="font-sans text-muted-foreground">{t("admin.freeze_unavailable")}</span>;
+  if (!freeze.frozen)
+    return <Status className="font-sans" status="active" label={t("admin.writing")} />;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Status className="font-sans" status="paused" label={t("admin.frozen")} />
+      {freeze.since && (
+        <span className="font-sans text-meta text-muted-foreground">
+          {t("admin.frozen_since", { when: when(freeze.since), by: freeze.by ?? "—" })}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function infoRows(a: Info, caps: Record<string, unknown>): [string, ReactNode][] {
+  const janitor = a.janitor as { last_run_at?: string; deleted?: number } | null | undefined;
+  const backup = a.backup as { last_run_at?: string; status?: string } | null | undefined;
+  return [
+    [
+      t("admin.backend"),
+      <span key="b" className="inline-flex flex-wrap items-center gap-2">
+        <span className="font-sans text-body">{backendLabel(a.backend)}</span>
+        <Status
+          className="font-sans"
+          status={a.reachable ? "ok" : "down"}
+          label={t(a.reachable ? "admin.reachable" : "admin.unreachable")}
+        />
+      </span>,
+    ],
+    [t("admin.version"), a.version ?? "—"],
+    [t("admin.database"), a.database ?? "—"],
+    [t("admin.on_this_node"), capabilityValue(!!a.running)],
+    [
+      t("admin.dialects"),
+      (a.dialects ?? []).map((d) => (d === "ketql" ? "KetQL" : backendLabel(d))).join(", "),
+    ],
+    [t("admin.freeze_state"), <FreezeState key="f" freeze={a.freeze} />],
+    // backends without native TTL delete expired rows with the Janitor (11 §3.3)
+    ...(caps.native_ttl === true
+      ? []
+      : [
+          [
+            t("admin.janitor"),
+            janitor?.last_run_at
+              ? t("admin.janitor_run", {
+                  when: when(janitor.last_run_at),
+                  n: formatNumber(janitor.deleted ?? 0),
+                })
+              : t("admin.never"),
+          ] as [string, ReactNode],
+        ]),
+    [
+      t("admin.backup"),
+      backup?.last_run_at ? (
+        <span key="k" className="inline-flex flex-wrap items-center gap-2">
+          {when(backup.last_run_at)}
+          {backup.status && <Status className="font-sans" status={backup.status} />}
+        </span>
+      ) : (
+        t("admin.never")
+      ),
+    ],
+  ];
+}
+
+function Capabilities({ caps }: { caps: Record<string, unknown> }) {
+  const flags = [
+    ...CAPABILITIES.filter((k) => k in caps),
+    ...Object.keys(caps)
+      .filter((k) => !CAPABILITIES.includes(k))
+      .sort(),
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-section">{t("admin.capabilities")}</h3>
+      <Table aria-label={t("admin.capabilities")}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("admin.capability")}</TableHead>
+            <TableHead>{t("admin.capability_value")}</TableHead>
+            <TableHead className="hidden md:table-cell">{t("admin.capability_used_by")}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {flags.map((k) => (
+            <TableRow key={k}>
+              <TableCell className="font-mono text-xs">{k}</TableCell>
+              <TableCell className="font-mono text-xs">{capabilityValue(caps[k])}</TableCell>
+              <TableCell className="hidden text-muted-foreground md:table-cell">
+                {CAPABILITIES.includes(k) ? t(`admin.cap.${k}` as MessageKey) : "—"}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+/** Backend, version, reachability, freeze state, janitor and backup runs, and the capability flags. */
+export function AnalyticsBackend({ orgId }: { orgId: string }) {
+  const q = useAnalyticsInfo(orgId);
+  const freeze = q.data?.freeze;
+  return (
+    <Section
+      title={t("admin.analytics")}
+      description={t("admin.analytics_body")}
+      actions={
+        freeze?.available ? <FreezeControl orgId={orgId} frozen={!!freeze.frozen} /> : undefined
+      }
+    >
+      <Loaded q={q}>
+        {(a) => {
+          const caps = (a.capabilities ?? {}) as Record<string, unknown>;
+          return (
+            <div className="flex flex-col gap-6">
+              <KeyValues label={t("admin.analytics")} rows={infoRows(a, caps)} />
+              <Capabilities caps={caps} />
+            </div>
+          );
+        }}
+      </Loaded>
+    </Section>
   );
 }

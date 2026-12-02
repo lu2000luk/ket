@@ -23,7 +23,7 @@ defmodule Ket.Users.Unmerge do
   @doc "Unmerges `user_id` (`usr_`) in `env_id` (`env_`). Opts: `:conn`, `:database` (`Ket.Users.Conn`)."
   @spec unmerge(String.t(), String.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def unmerge(env_id, user_id, opts \\ []) do
-    ch = Conn.ch(opts, Ket.CH.Write)
+    ch = Conn.ch(opts, :write)
 
     with {:ok, env} <- Conn.uuid(env_id, "env"),
          {:ok, from} <- Conn.uuid(user_id, "usr"),
@@ -39,19 +39,7 @@ defmodule Ket.Users.Unmerge do
   # Restores the events of every id unmerged (latest row deleted) since `since_ms` (ClickHouse clock): a squash calls
   # it after its mutations, which may have moved rows an unmerge's restore had already passed.
   def restore_since(ch, since_ms) do
-    %{rows: rows} =
-      Ch.query!(
-        ch.conn,
-        """
-        SELECT toString(env_id), toString(from_user_id), argMax(from_distinct_id, version)
-        FROM #{ch.db}.user_id_overrides
-        WHERE (env_id, from_user_id) IN (
-          SELECT env_id, from_user_id FROM #{ch.db}.user_id_overrides
-          WHERE is_deleted = 1 AND created_at >= fromUnixTimestamp64Milli({s:Int64}, 'UTC'))
-        GROUP BY env_id, from_user_id HAVING argMax(is_deleted, version) = 1
-        """,
-        %{"s" => since_ms}
-      )
+    %{rows: rows} = Ket.Analytics.query!({unmerged_sql(ch), %{"s" => since_ms}}, conn: ch.conn)
 
     for [env, from, did] <- rows do
       {env_id, user_id} = {Conn.id(env, "env"), Conn.id(from, "usr")}
@@ -61,6 +49,29 @@ defmodule Ket.Users.Unmerge do
     length(rows)
   end
 
+  # backends with synchronous updates (DuckDB, Doris) keep one row per key: its latest version
+  defp unmerged_sql(ch) do
+    d = Ket.Analytics.dialect()
+
+    if sync?() do
+      """
+      SELECT #{d.str("env_id")}, #{d.str("from_user_id")}, from_distinct_id FROM #{ch.db}.user_id_overrides
+      WHERE is_deleted = 1 AND created_at >= #{d.from_unix_ms("{s:Int64}")}
+      """
+    else
+      """
+      SELECT toString(env_id), toString(from_user_id), argMax(from_distinct_id, version)
+      FROM #{ch.db}.user_id_overrides
+      WHERE (env_id, from_user_id) IN (
+        SELECT env_id, from_user_id FROM #{ch.db}.user_id_overrides
+        WHERE is_deleted = 1 AND created_at >= fromUnixTimestamp64Milli({s:Int64}, 'UTC'))
+      GROUP BY env_id, from_user_id HAVING argMax(is_deleted, version) = 1
+      """
+    end
+  end
+
+  defp sync?, do: Ket.Analytics.capabilities().update == :sync
+
   defp split!(ch, env_id, user_id, {env, from, [to, did, deleted, version, reason]}, source) do
     if deleted == 0, do: tombstone!(ch, env, from, to, did, reason, version)
     # every node's hot map may still hold the merge
@@ -69,15 +80,16 @@ defmodule Ket.Users.Unmerge do
   end
 
   defp latest(ch, env, from) do
+    d = Ket.Analytics.dialect()
+
     %{rows: rows} =
-      Ch.query!(
-        ch.conn,
-        """
-        SELECT toString(to_user_id), from_distinct_id, is_deleted, version, toString(reason)
-        FROM #{ch.db}.user_id_overrides WHERE env_id = {e:UUID} AND from_user_id = {f:UUID}
-        ORDER BY version DESC LIMIT 1
-        """,
-        %{"e" => env, "f" => from}
+      Ket.Analytics.query!(
+        {"""
+         SELECT #{d.str("to_user_id")}, from_distinct_id, is_deleted, version, #{d.str("reason")}
+         FROM #{ch.db}.user_id_overrides WHERE env_id = {e:UUID} AND from_user_id = {f:UUID}
+         ORDER BY version DESC LIMIT 1
+         """, %{"e" => env, "f" => from}},
+        conn: ch.conn
       )
 
     case rows do
@@ -101,36 +113,39 @@ defmodule Ket.Users.Unmerge do
 
   # the distinct ids on the events of every id `from` ever pointed to
   defp candidates(ch, env, from) do
-    Ch.query!(
-      ch.conn,
-      """
-      SELECT DISTINCT distinct_id, toUInt8(app_user_id != '') FROM #{ch.db}.events
-      WHERE env_id = {e:UUID} AND user_id IN (
-        SELECT to_user_id FROM #{ch.db}.user_id_overrides WHERE env_id = {e:UUID} AND from_user_id = {f:UUID})
-      """,
-      %{"e" => env, "f" => from}
+    Ket.Analytics.query!(
+      {"""
+       SELECT DISTINCT distinct_id, app_user_id != '' FROM #{ch.db}.events
+       WHERE env_id = {e:UUID} AND user_id IN (
+         SELECT to_user_id FROM #{ch.db}.user_id_overrides WHERE env_id = {e:UUID} AND from_user_id = {f:UUID})
+       """, %{"e" => env, "f" => from}},
+      conn: ch.conn
     ).rows
-    |> Enum.map(fn [d, app] -> {d, if(app == 1, do: :app_user, else: :anonymous)} end)
+    # ClickHouse answers 1/0, DuckDB a boolean
+    |> Enum.map(fn [d, app] -> {d, if(app in [1, true], do: :app_user, else: :anonymous)} end)
   end
 
+  @override_columns ~w(env_id from_user_id to_user_id from_distinct_id reason version squashed is_deleted created_at)
+
+  # an insert-select: DuckDB keeps one row per key, so the tombstone replaces the merge row (versioned upsert)
   defp tombstone!(ch, env, from, to, did, reason, version) do
-    Ch.query!(
-      ch.conn,
-      """
-      INSERT INTO #{ch.db}.user_id_overrides
-        (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, squashed, is_deleted, created_at)
-      SELECT {e:UUID}, {f:UUID}, {t:UUID}, {d:String}, {r:String}, {v:UInt64}, 0, 1, now64(3)
-      """,
-      %{
-        "e" => env,
-        "f" => from,
-        "t" => to,
-        "d" => did,
-        "r" => reason,
-        # versions are epoch µs of the decision (02 §7.1)
-        "v" => max(System.os_time(:microsecond), version + 1)
-      }
-    )
+    :ok =
+      Ket.Analytics.insert_select(
+        "#{ch.db}.user_id_overrides",
+        {"SELECT {e:UUID}, {f:UUID}, {t:UUID}, {d:String}, {r:String}, {v:UInt64}, 0, 1, " <>
+           Ket.Analytics.dialect().now64(),
+         %{
+           "e" => env,
+           "f" => from,
+           "t" => to,
+           "d" => did,
+           "r" => reason,
+           # versions are epoch µs of the decision (02 §7.1)
+           "v" => max(System.os_time(:microsecond), version + 1)
+         }},
+        conn: ch.conn,
+        columns: @override_columns
+      )
   end
 
   # literals only: a mutation must be deterministic on every replica (02 §8.4). Every row of `(distinct_id, kind)`
@@ -138,15 +153,33 @@ defmodule Ket.Users.Unmerge do
   defp restore!(ch, env, from, {did, kind}) do
     app = if kind == :app_user, do: 1, else: 0
 
-    Ch.query!(
-      ch.conn,
-      "ALTER TABLE #{ch.db}.events UPDATE user_id = toUUID('#{from}') WHERE env_id = toUUID('#{env}') " <>
-        "AND distinct_id = #{Conn.lit(did)} AND (app_user_id != '') = #{app} AND user_id != toUUID('#{from}')",
-      %{},
-      settings: [mutations_sync: 0]
-    )
+    if sync?(),
+      do: restore_sync!(ch, env, from, did, app),
+      else: restore_mutation!(ch, env, from, did, app)
 
     # the restored events change insight results again (the squash path calls this without `invalidate/2`)
     Identity.overrides_changed(env)
+  end
+
+  defp restore_mutation!(ch, env, from, did, app) do
+    Ket.Analytics.query!(
+      {"ALTER TABLE #{ch.db}.events UPDATE user_id = toUUID('#{from}') WHERE env_id = toUUID('#{env}') " <>
+         "AND distinct_id = #{Conn.lit(did)} AND (app_user_id != '') = #{app} AND user_id != toUUID('#{from}')",
+       %{}},
+      conn: ch.conn,
+      settings: [mutations_sync: 0]
+    )
+  end
+
+  # a plain UPDATE (no replicas): bound parameters
+  defp restore_sync!(ch, env, from, did, app) do
+    kind = if app == 1, do: "app_user_id != ''", else: "app_user_id = ''"
+    where = "env_id = {e:UUID} AND distinct_id = {d:String} AND #{kind} AND user_id != {f:UUID}"
+    params = %{"e" => env, "f" => from, "d" => did}
+
+    :ok =
+      Ket.Analytics.update("#{ch.db}.events", "user_id = {f:UUID}", {where, params},
+        conn: ch.conn
+      )
   end
 end

@@ -10,6 +10,8 @@ defmodule Ket.Repo do
   | `libsql://host?authToken=…` (Turso remote) | `Ket.Repo.Lite` |
   | `libsql+replica://host?authToken=…&path=/var/lib/ket/app.db` (embedded replica) | `Ket.Repo.Lite` |
 
+  Either libsql form takes `tls=false` for a libsql-server reached over plain HTTP on a private network.
+
   Start it with `{Ket.Repo, url: url}` (extra opts go to the repo, e.g. `pool_size`). The usual `Ecto.Repo`
   functions are delegated to the chosen repo; `Repo.stream` is not (01 §5.3, `ecto_libsql` gap).
 
@@ -139,7 +141,12 @@ defmodule Ket.Repo do
     _ -> reraise ArgumentError, "invalid postgres app DB URL (value not shown)", __STACKTRACE__
   end
 
-  defp remote_uri(uri), do: URI.to_string(%{uri | scheme: "libsql", query: nil})
+  # `tls=false`: a self-hosted libsql-server (sqld) on a private network speaks plain HTTP (the setup CLI's managed
+  # Turso, 11 §12.3); libSQL clients treat libsql:// as https://
+  defp remote_uri(uri) do
+    scheme = if URI.decode_query(uri.query || "")["tls"] == "false", do: "http", else: "libsql"
+    URI.to_string(%{uri | scheme: scheme, query: nil})
+  end
 
   defp param!(uri, key) do
     case URI.decode_query(uri.query || "") do

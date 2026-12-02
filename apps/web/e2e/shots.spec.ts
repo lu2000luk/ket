@@ -225,6 +225,21 @@ for (const shot of SHOTS) {
           // let the hover rest and positioning settle (reduced motion: no transitions to wait for)
           await page.waitForTimeout(150);
         }
+        // Monaco relayouts on its own ResizeObserver tick after the viewport resize above: wait until each editor
+        // fits its box again (a lasting overflow still fails below)
+        await page
+          .waitForFunction(
+            () =>
+              [...document.querySelectorAll(".monaco-editor, .monaco-diff-editor")].every(
+                (e) =>
+                  !e.parentElement ||
+                  e.getBoundingClientRect().width <=
+                    e.parentElement.getBoundingClientRect().width + 1,
+              ),
+            undefined,
+            { timeout: 2_000 },
+          )
+          .catch(() => {});
         await page.screenshot({
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
           fullPage: !shot.click,

@@ -11,9 +11,9 @@ defmodule Ket.Spikes.Identity do
   `user_id_overrides` holds `A → U`. Everyone else only has anonymous events. Events spread over
   `days` days from 2026-08-01, so they span several month partitions.
   """
-  use Boundary, deps: [Ket.CH], exports: []
+  use Boundary, check: [in: false, out: false]
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
 
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
   @max_pairs 50_000

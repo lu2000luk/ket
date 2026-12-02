@@ -824,3 +824,117 @@ describe("instance settings and plugin sources (/admin/settings)", () => {
     expect(await r.findByText("a/lib/a.ex")).toBeTruthy();
   });
 });
+
+describe("analytics backend (11 §13)", () => {
+  const CAPS = {
+    clickhouse: { cluster: false, native_ttl: true, rollups: "mv", server_export: ["s3", "file"] },
+    duckdb: { cluster: false, native_ttl: false, rollups: "writer", server_export: ["file"] },
+    doris: { cluster: true, native_ttl: "partial", rollups: "writer", fold: "udaf", extra: "x" },
+  } as const;
+  const info = (backend: keyof typeof CAPS, over: Record<string, unknown> = {}) => ({
+    backend,
+    backends: ["clickhouse", "duckdb", "doris"],
+    version: `${backend}-1.2.3`,
+    database: "ket",
+    configured: true,
+    running: true,
+    reachable: true,
+    dialects: ["ketql", backend],
+    capabilities: CAPS[backend],
+    freeze: { available: false, frozen: false, since: null, by: null },
+    janitor: null,
+    backup: null,
+    ...over,
+  });
+  const instanceAdmin = () => adminMe(ADMIN, ["instance:admin", "projects:read"]);
+  const base = {
+    "admin.health": () => ({ ready: true, checks: { app_db: "ok" }, details: {}, queues: [] }),
+    "admin.config": () => ({ config: {}, env_vars: [] }),
+    "vault.status": () => ({ backend: "keyring", active_kid: "k1", kids: [] }),
+    "plugins.list": () => ({ enabled: false, plugins: [] }),
+  };
+
+  it.each([
+    ["clickhouse", "ClickHouse", "KetQL, ClickHouse", "s3, file"],
+    ["duckdb", "DuckDB", "KetQL, DuckDB", "file"],
+    ["doris", "Doris", "KetQL, Doris", "partial"],
+  ] as const)(
+    "shows %s's info and capabilities on health and settings",
+    async (b, label, dialects, cap) => {
+      const a = api(instanceAdmin(), { ...base, "instance.analytics_info": () => info(b) });
+      for (const path of ["/admin/health", "/admin/settings"]) {
+        const r = renderRoute(path, { api: a });
+        const facts = await r.findByRole("table", { name: "Analytics database" });
+        expect(within(facts).getByText(label)).toBeTruthy();
+        expect(within(facts).getByText(`${b}-1.2.3`)).toBeTruthy();
+        expect(within(facts).getByText(dialects)).toBeTruthy();
+        expect(within(facts).getByText("Not available on this version")).toBeTruthy();
+        // the janitor row only for backends that do not expire rows themselves
+        expect(!!within(facts).queryByText("Janitor (expired rows)")).toBe(b !== "clickhouse");
+        const caps = r.getByRole("table", { name: "Capabilities" });
+        expect(within(caps).getByText(cap)).toBeTruthy();
+        expect(within(caps).getByText("rollups")).toBeTruthy();
+        // no freeze control until the server offers analytics.freeze (#200)
+        expect(r.queryByRole("button", { name: "Freeze analytics writes" })).toBeNull();
+        r.unmount();
+      }
+      expect(opCalls(a, "instance.analytics_info")[0]).toEqual({ org_id: "org_acme" });
+    },
+  );
+
+  it("lists unknown capability flags after the known ones and says when the backend is away", async () => {
+    const a = api(instanceAdmin(), {
+      ...base,
+      "instance.analytics_info": () => info("doris", { reachable: false, version: null }),
+    });
+    const r = renderRoute("/admin/settings", { api: a });
+    const facts = await r.findByRole("table", { name: "Analytics database" });
+    expect(within(facts).getByText("Unreachable")).toBeTruthy();
+    const rows = within(r.getByRole("table", { name: "Capabilities" })).getAllByRole("row");
+    expect(rows.map((row) => (row as HTMLTableRowElement).cells[0].textContent)).toEqual([
+      "Capability",
+      "cluster",
+      "native_ttl",
+      "rollups",
+      "fold",
+      "extra",
+    ]);
+  });
+
+  it("freezes and unfreezes writes when the server offers it", async () => {
+    let frozen = false;
+    const a = api(instanceAdmin(), {
+      ...base,
+      "instance.analytics_info": () =>
+        info("clickhouse", {
+          freeze: frozen
+            ? { available: true, frozen, since: "2026-11-25T10:00:00Z", by: "ada@example.com" }
+            : { available: true, frozen, since: null, by: null },
+        }),
+      ["analytics.freeze" as OpName]: () => {
+        frozen = true;
+        return { frozen };
+      },
+      ["analytics.unfreeze" as OpName]: () => {
+        frozen = false;
+        return { frozen };
+      },
+    });
+    const r = renderRoute("/admin/settings", { api: a });
+    const facts = await r.findByRole("table", { name: "Analytics database" });
+    expect(within(facts).getByText("Writing")).toBeTruthy();
+    await r.user.click(r.getByRole("button", { name: "Freeze analytics writes" }));
+    const dlg = await r.findByRole("alertdialog");
+    await r.user.click(within(dlg).getByRole("button", { name: "Confirm" }));
+    expect(await within(facts).findByText("Frozen")).toBeTruthy();
+    expect(within(facts).getByText(/by ada@example.com/)).toBeTruthy();
+    expect(opCalls(a, "analytics.freeze")).toEqual([{ org_id: "org_acme" }]);
+
+    await r.user.click(r.getByRole("button", { name: "Unfreeze writes" }));
+    await r.user.click(
+      within(await r.findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+    );
+    expect(await within(facts).findByText("Writing")).toBeTruthy();
+    expect(opCalls(a, "analytics.unfreeze")).toEqual([{ org_id: "org_acme" }]);
+  });
+});

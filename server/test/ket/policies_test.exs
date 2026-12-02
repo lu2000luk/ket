@@ -4,7 +4,7 @@ defmodule Ket.PoliciesTest do
   # confounded observational group (heavier users get "on" more often and grow more), a rollout split, policy-served
   # and multi-exposed units; flag g with an unbalanced explore arm (SRM). Deltas are checked against a reference
   # computed in Elixir from the same per-unit pre/post vectors. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
 
@@ -88,7 +88,7 @@ defmodule Ket.PoliciesTest do
 
     # a fresh env id per test: rows of earlier tests in the shared ClickHouse database never match
     c = %{
-      fx: Map.take(fx, [:db, :canon, :w, :r]),
+      fx: Map.take(fx, [:backend, :db, :canon, :w, :r]),
       prj: prj,
       env: env.id,
       envu: uuid(env.id, "env"),
@@ -189,7 +189,7 @@ defmodule Ket.PoliciesTest do
           "'#{reason}', '')"
       end
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id, first_ts,
       last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days, reason, reason_detail)
     VALUES #{Enum.join(exposures, ", ")}
@@ -200,7 +200,7 @@ defmodule Ket.PoliciesTest do
           {event, day, n} <- counts(c, u),
           do: "('#{c.envu}', '#{F.uuid(u.n)}', '#{event}', '#{day}', #{n}, 365)"
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_event_counts (env_id, user_id, event, day, count, retention_days)
     VALUES #{Enum.join(rows, ", ")}
     """)
@@ -601,7 +601,7 @@ defmodule Ket.PoliciesTest do
           "'#{ts}', 1, 'd#{u.n}', 'r1#explore', 1, '#{@zero}', 365, 'SPLIT', '')"
       end
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id, first_ts,
       last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days, reason, reason_detail)
     VALUES #{Enum.join(exposures, ", ")}
@@ -612,7 +612,7 @@ defmodule Ket.PoliciesTest do
           {event, day, n} <- het_counts(c, u),
           do: "('#{c.envu}', '#{F.uuid(u.n)}', '#{event}', '#{day}', #{n}, 365)"
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_event_counts (env_id, user_id, event, day, count, retention_days)
     VALUES #{Enum.join(rows, ", ")}
     """)

@@ -55,7 +55,8 @@ defmodule Ket.Ops.Plugins.Schemas do
         enabled: %Schema{type: :boolean, description: "KET_PLUGINS_ENABLED"},
         files_editable: %Schema{
           type: :boolean,
-          description: "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS: the plugin_files.* Ops are available"
+          description:
+            "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS: the plugin_files.* Ops are available"
         },
         plugins: %Schema{type: :array, items: __MODULE__}
       }

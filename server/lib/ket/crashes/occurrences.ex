@@ -8,7 +8,7 @@ defmodule Ket.Crashes.Occurrences do
   `FINAL` collapses a retried insert that is not merged yet. Occurrences ingested before grouping have the zero
   `issue_id`.
 
-  `opts`: `:conn` (default `Ket.CH.Read`), `:database` (default `ket`), `:mask_pii` (true: `distinct_id` and the
+  `opts`: `:conn` (default `:read`), `:database` (default `ket`), `:mask_pii` (true: `distinct_id` and the
   payload's `user` ids become nil and its breadcrumbs lose their free-form `data`, for callers without `pii:read`,
   06 §5.4.3).
   """
@@ -109,7 +109,7 @@ defmodule Ket.Crashes.Occurrences do
   defp select, do: String.trim(@columns)
 
   defp query(opts, sql, params) do
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

@@ -56,6 +56,10 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     :telemetry.span([:ket, :scripts, :bridge, :call], %{op: label}, fn ->
       t0 = System.monotonic_time(:microsecond)
       result = execute(call, op, args)
+      # 03 §6.4: a hook with deps whose call failed (even if the script caught it) is not cached
+      if call[:cached] == true and match?({:error, _, _, _}, result),
+        do: Registry.count(call.inv, :failed, 1)
+
       scratch_call(call, label, args, result, System.monotonic_time(:microsecond) - t0)
       {result, %{op: label, status: status(result)}}
     end)
@@ -91,6 +95,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
          :ok <- scratch_allows(call, op, cap, handler),
          :ok <- allowed(call, cap),
          {:ok, args} <- object(args),
+         :ok <- cached_allows(call, op, cap, handler, args),
          :ok <- Grants.check(call, op, args),
          :ok <- metered(call, op) do
       call[:test]
@@ -132,6 +137,28 @@ defmodule Ket.Scripts.Bridge.Dispatch do
        %{reason: "not_scratch"}}
 
   defp scratch_allows(_call, _op, _cap, _handler), do: :ok
+
+  # 03 §6.4 (R-27): a hook with `deps` may be answered from the cache instead of running, so it gets read ops only:
+  # no writes, events.trigger, jobs, offers, journeys or ext.call; net.fetch GET/HEAD; ai.complete is a read here and
+  # appdb.query runs with read access (Grants.connector/2)
+  defp cached_allows(%{cached: true}, op, cap, handler, args) do
+    read? =
+      case op do
+        "net.fetch" -> String.upcase(to_string(args["method"] || "GET")) in ["GET", "HEAD"]
+        op when op in ["ai.complete", "appdb.query", "log.flush"] -> true
+        "ext.call" -> false
+        _ -> not writes?(cap, handler)
+      end
+
+    if read?,
+      do: :ok,
+      else:
+        {:error, :read_only_cached_hook,
+         "#{op} is not available in a hook with deps: its result is cached, so it may only read",
+         %{reason: "read_only_cached_hook"}}
+  end
+
+  defp cached_allows(_call, _op, _cap, _handler, _args), do: :ok
 
   @doc false
   # whether an op writes: a capability other than `<resource>:read`, or an Op that is not `risk: :read`
@@ -367,7 +394,8 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     rate_limited: :rate_limited,
     quota_exceeded: :quota_exceeded,
     connector_error: :connector_error,
-    deadline_exceeded: :deadline_exceeded
+    deadline_exceeded: :deadline_exceeded,
+    read_only_cached_hook: :read_only_cached_hook
   }
 
   # a gated write stored as an approval request (Ket.Ops.Approvals): refused like set_state's own gate, with the request

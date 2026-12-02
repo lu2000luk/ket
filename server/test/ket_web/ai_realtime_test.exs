@@ -6,7 +6,7 @@ defmodule KetWeb.AIRealtimeTest do
   # the per-minute budget reservation and its settlement, usage in tokens and audio seconds, the `full` log with no
   # audio bytes in stored bodies or logs, upstream failures, idle and setup limits. Uses a throwaway ClickHouse for the
   # ai_requests / ai_bodies writer. Shares the key cache, the AI snapshot and the spend counters: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import ExUnit.CaptureLog
 
@@ -35,7 +35,7 @@ defmodule KetWeb.AIRealtimeTest do
     )
 
     Application.put_env(:ket, Ket.Storage, root: dir)
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.AI.Spend, conn: ch)
 
     on_exit(fn ->

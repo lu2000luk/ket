@@ -1,6 +1,9 @@
 defmodule Ket.Ingest.Rows do
   @moduledoc """
-  Normalized events (`t:Ket.Ingest.event/0`) to ClickHouse RowBinary rows (02 §6.4, §7.2).
+  Normalized events (`t:Ket.Ingest.event/0`) to backend-neutral rows (02 §6.4, §7.2): `rows/3` gives value lists in
+  `columns/1` order with the logical type of each column in `types/1`; `encode/3` and `encode_each/3` hand them to
+  the analytics backend's encoder (`Ket.Analytics.encode/2`, ClickHouse RowBinary), whose bytes the batcher sizes,
+  hashes and inserts without looking inside.
 
   Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
   `flag_exposures` (05 §F5), `$flag_eval_summary` explodes its `$evals` into `flag_eval_counts` (05 §2.4, one row per
@@ -223,7 +226,7 @@ defmodule Ket.Ingest.Rows do
   def table(ev) when elem(ev, 0) == "$flag_eval_summary", do: :flag_eval_counts
   def table(_), do: :events
 
-  @doc "The RowBinary block of the rows `events` (of one env) produce for `table`, and the row count."
+  @doc "The encoded block of the rows `events` (of one env) produce for `table`, and the row count."
   @spec encode(table(), String.t(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
           {non_neg_integer(), binary()}
   def encode(table, env_id, events) do
@@ -231,7 +234,7 @@ defmodule Ket.Ingest.Rows do
     {length(rows), IO.iodata_to_binary(rows)}
   end
 
-  @doc "Like `encode/3`, one RowBinary binary per row (the batcher bisects a rejected batch by row)."
+  @doc "Like `encode/3`, one encoded binary per row (the batcher bisects a rejected batch by row)."
   @spec encode_each(table(), String.t(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
           [binary()]
   def encode_each(table, env_id, events) do
@@ -245,7 +248,7 @@ defmodule Ket.Ingest.Rows do
 
         for ev <- mine,
             row <- rows(table, env_id, env, ev),
-            do: [row] |> Ch.RowBinary.encode_rows(types) |> IO.iodata_to_binary()
+            do: [row] |> Ket.Analytics.encode(types) |> IO.iodata_to_binary()
     end
   end
 
@@ -453,21 +456,14 @@ defmodule Ket.Ingest.Rows do
   end
 
   @doc """
-  Compares `columns/1` and `types/1` with `DESCRIBE TABLE` on `conn` (02 §6.6 risk: column order coupling).
-  `properties` is described as `JSON(...)` but sent as `String`.
+  Compares `columns/1` and `types/1` with the table on `conn` (02 §6.6 risk: column order coupling), through the
+  backend (`Ket.Analytics.verify_columns/4`; ClickHouse describes `properties` as `JSON(...)`, it is sent as
+  `String`).
   """
-  @spec verify(DBConnection.conn(), table()) ::
+  @spec verify(DBConnection.conn() | atom | map, table()) ::
           :ok | {:error, {expected :: list(), actual :: list()}}
-  def verify(conn, table) do
-    %{rows: rows} = Ch.query!(conn, "DESCRIBE TABLE #{table}")
-
-    actual =
-      for [name, type | _] <- rows,
-          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
-
-    expected = Enum.zip(columns(table), types(table))
-    if actual == expected, do: :ok, else: {:error, {expected, actual}}
-  end
+  def verify(conn, table),
+    do: Ket.Analytics.verify_columns(table, columns(table), types(table), conn: conn)
 
   defp env_bin(env_id) do
     {:ok, bin} = Ket.ID.decode(env_id, "env")

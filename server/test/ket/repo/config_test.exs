@@ -30,6 +30,16 @@ defmodule Ket.Repo.ConfigTest do
              {Lite, uri: "libsql://db.turso.io", auth_token: "t0k"}
   end
 
+  test "libsql:// with tls=false talks plain HTTP to a private libsql-server" do
+    assert Ket.Repo.config("libsql://ket-libsql:8080?authToken=t0k&tls=false") ==
+             {Lite, uri: "http://ket-libsql:8080", auth_token: "t0k"}
+
+    assert {Lite, opts} =
+             Ket.Repo.config("libsql+replica://h:8080?authToken=t&path=/d/app.db&tls=false")
+
+    assert opts[:uri] == "http://h:8080"
+  end
+
   test "libsql+replica:// is an embedded replica synced with Turso" do
     assert Ket.Repo.config("libsql+replica://db.turso.io?authToken=t0k&path=/data/app.db") ==
              {Lite,

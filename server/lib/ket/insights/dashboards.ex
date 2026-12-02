@@ -27,8 +27,8 @@ defmodule Ket.Insights.Dashboards do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo}
-  alias Ket.Insights.{Saved, Widgets}
   alias Ket.Insights.Dashboards.Action
+  alias Ket.Insights.{Saved, Widgets}
   alias Ket.Query.Ast
 
   @type t :: %__MODULE__{}

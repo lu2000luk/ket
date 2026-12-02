@@ -118,9 +118,15 @@ defmodule Ket.AI.Playground do
              op: :chat,
              stream: on_delta != nil
            },
-           {:ok, resp} <-
-             call(adapter, t.provider, attempt, Text.encode(body), timeout, on_delta) do
-        result(model, t, format, resp, t0)
+           raw = Text.encode(body),
+           {:ok, resp} <- call(adapter, t.provider, attempt, raw, timeout, on_delta) do
+        model
+        |> result(t, format, resp, t0)
+        |> Map.put(:bodies, %{
+          request_body: raw,
+          response: resp[:body] || resp[:raw],
+          response_kind: if(resp[:scan], do: :sse, else: :json)
+        })
       else
         {:error, %Error{} = e} -> failed(model, e)
       end
@@ -128,8 +134,9 @@ defmodule Ket.AI.Playground do
     # the full normalized usage goes to the log and telemetry only (the proxy's shape); the result keeps the short one
     {full, r} = Map.pop(r, :full_usage)
     {t, r} = Map.pop(r, :target)
+    {bodies, r} = Map.pop(r, :bodies, %{})
     r = Map.put(r, :request_id, Ket.ID.generate("air"))
-    fields = fields(target, model, t, r, full, {t0, ts_ms}, opts)
+    fields = target |> fields(model, t, r, full, {t0, ts_ms}, opts) |> Map.merge(bodies)
     # the link to the request log only when the row is written (log level `none` writes none)
     if Internal.record(fields) == :none, do: %{r | request_id: nil}, else: r
   end
@@ -189,7 +196,7 @@ defmodule Ket.AI.Playground do
   # the SSE bytes go through the proxy's scanner (usage, finish reason, first token); whole lines are turned into
   # text by Text.sse_output and handed to `on_delta`
   defp read_stream(r, format, timeout, on_delta) do
-    acc = %{scan: Scan.new(format), tail: "", text: []}
+    acc = %{scan: Scan.new(format), tail: "", text: [], raw: []}
 
     fun = fn
       {:data, bin}, acc ->
@@ -202,7 +209,8 @@ defmodule Ket.AI.Playground do
            acc
            | scan: Scan.feed(acc.scan, bin, System.monotonic_time(:microsecond)),
              tail: tail,
-             text: [acc.text | delta]
+             text: [acc.text | delta],
+             raw: [acc.raw | bin]
          }}
 
       :ping, acc ->
@@ -219,7 +227,8 @@ defmodule Ket.AI.Playground do
          %{
            status: r.status,
            scan: Scan.finish(acc.scan),
-           text: IO.iodata_to_binary([acc.text | last])
+           text: IO.iodata_to_binary([acc.text | last]),
+           raw: IO.iodata_to_binary(acc.raw)
          }}
 
       {:error, :timeout, _} ->
@@ -371,11 +380,7 @@ defmodule Ket.AI.Playground do
         key_id: nil,
         key_kind: nil,
         model: model,
-        alias: t && t[:alias],
-        alias_id: t && t[:alias_id],
         provider_id: r.provider_id,
-        provider_slug: t && t.provider.slug,
-        api_type: t && t.provider.api_type,
         upstream_model: r.upstream_model,
         ingress_format: :oa_chat,
         egress_format: format,
@@ -402,8 +407,19 @@ defmodule Ket.AI.Playground do
         properties: Map.new(meta, fn {k, v} -> {to_string(k), to_string(v)} end),
         origin: :ket_feature,
         purpose: Keyword.get(opts, :purpose, "playground")
-      },
+      }
+      |> Map.merge(target_fields(t)),
       meta
     )
   end
+
+  defp target_fields(nil), do: %{alias: nil, alias_id: nil, provider_slug: nil, api_type: nil}
+
+  defp target_fields(t),
+    do: %{
+      alias: t[:alias],
+      alias_id: t[:alias_id],
+      provider_slug: t.provider.slug,
+      api_type: t.provider.api_type
+    }
 end

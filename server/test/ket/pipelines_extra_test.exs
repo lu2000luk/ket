@@ -1,11 +1,12 @@
 defmodule Ket.PipelinesExtraTest do
   # batch export formats, selection, filters, templates, kinds, pause/resume, backfill, probe, cancel, telemetry,
   # webhooks; Ket.Storage and the presigned download route; ad-hoc exports. Oban and the app env are global.
-  use Ket.RepoCase, async: false
+  # ClickHouse only: it drives the ClickHouse store below Ket.Analytics; the DuckDB store is #195's (its own tests)
+  use Ket.AnalyticsCase, repo: true, backends: [:clickhouse]
 
   alias Ket.{Actor, Ops, Pipelines, QueryFixture, Storage, Tenancy}
+  alias Ket.Analytics.CH.Editor, as: Users
   alias Ket.Pipelines.{AdhocExport, Destination, Export, Run, Sign}
-  alias Ket.Query.SQL.Users
   alias Ket.Tenancy.{Member, Membership}
 
   @moduletag :tmp_dir

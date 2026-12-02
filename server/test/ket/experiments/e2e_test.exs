@@ -4,7 +4,7 @@ defmodule Ket.Experiments.E2ETest do
   # results with guardrails (one-sided harm test, banners, the webhook alert once per new breach, the opt-in stop),
   # the readout, and the lifecycle draft -> running -> stopped -> concluded with conclude shipping the winner through
   # flags.update; over Ops, REST (`/api/v1`) and an MCP actor. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Experiments, Ops, Tenancy}
   alias Ket.Experiments.Experiment
@@ -84,7 +84,7 @@ defmodule Ket.Experiments.E2ETest do
       FROM numbers(#{n})
       """
 
-      Ch.query!(fx.w, """
+      F.exec!(fx, """
       INSERT INTO #{fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id,
         first_ts, last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days)
       SELECT toUUID('#{envu}'), 'f', toDate(ts), uid, '#{variant}', toUUID('#{uuid(exp.flag_id, "flg")}'),
@@ -95,8 +95,8 @@ defmodule Ket.Experiments.E2ETest do
       for {event, pct} <- arm["events"] do
         props = props(spec, event)
 
-        Ch.query!(
-          fx.w,
+        F.exec!(
+          fx,
           """
           INSERT INTO #{fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot,
             retention_days, received_at, properties)

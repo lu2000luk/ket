@@ -19,7 +19,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useApi, useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
-import type { HistoryRun, Insight, SqlSchema } from "@/lib/sql";
+import {
+  activeDialect,
+  DIALECT_LABEL,
+  type HistoryRun,
+  type Insight,
+  needsRewrite,
+  type RawDialect,
+  type SqlSchema,
+} from "@/lib/sql";
 import { cn } from "@/lib/utils";
 
 const quote = (v: string) => `'${v.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
@@ -75,6 +83,9 @@ export function SchemaBrowser({
         onChange={(e) => setFilter(e.target.value)}
         size="sm"
       />
+      <p className="px-1 text-meta text-muted-foreground">
+        {t("sql.types_of", { dialect: DIALECT_LABEL[activeDialect(schema)] })}
+      </p>
       <Accordion multiple aria-label={t("sql.schema")}>
         {views.map((v) => (
           <AccordionItem key={v.name} value={v.name}>
@@ -275,10 +286,13 @@ function ValuesList({
 export function SavedList({
   projectId,
   current,
+  active,
   onOpen,
 }: {
   projectId: string;
   current?: string;
+  /** the active backend's raw dialect: raw queries of another one are flagged `needs_rewrite` */
+  active: RawDialect;
   onOpen(i: Insight): void;
 }) {
   const q = useOpQuery<{ insights: Insight[] }>("insights.list", {
@@ -320,8 +334,16 @@ export function SavedList({
                 <span className="flex w-full items-center gap-2">
                   <EntityIcon icon={i.icon} kind="insight" />
                   <span className="truncate">{i.name}</span>
+                  {needsRewrite(i, active) && (
+                    <Badge variant="warning" className="ms-auto shrink-0">
+                      {t("sql.needs_rewrite_badge")}
+                    </Badge>
+                  )}
                   {i.view_name && (
-                    <Badge variant="outline" className="ms-auto font-mono">
+                    <Badge
+                      variant="outline"
+                      className={cn("font-mono", !needsRewrite(i, active) && "ms-auto")}
+                    >
                       {i.view_name}
                     </Badge>
                   )}
