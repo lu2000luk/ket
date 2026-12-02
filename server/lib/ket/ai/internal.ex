@@ -30,7 +30,7 @@ defmodule Ket.AI.Internal do
            {:ok, t, format} <- pick(ts, :embedding, [:oa_embed, :gm_embed], snap),
            body = %{"model" => t.upstream_model, "input" => inputs},
            {:ok, resp} <- upstream(t, format, body, timeout) do
-        {resp, t, format, vectors(format, t, resp, length(inputs))}
+        {resp, t, format, vectors(format, t, resp, length(inputs)), body}
       end
 
     finish(result, who, model, t0)
@@ -58,7 +58,7 @@ defmodule Ket.AI.Internal do
                false
              ),
            {:ok, resp} <- call(up, timeout) do
-        {resp, t, :oa_moderation, moderations(resp)}
+        {resp, t, :oa_moderation, moderations(resp), body}
       end
 
     finish(result, who, model, t0)
@@ -78,7 +78,7 @@ defmodule Ket.AI.Internal do
            {:ok, t, format} <- pick(ts, :chat, [:oa_chat, :an_msg, :gm_gen, :oa_resp], snap),
            body = chat_body(format, t.upstream_model, system, user, max_tokens),
            {:ok, resp} <- upstream(t, format, body, timeout) do
-        {resp, t, format, text(format, resp)}
+        {resp, t, format, text(format, resp), body}
       end
 
     finish(result, who, model, t0)
@@ -291,21 +291,22 @@ defmodule Ket.AI.Internal do
     end
   end
 
-  defp finish({resp, t, format, value}, who, model, t0) do
-    emit(who, model, t, format, resp, value, t0)
+  defp finish({resp, t, format, value, body}, who, model, t0) do
+    emit(who, model, t, {format, body}, resp, value, t0)
     value
   end
 
   defp finish({:error, _} = e, who, model, t0) do
-    emit(who, model, nil, nil, nil, e, t0)
+    emit(who, model, nil, {nil, nil}, nil, e, t0)
     e
   end
 
-  defp emit(who, model, t, format, resp, value, t0) do
+  defp emit(who, model, t, {format, body}, resp, value, t0) do
     {usage, finish} = usage(resp, format)
     err = error_code(value)
 
-    record(%{
+    if(body, do: bodies(body, {:ok, resp}), else: %{})
+    |> Map.merge(%{
       target: t,
       duration_us: now_us() - t0,
       org_id: who[:org_id],
@@ -325,7 +326,14 @@ defmodule Ket.AI.Internal do
       properties: who[:properties] || %{},
       purpose: who[:purpose]
     })
+    |> record()
   end
+
+  @doc false
+  # the bodies `record/1` stores at log level `full`: the encoded upstream request and the answer, if one came
+  @spec bodies(term(), term()) :: map()
+  def bodies(body, {:ok, %{body: b}}), do: %{request_body: Text.encode(body), response: b}
+  def bodies(body, _resp), do: %{request_body: Text.encode(body)}
 
   @doc """
   Records one call a Ket feature made outside the proxy, like a proxy request: `Ket.AI.Observe.record/1` (its

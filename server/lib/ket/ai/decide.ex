@@ -302,19 +302,19 @@ defmodule Ket.AI.Decide do
         t0 = System.monotonic_time(:microsecond)
 
         case once(t, q, left) do
-          {:ok, answer, usage, format} ->
+          {{:ok, answer, usage, format}, bodies} ->
             Health.record(hkey, :ok, ttft_ms: div(System.monotonic_time(:microsecond) - t0, 1000))
-            emit(env_id, t, format, usage, :ok, t0, opts)
+            emit(env_id, t, {format, bodies}, usage, :ok, t0, opts)
             answer |> finish(q) |> with_usage(opts, t, usage, q)
 
-          {:error, :timeout, format} ->
+          {{:error, :timeout, format}, bodies} ->
             Health.record(hkey, :error)
-            emit(env_id, t, format, nil, :error, t0, opts)
+            emit(env_id, t, {format, bodies}, nil, :error, t0, opts)
             none("timeout")
 
-          {:error, _why, format} ->
+          {{:error, _why, format}, bodies} ->
             Health.record(hkey, :error)
-            emit(env_id, t, format, nil, :error, t0, opts)
+            emit(env_id, t, {format, bodies}, nil, :error, t0, opts)
             try_targets(rest, env_id, q, deadline, opts)
         end
     end
@@ -349,28 +349,29 @@ defmodule Ket.AI.Decide do
 
     attempt = %Attempt{format: format, upstream_model: t.upstream_model, body: body}
 
-    with {:ok, adapter} <- Adapter.module(p) |> ok_or(:no_adapter),
-         {:ok, %{status: s, body: bin}} when s in 200..299 <-
-           Internal.request(adapter, p, attempt, "", max(left, 1)) do
-      case parse(format, Usage.decode(bin), q) do
-        {:ok, answer} ->
-          {u, _} = Usage.extract(usage_format(format), bin)
-          {:ok, answer, Usage.normalize(usage_format(format), u), format}
+    resp =
+      with {:ok, adapter} <- Adapter.module(p) |> ok_or(:no_adapter),
+           do: Internal.request(adapter, p, attempt, "", max(left, 1))
 
-        :error ->
-          {:error, :unparsable, format}
-      end
-    else
-      {:error, %Error{code: :upstream_timeout}} ->
-        {:error, :timeout, format}
+    {outcome(resp, format, q), Internal.bodies(body, resp)}
+  end
 
-      {:ok, %{status: _}} ->
-        {:error, :status, format}
+  defp outcome({:ok, %{status: s, body: bin}}, format, q) when s in 200..299 do
+    case parse(format, Usage.decode(bin), q) do
+      {:ok, answer} ->
+        {u, _} = Usage.extract(usage_format(format), bin)
+        {:ok, answer, Usage.normalize(usage_format(format), u), format}
 
-      _ ->
-        {:error, :failed, format}
+      :error ->
+        {:error, :unparsable, format}
     end
   end
+
+  defp outcome({:error, %Error{code: :upstream_timeout}}, format, _q),
+    do: {:error, :timeout, format}
+
+  defp outcome({:ok, %{status: _}}, format, _q), do: {:error, :status, format}
+  defp outcome(_resp, format, _q), do: {:error, :failed, format}
 
   defp ok_or({:ok, v}, _), do: {:ok, v}
   defp ok_or(_, why), do: {:error, why}
@@ -594,8 +595,9 @@ defmodule Ket.AI.Decide do
   # --- telemetry ----------------------------------------------------------------------------------------------------
 
   # the decision call's request row (`Ket.AI.Internal.record/1`); the parent request and `meta` are its properties
-  defp emit(env_id, t, format, usage, status, t0, opts) do
-    Internal.record(%{
+  defp emit(env_id, t, {format, bodies}, usage, status, t0, opts) do
+    bodies
+    |> Map.merge(%{
       target: t,
       duration_us: System.monotonic_time(:microsecond) - t0,
       parent_request_id: opts[:parent_request_id],
@@ -621,6 +623,7 @@ defmodule Ket.AI.Decide do
           )
         )
     })
+    |> Internal.record()
   end
 
   defp stringify(m), do: Map.new(m, fn {k, v} -> {to_string(k), v} end)

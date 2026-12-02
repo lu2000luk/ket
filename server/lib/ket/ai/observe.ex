@@ -72,10 +72,13 @@ defmodule Ket.AI.Observe do
     if level != :none do
       row = r |> row(snap, user_id, cost, level, source) |> Map.merge(charge_fields(r, charge))
 
+      request = IO.iodata_to_binary(r[:request_body] || "")
+
+      # Ket's own callers without bodies write none, so the request shows "not stored" (has_body false)
       bodies =
-        if level == :full,
+        if stored?(level, request, response),
           do: %{
-            request: elem(truncate(r[:request_body] || "", :json), 0),
+            request: elem(truncate(request, :json), 0),
             response: response,
             kind: kind,
             org_id: snap.env.org_id,
@@ -132,6 +135,9 @@ defmodule Ket.AI.Observe do
     do: Ket.ID.derive_user(env_id, :app_user, u)
 
   defp user_id(_), do: nil
+
+  defp stored?(:full, "", resp), do: resp not in [nil, ""]
+  defp stored?(level, _request, _resp), do: level == :full
 
   defp response(%Capture{} = c, :full), do: c |> Capture.take() |> elem(0)
 

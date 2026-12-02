@@ -665,7 +665,10 @@ defmodule Ket.AI.Videos do
             |> then(&if(o["ref"], do: Map.put(&1, :ref, o["ref"]), else: &1))
             |> then(&if(o["not_stored"], do: Map.put(&1, :not_stored, o["not_stored"]), else: &1))
         ),
-      media_bytes_out: j.outputs |> Enum.map(&(&1["bytes"] || 0)) |> Enum.sum()
+      media_bytes_out: j.outputs |> Enum.map(&(&1["bytes"] || 0)) |> Enum.sum(),
+      # the stored submit params (media already placeholders) and the job's final poll view
+      request_body: Jason.encode!(Map.put(j.params, "model", j.model)),
+      response: Jason.encode!(view(j))
     })
   end
 
