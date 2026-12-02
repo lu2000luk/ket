@@ -2,6 +2,10 @@ name: ci
 
 on:
   workflow_dispatch: # manual only (owner, 2026-11-21)
+    inputs:
+      jobs:
+        description: "comma list of jobs to run (all = every job): run only what a change needs"
+        default: all
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -12,6 +16,7 @@ permissions:
 
 jobs:
   elixir-lint:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -38,6 +43,7 @@ jobs:
       - run: mix deps.audit
 
   elixir-test:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -73,6 +79,7 @@ jobs:
         run: docker compose -f deploy/compose/dev-deps.yml logs --no-color
 
   elixir-test-ch-cluster:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
@@ -102,6 +109,7 @@ jobs:
 
   # Only when the repo has the secret (docs/plan/01 §3.4).
   elixir-test-turso-remote:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
@@ -124,6 +132,7 @@ jobs:
         working-directory: server
 
   js:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -140,6 +149,7 @@ jobs:
 
   # SDK_SPEC §5: the Elixir SDK runs the wire and flag vectors (and its copy of Ket.Flags.Eval) against the shared files
   sdk-elixir:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -159,6 +169,7 @@ jobs:
   # 11 §7.6, §8 (#197): the ket_funnel Doris UDAF builds reproducibly and its golden runner matches the Elixir
   # oracle's 200 funnels (server/test/support/golden/doris/udf/funnel_oracle.json); Doris itself is never run
   doris-udf:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -170,6 +181,7 @@ jobs:
 
   # 06 §2.2.3, roadmap #85: a real @sentry/node SDK with a Ket DSN delivers an error into crash_occurrences
   sentry-sdk:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     env:
       COMPOSE: docker compose -f deploy/compose/docker-compose.yml -f ${{ github.workspace }}/ch-port.yml
@@ -230,6 +242,7 @@ jobs:
         run: $COMPOSE logs --no-color
 
   openapi:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
@@ -265,6 +278,7 @@ jobs:
             breaking /base/base.json /new/ket.json --fail-on ERR
 
   image:
+    if: inputs.jobs == all || contains(format(,{0},, inputs.jobs), ,,)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
