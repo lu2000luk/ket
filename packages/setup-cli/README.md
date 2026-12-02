@@ -17,6 +17,8 @@ Commands (from this directory):
   `mise.toml` pins it; zig 0.14 links broken Windows binaries). Other targets: `SCRIPTC_TARGET`
   (`x86_64-linux-gnu`, `aarch64-linux-gnu.2.36`, `aarch64-macos`) plus the matching `@scriptc/runtime-*` package
   or `SCRIPTC_RUNTIME_PACK`.
+- On Windows use `pnpm compile:windows`: it adds `scriptc-windows.ffi.json`, which links `bcrypt` (scriptc 0.4.16
+  links it only for TLS, but `node:crypto` keys also pull in mbedTLS, which calls `BCryptGenRandom`).
 - The image repository defaults to `ghcr.io/lu2000luk/ket` (`src/model.ts`); `--image` or `KET_SETUP_IMAGE`
   overrides it, `--version <tag>` picks the tag (default: the CLI's own version).
 - `src/bill.ts` writes and reads `bill.toml` (11 §12.4; `src/toml.ts` is the TOML subset parser), `src/manage.ts`

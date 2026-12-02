@@ -21,12 +21,13 @@ export interface Term {
   raw(on: boolean): void;
 }
 
-/** `stdin`/`stdout`: the process's own; tests pass streams. */
+/** `stdin`/`stdout`: the process's own; tests pass streams (a TTY test stream emits its own "keypress" events). */
 export function nodeTerm(
   stdin: typeof process.stdin = process.stdin,
   // a literal, not process.stdout: scriptc cannot width-coerce a WriteStream into this record (SC2002)
   stdout: Pick<typeof process.stdout, "isTTY" | "write"> = {
-    isTTY: process.stdout.isTTY,
+    // the types say boolean, but it is undefined on a pipe, which a compiled boolean cannot hold
+    isTTY: process.stdout.isTTY === true,
     write: (s: string) => process.stdout.write(s),
   },
 ): Term {
@@ -88,7 +89,8 @@ export function nodeTerm(
     if (started) return;
     started = true;
     if (tty) {
-      emitKeypressEvents(stdin);
+      // scriptc lowers emitKeypressEvents on process.stdin only (SC2020); a test stream emits "keypress" itself
+      if (stdin === process.stdin) emitKeypressEvents(process.stdin);
       stdin.on("keypress", (str, key) => {
         pushKey({ name: key?.name ?? "", ch: str ?? "", ctrl: key?.ctrl === true });
       });
