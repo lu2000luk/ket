@@ -13,6 +13,12 @@ env =
       ),
     else: System.get_env()
 
+# dev (`just dev`, scripts/dev-win) edits plugin sources and restarts from the dashboard unless the env says otherwise
+env =
+  if config_env() == :dev,
+    do: Map.put_new(env, "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS", "true"),
+    else: env
+
 result =
   with {:ok, boot} <- Ket.Config.from_env(env, prod?: prod?),
        :ok <- if(prod?, do: Ket.Config.preflight(boot), else: :ok),

@@ -7,9 +7,9 @@ defmodule Ket.Boot do
   nodes through the app DB, so no clustering is needed (Ecto's own lock is a no-op on libSQL and
   `Ket.CH.Migrator` has none).
   """
-  use Boundary, deps: [Ket.Repo, Ket.CH], exports: []
+  use Boundary, deps: [Ket.Repo, Ket.CH, Ket.Config], exports: []
 
-  @doc "Child specs, in start order: repo, migrations, CH pools."
+  @doc "Child specs, in start order: repo, migrations, stored instance settings, CH pools."
   @spec child_specs(keyword) :: [Supervisor.child_spec() | {module, keyword}]
   def child_specs(boot) do
     repo =
@@ -24,8 +24,15 @@ defmodule Ket.Boot do
         url -> Ket.CH.child_specs(Ket.CH.conn_opts(url))
       end
 
+    # instance settings (Ket.Config.Instance) once the table exists, before every reader of `config :ket, :boot`
+    settings =
+      if boot[:app_db_url],
+        do: [%{id: :instance_settings, start: {Ket.Config.Instance, :load, []}, restart: :temporary}],
+        else: []
+
     # migrate before the CH pools: they connect eagerly and the database may not exist yet
-    repo ++ [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++ ch
+    repo ++
+      [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++ settings ++ ch
   end
 
   @doc false

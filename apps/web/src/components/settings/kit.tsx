@@ -367,6 +367,8 @@ export interface FieldSpec {
   optional?: boolean;
   /** shown only while this holds for the form's current values (e.g. switches for one select value) */
   visible?: (draft: Record<string, string | boolean>) => boolean;
+  /** read-only while the rest of the form is editable (e.g. a value an env var locks) */
+  readOnly?: boolean;
 }
 
 type Draft = Record<string, string | boolean>;
@@ -656,7 +658,7 @@ function FieldInput({
   spec: f,
   value,
   error,
-  disabled,
+  disabled: formDisabled,
   onChange,
 }: {
   spec: FieldSpec;
@@ -666,6 +668,7 @@ function FieldInput({
   onChange: (v: string | boolean) => void;
 }) {
   const id = useId();
+  const disabled = formDisabled || f.readOnly;
   const err = error && (
     <p id={`${id}-err`} role="alert" className="text-destructive-foreground text-xs">
       {error}

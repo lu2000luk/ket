@@ -46,6 +46,7 @@ case "${1:-up}" in
       KET_WAL_DIR=/repo/server/_build/dev-data/wal \
       KET_STORAGE_URL=file:///repo/server/_build/dev-data/objects \
       KET_GEOIP_AUTO_UPDATE=false \
+      KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS=true \
       KET_SYMBOLIZER_BIN=/repo/native/symbolizer/target/release/ket-symbolizer \
       DMIX_BIN=elixir \
       DMIX_DOCKER_ARGS="--name $name --hostname ket-dev -p 127.0.0.1:$port:8080" \

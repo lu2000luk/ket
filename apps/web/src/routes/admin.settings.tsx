@@ -1,6 +1,6 @@
 // `/admin/settings` (08 §2.5 Instance admin).
 import { createFileRoute } from "@tanstack/react-router";
-import { InstanceConfig, Plugins, Vault } from "@/components/settings/admin";
+import { InstanceConfig, InstanceSettings, Plugins, Vault } from "@/components/settings/admin";
 import { SettingsPage } from "@/components/settings/kit";
 import { t } from "@/lib/i18n";
 
@@ -10,6 +10,7 @@ function AdminSettings() {
   const { org } = Route.useRouteContext();
   return (
     <SettingsPage title={t("admin.settings")}>
+      <InstanceSettings orgId={org.id} />
       <InstanceConfig orgId={org.id} />
       <Vault orgId={org.id} />
       <Plugins orgId={org.id} />
