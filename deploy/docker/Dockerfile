@@ -45,7 +45,8 @@ ARG GEOIP_MONTH=2026-11
 RUN mkdir -p /geoip && for e in city asn; do       curl -sSfL -o /tmp/$e.gz "https://download.db-ip.com/free/dbip-$e-lite-$GEOIP_MONTH.mmdb.gz"       && gunzip -c /tmp/$e.gz > /geoip/dbip-$e-lite.mmdb && grep -q MaxMind.com /geoip/dbip-$e-lite.mmdb       && rm /tmp/$e.gz || exit 1;     done
 
 FROM debian:trixie-20261104-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libssl3t64 libncurses6 ca-certificates \
+# libsctp1: ERTS's socket NIF dlopens it at boot, else it logs an =ESOCK WARNING to stdout (breaks `ket eval` output)
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libssl3t64 libncurses6 libsctp1 ca-certificates \
  && rm -rf /var/lib/apt/lists/* && useradd --system --create-home --home-dir /var/lib/ket ket && install -d -o ket -g ket /var/lib/ket/symcache
 COPY --from=build /out /opt/ket
 COPY --from=build --chown=ket:ket /geoip /var/lib/ket/geoip

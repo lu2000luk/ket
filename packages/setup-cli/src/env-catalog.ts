@@ -450,6 +450,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": ""
       },
       {
+        "name": "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS",
+        "def": "false",
+        "help": "let the dashboard upload, edit, rename and delete .ex/.exs files in KET_PLUGINS_DIR (security gate, env only)"
+      },
+      {
+        "name": "KET_ALLOW_DASHBOARD_RESTART",
+        "def": "",
+        "help": "show \"Restart instance\" in the dashboard (env only); unset: the value of KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS"
+      },
+      {
         "name": "KET_SCRIPTS_ALLOW_HTTP",
         "def": "false",
         "help": "script net.fetch may send plain http:// (in-house services); https only otherwise"

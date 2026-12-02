@@ -77,22 +77,7 @@ defmodule Ket.Config.Instance do
       rows = stored()
       diff = Map.new(parsed, fn {k, {raw, _}} -> {k, [rows[k], raw]} end)
 
-      {set, clear} = Enum.split_with(parsed, fn {_, {raw, _}} -> raw != nil end)
-
-      if set != [],
-        do:
-          Ket.Repo.insert_all(
-            "instance_settings",
-            for({k, {raw, _}} <- set, do: %{key: Atom.to_string(k), value: raw}),
-            on_conflict: {:replace, [:value]},
-            conflict_target: :key
-          )
-
-      if clear != [] do
-        keys = for {k, _} <- clear, do: Atom.to_string(k)
-        Ket.Repo.delete_all(from(s in "instance_settings", where: s.key in ^keys))
-      end
-
+      store(parsed)
       values = for {k, {_, v}} <- parsed, do: {k, v}
 
       # this node at once (the Op's answer shows the new values); the others once the rows are committed
@@ -123,14 +108,32 @@ defmodule Ket.Config.Instance do
           {:cont, {:ok, [{key, {nil, Config.default(key)}} | acc]}}
 
         true ->
-          raw = raw(value)
-
-          case Config.parse_setting(key, raw) do
-            {:ok, v} -> {:cont, {:ok, [{key, {raw, v}} | acc]}}
-            {:error, _} = e -> {:halt, e}
-          end
+          parse_change(key, raw(value), acc)
       end
     end)
+  end
+
+  defp parse_change(key, raw, acc) do
+    case Config.parse_setting(key, raw) do
+      {:ok, v} -> {:cont, {:ok, [{key, {raw, v}} | acc]}}
+      {:error, _} = e -> {:halt, e}
+    end
+  end
+
+  defp store(parsed) do
+    {set, clear} = Enum.split_with(parsed, fn {_, {raw, _}} -> raw != nil end)
+
+    if set != [],
+      do:
+        Ket.Repo.insert_all(
+          "instance_settings",
+          for({k, {raw, _}} <- set, do: %{key: Atom.to_string(k), value: raw}),
+          on_conflict: {:replace, [:value]},
+          conflict_target: :key
+        )
+
+    keys = for {k, _} <- clear, do: Atom.to_string(k)
+    if keys != [], do: Ket.Repo.delete_all(from(s in "instance_settings", where: s.key in ^keys))
   end
 
   @doc false
@@ -157,10 +160,7 @@ defmodule Ket.Config.Instance do
     from(s in "instance_settings", select: {s.key, s.value})
     |> Ket.Repo.all()
     |> Enum.flat_map(fn {k, v} ->
-      case Enum.find(Config.instance_settings(), fn {key, _} -> Atom.to_string(key) == k end) do
-        {key, _} -> [{key, v}]
-        nil -> []
-      end
+      for {key, _} <- Config.instance_settings(), Atom.to_string(key) == k, do: {key, v}
     end)
     |> Map.new()
   end
@@ -183,23 +183,22 @@ defmodule Ket.Config.Instance do
   defp json(v), do: v
 
   defp type_info(key, type) do
-    k = Atom.to_string(key)
-
-    unit =
-      cond do
-        String.ends_with?(k, "_bytes") or k == "workerd_memory_max" -> "bytes"
-        String.ends_with?(k, "_ms") -> "ms"
-        String.ends_with?(k, "_s") -> "s"
-        true -> nil
-      end
-
     case type do
       :bool -> %{type: "bool"}
-      :pos_int -> %{type: "integer", min: 1, unit: unit}
-      :non_neg_int -> %{type: "integer", min: 0, unit: unit}
+      :pos_int -> %{type: "integer", min: 1, unit: unit(Atom.to_string(key))}
+      :non_neg_int -> %{type: "integer", min: 0, unit: unit(Atom.to_string(key))}
       :cidrs -> %{type: "list"}
       :mcp_profile -> %{type: "enum", options: ["full", "docs-only"]}
       _ -> %{type: "string"}
+    end
+  end
+
+  defp unit(k) do
+    cond do
+      String.ends_with?(k, "_bytes") or k == "workerd_memory_max" -> "bytes"
+      String.ends_with?(k, "_ms") -> "ms"
+      String.ends_with?(k, "_s") -> "s"
+      true -> nil
     end
   end
 end

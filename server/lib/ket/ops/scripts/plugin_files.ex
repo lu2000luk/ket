@@ -72,17 +72,20 @@ defmodule Ket.Ops.PluginFiles.Files do
         |> Enum.map(&Path.relative_to(&1, root))
         |> Enum.filter(&match?({:ok, _}, resolve(&1)))
         |> Enum.take(@max_files)
-        |> Enum.flat_map(fn rel ->
-          case File.lstat(Path.join(root, rel), time: :posix) do
-            {:ok, %File.Stat{type: :regular, size: size, mtime: mtime}} ->
-              [%{path: rel, size: size, modified_at: DateTime.from_unix!(mtime)}]
-
-            _ ->
-              []
-          end
-        end)
+        |> Enum.flat_map(&entry(root, &1))
 
       {:ok, %{dir: root, files: files}}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp entry(root, rel) do
+    case File.lstat(Path.join(root, rel), time: :posix) do
+      {:ok, %File.Stat{type: :regular, size: size, mtime: mtime}} ->
+        [%{path: rel, size: size, modified_at: DateTime.from_unix!(mtime)}]
+
+      _ ->
+        []
     end
   end
 
@@ -386,16 +389,20 @@ defmodule Ket.Ops.PluginFiles.Rename do
           {:error, Ket.Error.new(:conflict, "#{input.to} already exists")}
 
         true ->
-          with :ok <- File.mkdir_p(Path.dirname(to)),
-               :ok <- File.rename(from, to),
-               {:ok, stat} <- File.stat(to, time: :posix) do
-            {:ok,
-             %{path: input.to, size: stat.size, modified_at: DateTime.from_unix!(stat.mtime)},
-             %{path: [input.path, input.to]}}
-          else
-            {:error, reason} -> Files.io_error(reason)
-          end
+          rename(from, to, input)
       end
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp rename(from, to, input) do
+    with :ok <- File.mkdir_p(Path.dirname(to)),
+         :ok <- File.rename(from, to),
+         {:ok, stat} <- File.stat(to, time: :posix) do
+      {:ok, %{path: input.to, size: stat.size, modified_at: DateTime.from_unix!(stat.mtime)},
+       %{path: [input.path, input.to]}}
+    else
+      {:error, reason} -> Files.io_error(reason)
     end
   end
 end

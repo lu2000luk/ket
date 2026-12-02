@@ -75,6 +75,7 @@ end
 
 defmodule Ket.Ops.Plugins.List do
   @moduledoc "Op `plugins.list` (03 §13 Compiled plugins)."
+  alias Ket.Ops.PluginFiles.Files
   alias Ket.Ops.Plugins.Schemas
   alias Ket.Scripts.ElixirHooks
 
@@ -122,7 +123,7 @@ defmodule Ket.Ops.Plugins.List do
        %{
          dir: ElixirHooks.plugins_dir(),
          enabled: ElixirHooks.enabled?(),
-         files_editable: Ket.Ops.PluginFiles.Files.allowed?(),
+         files_editable: Files.allowed?(),
          plugins: Enum.map(ElixirHooks.plugins(), &Schemas.render/1)
        }}
 end
