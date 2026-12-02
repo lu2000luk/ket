@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Admin.InstanceSettings do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Config.Instance
+  alias Ket.Ops.Admin.Restart
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -38,8 +40,8 @@ defmodule Ket.Ops.Admin.InstanceSettings do
   @doc false
   def view,
     do: %{
-      settings: Ket.Config.Instance.view(),
-      restart_allowed: Ket.Ops.Admin.Restart.allowed?()
+      settings: Instance.view(),
+      restart_allowed: Restart.allowed?()
     }
 
   @doc false
@@ -107,6 +109,7 @@ end
 
 defmodule Ket.Ops.Admin.SettingsUpdate do
   @moduledoc "Op `instance_settings.update`: stores instance settings (env vars still win)."
+  alias Ket.Config.Instance
   alias Ket.Ops.Admin.InstanceSettings
 
   @keys Keyword.keys(Ket.Config.instance_settings())
@@ -188,7 +191,7 @@ defmodule Ket.Ops.Admin.SettingsUpdate do
       |> Map.merge(Ket.Op.nulls(opts, @keys))
       |> Map.take(@keys)
 
-    case Ket.Config.Instance.update(changes) do
+    case Instance.update(changes) do
       {:ok, diff} -> {:ok, InstanceSettings.view(), diff}
       {:error, msg} -> {:error, Ket.Error.new(:invalid_input, msg)}
     end
