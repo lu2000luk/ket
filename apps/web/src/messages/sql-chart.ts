@@ -1,7 +1,6 @@
 // SQL result chart strings (the chart controls and chart types of the SQL page, dashboards and reports).
 export const sqlChartEn = {
   "chart.other": "Other",
-  "sqlc.busiest": "Busiest on {day} around {hour}:00",
   "sqlc.count": "Rows",
   "sqlc.currency": "Currency code",
   "sqlc.f_bytes": "Bytes",

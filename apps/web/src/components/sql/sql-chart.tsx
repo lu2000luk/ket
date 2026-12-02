@@ -1,7 +1,8 @@
 // A SQL result as a chart (15 §4) on the shared chart components (DESIGN.md "Charts"): a time x line/area is the
 // uPlot <TimeSeries>; bars, categorical lines, pie/donut, scatter, treemap and gauge are ECharts (<EChart>, lazy);
-// bar list, number, heatmap and the weekday × hour heatmap are HTML (<BarList>, <KpiCard>, <HeatGrid>). The same
-// component draws the SQL page, dashboard SQL tiles and frozen report runs; <ChartControls> edits its `viz`.
+// bar list, number and heatmap are HTML (<BarList>, <KpiCard>, <HeatGrid>), the weekday × hour heatmap the SVG
+// <TimeHeatmap>. The same component draws the SQL page, dashboard SQL tiles and frozen report runs; <ChartControls>
+// edits its `viz`.
 import {
   CalendarClock,
   ChartArea,
@@ -38,6 +39,7 @@ import {
   type TreeNode,
   treemapOption,
 } from "@/components/charts/options";
+import { TimeHeatmap as TimeHeatmapChart } from "@/components/charts/time-heatmap";
 import { TimeSeries } from "@/components/charts/time-series";
 import { Choice } from "@/components/data/parts";
 import { KpiCard } from "@/components/kpi";
@@ -51,6 +53,8 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Switch } from "@/components/ui/switch";
 import { Tip } from "@/components/ui/tooltip";
 import { locale, type MessageKey, t } from "@/lib/i18n";
+import { peakFacts } from "@/lib/insights/time-heatmap";
+import type { TimeHeatmapResult } from "@/lib/insights/types";
 import {
   type AxisFormat,
   cellNumber,
@@ -74,7 +78,6 @@ import { cn } from "@/lib/utils";
 
 /** Points drawn per scatter (15 §4: server-sampled ≤ 20k). */
 const MAX_POINTS = 20_000;
-const HOURS = Array.from({ length: 24 }, (_, h) => String(h));
 
 /** The accessible name of a chart: "Chart of n by event". */
 export function vizLabel(v: Viz): string {
@@ -177,7 +180,7 @@ export function SqlChart({
   );
 
   if (viz.type === "time_heatmap")
-    return <TimeHeatmap result={result} viz={viz} label={label} timeZone={tz} format={fmt} />;
+    return <TimeHeatmap result={result} viz={viz} label={label} timeZone={tz} />;
   if (viz.type === "scatter")
     return (
       <EChart
@@ -374,15 +377,17 @@ function TimeHeatmap({
   viz,
   label,
   timeZone,
-  format,
 }: {
   result: SqlResult;
   viz: Viz;
   label: string;
   timeZone?: string;
-  format: (n: number) => string;
 }) {
-  const grid = useMemo(() => {
+  const heat = useMemo((): TimeHeatmapResult | null => {
+    // a saved SQL insight run with `row`/`col`/`value` comes shaped by the server (`insights.run`, 15 §3.8)
+    const server = (result as { time_heatmap?: TimeHeatmapResult & { error?: string } })
+      .time_heatmap;
+    if (server && !server.error && Array.isArray(server.segments)) return server;
     const xi = colIndex(result, viz.x);
     const yi = colIndex(result, viz.y?.[0]);
     const times: number[] = [];
@@ -394,28 +399,45 @@ function TimeHeatmap({
         times.push(ms / 1000);
         vals.push(yi >= 0 ? (cellNumber(r[yi]) ?? 0) : null);
       }
-    return { cells: weekdayHour(times, vals, timeZone), n: times.length };
+    if (times.length === 0) return null;
+    return weekdayHourResult(weekdayHour(times, vals, timeZone), timeZone);
   }, [result, viz.x, viz.y, timeZone]);
-  if (grid.n === 0)
+  if (!heat)
     return <p className="py-8 text-center text-muted-foreground text-sm">{t("sql.no_rows")}</p>;
-  const days = weekdayNames(locale);
-  let peak = { d: 0, h: 0, v: 0 };
-  grid.cells.forEach((row, d) => {
+  // SQL values are not necessarily events: tooltips show the number alone
+  return <TimeHeatmapChart result={heat} label={label} math="value" />;
+}
+
+/** A browser-bucketed weekday × hour grid (Monday first) in the time heatmap's result shape. */
+function weekdayHourResult(grid: number[][], timeZone?: string): TimeHeatmapResult {
+  const cells: [number, number, number][] = [];
+  grid.forEach((row, d) => {
     row.forEach((v, h) => {
-      if (v > peak.v) peak = { d, h, v };
+      if (v) cells.push([d + 1, h, v]);
     });
   });
-  return (
-    <HeatGrid
-      rows={days}
-      cols={HOURS}
-      values={grid.cells}
-      label={label}
-      format={format}
-      columnTicks={(h) => h % 6 === 0}
-      summary={peak.v > 0 ? t("sqlc.busiest", { day: days[peak.d], hour: peak.h }) : undefined}
-    />
-  );
+  const sum = (xs: number[]) => xs.reduce((a, v) => a + v, 0);
+  const days = [1, 2, 3, 4, 5, 6, 7];
+  const hours = Array.from({ length: 24 }, (_, h) => h);
+  return {
+    kind: "time_heatmap",
+    axes: "weekday_hour",
+    rows: days,
+    cols: hours,
+    timezone: timeZone,
+    segments: [
+      {
+        key: "all",
+        label: null,
+        cells,
+        row_totals: days.map((d) => [d, sum(grid[d - 1])] as [number, number]),
+        col_totals: hours.map((h) => [h, sum(grid.map((r) => r[h]))] as [number, number]),
+        total: sum(grid.map(sum)),
+        summary: peakFacts(grid, days),
+      },
+    ],
+    meta: { timezone: timeZone, timezone_source: "zone" },
+  };
 }
 
 const TYPE_ICON: Record<(typeof VIZ_TYPES)[number], ReactNode> = {

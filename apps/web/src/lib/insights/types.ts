@@ -15,6 +15,8 @@ export type PathsOptions = NonNullable<InsightQuery["paths"]>;
 export type PathPoint = NonNullable<PathsOptions["start"]>;
 export type RetentionOptions = NonNullable<InsightQuery["retention"]>;
 export type CorrelationOptions = NonNullable<InsightQuery["correlation"]>;
+export type TimeHeatmapOptions = NonNullable<InsightQuery["time_heatmap"]>;
+export type HeatmapSegmentSpec = NonNullable<TimeHeatmapOptions["segments"]>[number];
 export type Interval = NonNullable<InsightQuery["interval"]>;
 export type DateRange = InsightQuery["date_range"];
 
@@ -236,7 +238,59 @@ export interface CorrelationResult {
   meta: QueryMeta;
 }
 
+/** A row or column key: ISO weekday, day of month or hour (numbers), or an ISO date (`date_hour` rows, `calendar`
+ * columns = the weeks' Mondays; SQL calendar keys are free text). */
+export type HeatmapKey = number | string;
+
+/** Summary facts of one segment (`Ket.Insights.TimeHeatmap.summary/4`, 15 §3.6); the client phrases them. */
+export interface HeatmapSummary {
+  kind: "sparse" | "flat" | "weekday_band" | "weekend" | "peak" | "peak_day";
+  row?: HeatmapKey;
+  col?: HeatmapKey;
+  value?: number;
+  share?: number;
+  /** first and last hour of the busy run (inclusive, may wrap midnight) */
+  band?: [number, number];
+  date?: string;
+}
+
+export interface HeatmapSegment {
+  key: string;
+  label: string | null;
+  /** [row, col, value]; zero cells left out */
+  cells: [HeatmapKey, HeatmapKey, number][];
+  row_totals: [HeatmapKey, number][] | null;
+  col_totals: [HeatmapKey, number][] | null;
+  total: number;
+  summary: HeatmapSummary | null;
+}
+
+export type HeatmapAxes = "weekday_hour" | "monthday_hour" | "date_hour" | "calendar";
+
+/** `kind: time_heatmap` (15 §3.5); SQL insights with a `time_heatmap` viz get the same shape (`meta.source: sql`). */
+export interface TimeHeatmapResult {
+  kind: "time_heatmap";
+  axes: HeatmapAxes;
+  aggregate?: "sum" | "average";
+  timezone?: string;
+  week_start?: TimeHeatmapOptions["week_start"];
+  scale?: TimeHeatmapOptions["scale"];
+  weekend?: number[];
+  rows: HeatmapKey[];
+  cols: HeatmapKey[];
+  segments: HeatmapSegment[];
+  meta: QueryMeta & {
+    timezone?: string;
+    timezone_source?: "viewer" | "project" | "zone";
+    project_timezone?: string;
+    aggregate?: string;
+    source?: "sql";
+    totals?: "sum";
+  };
+}
+
 export type InsightResult =
+  | TimeHeatmapResult
   | TrendsResult
   | FunnelResult
   | RetentionResult
