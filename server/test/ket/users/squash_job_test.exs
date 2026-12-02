@@ -95,6 +95,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"7 * * * *", Ket.Agent.Jobs.AnomalyScan},
              {"3 * * * *", Ket.Agent.Jobs.Digest},
              {"* * * * *", Ket.Ops.Reports.Jobs.Tick},
+             {"*/15 * * * *", Ket.Ops.Dashboards.Jobs.WarmViews},
              {"23 * * * *", Ket.Analytics.Janitor},
              {"43 2 * * *", Ket.Analytics.Jobs.Backup}
            ] =

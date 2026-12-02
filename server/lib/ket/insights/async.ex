@@ -83,6 +83,54 @@ defmodule Ket.Insights.Async do
     end
   end
 
+  @doc """
+  Opens a handle of `env_id`/`kind` whose result arrives later through `fulfil/2` (a batched dashboard run,
+  15 §5.8): `{:ok, id}`, or the per-node cap's error. `attach/2` names the process a cancel stops.
+  """
+  @spec open(String.t(), :insights | :sql) :: {:ok, String.t()} | {:error, Error.t()}
+  def open(env_id, kind) do
+    if running() >= @max_handles do
+      {:error,
+       %{
+         Error.new(:query_concurrency, "too many long-running queries on this node")
+         | status: 429
+       }}
+    else
+      id = handle()
+
+      :ets.insert(
+        @table,
+        {id, env_id, kind, nil, :running, nil, nil, System.monotonic_time(:millisecond), nil, nil}
+      )
+
+      {:ok, id}
+    end
+  end
+
+  @doc "Sets the process that computes the open handles `ids` (a cancel stops it; a dead one fails them)."
+  @spec attach([String.t()], pid) :: :ok
+  def attach(ids, pid) do
+    Enum.each(ids, &:ets.update_element(@table, &1, {4, pid}))
+  end
+
+  @doc "Delivers the result of an open handle (`{:ok, map}` or `{:error, e}`); a cancelled one stays cancelled."
+  @spec fulfil(String.t(), {:ok, map} | {:error, Error.t()}) :: :ok
+  def fulfil(id, res) do
+    finish(id, res)
+    :ok
+  end
+
+  @doc "Forgets a handle (its result went back inline)."
+  @spec drop(String.t()) :: :ok
+  def drop(id) do
+    :ets.delete(@table, id)
+    :ok
+  end
+
+  @doc "Runs `fun` in a task of the handles' supervisor (it outlives the caller)."
+  @spec spawn_task((-> any)) :: {:ok, pid}
+  def spawn_task(fun), do: Task.Supervisor.start_child(@sup, fun)
+
   # finished rows are kept for reading and do not count toward the cap
   defp running,
     do: :ets.select_count(@table, [{{:_, :_, :_, :_, :running, :_, :_, :_, :_, :_}, [], [true]}])
