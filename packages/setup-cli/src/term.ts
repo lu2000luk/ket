@@ -24,7 +24,11 @@ export interface Term {
 /** `stdin`/`stdout`: the process's own; tests pass streams. */
 export function nodeTerm(
   stdin: typeof process.stdin = process.stdin,
-  stdout: Pick<typeof process.stdout, "isTTY" | "write"> = process.stdout,
+  // a literal, not process.stdout: scriptc cannot width-coerce a WriteStream into this record (SC2002)
+  stdout: Pick<typeof process.stdout, "isTTY" | "write"> = {
+    isTTY: process.stdout.isTTY,
+    write: (s: string) => process.stdout.write(s),
+  },
 ): Term {
   // stdin and stdout both: a piped stdout means a log, keys would draw into it
   const tty = stdin.isTTY === true && stdout.isTTY === true;
