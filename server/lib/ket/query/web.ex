@@ -141,6 +141,9 @@ defmodule Ket.Query.Web do
     :web_not_found
   ]
   @zero "toUUID('00000000-0000-0000-0000-000000000000')"
+  # the realtime tables' dimensions, as an array of (dim, value) pairs
+  @live_dims "[('pages', pathname), ('referrers', toString(referring_domain)),
+            ('countries', toString(country_code))]"
 
   # Web vitals (02 §3.1): property, Good upper bound, Poor lower bound (web.dev thresholds)
   @vitals [
@@ -295,6 +298,9 @@ defmodule Ket.Query.Web do
   defp comment(ctx),
     do: Jason.encode!(%{env_id: ctx.env_id, op: ctx.op, request_id: ctx.request_id})
 
+  defp d, do: Ket.Analytics.dialect()
+  defp uniq(x), do: d().uniq(x, :approx, nil)
+
   @doc false
   def rollup?(q, prep, ctx) do
     ctx.prefer != :raw and q.bots == "exclude" and
@@ -334,9 +340,7 @@ defmodule Ket.Query.Web do
     {ses, params} = sessions(q, prep, ctx, params)
     b = &"toDateTime(#{Range.bucket_sql(prep.interval, &1)}, {tz:String})"
 
-    sql = """
-    SELECT toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket, pvs, vis, ses
-    FROM (
+    series = """
       SELECT b, sum(pvs) AS pvs, sum(vis) AS vis, sum(ses) AS ses FROM (
         SELECT #{b.(pv.t)} AS b, toUInt64(#{pv.pvs}) AS pvs, toUInt64(#{pv.vis}) AS vis, toUInt64(0) AS ses
         FROM #{pv.from} WHERE #{pv.where} GROUP BY b
@@ -344,8 +348,13 @@ defmodule Ket.Query.Web do
         SELECT #{b.("st")} AS b, toUInt64(0) AS pvs, toUInt64(0) AS vis, toUInt64(count()) AS ses
         FROM (#{ses}) GROUP BY b
       )
-      GROUP BY b
-      ORDER BY b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{Range.interval_sql(prep.interval)}
+      GROUP BY b\
+    """
+
+    sql = """
+    SELECT toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket, pvs, vis, ses
+    FROM (
+    #{d().fill(series, [], "b", Range.interval_sql(prep.interval), [{"pvs", "0"}, {"vis", "0"}, {"ses", "0"}], "\n  ")}
     )
     """
 
@@ -369,10 +378,10 @@ defmodule Ket.Query.Web do
     pairs = Enum.map_join(@dims, ", ", fn {name, col} -> "('#{name}', toString(#{col}))" end)
 
     sql = """
-    SELECT d.1 AS dim, d.2 AS value, uniq(u) AS vis, count() AS ses, countIf(bounce) AS bounces,
+    SELECT d.1 AS dim, d.2 AS value, #{uniq("u")} AS vis, count() AS ses, countIf(bounce) AS bounces,
            countIf(conv) AS convs
     FROM (#{ses})
-    ARRAY JOIN [#{pairs}] AS d
+    #{d().array_join("[#{pairs}]", "d")}
     GROUP BY dim, value
     ORDER BY dim, vis DESC, ses DESC, value
     LIMIT #{q.limit} BY dim
@@ -428,7 +437,7 @@ defmodule Ket.Query.Web do
       )
 
     sql = """
-    SELECT #{href} AS value, uniq(#{ctx.canon_fn}(user_id)) AS vis, count() AS clicks
+    SELECT #{href} AS value, #{uniq("#{ctx.canon_fn}(user_id)")} AS vis, count() AS clicks
     FROM #{ctx.database}.events WHERE #{where}
     GROUP BY value ORDER BY vis DESC, clicks DESC, value LIMIT #{q.limit}
     """
@@ -452,7 +461,7 @@ defmodule Ket.Query.Web do
       )
 
     sql = """
-    SELECT pathname AS value, uniq(#{ctx.canon_fn}(user_id)) AS vis, count() AS pvs
+    SELECT pathname AS value, #{uniq("#{ctx.canon_fn}(user_id)")} AS vis, count() AS pvs
     FROM #{ctx.database}.events WHERE #{where}
     GROUP BY value ORDER BY vis DESC, pvs DESC, value LIMIT #{q.limit}
     """
@@ -464,7 +473,7 @@ defmodule Ket.Query.Web do
     {preds, params} = Enum.map_reduce(q.goals, params, &goal_pred/2)
     {where, params} = events_where(["(#{Enum.join(preds, " OR ")})"], q, prep, ctx, params)
     u = "#{ctx.canon_fn}(user_id)"
-    cols = Enum.map_join(preds, ", ", &"uniqIf(#{u}, #{&1}), countIf(#{&1})")
+    cols = Enum.map_join(preds, ", ", &"#{d().uniq(u, :approx, &1)}, countIf(#{&1})")
     {"SELECT #{cols} FROM #{ctx.database}.events WHERE #{where}", params}
   end
 
@@ -520,7 +529,7 @@ defmodule Ket.Query.Web do
        from: "#{ctx.database}.web_hourly",
        where: Enum.join(where, " AND "),
        pvs: "sum(pageviews)",
-       vis: "uniqMerge(visitors)",
+       vis: d().merge(:uniq, "visitors"),
        t: "hour"
      }, params}
   end
@@ -532,7 +541,7 @@ defmodule Ket.Query.Web do
        from: "#{ctx.database}.events",
        where: where,
        pvs: "count()",
-       vis: "uniq(#{ctx.canon_fn}(user_id))",
+       vis: uniq("#{ctx.canon_fn}(user_id)"),
        t: "ts"
      }, params}
   end
@@ -592,17 +601,17 @@ defmodule Ket.Query.Web do
              sum(pageview_count) AS pv, sum(screen_count) AS sc, max(is_bot) AS bot,
              toUnixTimestamp64Milli(et) - toUnixTimestamp64Milli(st) AS dur_ms,
              pv + sc <= 1 AND dur_ms < 10000 AS bounce, #{conv} AS conv,
-             argMinMerge(entry_page) AS ep, argMaxMerge(exit_page) AS xp,
-             if(ep = '', argMinMerge(entry_pathname), ep) AS d_entry,
-             if(xp = '', path(argMaxMerge(exit_url)), xp) AS d_exit,
-             argMinMerge(referring_domain) AS d_ref, argMinMerge(utm_source) AS d_src,
-             argMinMerge(utm_medium) AS d_med, argMinMerge(utm_campaign) AS d_cmp,
-             argMinMerge(utm_content) AS d_cnt, argMinMerge(utm_term) AS d_trm,
-             argMinMerge(click_id) AS d_click, #{chan} AS d_chan,
-             argMinMerge(device_type) AS d_dev, argMinMerge(browser) AS d_brw, argMinMerge(os) AS d_os,
-             argMinMerge(screen) AS d_scr, argMinMerge(country_code) AS d_ctry,
-             argMinMerge(region) AS d_reg, argMinMerge(city) AS d_city, argMinMerge(locale) AS d_lang,
-             argMinMerge(host) AS d_host
+             #{d().merge(:arg_min, "entry_page")} AS ep, #{d().merge(:arg_max, "exit_page")} AS xp,
+             if(ep = '', #{d().merge(:arg_min, "entry_pathname")}, ep) AS d_entry,
+             if(xp = '', path(#{d().merge(:arg_max, "exit_url")}), xp) AS d_exit,
+             #{d().merge(:arg_min, "referring_domain")} AS d_ref, #{d().merge(:arg_min, "utm_source")} AS d_src,
+             #{d().merge(:arg_min, "utm_medium")} AS d_med, #{d().merge(:arg_min, "utm_campaign")} AS d_cmp,
+             #{d().merge(:arg_min, "utm_content")} AS d_cnt, #{d().merge(:arg_min, "utm_term")} AS d_trm,
+             #{d().merge(:arg_min, "click_id")} AS d_click, #{chan} AS d_chan,
+             #{d().merge(:arg_min, "device_type")} AS d_dev, #{d().merge(:arg_min, "browser")} AS d_brw, #{d().merge(:arg_min, "os")} AS d_os,
+             #{d().merge(:arg_min, "screen")} AS d_scr, #{d().merge(:arg_min, "country_code")} AS d_ctry,
+             #{d().merge(:arg_min, "region")} AS d_reg, #{d().merge(:arg_min, "city")} AS d_city, #{d().merge(:arg_min, "locale")} AS d_lang,
+             #{d().merge(:arg_min, "host")} AS d_host
       FROM #{ctx.database}.sessions
       WHERE env_id = {env:UUID}
         AND toDate(UUIDv7ToDateTime(session_id)) IN (SELECT toDate(UUIDv7ToDateTime(session_id)) FROM (#{sids}))
@@ -654,15 +663,14 @@ defmodule Ket.Query.Web do
       where = "env_id = {env:UUID} AND ts > from_ts AND ts <= now_ts AND is_bot = 0"
 
       live = """
-      SELECT uniq(#{u}), uniqIf(session_id, session_id != #{@zero}), countIf(event = '$pageview')
+      SELECT #{uniq(u)}, #{d().uniq("session_id", :approx, "session_id != #{@zero}")}, countIf(event = '$pageview')
       FROM #{ctx.database}.events WHERE #{where}
       """
 
       tables = """
-      SELECT d.1 AS dim, d.2 AS value, uniq(#{u}) AS vis, count() AS pvs
+      SELECT d.1 AS dim, d.2 AS value, #{uniq(u)} AS vis, count() AS pvs
       FROM #{ctx.database}.events
-      ARRAY JOIN [('pages', pathname), ('referrers', toString(referring_domain)),
-                  ('countries', toString(country_code))] AS d
+      #{d().array_join(@live_dims, "d")}
       WHERE #{where} AND event = '$pageview'
       GROUP BY dim, value ORDER BY dim, vis DESC, pvs DESC, value LIMIT #{limit} BY dim
       """
@@ -711,7 +719,7 @@ defmodule Ket.Query.Web do
       b = "toDateTime(#{Range.bucket_sql(prep.interval, "ts")}, {tz:String})"
 
       ud = """
-      SELECT #{b} AS b, #{ctx.canon_fn}(user_id) AS u, argMax(app_version, ts) AS v
+      SELECT #{b} AS b, #{ctx.canon_fn}(user_id) AS u, #{d().arg_max("app_version", "ts", nil)} AS v
       FROM #{ctx.database}.events WHERE #{where} GROUP BY b, u
       """
 

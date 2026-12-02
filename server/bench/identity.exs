@@ -8,7 +8,7 @@
 # KET_BENCH_BATCH (identify events per call, default 1 = one SDK request), KET_DEPS_HOST (default 127.0.0.1).
 # Every op identifies a fresh anonymous id (the worst case: each needs a ClickHouse lookup). Prints ops/s, call
 # p50/p99 and checks that ClickHouse holds exactly one override per op. Uses its own ClickHouse database, dropped after.
-alias Ket.CH.Migrator
+alias Ket.Analytics.CH.Migrator
 
 ops = String.to_integer(System.get_env("KET_BENCH_OPS", "200000"))
 clients = String.to_integer(System.get_env("KET_BENCH_CLIENTS", "64"))

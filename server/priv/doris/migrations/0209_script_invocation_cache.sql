@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0209_script_invocation_cache.sql (11 §6.1).
+-- ket:noop cache is in the script_invocations CREATE TABLE of 0057

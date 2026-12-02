@@ -2,7 +2,7 @@ defmodule Ket.Scripts.ReplayTest do
   # scripts.test and replay (03 §14.4) through the real dispatcher, Runtime.invoke, bridge and test bridge mode,
   # against a stand-in workerd that calls the bridge like the host does. Captures land in a real ClickHouse and a
   # tmp storage root. Node-global state (writer, registry, boot ch_url, storage root): not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.QueryFixture, as: F
@@ -131,7 +131,7 @@ defmodule Ket.Scripts.ReplayTest do
       Application.delete_env(:ket, Ket.Storage)
     end)
 
-    {:ok, w} = Ch.start_link(F.conn() ++ [database: fx.db])
+    w = F.db_conn(fx)
     start_supervised!({Writer, conn: w, flush_ms: 3_600_000})
 
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -490,7 +490,7 @@ defmodule Ket.Scripts.ReplayTest do
       ])
 
     %{rows: [[uuid]]} =
-      Ch.query!(fx.w, "SELECT toString(uuid) FROM #{fx.db}.events WHERE distinct_id = 'e-replay'")
+      F.exec!(fx, "SELECT toString(uuid) FROM #{fx.db}.events WHERE distinct_id = 'e-replay'")
 
     assert {:ok, out} =
              test_op(c, c.owner, %{"version_key" => @calc, "from" => %{"event_id" => uuid}})

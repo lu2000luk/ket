@@ -9,7 +9,9 @@ defmodule Ket.Test.FakeMySQL do
   TRUNCATE) in a read-only transaction fail with 1792, `SET SESSION max_execution_time = N` makes `SELECT
   SLEEP(s)` fail with 3024 after N ms. Everything else goes to `handler.(sql, params)`, which returns `{:rows,
   columns, rows}`, `{:ok, affected_rows, last_insert_id}` or `{:error, code, message}`. `statements/1` lists every
-  statement received (text and prepared), oldest first.
+  statement received (text and prepared), oldest first. `users:` (`%{name => password}`) adds logins beside
+  `username`/`password`; `statements_by/2` lists the text statements one login ran (the Doris SQL editor's env
+  users, #197).
   """
   use Boundary, check: [in: false, out: false]
 
@@ -29,14 +31,21 @@ defmodule Ket.Test.FakeMySQL do
   def start(opts \\ []) do
     {:ok, store} =
       Agent.start(fn ->
-        %{log: [], handler: opts[:handler] || fn _sql, _params -> {:ok, 0, 0} end}
+        %{
+          log: [],
+          by_user: [],
+          labels: [],
+          prepared: [],
+          handler: opts[:handler] || fn _sql, _params -> {:ok, 0, 0} end
+        }
       end)
 
     {:ok, l} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
     {:ok, port} = :inet.port(l)
     user = Keyword.get(opts, :username, "app")
     pass = Keyword.get(opts, :password, "pw")
-    acceptor = spawn(fn -> accept(l, store, {user, pass}, 1) end)
+    users = Map.put(Keyword.get(opts, :users, %{}), user, pass)
+    acceptor = spawn(fn -> accept(l, store, users, 1) end)
     :ok = :gen_tcp.controlling_process(l, acceptor)
     %__MODULE__{port: port, store: store, listener: acceptor}
   end
@@ -49,7 +58,21 @@ defmodule Ket.Test.FakeMySQL do
   @doc "Every statement received, oldest first."
   def statements(%__MODULE__{store: s}), do: Agent.get(s, &Enum.reverse(&1.log))
 
+  @doc "The text statements the login `user` ran, oldest first."
+  def statements_by(%__MODULE__{store: s}, user),
+    do: Agent.get(s, &for({^user, sql} <- Enum.reverse(&1.by_user), do: sql))
+
   def set_handler(%__MODULE__{store: s}, fun), do: Agent.update(s, &%{&1 | handler: fun})
+
+  @doc "The labels of committed `BEGIN WITH LABEL` transactions, oldest first."
+  def labels(%__MODULE__{store: s}), do: Agent.get(s, &Enum.reverse(&1.labels))
+
+  @doc """
+  Marks `label` as the label of a transaction still in PREPARE (began, never committed): `BEGIN WITH LABEL` answers
+  "already been used" and `SHOW TRANSACTION WHERE LABEL = '<label>'` reports `PREPARE`.
+  """
+  def put_prepared(%__MODULE__{store: s}, label),
+    do: Agent.update(s, &%{&1 | prepared: [label | &1.prepared]})
 
   defp accept(l, store, creds, id) do
     case :gen_tcp.accept(l) do
@@ -118,7 +141,7 @@ defmodule Ket.Test.FakeMySQL do
 
   # --- connection phase ---------------------------------------------------------------------------------------------
 
-  defp session(sock, store, {user, pass}, id) do
+  defp session(sock, store, users, id) do
     scramble = for(_ <- 1..20, into: "", do: <<Enum.random(?a..?z)>>)
     <<s1::binary-size(8), s2::binary-size(12)>> = scramble
 
@@ -142,15 +165,19 @@ defmodule Ket.Test.FakeMySQL do
       [got_user, after_user] = :binary.split(rest_resp, <<0>>)
       {auth, _} = take_lenenc_str(after_user)
 
-      if got_user == user and auth == native(pass, scramble) do
+      pass = Map.get(users, got_user)
+
+      if pass != nil and auth == native(pass, scramble) do
         st = %{
+          user: got_user,
           in_trans: false,
           tx_ro: false,
           session_ro: false,
           max_exec: 0,
           stmts: %{},
           next: 1,
-          cursors: %{}
+          cursors: %{},
+          label: nil
         }
 
         send_packets(sock, [ok(st)], 2)
@@ -260,10 +287,14 @@ defmodule Ket.Test.FakeMySQL do
 
   defp run(sql, params, store, st) do
     log(store, {:query, sql, params})
+    Agent.update(store, &%{&1 | by_user: [{st.user, sql} | &1.by_user]})
     norm = sql |> String.trim() |> String.downcase()
     word = norm |> String.split(~r/[^a-z]/, parts: 2) |> hd()
 
     cond do
+      reply = doris(norm, store, st) ->
+        reply
+
       st2 = control(norm, st) ->
         {{:ok, 0, 0}, st2}
 
@@ -277,6 +308,56 @@ defmodule Ket.Test.FakeMySQL do
       true ->
         handler = Agent.get(store, & &1.handler)
         {handler.(sql, params), st}
+    end
+  end
+
+  # Doris statements: `{result, state}`, or nil
+  defp doris(norm, store, st) do
+    cond do
+      m = Regex.run(~r/^begin with label (\w+)$/, norm) ->
+        label = List.last(m)
+
+        if label in Agent.get(store, &(&1.labels ++ &1.prepared)),
+          do:
+            {{:error, 1105,
+              "errCode = 2, detailMessage = Label [#{label}] has already been used"}, st},
+          else: {{:ok, 0, 0}, %{st | in_trans: true, tx_ro: false, label: label}}
+
+      norm == "commit" and st.label != nil ->
+        Agent.update(store, &%{&1 | labels: [st.label | &1.labels]})
+        {{:ok, 0, 0}, %{st | in_trans: false, label: nil}}
+
+      norm == "rollback" ->
+        {{:ok, 0, 0}, %{st | in_trans: false, tx_ro: false, label: nil}}
+
+      true ->
+        doris_admin(norm, store, st)
+    end
+  end
+
+  defp doris_admin(norm, store, st) do
+    cond do
+      m = Regex.run(~r/^show transaction where label = '(\w+)'$/, norm) ->
+        {{:rows, ~w(TransactionId Label TransactionStatus), transaction(store, List.last(m))}, st}
+
+      String.starts_with?(norm, "kill query") ->
+        {{:ok, 0, 0}, st}
+
+      norm == "show processlist" ->
+        {{:rows, ~w(Id User Host Db Command Time State QueryId Info), []}, st}
+
+      true ->
+        nil
+    end
+  end
+
+  defp transaction(store, label) do
+    s = Agent.get(store, & &1)
+
+    cond do
+      label in s.labels -> [["1", label, "VISIBLE"]]
+      label in s.prepared -> [["1", label, "PREPARE"]]
+      true -> []
     end
   end
 

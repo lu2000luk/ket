@@ -113,7 +113,7 @@ defmodule Ket.Cohorts.Actors do
 
       sql = """
       WITH #{with_sql},
-           least(toTimeZone(toTimeZone(to_ts, {tz:String}) + INTERVAL #{n} #{u}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
+           least(toTimeZone(#{Ket.Analytics.dialect().shift_local("toTimeZone(to_ts, {tz:String})", "+", n, u)}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
       SELECT DISTINCT u AS user_id FROM (
         SELECT #{ctx.canon_fn}(user_id) AS u, minIf(ts, #{sc}) AS first, #{bd_sel} AS bd, #{starts} AS starts,
                groupBitmapStateIf(toUInt32(#{Retention.pidx(unit, "ts")}), #{rc}) AS rets

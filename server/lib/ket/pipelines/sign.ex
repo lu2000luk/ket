@@ -1,15 +1,15 @@
 defmodule Ket.Pipelines.Sign do
   @moduledoc """
-  Request signing for the few object-store calls Ket makes itself (the probe delete of `export_destinations.test`;
-  ClickHouse does every data write): AWS Signature Version 4 for S3-compatible stores (AWS, R2, GCS HMAC interop,
+  Request signing for the object-store calls Ket makes itself (the probe delete of `export_destinations.test`;
+  the uploads of a backend whose exports are local files, `Ket.Pipelines.Export.Local`): AWS Signature Version 4 for S3-compatible stores (AWS, R2, GCS HMAC interop,
   MinIO) and Azure Blob Shared Key.
   """
 
   @empty_sha256 "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
   @doc """
-  SigV4 headers for `method` on `url` (an S3 object URL, path style or virtual-hosted) with an empty body.
-  `headers` are extra headers to sign (lowercase names). `now` is a `DateTime` (tests).
+  SigV4 headers for `method` on `url` (an S3 object URL, path style or virtual-hosted). Opts: `body` (the payload
+  signed, default empty), `headers` (extra headers to sign, lowercase names), `now` (a `DateTime`, tests).
   """
   @spec sigv4(String.t(), String.t(), map(), keyword()) :: [{String.t(), String.t()}]
   def sigv4(method, url, creds, opts \\ []) do
@@ -20,11 +20,12 @@ defmodule Ket.Pipelines.Sign do
     region = creds[:region] || region(uri.host)
     scope = "#{date}/#{region}/s3/aws4_request"
     host = if uri.port in [nil, 80, 443], do: uri.host, else: "#{uri.host}:#{uri.port}"
+    payload = if body = opts[:body], do: hex(sha256(body)), else: @empty_sha256
 
     headers =
       Enum.sort([
         {"host", host},
-        {"x-amz-content-sha256", @empty_sha256},
+        {"x-amz-content-sha256", payload},
         {"x-amz-date", amz_date} | Keyword.get(opts, :headers, [])
       ])
 
@@ -36,7 +37,7 @@ defmodule Ket.Pipelines.Sign do
           canonical_query(uri.query),
           Enum.map_join(headers, "", fn {k, v} -> "#{k}:#{String.trim(v)}\n" end),
           Enum.map_join(headers, ";", &elem(&1, 0)),
-          @empty_sha256
+          payload
         ],
         "\n"
       )
@@ -98,26 +99,36 @@ defmodule Ket.Pipelines.Sign do
   defp enc(s), do: URI.encode(s, &URI.char_unreserved?/1)
 
   @doc """
-  Azure Blob Shared Key headers for a body-less `method` on `url` (`https://<account>.blob.core.windows.net/...`).
-  `creds`: `account`, `key` (the base64 account key).
+  Azure Blob Shared Key headers for `method` on `url` (`https://<account>.blob.core.windows.net/...`).
+  `creds`: `account`, `key` (the base64 account key). Opts: `body` (signed by its Content-Length, which is
+  returned as a header), `headers` (extra `x-ms-*` headers, e.g. `x-ms-blob-type`), `now`.
   """
   @spec azure(String.t(), String.t(), map(), keyword()) :: [{String.t(), String.t()}]
   def azure(method, url, creds, opts \\ []) do
     uri = URI.parse(url)
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
     date = Calendar.strftime(now, "%a, %d %b %Y %H:%M:%S GMT")
-    ms = [{"x-ms-date", date}, {"x-ms-version", "2021-08-06"}]
 
-    # VERB, then 11 standard headers (all empty for a body-less request), then the x-ms headers and the resource
+    ms =
+      Enum.sort([
+        {"x-ms-date", date},
+        {"x-ms-version", "2021-08-06"} | Keyword.get(opts, :headers, [])
+      ])
+
+    body = opts[:body]
+    length = if body, do: Integer.to_string(byte_size(body)), else: ""
+
+    # VERB, then 11 standard headers (Content-Length third, the rest empty), then the x-ms headers and the resource
     to_sign =
-      Enum.join([method | List.duplicate("", 11)], "\n") <>
+      Enum.join([method, "", "", length | List.duplicate("", 8)], "\n") <>
         "\n" <>
         Enum.map_join(ms, "", fn {k, v} -> "#{k}:#{v}\n" end) <>
         "/#{creds.account}#{uri.path}"
 
     {:ok, key} = Base.decode64(creds.key)
     sig = Base.encode64(hmac(key, to_sign))
-    [{"authorization", "SharedKey #{creds.account}:#{sig}"} | ms]
+    length_header = if body, do: [{"content-length", length}], else: []
+    [{"authorization", "SharedKey #{creds.account}:#{sig}"} | ms] ++ length_header
   end
 
   defp sha256(data), do: :crypto.hash(:sha256, data)

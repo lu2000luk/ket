@@ -33,6 +33,7 @@ defmodule Ket.Crashes do
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Alerts,
       Ket.Cluster,
       Ket.Compliance,

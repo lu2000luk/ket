@@ -25,6 +25,7 @@ defmodule Ket.Revenue do
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Compliance,
       Ket.Egress,
       Ket.Error,

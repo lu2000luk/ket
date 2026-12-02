@@ -1,0 +1,1 @@
+-- ket:noop the column this version adds is in the script_invocations CREATE of 0057 (a DuckDB database starts at the final schema)

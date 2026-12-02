@@ -14,9 +14,10 @@ defmodule Ket.AI.Hooks do
   without one), `spending` (zeros until #79) and `virtualKey` (null until #82). `conversation/3` runs the sync
   `ai.conversation.started` / `newMessage` hooks with the same ctx (ConversationContext).
 
-  The result (`ModelPick`) is an alias slug, an `mdl_` id, `<provider>/<model>`, `raw:<provider>/<model>`, a
+  The result (`ModelPick`) is an alias slug, an `mdl_` id, `<provider>/<model>`, `raw:<provider>/<model>`, an alias
+  placeholder `$$ket:alias=<alias>` (the `id` of a ModelRef, R-27: kept as is, resolved by the router's stage 4b), a
   ModelRef object, `{"model": …}`, `{"chain": […]}` or a list of those: the first is the pick, the rest a fallback
-  chain. Effects: `ai.set_params` (camelCase `temperature`, `maxTokens`, `reasoningEffort` mapped to the ingress
+  chain. `resolve_alias/3` runs `ai.onRequest.resolveAlias` (stage 4b, 04 §7.3b) for one placeholder's alias. Effects: `ai.set_params` (camelCase `temperature`, `maxTokens`, `reasoningEffort` mapped to the ingress
   format's names), `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`; the `ai.conversation.*` effects are the
   router's (`Ket.AI.Conversations.changes/2`).
   """
@@ -25,6 +26,8 @@ defmodule Ket.AI.Hooks do
   alias Ket.Scripts.Dispatch.Registry
 
   @hook "ai.onRequest.initialPickModel"
+  @resolve_hook "ai.onRequest.resolveAlias"
+  @placeholder "$$ket:alias="
   @last_user_max 4096
   @messages_max 20
 
@@ -47,6 +50,28 @@ defmodule Ket.AI.Hooks do
   def initial_pick(snap, input, requested) do
     run(input, @hook, fn -> ctx(snap, input, requested) end, [])
   end
+
+  @doc "Whether `env_id` has an `ai.onRequest.resolveAlias` handler."
+  @spec resolver?(String.t()) :: boolean()
+  def resolver?(env_id), do: Registry.handlers(env_id, @resolve_hook) != []
+
+  @doc """
+  Runs `ai.onRequest.resolveAlias` (stage 4b, 04 §7.3b) for `alias`: the AiRequestContext plus `alias`, with
+  `requestedModel` that alias's ModelRef. `%{pick, status}`: `pick` is the first defined result as one name (a
+  placeholder for another alias, `<provider>/<model>` for a raw ModelRef, or an alias slug), nil for none (fail-open).
+  """
+  @spec resolve_alias(map(), map(), String.t()) :: %{pick: String.t() | nil, status: String.t()}
+  def resolve_alias(snap, input, alias) do
+    out = run(input, @resolve_hook, fn -> resolve_ctx(snap, input, alias) end, [])
+    %{pick: out.pick && hd(out.pick), status: out.status}
+  end
+
+  defp resolve_ctx(snap, input, alias),
+    do: snap |> ctx(input, alias, @resolve_hook) |> Map.put("alias", alias)
+
+  @doc "The placeholder a ModelRef carries as its `id` for `alias` (R-27)."
+  @spec placeholder(String.t()) :: String.t()
+  def placeholder(alias), do: @placeholder <> alias
 
   @conversation_hooks ["ai.conversation.started", "ai.conversation.newMessage"]
 
@@ -113,7 +138,9 @@ defmodule Ket.AI.Hooks do
   defp chain_conversation(ctx, _effects, _snap), do: ctx
 
   defp ref_view(nil, _models), do: nil
-  defp ref_view(ref, models), do: Enum.find(models || [], &(ref in [&1["alias"], &1["id"]]))
+
+  defp ref_view(ref, models),
+    do: Enum.find(models || [], &(ref in [&1["alias"], &1["id"], &1["resolvedId"]]))
 
   defp run(input, hook, ctx_fun, extra) do
     opts =
@@ -151,6 +178,8 @@ defmodule Ket.AI.Hooks do
 
   defp names(list) when is_list(list), do: list |> Enum.flat_map(&names/1) |> nonempty()
   defp names(%{"chain" => chain}) when is_list(chain), do: names(chain)
+  # a ModelRef's placeholder id stays late-bound (R-27): stage 4b resolves it
+  defp names(%{"id" => @placeholder <> a = id}) when a != "", do: [id]
   defp names(%{"alias" => a}) when is_binary(a) and a != "", do: [a]
   defp names(%{"id" => "raw:" <> direct}), do: [direct]
   defp names(%{"id" => "mdl_" <> _ = id}), do: [id]
@@ -209,9 +238,10 @@ defmodule Ket.AI.Hooks do
     }
 
   @doc """
-  Every mapped or reserved alias of `snap` as a script-API ModelRef: `alias`, `id` (`mdl_…`, or the slug for a
-  reserved alias not stored yet), `provider` and `apiType` / `model` of its first target, `usageDescription`,
-  `tags`, `contextWindow` and `pricing`.
+  Every mapped or reserved alias of `snap` as a script-API ModelRef: `alias`, `id` (the placeholder
+  `$$ket:alias=<alias>`, R-27), `resolvedId` (`mdl_…`, or the slug for a reserved alias not stored yet;
+  informational), `provider` and `apiType` / `model` of its first target, `usageDescription`, `tags`,
+  `contextWindow` and `pricing`.
   """
   @spec model_refs(map()) :: [map()]
   def model_refs(snap) do
@@ -228,7 +258,8 @@ defmodule Ket.AI.Hooks do
 
     %{
       "alias" => slug,
-      "id" => a.id || slug,
+      "id" => placeholder(slug),
+      "resolvedId" => a.id || slug,
       "usageDescription" => a.usage_description,
       "tags" => a.tags || [],
       "contextWindow" => data["context_window"] || 0,

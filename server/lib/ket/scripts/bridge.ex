@@ -53,6 +53,10 @@ defmodule Ket.Scripts.Bridge do
   @spec running?() :: boolean()
   def running?, do: :ets.whereis(:ket_bridge_calls) != :undefined
 
+  @doc "Whether a bridge call of invocation `inv` returned an error."
+  @spec failed?(String.t()) :: boolean()
+  def failed?(inv), do: Registry.failed?(inv)
+
   @doc "Stops serving the `put_bundle/2` entry of `key`."
   @spec drop_bundle(String.t()) :: :ok
   def drop_bundle(key), do: Registry.drop_bundle(key)

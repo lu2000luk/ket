@@ -1,4 +1,4 @@
-// A KEX condition (05 §3): a coss Input checked by `flags.validate_expression` 300 ms after typing stops (08 §2.4);
+// A KEX condition (05 §3): a growing textarea checked by `flags.validate_expression` 300 ms after typing stops (08 §2.4);
 // "Expand" opens the multi-line editor (Monaco with the KEX grammar, lazy) across the form's width, 16 lines high and
 // growing with the content up to 40, with the collapse toggle in its header.
 import { Maximize2, Minimize2 } from "lucide-react";
@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { CodeEditor } from "@/components/editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 
@@ -107,11 +107,13 @@ export function KexInput({
         </div>
       ) : (
         <div className="flex items-start gap-2">
-          <Input
+          {/* wraps and grows instead of scrolling sideways: the whole condition stays readable in a narrow column */}
+          <Textarea
             aria-label={label}
             aria-describedby={`${id}-status`}
             aria-invalid={error ? true : undefined}
-            className="flex-1 font-mono"
+            className="flex-1 font-mono [&_textarea]:resize-none"
+            rows={1}
             placeholder='user.props.plan == "pro"'
             spellCheck={false}
             value={value}

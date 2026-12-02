@@ -19,7 +19,7 @@ defmodule Ket.Agent.Anomalies do
   by the run at 06:07 project time. Flag variant contributors are not computed yet. A metric needs at least 4
   non-empty baseline weeks (except `new_issues`), so young environments and new series do not flood the inbox.
 
-  Options: `conn` (default `Ket.CH.Batch`), `database` (default from `KET_CH_URL`), `now`, `families` (default the
+  Options: `conn` (default `:batch`), `database` (default from `KET_CH_URL`), `now`, `families` (default the
   hourly ones, plus `dau` with `daily: true`).
   """
   import Ecto.Query, only: [from: 2]
@@ -117,7 +117,7 @@ defmodule Ket.Agent.Anomalies do
     ctx = %{
       env: env,
       env_uuid: uuid(env.id),
-      conn: opts[:conn] || Ket.CH.Batch,
+      conn: opts[:conn] || :batch,
       db: opts[:database] || database(),
       now: now
     }
@@ -247,7 +247,8 @@ defmodule Ket.Agent.Anomalies do
       "width" => width
     }
 
-    with {:ok, %{rows: rows}} <- Ch.query(ctx.conn, sql, params, settings: [readonly: 2]) do
+    with {:ok, %{rows: rows}} <-
+           Ket.Analytics.query({sql, params}, conn: ctx.conn, settings: [readonly: 2]) do
       by_metric =
         Enum.reduce(rows, %{}, fn [m, k, v], acc ->
           Map.update(acc, m, %{k => num(v)}, &Map.put(&1, k, num(v)))
@@ -358,7 +359,7 @@ defmodule Ket.Agent.Anomalies do
       "width" => width
     }
 
-    case Ch.query(ctx.conn, sql, params, settings: [readonly: 2]) do
+    case Ket.Analytics.query({sql, params}, conn: ctx.conn, settings: [readonly: 2]) do
       {:ok, %{rows: rows}} -> rank(rows, s.observed - s.baseline)
       _ -> []
     end

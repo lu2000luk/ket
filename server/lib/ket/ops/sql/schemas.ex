@@ -26,9 +26,10 @@ defmodule Ket.Ops.SQL.Input do
       },
       dialect: %Schema{
         type: :string,
-        enum: ["ketql", "clickhouse"],
+        enum: ["ketql", "clickhouse", "duckdb", "doris"],
         description:
-          "`ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged)"
+          "`ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's " <>
+            "own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused)"
       },
       params: %Schema{
         type: :object,
@@ -153,7 +154,7 @@ defmodule Ket.Ops.SQL.Common do
   def input(input),
     do: input |> Ket.Op.params() |> Map.drop([:refresh, :async, :wait_ms, :format])
 
-  # the database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
   defp database(url) do
     case url && URI.parse(url).path do
       p when p in [nil, "", "/"] -> "ket"

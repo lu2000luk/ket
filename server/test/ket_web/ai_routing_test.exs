@@ -504,4 +504,208 @@ defmodule KetWeb.AIRoutingTest do
     assert %{us: us} = Enum.find(meta.route_trace, &(&1.stage == "hook"))
     assert us < 1_000_000
   end
+
+  # --- late-bound aliases (R-27, #210) ------------------------------------------------------------------------------
+
+  @late_bound """
+  defmodule Hooks do
+    use Ket.Hooks
+
+    @impl true
+    # generous deadlines: a cold first invocation's duration must not reject the next one (03 §6.2 rule 6)
+    def hooks,
+      do: [
+        {"ai.onRequest.initialPickModel", timeout_ms: 500},
+        {"ai.onRequest.resolveAlias", timeout_ms: 200}
+      ]
+
+    @impl true
+    def capabilities, do: []
+
+    # the user message says which placeholder to pick; "smart" returns the ModelRef itself
+    @impl true
+    def handle("ai.onRequest.initialPickModel", ctx, _api) do
+      case get_in(ctx, ["request", "lastUserMessage"]) do
+        "smart" -> {:ok, Enum.find(ctx["models"], &(&1["alias"] == "smart")), []}
+        "rerouted" -> {:ok, "$$ket:alias=rerouted", []}
+        "chain" -> {:ok, "$$ket:alias=hop1", []}
+        "loop" -> {:ok, "$$ket:alias=loop", []}
+        "unknown" -> {:ok, "$$ket:alias=nope", []}
+        "budget" -> {:ok, List.duplicate("$$ket:alias=hop1", 5), []}
+        _ -> {:ok, nil, []}
+      end
+    end
+
+    def handle("ai.onRequest.resolveAlias", ctx, _api) do
+      case ctx["alias"] do
+        "hop1" -> {:ok, "$$ket:alias=hop2", []}
+        "hop2" -> {:ok, %{"alias" => nil, "id" => "raw:or/direct"}, []}
+        "loop" -> {:ok, "$$ket:alias=loop", []}
+        _ -> {:ok, nil, []}
+      end
+    end
+  end
+  """
+
+  @pick "ai.onRequest.initialPickModel"
+
+  defp late_bound!(c) do
+    if :ets.whereis(:ket_bridge_calls) == :undefined, do: start_supervised!(BridgeRegistry)
+    start_supervised!({Dispatch, workerd_procs: 1, scripts_max_inflight: 1})
+
+    {:ok, v} =
+      ElixirHooks.create(
+        c.target,
+        %{slug: "late-bound", files: %{"hooks.ex" => @late_bound}},
+        "mem_t"
+      )
+
+    {:ok, _} = ElixirHooks.load(c.prj.id, v.id)
+    {:ok, hooks} = ElixirHooks.handlers(v.id, %{deployment_id: "dpl_late"})
+    # the pick is cached per user message (03 §6.4 `deps`)
+    hooks =
+      Map.update!(hooks, @pick, fn hs ->
+        Enum.map(hs, &Map.put(&1, :deps, ["request.lastUserMessage"]))
+      end)
+
+    :ok =
+      Dispatch.install(c.env, %{version: 1, project_id: c.prj.id, org_id: c.org.id, hooks: hooks})
+  end
+
+  defp say(c, text), do: chat(c, "default", %{messages: [%{role: "user", content: text}]})
+
+  defp stage_4b(meta), do: Enum.filter(meta.route_trace, &(&1.stage == "4b"))
+
+  test "a cached pick keeps the placeholder: retargeting the alias moves it without a redeploy",
+       c do
+    map!(c, "default", [{"oai", "gpt", %{}}])
+    alias!(c, "smart", [{"oai", "smart-a", %{}}])
+    late_bound!(c)
+
+    r = say(c, "smart")
+    assert r.status == 200
+    assert h(r, "ket-model") == "smart"
+    assert h(r, "ket-route-reason") == "hook"
+    assert upstream().json["model"] == "smart-a"
+    {_, meta} = event()
+    # 4b comes right after the hook stage that met the placeholder
+    stages = Enum.map(meta.route_trace, & &1.stage)
+    assert Enum.at(stages, Enum.find_index(stages, &(&1 == "hook")) + 1) == "4b"
+
+    assert [
+             %{
+               decision: %{alias: "smart", model: "smart", hops: [%{alias: "smart", result: nil}]}
+             }
+           ] =
+             stage_4b(meta)
+
+    map!(c, "smart", [{"oai", "smart-b", %{}}])
+    r = say(c, "smart")
+    assert r.status == 200
+    assert upstream().json["model"] == "smart-b"
+    {_, meta} = event()
+    assert [%{decision: %{model: "smart"}}] = stage_4b(meta)
+    assert %{hit: 1, miss: 1} = Dispatch.stats(c.env)[@pick].cache
+  end
+
+  test "resolveAlias chains placeholders to a raw model; env rules on request.model route an alias",
+       c do
+    map!(c, "default", [{"oai", "gpt", %{}}])
+    alias!(c, "smart", [{"oai", "smart-a", %{}}])
+    allow(c, "or", "direct")
+
+    {:ok, _} =
+      RoutingRules.create(c.env, %{
+        name: "rerouted",
+        when: ~s|request.model == "rerouted"|,
+        then: %{route: "smart"}
+      })
+
+    late_bound!(c)
+
+    r = say(c, "chain")
+    assert r.status == 200
+    assert h(r, "ket-model") == "or/direct"
+    assert upstream().json["model"] == "direct"
+    {_, meta} = event()
+
+    assert [
+             %{
+               decision: %{
+                 alias: "hop1",
+                 model: "or/direct",
+                 hops: [
+                   %{alias: "hop1", result: "$$ket:alias=hop2", status: "ok"},
+                   %{alias: "hop2", result: "or/direct", status: "ok"}
+                 ]
+               }
+             }
+           ] = stage_4b(meta)
+
+    # no hook result for `rerouted`: the rule reading request.model routes it; stage 2 did not match `default`
+    r = say(c, "rerouted")
+    {_, meta} = event()
+    assert r.status == 200
+    assert h(r, "ket-model") == "smart", inspect(meta.route_trace)
+    assert upstream().json["model"] == "smart-a"
+    assert Enum.find(meta.route_trace, &(&1.stage == "rules")).decision == "no match"
+    assert [%{decision: %{alias: "rerouted", model: "smart"}}] = stage_4b(meta)
+
+    # a placeholder for an alias nobody knows fails the request
+    r = say(c, "unknown")
+    assert r.status == 404
+    assert %{"error" => %{"code" => "unknown_model"}} = JSON.decode!(r.body)
+
+    # a resolver that keeps answering with a placeholder stops after 3 hops
+    r = say(c, "loop")
+    assert r.status == 500
+    assert %{"error" => %{"code" => "alias_loop"}} = JSON.decode!(r.body)
+    refute_received {:mock_request, _}
+  end
+
+  test "a requested placeholder runs resolveAlias for a secret key only; a virtual key gets a table lookup",
+       c do
+    map!(c, "default", [{"oai", "gpt", %{}}])
+    allow(c, "or", "direct")
+    late_bound!(c)
+
+    r = chat(c, "$$ket:alias=hop1")
+    assert r.status == 200
+    assert h(r, "ket-model") == "or/direct"
+    {_, meta} = event()
+    assert [%{decision: %{alias: "hop1", model: "or/direct"}}] = stage_4b(meta)
+
+    runs = fn ->
+      Dispatch.stats(c.env)["ai.onRequest.resolveAlias"].counts |> Map.values() |> Enum.sum()
+    end
+
+    before = runs.()
+
+    # a virtual key (an end user's) allowed to name the placeholder still gets no resolveAlias run
+    {:ok, %{token: vk}} =
+      Ket.Ops.run("ai_virtual_keys.create", %Ket.Actor{kind: :system, id: "system"}, %{
+        "env_id" => c.env,
+        "name" => "vk",
+        "allowed_aliases" => ["$$ket:alias=hop1"]
+      })
+
+    r = chat(%{c | sk: vk}, "$$ket:alias=hop1")
+    assert r.status == 404, r.body
+    assert %{"error" => %{"code" => "unknown_model"}} = JSON.decode!(r.body)
+    assert runs.() == before
+  end
+
+  test "resolveAlias runs at most 8 times per request; entries past the budget fall back to the table",
+       c do
+    map!(c, "default", [{"oai", "gpt", %{}}])
+    allow(c, "or", "direct")
+    late_bound!(c)
+
+    # 5 placeholders of 2 hook runs each: the 5th (unknown to the table) is dropped from the chain
+    r = say(c, "budget")
+    assert r.status == 200
+    assert h(r, "ket-model") == "or/direct"
+    {_, meta} = event()
+    assert length(stage_4b(meta)) == 4
+  end
 end

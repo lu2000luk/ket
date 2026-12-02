@@ -3,7 +3,7 @@ defmodule Ket.Crashes.AttachmentsTest do
   # signs a download link, the retention prune, and crashes.context (breadcrumbs, events before the crash, flags
   # at crash time joined to flag versions, AI links) against a real ClickHouse. The app env (storage root,
   # :ingest wal_dir, boot ch_url) is node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Storage, Tenancy}
   alias Ket.Audit.Entry
@@ -149,8 +149,8 @@ defmodule Ket.Crashes.AttachmentsTest do
   defp insert_crash(fx, env, payload, ts) do
     hex = payload |> Jason.encode!() |> Base.encode16()
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.crash_occurrences (env_id, ts, uuid, user_id, session_id, release, platform, level,
         handled, exception_type, message, received_at, retention_days, payload, identity_verified)
@@ -280,7 +280,7 @@ defmodule Ket.Crashes.AttachmentsTest do
       {"e3", 2, "other_session", at.(ts - 60_000), env: e, session: 78}
     ])
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, first_ts, last_ts, exposures,
       flag_version, retention_days)
     SELECT toUUID('#{e}'), 'new-checkout', toDate(fromUnixTimestamp64Milli(#{ts - 120_000}, 'UTC')),
@@ -288,7 +288,7 @@ defmodule Ket.Crashes.AttachmentsTest do
       fromUnixTimestamp64Milli(#{ts + 60_000}, 'UTC'), 3, 5, 365
     """)
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.ai_requests (env_id, ts, uuid, conversation_id, user_id)
     SELECT toUUID('#{e}'), fromUnixTimestamp64Milli(#{ts - 30_000}, 'UTC'),
       toUUID('#{F.uuid(9)}'), 'conv-1', toUUID('#{F.uuid(1)}')

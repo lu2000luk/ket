@@ -380,11 +380,7 @@ defmodule Ket.AI.Playground do
         key_id: nil,
         key_kind: nil,
         model: model,
-        alias: t && t[:alias],
-        alias_id: t && t[:alias_id],
         provider_id: r.provider_id,
-        provider_slug: t && t.provider.slug,
-        api_type: t && t.provider.api_type,
         upstream_model: r.upstream_model,
         ingress_format: :oa_chat,
         egress_format: format,
@@ -411,8 +407,19 @@ defmodule Ket.AI.Playground do
         properties: Map.new(meta, fn {k, v} -> {to_string(k), to_string(v)} end),
         origin: :ket_feature,
         purpose: Keyword.get(opts, :purpose, "playground")
-      },
+      }
+      |> Map.merge(target_fields(t)),
       meta
     )
   end
+
+  defp target_fields(nil), do: %{alias: nil, alias_id: nil, provider_slug: nil, api_type: nil}
+
+  defp target_fields(t),
+    do: %{
+      alias: t[:alias],
+      alias_id: t[:alias_id],
+      provider_slug: t.provider.slug,
+      api_type: t.provider.api_type
+    }
 end

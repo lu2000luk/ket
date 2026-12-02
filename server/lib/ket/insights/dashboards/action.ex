@@ -24,31 +24,36 @@ defmodule Ket.Insights.Dashboards.Action do
   @doc "Checks an action tile's `action` object."
   @spec check(term()) :: :ok | {:error, Error.t()}
   def check(%{} = a) do
-    cond do
-      map_size(Map.drop(a, @keys)) > 0 ->
-        bad("an action takes #{Enum.join(@keys, ", ")}")
-
-      not (is_binary(a["script"]) and Regex.match?(~r/\A[a-z0-9][a-z0-9_-]{0,62}\z/, a["script"])) ->
-        bad("action script is a script slug")
-
-      not (is_binary(a["job"]) and Regex.match?(~r/\A[A-Za-z0-9_.-]{1,100}\z/, a["job"])) ->
-        bad("action job is the name of the script's jobs.run:<job> handler")
-
-      not text?(a["label"], 60) or not text?(a["icon"], 40) ->
-        bad("action label is at most 60 characters and icon at most 40")
-
-      a["style"] not in [nil | @styles] ->
-        bad("action style is one of #{Enum.join(@styles, ", ")}")
-
-      a["confirm"] not in [nil, true, false] ->
-        bad("action confirm is a boolean")
-
-      true ->
-        params(Map.get(a, "params", []))
+    case failed(action_rules(), a) do
+      nil -> params(Map.get(a, "params", []))
+      msg -> bad(msg)
     end
   end
 
   def check(_), do: bad("an action tile has an action object")
+
+  # {holds?, message} in order: the first rule that does not hold names the problem
+  defp action_rules,
+    do: [
+      {&(map_size(Map.drop(&1, @keys)) == 0), "an action takes #{Enum.join(@keys, ", ")}"},
+      {&match_text?(&1["script"], ~r/\A[a-z0-9][a-z0-9_-]{0,62}\z/),
+       "action script is a script slug"},
+      {&match_text?(&1["job"], ~r/\A[A-Za-z0-9_.-]{1,100}\z/),
+       "action job is the name of the script's jobs.run:<job> handler"},
+      {&(text?(&1["label"], 60) and text?(&1["icon"], 40)),
+       "action label is at most 60 characters and icon at most 40"},
+      {&(&1["style"] in [nil | @styles]), "action style is one of #{Enum.join(@styles, ", ")}"},
+      {&(&1["confirm"] in [nil, true, false]), "action confirm is a boolean"}
+    ]
+
+  defp failed(rules, x) do
+    Enum.find_value(rules, fn {holds?, msg} -> unless holds?.(x), do: message(msg, x) end)
+  end
+
+  defp message(msg, x) when is_function(msg, 1), do: msg.(x)
+  defp message(msg, _x), do: msg
+
+  defp match_text?(s, re), do: is_binary(s) and Regex.match?(re, s)
 
   defp params(ps) when is_list(ps) and length(ps) <= @max_params do
     names = Enum.map(ps, &(is_map(&1) && &1["name"]))
@@ -61,37 +66,34 @@ defmodule Ket.Insights.Dashboards.Action do
   defp params(_), do: bad("action params is a list of at most #{@max_params}")
 
   defp param(%{} = p) do
-    cond do
-      map_size(Map.drop(p, @param_keys)) > 0 ->
-        bad("an action param takes #{Enum.join(@param_keys, ", ")}")
-
-      not (is_binary(p["name"]) and Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]{0,63}\z/, p["name"])) ->
-        bad("an action param name is an identifier")
-
-      p["type"] not in @types ->
-        bad("action param #{p["name"]}: type is one of #{Enum.join(@types, ", ")}")
-
-      not text?(p["label"], 100) or p["required"] not in [nil, true, false] ->
-        bad("action param #{p["name"]}: label is at most 100 characters, required a boolean")
-
-      p["type"] == "select" and not options?(p["options"]) ->
-        bad("action param #{p["name"]}: a select has 1..#{@max_options} string options")
-
-      p["type"] != "select" and Map.has_key?(p, "options") ->
-        bad("action param #{p["name"]}: only a select has options")
-
-      byte_size(Jason.encode!(Map.get(p, "default"))) > @max_value ->
-        bad("action param #{p["name"]}: the default is at most #{@max_value} bytes")
-
-      Map.get(p, "default") not in [nil, ""] and match?({:error, _}, value(p, p["default"])) ->
-        bad("action param #{p["name"]}: the default is not a valid #{p["type"]}")
-
-      true ->
-        nil
+    case failed(param_rules(), p) do
+      nil -> nil
+      msg -> bad(msg)
     end
   end
 
   defp param(_), do: bad("an action param is an object")
+
+  defp param_rules,
+    do: [
+      {&(map_size(Map.drop(&1, @param_keys)) == 0),
+       "an action param takes #{Enum.join(@param_keys, ", ")}"},
+      {&match_text?(&1["name"], ~r/\A[A-Za-z_][A-Za-z0-9_]{0,63}\z/),
+       "an action param name is an identifier"},
+      {&(&1["type"] in @types), &about(&1, "type is one of #{Enum.join(@types, ", ")}")},
+      {&(text?(&1["label"], 100) and &1["required"] in [nil, true, false]),
+       &about(&1, "label is at most 100 characters, required a boolean")},
+      {&(&1["type"] != "select" or options?(&1["options"])),
+       &about(&1, "a select has 1..#{@max_options} string options")},
+      {&(&1["type"] == "select" or not Map.has_key?(&1, "options")),
+       &about(&1, "only a select has options")},
+      {&(byte_size(Jason.encode!(Map.get(&1, "default"))) <= @max_value),
+       &about(&1, "the default is at most #{@max_value} bytes")},
+      {&(Map.get(&1, "default") in [nil, ""] or not match?({:error, _}, value(&1, &1["default"]))),
+       &about(&1, "the default is not a valid #{&1["type"]}")}
+    ]
+
+  defp about(p, msg), do: "action param #{p["name"]}: #{msg}"
 
   @doc """
   The job args of a run: each declared param from `values` (by name), else its default; a required param with no
@@ -102,22 +104,22 @@ defmodule Ket.Insights.Dashboards.Action do
     ps = Map.get(action, "params", [])
     unknown = Map.keys(values) -- Enum.map(ps, & &1["name"])
 
-    if unknown != [] do
-      bad("unknown params: #{Enum.join(unknown, ", ")}")
-    else
-      Enum.reduce_while(ps, {:ok, %{}}, fn p, {:ok, acc} ->
-        v = Map.get(values, p["name"], Map.get(p, "default"))
-
-        cond do
-          not blank?(v, p) -> run_value(p, v, acc)
-          p["required"] == true -> {:halt, bad("#{label(p)} is required")}
-          true -> {:cont, {:ok, acc}}
-        end
-      end)
-    end
+    if unknown != [],
+      do: bad("unknown params: #{Enum.join(unknown, ", ")}"),
+      else: Enum.reduce_while(ps, {:ok, %{}}, &arg(&1, &2, values))
   end
 
   def args(_action, _values), do: bad("params is an object")
+
+  defp arg(p, {:ok, acc}, values) do
+    v = Map.get(values, p["name"], Map.get(p, "default"))
+
+    cond do
+      not blank?(v, p) -> run_value(p, v, acc)
+      p["required"] == true -> {:halt, bad("#{label(p)} is required")}
+      true -> {:cont, {:ok, acc}}
+    end
+  end
 
   defp run_value(p, v, acc) do
     case value(p, v) do

@@ -11,6 +11,7 @@ defmodule KetWeb.AIBatchesTest do
   alias Ket.{Actor, Keys, Ops, Repo, Tenancy}
   alias Ket.AI.{Batches, Files, Providers}
   alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Test.AIRecorded
 
   @moduletag :tmp_dir
 
@@ -319,7 +320,7 @@ defmodule KetWeb.AIBatchesTest do
 
   test "OpenAI native batch: files + batches upstream, output and error files, one event per item",
        c do
-    Ket.Test.AIRecorded.attach()
+    AIRecorded.attach()
 
     lines =
       chat_lines(2, "oai/gpt-5-mini", fn i ->
@@ -363,10 +364,10 @@ defmodule KetWeb.AIBatchesTest do
              Enum.find(metas, &(&1.custom_id == "req-2"))
 
     # one request row per item, counted once; the submit and file uploads are no rows
-    rows = [Ket.Test.AIRecorded.recorded_once(nil), Ket.Test.AIRecorded.recorded_once(nil)]
+    rows = [AIRecorded.recorded_once(nil), AIRecorded.recorded_once(nil)]
     assert rows |> Enum.map(& &1.properties["custom_id"]) |> Enum.sort() == ["req-1", "req-2"]
     assert Enum.all?(rows, &(&1.properties["batch_id"] == b["id"] and &1.origin == :app))
-    assert Ket.Test.AIRecorded.env_requests(c.env) == 2
+    assert AIRecorded.env_requests(c.env) == 2
 
     assert Batches.step(b["id"]) == :done
   end

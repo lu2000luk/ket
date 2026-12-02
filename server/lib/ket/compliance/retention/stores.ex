@@ -2,8 +2,8 @@ defmodule Ket.Compliance.Retention.Stores do
   @moduledoc """
   Where each retention kind lives (06 §5.5.2) and the deletes behind the retention jobs:
 
-    * `apply_policy/3` (`ApplyRetention`, after a policy got shorter): one lightweight
-      `DELETE FROM <t> WHERE env_id = … AND <ts> < cutoff` per ClickHouse table of the kind, and the kind's objects
+    * `apply_policy/3` (`ApplyRetention`, after a policy got shorter): one `Ket.Analytics.delete/3`
+      (`env_id = … AND <ts> < cutoff`, in the backend's dialect) per analytics table of the kind, and the kind's objects
       (`Ket.Compliance.ObjectRefs.purge_before/4`).
     * `apply_fixed/1` (the daily `ApplyRetention` cron): tables with a fixed TTL instead of a per-row
       `retention_days` (`script_invocations`, 30 days) get the same DELETE for every env whose policy is shorter.
@@ -15,7 +15,7 @@ defmodule Ket.Compliance.Retention.Stores do
   Later stores add their tables here (`@ch`, `@objects`, `@app`): the app-DB `feedback` and `dsr_records`
   tables, `release_sessions`, `consent_records`, `deliveries`, agent transcripts.
 
-  ClickHouse calls take `conn` (default `config :ket, Ket.Compliance.Retention, conn:`, else `Ket.CH.Write`).
+  ClickHouse calls take `conn` (default `config :ket, Ket.Compliance.Retention, conn:`, else `:write`).
   shortcut: one DELETE per local table, like DSR (06 §5.6.3); a sharded cluster needs it per shard.
   """
   require Logger
@@ -29,12 +29,12 @@ defmodule Ket.Compliance.Retention.Stores do
       {"events", "ts"},
       {"heatmap_points", "ts"},
       {"sessions", "end_ts"},
-      {"user_event_counts", "toDateTime(day, 'UTC')"}
+      {"user_event_counts", {:date, "day"}}
     ],
     "crash_occurrences" => [{"crash_occurrences", "ts"}],
     "feedback" => [{"feedback", "ts"}],
     "ai_requests" => [{"ai_requests", "ts"}],
-    "flag_exposures" => [{"flag_exposures", "toDateTime(day, 'UTC')"}],
+    "flag_exposures" => [{"flag_exposures", {:date, "day"}}],
     "script_invocations" => [{"script_invocations", "ts"}]
   }
 
@@ -62,8 +62,8 @@ defmodule Ket.Compliance.Retention.Stores do
   @spec applies?(String.t()) :: boolean()
   def applies?(kind), do: Map.has_key?(@ch, kind) or Map.has_key?(@objects, kind)
 
-  @doc "The ClickHouse tables of `kind` as `{table, ts_expression}`."
-  @spec tables(String.t()) :: [{String.t(), String.t()}]
+  @doc "The analytics tables of `kind` as `{table, ts_column | {:date, day_column}}`."
+  @spec tables(String.t()) :: [{String.t(), String.t() | {:date, String.t()}}]
   def tables(kind), do: Map.get(@ch, kind, [])
 
   @doc """
@@ -103,20 +103,31 @@ defmodule Ket.Compliance.Retention.Stores do
   @spec sweep_rollups(keyword()) :: :ok | {:error, Error.t()}
   def sweep_rollups(opts \\ []) do
     params = %{"now" => opts[:now] || System.os_time(:second)}
+    d = Ket.Analytics.dialect()
+    now = d.from_unix_s("{now:Int64}")
 
     Enum.reduce_while(@rollups, :ok, fn {table, key}, :ok ->
-      sql = """
-      DELETE FROM #{table} WHERE #{key} IN (SELECT #{key} FROM #{table} GROUP BY #{key}
-        HAVING max(retention_days) > 0
-          AND max(last_seen) + toIntervalDay(max(retention_days)) < toDateTime({now:Int64}, 'UTC'))
-      """
+      where =
+        if merged?() do
+          "retention_days > 0 AND #{d.add_days("last_seen", "retention_days")} < #{now}"
+        else
+          """
+          #{key} IN (SELECT #{key} FROM #{table} GROUP BY #{key}
+            HAVING max(retention_days) > 0
+              AND max(last_seen) + toIntervalDay(max(retention_days)) < #{now})
+          """
+        end
 
-      case ch_write(opts, sql, params) do
+      case delete(opts, table, where, params) do
         :ok -> {:cont, :ok}
         e -> {:halt, e}
       end
     end)
   end
+
+  # rollups written merged by the backend's writer (`rollups: :writer`, DuckDB): one row per key, so a key's
+  # last_seen and retention_days are plain columns; ClickHouse merges partial states at read time
+  defp merged?, do: Ket.Analytics.capabilities().rollups != :mv
 
   @doc "The fixed-TTL sweep: `apply_policy/3` for every policy shorter than its table's fixed TTL. Returns how many ran."
   @spec apply_fixed(keyword()) :: {:ok, non_neg_integer()} | {:error, Error.t()}
@@ -136,28 +147,37 @@ defmodule Ket.Compliance.Retention.Stores do
 
   defp delete_tables(env_id, tables, cutoff, opts) do
     params = %{"env" => env_uuid(env_id), "cutoff" => cutoff}
+    d = Ket.Analytics.dialect()
 
     Enum.reduce_while(tables, :ok, fn {table, ts}, :ok ->
-      sql =
-        "DELETE FROM #{table} WHERE env_id = {env:UUID} AND #{ts} < toDateTime({cutoff:Int64}, 'UTC')"
+      where = "env_id = {env:UUID} AND #{ts_expr(d, ts)} < #{d.from_unix_s("{cutoff:Int64}")}"
 
-      case ch_write(opts, sql, params) do
+      case delete(opts, table, where, params) do
         :ok -> {:cont, :ok}
         e -> {:halt, e}
       end
     end)
   end
 
+  defp ts_expr(d, {:date, col}), do: d.to_datetime(col)
+  defp ts_expr(_d, col), do: col
+
   defp delete_rollups(env_id, "events", cutoff, opts) do
     params = %{"env" => env_uuid(env_id), "cutoff" => cutoff}
+    cut = Ket.Analytics.dialect().from_unix_s("{cutoff:Int64}")
 
     Enum.reduce_while(@rollups, :ok, fn {table, key}, :ok ->
-      sql = """
-      DELETE FROM #{table} WHERE env_id = {env:UUID} AND #{key} IN (SELECT #{key} FROM #{table}
-        WHERE env_id = {env:UUID} GROUP BY #{key} HAVING max(last_seen) < toDateTime({cutoff:Int64}, 'UTC'))
-      """
+      where =
+        if merged?() do
+          "env_id = {env:UUID} AND last_seen < #{cut}"
+        else
+          """
+          env_id = {env:UUID} AND #{key} IN (SELECT #{key} FROM #{table}
+            WHERE env_id = {env:UUID} GROUP BY #{key} HAVING max(last_seen) < #{cut})
+          """
+        end
 
-      case ch_write(opts, sql, params) do
+      case delete(opts, table, where, params) do
         :ok -> {:cont, :ok}
         e -> {:halt, e}
       end
@@ -249,9 +269,11 @@ defmodule Ket.Compliance.Retention.Stores do
     end
   end
 
-  defp ch_write(opts, sql, params) do
-    case Ch.query(conn(opts), sql, params) do
-      {:ok, _} -> :ok
+  # `Ket.Analytics.delete/3`: ClickHouse lightweight (waited for), DuckDB in slices (marking the table for the
+  # physical purge's rewrite)
+  defp delete(opts, table, where, params) do
+    case Ket.Analytics.delete(table, {where, params}, conn: conn(opts)) do
+      :ok -> :ok
       {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
     end
   catch
@@ -261,5 +283,5 @@ defmodule Ket.Compliance.Retention.Stores do
   defp conn(opts),
     do:
       opts[:conn] || Application.get_env(:ket, Ket.Compliance.Retention, [])[:conn] ||
-        Ket.CH.Write
+        :write
 end

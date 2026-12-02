@@ -20,8 +20,8 @@ defmodule Ket.Query.Filter do
 
     sql = """
     SELECT #{ctx.canon_fn}(user_id) AS #{ua},
-           argMax(if(value_type IN ('string', 'datetime'), JSONExtractString(value), value), version) AS #{sa},
-           argMax(is_deleted, version) AS del, argMax(value_type, version) AS vt
+           #{Prop.latest(Prop.typed_value())} AS #{sa},
+           #{Prop.latest("is_deleted")} AS del, #{Prop.latest("value_type")} AS vt
     FROM #{ctx.database}.user_properties
     WHERE env_id = {env:UUID} AND key = #{k}
     GROUP BY #{ua} HAVING del = 0 AND vt != 'null'
@@ -168,7 +168,7 @@ defmodule Ket.Query.Filter do
     neg = if f.op == "nin", do: "NOT ", else: ""
 
     sub =
-      "SELECT user_id FROM #{ctx.database}.cohort_members FINAL " <>
+      "SELECT user_id FROM #{Ket.Analytics.dialect().final("#{ctx.database}.cohort_members")} " <>
         "WHERE env_id = {env:UUID} AND cohort_id = #{c} AND is_deleted = 0"
 
     {"#{ctx.canon_fn}(user_id) #{neg}IN (#{sub})", params}

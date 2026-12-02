@@ -11,7 +11,7 @@ defmodule Ket.AI.Observe.Writer do
     2. prepares the bodies on up to 4 tasks: media placeholders, redaction (`Ket.AI.Redact`, one state per
        request/response pair), zstd level 3; a side over 64 KB compressed goes to `Ket.Storage`
        (`org/prj/env/ai-bodies/yyyy/mm/air_…-req.zst`) and the row keeps its key;
-    3. encodes each row on its own (RowBinary): a row that does not encode (a field of the wrong type) is dropped and
+    3. encodes each row on its own (`Ket.Analytics.encode/2`): a row that does not encode (a field of the wrong type) is dropped and
        logged with its column, telemetry `[:ket, :ai, :observe, :dropped]` reason `:invalid_row`, so one bad row
        never costs the batch;
     4. inserts both tables. A failed insert keeps its rows for the next flush (at most `max_buffer`, 100,000, per
@@ -21,13 +21,15 @@ defmodule Ket.AI.Observe.Writer do
   tenth): telemetry `[:ket, :ai, :observe, :dropped]` (`%{rows}`, `%{table, reason}`); the body drop is the
   plan's `ket_ai_body_dropped_total`. `[:ket, :ai, :observe, :flush]` (`%{rows}`, `%{table, result}`).
 
-  Options (child spec or `config :ket, Ket.AI.Observe`): `conn` (insert pool, default `Ket.CH.Write`),
-  `read_conn` (opt-out lookups, default `Ket.CH.Read`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`.
+  Options (child spec or `config :ket, Ket.AI.Observe`): `conn` (insert pool, default `:write`),
+  `read_conn` (opt-out lookups, default `:read`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`.
   """
   use GenServer
   require Logger
 
   alias Ket.AI.Redact
+  alias Ket.Analytics.Error, as: AnalyticsError
+  alias Ket.Analytics.Freeze
 
   @zero <<0::128>>
   @inline_max 65_536
@@ -215,7 +217,7 @@ defmodule Ket.AI.Observe.Writer do
 
   defp write(st) do
     items = Enum.reverse(st.pending)
-    items = opt_out(items, conn(st.opts, :read_conn, Ket.CH.Read))
+    items = opt_out(items, conn(st.opts, :read_conn, :read))
 
     prepared =
       items
@@ -256,7 +258,7 @@ defmodule Ket.AI.Observe.Writer do
 
   defp insert(_st, _table, _cols, []), do: {[], 0}
 
-  # rows are RowBinary iodata already (`encoded/6`)
+  # rows are encoded already already (`encoded/6`)
   defp insert(st, table, cols, rows) do
     data = Enum.reverse(rows)
 
@@ -264,9 +266,11 @@ defmodule Ket.AI.Observe.Writer do
       if table == "ai_requests", do: [input_format_binary_read_json_as_string: 1], else: []
 
     result =
-      Ket.CH.insert_rowbinary(table, cols, data,
-        conn: conn(st.opts, :conn, Ket.CH.Write),
-        settings: settings
+      Ket.Analytics.insert_encoded(table, data,
+        columns: cols,
+        conn: conn(st.opts, :conn, :write),
+        settings: settings,
+        token: Ket.Analytics.content_token(table, data)
       )
 
     n = length(rows)
@@ -283,8 +287,8 @@ defmodule Ket.AI.Observe.Writer do
         "#{n} #{table} rows not written: #{inspect(elem(result, 1)) |> binary_slice(0, 200)}"
       )
 
-      max = config(st.opts, :max_buffer)
-      if n > max, do: dropped(n - max, table, :buffer_full)
+      {max, drop} = buffer_limit(st, result)
+      if n > max, do: drop.(n - max, table)
       kept = Enum.take(rows, max)
       {kept, length(kept)}
     end
@@ -292,7 +296,7 @@ defmodule Ket.AI.Observe.Writer do
 
   # `acc` with the row of `fun` (its values) encoded, or without it when a value does not fit its column type
   defp encoded(acc, table, id, cols, types, fun) do
-    [Ch.RowBinary.encode_row(fun.(), types) | acc]
+    [Ket.Analytics.encode([fun.()], types) | acc]
   rescue
     e ->
       Logger.error(
@@ -316,7 +320,7 @@ defmodule Ket.AI.Observe.Writer do
   end
 
   defp encodes?(v, type) do
-    _ = Ch.RowBinary.encode_row([v], [type])
+    _ = Ket.Analytics.encode([[v]], [type])
     true
   rescue
     _ -> false
@@ -329,6 +333,12 @@ defmodule Ket.AI.Observe.Writer do
   defp kind(v) when is_map(v), do: "a map"
   defp kind(v) when is_list(v), do: "a list"
   defp kind(_v), do: "a term"
+  # while analytics writes are frozen (11 §10.5) at most `Freeze.frozen_buffer/0` rows stay
+  defp buffer_limit(st, {:error, %AnalyticsError{kind: :frozen}}),
+    do: {min(config(st.opts, :max_buffer), Freeze.frozen_buffer()), &Freeze.dropped/2}
+
+  defp buffer_limit(st, _result),
+    do: {config(st.opts, :max_buffer), &dropped(&1, &2, :buffer_full)}
 
   defp dropped(n, table, reason),
     do:
@@ -379,7 +389,7 @@ defmodule Ket.AI.Observe.Writer do
       "keys" => @opt_out_keys
     }
 
-    case Ch.query(conn, sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn) do
       {:ok, %{rows: rows}} ->
         for [u] <- rows,
             {:ok, bin} <- [Ecto.UUID.dump(u)],

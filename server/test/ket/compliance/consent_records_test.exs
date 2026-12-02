@@ -2,7 +2,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
   # #92: the banner config, the SDK bootstrap per region, consent transitions per region and the proof ledger
   # (`$consent` → consent_records → `consent_records.list`) against a real ClickHouse. The consent config cache, the
   # key cache and the boot env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Bitwise
   import Plug.Conn
@@ -293,7 +293,8 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       {1, data} = Rows.encode(:consent_records, env.id, [rec])
 
       :ok =
-        Ket.CH.insert_rowbinary("#{fx.db}.consent_records", Rows.columns(:consent_records), data,
+        Ket.Analytics.insert_encoded("#{fx.db}.consent_records", data,
+          columns: Rows.columns(:consent_records),
           conn: fx.w,
           settings: [insert_deduplicate: 0]
         )
@@ -406,8 +407,8 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       record!(fx, env, @present, %{}, "anon-9", "FR")
 
       %{rows: [[days]]} =
-        Ch.query!(
-          fx.w,
+        F.exec!(
+          fx,
           "SELECT retention_days FROM #{fx.db}.consent_records WHERE distinct_id = 'anon-9'"
         )
 

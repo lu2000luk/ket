@@ -1,0 +1,40 @@
+# Written by ket-setup 0.1.0 on 2026-11-25. No secrets: they live in the Docker volume ket-secrets.
+schema = 1
+name = "ket"
+
+[image]
+repo = "ghcr.io/lu2000luk/ket"
+tag = "0.1.0"
+
+[network]
+name = "ket"
+
+[ket]
+container = "ket"
+public_url = "http://localhost:8080"
+public_port = 8080
+admin_port = 9090
+admin_bind = "127.0.0.1"
+publish_db_ports = false
+secrets_volume = "ket-secrets"
+secret_key_base = { secret = "KET_SECRET_KEY_BASE", source = "generated" }
+encryption_keys = { secret = "KET_ENCRYPTION_KEYS", source = "generated" }
+
+[storage]
+kind = "volume"                # volume | existing | bind
+source = "ket-data"
+
+[analytics]
+kind = "clickhouse"            # clickhouse | duckdb | doris
+managed = true                 # true: ket-setup runs it in containers
+image = "clickhouse/clickhouse-server:25.8.33.6"
+container = "ket-clickhouse"
+volume = "ket-clickhouse"
+memory = "4g"
+password = { secret = "KET_CH_PASSWORD", source = "generated" }
+
+[app_db]
+kind = "sqlite"                # sqlite | turso | postgres
+
+[env]                          # expert mode: only values changed from their defaults
+KET_LOG_LEVEL = "debug"

@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0151_flag_exposure_reason.sql (11 §6.1).
+-- ket:noop reason and reason_detail are in the flag_exposures CREATE TABLE of 0005

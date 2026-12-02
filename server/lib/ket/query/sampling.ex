@@ -45,7 +45,7 @@ defmodule Ket.Query.Sampling do
     sql = """
     SELECT toUInt64(sum(count)) FROM #{ctx.database}.event_hourly
     WHERE env_id = {env:UUID}#{ev}
-      AND hour >= toStartOfHour(fromUnixTimestamp64Milli(#{f}, 'UTC'))
+      AND hour >= #{Ket.Analytics.dialect().floor_hour("fromUnixTimestamp64Milli(#{f}, 'UTC')")}
       AND hour < fromUnixTimestamp64Milli(#{t}, 'UTC')
     """
 

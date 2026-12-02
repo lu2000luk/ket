@@ -1,15 +1,16 @@
 defmodule Ket.Boot do
   @moduledoc """
-  Boot wiring from the parsed `Ket.Config`: app DB repo, ClickHouse pools, then migrations (01 §10.3).
+  Boot wiring from the parsed `Ket.Config`: app DB repo, migrations, then the analytics backend's pools
+  (`Ket.Analytics`, 01 §10.3).
 
   Migrations run on nodes with the `jobs` role when `KET_AUTO_MIGRATE` is true, before the role
   subtrees start. A failed migration crashes boot. `with_lock/1` serializes the migrators of all `jobs`
   nodes through the app DB, so no clustering is needed (Ecto's own lock is a no-op on libSQL and
-  `Ket.CH.Migrator` has none).
+  the analytics migrators have none).
   """
-  use Boundary, deps: [Ket.Repo, Ket.CH], exports: []
+  use Boundary, deps: [Ket.Repo, Ket.Analytics], exports: []
 
-  @doc "Child specs, in start order: repo, migrations, CH pools."
+  @doc "Child specs, in start order: repo, migrations, analytics pools."
   @spec child_specs(keyword) :: [Supervisor.child_spec() | {module, keyword}]
   def child_specs(boot) do
     repo =
@@ -18,14 +19,13 @@ defmodule Ket.Boot do
         url -> [{Ket.Repo, url: url, pool_size: boot[:app_db_pool_size]}]
       end
 
-    ch =
-      case boot[:ch_url] do
-        nil -> []
-        url -> Ket.CH.child_specs(Ket.CH.conn_opts(url))
-      end
+    # every node with an app DB beats, so `ket migrate` can refuse while one runs (11 §10.3)
+    heartbeat = if boot[:app_db_url], do: [Ket.Boot.Heartbeat], else: []
 
-    # migrate before the CH pools: they connect eagerly and the database may not exist yet
-    repo ++ [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++ ch
+    # migrate before the analytics pools: they connect eagerly and the database may not exist yet
+    repo ++
+      [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++
+      heartbeat ++ Ket.Analytics.child_specs(boot)
   end
 
   @doc false
@@ -41,6 +41,37 @@ defmodule Ket.Boot do
     :ignore
   end
 
+  @doc """
+  `ket schema up` (11 §9.1): the boot migrations (app DB, then the analytics backend) under the same lock, whatever the node's
+  roles and `KET_AUTO_MIGRATE`. Needs `Ket.Repo` started when `boot` has an app DB URL.
+  """
+  @spec migrate_now(keyword) :: :ok
+  def migrate_now(boot) do
+    locked_migrations(boot)
+    :ok
+  end
+
+  @doc """
+  `ket schema status`: the pending versions per configured store, `[{:app_db | <analytics backend name>,
+  {:ok, versions} | {:error, reason}}]`.
+  """
+  @spec pending(keyword) :: [{atom, {:ok, [integer]} | {:error, term}}]
+  def pending(boot) do
+    app =
+      if boot[:app_db_url],
+        do: [
+          app_db: {:ok, for({:down, v, _} <- Ecto.Migrator.migrations(Ket.Repo.impl()), do: v)}
+        ],
+        else: []
+
+    analytics =
+      if Ket.Analytics.configured?(boot),
+        do: [{Ket.Analytics.backend(boot).name(), Ket.Analytics.pending_versions(boot)}],
+        else: []
+
+    app ++ analytics
+  end
+
   # no app DB: nothing shared to lock on
   defp locked_migrations(boot) do
     if boot[:app_db_url],
@@ -51,8 +82,7 @@ defmodule Ket.Boot do
   defp run_migrations(boot) do
     if boot[:app_db_url], do: Ecto.Migrator.run(Ket.Repo.impl(), :up, all: true)
 
-    if boot[:ch_url],
-      do: Ket.CH.migrate(boot[:ch_url], boot[:ch_cluster], canon_fn: boot[:ch_canon_fn])
+    if Ket.Analytics.configured?(boot), do: Ket.Analytics.migrate(boot)
   end
 
   @lock_key 7_243_001_001
@@ -112,11 +142,55 @@ defmodule Ket.Boot do
     end
   end
 
+  @doc """
+  Why the app DB behind `repo` is in use, or `nil`: a node heartbeat (`Ket.Boot.Heartbeat`) newer than `window_ms`, or
+  a held migrate lock (`with_lock/1`). `ket migrate` refuses then (11 §10.3). `repo` is a repo module; the caller
+  sets its dynamic repo first.
+  """
+  @spec in_use(module, non_neg_integer) :: String.t() | nil
+  def in_use(repo, window_ms \\ 30_000) do
+    now = System.system_time(:millisecond)
+    pg? = Ket.Repo.dialect(repo) == :postgres
+
+    sql =
+      "SELECT count(*) FROM ket_node_heartbeats WHERE seen_at > " <> if(pg?, do: "$1", else: "?")
+
+    cond do
+      count(repo, sql, [now - window_ms]) > 0 ->
+        "a Ket node heartbeated in the last #{div(window_ms, 1000)} s: stop every node first"
+
+      lock_held?(repo, pg?, now) ->
+        "a node holds the migrate lock (migrations are running)"
+
+      true ->
+        nil
+    end
+  end
+
+  # the free lock is taken and given back in one statement, so it never stays held
+  defp lock_held?(repo, true, _now) do
+    sql =
+      "SELECT CASE WHEN pg_try_advisory_lock($1) THEN NOT pg_advisory_unlock($1) ELSE true END"
+
+    match?({:ok, %{rows: [[true]]}}, repo.query(sql, [@lock_key]))
+  end
+
+  defp lock_held?(repo, false, now),
+    do: count(repo, "SELECT count(*) FROM ket_boot_locks WHERE expires_at > ?", [now]) > 0
+
+  # a missing table (never booted) counts as none
+  defp count(repo, sql, params) do
+    case repo.query(sql, params) do
+      {:ok, %{rows: [[n]]}} -> n
+      {:error, _} -> 0
+    end
+  end
+
   defp migrating?(boot), do: boot[:auto_migrate] and :jobs in boot[:roles]
 
   @doc """
   True once this node's schema is current: its own boot migrations finished, or, on a node that does
-  not migrate (no `jobs` role or `KET_AUTO_MIGRATE=false`), no app DB or CH migration is pending.
+  not migrate (no `jobs` role or `KET_AUTO_MIGRATE=false`), no app DB or analytics migration is pending.
   Raises or returns false while the databases are unreachable; callers treat both as not ready.
   """
   @spec migrated?(keyword) :: boolean
@@ -132,6 +206,6 @@ defmodule Ket.Boot do
   defp pending?(boot) do
     (boot[:app_db_url] != nil and
        Enum.any?(Ecto.Migrator.migrations(Ket.Repo.impl()), &(elem(&1, 0) == :down))) or
-      (boot[:ch_url] != nil and Ket.CH.pending?(boot[:ch_url]))
+      (Ket.Analytics.configured?(boot) and Ket.Analytics.pending?(boot))
   end
 end

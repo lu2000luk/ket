@@ -423,7 +423,7 @@ function EndpointForm({
 }) {
   const [events, setEvents] = useState<string[]>(w.events ?? []);
   const fields: FieldSpec[] = [
-    { name: "url", label: t("webhooks.url"), kind: "text", required: true },
+    { name: "url", label: t("webhooks.url"), kind: "text", required: true, wide: true },
     { name: "description", label: t("settings.description"), kind: "text", optional: true },
     {
       name: "enabled",

@@ -25,7 +25,8 @@ defmodule Ket.Query.Correlation do
   `((s + 1) / (S - s + 1)) / ((f + 1) / (F - f + 1))`; `p` is the two-sided p-value of the log odds ratio
   (normal approximation, standard error `sqrt` of the sum of the four smoothed cells' reciprocals).
   Features with fewer than `min_users` users are dropped, then those with `p > max_p_value` (when set); the
-  top `limit` by `|log odds|` are returned.
+  top `limit` by `|log odds|` are returned, ranked by `greatest(odds, 1 / odds)` (the same order; a division is
+  exact on every backend, ClickHouse's `log` is not, so equal ratios tie and fall back to the feature keys).
 
   A `breakdown` (as in kind `funnel`: the user's attributed value, top `limit` values by entered users and
   `$other`) runs the correlation per value. `sampling` (explicit or automatic) samples the funnel and the
@@ -126,7 +127,7 @@ defmodule Ket.Query.Correlation do
     sql = """
     WITH #{with_sql}
     SELECT bd, k1, k2, s, f, cs, fs, odds, p FROM (
-      SELECT *, row_number() OVER (PARTITION BY bd ORDER BY k1 = '' DESC, abs(log(odds)) DESC, k1, k2) AS rn
+      SELECT *, row_number() OVER (PARTITION BY bd ORDER BY k1 = '' DESC, greatest(odds, 1 / odds) DESC, k1, k2) AS rn
       FROM (
         SELECT bd, k1, k2, s, f, cs, fs, odds,
                erfc(abs(log(odds)) / sqrt(1 / (s + 1) + 1 / (cs - s + 1) + 1 / (f + 1) + 1 / (fs - f + 1)) / sqrt(2)) AS p
@@ -155,7 +156,7 @@ defmodule Ket.Query.Correlation do
                 ) AS o ON e.eu = o.u
                 GROUP BY u
               )
-              ARRAY JOIN feats AS feat
+              #{Ket.Analytics.dialect().array_join("feats", "feat")}
               GROUP BY bd, k1, k2
             )
           )
@@ -217,12 +218,12 @@ defmodule Ket.Query.Correlation do
     sql = """
     SELECT eu, toUInt64(0) AS t, toUInt8(2) AS w, key AS k1, leftUTF8(toString(pv), 200) AS k2 FROM (
       SELECT #{ctx.canon_fn}(user_id) AS eu, key,
-             argMax(if(value_type IN ('string', 'datetime'), JSONExtractString(value), value), version) AS pv,
-             argMax(is_deleted, version) AS del, argMax(value_type, version) AS vt
+             #{Prop.latest(Prop.typed_value())} AS pv,
+             #{Prop.latest("is_deleted")} AS del, #{Prop.latest("value_type")} AS vt
       FROM #{db}.user_properties
       WHERE env_id = {env:UUID} AND key IN (
         SELECT key FROM #{db}.user_properties WHERE env_id = {env:UUID}
-        GROUP BY key ORDER BY uniq(user_id) DESC, key ASC LIMIT #{m}
+        GROUP BY key ORDER BY #{Ket.Analytics.dialect().uniq("user_id", :approx, nil)} DESC, key ASC LIMIT #{m}
       )
       GROUP BY eu, key HAVING del = 0 AND vt != 'null'
     )
@@ -261,7 +262,7 @@ defmodule Ket.Query.Correlation do
   defp event_row(ctx, ast, scope, k1, k2, cond) do
     tbl =
       if ast.sampling,
-        do: "#{ctx.database}.events SAMPLE #{ast.sampling}",
+        do: Ket.Analytics.dialect().sample("#{ctx.database}.events", ast.sampling),
         else: "#{ctx.database}.events"
 
     """

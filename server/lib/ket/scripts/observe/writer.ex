@@ -19,7 +19,7 @@ defmodule Ket.Scripts.Observe.Writer do
   memory queued captures take during a failure storm. The per-env `capture_ok_rate` (`Ket.Scripts.Observe.Settings`) is cached
   here for 30 s; a miss answers 0 and loads it in this process, so dispatch never reads the app DB.
 
-  Options: `conn` (default `Ket.CH.Write`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`,
+  Options: `conn` (default `:write`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`,
   `max_capture_tasks`, `max_captures_per_min`; also read from
   `config :ket, Ket.Scripts.Observe`. Telemetry `[:ket, :scripts, :observe, :flush]` (`%{rows}`, `%{table,
   result}`).
@@ -27,6 +27,8 @@ defmodule Ket.Scripts.Observe.Writer do
   use GenServer
   require Logger
 
+  alias Ket.Analytics.Error, as: AnalyticsError
+  alias Ket.Analytics.Freeze
   alias Ket.Scripts.Observe.{Redact, Settings}
 
   @filtered :ket_script_obs_filtered
@@ -37,7 +39,7 @@ defmodule Ket.Scripts.Observe.Writer do
 
   @inv_columns ~w(env_id ts inv_id script_id version_id deployment_id hook hook_class runtime trigger_id user_id
     status error_name error_message error_frame wall_us queue_us cpu_us bridge_calls bridge_us effects attempt
-    cold node proc log_lines ctx_ref request_id)
+    cold node proc log_lines ctx_ref request_id cache)
   @inv_types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -66,7 +68,8 @@ defmodule Ket.Scripts.Observe.Writer do
     "UInt8",
     "UInt16",
     "String",
-    "String"
+    "String",
+    "LowCardinality(String)"
   ]
   @log_columns ~w(env_id ts inv_id script_id version_id seq level message attrs)
   @log_types [
@@ -298,7 +301,7 @@ defmodule Ket.Scripts.Observe.Writer do
   defp conn(opts),
     do:
       Keyword.get(opts, :conn) ||
-        Keyword.get(Application.get_env(:ket, Ket.Scripts.Observe, []), :conn, Ket.CH.Write)
+        Keyword.get(Application.get_env(:ket, Ket.Scripts.Observe, []), :conn, :write)
 
   # --- inserts --------------------------------------------------------------------------------------------------
 
@@ -312,8 +315,15 @@ defmodule Ket.Scripts.Observe.Writer do
 
   defp insert_table(st, table, cols, types, rows) do
     ordered = Enum.reverse(rows)
-    data = Ch.RowBinary.encode_rows(ordered, types)
-    result = Ket.CH.insert_rowbinary(table, cols, data, conn: conn(st.opts))
+    data = Ket.Analytics.encode(ordered, types)
+
+    result =
+      Ket.Analytics.insert_encoded(table, data,
+        columns: cols,
+        conn: conn(st.opts),
+        token: Ket.Analytics.content_token(table, data)
+      )
+
     n = length(rows)
 
     :telemetry.execute([:ket, :scripts, :observe, :flush], %{rows: n}, %{
@@ -324,12 +334,19 @@ defmodule Ket.Scripts.Observe.Writer do
     if result == :ok do
       {[], 0}
     else
-      max = config(st.opts, :max_buffer)
-      if n > max, do: dropped(n - max, table, :buffer_full)
+      {max, drop} = buffer_limit(st, result)
+      if n > max, do: drop.(n - max, table)
       kept = Enum.take(rows, max)
       {kept, length(kept)}
     end
   end
+
+  # while analytics writes are frozen (11 §10.5) at most `Freeze.frozen_buffer/0` rows stay
+  defp buffer_limit(st, {:error, %AnalyticsError{kind: :frozen}}),
+    do: {min(config(st.opts, :max_buffer), Freeze.frozen_buffer()), &Freeze.dropped/2}
+
+  defp buffer_limit(st, _result),
+    do: {config(st.opts, :max_buffer), &dropped(&1, &2, :buffer_full)}
 
   defp dropped(n, table, reason),
     do:
@@ -381,7 +398,8 @@ defmodule Ket.Scripts.Observe.Writer do
           proc: 0,
           log_lines: 0,
           ctx_ref: "",
-          request_id: ""
+          request_id: "",
+          cache: ""
         })
       end
 
@@ -417,7 +435,8 @@ defmodule Ket.Scripts.Observe.Writer do
       min(r.proc, 255),
       min(r.log_lines, 65_535),
       r.ctx_ref,
-      r.request_id |> to_string() |> binary_slice(0, 256)
+      r.request_id |> to_string() |> binary_slice(0, 256),
+      Map.get(r, :cache, "")
     ]
   end
 

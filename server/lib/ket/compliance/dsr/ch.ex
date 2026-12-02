@@ -1,7 +1,8 @@
 defmodule Ket.Compliance.DSR.CH do
   @moduledoc """
-  ClickHouse side of the DSR stores (06 §5.6.3): which columns of a table hold subject ids, and the coalesced
-  lightweight deletes, counts and exports over them.
+  Analytics side of the DSR stores (06 §5.6.3): which columns of a table hold subject ids, and the coalesced
+  deletes, pseudonymizations, counts and exports over them, on the active analytics backend (`Ket.Analytics`; the
+  SQL comes from its dialect, so ClickHouse runs the statements it always did and DuckDB its own, #195).
 
   The subject columns of each table come from its migration header (`-- ket:dsr subject_columns=a,b mode=…` or
   `exempt=<reason>`, the comment block above its `CREATE TABLE`), read at compile time from
@@ -16,9 +17,14 @@ defmodule Ket.Compliance.DSR.CH do
   `IN PARTITION` split when C-S3 / OXU-346 measures the need). Opts: `before` (unix ms) limits tables with a known
   timestamp column to rows at or before it (SweepLate); `conn`.
 
-  Connection: `opts[:conn]`, else `config :ket, Ket.Compliance.DSR, conn:`, else `Ket.CH.Write`.
+  Deletes are `Ket.Analytics.delete/3` (ClickHouse: lightweight, waited for; DuckDB: transactional, in slices);
+  pseudonymization is `Ket.Analytics.update/4` (a mutation waited for on ClickHouse, a plain `UPDATE` on DuckDB).
+  Both pass `mark: true`: on DuckDB the physical purge then rebuilds the database file.
+
+  Connection: `opts[:conn]`, else `config :ket, Ket.Compliance.DSR, conn:`, else `:write`.
   shortcut: one statement per local table, like retention (06 §5.5.2); a sharded cluster needs it per shard.
   """
+  alias Ket.Analytics.Schema
   alias Ket.Compliance.{ExportSink, Subject}
   alias Ket.Error
 
@@ -97,17 +103,24 @@ defmodule Ket.Compliance.DSR.CH do
 
   def delete(tables, subjects, opts) do
     fold(tables, & &1, Subject.union(subjects), opts, 0, fn table, cond, params, acc ->
-      with {:ok, [[n]]} <- query(opts, "SELECT count() FROM #{table} WHERE #{cond}", params),
+      with {:ok, [[n]]} <- query(opts, "SELECT count(*) FROM #{table} WHERE #{cond}", params),
            :ok <- delete_rows(opts, table, n, cond, params),
            do: {:ok, acc + n}
     end)
   end
 
+  # a backend that keeps a canonical map beside `user_id_overrides` (Doris, `canon: :join`) re-syncs it on every
+  # delete, so a retry after a failed map sync (the overrides already gone) still drops the erased ids from it
+  defp delete_rows(opts, "user_id_overrides" = table, 0, cond, params) do
+    if Ket.Analytics.capabilities().canon == :join,
+      do: delete_rows(opts, table, 1, cond, params),
+      else: :ok
+  end
+
   defp delete_rows(_opts, _table, 0, _cond, _params), do: :ok
 
-  defp delete_rows(opts, table, _n, cond, params) do
-    with {:ok, _} <- query(opts, "DELETE FROM #{table} WHERE #{cond}", params), do: :ok
-  end
+  defp delete_rows(opts, table, _n, cond, params),
+    do: write(fn -> Ket.Analytics.delete(table, {cond, params}, conn: conn(opts), mark: true) end)
 
   @doc """
   Replaces the ids of `subjects` (one env) in `tables`' subject columns with their pseudonyms (`pseudonym/3`) and
@@ -121,7 +134,7 @@ defmodule Ket.Compliance.DSR.CH do
     s = Subject.union(subjects)
 
     fold(tables, & &1, s, opts, 0, fn table, cond, params, acc ->
-      with {:ok, [[n]]} <- query(opts, "SELECT count() FROM #{table} WHERE #{cond}", params),
+      with {:ok, [[n]]} <- query(opts, "SELECT count(*) FROM #{table} WHERE #{cond}", params),
            :ok <- update_rows(opts, table, n, s.env_id, cond, params),
            do: {:ok, acc + n}
     end)
@@ -136,10 +149,11 @@ defmodule Ket.Compliance.DSR.CH do
           params[Atom.to_string(p)] != [],
           do: {col, p, type}
 
+    d = Ket.Analytics.dialect()
+
     sets =
       Enum.map_join(cols, ", ", fn {col, p, type} ->
-        at = "indexOf({#{p}:Array(#{type})}, #{col})"
-        "#{col} = if(#{at} > 0, arrayElement({#{p}_h:Array(#{type})}, #{at}), #{col})"
+        "#{col} = " <> d.lookup(col, "{#{p}:Array(#{type})}", "{#{p}_h:Array(#{type})}")
       end)
 
     hashes =
@@ -148,8 +162,22 @@ defmodule Ket.Compliance.DSR.CH do
         {k <> "_h", Enum.map(params[k], &pseudonym(env_id, type, &1))}
       end
 
-    sql = "ALTER TABLE #{table} UPDATE #{sets} WHERE #{cond} SETTINGS mutations_sync = 2"
-    with {:ok, _} <- query(opts, sql, Map.merge(params, hashes)), do: :ok
+    write(fn ->
+      Ket.Analytics.update(table, sets, {cond, Map.merge(params, hashes)},
+        conn: conn(opts),
+        mark: true
+      )
+    end)
+  end
+
+  # a write of `Ket.Analytics` (waited for), its error neutral
+  defp write(fun) do
+    case fun.() do
+      :ok -> :ok
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
+    end
+  catch
+    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
   end
 
   @doc "The stable pseudonym of id `value` in `env_id`: a UUID or `dsr:<hex>` of the subject HMAC."
@@ -191,7 +219,7 @@ defmodule Ket.Compliance.DSR.CH do
         {:ok, 0}
 
       {cond, params} ->
-        with {:ok, [[n]]} <- query(opts, "SELECT count() FROM #{table} WHERE #{cond}", params),
+        with {:ok, [[n]]} <- query(opts, "SELECT count(*) FROM #{table} WHERE #{cond}", params),
              :ok <- delete_rows(opts, table, n, cond, params),
              do: {:ok, n}
     end
@@ -206,7 +234,7 @@ defmodule Ket.Compliance.DSR.CH do
         {:ok, 0}
 
       {cond, params} ->
-        with {:ok, [[n]]} <- query(opts, "SELECT count() FROM #{table} WHERE #{cond}", params),
+        with {:ok, [[n]]} <- query(opts, "SELECT count(*) FROM #{table} WHERE #{cond}", params),
              do: {:ok, n}
     end
   end
@@ -216,7 +244,7 @@ defmodule Ket.Compliance.DSR.CH do
           {:ok, non_neg_integer()} | {:error, Error.t()}
   def count(tables, subject, opts \\ []) do
     fold(tables, & &1, subject, opts, 0, fn table, cond, params, acc ->
-      with {:ok, [[n]]} <- query(opts, "SELECT count() FROM #{table} WHERE #{cond}", params),
+      with {:ok, [[n]]} <- query(opts, "SELECT count(*) FROM #{table} WHERE #{cond}", params),
            do: {:ok, acc + n}
     end)
   end
@@ -259,7 +287,7 @@ defmodule Ket.Compliance.DSR.CH do
     with {cond, params} <- found || :none,
          {:ok, cols, order} <- shape(opts, table) do
       sql = """
-      SELECT formatRowNoNewline('JSONEachRow', #{Enum.join(cols, ", ")}) FROM #{table}
+      SELECT #{Ket.Analytics.dialect().json_row(cols)} FROM #{table}
       WHERE #{cond} ORDER BY #{order} LIMIT #{@page} OFFSET {off:UInt64}
       """
 
@@ -284,34 +312,57 @@ defmodule Ket.Compliance.DSR.CH do
     end
   end
 
-  # the table's plain columns (quoted) and its sorting key, from the server's own metadata
+  # the table's plain columns (no aggregate states) as the backend reports them, and its sorting key's columns
+  # (`Ket.Analytics.Schema`; key expressions such as `toDate(ts)` dropped: the columns after them keep the order
+  # total), all columns when it has none
   defp shape(opts, table) do
-    cols = """
-    SELECT name FROM system.columns
-    WHERE database = currentDatabase() AND table = {t:String} AND type NOT LIKE 'AggregateFunction%'
-    ORDER BY position
-    """
+    with {:ok, described} <- describe(opts, table) do
+      # DuckDB's merged rollups keep each argMin/argMax column's key beside it (`<col>__k`): not row data
+      cols =
+        for [c, type] <- described,
+            not String.starts_with?(type, "AggregateFunction"),
+            not String.ends_with?(c, "__k"),
+            do: c
 
-    key =
-      "SELECT sorting_key FROM system.tables WHERE database = currentDatabase() AND name = {t:String}"
-
-    with {:ok, cs} <- query(opts, cols, %{"t" => table}),
-         {:ok, ks} <- query(opts, key, %{"t" => table}) do
-      order =
-        case ks do
-          [[k]] when k != "" -> k
-          _ -> "tuple()"
-        end
-
-      {:ok, for([c] <- cs, do: "`#{String.replace(c, "`", "")}`"), order}
+      d = Ket.Analytics.dialect()
+      key = Enum.filter(key_columns(table), &(&1 in cols))
+      {:ok, cols, Enum.map_join(if(key == [], do: cols, else: key), ", ", &d.quote_ident/1)}
     end
+  end
+
+  defp key_columns(table) do
+    case Schema.table(table) do
+      %{order_by: key} when is_binary(key) ->
+        key
+        |> String.trim()
+        |> String.trim_leading("(")
+        |> String.trim_trailing(")")
+        |> split_key()
+
+      _ ->
+        []
+    end
+  end
+
+  defp split_key(key),
+    do: for(p <- String.split(key, ","), p = String.trim(p), p =~ ~r/\A\w+\z/, do: p)
+
+  defp describe(opts, table) do
+    case Ket.Analytics.describe(table, conn: conn(opts)) do
+      {:ok, rows} -> {:ok, rows}
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
+    end
+  catch
+    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
   end
 
   @doc """
   Deletes the objects whose keys `{table, key_array_expression}` pairs name for `subjects` (before their rows go:
   the rows are the only record of the keys). A failed delete keeps every row (`unavailable`, the job retries).
+  The expression is SQL both dialects read (a list literal such as `[ctx_ref]`) or `:crash_keys` (the crash
+  attachments in `payload` plus `dump_key`, `key_expr/1`).
   """
-  @spec delete_objects([{String.t(), String.t()}], [Subject.t()], keyword()) ::
+  @spec delete_objects([{String.t(), String.t() | :crash_keys}], [Subject.t()], keyword()) ::
           :ok | {:error, Error.t()}
   def delete_objects([], _subjects, _opts), do: :ok
   def delete_objects(_objects, [], _opts), do: :ok
@@ -328,16 +379,31 @@ defmodule Ket.Compliance.DSR.CH do
   end
 
   @doc "Adds the objects of `subject` named by `objects` to `sink` as files under `objects/`. Returns how many."
-  @spec export_objects([{String.t(), String.t()}], Subject.t(), ExportSink.t(), keyword()) ::
+  @spec export_objects(
+          [{String.t(), String.t() | :crash_keys}],
+          Subject.t(),
+          ExportSink.t(),
+          keyword()
+        ) ::
           {:ok, non_neg_integer()} | {:error, Error.t()}
   def export_objects(objects, subject, sink, opts \\ []) do
     with {:ok, keys} <- object_keys(objects, subject, opts),
          do: ExportSink.add_objects(sink, keys)
   end
 
+  @doc "The SQL of an object key expression of a store's `objects:` (a list of keys per row)."
+  @spec key_expr(String.t() | :crash_keys) :: String.t()
+  def key_expr(:crash_keys) do
+    d = Ket.Analytics.dialect()
+    d.list_concat(d.json_array_field("payload", "attachments", "key"), "[dump_key]")
+  end
+
+  def key_expr(expr) when is_binary(expr), do: expr
+
   defp object_keys(objects, subject, opts) do
     keys = fn {table, expr}, cond, params, acc ->
-      sql = "SELECT DISTINCT k FROM #{table} ARRAY JOIN #{expr} AS k WHERE #{cond} AND k != ''"
+      join = Ket.Analytics.dialect().array_join(key_expr(expr), "k")
+      sql = "SELECT DISTINCT k FROM #{table} #{join} WHERE #{cond} AND k != ''"
       with {:ok, rows} <- query(opts, sql, params), do: {:ok, acc ++ Enum.map(rows, &hd/1)}
     end
 
@@ -355,11 +421,13 @@ defmodule Ket.Compliance.DSR.CH do
       x: s.app_user_ids ++ s.anonymous_ids
     }
 
+    d = Ket.Analytics.dialect()
+
     clauses =
       for col <- columns(table),
           {param, type} <- [param(col)],
           lists[param] != [],
-          do: "#{col} IN {#{param}:Array(#{type})}"
+          do: d.in_list(col, "{#{param}:Array(#{type})}")
 
     if clauses == [] do
       nil
@@ -376,7 +444,8 @@ defmodule Ket.Compliance.DSR.CH do
     end
   end
 
-  defp before_clause(col), do: "#{col} <= fromUnixTimestamp64Milli({before:Int64}, 'UTC')"
+  defp before_clause(col),
+    do: "#{col} <= #{Ket.Analytics.dialect().from_unix_ms("{before:Int64}")}"
 
   defp param(col) do
     cond do
@@ -399,7 +468,7 @@ defmodule Ket.Compliance.DSR.CH do
   end
 
   defp query(opts, sql, params) do
-    case Ch.query(conn(opts), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(opts)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
@@ -412,5 +481,5 @@ defmodule Ket.Compliance.DSR.CH do
 
   @doc false
   def conn(opts),
-    do: opts[:conn] || Application.get_env(:ket, Ket.Compliance.DSR, [])[:conn] || Ket.CH.Write
+    do: opts[:conn] || Application.get_env(:ket, Ket.Compliance.DSR, [])[:conn] || :write
 end

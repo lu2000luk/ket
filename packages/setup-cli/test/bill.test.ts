@@ -1,0 +1,565 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { fromBill, setBillTag } from "../src/bill.ts";
+import { run } from "../src/cli.ts";
+import type { Docker, RunOpts } from "../src/docker.ts";
+import { type FileIo, offerBill } from "../src/install.ts";
+import { compareTags, diff, reconcileSteps, type State } from "../src/manage.ts";
+import { planInstall } from "../src/plan.ts";
+import { memTerm, type Term } from "../src/term.ts";
+import { parseToml } from "../src/toml.ts";
+import { makeUi, SetupError } from "../src/tui.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const FIXTURE = readFileSync(join(here, "fixtures/bill.toml"), "utf8");
+
+test("toml: the subset parses; everything else fails with line and column", () => {
+  const t = parseToml(
+    [
+      "# c",
+      'a = "x\\"y\\u0041" # trailing',
+      "b = 1_000",
+      "c = false",
+      "d = ['p', \"q\"]",
+      "[t]",
+      "e = { secret = \"S\", source = 'generated' }",
+      '"quoted key" = -3',
+    ].join("\n"),
+  );
+  assert.deepEqual(t, {
+    a: 'x"yA',
+    b: 1000,
+    c: false,
+    d: ["p", "q"],
+    t: { e: { secret: "S", source: "generated" }, "quoted key": -3 },
+  });
+  const bad: [string, RegExp][] = [
+    ['a = "open', /line 1, column \d+: unterminated string/],
+    ["a = 1.5", /line 1, column 5: expected a string/],
+    ["a.b = 1", /dotted keys/],
+    ["a = 1\na = 2", /line 2, column \d+: duplicate key a/],
+    ["[t]\n[t]", /line 2.*defined twice/],
+    ["[[t]]", /arrays of tables/],
+    ["a = 1 2", /line 1, column 7: unexpected/],
+    ["a = { b = { c = 1 } }", /nested inline tables/],
+    ["a = [1]", /arrays hold strings only/],
+  ];
+  for (const [src, re] of bad) assert.throws(() => parseToml(src), re, src);
+});
+
+test("bill: the fixture parses; edits are validated with the table and key", () => {
+  const a = fromBill(FIXTURE);
+  assert.equal(a.image, "ghcr.io/lu2000luk/ket:0.1.0");
+  assert.equal(a.analytics.kind, "clickhouse");
+  assert.equal(a.env.KET_LOG_LEVEL, "debug");
+  assert.deepEqual(Object.keys(a.secrets).sort(), [
+    "KET_CH_PASSWORD",
+    "KET_ENCRYPTION_KEYS",
+    "KET_SECRET_KEY_BASE",
+  ]);
+  const broken: [string, string, RegExp][] = [
+    ["public_port = 8080", "public_port = 99999", /\[ket\] public_port: a port/],
+    ['container = "ket"', 'container = "other"', /\[ket\] container: must be ket/],
+    ['memory = "4g"', 'memory = "lots"', /\[analytics\] memory/],
+    ["schema = 1", "schema = 2", /schema must be 1/],
+    ['kind = "sqlite"', 'kind = "mysql"', /\[app_db\] kind: one of/],
+    ['KET_LOG_LEVEL = "debug"', 'log_level = "debug"', /not a KET_\* name/],
+    ['memory = "4g"', 'memory = "4g"\nmemroy = "8g"', /\[analytics\] memroy: unknown key/],
+    ['tag = "0.1.0"', "tag = 0.1.0", /line \d+, column \d+/],
+    [
+      '"KET_ENCRYPTION_KEYS", source = "generated"',
+      '"KET_ENCRYPTION_KEYS", source = "invented"',
+      /source: generated or pasted/,
+    ],
+  ];
+  for (const [from, to, re] of broken) {
+    assert.ok(FIXTURE.includes(from), from);
+    assert.throws(
+      () => fromBill(FIXTURE.replace(from, to)),
+      (e: unknown) => e instanceof SetupError && e.exit === 2 && re.test(e.message),
+      to,
+    );
+  }
+  assert.match(setBillTag(FIXTURE, "1.2.0"), /^tag = "1\.2\.0"$/m);
+  assert.equal(fromBill(setBillTag(FIXTURE, "1.2.0")).image, "ghcr.io/lu2000luk/ket:1.2.0");
+});
+
+interface World {
+  containers: Map<string, { spec: string; image: string; install: string }>;
+  networks: Map<string, string>;
+  volumes: Map<string, string>;
+  files: Set<string>;
+  schema: string;
+  /** Containers `docker ps` shows as exited. */
+  stopped: Set<string>;
+  /** `ls -A` of an existing volume or bind path mounted at /v. */
+  data: string;
+  /** A container whose `docker run -d` fails. */
+  failRun?: string;
+}
+
+const world = (): World => ({
+  containers: new Map(),
+  networks: new Map(),
+  volumes: new Map(),
+  files: new Set(),
+  schema: "✔ app DB: up to date\n✔ analytics: up to date",
+  stopped: new Set(),
+  data: "",
+});
+
+/** A docker CLI over an in-memory world: just enough of every command ket-setup runs. */
+function fakeWorld(w: World) {
+  const calls: { args: string[]; opts?: RunOpts }[] = [];
+  const labelOf = (args: string[], key: string) =>
+    (args.find((x) => x.startsWith(`${key}=`)) ?? "").slice(key.length + 1);
+  const docker: Docker = async (args, opts) => {
+    calls.push({ args, opts });
+    const ok = (out = "") => ({ code: 0, out, err: "" });
+    const no = { code: 1, out: "", err: "No such object" };
+    const [a0, a1] = args;
+    const filter = labelOf(args, "label=io.ket.install");
+    const last = args[args.length - 1];
+    if (a0 === "version")
+      return ok(JSON.stringify({ Client: { Version: "29.0" }, Server: { Version: "29.0" } }));
+    if (a0 === "info" || a0 === "manifest" || a0 === "pull" || a0 === "exec") return ok("{}");
+    if (a0 === "ps") {
+      const rows = [...w.containers]
+        .filter(([, c]) => c.install === filter)
+        .map(([n, c]) =>
+          w.stopped.has(n)
+            ? `${n}\t${c.spec}\t${c.image}\texited\tExited (0) 1 minute ago`
+            : `${n}\t${c.spec}\t${c.image}\trunning\tUp 1 minute (healthy)`,
+        );
+      return ok(rows.join("\n"));
+    }
+    if ((a0 === "network" || a0 === "volume") && a1 === "ls") {
+      const m = a0 === "network" ? w.networks : w.volumes;
+      return ok(
+        [...m]
+          .filter(([, i]) => i === filter)
+          .map(([n]) => n)
+          .join("\n"),
+      );
+    }
+    if ((a0 === "network" || a0 === "volume") && a1 === "create") {
+      (a0 === "network" ? w.networks : w.volumes).set(last, labelOf(args, "io.ket.install"));
+      return ok();
+    }
+    if ((a0 === "network" || a0 === "volume") && a1 === "rm") {
+      (a0 === "network" ? w.networks : w.volumes).delete(last);
+      return ok();
+    }
+    if (a1 === "inspect") {
+      const m = a0 === "network" ? w.networks : a0 === "volume" ? w.volumes : w.containers;
+      return m.has(last) ? ok("[]") : no;
+    }
+    if (a0 === "inspect") return ok("running 0 healthy");
+    if (a0 === "stop") return ok();
+    if (a0 === "start") {
+      w.stopped.delete(last);
+      return ok();
+    }
+    if (a0 === "rm") {
+      w.containers.delete(last);
+      return ok();
+    }
+    if (a0 === "image") return ok();
+    if (a0 === "run" && a1 === "-d") {
+      const name = args[args.indexOf("--name") + 1];
+      if (w.containers.has(name)) return { code: 125, out: "", err: "name in use" };
+      if (w.failRun === name) return { code: 125, out: "", err: "port is already allocated" };
+      w.containers.set(name, {
+        spec: labelOf(args, "io.ket.spec"),
+        image: last,
+        install: labelOf(args, "io.ket.install"),
+      });
+      return ok();
+    }
+    if (a0 === "run" && args.includes("ls") && args.includes("/v")) return ok(w.data);
+    if (a0 === "run" && args.includes("ls")) return ok([...w.files].join("\n"));
+    if (a0 === "run" && args.includes("du")) return ok("12M\t/v");
+    if (a0 === "run" && args.includes("schema")) return ok(w.schema);
+    if (a0 === "run" && args.join(" ").includes("CREATE DATABASE")) return ok();
+    if (a0 === "run" && args.includes("-i")) {
+      const file = /\/s\/([^\s&]+)/.exec(last)?.[1] ?? "";
+      w.files.add(file);
+      return ok();
+    }
+    throw new Error(`fake docker: unhandled ${args.join(" ")}`);
+  };
+  return { docker, calls };
+}
+
+function memIo(files: Record<string, string>): FileIo & { files: Record<string, string> } {
+  return {
+    files,
+    exists: (p) => p in files,
+    read: (p) => files[p],
+    write: (p, t) => {
+      files[p] = t;
+    },
+  };
+}
+
+const CWD = "/work";
+const BILL = join(CWD, "bill.toml");
+
+async function cli(argv: string[], w: World, io: FileIo, term: Term = memTerm([])) {
+  const f = fakeWorld(w);
+  const t = term as Term & { output?: () => string };
+  const code = await run(argv, makeUi(term), {}, { docker: f.docker, cwd: CWD, io });
+  return { code, calls: f.calls, out: t.output?.() ?? "" };
+}
+
+const created = (calls: { args: string[] }[]) =>
+  calls
+    .filter((c) => c.args[0] === "run" && c.args[1] === "-d")
+    .map((c) => c.args[c.args.indexOf("--name") + 1]);
+
+test("--bill installs unattended; a second run with the same bill changes nothing", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  const first = await cli(["--bill", "bill.toml", "--yes"], w, io);
+  assert.equal(first.code, 0, first.out);
+  assert.deepEqual(created(first.calls), ["ket-clickhouse", "ket"]);
+  assert.deepEqual([...w.files].sort(), [
+    "KET_CH_PASSWORD",
+    "KET_ENCRYPTION_KEYS",
+    "KET_SECRET_KEY_BASE",
+  ]);
+  assert.deepEqual([...w.volumes.keys()].sort(), ["ket-clickhouse", "ket-data", "ket-secrets"]);
+  // generated secrets reached docker on stdin only
+  assert.ok(first.calls.every((c) => !c.args.join(" ").includes(c.opts?.input ?? "\u0000")));
+  const ket = first.calls.find(
+    (c) => c.args[1] === "-d" && c.args[c.args.indexOf("--name") + 1] === "ket",
+  );
+  assert.ok(ket?.args.includes("KET_LOG_LEVEL=debug"));
+
+  const again = await cli(["--bill", "bill.toml", "--yes"], w, io);
+  assert.equal(again.code, 0, again.out);
+  const changing = again.calls.filter(
+    (c) =>
+      c.args[1] === "create" ||
+      c.args[1] === "-d" ||
+      c.args.includes("-i") ||
+      ["stop", "rm"].includes(c.args[0]),
+  );
+  assert.deepEqual(changing, [], "an identical bill creates nothing");
+  assert.match(again.out, /ket is up to date/);
+});
+
+test("a tag change recreates only the Ket container after the migration check; upgrade rewrites the bill", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  const chBefore = w.containers.get("ket-clickhouse");
+  w.schema = "⚠ app DB: 2 pending: 20261201000000, 20261202000000";
+  const up = await cli(["upgrade", "--version", "0.2.0", "--yes"], w, io);
+  assert.equal(up.code, 0, up.out);
+  assert.deepEqual(created(up.calls), ["ket"]);
+  assert.equal(w.containers.get("ket")?.image, "ghcr.io/lu2000luk/ket:0.2.0");
+  assert.equal(w.containers.get("ket-clickhouse"), chBefore);
+  const order = up.calls.map((c) => c.args.slice(0, 2).join(" "));
+  assert.ok(order.indexOf("stop -t") < order.indexOf("run -d"));
+  const schema = up.calls.find((c) => c.args.includes("schema"));
+  assert.ok(schema?.args.includes("ket-secrets:/run/ket-secrets:ro"));
+  assert.match(up.out, /2 pending/);
+  assert.match(up.out, /going back to the tag 0\.1\.0 is not possible/);
+  assert.match(io.files[BILL], /^tag = "0\.2\.0"$/m);
+  assert.match(io.files[BILL], /^# Written by ket-setup/, "the rest of the bill is kept");
+});
+
+test("a changed database image asks before recreating; removed components are reported, not deleted", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  io.files[BILL] = FIXTURE.replace("25.8.33.6", "25.8.34.1");
+  const no = await cli(["--bill", BILL], w, io, memTerm(["n"]));
+  assert.equal(no.code, 0, no.out);
+  assert.deepEqual(created(no.calls), []);
+  assert.match(no.out, /ket-clickhouse kept as it is/);
+  const yes = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.deepEqual(created(yes.calls), ["ket-clickhouse"]);
+  assert.equal(w.containers.get("ket-clickhouse")?.image, "clickhouse/clickhouse-server:25.8.34.1");
+  // switch to DuckDB: ClickHouse stays, reported
+  io.files[BILL] = FIXTURE.replace(/\[analytics\][^[]*/, '[analytics]\nkind = "duckdb"\n\n');
+  const duck = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(duck.code, 0, duck.out);
+  assert.ok(w.containers.has("ket-clickhouse"));
+  assert.match(duck.out, /ket-clickhouse is not in the bill: left in place/);
+  assert.deepEqual(created(duck.calls), ["ket"]);
+});
+
+test("missing secrets: generated ones come back, pasted ones need a TTY, the keyring of existing data never", async () => {
+  const pasted = FIXTURE.replace(
+    'secret_key_base = { secret = "KET_SECRET_KEY_BASE", source = "generated" }',
+    'secret_key_base = { secret = "KET_SECRET_KEY_BASE", source = "pasted" }',
+  );
+  const r = await cli(["--bill", BILL, "--yes"], world(), memIo({ [BILL]: pasted }));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /KET_SECRET_KEY_BASE is missing .* it was pasted: run on a terminal/);
+
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  w.files.delete("KET_CH_PASSWORD");
+  const regen = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(regen.code, 0, regen.out);
+  assert.match(regen.out, /KET_CH_PASSWORD: missing, generated/);
+  assert.ok(w.files.has("KET_CH_PASSWORD"));
+  // ClickHouse reads the password file only on create, Ket at boot: both are recreated, not "up to date"
+  assert.deepEqual(created(regen.calls), ["ket-clickhouse", "ket"]);
+  assert.doesNotMatch(regen.out, /up to date/);
+  w.files.delete("KET_ENCRYPTION_KEYS");
+  const keyring = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(keyring.code, 1);
+  assert.match(keyring.out, /the data in ket-data is encrypted with it/);
+});
+
+test("names taken by unlabeled objects stop a bill install", async () => {
+  const w = world();
+  w.volumes.set("ket-data", "");
+  const r = await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: FIXTURE }));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /not part of the install ket: volume ket-data/);
+  assert.deepEqual(created(r.calls), []);
+});
+
+test("status shows containers, volumes with sizes and bill drift", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  assert.equal((await cli(["status"], w, io)).code, 1, "nothing installed yet");
+  await cli(["--bill", BILL, "--yes"], w, io);
+  const s = await cli(["status"], w, io);
+  assert.equal(s.code, 0);
+  assert.match(s.out, /ket-clickhouse {2}Up 1 minute \(healthy\) {2}clickhouse\/clickhouse-server/);
+  assert.match(s.out, /volume ket-data {2}12M/);
+  assert.match(s.out, /matches the bill/);
+  io.files[BILL] = FIXTURE.replace('KET_LOG_LEVEL = "debug"', 'KET_LOG_LEVEL = "info"');
+  const drift = await cli(["status"], w, io);
+  assert.match(drift.out, /drift: ket: differs from the bill/);
+  assert.ok(!drift.out.includes("ket-clickhouse: differs"));
+});
+
+test("uninstall removes only the labeled containers and network; volumes only with --volumes and the typed name", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  await cli(["--bill", BILL, "--yes"], w, io);
+  w.containers.set("someone-else", { spec: "", image: "x", install: "" });
+  w.volumes.set("other-data", "");
+  const r = await cli(["uninstall", "--yes"], w, io);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual([...w.containers.keys()], ["someone-else"]);
+  assert.equal(w.networks.size, 0);
+  assert.deepEqual([...w.volumes.keys()].sort(), [
+    "ket-clickhouse",
+    "ket-data",
+    "ket-secrets",
+    "other-data",
+  ]);
+  assert.match(r.out, /volumes kept: ket-clickhouse, ket-data, ket-secrets/);
+  assert.ok(io.files[BILL], "bill.toml is never deleted");
+  assert.ok(!r.calls.some((c) => c.args[0] === "image"));
+
+  const wrong = await cli(["uninstall", "--volumes", "--yes"], w, io, memTerm(["nope"]));
+  assert.equal(wrong.code, 2, "typing the wrong name and running out of input stops");
+  assert.equal(w.volumes.size, 4);
+  const v = await cli(["uninstall", "--volumes", "--images"], w, io, memTerm(["ket"]));
+  assert.equal(v.code, 0, v.out);
+  assert.deepEqual([...w.volumes.keys()], ["other-data"]);
+});
+
+test("--bill --dry-run prints the plan without touching docker", async () => {
+  const r = await cli(["--bill", BILL, "--dry-run"], world(), memIo({ [BILL]: FIXTURE }));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.out, /docker run -d --name ket-clickhouse/);
+  assert.match(r.out, /# stdin: secret, not shown/);
+  assert.ok(!r.out.includes("<secret>"));
+  const missing = await cli(["--bill", "nope.toml"], world(), memIo({}));
+  assert.equal(missing.code, 2);
+});
+
+test("install step 6 writes bill.toml, and overwrites one only on an explicit yes", async () => {
+  const a = fromBill(FIXTURE);
+  const io = memIo({});
+  const opts = {
+    image: a.image,
+    setupVersion: "0.1.0",
+    dryRun: false,
+    yes: false,
+    expert: false,
+    cwd: CWD,
+    io,
+  };
+  await offerBill(makeUi(memTerm([""])), a, opts);
+  assert.match(io.files[BILL], /password = \{ secret = "KET_CH_PASSWORD", source = "generated" \}/);
+  assert.deepEqual(fromBill(io.files[BILL]).analytics, a.analytics);
+  io.files[BILL] = "mine";
+  await offerBill(makeUi(memTerm([""])), a, opts);
+  assert.equal(io.files[BILL], "mine");
+  await offerBill(makeUi(memTerm(["y"])), a, opts);
+  assert.notEqual(io.files[BILL], "mine");
+});
+
+test("reconcile: kept containers are skipped, recreated ones are stopped and removed first", () => {
+  const a = fromBill(FIXTURE);
+  for (const f of Object.keys(a.secrets)) a.secrets[f].value = "v";
+  const steps = planInstall(a, "1");
+  const spec = (name: string) => {
+    const s = steps.find((x) => x.kind === "docker" && x.args.includes(name) && x.args[1] === "-d");
+    return s?.kind === "docker"
+      ? (s.args.find((x) => x.startsWith("io.ket.spec=")) ?? "").slice(12)
+      : "";
+  };
+  const state: State = {
+    networks: new Set(["ket"]),
+    volumes: new Set(["ket-data", "ket-secrets", "ket-clickhouse"]),
+    containers: new Map([
+      ["ket-clickhouse", { spec: spec("ket-clickhouse"), image: "", state: "running", status: "" }],
+      ["ket", { spec: "old", image: "", state: "running", status: "" }],
+    ]),
+    foreign: [],
+    secretFiles: new Set(Object.keys(a.secrets)),
+  };
+  const d = diff(steps, state);
+  assert.deepEqual(d, { create: [], recreate: ["ket"], keep: ["ket-clickhouse"], extra: [] });
+  const out = reconcileSteps(steps, state, new Set(["ket"])).map((s) =>
+    s.kind === "docker" ? s.args.slice(0, 2).join(" ") : `wait ${s.container}`,
+  );
+  assert.deepEqual(out, ["wait ket-clickhouse", "stop -t", "rm ket", "run -d", "wait ket"]);
+});
+
+test("a keyring lost next to an existing volume or a bind path with data is never regenerated", async () => {
+  const from = 'kind = "volume"                # volume | existing | bind\nsource = "ket-data"';
+  assert.ok(FIXTURE.includes(from));
+  for (const storage of [
+    'kind = "existing"\nsource = "olddata"',
+    'kind = "bind"\nsource = "/srv/ket"',
+  ]) {
+    const bill = FIXTURE.replace(from, storage);
+    const w = world();
+    w.volumes.set("olddata", "");
+    w.data = "app.db\nwal";
+    const r = await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: bill }));
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /KET_ENCRYPTION_KEYS is missing .* is encrypted with it/);
+    assert.deepEqual(created(r.calls), []);
+    w.data = "";
+    const empty = await cli(["--bill", BILL, "--yes"], w, memIo({ [BILL]: bill }));
+    assert.equal(empty.code, 0, empty.out);
+  }
+});
+
+const DORIS = FIXTURE.replace(
+  /\[analytics\][^[]*/,
+  '[analytics]\nkind = "doris"\nmanaged = true\npassword = { secret = "KET_DORIS_PASSWORD", source = "generated" }\n\n',
+);
+
+test("managed Doris: the root password bootstrap is idempotent and runs on every reconcile", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: DORIS });
+  w.failRun = "ket";
+  const first = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(first.code, 1, "the first run fails after the Doris volumes exist");
+  assert.ok(w.volumes.has("ket-doris-fe"));
+  delete w.failRun;
+  const again = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(again.code, 0, again.out);
+  const boot = again.calls.find((c) => c.args.join(" ").includes("CREATE DATABASE"));
+  assert.ok(boot, "the bootstrap runs again although the FE volume exists");
+  assert.ok(boot.args.includes("ket-secrets:/s:ro"), "the password comes from the secrets volume");
+  assert.match(boot.args[boot.args.length - 1], /\$\(cat \/s\/KET_DORIS_PASSWORD\)/);
+  assert.match(boot.args[boot.args.length - 1], /\|\| printf .* MYSQL_PWD="\$pw" mysql/);
+});
+
+test("a reconcile that fails on an existing install prints no cleanup of its live containers", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  io.files[BILL] = FIXTURE.replace('KET_LOG_LEVEL = "debug"', 'KET_LOG_LEVEL = "info"');
+  w.failRun = "ket";
+  const r = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.out, /docker rm -f/);
+  assert.match(r.out, /run ket-setup --bill again/);
+});
+
+test("a stopped container the bill keeps is started again", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: FIXTURE });
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  w.stopped.add("ket");
+  const r = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.calls.some((c) => c.args.join(" ") === "start ket"));
+  assert.deepEqual(created(r.calls), []);
+});
+
+test("bill secret refs: the file name is the role's, managed credentials are required", () => {
+  const cases: [string, RegExp][] = [
+    [
+      FIXTURE.replace('secret = "KET_CH_PASSWORD"', 'secret = "OTHER"'),
+      /\[analytics\] password: secret: must be KET_CH_PASSWORD/,
+    ],
+    [
+      FIXTURE.replace(/^password = .*$/m, ""),
+      /\[analytics\] password: the KET_CH_PASSWORD secret is required/,
+    ],
+    [DORIS.replace(/^password = .*$/m, ""), /the KET_DORIS_PASSWORD secret is required/],
+    [
+      FIXTURE.replace(
+        'KET_LOG_LEVEL = "debug"',
+        'KET_SMTP_URL = { secret = "KET_OTHER", source = "pasted" }',
+      ),
+      /\[env\] KET_SMTP_URL: secret: must be KET_SMTP_URL/,
+    ],
+    [
+      FIXTURE.replace('kind = "sqlite"', 'kind = "postgres"\nurl = { secret = "KET_APP_DB_URL" }'),
+      /\[app_db\] password: the postgres-password secret is required/,
+    ],
+    [FIXTURE.replace(/^encryption_keys = .*$/m, ""), /the KET_ENCRYPTION_KEYS secret is required/],
+  ];
+  for (const [bill, re] of cases) {
+    assert.throws(
+      () => fromBill(bill),
+      (e: unknown) => e instanceof SetupError && e.exit === 2 && re.test(e.message),
+      String(re),
+    );
+  }
+});
+
+test("upgrade without --version never moves to a tag older than the bill's", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: setBillTag(FIXTURE, "9.0.0") });
+  const r = await cli(["upgrade", "--yes"], w, io);
+  assert.equal(r.code, 2);
+  assert.match(r.out, /tag 9\.0\.0 is newer than this ket-setup .*--version/);
+  assert.equal(r.calls.length, 0);
+  assert.equal(compareTags("0.10.0", "0.9.1"), 1);
+  assert.equal(compareTags("v1.0", "1.0.0"), 0);
+  assert.equal(compareTags("latest", "1.0.0"), null);
+});
+
+// the [app_db] tables `ket migrate` writes (Ket.Migrate.AppDB.bill_update/2) must parse: SQLite takes only `kind`
+test("bill: the [app_db] tables ket migrate writes are accepted", () => {
+  const migrated = (body: string) => FIXTURE.replace('kind = "sqlite"', body);
+  assert.equal(fromBill(migrated('kind = "sqlite"')).appDb.kind, "sqlite");
+  for (const kind of ["postgres", "turso"] as const) {
+    const a = fromBill(
+      migrated(
+        `kind = "${kind}"\nmanaged = false\nurl = { secret = "KET_APP_DB_URL", source = "pasted" }`,
+      ),
+    );
+    assert.deepEqual(a.appDb, { kind, managed: false });
+  }
+  // what ket migrate wrote before the fix: ket-setup refused the whole bill
+  assert.throws(
+    () => fromBill(migrated('kind = "sqlite"\nmanaged = false\npath = "/var/lib/ket/app.db"')),
+    (e: unknown) => e instanceof SetupError && /unknown key/.test(e.message),
+  );
+});

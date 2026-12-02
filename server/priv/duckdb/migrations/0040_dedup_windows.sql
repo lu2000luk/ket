@@ -1,0 +1,1 @@
+-- ket:noop TTLs and settings: TTLs live in Ket.Analytics.Schema (Ket.Analytics.Janitor), DuckDB has no table settings

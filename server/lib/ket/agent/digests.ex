@@ -58,7 +58,7 @@ defmodule Ket.Agent.Digests do
     period_end = usec(opts[:period_end] || truncate_hour(DateTime.utc_now()))
     period_start = DateTime.add(period_end, -@week, :second)
     envs = digest_envs(project)
-    ctx = %{conn: opts[:conn] || Ket.CH.Batch, db: opts[:database] || Anomalies.database()}
+    ctx = %{conn: opts[:conn] || :batch, db: opts[:database] || Anomalies.database()}
 
     facts = %{
       "project" => project.slug,
@@ -334,7 +334,7 @@ defmodule Ket.Agent.Digests do
   end
 
   defp ch(ctx, sql, params) do
-    case Ch.query(ctx.conn, sql, params, settings: [readonly: 2]) do
+    case Ket.Analytics.query({sql, params}, conn: ctx.conn, settings: [readonly: 2]) do
       {:ok, %{rows: rows}} ->
         Enum.map(rows, fn r -> Enum.map(r, &plain/1) end)
 

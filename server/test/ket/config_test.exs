@@ -155,6 +155,59 @@ defmodule Ket.ConfigTest do
              Ket.Config.from_env(%{"KET_SECRET_KEY_BASE" => "short"})
   end
 
+  test "KET_ANALYTICS_DB names a Ket.Analytics backend; duckdb runs on one node with every role (11 §5)" do
+    assert Enum.sort(Ket.Analytics.names()) == [:clickhouse, :doris, :duckdb]
+
+    assert {:ok, c} =
+             Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "duckdb", "KET_DUCKDB_THREADS" => "2"})
+
+    assert {c[:analytics_db], c[:duckdb_path], c[:duckdb_threads]} ==
+             {:duckdb, "/var/lib/ket/analytics.duckdb", 2}
+
+    assert c[:duckdb_backups] == 2
+
+    assert {:error, "KET_ANALYTICS_DB: duckdb runs on one node, but KET_CH_CLUSTER is set"} =
+             Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "duckdb", "KET_CH_CLUSTER" => "c1"})
+
+    assert {:error,
+            "KET_ANALYTICS_DB: duckdb runs on one node with every role, but KET_ROLES is api"} =
+             Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "duckdb", "KET_ROLES" => "api"})
+
+    assert {:error, ~s(KET_ANALYTICS_DB: expected clickhouse or duckdb or doris, got "mongo")} =
+             Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "mongo"})
+
+    # KET_CH_URL is required in production only with clickhouse
+    assert {:error, "KET_CH_URL: required in production" <> _} =
+             Ket.Config.from_env(prod_env(), prod?: true)
+
+    assert {:ok, _} =
+             Ket.Config.from_env(Map.put(prod_env(), "KET_ANALYTICS_DB", "duckdb"), prod?: true)
+  end
+
+  defp prod_env,
+    do: %{
+      "KET_PUBLIC_URL" => "https://ket.test",
+      "KET_SECRET_KEY_BASE" => @secret,
+      "KET_APP_DB_URL" => "postgres://u:p@h/db"
+    }
+
+  @tag :tmp_dir
+  test "preflight: KET_DUCKDB_PATH is absolute and writable", %{tmp_dir: tmp} do
+    duck = &[roles: [:api], analytics_db: :duckdb, duckdb_path: &1]
+    assert :ok = Ket.Config.preflight(duck.(Path.join(tmp, "data/analytics.duckdb")))
+    assert File.dir?(Path.join(tmp, "data"))
+
+    assert {:error, "KET_DUCKDB_PATH: expected an absolute path" <> _} =
+             Ket.Config.preflight(duck.("analytics.duckdb"))
+
+    File.write!(Path.join(tmp, "file"), "")
+
+    assert {:error, "KET_DUCKDB_PATH: " <> msg} =
+             Ket.Config.preflight(duck.(Path.join(tmp, "file/a.duckdb")))
+
+    assert msg =~ "is not writable"
+  end
+
   test "app DB URLs accept every Ket.Repo scheme" do
     for url <- [
           "postgres://u:p@h/db",
@@ -254,5 +307,65 @@ defmodule Ket.ConfigTest do
 
     assert Ket.CH.conn_opts(c[:ch_url])[:hostname] == "ch"
     refute inspect(Ket.Config.redact(c)) =~ "p/a#s"
+  end
+
+  test "KET_DATA_DIR moves the default data paths; set path vars win (11 §5)" do
+    assert {:ok, c} = Ket.Config.from_env(%{})
+    assert {c[:data_dir], c[:app_db_url]} == {"/var/lib/ket", nil}
+
+    assert {:ok, c} =
+             Ket.Config.from_env(%{"KET_DATA_DIR" => "/data/ket/", "KET_WAL_DIR" => "/fast/wal"})
+
+    assert {c[:data_dir], c[:app_db_url], c[:wal_dir], c[:storage_url], c[:geoip_db],
+            c[:symcache_dir]} ==
+             {"/data/ket", "file:/data/ket/app.db", "/fast/wal", "file:///data/ket/objects",
+              "/data/ket/geoip/dbip-city-lite.mmdb", "/data/ket/symcache"}
+
+    # the app DB default satisfies the prod requirement
+    refute match?(
+             {:error, "KET_APP_DB_URL" <> _},
+             Ket.Config.from_env(%{"KET_DATA_DIR" => "/d"}, prod?: true)
+           )
+
+    assert {:error, "KET_DATA_DIR: expected an absolute path" <> _} =
+             Ket.Config.from_env(%{"KET_DATA_DIR" => "data"})
+  end
+
+  @tag :tmp_dir
+  test "KET_SECRETS_DIR files supply unset vars (11 §5)", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "KET_SECRET_KEY_BASE"), String.duplicate("k", 64) <> "
+")
+    File.write!(Path.join(dir, "KET_CH_PASSWORD"), "from-file")
+    File.write!(Path.join(dir, "not_a_var"), "x")
+    File.mkdir_p!(Path.join(dir, "KET_DIR"))
+
+    env = %{"KET_SECRETS_DIR" => dir, "KET_CH_PASSWORD" => "from-env"}
+    assert {:ok, merged} = Ket.Config.with_secrets_dir(env)
+    assert merged["KET_SECRET_KEY_BASE"] == String.duplicate("k", 64)
+    assert merged["KET_CH_PASSWORD"] == "from-env"
+    refute Map.has_key?(merged, "not_a_var") or Map.has_key?(merged, "KET_DIR")
+
+    assert {:ok, %{"KET_CH_PASSWORD" => "from-file"}} =
+             Ket.Config.with_secrets_dir(%{env | "KET_CH_PASSWORD" => " "})
+
+    assert {:ok, %{}} = Ket.Config.with_secrets_dir(%{})
+
+    assert {:error, "KET_SECRETS_DIR: " <> msg} =
+             Ket.Config.with_secrets_dir(%{"KET_SECRETS_DIR" => Path.join(dir, "missing")})
+
+    assert msg =~ "is not readable"
+    assert {:ok, c} = Ket.Config.from_env(merged)
+    assert c[:secrets_dir] == dir
+  end
+
+  # a regular file whose read fails even as root (tests run as root in the dev image)
+  @tag :tmp_dir
+  test "an unreadable KET_SECRETS_DIR file is a config error naming it, not a crash", %{
+    tmp_dir: dir
+  } do
+    File.ln_s!("/proc/self/mem", Path.join(dir, "KET_CH_PASSWORD"))
+
+    assert {:error, "KET_SECRETS_DIR: KET_CH_PASSWORD is not readable" <> _} =
+             Ket.Config.with_secrets_dir(%{"KET_SECRETS_DIR" => dir})
   end
 end

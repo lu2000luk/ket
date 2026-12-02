@@ -71,21 +71,20 @@ defmodule Ket.Users.Links do
   end
 
   defp properties(link, user, opts) do
-    ch = Conn.ch(opts, Ket.CH.Read)
+    ch = Conn.ch(opts, :read)
     {:ok, e} = Conn.uuid(link, "env")
     {:ok, u} = Conn.uuid(user, "usr")
 
-    Ch.query!(
-      ch.conn,
-      """
-      SELECT key, argMax(value, version), toString(argMax(value_type, version))
-      FROM #{ch.db}.user_properties
-      WHERE env_id = {e:UUID} AND (user_id = {u:UUID} OR user_id IN (
-        SELECT from_user_id FROM #{ch.db}.user_id_overrides FINAL
-        WHERE env_id = {e:UUID} AND to_user_id = {u:UUID} AND is_deleted = 0))
-      GROUP BY key HAVING argMax(is_deleted, version) = 0
-      """,
-      %{"e" => e, "u" => u}
+    Ket.Analytics.query!(
+      {"""
+       SELECT key, argMax(value, version), toString(argMax(value_type, version))
+       FROM #{ch.db}.user_properties
+       WHERE env_id = {e:UUID} AND (user_id = {u:UUID} OR user_id IN (
+         SELECT from_user_id FROM #{ch.db}.user_id_overrides FINAL
+         WHERE env_id = {e:UUID} AND to_user_id = {u:UUID} AND is_deleted = 0))
+       GROUP BY key HAVING argMax(is_deleted, version) = 0
+       """, %{"e" => e, "u" => u}},
+      conn: ch.conn
     ).rows
     |> Map.new(fn [k, v, t] -> {k, %{value: v, type: t}} end)
   end

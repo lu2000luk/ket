@@ -11,7 +11,7 @@ defmodule Ket.Users.Subject do
        `user_id_overrides.from_distinct_id`), and their `user_devices` device ids.
 
   Returns plain lists (`usr_` ids, strings, device UUID strings); `Ket.Compliance.Subject` wraps them. ClickHouse:
-  `opts[:conn]`, else `config :ket, Ket.Users, ch:`, else `Ket.CH.Read`.
+  `opts[:conn]`, else `config :ket, Ket.Users, ch:`, else `:read`.
   """
   alias Ket.Error
   alias Ket.Users.Identity
@@ -54,11 +54,14 @@ defmodule Ket.Users.Subject do
   end
 
   defp seeds(env_id, :email, v, opts) do
+    d = Ket.Analytics.dialect()
+    email = d.json_string("value")
+
     sql = """
-    SELECT DISTINCT toString(user_id) FROM user_properties FINAL
+    SELECT DISTINCT #{d.str("user_id")} FROM #{d.final("user_properties")}
     WHERE env_id = {env:UUID} AND key IN ('$email', 'email') AND is_deleted = 0
-      AND (lowerUTF8(JSONExtractString(value)) = lowerUTF8({v:String})
-        OR JSONExtractString(value) IN {h:Array(String)})
+      AND (#{d.lower(email)} = #{d.lower("{v:String}")}
+        OR #{d.in_list(email, "{h:Array(String)}")})
     """
 
     params = %{"env" => env_uuid(env_id), "v" => v, "h" => opts[:hashes] || []}
@@ -97,15 +100,17 @@ defmodule Ket.Users.Subject do
 
   defp distinct_ids(env_id, users, opts) do
     p = %{"env" => env_uuid(env_id), "us" => Enum.map(users, &uuid/1)}
+    d = Ket.Analytics.dialect()
+    us = "{us:Array(UUID)}"
 
     events = """
     SELECT DISTINCT anonymous_id, app_user_id FROM events
-    WHERE env_id = {env:UUID} AND user_id IN {us:Array(UUID)}
+    WHERE env_id = {env:UUID} AND #{d.in_list("user_id", us)}
     """
 
     overrides = """
-    SELECT DISTINCT toString(from_user_id), from_distinct_id FROM user_id_overrides
-    WHERE env_id = {env:UUID} AND (from_user_id IN {us:Array(UUID)} OR to_user_id IN {us:Array(UUID)})
+    SELECT DISTINCT #{d.str("from_user_id")}, from_distinct_id FROM user_id_overrides
+    WHERE env_id = {env:UUID} AND (#{d.in_list("from_user_id", us)} OR #{d.in_list("to_user_id", us)})
       AND from_distinct_id != ''
     """
 
@@ -126,9 +131,11 @@ defmodule Ket.Users.Subject do
   defp devices(_env_id, [], _opts), do: {:ok, []}
 
   defp devices(env_id, users, opts) do
+    d = Ket.Analytics.dialect()
+
     sql = """
-    SELECT DISTINCT toString(device_id) FROM user_devices
-    WHERE env_id = {env:UUID} AND user_id IN {us:Array(UUID)}
+    SELECT DISTINCT #{d.str("device_id")} FROM user_devices
+    WHERE env_id = {env:UUID} AND #{d.in_list("user_id", "{us:Array(UUID)}")}
     """
 
     with {:ok, rows} <-
@@ -137,9 +144,9 @@ defmodule Ket.Users.Subject do
   end
 
   defp query(opts, sql, params) do
-    conn = opts[:conn] || Application.get_env(:ket, Ket.Users, [])[:ch] || Ket.CH.Read
+    conn = opts[:conn] || Application.get_env(:ket, Ket.Users, [])[:ch] || :read
 
-    case Ch.query(conn, sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

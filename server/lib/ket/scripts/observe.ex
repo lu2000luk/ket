@@ -54,7 +54,8 @@ defmodule Ket.Scripts.Observe do
   Records one invocation. `inv` holds `env_id, hook, variant, status, script, deployment_id, trigger_id,
   duration_us` and, when known: `class` (`:request | :post_ack | :background | :durable`), `inv_id`, `script_id`,
   `scv_id`, `version_key`, `capabilities`, `org_id`, `project_id`, `family`, `resp` (what `Runtime.invoke/4`
-  returned), `ctx` (the invoke ctx), `user`, `request_id`, `attempt`.
+  returned), `ctx` (the invoke ctx), `user`, `request_id`, `attempt`, `cache` (`:hit | :miss | :bypass`, the hook
+  output cache of a handler with `deps`, 03 §6.4).
   """
   @spec record(map()) :: :ok
   def record(%{duration_us: us} = inv) do
@@ -67,6 +68,9 @@ defmodule Ket.Scripts.Observe do
     if Writer.running?(), do: store(inv)
     :ok
   end
+
+  defp cache_label(nil), do: ""
+  defp cache_label(outcome), do: Atom.to_string(outcome)
 
   defp store(%{status: :filtered} = inv) do
     Writer.filtered(%{
@@ -115,7 +119,9 @@ defmodule Ket.Scripts.Observe do
       proc: int(resp["proc"]),
       log_lines: 0,
       ctx_ref: ref || "",
-      request_id: to_string(inv[:request_id] || "")
+      request_id: to_string(inv[:request_id] || ""),
+      # 03 §6.4: hit | miss | bypass for handlers with deps, '' otherwise
+      cache: cache_label(inv[:cache])
     }
 
     otel(list(resp["spans"]), row)

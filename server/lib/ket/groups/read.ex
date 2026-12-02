@@ -230,7 +230,7 @@ defmodule Ket.Groups.Read do
     comment = Jason.encode!(%{env_id: ctx.env_id, op: ctx.op})
     settings = Limits.settings(ctx.limits, comment)
 
-    case Ch.query(opts[:conn] || Ket.CH.Read, sql, params, settings: settings) do
+    case Ket.Analytics.query({sql, params}, conn: opts[:conn] || :read, settings: settings) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

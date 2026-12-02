@@ -50,7 +50,7 @@ defmodule Ket.Flags.Lifecycle do
 
   @doc """
   The lifecycle status of every live flag of the project (with `archived: true` archived ones too, status
-  `archived`). Opts: `:now`, `:conn` (ClickHouse, default `Ket.CH.Read`), `:database`, `:archived`.
+  `archived`). Opts: `:now`, `:conn` (ClickHouse, default `:read`), `:database`, `:archived`.
   """
   @spec report(String.t(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
   def report(project_id, opts \\ []) do
@@ -257,7 +257,7 @@ defmodule Ket.Flags.Lifecycle do
   end
 
   defp grouped(opts, params, sql) do
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} ->
         {:ok,
          rows
@@ -271,7 +271,7 @@ defmodule Ket.Flags.Lifecycle do
     end
   end
 
-  # the database `Ket.CH.Migrator` created for KET_CH_URL (`ket` when it names none)
+  # the database `Ket.Analytics.CH.Migrator` created for KET_CH_URL (`ket` when it names none)
   defp database(opts) do
     db =
       opts[:database] ||
@@ -722,7 +722,7 @@ defmodule Ket.Flags.Lifecycle do
 
     params = %{"env" => uuid(env_id), "key" => flag_key, "from" => Date.add(today, 1 - days)}
 
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} ->
         {:ok,
          Enum.map(rows, fn [day, v, units, n] ->

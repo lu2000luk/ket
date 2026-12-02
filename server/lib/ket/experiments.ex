@@ -32,10 +32,11 @@ defmodule Ket.Experiments do
   stats engine and halts a plan on a regression.
 
   ClickHouse: `opts` `:conn`, `:database`, `:canon_fn`, else `config :ket, Ket.Experiments, ch:, database:,
-  canon_fn:` (tests), else `Ket.CH.Batch` and the `KET_CH_URL` database.
+  canon_fn:` (tests), else `:batch` and the `KET_CH_URL` database.
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Actor,
       Ket.Audit,
       Ket.Error,
@@ -1422,11 +1423,11 @@ defmodule Ket.Experiments do
              canon_fn: opts[:canon_fn] || cfg[:canon_fn],
              group_types: Ket.Groups.type_indexes(env.project_id)
            ) do
-      {:ok, %{q: q, conn: opts[:conn] || cfg[:ch] || Ket.CH.Batch}}
+      {:ok, %{q: q, conn: opts[:conn] || cfg[:ch] || :batch}}
     end
   end
 
-  # the database `Ket.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
   defp database do
     case Application.get_env(:ket, :boot, [])[:ch_url] |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"

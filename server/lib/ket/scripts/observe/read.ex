@@ -4,7 +4,7 @@ defmodule Ket.Scripts.Observe.Read do
   Ops. Every value is a bound parameter; ids are TypeIDs in and out (`scr_`, `scv_`, `dpl_`, `inv_`, `usr_`).
   Keyset pagination: newest first, `after` is the previous page's `next`.
 
-  `opts`: `:conn` (default `Ket.CH.Read`), `:database` (default: the `KET_CH_URL` database, `ket`).
+  `opts`: `:conn` (default `:read`), `:database` (default: the `KET_CH_URL` database, `ket`).
   """
 
   alias Ket.Error
@@ -19,7 +19,7 @@ defmodule Ket.Scripts.Observe.Read do
   toString(inv_id), toUnixTimestamp64Milli(ts), toString(script_id), toString(version_id),
   toString(deployment_id), hook, toString(hook_class), toString(runtime), trigger_id, toString(user_id),
   toString(status), error_name, error_message, error_frame, wall_us, queue_us, cpu_us, bridge_calls, bridge_us,
-  effects, attempt, cold, node, proc, log_lines, ctx_ref, request_id
+  effects, attempt, cold, node, proc, log_lines, ctx_ref, request_id, cache
   """
 
   @doc "The invoke statuses stored in `script_invocations.status`."
@@ -366,8 +366,12 @@ defmodule Ket.Scripts.Observe.Read do
 
   defp level_filter(level, conds, params) do
     case Map.fetch(@levels, level) do
+      # by name: an enum's number is ClickHouse's (DuckDB's ENUM has no cast to a number)
       {:ok, n} ->
-        {:ok, ["CAST(level, 'Int8') >= {level:Int8}" | conds], Map.put(params, "level", n)}
+        names = for {name, v} <- @levels, v >= n, do: name
+
+        {:ok, ["has({levels:Array(String)}, toString(level))" | conds],
+         Map.put(params, "levels", Enum.sort(names))}
 
       :error ->
         {:error, Error.new(:invalid_input, "level must be debug, info, warn or error")}
@@ -438,7 +442,8 @@ defmodule Ket.Scripts.Observe.Read do
          proc,
          lines,
          ref,
-         rid
+         rid,
+         cache
        ]) do
     %{
       raw_id: inv,
@@ -466,7 +471,8 @@ defmodule Ket.Scripts.Observe.Read do
       proc: proc,
       log_lines: lines,
       ctx_ref: if(ref == "", do: nil, else: ref),
-      request_id: if(rid == "", do: nil, else: rid)
+      request_id: if(rid == "", do: nil, else: rid),
+      cache: if(cache == "", do: nil, else: cache)
     }
   end
 
@@ -540,7 +546,7 @@ defmodule Ket.Scripts.Observe.Read do
   end
 
   defp query(opts, sql, params) do
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
@@ -548,7 +554,7 @@ defmodule Ket.Scripts.Observe.Read do
     :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
-  @doc "The database `Ket.CH.Migrator` created for `KET_CH_URL` (`ket` when it names none)."
+  @doc "The database `Ket.Analytics.CH.Migrator` created for `KET_CH_URL` (`ket` when it names none)."
   def database(opts \\ []) do
     db =
       opts[:database] ||

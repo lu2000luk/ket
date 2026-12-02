@@ -38,6 +38,7 @@ defmodule Ket.Ops do
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Actor,
       Ket.Agent,
       Ket.AI,
@@ -203,6 +204,7 @@ defmodule Ket.Ops do
     Ket.Ops.AI.RateLimits.Get,
     Ket.Ops.AI.RateLimits.List,
     Ket.Ops.AI.RateLimits.Update,
+    Ket.Ops.Admin.AnalyticsInfo,
     Ket.Ops.Admin.Config,
     Ket.Ops.Admin.Health,
     Ket.Ops.Agent.ChangesGet,
@@ -218,6 +220,9 @@ defmodule Ket.Ops do
     Ket.Ops.Agent.RunsUpdate,
     Ket.Ops.Agent.SettingsGet,
     Ket.Ops.Agent.SettingsUpdate,
+    Ket.Ops.Analytics.Freeze,
+    Ket.Ops.Analytics.FreezeStatus,
+    Ket.Ops.Analytics.Unfreeze,
     Ket.Ops.ApprovalRequests.Approve,
     Ket.Ops.ApprovalRequests.Get,
     Ket.Ops.ApprovalRequests.List,
@@ -679,6 +684,7 @@ defmodule Ket.Ops do
     Ket.Ops.Projects.Update,
     Ket.Ops.ScriptBreakers.List,
     Ket.Ops.ScriptBreakers.Reset,
+    Ket.Ops.ScriptCache.Clear,
     Ket.Ops.ScriptDeadLetters.Discard,
     Ket.Ops.ScriptDeadLetters.List,
     Ket.Ops.ScriptDeadLetters.Retry,

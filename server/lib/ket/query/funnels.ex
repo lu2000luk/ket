@@ -45,8 +45,6 @@ defmodule Ket.Query.Funnels do
   alias Ket.Error
   alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Prop, Range}
 
-  @state "Array(Tuple(Array(UInt64), Array(UInt64)))"
-
   # ---- validation (called from Ket.Query.Validate) ----
 
   @doc """
@@ -234,11 +232,7 @@ defmodule Ket.Query.Funnels do
     top = if ast.breakdown, do: ast.breakdown.limit, else: 1
     first = "fromUnixTimestamp64Milli(toInt64(times[1]), 'UTC')"
 
-    """
-    WITH #{with_sql}
-    SELECT bdv, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
-           entered, converted
-    FROM (
+    body = """
       SELECT bdv, b, toUInt64(countIf(level >= #{a + 1})) AS entered,
              toUInt64(countIf(level >= #{b + 1})) AS converted
       FROM (
@@ -250,8 +244,25 @@ defmodule Ket.Query.Funnels do
           )
         )
       )
-      GROUP BY bdv, b
-      ORDER BY bdv, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{Range.interval_sql(prep.interval)}
+      GROUP BY bdv, b\
+    """
+
+    filled =
+      Ket.Analytics.dialect().fill(
+        body,
+        [{"bdv", "''"}],
+        "b",
+        Range.interval_sql(prep.interval),
+        [{"entered", "0"}, {"converted", "0"}],
+        "\n  "
+      )
+
+    """
+    WITH #{with_sql}
+    SELECT bdv, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
+           entered, converted
+    FROM (
+    #{filled}
     )
     """
   end
@@ -267,7 +278,7 @@ defmodule Ket.Query.Funnels do
            [#{join(for k <- 2..n, do: "if(sum(c#{k}) = 0, NULL, sum(s#{k}) / sum(c#{k}))")}] AS avg_t,
            [#{join(for k <- 2..n, do: "if(sum(c#{k}) = 0, NULL, quantileIfMerge(0.5)(q#{k}))")}] AS med_t
     FROM (
-      SELECT bd, row_number() OVER (ORDER BY c1 DESC, bd ASC) AS rk,
+      SELECT bd, row_number() OVER (ORDER BY countIf(level >= 1) DESC, bd ASC) AS rk,
              #{join(for k <- 1..n, do: "countIf(level >= #{k}) AS c#{k}")},
              #{join(for k <- 2..n, do: "sumIf(d#{k}, level >= #{k}) AS s#{k}, quantileIfState(0.5)(d#{k}, level >= #{k}) AS q#{k}")}
       FROM (
@@ -369,11 +380,10 @@ defmodule Ket.Query.Funnels do
   defp bd_expr(_, _), do: nil
 
   defp tbl(ctx, %{sampling: nil}), do: "#{ctx.database}.events"
-  # the fraction is a validated float: SAMPLE needs a literal, not a param
-  defp tbl(ctx, %{sampling: s}), do: "#{ctx.database}.events SAMPLE #{s}"
+  defp tbl(ctx, %{sampling: s}), do: Ket.Analytics.dialect().sample("#{ctx.database}.events", s)
 
   defp bd_col(nil, _), do: "'' AS b_first"
-  defp bd_col(bdx, c), do: "argMinIf(#{bdx}, ts, #{c}) AS b_first"
+  defp bd_col(bdx, c), do: "#{Ket.Analytics.dialect().arg_min(bdx, "ts", c)} AS b_first"
 
   # ordered and strict: an arrayFold state machine over (ts_ms, step/exclusion bitmask), see the moduledoc.
   # Only users with a first step in the range are read (memory scales with entering users, not all users);
@@ -388,8 +398,6 @@ defmodule Ket.Query.Funnels do
       (steps ++ excl)
       |> Enum.with_index()
       |> Enum.map_join(" + ", fn {{_, c}, b} -> "if(#{c}, #{Bitwise.bsl(1, b)}, 0)" end)
-
-    levels = for i <- 1..n, do: level_sql(i, f, n)
 
     rows = """
             SELECT #{canon} AS u, ts, toUInt32(#{mask}) AS m, #{bdx || "''"} AS bv
@@ -429,16 +437,49 @@ defmodule Ket.Query.Funnels do
            "if(level > #{k}, arrayFirst(x -> x.1 = times[#{k + 1}] AND bitTest(x.2, #{k}), evs).3, '')"}
       end
 
-    inner = """
-          SELECT u, argMinIf(bv, ts, bitTest(m, 0)) AS b_first, #{evs} AS evs,
-            arrayFold((acc, x) -> [#{join(levels)}], evs,
-              arrayResize(CAST([], '#{@state}'), #{n})) AS st
-          FROM (#{rows})
-          GROUP BY u
-          HAVING countIf(bitTest(m, 0)) > 0
-    """
+    b_first = Ket.Analytics.dialect().arg_min("bv", "ts", "bitTest(m, 0)")
 
-    {inner, "arrayCount(c -> notEmpty(c.2), st)", "st[level].2", b0}
+    if Ket.Analytics.capabilities().fold == :udaf,
+      do: udaf(f, n, rows, b_first, evs, b0),
+      else: {
+        """
+              SELECT u, #{b_first} AS b_first, #{evs} AS evs,
+                #{fold_sql(f, n)} AS st
+              FROM (#{rows})
+              GROUP BY u
+              HAVING countIf(bitTest(m, 0)) > 0
+        """,
+        "arrayCount(c -> notEmpty(c.2), st)",
+        "st[level].2",
+        b0
+      }
+  end
+
+  # Doris (11 §7.6): the `ket_funnel` UDAF runs the same state machine over each user's (ts_ms, mask) rows and
+  # returns the furthest attempt's step times, so level = its length. Args: window ms, mode (0 ordered, 1 strict)
+  # and the per-level exclusion masks (`excl_mask/3` for levels 1..n, comma-separated). `evs` rides along only
+  # for an attribution that reads it.
+  defp udaf(f, n, rows, b_first, evs, b0) do
+    mode = if f.order == "strict", do: 1, else: 0
+    masks = Enum.map_join(1..n, ",", &excl_mask(&1, f.exclusions, n))
+    evs_col = if b0 == "b_first", do: "", else: " #{evs} AS evs,"
+
+    {"""
+           SELECT u, #{b_first} AS b_first,#{evs_col}
+             ket_funnel(toInt64(toUnixTimestamp64Milli(ts)), toInt64(m), toInt64(#{f.window_ms}), toInt8(#{mode}), '#{masks}') AS st
+           FROM (#{rows})
+           GROUP BY u
+           HAVING countIf(bitTest(m, 0)) > 0
+     """, "length(st)", "st", b0}
+  end
+
+  @doc false
+  # The ordered/strict state machine over `evs` (time-sorted `(ts_ms, mask)` tuples) for `n` steps and the
+  # funnel options `f` (`order`, `window_ms`, `exclusions`); public for the oracle's differential test (11 §8).
+  def fold_sql(f, n) do
+    levels = for i <- 1..n, do: level_sql(i, f, n)
+    d = Ket.Analytics.dialect()
+    d.fold("(acc, x) -> [#{join(levels)}]", "evs", d.funnel_states(n))
   end
 
   # new (live, reached) for level i (1-based; level i = step i - 1 done)
@@ -466,7 +507,8 @@ defmodule Ket.Query.Funnels do
           "if(bitTest(#{m}, #{i - 1}) AND notEmpty(#{live.(i - 1)}) AND #{t} <= #{live.(i - 1)}[1] + #{f.window_ms}, " <>
             "arrayPushBack(#{live.(i - 1)}, #{t}), #{keep})"
 
-    "(#{nc} AS fl#{i}, if(notEmpty(fl#{i}), fl#{i}, tupleElement(acc[#{i}], 2)))"
+    {first, fl} = Ket.Analytics.dialect().inline_alias(nc, "fl#{i}")
+    "(#{first}, if(notEmpty(#{fl}), #{fl}, tupleElement(acc[#{i}], 2)))"
   end
 
   # exclusion bits that break a live attempt at level i: those between step from_step and to_step
@@ -483,7 +525,7 @@ defmodule Ket.Query.Funnels do
     any = Enum.map_join(steps, " OR ", &elem(&1, 1))
     firsts = for {_, c} <- steps, do: "minIf(toUInt64(toUnixTimestamp64Milli(ts)), #{c})"
     # per step, the value of the user's first event of that step
-    bvs = for {_, c} <- steps, do: "argMinIf(#{bdx || "''"}, ts, #{c})"
+    bvs = for {_, c} <- steps, do: Ket.Analytics.dialect().arg_min(bdx || "''", "ts", c)
 
     b0 =
       case f.attribution do

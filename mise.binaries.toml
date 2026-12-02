@@ -1,0 +1,4 @@
+# Toolchain of the single-file binaries only (11 §11, .github/workflows/binaries.yml): opt in with MISE_ENV=binaries,
+# so a plain `mise install` never downloads it. Burrito 1.6.0 requires exactly this Zig (plus xz on PATH).
+[tools]
+zig = "0.16.0"

@@ -63,7 +63,8 @@ defmodule Ket.Compliance.DSR do
   @spec create(map(), map(), Actor.t()) ::
           {:ok, Request.t(), :created | :existing} | {:error, Error.t()}
   def create(env, attrs, %Actor{} = actor) do
-    with {:ok, type} <- check_type(attrs[:type]),
+    with :ok <- check_backend(),
+         {:ok, type} <- check_type(attrs[:type]),
          {:ok, {kind, value}} <- subject(attrs[:subject]),
          :ok <- check_rectify(type, kind),
          {:ok, region} <- check_region(attrs[:region]) do
@@ -118,6 +119,19 @@ defmodule Ket.Compliance.DSR do
   # a logically complete erasure covers data up to its request only: a new request erases what came after
   defp open("erase"), do: @open -- ["logically_complete"]
   defp open(_type), do: @open
+
+  # shortcut: subject resolution (`Ket.Users.Identity.Store`) still reads ClickHouse SQL, so a request on another
+  # backend would be accepted and stall; refuse it until #194/#207 port the identity reads, then drop this check
+  defp check_backend do
+    if Ket.Analytics.capabilities().name == :clickhouse,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :unsupported_feature,
+           "data subject requests need the ClickHouse analytics database"
+         )}
+  end
 
   defp check_type(t) when t in @types, do: {:ok, t}
   defp check_type(_), do: invalid("type must be one of #{Enum.join(@types, ", ")}")
@@ -506,8 +520,10 @@ defmodule Ket.Compliance.DSR do
 
   @doc """
   `Jobs.PhysicalPurge` (weekly): `APPLY DELETED MASK` on every partition of the DSR stores' tables that holds
-  lightweight-deleted rows, one partition at a time; then every request logically complete before the run started
-  (and with its SweepLate run and no store task left) is `complete`, with its report and webhook. Returns the partitions purged.
+  lightweight-deleted rows, one partition at a time (ClickHouse; DuckDB rebuilds its file once when a DSR write
+  left a mark, `Ket.Analytics.DuckDB.Compact`); then every request logically complete before the run started
+  (and with its SweepLate run and no store task left) is `complete`, with its report and webhook. Returns the
+  partitions (DuckDB: tables) purged.
   """
   @spec physical_purge(keyword()) :: {:ok, non_neg_integer()} | {:error, Error.t()}
   def physical_purge(opts \\ []) do
@@ -519,14 +535,7 @@ defmodule Ket.Compliance.DSR do
           CH.linked_tables()
       )
 
-    sql = """
-    SELECT table, partition_id FROM system.parts
-    WHERE database = currentDatabase() AND active AND has_lightweight_delete AND table IN {ts:Array(String)}
-    GROUP BY table, partition_id ORDER BY table, partition_id
-    """
-
-    with {:ok, %{rows: parts}} <- ch(opts, sql, %{"ts" => tables}),
-         :ok <- apply_masks(opts, parts) do
+    with {:ok, purged} <- purge_tables(opts, tables) do
       for r <-
             Repo.all(
               from(r in Request,
@@ -541,7 +550,33 @@ defmodule Ket.Compliance.DSR do
         notify("dsr.completed", r)
       end
 
-      {:ok, length(parts)}
+      {:ok, purged}
+    end
+  end
+
+  # ClickHouse (`physical_purge: :mask`): every partition holding lightweight-deleted rows; returns how many. Other
+  # backends purge per table (`Ket.Analytics.purge_physical/2`: DuckDB rewrites the tables a delete marked);
+  # returns how many tables were handled.
+  defp purge_tables(opts, tables) do
+    if Ket.Analytics.capabilities().physical_purge == :mask do
+      sql = """
+      SELECT table, partition_id FROM system.parts
+      WHERE database = currentDatabase() AND active AND has_lightweight_delete AND table IN {ts:Array(String)}
+      GROUP BY table, partition_id ORDER BY table, partition_id
+      """
+
+      with {:ok, %{rows: parts}} <- ch(opts, sql, %{"ts" => tables}),
+           :ok <- apply_masks(opts, parts),
+           do: {:ok, length(parts)}
+    else
+      Enum.reduce_while(tables, {:ok, 0}, &purge_table(opts, &1, &2))
+    end
+  end
+
+  defp purge_table(opts, table, {:ok, n}) do
+    case Ket.Analytics.purge_physical(table, conn: CH.conn(opts)) do
+      :ok -> {:cont, {:ok, n + 1}}
+      {:error, e} -> {:halt, {:error, Error.ch_unavailable(__MODULE__, e)}}
     end
   end
 
@@ -560,7 +595,7 @@ defmodule Ket.Compliance.DSR do
   end
 
   defp ch(opts, sql, params, ch_opts \\ []) do
-    case Ch.query(CH.conn(opts), sql, params, ch_opts) do
+    case Ket.Analytics.query({sql, params}, [conn: CH.conn(opts)] ++ ch_opts) do
       {:ok, _} = ok -> ok
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

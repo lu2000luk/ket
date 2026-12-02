@@ -15,6 +15,8 @@
 defmodule BehaviorBench.Gen do
   @moduledoc false
 
+  alias Ket.Analytics.CH.Migrator
+
   def run do
     url = System.get_env("KET_BENCH_CH_URL", "http://ket:ket@127.0.0.1:18123/ket_bench_behavior")
     users = env_int("KET_BENCH_USERS", 10_000_000)
@@ -29,7 +31,7 @@ defmodule BehaviorBench.Gen do
     {:ok, _} = Application.ensure_all_started(:ch)
     {:ok, admin} = Ch.start_link(Keyword.put(opts, :database, "default"))
 
-    Ket.CH.Migrator.run(admin,
+    Migrator.run(admin,
       database: db,
       canon_fn: "ket_canon_" <> db,
       dict_user: opts[:username],

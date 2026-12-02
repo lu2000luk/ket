@@ -1,7 +1,7 @@
 defmodule Ket.GroupsTest do
   # The group type registry, the ingest step to group columns and group_properties rows, and the
   # `groups.list_types` / `groups.get` Ops reading those rows back from ClickHouse.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Groups, Ops, Tenancy}
   alias Ket.Ingest.Rows
@@ -115,10 +115,10 @@ defmodule Ket.GroupsTest do
     assert n == 4
 
     :ok =
-      Ket.CH.insert_rowbinary(
+      Ket.Analytics.insert_encoded(
         "#{c.fx.db}.group_properties",
-        Rows.columns(:group_properties),
         data,
+        columns: Rows.columns(:group_properties),
         conn: c.fx.w
       )
 
