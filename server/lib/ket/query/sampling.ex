@@ -82,8 +82,14 @@ defmodule Ket.Query.Sampling do
   # trends and funnels read their series events only; paths and correlation read every event
   defp events(%{kind: k} = ast, params) when k in ~w(trends funnel) do
     names = Enum.map(ast.series ++ exclusions(ast), & &1.event) |> Enum.uniq()
-    {p, params} = Params.bind(params, names, "Array(String)")
-    {" AND has(#{p}, event)", params}
+
+    # `$any` reads every event
+    if "$any" in names do
+      {"", params}
+    else
+      {p, params} = Params.bind(params, names, "Array(String)")
+      {" AND has(#{p}, event)", params}
+    end
   end
 
   defp events(_, params), do: {"", params}

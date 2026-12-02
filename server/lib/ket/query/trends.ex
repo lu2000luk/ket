@@ -111,7 +111,7 @@ defmodule Ket.Query.Trends do
   # ---- rollup branch ----
 
   defp branch(:rollup, s, i, _ast, prep, ctx, params) do
-    {e, params} = Params.bind(params, s.event, "String")
+    {evs, params} = Filter.event_preds(s.event, params)
 
     agg =
       if s.math == "total",
@@ -121,7 +121,7 @@ defmodule Ket.Query.Trends do
     sql = """
       SELECT toUInt8(#{i}) AS s, '' AS bd, #{Range.bucket_sql(prep.interval, "hour")} AS b, #{agg} AS v
       FROM #{ctx.database}.event_hourly
-      WHERE env_id = {env:UUID} AND event = #{e} AND hour >= from_ts AND hour < to_ts
+      WHERE env_id = {env:UUID}#{Enum.map_join(evs, &(" AND " <> &1))} AND hour >= from_ts AND hour < to_ts
       GROUP BY b
     """
 
@@ -131,8 +131,8 @@ defmodule Ket.Query.Trends do
   # ---- raw branches ----
 
   defp branch(:raw, s, i, ast, prep, ctx, params) do
-    {e, params} = Params.bind(params, s.event, "String")
-    {where, params} = where(s, e, ast, prep, ctx, params)
+    {evs, params} = Filter.event_preds(s.event, params)
+    {where, params} = where(s, evs, ast, prep, ctx, params)
     {bd, from, params} = breakdown(ast.breakdown, ctx, sample_tbl(ctx, ast), params)
 
     src = {bd, from, where}
@@ -170,16 +170,16 @@ defmodule Ket.Query.Trends do
     {sql, params}
   end
 
-  defp where(s, e, ast, prep, ctx, params) do
-    base = ["env_id = {env:UUID}", "event = #{e}", "ts >= from_ts", "ts < to_ts"]
-
-    base =
+  defp where(s, evs, ast, prep, ctx, params) do
+    lower =
       case s.math do
-        m when m in ~w(wau mau) -> List.replace_at(base, 2, "ts >= #{lookback(s.math)}")
+        m when m in ~w(wau mau) -> ["ts >= #{lookback(s.math)}"]
         # first-ever activity: no lower bound
-        "first_time" -> List.delete_at(base, 2)
-        _ -> base
+        "first_time" -> []
+        _ -> ["ts >= from_ts"]
       end
+
+    base = ["env_id = {env:UUID}" | evs] ++ lower ++ ["ts < to_ts"]
 
     base = if ast.exclude_bots, do: base ++ ["is_bot = 0"], else: base
     base = base ++ Groups.actor_where(ctx)
