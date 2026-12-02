@@ -91,7 +91,7 @@ describe("against real workerd", () => {
         }
         if (o === "batch") return { body: { results: b.ops?.map((x) => one(x.op, x.args)) } };
         if (o === "events.trigger" && c.headers["ket-invocation"] === "inv_floating")
-          return { body: { ok: true, data: { id: "evt_1" } }, delayMs: 300 };
+          return { body: { ok: true, data: { id: "evt_1" } }, delayMs: 1500 };
         if (o === "net.fetch") return { body: { ok: true, data: {} } };
         return { body: one(o, b.args ?? {}) };
       },
@@ -165,7 +165,8 @@ describe("against real workerd", () => {
     const t0 = Date.now();
     const r = await h.invoke(key("floating"), { ctx, config }, { inv: "inv_floating" });
     expect(r.json).toMatchObject({ result: "early", pending: 1 });
-    expect(Date.now() - t0).toBeLessThan(280);
+    // the bridge answers after 1.5 s: a wide margin, CI runners are slow
+    expect(Date.now() - t0).toBeLessThan(1000);
     await expect
       .poll(() => h.calls.map(op), { timeout: 5000 })
       .toEqual(["events.trigger", "invocation.complete"]);
