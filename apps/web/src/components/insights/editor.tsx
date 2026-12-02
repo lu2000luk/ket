@@ -49,7 +49,14 @@ import { Progress } from "@/components/ui/progress";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { ApiError, useOpMutation } from "@/lib/api";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { autoInterval, KINDS, normalize, problems, switchKind } from "@/lib/insights/ast";
+import {
+  autoInterval,
+  KINDS,
+  normalize,
+  problems,
+  switchKind,
+  takesInterval,
+} from "@/lib/insights/ast";
 import type { CorrelationRow, InsightKind, InsightQuery, SavedInsight } from "@/lib/insights/types";
 import { useInsightQuery } from "@/lib/insights/use-insight-query";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
@@ -68,6 +75,7 @@ import {
 } from "./options";
 import { type CohortChoice, ResultView, type Viz } from "./result-view";
 import { SeriesEditor } from "./series";
+import { TimeHeatmapOptionsPanel } from "./time-heatmap-options";
 import { useVocab } from "./vocab";
 
 const VIZ: NonNullable<Viz["type"]>[] = ["line", "area", "bar", "stacked", "number", "table"];
@@ -124,7 +132,7 @@ export function InsightEditor({
   const issues = useMemo(() => problems(run), [run]);
   // "auto" interval: the bucket that fits the chart width (08 §2.2 rule 1)
   const sent = useMemo<InsightQuery>(() => {
-    if (run.interval || run.kind === "paths" || run.kind === "funnel_correlation") return run;
+    if (run.interval || !takesInterval(run.kind)) return run;
     return { ...run, interval: autoInterval(run.date_range, main.current?.clientWidth || 800) };
   }, [run]);
   const result = useInsightQuery(env.id, sent, { enabled: issues.length === 0 });
@@ -187,6 +195,8 @@ export function InsightEditor({
         return <RetentionOptionsPanel q={q} set={set} />;
       case "paths":
         return <PathsOptionsPanel q={q} set={set} vocab={vocab} />;
+      case "time_heatmap":
+        return <TimeHeatmapOptionsPanel q={q} set={set} vocab={vocab} />;
       default:
         return null;
     }
@@ -442,6 +452,7 @@ export function InsightEditor({
                     timeZone={(result.data as { timezone?: string }).timezone ?? project.timezone}
                     onCohort={can(project, "cohorts:write") ? setCohort : undefined}
                     onExclude={q.kind === "funnel_correlation" ? onExclude : undefined}
+                    math={q.series?.[0]?.math}
                   />
                 </div>
               )}
