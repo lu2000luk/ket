@@ -152,9 +152,20 @@ SETTINGS group_by_use_nulls = 1, log_comment = {lc:String}
 
 Planner: `event_hourly` (02 §7.5) serves `math: total` with only event filters, bots excluded and no segment filters, **when the zone's offset is a whole hour for the whole range** (the UTC hour buckets then map exactly to local hours; Asia/Kolkata, Asia/Kathmandu or Australia/Adelaide read raw events). DuckDB reads its exploded rollup and Doris its aggregate table the same way (11 §7.3, §7.4). Sampling follows 02 §10.4 (`meta.sampled`, values scaled). The cache key includes the zone and the week start is not part of it (display only).
 
+**As built (#280).** `Ket.Query.TimeHeatmap` compiles, `Ket.Insights.TimeHeatmap` shapes; the differences from the text above:
+
+- The grouping sets are written `GROUP BY CUBE(r, c)` (the same sets `(r, c), (r), (c), ()` on all three dialects; the Doris rewrite reads a bare `(r, c)` as a tuple) over an inner `SELECT` that projects `r`, `c`, the measure input and one boolean column per segment; a rolled-up key is NULL (ClickHouse `group_by_use_nulls = 1`), so no `grouping()` marker is needed.
+- Keys are integers everywhere: `date_hour` rows are the local day number, `calendar` columns the ISO week index `(day number + 3) div 7`; the shaper returns them as ISO dates (`calendar` columns are the weeks' Mondays). DuckDB gained `toHour`, `toDayOfMonth`, `toDayOfWeek` macros in `priv/duckdb/compat.sql`; Doris already rewrote them.
+- `average`: the inner query groups per occurrence key (`intDiv(epoch + s, 3600)`, `s` the zone's sub-hour offset at the range start, so a +05:30 hour or a fall-back 01:00 is one key each; the local day for `calendar`), an occurrence without a matching event is 0. Cells divide by their occurrences; row, column and grand totals divide by the local days they span ("per day"). The range and the occurrences are resolved in Elixir (`bounds/1`, `occurrences/4`) the way `Range.with_sql/4` resolves them in the database.
+- `timezone` default `project` ignores `date_range.timezone`; `viewer` takes it (falling back to the project's); an IANA name is fixed. `meta` carries `timezone`, `timezone_source` (`viewer`, `project`, `zone`), `project_timezone`, `aggregate`, `plans`, `rollup`, `sampled`.
+- Added: `time_heatmap.weekend` (ISO days, default `[6, 7]`): the client sends its locale's weekend so the `weekday_band`/`weekend` rules match the viewer's week. Summary facts: `band` is the first and last hour (inclusive); `peak_day` carries `date` (and `col` for `date_hour`, the busiest day's busiest hour), `weekend` carries `col` and `share`. The `sparse` threshold reads events (the per-day `average` total times the days).
+- Explicit `sampling` works for `total`/`sum` (scaled); automatic sampling does not apply to the kind. `compare`, `formula` and `breakdown` are rejected. Series event `$any` also works in trends (raw and `event_hourly`), and the auto-sampling estimate then reads every event.
+
 ### 3.8 SQL insights and other sources
 
 A SQL insight (02 §10.9) gets `viz: {"type": "time_heatmap", "axes": "weekday_hour", "row": "dow", "col": "hour", "value": "n", "segment": "kind"?}` and returns those columns; KetQL gains `{tz}` (the viewer or project zone, bound like `{date_from}`) so `toDayOfWeek(timestamp, 0, {tz})` works on every dialect's translation. Marginals and the summary are then computed by Ket from the cells (sums; the builder says so for distinct counts). This covers `ai_requests`, `crashes`, `feedback`, `otel_*` and any table in `ket_sql`.
+
+**As built (#280).** KetQL `{tz}` binds `variables.tz`, else the project's zone (the SQL Ops pass it), else UTC. `insights.run` of a SQL insight whose `viz.type` is `time_heatmap` adds `time_heatmap` to the SQL result: the §3.5 shape from the `row`/`col`/`value`/`segment` columns (optional `axes`, `weekend`), with summed totals and the summary (`calendar` SQL results get none: their keys are free text).
 
 ### 3.9 Chart (`components/charts/time-heatmap.tsx`)
 
