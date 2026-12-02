@@ -63,6 +63,13 @@ defmodule Ket.Application do
   end
 
   defp standalone_server(boot) do
+    # Burrito boots with `-s elixir start_cli` and no `--no-halt`: once boot ends, Kernel.CLI runs the empty argv and
+    # halts after its at_exit hooks, so this one holds it (`ket-server stop` ends the VM through init:stop instead)
+    System.at_exit(fn
+      0 -> Process.sleep(:infinity)
+      _ -> :ok
+    end)
+
     case Standalone.start_distribution(System.get_env(), boot[:data_dir]) do
       :ok -> :ok
       {:error, message} -> Logger.warning("ket-server remote is unavailable: " <> message)

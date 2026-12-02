@@ -37,7 +37,8 @@ defmodule Ket.MixProject do
         linux_x64: [os: :linux, cpu: :x86_64] ++ native,
         linux_arm64: [os: :linux, cpu: :aarch64] ++ native,
         macos_arm64: [os: :darwin, cpu: :aarch64] ++ native
-      ]
+      ],
+      extra_steps: [build: [pre: [Ket.MixProject.MuslStub]]]
     ]
   end
 
@@ -122,5 +123,15 @@ defmodule Ket.MixProject do
       # the agent eval cases (07 §6, bench/agent-evals/cases/*.yaml); already locked through mix_audit
       {:yaml_elixir, "~> 2.12.2", only: [:dev, :test]}
     ]
+  end
+end
+
+defmodule Ket.MixProject.MuslStub do
+  @moduledoc false
+  # Burrito 1.6.0's Linux wrapper always embeds src/musl-runtime.so but only fetches it for its own precompiled musl
+  # ERTS; ours is the runner's glibc ERTS, so an empty file lets zig build (no musl path is set, it is never written)
+  def execute(context) do
+    File.touch!(Path.join([context.self_dir, "src", "musl-runtime.so"]))
+    context
   end
 end
