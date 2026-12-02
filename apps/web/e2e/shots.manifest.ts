@@ -377,6 +377,31 @@ const adminSettingsOps = (info: unknown) => ({
   },
   "vault.status": { backend: "keyring", active_kid: "k1", kids: [{ kid: "k1", values: 12 }] },
   "plugins.list": { enabled: false, plugins: [] },
+  "instance_settings.get": {
+    restart_allowed: false,
+    settings: [
+      {
+        key: "workerd_procs",
+        env_var: "KET_WORKERD_PROCS",
+        type: "integer",
+        min: 1,
+        unit: null,
+        value: 4,
+        default: 1,
+        source: "instance",
+        restart: true,
+      },
+      {
+        key: "scripts_allow_http",
+        env_var: "KET_SCRIPTS_ALLOW_HTTP",
+        type: "bool",
+        value: true,
+        default: false,
+        source: "env",
+        restart: false,
+      },
+    ],
+  },
 });
 const sqlSchema = (dialect: string) => ({
   dialect,
