@@ -433,6 +433,79 @@ export const sqlChartShots = (me: unknown): Shot[] =>
     },
   }));
 
+// inline query help (15 §8.1): an Optimize proposal as a diff, and an explanation by line ranges
+const ASSIST_QUERY = [
+  "SELECT *",
+  "FROM (SELECT * FROM events)",
+  "WHERE event = 'signup'",
+  "  AND timestamp >= now() - INTERVAL 7 DAY",
+].join("\n");
+const assistAnswer = (over: Record<string, unknown>) => ({
+  task: "optimize",
+  target: "editor",
+  status: "ok",
+  query: [
+    "SELECT timestamp, user_id",
+    "FROM events",
+    "WHERE timestamp >= now() - INTERVAL 7 DAY",
+    "  AND event = 'signup'",
+  ].join("\n"),
+  dialect: "ketql",
+  state: null,
+  sql: "SELECT …",
+  summary: "Filters on timestamp first and reads two columns instead of every column.",
+  explanation: [],
+  confidence: 0.86,
+  validated: true,
+  repaired: false,
+  errors: [],
+  estimate: { rows: 81920, marks: 10, parts: 2 },
+  baseline_estimate: { rows: 9_000_000, marks: 1100, parts: 12 },
+  escalation: null,
+  handoff: null,
+  cost_micros: 310,
+  ...over,
+});
+export const sqlAssistShots = (me: unknown): Shot[] =>
+  (
+    [
+      ["sql-assist-optimize", "Optimize", assistAnswer({})],
+      [
+        "sql-assist-explain",
+        "Explain",
+        assistAnswer({
+          task: "explain",
+          query: null,
+          estimate: null,
+          baseline_estimate: null,
+          summary: "Recent signups, every column.",
+          explanation: [
+            {
+              from_line: 1,
+              to_line: 2,
+              text: "Reads every column of every event through a subquery.",
+            },
+            { from_line: 3, to_line: 4, text: "Keeps signups from the last 7 days." },
+          ],
+        }),
+      ],
+    ] as const
+  ).map(([name, item, answer]) => ({
+    area: "insights",
+    name,
+    route: `${BASE}/sql`,
+    ops: { ...sqlOps, "sql.assist": answer },
+    me: withPii(me),
+    storage: {
+      "ket:sql:draft:env_production": JSON.stringify({ query: ASSIST_QUERY, dialect: "ketql" }),
+    },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Assist" }).click();
+      await page.getByRole("menuitem", { name: item }).click();
+      await page.getByRole("button", { name: "Dismiss" }).waitFor();
+    },
+  }));
+
 export const insightShots = (me: unknown): Shot[] => [
   { area: "insights", name: "list", route: `${BASE}/insights`, ops: insightsOps },
   { area: "insights", name: "list-empty", route: `${BASE}/insights`, ops: empty },
@@ -477,4 +550,5 @@ export const insightShots = (me: unknown): Shot[] => [
     me: withPii(me),
   },
   ...sqlChartShots(me),
+  ...sqlAssistShots(me),
 ];

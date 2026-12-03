@@ -22,6 +22,8 @@ export interface EditorHandle {
   /** Replaces the whole text (history, saved query, new) as one undoable edit. */
   setText(text: string): void;
   focus(): void;
+  /** The selected text ("" when nothing is selected). */
+  selection?(): string;
 }
 
 export interface SqlEditorProps {
@@ -112,6 +114,11 @@ export default function SqlEditor(props: SqlEditorProps) {
         const sel = editor.getSelection();
         if (sel) editor.executeEdits("schema", [{ range: sel, text, forceMoveMarkers: true }]);
         editor.focus();
+      },
+      selection() {
+        const sel = editor.getSelection();
+        const model = editor.getModel();
+        return sel && model ? model.getValueInRange(sel) : "";
       },
       setText(text) {
         const model = editor.getModel();
