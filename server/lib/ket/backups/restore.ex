@@ -463,7 +463,13 @@ defmodule Ket.Backups.Restore do
       analytics: Keyword.get_lazy(run.opts, :analytics, &live_side/0)
     }
 
+    # a resumed run already passed these checks and may have loaded part of the scope
+    started? = version != nil and checkpoints(app, run.id) != %{}
+
     case {run.p.mode, scope.kind} do
+      _ when started? ->
+        {:ok, t}
+
       {"empty", :instance} ->
         if version != nil and orgs(app) > 0,
           do:
@@ -682,12 +688,7 @@ defmodule Ket.Backups.Restore do
   end
 
   defp checkpoints(app, id) do
-    state =
-      try do
-        Loader.on(app, fn -> Copy.run_state(app, id) end)
-      rescue
-        _ -> nil
-      end
+    state = if runs_table?(app), do: Loader.on(app, fn -> Copy.run_state(app, id) end)
 
     case state do
       {^id, map} ->
@@ -699,6 +700,17 @@ defmodule Ket.Backups.Restore do
         %{}
     end
   end
+
+  # asked first: a failed query would abort an enclosing Postgres transaction
+  defp runs_table?(%{dialect: :postgres} = app),
+    do: AppDB.query!(app, "SELECT to_regclass('ket_migrate_runs') IS NOT NULL").rows == [[true]]
+
+  defp runs_table?(app),
+    do:
+      AppDB.query!(
+        app,
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'ket_migrate_runs'"
+      ).rows == [[1]]
 
   defp ctx(run, v, t, deferred, write?, done) do
     %{
@@ -949,7 +961,7 @@ defmodule Ket.Backups.Restore do
 
     sample_diffs =
       for {table, rows} <- acc.samples,
-          not Copy.rows_present?(t.app, acc.specs[table], rows),
+          not Loader.on(t.app, fn -> Copy.rows_present?(t.app, acc.specs[table], rows) end),
           do: %{"table" => table, "reason" => "sampled rows differ"}
 
     analytics_diffs =
@@ -1047,12 +1059,12 @@ defmodule Ket.Backups.Restore do
 
   # restore.started / restore.finished after the load, so the record of the restore survives it (13 §8.7)
   defp audit(run, report) do
-    for org <- audit_orgs(run), {op, at} <- [{"restore.started", run.started_at}, {"restore.finished", nil}] do
+    for org <- audit_orgs(run, report), {op, at} <- [{"restore.started", run.started_at}, {"restore.finished", nil}] do
       safely(fn ->
         Ket.Audit.record(%{
           org_id: org,
-          project_id: run.p.scope && run.p.scope.project_id,
-          env_id: run.p.scope && run.p.scope.env_id,
+          project_id: report["scope"]["project_id"],
+          env_id: report["scope"]["env_id"],
           actor_kind: "system",
           actor_id: run.p.created_by,
           op: op,
@@ -1074,11 +1086,12 @@ defmodule Ket.Backups.Restore do
     :ok
   end
 
-  defp audit_orgs(%{p: %{org_id: org}}) when is_binary(org), do: [org]
+  # the restore's org, else the scope's (the backup's own), else every org of an instance restore
+  defp audit_orgs(%{p: %{org_id: org}}, _report) when is_binary(org), do: [org]
+  defp audit_orgs(_run, %{"scope" => %{"org_id" => org}}) when is_binary(org), do: [org]
+  defp audit_orgs(%{p: %{scope: %{org_id: org}}}, _report) when is_binary(org), do: [org]
 
-  defp audit_orgs(%{p: %{scope: %{org_id: org}}}) when is_binary(org), do: [org]
-
-  defp audit_orgs(_run) do
+  defp audit_orgs(_run, _report) do
     for [id] <- Ket.Repo.query!("SELECT id FROM orgs").rows, do: Ket.ID.encode("org", Filter.raw(id))
   rescue
     _ -> []
@@ -1224,7 +1237,7 @@ defmodule Ket.Backups.Restore do
       error: error
     }
 
-    for org <- audit_orgs(run) do
+    for org <- audit_orgs(run, report || %{}) do
       safely(fn ->
         Ket.Webhooks.enqueue_org(type, org, %Ket.Actor{kind: :system, id: "system"}, object)
       end)

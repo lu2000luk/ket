@@ -265,7 +265,7 @@ defmodule Ket.Ops.Restores.Create do
            Schemas.instance_admin(
              actor,
              target,
-             input.mode == "empty" or (scope && scope.kind == :instance)
+             input.mode == "empty" or (scope != nil and scope.kind == :instance)
            ),
          :ok <- confirm_skip(input, scope),
          {:ok, backup} <- source(target, input),

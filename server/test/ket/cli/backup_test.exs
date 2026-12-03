@@ -88,6 +88,6 @@ defmodule Ket.CLI.BackupTest do
 
   test "help lists the backup command" do
     {0, out, _} = run(["help"])
-    assert out =~ "  backup inspect <file>"
+    assert out =~ "  backup create [--scope S]"
   end
 end
