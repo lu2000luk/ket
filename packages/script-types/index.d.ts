@@ -1176,7 +1176,7 @@ declare global {
       /** Runs a saved insight in this env as the script (capability insights: "read"; SQL insights too; PII-tagged values masked unless pii). */
       run(id: string, opts?: InsightRunOptions): Promise<InsightTable & { readonly meta: JsonObject }>;
       /** A saved insight or a dashboard as a file (R-33, 15 §6), ≤ 8 MiB; pass it as Discord files or Slack attachments. */
-      export(target: { insight: string } | { dashboard: string }, opts: InsightExportOptions): Promise<KetFile>;
+      export(target: { insight: string } | { dashboard: string } | { report: string }, opts: InsightExportOptions): Promise<KetFile>;
     }
 
     // ───────── Connectors (utils.app.db) ─────────
