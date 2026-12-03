@@ -29,7 +29,10 @@ export interface SavedInsight {
   project_id: string;
   name: string;
   description: string | null;
-  query: InsightQuery | ({ kind: "sql" } & Record<string, unknown>);
+  query:
+    | InsightQuery
+    | ({ kind: "sql" } & Record<string, unknown>)
+    | ({ kind: "otel_metric" } & Record<string, unknown>);
   view_name: string | null;
   /** owner item 3n */
   icon?: IconSpec | null;

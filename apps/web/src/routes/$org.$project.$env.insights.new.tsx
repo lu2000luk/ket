@@ -1,8 +1,10 @@
 // `/insights/new?kind=…&q=…` (08 §2.5): the builder for a new insight; its state lives in `?q=` so a half-built
-// insight survives reloads and can be shared as a link. `?kind=sql` is the SQL editor's job: it redirects to `/sql`.
+// insight survives reloads and can be shared as a link. `?kind=sql` is the SQL editor's job: it redirects to `/sql`;
+// `?kind=otel_metric` opens the OpenTelemetry metric builder.
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { InsightEditor } from "@/components/insights/editor";
+import { blankMetricQuery, MetricInsightEditor } from "@/components/otel/metric-editor";
 import { NoAccess } from "@/components/states";
 import { decodeQuery, normalize } from "@/lib/insights/ast";
 import type { InsightQuery } from "@/lib/insights/types";
@@ -37,6 +39,16 @@ function NewInsight() {
     [navigate],
   );
   if (!can(project, "insights:read")) return <NoAccess />;
+  if (search.kind === "otel_metric")
+    return (
+      <MetricInsightEditor
+        key={env.id}
+        org={org}
+        project={project}
+        env={env}
+        initial={blankMetricQuery()}
+      />
+    );
   return (
     <InsightEditor
       key={env.id}
