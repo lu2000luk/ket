@@ -30,9 +30,11 @@ defmodule Ket.Ops.Dashboards.Runner do
 
   alias Ket.{Authz, Error, Ops}
   alias Ket.Insights.{Async, Saved, TileCache, Widgets}
+  alias Ket.Ops.SQL.Common
   alias Ket.Query.Ctx
 
   @fresh_ms 60_000
+  @audited ~w(sql.query insights.run)
   @epoch ~U[2000-01-01 00:00:00Z]
   @hours %{"1h" => 1, "24h" => 24, "7d" => 168, "30d" => 720, "90d" => 2160}
   @no_interval ~w(paths funnel_correlation)
@@ -61,9 +63,9 @@ defmodule Ket.Ops.Dashboards.Runner do
 
     planned =
       Enum.map(tiles, fn t ->
-        case {tile_calls(t, vars, target, now), tile_calls(t, vars, target, @epoch)} do
-          {{:ok, calls}, {:ok, keys}} -> {t["id"], Enum.zip(calls, keys)}
-          {{:error, e}, _} -> {t["id"], {:error, e}}
+        case tile_pairs(t, vars, target, now) do
+          {:ok, pairs} -> {t["id"], pairs}
+          {:error, e} -> {t["id"], {:error, e}}
         end
       end)
 
@@ -79,6 +81,23 @@ defmodule Ket.Ops.Dashboards.Runner do
       end)
 
     {out, groups}
+  end
+
+  # each call at `now` paired with its cache-key form at the epoch; a saved insight is read once for both
+  defp tile_pairs(%{"type" => ty} = t, vars, target, now) when ty in ~w(insight stat view) do
+    with {:ok, ins} <- Saved.get(target.project_id, t["insight_id"]),
+         do:
+           {:ok,
+            Enum.zip(
+              insight_calls(ins, t, vars, target, now),
+              insight_calls(ins, t, vars, target, @epoch)
+            )}
+  end
+
+  defp tile_pairs(t, vars, target, now) do
+    {:ok, calls} = tile_calls(t, vars, target, now)
+    {:ok, keys} = tile_calls(t, vars, target, @epoch)
+    {:ok, Enum.zip(calls, keys)}
   end
 
   # web calls merge into one per base input; every other call is its own group, identical ones shared
@@ -483,6 +502,7 @@ defmodule Ket.Ops.Dashboards.Runner do
     keyed = Enum.map(groups, &Map.put(&1, :cache_key, cache_key(target.env_id, &1.key, fp)))
 
     {inline, todo, background} = from_cache(keyed, opts[:refresh] == true, opts[:swr] == true)
+    audit_cached(keyed, inline, actor, target)
 
     run_opts = %{
       actor: actor,
@@ -514,6 +534,31 @@ defmodule Ket.Ops.Dashboards.Runner do
     end)
   end
 
+  # raw SQL rows served from the cache still get this caller's sensitive-read audit row (06 §5.9), as a run would
+  defp audit_cached(groups, inline, actor, target) do
+    for %{op: op} = g <- groups, op in @audited, Map.has_key?(inline, g.id) do
+      Common.audit(
+        actor,
+        [target: target],
+        op,
+        audit_query(g, target),
+        {:cached, inline[g.id].result}
+      )
+    end
+
+    :ok
+  end
+
+  defp audit_query(%{op: "insights.run", input: input}, target) do
+    case Saved.get(target.project_id, input["id"]) do
+      {:ok, %{query: q}} -> %{query: q["query"], dialect: q["dialect"]}
+      _ -> %{}
+    end
+  end
+
+  defp audit_query(%{input: input}, _target),
+    do: %{query: input["query"], dialect: input["dialect"]}
+
   # one refresher per key and node: a key someone else refreshes is left to them
   defp refresh_later(g, bg), do: if(TileCache.claim(g.cache_key), do: bg ++ [g], else: bg)
 
@@ -533,63 +578,81 @@ defmodule Ket.Ops.Dashboards.Runner do
 
   defp start([], [], _env, _opts, _wait), do: %{}
 
+  # Groups run without handles; only those still running when `wait_ms` ends open one (the per-node cap of
+  # `Async.open/2` is shared by every caller), and the worker fulfils them from then on.
   defp start(todo, background, env, opts, wait_ms) do
-    {opened, refused} = open_handles(todo, env)
     ref = make_ref()
     listening = :atomics.new(1, [])
     to = {self(), ref, listening}
-    items = opened ++ Enum.map(background, &{&1, nil})
-    ids = for {_, id} <- opened, do: id
+    items = Enum.map(todo, &{&1, false}) ++ Enum.map(background, &{&1, true})
 
     work =
       Ket.Analytics.bind(fn ->
-        Async.attach(ids, self())
-
         items
-        |> Task.async_stream(fn {g, id} -> {g, id, run_group(g, opts)} end,
+        |> Task.async_stream(fn {g, bg?} -> {g, bg?, run_group(g, opts)} end,
           max_concurrency: opts.limit,
           ordered: false,
           timeout: :infinity
         )
-        |> Enum.each(&deliver(&1, to))
+        |> Enum.reduce({%{}, nil}, &deliver(&1, to, &2))
+        |> hand_over(ref)
       end)
 
-    {:ok, _} = Async.spawn_task(work)
+    {:ok, worker} = Async.spawn_task(work)
     deadline = System.monotonic_time(:millisecond) + wait_ms
-    got = collect(ref, length(opened), deadline, %{})
+    got = collect(ref, length(todo), deadline, %{})
     :atomics.put(listening, 1, 1)
-    flush(ref)
+    got = drain(ref, got)
 
-    opened
-    |> Map.new(fn {g, id} ->
-      case got[g.id] do
-        nil ->
-          {g.id, %{op: g.op, status: "running", query_id: id}}
-
-        res ->
-          Async.drop(id)
-          {g.id, outcome(g, res)}
-      end
-    end)
-    |> Map.merge(refused)
+    {handles, out} = Enum.reduce(todo, {%{}, %{}}, &settle(&1, got[&1.id], env, &2))
+    send(worker, {ref, :handles, handles})
+    out
   end
 
-  defp open_handles(todo, env) do
-    Enum.reduce(todo, {[], %{}}, fn g, {ok, no} ->
-      case Async.open(env, :insights) do
-        {:ok, id} -> {ok ++ [{g, id}], no}
-        {:error, e} -> {ok, Map.put(no, g.id, failed(g, e))}
-      end
-    end)
+  defp settle(g, nil, env, {hs, out}) do
+    case Async.open(env, :insights) do
+      {:ok, id} ->
+        {Map.put(hs, g.id, id), Map.put(out, g.id, %{op: g.op, status: "running", query_id: id})}
+
+      {:error, e} ->
+        {hs, Map.put(out, g.id, failed(g, e))}
+    end
   end
 
-  # a background refresh has no handle; the caller hears of a handle's result while it still waits
-  defp deliver({:ok, {_g, nil, _res}}, _to), do: :ok
+  defp settle(g, res, _env, {hs, out}), do: {hs, Map.put(out, g.id, outcome(g, res))}
 
-  defp deliver({:ok, {g, id, res}}, {caller, ref, listening}) do
-    Async.fulfil(id, res)
+  # a background refresh has nobody to tell; the caller hears of a result while it still waits, and every
+  # result is kept until the caller says which groups got handles
+  defp deliver({:ok, {_g, true, _res}}, _to, st), do: st
+
+  defp deliver({:ok, {g, false, res}}, {caller, ref, listening}, {results, handles}) do
     if :atomics.get(listening, 1) == 0, do: send(caller, {ref, g.id, res})
-    :ok
+
+    {Map.put(results, g.id, res), handles || take_handles(ref, 0)}
+    |> fulfil_known()
+  end
+
+  defp hand_over({_results, nil} = st, ref),
+    do: fulfil_known(put_elem(st, 1, take_handles(ref, 30_000)))
+
+  defp hand_over(st, _ref), do: fulfil_known(st)
+
+  defp take_handles(ref, wait) do
+    receive do
+      {^ref, :handles, handles} ->
+        Async.attach(Map.values(handles), self())
+        handles
+    after
+      wait -> nil
+    end
+  end
+
+  defp fulfil_known({results, nil}), do: {results, nil}
+
+  defp fulfil_known({results, handles}) do
+    {now, later} = Map.split(results, Map.keys(handles))
+    Enum.each(now, fn {gid, res} -> Async.fulfil(handles[gid], res) end)
+    {later, handles}
   end
 
   defp collect(_ref, 0, _deadline, acc), do: acc
@@ -604,11 +667,12 @@ defmodule Ket.Ops.Dashboards.Runner do
     end
   end
 
-  defp flush(ref) do
+  # results sent before the caller stopped listening are still used
+  defp drain(ref, acc) do
     receive do
-      {^ref, _, _} -> flush(ref)
+      {^ref, gid, res} -> drain(ref, Map.put(acc, gid, res))
     after
-      0 -> :ok
+      0 -> acc
     end
   end
 

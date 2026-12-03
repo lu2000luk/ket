@@ -6,7 +6,7 @@ defmodule Ket.Ops.DashboardRunTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.Insights.{TileCache, Views, Widgets}
+  alias Ket.Insights.{Async, TileCache, Views, Widgets}
   alias Ket.Ops.Dashboards.{Jobs, Run, Runner}
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
@@ -65,8 +65,8 @@ defmodule Ket.Ops.DashboardRunTest do
   defp age_all,
     do:
       for(
-        {k, r, at} <- :ets.tab2list(:ket_tile_cache),
-        do: :ets.insert(:ket_tile_cache, {k, r, at - 61_000})
+        {k, r, at, size} <- :ets.tab2list(:ket_tile_cache),
+        do: :ets.insert(:ket_tile_cache, {k, r, at - 61_000, size})
       )
 
   defp target(c),
@@ -262,6 +262,57 @@ defmodule Ket.Ops.DashboardRunTest do
     assert pa.hidden_tiles == 1
     refute Enum.any?(pa.tiles, &(&1.id == "activity"))
     refute Enum.any?(calls(), &(elem(&1, 0) == "audit.list"))
+  end
+
+  test "callers with other permissions never share cache entries", c do
+    assert {:ok, _} = run(c, :owner, %{"id" => "overview"}, call: recorder())
+    assert calls() != []
+
+    # the project admin lacks audit:read: another fingerprint, so nothing the owner cached is served to them
+    assert {:ok, pa} = run(c, :padmin, %{"id" => "overview"}, call: recorder())
+    assert map_size(pa.groups) > 0
+    refute Enum.any?(Map.values(pa.groups), & &1.cached)
+    assert length(calls()) == map_size(pa.groups)
+  end
+
+  test "a cached raw SQL tile still writes the caller's sensitive-read audit row", c do
+    {:ok, d} =
+      Ops.run("dashboards.create", c.owner, %{
+        "project_id" => c.p.id,
+        "name" => "Raw",
+        "tiles" => [
+          %{"id" => "s", "type" => "query", "query" => %{"kind" => "sql", "query" => "SELECT 1"}}
+        ]
+      })
+
+    assert {:ok, _} = run(c, :owner, %{"id" => d.id}, call: recorder())
+    assert [{"sql.query", _}] = calls()
+    assert {:ok, again} = run(c, :owner, %{"id" => d.id}, call: recorder())
+    assert calls() == []
+    assert [%{op: "sql.query", cached: true}] = Map.values(again.groups)
+
+    assert [entry] =
+             Repo.all(from e in Ket.Audit.Entry, where: e.op == "read:sql.query")
+
+    assert entry.actor_id == c.owner.id and entry.env_id == c.env.id
+    assert entry.changes["outcome"] == [nil, "cached"]
+
+    assert entry.changes["query_sha256"] ==
+             [nil, :crypto.hash(:sha256, "SELECT 1") |> Base.encode16(case: :lower)]
+  end
+
+  test "handles open only for groups still running at wait_ms, so a full handle cap does not fail fast groups",
+       c do
+    ids = for _ <- 1..200, do: elem(Async.open(c.env.id, :insights), 1)
+    on_exit(fn -> Enum.each(ids, &Async.drop/1) end)
+
+    assert {:ok, out} =
+             run(c, :owner, %{"id" => "overview", "wait_ms" => 5000, "refresh" => true},
+               call: recorder()
+             )
+
+    assert map_size(out.groups) > 0
+    assert Enum.all?(Map.values(out.groups), &(&1.status == "done"))
   end
 
   test "warm-up: views opened in the last 7 days are run as the system, staggered", c do

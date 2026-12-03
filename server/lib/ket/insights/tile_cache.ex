@@ -7,8 +7,10 @@ defmodule Ket.Insights.TileCache do
       refreshes it in the background. Entries are dropped 24 h after they were written.
     * `claim/1` lets one process refresh a key at a time (a claim lapses after 2 minutes, so a crashed refresher
       never blocks the key).
-    * At most #{20_000} entries per node: past that, only existing keys are updated until the hourly sweep drops
-      day-old ones.
+    * Bounded per node by bytes and entries (`:erlang.external_size/1` of each result): at most 256 MiB and
+      #{20_000} entries; a result over 8 MiB is not kept, and past either bound the oldest entries are dropped
+      (down to 90%) so new keys are still cached. Bounds: `config :ket, Ket.Insights.TileCache, max_bytes:,
+      max_entry_bytes:, max_entries:`.
   """
   use GenServer
 
@@ -17,7 +19,9 @@ defmodule Ket.Insights.TileCache do
   @keep_ms 86_400_000
   @claim_ms 120_000
   @sweep_ms 3_600_000
-  @max_entries 20_000
+  # the byte count lives in the claims table under a key no hashed run key can be
+  @bytes :__bytes__
+  @limits [max_bytes: 256 * 1024 * 1024, max_entry_bytes: 8 * 1024 * 1024, max_entries: 20_000]
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
@@ -25,7 +29,7 @@ defmodule Ket.Insights.TileCache do
   @spec get(binary) :: {map, integer} | nil
   def get(key) do
     case :ets.lookup(@table, key) do
-      [{_, result, at}] -> {result, at}
+      [{_, result, at, _size}] -> {result, at}
       [] -> nil
     end
   rescue
@@ -35,12 +39,59 @@ defmodule Ket.Insights.TileCache do
   @doc "Keeps `result` for `key`, computed now."
   @spec put(binary, map) :: :ok
   def put(key, result) do
-    if :ets.info(@table, :size) < @max_entries or :ets.member(@table, key),
-      do: :ets.insert(@table, {key, result, now()})
+    l = limits()
+    size = :erlang.external_size(result)
+
+    if size <= l[:max_entry_bytes] do
+      old =
+        case :ets.lookup(@table, key) do
+          [{_, _, _, n}] -> n
+          [] -> 0
+        end
+
+      :ets.insert(@table, {key, result, now(), size})
+      total = :ets.update_counter(@claims, @bytes, size - old, {@bytes, 0})
+
+      if total > l[:max_bytes] or :ets.info(@table, :size) > l[:max_entries], do: trim(l)
+    end
 
     :ok
   rescue
     ArgumentError -> :ok
+  end
+
+  # drops the oldest entries down to 90% of both bounds and recounts the bytes (concurrent puts may drift it)
+  defp trim(l) do
+    entries =
+      @table
+      |> :ets.select([{{:"$1", :_, :"$2", :"$3"}, [], [{{:"$2", :"$1", :"$3"}}]}])
+      |> Enum.sort()
+
+    total = entries |> Enum.map(&elem(&1, 2)) |> Enum.sum()
+    max_bytes = div(l[:max_bytes] * 9, 10)
+    max_entries = div(l[:max_entries] * 9, 10)
+
+    {left, _} =
+      Enum.reduce_while(entries, {total, length(entries)}, fn {_at, key, size}, {bytes, count} ->
+        if bytes > max_bytes or count > max_entries do
+          :ets.delete(@table, key)
+          {:cont, {bytes - size, count - 1}}
+        else
+          {:halt, {bytes, count}}
+        end
+      end)
+
+    :ets.insert(@claims, {@bytes, left})
+  end
+
+  defp limits, do: Keyword.merge(@limits, Application.get_env(:ket, __MODULE__, []))
+
+  @doc false
+  def bytes do
+    case :ets.lookup(@claims, @bytes) do
+      [{_, n}] -> n
+      [] -> 0
+    end
   end
 
   @doc "True when the caller may refresh `key` (nobody else is); `release/1` when done."
@@ -90,8 +141,14 @@ defmodule Ket.Insights.TileCache do
   @impl true
   def handle_info(:sweep, state) do
     cutoff = now() - @keep_ms
-    :ets.select_delete(@table, [{{:_, :_, :"$1"}, [{:<, :"$1", cutoff}], [true]}])
-    :ets.select_delete(@claims, [{{:_, :"$1"}, [{:<, :"$1", now() - @claim_ms}], [true]}])
+    :ets.select_delete(@table, [{{:_, :_, :"$1", :_}, [{:<, :"$1", cutoff}], [true]}])
+
+    :ets.select_delete(@claims, [
+      {{:"$1", :"$2"}, [{:"=/=", :"$1", @bytes}, {:<, :"$2", now() - @claim_ms}], [true]}
+    ])
+
+    bytes = :ets.select(@table, [{{:_, :_, :_, :"$1"}, [], [:"$1"]}]) |> Enum.sum()
+    :ets.insert(@claims, {@bytes, bytes})
     Process.send_after(self(), :sweep, @sweep_ms)
     {:noreply, state}
   end
