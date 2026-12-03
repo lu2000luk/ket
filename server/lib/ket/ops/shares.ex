@@ -592,7 +592,8 @@ defmodule Ket.Ops.Shares.View do
   end
 
   defp load(%{target_type: "dashboard"} = s) do
-    with {:ok, d} <- found(Dashboards.get(s.project_id, s.target_id)) do
+    # a dashboard turned private serves only its owner's links (15 §5.1)
+    with {:ok, d} <- found(Dashboards.get(s.project_id, s.target_id, s.created_by)) do
       ids = d.tiles |> Enum.map(& &1["insight_id"]) |> Enum.reject(&is_nil/1) |> MapSet.new()
       insights = for i <- Saved.list(s.project_id), i.id in ids, into: %{}, do: {i.id, i}
       tiles = Enum.map(d.tiles, &{&1, insights[&1["insight_id"]]})

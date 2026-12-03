@@ -334,7 +334,8 @@ defmodule Ket.Insights.Dashboards do
 
     if map_size(Map.drop(s, ~w(pinned position))) == 0 and is_boolean(Map.get(s, "pinned", false)) and
          span?(s["position"], 999),
-       do: {:ok, %{attrs | sidebar: s}},
+       # an unpinned row stores nil, so `pinned/1` reads only pinned rows
+       do: {:ok, %{attrs | sidebar: if(s["pinned"] == true, do: s)}},
        else: bad(~s(sidebar is {"pinned": true|false, "position"?: 1..999}))
   end
 

@@ -169,7 +169,8 @@ defmodule Ket.Insights.Reports do
   @spec tiles(t) :: {:ok, [map]} | {:error, Error.t()}
   def tiles(%__MODULE__{source: %{"dashboard" => id}} = r) do
     # widgets draw live pages (15 §5.1); a report freezes insight results
-    with {:ok, d} <- Dashboards.get(r.project_id, id),
+    # a dashboard turned private runs only in its owner's reports (15 §5.1)
+    with {:ok, d} <- Dashboards.get(r.project_id, id, r.created_by),
          do: {:ok, Enum.reject(d.tiles, &(&1["type"] == "widget"))}
   end
 
@@ -185,7 +186,7 @@ defmodule Ket.Insights.Reports do
   @doc "The dashboard variables of a dashboard source (nil for an insight list)."
   @spec dashboard_variables(t) :: map | nil
   def dashboard_variables(%__MODULE__{source: %{"dashboard" => id}} = r) do
-    case Dashboards.get(r.project_id, id) do
+    case Dashboards.get(r.project_id, id, r.created_by) do
       {:ok, d} -> d.variables
       _ -> nil
     end

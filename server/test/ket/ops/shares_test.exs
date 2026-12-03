@@ -5,7 +5,7 @@ defmodule Ket.Ops.SharesTest do
 
   alias Ket.{Actor, Error, Keys, Ops, Tenancy}
   alias Ket.Ingest.RateLimit
-  alias Ket.Insights.Shares
+  alias Ket.Insights.{Dashboards, Shares}
   alias Ket.Query.Result
   alias Ket.Tenancy.{Member, ProjectGrant}
 
@@ -382,6 +382,24 @@ defmodule Ket.Ops.SharesTest do
       assert {:error, %Error{code: :forbidden}} = Ops.run(name, share_actor(s), input),
              "#{name} ran for a share actor"
     end
+  end
+
+  test "a dashboard turned private serves only its owner's links", c do
+    {:ok, %{token: token}} = create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+    # the link's creator made it private: still theirs to share
+    assert {:ok, %{private: true}} =
+             Ops.run("dashboards.update", c.actor, %{
+               "project_id" => c.p.id,
+               "id" => c.dash,
+               "private" => true
+             })
+
+    assert {:ok, %{target: %{name: "Growth"}}} = view(c, token)
+
+    # another member's private dashboard: the old link stops serving it
+    Repo.update_all(from(d in Dashboards, where: d.id == ^c.dash), set: [owner_id: "mem_other"])
+    assert {:error, %Error{code: :not_found}} = view(c, token)
   end
 
   test "at most 4 queries of one share run at once" do
