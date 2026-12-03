@@ -40,6 +40,7 @@ import {
   RiskBadge,
   toolDigest,
   untrustedValue,
+  WORKSPACE_PROPOSE,
 } from "./parts";
 import { useWorkspace } from "./workspace";
 
@@ -322,21 +323,24 @@ export function ProposalCard({
         </code>
       </div>
       <ProposalPreview proposal={proposal} />
-      <p
-        className={cn(
-          "flex items-center gap-1.5 text-meta",
-          proposal.undo === "irreversible"
-            ? "text-destructive-foreground"
-            : "text-muted-foreground",
-        )}
-      >
-        {proposal.undo === "irreversible" ? (
-          <CircleAlert aria-hidden className="size-3 shrink-0" />
-        ) : (
-          <Undo2 aria-hidden className="size-3 shrink-0" />
-        )}
-        {t(`agent.undo.${proposal.undo}` as MessageKey)}
-      </p>
+      {/* an accepted workspace change is an edit in the page, undone there */}
+      {proposal.op !== WORKSPACE_PROPOSE && (
+        <p
+          className={cn(
+            "flex items-center gap-1.5 text-meta",
+            proposal.undo === "irreversible"
+              ? "text-destructive-foreground"
+              : "text-muted-foreground",
+          )}
+        >
+          {proposal.undo === "irreversible" ? (
+            <CircleAlert aria-hidden className="size-3 shrink-0" />
+          ) : (
+            <Undo2 aria-hidden className="size-3 shrink-0" />
+          )}
+          {t(`agent.undo.${proposal.undo}` as MessageKey)}
+        </p>
+      )}
       {pending && actions.canAct && (
         // sticky: a long diff never pushes Approve / Reject out of the thread's view
         <div className="-mx-3 -mb-3 sticky -bottom-3 z-10 flex min-w-0 flex-col gap-2 rounded-b-xl border-t bg-card p-3">

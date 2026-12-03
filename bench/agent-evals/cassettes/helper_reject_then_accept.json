@@ -1,0 +1,98 @@
+{
+  "description": "Recorded model answers of eval case sql_helper/helper_reject_then_accept (15 §8.2-§8.3, #295): the helper run's turns.",
+  "source": "handwritten, 2026-12-03",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"text\": \"SELECT event, count() AS n\\nFROM events\\nGROUP BY event\\nORDER BY n DESC\\nLIMIT 5\", \"dialect\": \"ketql\", \"summary\": \"Top 5 events\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 3400,
+          "completion_tokens": 120,
+          "total_tokens": 3520
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Keeping the 7 day range.",
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"text\": \"SELECT event, count() AS n\\nFROM events\\nWHERE timestamp >= now() - INTERVAL 7 DAY\\nGROUP BY event\\nORDER BY n DESC\\nLIMIT 5\", \"dialect\": \"ketql\", \"summary\": \"Top 5 events in the last 7 days\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 3800,
+          "completion_tokens": 120,
+          "total_tokens": 3920
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The editor now lists the 5 most frequent events of the last 7 days."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4200,
+          "completion_tokens": 120,
+          "total_tokens": 4320
+        }
+      }
+    }
+  ]
+}

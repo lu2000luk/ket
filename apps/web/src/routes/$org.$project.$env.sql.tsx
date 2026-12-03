@@ -29,6 +29,7 @@ import {
   Square,
   Trash2,
   TriangleAlert,
+  WandSparkles,
 } from "lucide-react";
 import {
   lazy,
@@ -44,6 +45,8 @@ import {
 } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
+import { WORKSPACE_PROPOSE } from "@/components/agent/parts";
+import { useRegisterPageWorkspace } from "@/components/agent/workspace";
 import {
   AddToDashboardDialog,
   type DashboardCandidate,
@@ -56,6 +59,15 @@ import { useVocab } from "@/components/insights/vocab";
 import { kindOptions } from "@/components/kind-label";
 import { BuilderLayout, Page, PageHeader, Panel } from "@/components/page";
 import { isMac } from "@/components/shell/hotkeys";
+import {
+  type AssistDialect,
+  AssistMenu,
+  type AssistTask,
+  BuilderAskBar,
+  EditorAssistPanel,
+  useSqlAssist,
+  WorkspaceProposalPreview,
+} from "@/components/sql/assist";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
 import { BuilderConfig } from "@/components/sql/query-builder";
 import { ResultsTable } from "@/components/sql/results-table";
@@ -300,6 +312,10 @@ function SqlWorkspace() {
   const builder = mode === "builder";
 
   const editor = useRef<EditorHandle | null>(null);
+  // inline query help (15 §8.1): proposals open as a diff above the editor; applying one only changes the text
+  const assist = useSqlAssist(envId);
+  const canAssist = can(project, "agent:read");
+  const [writing, setWriting] = useState(false);
   const tabHintId = useId();
   const tabHint = t("sql.tab_hint", { keys: isMac() ? "Ctrl+Shift+M" : "Ctrl+M" });
   const runCtl = useRef<AbortController | null>(null);
@@ -401,6 +417,31 @@ function SqlWorkspace() {
       ? { line, column: typeof column === "number" ? column : 1, message: run.error.message }
       : null;
   }, [run]);
+
+  function pickAssist(task: AssistTask, to?: AssistDialect) {
+    if (task === "write") {
+      assist.dismiss();
+      setWriting(true);
+      return;
+    }
+    setWriting(false);
+    const selection = task === "explain" ? editor.current?.selection?.() : undefined;
+    const error =
+      task === "fix" && run.status === "error"
+        ? {
+            message: errorMessage(run.error),
+            ...(marker ? { line: marker.line, column: marker.column } : {}),
+          }
+        : undefined;
+    void assist.ask({
+      task,
+      query,
+      dialect,
+      ...(to ? { to_dialect: to } : {}),
+      ...(selection?.trim() ? { selection } : {}),
+      ...(error ? { error } : {}),
+    });
+  }
 
   /** The sql.* input of a built KetQL query: dashboard variables it reads default to the last 7 days. */
   const builderInput = (text: string) =>
@@ -866,7 +907,11 @@ function SqlWorkspace() {
         </div>
         <TabsPanel value="table" className="h-[28rem] p-3">
           {run.status === "error" ? (
-            <RunError error={run.error} rawLabel={rawLabel} />
+            <RunError
+              error={run.error}
+              rawLabel={rawLabel}
+              onFix={canAssist && query.trim() ? () => pickAssist("fix") : undefined}
+            />
           ) : result ? (
             result.columns.length === 0 ? (
               <ResultNote text={t("sql.no_columns")} />
@@ -917,6 +962,94 @@ function SqlWorkspace() {
         </TabsPanel>
       </Tabs>
     </Panel>
+  );
+
+  // the agent helper (15 §8.2): the side panel attaches the editor or the builder to every message, and a
+  // `workspace_propose` card the member accepts lands here; nothing is saved or run
+  const runError =
+    run.status === "error"
+      ? {
+          message: errorMessage(run.error).slice(0, 4000),
+          ...(marker ? { line: marker.line, column: marker.column } : {}),
+        }
+      : undefined;
+  function acceptProposal(input: Record<string, unknown>) {
+    if (input.state && typeof input.state === "object") {
+      const next = input.state as BuilderState;
+      setBstate(next);
+      setNotFit(null);
+      setResultTab(next.summarize ? "chart" : "table");
+      if (!builder) {
+        // the editor unmounts; the builder builds the accepted state
+        editor.current = null;
+        setMode("builder");
+      }
+      return;
+    }
+    if (typeof input.text !== "string") return;
+    if (builder) {
+      setNotFit(null);
+      setMode("sql");
+    }
+    // while the builder is open the editor is away: the text seeds it when it mounts
+    setText(input.text);
+    if (typeof input.dialect === "string") setDialect(asDialect(input.dialect));
+  }
+  useRegisterPageWorkspace(
+    canAssist
+      ? {
+          kind: builder ? "query_builder" : "sql",
+          label: builder
+            ? t("sqla.attached_builder")
+            : t("sqla.attached_editor", { n: query.split("\n").length }),
+          snapshot: () => {
+            if (builder)
+              return {
+                kind: "query_builder",
+                state: bstate,
+                ...(builtNow ? { generated_query: builtNow.query } : {}),
+                ...(buildError
+                  ? { error: { message: buildError.slice(0, 4000) } }
+                  : runError
+                    ? { error: runError }
+                    : {}),
+              };
+            const selection = editor.current?.selection?.()?.slice(0, 65_536);
+            return {
+              kind: "sql",
+              query,
+              dialect,
+              ...(selection?.trim() ? { selection } : {}),
+              ...(runError ? { error: runError } : {}),
+              ...(result
+                ? {
+                    last_result_meta: {
+                      columns: result.columns.slice(0, 50).map((c) => `${c.name} ${c.type}`),
+                      rows: result.rows.length,
+                      truncated: !!result.meta?.truncated,
+                    },
+                  }
+                : {}),
+            };
+          },
+          preview: (p) =>
+            p.op === WORKSPACE_PROPOSE ? (
+              <WorkspaceProposalPreview
+                input={p.input}
+                accepted={p.status === "applied"}
+                current={query}
+                state={bstate as unknown as Record<string, unknown>}
+              />
+            ) : null,
+          approveLabel: (p) =>
+            p.op === WORKSPACE_PROPOSE
+              ? t(p.input.state ? "sqla.accept_builder" : "sqla.accept_editor")
+              : undefined,
+          accept: (p) => {
+            if (p.op === WORKSPACE_PROPOSE) acceptProposal(p.input);
+          },
+        }
+      : null,
   );
 
   // ⌘K lists the builder's actions while the Builder tab is open (15 §7.7)
@@ -1062,16 +1195,25 @@ function SqlWorkspace() {
             ) : unbuilding ? (
               <Skeleton className="h-72 w-full rounded-xl" />
             ) : (
-              <BuilderConfig
-                state={bstate}
-                onChange={setBstate}
-                schema={schemaQ.data}
-                relations={relations.source === bstate.source ? relations.list : []}
-                error={buildError}
-                onRun={runFull}
-                menu={qbMenu}
-                onMenu={setQbMenu}
-              />
+              <div className="flex min-w-0 flex-col gap-4">
+                {canAssist && (
+                  <BuilderAskBar
+                    envId={envId}
+                    state={bstate as unknown as Record<string, unknown>}
+                    onApply={(s) => setBstate(s as unknown as BuilderState)}
+                  />
+                )}
+                <BuilderConfig
+                  state={bstate}
+                  onChange={setBstate}
+                  schema={schemaQ.data}
+                  relations={relations.source === bstate.source ? relations.list : []}
+                  error={buildError}
+                  onRun={runFull}
+                  menu={qbMenu}
+                  onMenu={setQbMenu}
+                />
+              </div>
             )
           }
           result={
@@ -1188,6 +1330,14 @@ function SqlWorkspace() {
                 </Select>
                 <div className="ms-auto flex flex-wrap items-center gap-1">
                   <CreateWithAgent target={agentTarget} prompt={t("agent.prompt_sql")} />
+                  {canAssist && (
+                    <AssistMenu
+                      dialect={dialect}
+                      hasQuery={!!query.trim()}
+                      canFix={run.status === "error" && !!query.trim()}
+                      onPick={pickAssist}
+                    />
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1266,6 +1416,28 @@ function SqlWorkspace() {
                   </Menu>
                 </div>
               </div>
+
+              {canAssist && (
+                <EditorAssistPanel
+                  assist={assist}
+                  current={query}
+                  writing={writing}
+                  onCloseWrite={() => setWriting(false)}
+                  onWrite={(prompt) => {
+                    setWriting(false);
+                    void assist.ask({
+                      task: "write",
+                      prompt,
+                      dialect,
+                      ...(query.trim() ? { query } : {}),
+                    });
+                  }}
+                  onApply={(q, d) => {
+                    setText(q);
+                    setDialect(asDialect(d));
+                  }}
+                />
+              )}
 
               <div className="group/editor relative h-80">
                 {/* shown only while the editor has focus, over its corner so nothing moves; announced via describedBy */}
@@ -1503,7 +1675,16 @@ function ResultNote({ text }: { text: string }) {
   );
 }
 
-function RunError({ error, rawLabel }: { error: unknown; rawLabel: string }) {
+function RunError({
+  error,
+  rawLabel,
+  onFix,
+}: {
+  error: unknown;
+  rawLabel: string;
+  /** asks `sql.assist` to fix the query; the proposal opens above the editor */
+  onFix?: () => void;
+}) {
   return (
     <Alert variant="error">
       <CircleAlert aria-hidden />
@@ -1512,6 +1693,12 @@ function RunError({ error, rawLabel }: { error: unknown; rawLabel: string }) {
         <p className="whitespace-pre-wrap font-mono text-mono">{errorMessage(error)}</p>
         {error instanceof ApiError && error.code === "invalid_input" && (
           <p className="text-sm">{t("sql.raw_hint", { dialect: rawLabel })}</p>
+        )}
+        {onFix && (
+          <Button variant="outline" size="xs" className="self-start" onClick={onFix}>
+            <WandSparkles aria-hidden />
+            {t("sqla.fix")}
+          </Button>
         )}
       </AlertDescription>
     </Alert>

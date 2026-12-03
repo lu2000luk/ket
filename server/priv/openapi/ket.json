@@ -11935,6 +11935,193 @@
         "x-struct": "Elixir.Ket.Ops.AI.Prompts.ListVersions.Output",
         "x-validate": null
       },
+      "SqlAssistOutput": {
+        "properties": {
+          "baseline_estimate": {
+            "description": "optimize: what the original query reads",
+            "nullable": true,
+            "properties": {
+              "marks": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "parts": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rows": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "confidence": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dialect": {
+            "description": "the dialect of query",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "description": "what is still wrong: {message, code, line, column}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "escalation": {
+            "description": "low_confidence or invalid: offer Continue in the agent panel",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimate": {
+            "nullable": true,
+            "properties": {
+              "marks": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "parts": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rows": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "explanation": {
+            "description": "explain: [{from_line, to_line, text}], 1-based lines of the query or selection",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "handoff": {
+            "description": "{message}: the agent panel's first message, with the attempt",
+            "nullable": true,
+            "properties": {
+              "message": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "query": {
+            "description": "the proposed query, validated (null for explain and when validation failed)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repaired": {
+            "description": "a repair round trip ran",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sql": {
+            "description": "the SQL the backend would run for query",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "additionalProperties": true,
+            "description": "target builder: the proposed builder state, normalized as sql.build",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "low_confidence",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "description": "what changed and why (fix, optimize), or what the query does (explain)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "task": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "validated": {
+            "description": "query passed sql.translate and sql.estimate (false: a raw dialect the backend does not run)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "task",
+          "status",
+          "query",
+          "confidence",
+          "validated",
+          "errors",
+          "explanation",
+          "cost_micros"
+        ],
+        "title": "SqlAssistOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SQL.Assist.Output",
+        "x-validate": null
+      },
       "ExperimentResult": {
         "properties": {
           "computed_at": {
@@ -87622,7 +87809,7 @@
                   },
                   "workspace": {
                     "additionalProperties": false,
-                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "description": "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools",
                     "properties": {
                       "allow_writes": {
                         "description": "scratch: the member allows writes",
@@ -87657,9 +87844,45 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "entry": {
                         "maxLength": 255,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "error": {
+                        "additionalProperties": false,
+                        "description": "sql, query_builder: the last error {message, line, column}",
+                        "properties": {
+                          "column": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "line": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "message": {
+                            "maxLength": 4000,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -87674,10 +87897,19 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "generated_query": {
+                        "description": "query_builder: the KetQL it builds",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "kind": {
                         "enum": [
                           "scratch",
-                          "script"
+                          "script",
+                          "sql",
+                          "query_builder"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -87692,9 +87924,30 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "last_result_meta": {
+                        "additionalProperties": true,
+                        "description": "sql: the last result's shape {columns, rows, truncated, query_ms}",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "description": "sql: the editor's text",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "script_id": {
                         "description": "script: `scr_...`",
                         "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "selection": {
+                        "description": "sql: the selected text",
+                        "maxLength": 65536,
                         "type": "string",
                         "x-struct": null,
                         "x-validate": null
@@ -87709,6 +87962,13 @@
                         "description": "scratch: the source",
                         "maxLength": 262144,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "state": {
+                        "additionalProperties": true,
+                        "description": "query_builder: the builder state (sql.build)",
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       }
@@ -90471,7 +90731,7 @@
                   },
                   "workspace": {
                     "additionalProperties": false,
-                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "description": "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools",
                     "properties": {
                       "allow_writes": {
                         "description": "scratch: the member allows writes",
@@ -90506,9 +90766,45 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "entry": {
                         "maxLength": 255,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "error": {
+                        "additionalProperties": false,
+                        "description": "sql, query_builder: the last error {message, line, column}",
+                        "properties": {
+                          "column": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "line": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "message": {
+                            "maxLength": 4000,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -90523,10 +90819,19 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "generated_query": {
+                        "description": "query_builder: the KetQL it builds",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "kind": {
                         "enum": [
                           "scratch",
-                          "script"
+                          "script",
+                          "sql",
+                          "query_builder"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -90541,9 +90846,30 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "last_result_meta": {
+                        "additionalProperties": true,
+                        "description": "sql: the last result's shape {columns, rows, truncated, query_ms}",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "description": "sql: the editor's text",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "script_id": {
                         "description": "script: `scr_...`",
                         "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "selection": {
+                        "description": "sql: the selected text",
+                        "maxLength": 65536,
                         "type": "string",
                         "x-struct": null,
                         "x-validate": null
@@ -90558,6 +90884,13 @@
                         "description": "scratch: the source",
                         "maxLength": 262144,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "state": {
+                        "additionalProperties": true,
+                        "description": "query_builder: the builder state (sql.build)",
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       }
@@ -91195,6 +91528,367 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/sql/assist": {
+      "post": {
+        "callbacks": {},
+        "description": "Inline help in the SQL editor and the query builder: one Fast model call through Ket's AI proxy\n(ket.agent.fast, origin ket_agent) with the environment's schema digest. Tasks: write (prompt → KetQL, or a\nbuilder state with target builder), explain (the query or selection keyed to line ranges), fix (query + error),\noptimize (query + sql.estimate totals → a cheaper equivalent and why), convert (between ketql, clickhouse,\nduckdb, doris). Every returned query is validated with sql.translate and sql.estimate (builder state through\nsql.build's checks) with one repair round trip; one still invalid is not returned (status failed). It never\nruns the query: run it with sql.query. Below 0.6 confidence or on failure, handoff.message seeds an agent panel\nconversation with the attempt. Needs agent:read too; at most 30 calls a minute per member; audited.\n",
+        "operationId": "sql.assist",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dialect": {
+                    "description": "the query's dialect (default ketql)",
+                    "enum": [
+                      "ketql",
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "error": {
+                    "additionalProperties": false,
+                    "description": "fix: the last error",
+                    "properties": {
+                      "column": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "line": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "message": {
+                        "maxLength": 4000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "estimate": {
+                    "description": "optimize: sql.estimate totals of the query (measured when absent)",
+                    "properties": {
+                      "marks": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "parts": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rows": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "values of the query's `{name:Type}` parameters (strings, numbers, booleans or lists)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prompt": {
+                    "description": "write: what the query should answer",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "the editor text",
+                    "maxLength": 65536,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "selection": {
+                    "description": "the selected text (explain a part)",
+                    "maxLength": 65536,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "state": {
+                    "additionalProperties": true,
+                    "description": "the builder state (15 §7.2), as sql.build takes it",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target": {
+                    "description": "editor (default): answers KetQL; builder (write, fix): answers builder state",
+                    "enum": [
+                      "editor",
+                      "builder"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "task": {
+                    "enum": [
+                      "write",
+                      "explain",
+                      "fix",
+                      "optimize",
+                      "convert"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to_dialect": {
+                    "description": "convert: the dialect to convert to",
+                    "enum": [
+                      "ketql",
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": false,
+                    "description": "dashboard variables for KetQL `{date_from}`, `{date_to}`, `{interval}`, `{filters}`",
+                    "properties": {
+                      "date_from": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "date_to": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "filters": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "group_type": {
+                              "description": "scope group: the group type name; `prop` is then a property of that group",
+                              "maxLength": 64,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "op": {
+                              "enum": [
+                                "eq",
+                                "neq",
+                                "in",
+                                "nin",
+                                "contains",
+                                "not_contains",
+                                "regex",
+                                "gt",
+                                "gte",
+                                "lt",
+                                "lte",
+                                "is_set",
+                                "is_not_set",
+                                "between",
+                                "before",
+                                "after"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "prop": {
+                              "maxLength": 200,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "scope": {
+                              "enum": [
+                                "event",
+                                "user",
+                                "session",
+                                "group",
+                                "cohort",
+                                "kv"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "value": {
+                              "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                              "nullable": true,
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "op"
+                          ],
+                          "title": "InsightFilter",
+                          "type": "object",
+                          "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                          "x-validate": null
+                        },
+                        "maxItems": 20,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "interval": {
+                        "enum": [
+                          "minute",
+                          "hour",
+                          "day",
+                          "week",
+                          "month",
+                          "year"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "task"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SQL.Assist.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "fix a typo",
+                    "value": {
+                      "baseline_estimate": null,
+                      "confidence": 0.95,
+                      "cost_micros": 280,
+                      "dialect": "ketql",
+                      "errors": [],
+                      "escalation": null,
+                      "estimate": {
+                        "marks": 10,
+                        "parts": 2,
+                        "rows": 81920
+                      },
+                      "explanation": [],
+                      "handoff": null,
+                      "query": "SELECT event, count() FROM events GROUP BY event",
+                      "repaired": false,
+                      "sql": "SELECT event, count() FROM ket.events WHERE env_id = {env:UUID} GROUP BY event",
+                      "state": null,
+                      "status": "ok",
+                      "summary": "GROUP BY named evnt, a typo of the event column.",
+                      "target": "editor",
+                      "task": "fix",
+                      "validated": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SqlAssistOutput"
+                }
+              }
+            },
+            "description": "Write, explain, fix, optimize or convert a query"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Write, explain, fix, optimize or convert a query",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "error": {
+                "column": 43,
+                "line": 1,
+                "message": "Unknown identifier evnt"
+              },
+              "query": "SELECT event, count() FROM events GROUP BY evnt",
+              "task": "fix"
+            },
+            "note": "fix a typo"
+          }
+        ],
+        "x-ket-permission": "sql:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -129598,7 +130292,7 @@
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/decide": {
       "post": {
         "callbacks": {},
-        "description": "The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent\non the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the\nenvironment slug) and records how to undo it; reject answers the agent \"not applied\" with the note. Once no\ncard of the turn is pending, the run continues with the results. Member dashboard sessions only: models, keys\nand tokens cannot decide.\n",
+        "description": "The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent\non the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the\nenvironment slug) and records how to undo it; reject answers the agent \"not applied\" with the note. Once no\ncard of the turn is pending, the run continues with the results. A workspace proposal (`wsp_...`, the agent's\nworkspace_propose for the SQL editor or the query builder, 15 §8.2) changes nothing here: approve tells the agent\nthe member accepted it into the page, which the dashboard applies. Member dashboard sessions only: models, keys\nand tokens cannot decide.\n",
         "operationId": "agent.proposals_decide",
         "parameters": [
           {
@@ -129626,12 +130320,12 @@
             }
           },
           {
-            "description": "`prp_...` of a pending card",
+            "description": "`prp_...` of a pending card, or `wsp_...` of a workspace proposal",
             "in": "path",
             "name": "proposal_id",
             "required": true,
             "schema": {
-              "description": "`prp_...` of a pending card",
+              "description": "`prp_...` of a pending card, or `wsp_...` of a workspace proposal",
               "type": "string",
               "x-struct": null,
               "x-validate": null

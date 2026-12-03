@@ -714,3 +714,306 @@ describe("SQL editor chart actions", () => {
     await waitFor(() => expect(within(panel).queryByText("Unsaved chart")).toBeNull());
   });
 });
+
+// inline query help (15 §8.1): answers open as a diff above the editor; applying one changes only the text
+describe("SQL assist", () => {
+  const assistant = () =>
+    me({
+      orgs: [
+        org("acme", [
+          project(
+            "app",
+            [env("production", "production")],
+            ["sql:read", "pii:read", "insights:read", "agent:read"],
+          ),
+        ]),
+      ],
+    });
+  const answer = (over: Record<string, unknown> = {}) => ({
+    task: "fix",
+    target: "editor",
+    status: "ok",
+    query: "SELECT event, count() AS n\nFROM events\nGROUP BY event",
+    dialect: "ketql",
+    state: null,
+    summary: "GROUP BY named evnt, a typo of the event column.",
+    explanation: [],
+    confidence: 0.93,
+    validated: true,
+    repaired: false,
+    errors: [],
+    estimate: { rows: 81920, marks: 10, parts: 2 },
+    baseline_estimate: null,
+    escalation: null,
+    handoff: null,
+    cost_micros: 280,
+    ...over,
+  });
+
+  it("fixes the failed query from its error and applies the diff without running it", async () => {
+    const api = setup(
+      {
+        "sql.query": () => {
+          throw new ApiError(422, "query_failed", "Unknown identifier evnt", {
+            line: 3,
+            column: 10,
+          });
+        },
+        "sql.assist": () => answer(),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, "SELECT event, count() AS n\nFROM events\nGROUP BY evnt");
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.user.click(await r.findByRole("button", { name: "Fix" }));
+
+    const region = await r.findByRole("region", { name: "Assist" });
+    await within(region).findByText("GROUP BY named evnt, a typo of the event column.");
+    expect(within(region).getByText("-GROUP BY evnt")).toBeTruthy();
+    expect(within(region).getByText("+GROUP BY event")).toBeTruthy();
+    expect(within(region).getByText("Reads about 81,920 rows")).toBeTruthy();
+    expect(api.calls.find((c) => c.name === "sql.assist")?.input).toMatchObject({
+      env_id: "env_production",
+      task: "fix",
+      dialect: "ketql",
+      query: "SELECT event, count() AS n\nFROM events\nGROUP BY evnt",
+      error: { message: "Unknown identifier evnt", line: 3, column: 10 },
+    });
+
+    const runs = api.calls.filter((c) => c.name === "sql.query").length;
+    await r.user.click(within(region).getByRole("button", { name: "Apply" }));
+    expect(ed.value).toBe("SELECT event, count() AS n\nFROM events\nGROUP BY event");
+    expect(r.queryByRole("region", { name: "Assist" })).toBeNull();
+    expect(api.calls.filter((c) => c.name === "sql.query")).toHaveLength(runs);
+  });
+
+  it("explains the query by line ranges", async () => {
+    const api = setup(
+      {
+        "sql.assist": () =>
+          answer({
+            task: "explain",
+            query: null,
+            summary: "Events per name.",
+            explanation: [
+              { from_line: 1, to_line: 1, text: "Counts rows per event." },
+              { from_line: 2, to_line: 3, text: "Over every event, one row per name." },
+            ],
+            estimate: null,
+          }),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Assist" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Explain" }));
+    const region = await r.findByRole("region", { name: "Assist" });
+    expect(await within(region).findByText("Lines 2–3")).toBeTruthy();
+    expect(within(region).getByText("Counts rows per event.")).toBeTruthy();
+    expect(within(region).queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
+  it("writes from a description and offers the agent panel when unsure", async () => {
+    const api = setup(
+      {
+        "sql.assist": (i) =>
+          answer({
+            task: "write",
+            status: "low_confidence",
+            confidence: 0.4,
+            escalation: "low_confidence",
+            handoff: { message: `Write the query for: ${String(i.prompt)}` },
+          }),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Assist" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Write a query" }));
+    const box = await r.findByRole("textbox", { name: "Write a query" });
+    await r.user.type(box, "drop-off per onboarding step{Enter}");
+    const region = await r.findByRole("region", { name: "Assist" });
+    expect(await within(region).findByText("Low confidence")).toBeTruthy();
+    expect(
+      within(region).getByRole("button", { name: "Continue in the agent panel" }),
+    ).toBeTruthy();
+    expect(api.calls.find((c) => c.name === "sql.assist")?.input).toMatchObject({
+      task: "write",
+      prompt: "drop-off per onboarding step",
+    });
+  });
+
+  it("converts to another dialect and switches the editor to it on apply", async () => {
+    const api = setup(
+      {
+        "sql.assist": () =>
+          answer({
+            task: "convert",
+            query: "SELECT 1 AS one",
+            dialect: "clickhouse",
+            validated: true,
+            estimate: null,
+          }),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Assist" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Convert to ClickHouse" }));
+    const region = await r.findByRole("region", { name: "Assist" });
+    await r.user.click(await within(region).findByRole("button", { name: "Apply" }));
+    expect(ed.value).toBe("SELECT 1 AS one");
+    expect(ed.dataset.dialect).toBe("clickhouse");
+  });
+
+  it("is hidden without agent:read", async () => {
+    const r = renderRoute(PATH, { api: setup({}, writer()) });
+    await editor(r);
+    expect(r.queryByRole("button", { name: "Assist" })).toBeNull();
+  });
+});
+
+// 15 §8.2 (#295): the side panel's conversation attaches the editor as the `sql` workspace, and the agent's
+// workspace_propose card is a diff against the editor that "Accept into editor" applies without running it
+describe("SQL agent helper", () => {
+  const helperMe = () =>
+    me({
+      orgs: [
+        org("acme", [
+          project(
+            "app",
+            [env("production", "production")],
+            ["sql:read", "pii:read", "insights:read", "agent:read", "agent:write"],
+          ),
+        ]),
+      ],
+    });
+  const agentRun = (status: string) => ({
+    id: "agr_h",
+    env_id: "env_production",
+    member_id: "mem_1",
+    status,
+    mode: "ask",
+    plan_first: false,
+    model_mode: "smart",
+    model_alias: "ket.agent.smart",
+    title: "Top events",
+    last_seq: 0,
+    turns: 1,
+    tool_calls: 1,
+    input_tokens: 1000,
+    output_tokens: 40,
+    cache_read_tokens: 0,
+    cost_micros: 4200,
+    budget_micros: 2_000_000,
+    shared: false,
+    pending: null,
+    error: null,
+    inserted_at: "2026-11-25T10:00:00Z",
+    updated_at: "2026-11-25T10:01:00Z",
+    completed_at: null,
+  });
+  const aev = (seq: number, type: string, payload: Record<string, unknown>) => ({
+    seq,
+    at: 1_795_000_000_000 + seq * 1000,
+    type,
+    payload,
+  });
+  const OLD = "SELECT event, count() AS n\nFROM events\nGROUP BY event";
+  const NEXT = `${OLD}\nLIMIT 5`;
+
+  it("attaches the editor to a new conversation instead of the insert target", async () => {
+    localStorage.setItem("ket:agent:open", "1");
+    const api = setup(
+      {
+        "agent.runs_create": () => agentRun("running"),
+        "agent.events_list": () => ({ run: agentRun("running"), events: [], last_seq: 0 }),
+      },
+      helperMe(),
+    );
+    const r = renderRoute(PATH, { api });
+    type(await editor(r), OLD);
+    await r.user.type(await r.findByLabelText("Message the agent"), "only the top 5{Enter}");
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "agent.runs_create")?.input).toMatchObject({
+        workspace: { kind: "sql", query: OLD, dialect: "ketql" },
+      }),
+    );
+    const input = api.calls.find((c) => c.name === "agent.runs_create")?.input as {
+      page_context?: Record<string, unknown>;
+    };
+    expect(input.page_context?.selection).toBeUndefined();
+  });
+
+  it("shows a proposed query as a diff and accepts it into the editor without running it", async () => {
+    localStorage.setItem("ket:agent:open", "1");
+    localStorage.setItem("ket:agent:run:env_production", "agr_h");
+    let accepted = false;
+    const card = {
+      proposal_id: "wsp_1",
+      call_id: "c1",
+      kind: "workspace",
+      op: "workspace.propose",
+      input: { text: NEXT, dialect: "ketql", summary: "Top 5 events" },
+      risk: "read",
+      policy: "card",
+      dry_run: null,
+      undo: "none",
+      status: "pending",
+    };
+    const events = () => [
+      aev(1, "msg.user", { text: "only the top 5" }),
+      aev(2, "tool.start", {
+        call_id: "c1",
+        tool: "workspace_propose",
+        input: card.input,
+        turn: 1,
+        risk: "read",
+      }),
+      aev(3, "proposal.created", { proposal: card }),
+      aev(4, "run.status", { status: "awaiting_approval" }),
+      ...(accepted
+        ? [
+            aev(5, "tool.result", { call_id: "c1", ok: true, summary: "accepted", ms: 0 }),
+            aev(6, "proposal.resolved", { proposal_id: "wsp_1", status: "applied", ok: true }),
+          ]
+        : []),
+    ];
+    const api = setup(
+      {
+        "agent.events_list": (i) => {
+          const all = events();
+          return {
+            run: agentRun(accepted ? "running" : "awaiting_approval"),
+            events: all.filter((e) => e.seq > Number(i.after_seq ?? 0)),
+            last_seq: all.length,
+          };
+        },
+        "agent.proposals_decide": () => {
+          accepted = true;
+          return agentRun("running");
+        },
+      },
+      helperMe(),
+    );
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, OLD);
+    expect(await r.findByText("+LIMIT 5")).toBeTruthy();
+    expect((await r.findAllByText("Top 5 events")).length).toBeGreaterThan(0);
+
+    await r.user.click(await r.findByRole("button", { name: "Accept into editor" }));
+    await waitFor(() => expect(ed.value).toBe(NEXT));
+    expect(api.calls.find((c) => c.name === "agent.proposals_decide")?.input).toMatchObject({
+      proposal_id: "wsp_1",
+      decision: "approve",
+    });
+    expect(await r.findByText("Accepted into the editor.")).toBeTruthy();
+    expect(api.calls.filter((c) => c.name === "sql.query")).toHaveLength(0);
+  });
+});

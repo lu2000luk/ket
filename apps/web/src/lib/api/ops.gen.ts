@@ -665,6 +665,7 @@ export const OPS = {
   "shares.revoke": ["POST", "/environments/{env_id}/shares/{id}/revoke", "Revoke a public link or embed"],
   "shares.view": ["POST", "/shares/view", "View a public link or embed"],
   "socket_tokens.create": ["POST", "/environments/{env_id}/socket_tokens", "Exchange a credential for a realtime socket token"],
+  "sql.assist": ["POST", "/environments/{env_id}/sql/assist", "Write, explain, fix, optimize or convert a query"],
   "sql.build": ["POST", "/environments/{env_id}/sql/build", "Build KetQL from a query builder state"],
   "sql.column_values": ["GET", "/environments/{env_id}/schema/values", "Sample values of a SQL view column"],
   "sql.download": ["POST", "/environments/{env_id}/sql/download", "Download a SQL query's result"],

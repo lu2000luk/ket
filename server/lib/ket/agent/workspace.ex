@@ -1,7 +1,8 @@
 defmodule Ket.Agent.Workspace do
   @moduledoc """
-  The dashboard workspace a member message carries (08 §13 agent helpers): the scratch in the scratchpad or the
-  script files open in the script editor, with how the agent changes them. It reaches the model as a
+  The dashboard workspace a member message carries (08 §13 agent helpers, 15 §8.2): the scratch in the scratchpad,
+  the script files open in the script editor, the SQL editor's query or the query builder's state, with how the
+  agent changes them. It reaches the model as a
   `<workspace>` block after the message (the member's own code, not untrusted data); the dashboard reads the
   agent's tool calls back (the source of each `scripts.scratch_run`, the files of each approved
   `script_versions.create`) to update the editor.
@@ -10,7 +11,21 @@ defmodule Ket.Agent.Workspace do
 
     * `%{"kind" => "scratch", "source", "lang", "allow_writes", "context" => %{"kind", "id"}}`
     * `%{"kind" => "script", "script_id", "slug", "branch", "files" => %{path => text}, "entry"}`
+    * `%{"kind" => "sql", "query", "dialect", "selection", "error", "last_result_meta"}`
+    * `%{"kind" => "query_builder", "state", "generated_query", "error"}`
+
+  The SQL kinds change only through `workspace_propose` (a card the member accepts into the page); the agent's own
+  queries run read-only as the member.
   """
+
+  @dialects ~w(ketql clickhouse duckdb doris)
+  @sql_tools "Read the schema with sql_schema; check a query with sql_translate and sql_estimate and look up values " <>
+               "with sql_column_values (through ops_call); run it with sql_query, read-only as the member (its rows " <>
+               "come back to you; show them with ui_render)."
+  @accept_rule "The member sees the diff against the page and accepts it or rejects it; the run waits for the " <>
+                 "answer. Accepting changes only the page: nothing is saved or run. After an accept, run the query " <>
+                 "with sql_query when the member wants results; on an error, fix it and propose again. Saving it " <>
+                 "as an insight, adding it to a dashboard or scheduling it stay ordinary proposals."
 
   @doc "The text block for workspace `ws`, or nil for anything else."
   @spec text(term()) :: String.t() | nil
@@ -61,7 +76,79 @@ defmodule Ket.Agent.Workspace do
     """
   end
 
+  def text(%{"kind" => "sql"} = ws) do
+    query = str(ws["query"])
+    dialect = if ws["dialect"] in @dialects, do: ws["dialect"], else: "ketql"
+    f = fence(query)
+
+    """
+    <workspace kind="sql" dialect="#{dialect}">
+    The member has the SQL editor open; the query below is the editor's buffer (it may hold unsaved edits). \
+    #{@sql_tools}
+    To change the editor, call workspace_propose {text: <the complete new query>, dialect: "#{dialect}", summary}.
+    #{@accept_rule}
+    #{selection(ws["selection"])}#{error_line(ws["error"])}#{result_line(ws["last_result_meta"])}Current query:
+    #{f}sql
+    #{query}
+    #{f}
+    </workspace>
+    """
+  end
+
+  def text(%{"kind" => "query_builder"} = ws) do
+    state = if is_map(ws["state"]), do: Jason.encode!(ws["state"]), else: "{}"
+    query = str(ws["generated_query"])
+    f = fence(state <> query)
+
+    """
+    <workspace kind="query_builder">
+    The member has the visual query builder open; its state is below (the sql_build format), with the KetQL it \
+    builds. #{@sql_tools}
+    To change the builder, call workspace_propose {state: <the complete new builder state>, summary}; a query the \
+    builder cannot express goes to the SQL editor instead: workspace_propose {text, dialect: "ketql", summary}.
+    #{@accept_rule}
+    #{error_line(ws["error"])}Builder state:
+    #{f}json
+    #{state}
+    #{f}
+    Generated KetQL:
+    #{f}sql
+    #{query}
+    #{f}
+    </workspace>
+    """
+  end
+
   def text(_ws), do: nil
+
+  defp str(s) when is_binary(s), do: s
+  defp str(_s), do: ""
+
+  defp selection(s) when is_binary(s) and s != "" do
+    f = fence(s)
+    "Selected text:\n#{f}sql\n#{String.slice(s, 0, 8_000)}\n#{f}\n"
+  end
+
+  defp selection(_s), do: ""
+
+  defp error_line(%{"message" => m} = e) when is_binary(m),
+    do: "Last error#{position(e)}: #{String.slice(m, 0, 2_000)}\n"
+
+  defp error_line(m) when is_binary(m) and m != "",
+    do: "Last error: #{String.slice(m, 0, 2_000)}\n"
+
+  defp error_line(_e), do: ""
+
+  defp position(%{"line" => l, "column" => c}) when is_integer(l) and is_integer(c),
+    do: " (line #{l}, column #{c})"
+
+  defp position(%{"line" => l}) when is_integer(l), do: " (line #{l})"
+  defp position(_e), do: ""
+
+  defp result_line(%{} = meta) when map_size(meta) > 0,
+    do: "Last result: #{meta |> Jason.encode!() |> String.slice(0, 2_000)}\n"
+
+  defp result_line(_meta), do: ""
 
   # a fence longer than any backtick run in `body`, so pasted text cannot close the block early
   defp fence(body) do

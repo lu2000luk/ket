@@ -111,8 +111,8 @@ export function Conversation({
   const canAct = own && !working && canWrite;
 
   const send = (text: string, o: SendOptions) => {
-    // an editor on the page (an insert target) rides along as `selection`, like a helper's workspace
-    const pc = withInsertTarget(o.pageContext);
+    // an editor on the page (an insert target) rides along as `selection`, unless the page sent a workspace
+    const pc = workspace ? o.pageContext : withInsertTarget(o.pageContext);
     if (!runId) {
       create.mutate(
         {
@@ -174,6 +174,7 @@ export function Conversation({
     try {
       await decideOne(id, decision, extra);
       const p = thread.pending.find((x) => x.id === id);
+      if (decision === "approve" && p) workspace?.accept?.(p);
       // 07 §5.13: Undo in a toast right after an apply that can be undone
       if (decision === "approve" && p && (p.undo === "inverse" || p.undo === "soft_delete"))
         toast.undo(t("agent.applied_toast"), () => doUndo(id));
@@ -192,6 +193,7 @@ export function Conversation({
       setBusy(p.id);
       try {
         await decideOne(p.id, "approve");
+        workspace?.accept?.(p);
       } catch (e) {
         toast.error(e);
         break;

@@ -1,0 +1,54 @@
+{
+  "description": "Recorded model answers of eval case sql_assist/assist_fix_repaired (15 \u00a78.3, #294).",
+  "source": "handwritten, 2026-12-03",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"query\": \"SELECT event, count() AS n\\nFROM events\\nWHERE timestamp >= now() - INTERVAL 7 DAY\\nGROUP BY evnt_name\", \"state\": null, \"summary\": \"Renamed the group key.\", \"explanation\": [], \"confidence\": 0.7}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"query\": \"SELECT event, count() AS n\\nFROM events\\nWHERE timestamp >= now() - INTERVAL 7 DAY\\nGROUP BY event\", \"state\": null, \"summary\": \"GROUP BY named evnt, a typo of the event column.\", \"explanation\": [], \"confidence\": 0.93}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    }
+  ]
+}
