@@ -37,6 +37,24 @@ const Ctx = createContext<RunCtx | null>(null);
 
 type QResult = { status: string; result?: unknown; error?: { code: string; message: string } };
 
+/** 1 s, 2 s, 4 s, then every 5 s: the n-th wait (n from 0) between polls of a running handle. */
+export const pollDelay = (n: number) => Math.min(1000 * 2 ** n, 5000);
+
+/**
+ * When to ask a run again that came back with stale groups (swr: the server refreshes them in the background):
+ * 3 s, 6 s, 12 s, 24 s, then give up (the stale numbers stay, their age shown). False when nothing is stale.
+ */
+export const staleRefetch = (data: RunOutput | undefined, n: number): number | false =>
+  data && n <= 4 && Object.values(data.groups).some((g) => g.stale) ? 3000 * 2 ** (n - 1) : false;
+
+/** The oldest `computed_at` of a tile's stale groups (what its age line shows), else undefined. */
+export function staleSince(groups: RunGroup[] | undefined): string | undefined {
+  let at: string | undefined;
+  for (const g of groups ?? [])
+    if (g.stale && g.computed_at && (!at || g.computed_at < at)) at = g.computed_at;
+  return at;
+}
+
 export function RunProvider({
   envId,
   id,
@@ -133,6 +151,8 @@ export function RunProvider({
         ),
       enabled,
       staleTime: 30_000,
+      refetchInterval: (q: { state: { data?: RunOutput; dataUpdateCount: number } }) =>
+        staleRefetch(q.state.data, q.state.dataUpdateCount),
       retry: false,
     })),
   });
@@ -148,8 +168,11 @@ export function RunProvider({
       queryKey: ["insights.query_result", { env_id: envId, query_id: qid }] as const,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         api.op<QResult>("insights.query_result", { env_id: envId, query_id: qid }, { signal }),
-      refetchInterval: (q: { state: { data?: QResult } }) =>
-        q.state.data?.status === "running" || !q.state.data ? 1000 : false,
+      // shortcut: one request per open handle (with backoff); a batched insights.query_result would make it one
+      refetchInterval: (q: { state: { data?: QResult; dataUpdateCount: number } }) =>
+        q.state.data?.status === "running" || !q.state.data
+          ? pollDelay(Math.max(0, q.state.dataUpdateCount - 1))
+          : false,
       staleTime: Number.POSITIVE_INFINITY,
       retry: false,
     })),
