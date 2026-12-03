@@ -379,7 +379,18 @@ describe("overview (KPI strip drives the chart, URL-synced range)", () => {
     const api = mockApi({
       requests: signedIn(aiMe()),
       ops: {
-        "events.volume": () => ({ rows: [{ event: "a", count: 5, users: 1, bucket: null }] }),
+        // only KPIs with a series drive the chart: the bucketed call gives events one
+        "events.volume": (i) => ({
+          rows: [
+            {
+              event: "a",
+              count: 5,
+              users: 1,
+              bucket:
+                (i as { interval?: string }).interval === "total" ? null : "2026-11-23T00:00:00Z",
+            },
+          ],
+        }),
         "ai_spend.query": () => ({
           rows: [{ window_start: "2026-11-23T00:00:00Z", requests: 4, cost_micros: 1_500_000 }],
         }),
