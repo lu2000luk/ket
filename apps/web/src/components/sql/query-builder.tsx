@@ -325,7 +325,7 @@ function Row({
     >
       <span
         aria-hidden
-        className="w-20 shrink-0 pt-1.5 font-medium text-meta text-muted-foreground"
+        className="w-[4.5rem] shrink-0 pt-1.5 font-medium text-meta text-muted-foreground"
       >
         {label}
       </span>

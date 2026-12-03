@@ -50,7 +50,7 @@ export const queryBuilderEn = {
   "qb.direction": "Direction",
   "qb.asc": "Ascending",
   "qb.desc": "Descending",
-  "qb.per_none": "No time bucket",
+  "qb.per_none": "none",
   "qb.time_field": "Time field",
   "qb.formula": "Formula",
   "qb.formula_insert_field": "Insert field",

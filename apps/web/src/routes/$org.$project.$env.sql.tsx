@@ -270,7 +270,10 @@ function SqlWorkspace() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [adding, setAdding] = useState<{ candidate: DashboardCandidate; viz?: Viz } | null>(null);
   const [tab, setTab] = useState<string>("schema");
-  const [resultTab, setResultTab] = useState<string>("table");
+  // the builder opens on the chart of a summary (the automatic chart for its shape)
+  const [resultTab, setResultTab] = useState<string>(
+    initial?.mode === "builder" && initial.builder?.summarize ? "chart" : "table",
+  );
   const chartRef = useRef<HTMLDivElement>(null);
 
   // the Builder tab (15 §7)
@@ -375,7 +378,7 @@ function SqlWorkspace() {
     );
     const v = knownViz(q.viz);
     setViz(v);
-    setResultTab(v.type === "table" ? "table" : "chart");
+    setResultTab(v.type !== "table" || q.builder?.summarize ? "chart" : "table");
   }, [loaded, search.insight, setText, navigate, org.slug, project.slug, env.slug]);
 
   const paramDefs = useMemo(() => queryParams(query), [query]);
@@ -594,7 +597,10 @@ function SqlWorkspace() {
         setNotFit(null);
         synced.current = query;
         setResultTab(u.state.summarize ? "chart" : "table");
-      } else setNotFit({ query, reason: u.reasons[0] });
+      } else {
+        setNotFit({ query, reason: u.reasons[0] });
+        setResultTab("table");
+      }
     } catch (e) {
       toast.error(e);
       setNotFit({ query });
