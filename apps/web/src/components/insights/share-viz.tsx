@@ -8,6 +8,7 @@ import { DataTable } from "@/components/charts/chart-frame";
 import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { GaugeFields, SqlChart } from "@/components/sql/sql-chart";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
@@ -30,14 +31,27 @@ interface Share {
   value: number;
 }
 
-/** Each shown series' total over the range (the formula's when there is one). */
+/** The slice name of a breakdown value: the server's `$other` and `$none` (and "") as words. */
+const breakdownName = (b: string) =>
+  b === "$other" ? t("chart.other") : b === "" || b === "$none" ? t("insights.none_value") : b;
+
+/** Each shown series' total over the range (the formula's when there is one). Only the server's `total` (additive
+ * maths) or a single bucket's value: summing daily unique users or averages would be wrong, so those are left out. */
 export function trendShares(r: TrendsResult): Share[] {
   const shown = r.formula?.length ? r.formula : r.series;
-  return shown.map((s) => ({
-    series: s.label,
-    breakdown: s.breakdown == null ? null : s.breakdown || t("insights.none_value"),
-    value: (s as { total?: number | null }).total ?? s.data.reduce((a, p) => a + (p.value ?? 0), 0),
-  }));
+  return shown.flatMap((s) => {
+    const value =
+      (s as { total?: number | null }).total ?? (s.data.length === 1 ? s.data[0].value : null);
+    return value == null
+      ? []
+      : [
+          {
+            series: s.label,
+            breakdown: s.breakdown == null ? null : breakdownName(s.breakdown),
+            value,
+          },
+        ];
+  });
 }
 
 /** A slice's name: "series · value", just the breakdown value when every slice is of one series. */
@@ -128,6 +142,14 @@ export function ShareChart({
   height?: number;
 }) {
   const chart = useMemo(() => shareChart(result, viz), [result, viz]);
+  if (!chart.result.rows.length && (result.formula?.length || result.series.length))
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{t("share.not_summable")}</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    );
   return <SqlChart result={chart.result} viz={chart.viz} label={name} height={height} />;
 }
 

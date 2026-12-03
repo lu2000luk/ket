@@ -72,9 +72,38 @@ describe("share vizzes of trends", () => {
       ["a", "(none)", 4],
       ["b", null, 2],
     ]);
-    // without a total (math the server cannot sum) the points are summed
-    const noTotal = trends([{ ...series("a", null, 6), total: null }]);
-    expect(trendShares(noTotal)[0].value).toBe(6);
+    // without a total (math the server cannot sum, e.g. unique users) the points are never summed
+    const noTotal = trends([{ ...series("a", null, 6), math: "unique_users", total: null }]);
+    expect(trendShares(noTotal)).toEqual([]);
+    // a single bucket is its own value
+    const one = series("a", null, 6);
+    const single = trends([{ ...one, total: null, data: one.data.slice(0, 1) }]);
+    expect(trendShares(single)[0].value).toBe(3);
+  });
+
+  it("shows a not-available state for a measure without totals", () => {
+    const r = trends([{ ...series("a", "IT", 6), math: "unique_users", total: null }]);
+    render(<ResultView result={r} viz={{ type: "pie" }} />);
+    expect(screen.getByText("Not available for this measure")).toBeTruthy();
+  });
+
+  it("labels the server's $other and $none and folds $other into the Other slice", () => {
+    const r = trends([
+      ...COUNTRIES.map((c, i) => series("$pageview", c, 1400 - i * 100)),
+      series("$pageview", "$none", 50),
+      series("$pageview", "$other", 5000),
+    ]);
+    expect(
+      trendShares(r)
+        .slice(-2)
+        .map((s) => s.breakdown),
+    ).toEqual(["(none)", "Other"]);
+    render(<ResultView result={r} viz={{ type: "pie" }} />);
+    const rows = rowsOf(screen.getByRole("table"));
+    expect(rows).toHaveLength(13);
+    const others = rows.filter((x) => x[0] === "Other");
+    expect(others.map((x) => x[1])).toEqual(["5,350"]);
+    expect(rows[12][0]).toBe("Other");
   });
 
   it("pie: 12 slices largest first and the rest as Other", () => {

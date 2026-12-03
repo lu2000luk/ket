@@ -549,7 +549,13 @@ export function chartData(result: SqlResult, viz: Viz, other = "Other"): ChartDa
       order.sort((a, b) => labels[a].localeCompare(labels[b], undefined, { numeric: true }));
     const limit = viz.limit ?? DEFAULT_LIMIT[viz.type];
     if (limit && limit > 0 && labels.length > limit) {
-      const top = new Set([...order].sort((a, b) => total(b) - total(a)).slice(0, limit));
+      // a category already named "Other" (a trends `$other`) folds into the Other bucket, never sits beside it
+      const top = new Set(
+        order
+          .filter((i) => labels[i] !== other)
+          .sort((a, b) => total(b) - total(a))
+          .slice(0, limit),
+      );
       const rest = order.filter((i) => !top.has(i));
       ys = ys.map((s) => [...s, sumOf(rest, s)]);
       order = [...order.filter((i) => top.has(i)), labels.length];
