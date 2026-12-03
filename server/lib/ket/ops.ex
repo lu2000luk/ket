@@ -759,6 +759,8 @@ defmodule Ket.Ops do
     Ket.Ops.Vault.Status,
     Ket.Ops.SQL.Query,
     Ket.Ops.SQL.QueryCancel,
+    Ket.Ops.SQL.Build,
+    Ket.Ops.SQL.Unbuild,
     Ket.Ops.SQL.QueryResult,
     Ket.Ops.SQL.ColumnValues,
     Ket.Ops.SQL.Download,

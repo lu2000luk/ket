@@ -46,7 +46,8 @@ defmodule Ket.Ops.Insights.Insight do
       description: """
       an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect":
       "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform":
-      {"name"}}
+      {"name"}, "builder": {...}} (builder: the sql.build state the query came from; kept while it prints the
+      query, else re-derived with sql.unbuild or dropped)
       """
     }
 
