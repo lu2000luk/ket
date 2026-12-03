@@ -550,7 +550,158 @@ export const insightShots = (me: unknown): Shot[] => [
     me: withPii(me),
   },
   ...sqlChartShots(me),
+  ...builderShots(me),
   ...exportShots(me),
+];
+
+// The Builder tab on /sql (15 §7.7): the default state, a busier one with a nested group, a chip editor open, and a
+// query that does not fit
+const perDay = sqlResult(
+  [col("day", "DateTime"), col("count", "UInt64")],
+  Array.from({ length: 7 }, (_, d) => [
+    new Date((now() - (6 - d) * DAY) * 1000).toISOString().slice(0, 10),
+    wave(d, 900, 160),
+  ]),
+);
+const byCountry = sqlResult(
+  [col("country", "String"), col("count", "UInt64"), col("Buyers", "UInt64")],
+  COUNTRIES.map((c, i) => [c, 1200 - i * 170, 410 - i * 55]),
+);
+const builderOps = (result: unknown): Record<string, Fixture> => ({
+  ...sqlOps,
+  "sql.schema": {
+    ...(sqlOps["sql.schema"] as object),
+    cohorts: [{ id: "coh_01jdcpowerusers0000000000", name: "Power users" }],
+  },
+  "sql.build": (input: Record<string, unknown>) => ({
+    query: "SELECT toStartOfDay(events.timestamp) AS day, count() AS count\nFROM events\nLIMIT 100",
+    state: input.state,
+    sql: "SELECT …",
+    params: {},
+    referenced_views: ["events"],
+    relations: [
+      {
+        id: "events.user",
+        name: "user",
+        label: "their user",
+        kind: "sugar",
+        to: "users",
+        key: null,
+      },
+      {
+        id: "events.session",
+        name: "session",
+        label: "their session",
+        kind: "sugar",
+        to: "sessions",
+        key: null,
+      },
+    ],
+  }),
+  "sql.estimate": { rows: 1200, marks: 4, parts: 2 },
+  "sql.query": result,
+  "sql.unbuild": {
+    fits: false,
+    state: null,
+    reasons: [{ message: "Uses a window function", line: 1, column: 15, position: 14 }],
+  },
+});
+const draft = (builder: unknown) => ({
+  "ket:sql:draft:env_production": JSON.stringify({
+    query: "",
+    dialect: "ketql",
+    mode: "builder",
+    builder,
+  }),
+});
+const busy = {
+  source: "events",
+  joins: [{ relation: "events.user" }],
+  filters: {
+    all: [
+      { ref: "events.timestamp", op: "in_last", value: { n: 30, unit: "day" } },
+      { ref: "events.event", op: "eq", value: "purchase" },
+      {
+        any: [
+          { ref: "user", op: "in_cohort", value: "coh_01jdcpowerusers0000000000" },
+          { ref: "user.properties.plan", op: "in", value: ["pro", "team"] },
+        ],
+      },
+    ],
+  },
+  summarize: {
+    measures: [{ fn: "count" }, { fn: "uniq", ref: "events.user_id", as: "Buyers" }],
+    group_by: [{ ref: "user.properties.country" }],
+    having: [{ ref: "Buyers", op: "gt", value: 10 }],
+  },
+  sort: [{ ref: "Buyers", dir: "desc" }],
+  limit: 100,
+};
+const fresh = {
+  source: "events",
+  filters: { all: [{ ref: "events.timestamp", op: "in_last", value: { n: 7, unit: "day" } }] },
+  summarize: { measures: [{ fn: "count" }], bucket: { ref: "events.timestamp", unit: "day" } },
+  sort: [{ ref: "day", dir: "asc" }],
+  limit: 100,
+};
+const builderShots = (me: unknown): Shot[] => [
+  {
+    area: "insights",
+    name: "sql-builder",
+    route: `${BASE}/sql`,
+    ops: builderOps(perDay),
+    me: withPii(me),
+    storage: draft(fresh),
+    play: async (page) => {
+      await page.getByText("Preview: 7 rows").waitFor({ state: "attached" });
+      await page.waitForTimeout(600);
+    },
+  },
+  {
+    area: "insights",
+    name: "sql-builder-busy",
+    route: `${BASE}/sql`,
+    ops: builderOps(byCountry),
+    me: withPii(me),
+    storage: draft(busy),
+    play: async (page) => {
+      await page.getByText("Preview: 6 rows").waitFor({ state: "attached" });
+      await page.waitForTimeout(600);
+    },
+  },
+  {
+    area: "insights",
+    name: "sql-builder-chip",
+    route: `${BASE}/sql`,
+    ops: builderOps(byCountry),
+    me: withPii(me),
+    storage: draft(busy),
+    widths: [1280],
+    play: async (page) => {
+      await page
+        .getByRole("button", { name: "user.plan is one of pro, team", exact: true })
+        .click();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    area: "insights",
+    name: "sql-builder-not-fit",
+    route: `${BASE}/sql`,
+    ops: builderOps(byCountry),
+    me: withPii(me),
+    widths: [1280],
+    storage: {
+      "ket:sql:draft:env_production": JSON.stringify({
+        query: "SELECT event, row_number() OVER (ORDER BY timestamp) AS n\nFROM events",
+        dialect: "ketql",
+      }),
+    },
+    play: async (page) => {
+      await page.getByRole("tab", { name: "Builder", exact: true }).click();
+      await page.getByText("This query can't be shown in the builder").waitFor();
+    },
+  },
 ];
 
 /** The Export menu, its options dialog per format and the tile submenu (15 §6.10). */
