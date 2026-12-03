@@ -1136,6 +1136,32 @@
         "x-struct": "Elixir.Ket.Ops.Environments.IdentityGet.Output",
         "x-validate": null
       },
+      "OtelAttributeFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value": {
+            "maxLength": 4096,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "OtelAttributeFilter",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.AttributeFilter",
+        "x-validate": null
+      },
       "RequestTraceVariables": {
         "properties": {
           "variables": {
@@ -9553,6 +9579,13 @@
             "x-validate": null
           },
           "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "request_id": {
+            "description": "`req_...` of the request that started the run (its kept request trace)",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -19603,6 +19636,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "request_id": {
+            "description": "`req_...` of the request that caused the event (its kept request trace)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "response_body": {
             "description": "first 1 KiB",
             "nullable": true,
@@ -27351,6 +27391,59 @@
         "title": "IntegrationRun",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Integrations.RunView",
+        "x-validate": null
+      },
+      "OtelTraceSummary": {
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "root_name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "root_service": {
+            "description": "the root span's service ('' while the root is missing)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "span_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "description": "32 lowercase hex characters",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "`usr_` id of a span's user",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelTraceSummary",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.TraceSummary",
         "x-validate": null
       },
       "IncomingWebhooksListOutput": {
@@ -43776,6 +43869,126 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/otel/metrics": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the metrics the environment received over OTLP (POST /otlp/v1/metrics) since `since` (default the last 7\ndays), by name (at most 1000; q filters by name): kind (gauge, sum, histogram, exp_histogram, summary), unit,\ntemporality, monotonic, the services that sent it, its series count, when it was last seen and its point\nattribute keys (for group_by and filters of otel_metrics.query).\n",
+        "operationId": "otel_metrics.names",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "case-insensitive text in the name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "case-insensitive text in the name",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "seen since (default 7 days ago)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "seen since (default 7 days ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the HTTP metrics",
+                    "value": {
+                      "metrics": [
+                        {
+                          "attribute_keys": [
+                            "http.request.method",
+                            "http.response.status_code",
+                            "http.route"
+                          ],
+                          "kind": "histogram",
+                          "last_seen": "2026-11-20T10:00:00.000Z",
+                          "monotonic": false,
+                          "name": "http.server.request.duration",
+                          "series": 12,
+                          "services": [
+                            "checkout"
+                          ],
+                          "temporality": "cumulative",
+                          "unit": "s"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OtelMetricsNamesOutput"
+                }
+              }
+            },
+            "description": "List OpenTelemetry metric names"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List OpenTelemetry metric names",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "q": "http"
+            },
+            "note": "the HTTP metrics"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/request-traces/{id}": {
