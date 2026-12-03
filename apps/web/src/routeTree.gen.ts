@@ -23,6 +23,7 @@ import { Route as AccountProfileRouteImport } from './routes/account.profile'
 import { Route as AccountSecurityRouteImport } from './routes/account.security'
 import { Route as AccountTokensRouteImport } from './routes/account.tokens'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
@@ -42,6 +43,7 @@ import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.m
 import { Route as OrgSettingsSharesRouteImport } from './routes/$org.settings.shares'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgProjectEnvAlertsRouteImport } from './routes/$org.$project.$env.alerts'
 import { Route as OrgProjectEnvConfigsRouteImport } from './routes/$org.$project.$env.configs'
 import { Route as OrgProjectEnvDebugArtifactsRouteImport } from './routes/$org.$project.$env.debug-artifacts'
 import { Route as OrgProjectEnvGitRouteImport } from './routes/$org.$project.$env.git'
@@ -247,6 +249,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAlertsRoute = AdminAlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminHealthRoute = AdminHealthRouteImport.update({
   id: '/health',
   path: '/health',
@@ -340,6 +347,11 @@ const OrgProjectEnvIndexRoute = OrgProjectEnvIndexRouteImport.update({
 const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   id: '/$',
   path: '/$',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvAlertsRoute = OrgProjectEnvAlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
 const OrgProjectEnvConfigsRoute = OrgProjectEnvConfigsRouteImport.update({
@@ -1135,6 +1147,7 @@ export interface FileRoutesByFullPath {
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
+  '/admin/alerts': typeof AdminAlertsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -1156,6 +1169,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -1300,6 +1314,7 @@ export interface FileRoutesByTo {
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
+  '/admin/alerts': typeof AdminAlertsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -1320,6 +1335,7 @@ export interface FileRoutesByTo {
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/settings': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -1466,6 +1482,7 @@ export interface FileRoutesById {
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
+  '/admin/alerts': typeof AdminAlertsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -1487,6 +1504,7 @@ export interface FileRoutesById {
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -1637,6 +1655,7 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/account/security'
     | '/account/tokens'
+    | '/admin/alerts'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -1658,6 +1677,7 @@ export interface FileRouteTypes {
     | '/$org/$project/'
     | '/$org/settings/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/alerts'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -1802,6 +1822,7 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/account/security'
     | '/account/tokens'
+    | '/admin/alerts'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -1822,6 +1843,7 @@ export interface FileRouteTypes {
     | '/$org/$project'
     | '/$org/settings'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/alerts'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -1967,6 +1989,7 @@ export interface FileRouteTypes {
     | '/account/profile'
     | '/account/security'
     | '/account/tokens'
+    | '/admin/alerts'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -1988,6 +2011,7 @@ export interface FileRouteTypes {
     | '/$org/$project/'
     | '/$org/settings/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/alerts'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -2239,6 +2263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/alerts': {
+      id: '/admin/alerts'
+      path: '/alerts'
+      fullPath: '/admin/alerts'
+      preLoaderRoute: typeof AdminAlertsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/health': {
       id: '/admin/health'
       path: '/health'
@@ -2370,6 +2401,13 @@ declare module '@tanstack/react-router' {
       path: '/$'
       fullPath: '/$org/$project/$env/$'
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/alerts': {
+      id: '/$org/$project/$env/alerts'
+      path: '/alerts'
+      fullPath: '/$org/$project/$env/alerts'
+      preLoaderRoute: typeof OrgProjectEnvAlertsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/configs': {
@@ -3397,6 +3435,7 @@ const OrgProjectEnvScriptsScriptIdRouteWithChildren =
 
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
+  OrgProjectEnvAlertsRoute: typeof OrgProjectEnvAlertsRoute
   OrgProjectEnvConfigsRoute: typeof OrgProjectEnvConfigsRoute
   OrgProjectEnvDebugArtifactsRoute: typeof OrgProjectEnvDebugArtifactsRoute
   OrgProjectEnvGitRoute: typeof OrgProjectEnvGitRoute
@@ -3515,6 +3554,7 @@ interface OrgProjectEnvRouteChildren {
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
+  OrgProjectEnvAlertsRoute: OrgProjectEnvAlertsRoute,
   OrgProjectEnvConfigsRoute: OrgProjectEnvConfigsRoute,
   OrgProjectEnvDebugArtifactsRoute: OrgProjectEnvDebugArtifactsRoute,
   OrgProjectEnvGitRoute: OrgProjectEnvGitRoute,
@@ -3729,6 +3769,7 @@ const AccountRouteWithChildren =
   AccountRoute._addFileChildren(AccountRouteChildren)
 
 interface AdminRouteChildren {
+  AdminAlertsRoute: typeof AdminAlertsRoute
   AdminHealthRoute: typeof AdminHealthRoute
   AdminQueuesRoute: typeof AdminQueuesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -3736,6 +3777,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAlertsRoute: AdminAlertsRoute,
   AdminHealthRoute: AdminHealthRoute,
   AdminQueuesRoute: AdminQueuesRoute,
   AdminSettingsRoute: AdminSettingsRoute,

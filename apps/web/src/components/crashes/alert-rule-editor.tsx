@@ -5,6 +5,7 @@
 
 import { Info, Plus, X } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import { Choice } from "@/components/data/parts";
 import { kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -637,6 +638,43 @@ function ScriptPicker({ a, onChange }: { a: Json; onChange: (a: Json) => void })
   );
 }
 
+/** A notification channel integration visible from the env (12 §4.1), by name. */
+function IntegrationPicker({ a, onChange }: { a: Json; onChange: (a: Json) => void }) {
+  const { org, project, env } = useScope();
+  const q = useOpQuery<{ integrations: { name?: string; kind?: string }[] }>("integrations.list", {
+    org_id: org.id,
+    project_id: project.id,
+    env_id: env.id,
+    capability: "notification_channel",
+    limit: 200,
+  });
+  const names = (q.data?.integrations ?? []).filter((x) => x.name);
+  const current = typeof a.integration === "string" && a.integration ? a.integration : null;
+  const options: PickerOption[] = names.map((x) => ({
+    value: x.name ?? "",
+    label: x.name ?? "",
+    hint: x.kind,
+    icon: kindIcon(x.kind ?? ""),
+  }));
+  if (current && !names.some((x) => x.name === current))
+    options.push({
+      value: current,
+      label: current,
+      hint: q.data ? t("oa.integration_missing") : undefined,
+    });
+  return (
+    <Picker
+      label={t("alerts.action_integration")}
+      className="w-full"
+      placeholder={t("oa.integration_pick")}
+      empty={t("oa.integration_empty")}
+      options={options}
+      value={current}
+      onChange={(v) => v && onChange({ ...a, integration: v })}
+    />
+  );
+}
+
 /** One action as a card: the channel (with its logo) on top, its fields labelled in a grid below. */
 function ActionCard({
   a,
@@ -671,7 +709,9 @@ function ActionCard({
                   ? { type: v, routing_key_secret: "" }
                   : v === "script"
                     ? { type: v, script: "", job: "" }
-                    : { type: v, url: "" },
+                    : v === "integration"
+                      ? { type: v, integration: "" }
+                      : { type: v, url: "" },
             )
           }
         />
@@ -826,6 +866,11 @@ function ActionCard({
               />
             </F>
           </>
+        )}
+        {type === "integration" && (
+          <F label={t("alerts.action_integration")} wide>
+            <IntegrationPicker a={a} onChange={onChange} />
+          </F>
         )}
         {type === "script" && (
           <>

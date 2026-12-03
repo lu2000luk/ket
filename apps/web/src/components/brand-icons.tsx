@@ -5,9 +5,12 @@
 // Exa, Tavily, Serper, KetQL) use a neutral Lucide icon in `kindIcon`. Labels: components/kind-label.tsx.
 import {
   Activity,
+  Bell,
+  BellRing,
   Binary,
   Bot,
   Braces,
+  Cable,
   Cloud,
   Code,
   Fingerprint,
@@ -18,10 +21,13 @@ import {
   Lock,
   Mail,
   MessageSquare,
+  MessagesSquare,
   Phone,
   Search,
+  Send,
   ShieldCheck,
   ShieldOff,
+  Siren,
   ToggleLeft,
   Type,
   Users,
@@ -284,6 +290,16 @@ export function kindIcon(value: string): ReactNode {
     bearer: KeyRound,
     grafana: Activity,
     cap: ShieldCheck,
+    // ops alert channels (12 §4.3)
+    ntfy: Bell,
+    gotify: BellRing,
+    matrix: MessagesSquare,
+    mattermost: MessageSquare,
+    telegram: Send,
+    grafana_irm: Siren,
+    alertmanager: Siren,
+    script_job: Code,
+    integration: Cable,
   };
   // no verification: a warning tone, it accepts anything
   if (value === "none") return <ShieldOff aria-hidden className="text-warning-foreground" />;

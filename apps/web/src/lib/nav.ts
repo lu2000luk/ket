@@ -61,6 +61,7 @@ import {
   ShieldCheck,
   ShieldHalf,
   Sigma,
+  Siren,
   SlidersHorizontal,
   SlidersVertical,
   Smile,
@@ -223,6 +224,7 @@ const ALL_NAV: NavSection[] = [
     items: [
       { to: "/issues", label: "nav.issues", icon: Bug, perm: "issues:read", key: "x" },
       { to: "/crashes", label: "nav.crashes", icon: ListTree, perm: "crashes:read" },
+      { to: "/alerts", label: "nav.ops_alerts", icon: Siren, perm: "alerts:read" },
       { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
       {
         to: "/debug-artifacts",
