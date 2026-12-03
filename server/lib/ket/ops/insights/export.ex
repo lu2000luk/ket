@@ -299,7 +299,9 @@ defmodule Ket.Ops.Insights.Export do
 
   defp sql_allowed(_actor, _src, _t), do: :ok
 
-  defp spec(input, src, mask) do
+  @doc false
+  # the stored export spec of a source (`shares.export` builds its own source); checks format, size and zone
+  def spec(input, src, mask) do
     o =
       Map.merge(
         %{"scale" => 1, "width" => 960, "height" => 540, "locale" => "en-US", "shape" => "wide"},
@@ -353,7 +355,9 @@ defmodule Ket.Ops.Insights.Export do
 
   # ---- sync and async ----
 
-  defp sync(actor, spec, input, opts) do
+  @doc false
+  # writes the file now, records its `exr_` row and answers the Op output with its audit changes
+  def sync(actor, spec, input, opts) do
     t = opts[:target]
 
     with {:ok, file} <- build(actor, spec, opts),
