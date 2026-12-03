@@ -57,6 +57,25 @@ defmodule Ket.Ops.Reports.Report do
       """
     }
 
+  @doc false
+  def attachments_schema,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      additionalProperties: false,
+      properties: %{
+        inline_charts: %Schema{
+          type: :boolean,
+          description: "chart images in the message (default on)"
+        },
+        xlsx: %Schema{type: :boolean, description: "an XLSX file, a sheet per tile"},
+        csv: %Schema{type: :boolean, description: "a zip of per-tile CSV files"},
+        pdf: %Schema{type: :boolean, description: "a PDF (not available on this server yet)"}
+      },
+      description:
+        "what each run sends beyond the text (email attaches, Slack with a bot token uploads, webhooks link); null = inline charts only"
+    }
+
   @run_props %{
     id: %Schema{type: :string, description: "`rpr_` id"},
     report_id: %Schema{type: :string},
@@ -101,6 +120,7 @@ defmodule Ket.Ops.Reports.Report do
       params: %Schema{type: :object, additionalProperties: true},
       delivery: %Schema{type: :array, items: %Schema{type: :object, additionalProperties: true}},
       narrative: %Schema{type: :boolean},
+      attachments: %Schema{type: :object, nullable: true, additionalProperties: true},
       enabled: %Schema{type: :boolean},
       created_by: %Schema{type: :string},
       next_run_at: %Schema{type: :string, format: :"date-time", nullable: true},
@@ -127,6 +147,7 @@ defmodule Ket.Ops.Reports.Report do
     :params,
     :delivery,
     :narrative,
+    :attachments,
     :enabled,
     :created_by,
     :next_run_at,
@@ -186,6 +207,7 @@ defmodule Ket.Ops.Reports.Report do
           params: %{"window" => "week"},
           delivery: [%{"kind" => "email", "to" => ["mem_01h455vb4pex5vsknk084sn02q"]}],
           narrative: true,
+          attachments: %{"inline_charts" => true, "xlsx" => true},
           enabled: true,
           created_by: "mem_01h455vb4pex5vsknk084sn02q",
           next_run_at: "2026-03-09T07:00:00.000000Z",
@@ -335,6 +357,7 @@ defmodule Ket.Ops.Reports.Create do
         params: Report.params_schema(),
         delivery: Report.delivery_schema(),
         narrative: %Schema{type: :boolean, description: "add an AI summary (numbers validated)"},
+        attachments: Report.attachments_schema(),
         enabled: %Schema{type: :boolean}
       },
       required: [:env_id, :name, :source, :schedule],
@@ -349,9 +372,10 @@ defmodule Ket.Ops.Reports.Create do
     Creates a scheduled report in this environment: a dashboard or a list of saved insights frozen on a cron
     schedule (in the project timezone unless `schedule.timezone` is set), for a relative `range` or the previous
     complete calendar `window` (day, week, month, year). Each run freezes every tile's result (viewable and
-    shareable), then sends a text summary (no chart images) to the `delivery` list: email to members or
-    addresses, Slack through a secret, or a webhook endpoint. `narrative: true` adds an AI summary whose
-    numbers are checked against the results.
+    shareable), then sends a text summary to the `delivery` list: email to members or addresses, Slack through
+    a secret, or a webhook endpoint. `attachments` adds chart images (default) and XLSX/CSV files: inline in
+    email, uploaded with a Slack bot token, signed links for webhooks. Results are masked unless the creator and
+    every recipient are members with pii:read. `narrative: true` adds an AI summary whose numbers are checked.
     """,
     permission: "insights:write",
     scope: :environment,
@@ -416,6 +440,7 @@ defmodule Ket.Ops.Reports.Update do
         params: Report.params_schema(),
         delivery: Report.delivery_schema(),
         narrative: %Schema{type: :boolean},
+        attachments: Report.attachments_schema(),
         enabled: %Schema{
           type: :boolean,
           description: "pause (false) or resume (true) the schedule"
@@ -430,9 +455,9 @@ defmodule Ket.Ops.Reports.Update do
     name: "reports.update",
     summary: "Update a scheduled report",
     description: """
-    Changes a report's name, description, source, schedule, params, delivery, narrative or enabled; fields not
-    passed are kept. A changed schedule, or resuming a paused report, moves the next run to the next occurrence
-    after now (missed occurrences are not caught up).
+    Changes a report's name, description, source, schedule, params, delivery, attachments, narrative or enabled;
+    fields not passed are kept. A changed schedule, or resuming a paused report, moves the next run to the next
+    occurrence after now (missed occurrences are not caught up).
     """,
     permission: "insights:write",
     scope: :environment,
@@ -463,7 +488,7 @@ defmodule Ket.Ops.Reports.Update do
       input
       |> Ket.Op.params()
       |> Map.drop([:env_id, :id])
-      |> Map.merge(Ket.Op.nulls(opts, [:description]))
+      |> Map.merge(Ket.Op.nulls(opts, [:description, :attachments]))
 
     with :ok <- Report.dashboard_reachable(actor, t, attrs),
          {:ok, old} <- Reports.get(t.env_id, input.id),

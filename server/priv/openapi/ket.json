@@ -25,6 +25,95 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.List.Output",
         "x-validate": null
       },
+      "ReportsExportOutput": {
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_base64": {
+            "description": "the file, with inline (≤ 8 MiB)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_id": {
+            "description": "`exr_` id (exports.get_adhoc, exports.download)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "masked": {
+            "description": "PII-tagged values are masked",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "done"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "description": "tiles in the file",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "signed download link, 24 h",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "export_id",
+          "run_id",
+          "name",
+          "content_type",
+          "tiles",
+          "bytes",
+          "masked",
+          "url"
+        ],
+        "title": "ReportsExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Reports.Export.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesListOutput": {
         "properties": {
           "behavior_spaces": {
@@ -4715,6 +4804,13 @@
       },
       "Report": {
         "properties": {
+          "attachments": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "created_at": {
             "format": "date-time",
             "type": "string",
@@ -31705,7 +31801,8 @@
               "xlsx",
               "svg",
               "png",
-              "pdf"
+              "pdf",
+              "zip"
             ],
             "type": "string",
             "x-struct": null,
@@ -31728,7 +31825,8 @@
               "sql",
               "insight",
               "insight_file",
-              "dashboard_file"
+              "dashboard_file",
+              "report_file"
             ],
             "type": "string",
             "x-struct": null,
@@ -44112,6 +44210,157 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/reports/{id}/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Exports a run of report `id` (`run_id`, default the latest run with frozen results) from its frozen results,\nnever re-querying, as `format` xlsx (a sheet per tile plus a Query sheet), csv (a zip with one CSV per tile)\nor svg (the whole run as one image, at most 16384 px tall). pdf and png are not available on this server\nyet. Written within the call: returns the signed `url` (24 h) and the `exr_` id (exports.download);\n`inline: true` also returns `content_base64` (≤ 8 MiB). PII-tagged values are masked unless the caller holds\npii:read and the run was frozen unmasked.\n",
+        "operationId": "reports.export",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "enum": [
+                      "pdf",
+                      "png",
+                      "xlsx",
+                      "csv",
+                      "svg"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "description": "also return the file as content_base64 (≤ 8 MiB)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "run_id": {
+                    "description": "`rpr_` id; default the latest run with frozen results",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "enum": [
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Reports.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the latest run of a report as XLSX",
+                    "value": {
+                      "bytes": 9812,
+                      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "expires_at": "2026-03-03T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "masked": false,
+                      "name": "Weekly growth.xlsx",
+                      "rows": 31,
+                      "run_id": "rpr_01h455vb4pex5vsknk084sn02q",
+                      "status": "done",
+                      "tiles": 4,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsExportOutput"
+                }
+              }
+            },
+            "description": "Export a report run as a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export a report run as a file",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "xlsx",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the latest run of a report as XLSX"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/exports/{id}/retry": {
       "post": {
         "callbacks": {},
@@ -49352,6 +49601,10 @@
                       "next": null,
                       "reports": [
                         {
+                          "attachments": {
+                            "inline_charts": true,
+                            "xlsx": true
+                          },
                           "created_at": "2026-03-01T10:00:00.000000Z",
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                           "delivery": [
@@ -49438,7 +49691,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a scheduled report in this environment: a dashboard or a list of saved insights frozen on a cron\nschedule (in the project timezone unless `schedule.timezone` is set), for a relative `range` or the previous\ncomplete calendar `window` (day, week, month, year). Each run freezes every tile's result (viewable and\nshareable), then sends a text summary (no chart images) to the `delivery` list: email to members or\naddresses, Slack through a secret, or a webhook endpoint. `narrative: true` adds an AI summary whose\nnumbers are checked against the results.\n",
+        "description": "Creates a scheduled report in this environment: a dashboard or a list of saved insights frozen on a cron\nschedule (in the project timezone unless `schedule.timezone` is set), for a relative `range` or the previous\ncomplete calendar `window` (day, week, month, year). Each run freezes every tile's result (viewable and\nshareable), then sends a text summary to the `delivery` list: email to members or addresses, Slack through\na secret, or a webhook endpoint. `attachments` adds chart images (default) and XLSX/CSV files: inline in\nemail, uploaded with a Slack bot token, signed links for webhooks. Results are masked unless the creator and\nevery recipient are members with pii:read. `narrative: true` adds an AI summary whose numbers are checked.\n",
         "operationId": "reports.create",
         "parameters": [
           {
@@ -49460,6 +49713,40 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachments": {
+                    "additionalProperties": false,
+                    "description": "what each run sends beyond the text (email attaches, Slack with a bot token uploads, webhooks link); null = inline charts only",
+                    "nullable": true,
+                    "properties": {
+                      "csv": {
+                        "description": "a zip of per-tile CSV files",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "inline_charts": {
+                        "description": "chart images in the message (default on)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pdf": {
+                        "description": "a PDF (not available on this server yet)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "xlsx": {
+                        "description": "an XLSX file, a sheet per tile",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "delivery": {
                     "description": "where each run is sent: {\"kind\": \"email\", \"to\": [\"mem_…\" | address]}, {\"kind\": \"slack\", \"secret\": name,\n\"channel\"?} (the secret holds an incoming-webhook URL, or a bot token with channel), {\"kind\": \"webhook\",\n\"whk\": \"whk_…\"} or {\"kind\": \"webhook\", \"url_secret\": name, \"signing_secret\"?: name}\n",
                     "items": {
@@ -49540,6 +49827,10 @@
                   "example1": {
                     "summary": "every Monday at 08:00, last week's dashboard by email",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [
@@ -63982,6 +64273,10 @@
                   "example1": {
                     "summary": "delete",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [
@@ -64100,6 +64395,10 @@
                   "example1": {
                     "summary": "one report",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [
@@ -64180,7 +64479,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a report's name, description, source, schedule, params, delivery, narrative or enabled; fields not\npassed are kept. A changed schedule, or resuming a paused report, moves the next run to the next occurrence\nafter now (missed occurrences are not caught up).\n",
+        "description": "Changes a report's name, description, source, schedule, params, delivery, attachments, narrative or enabled;\nfields not passed are kept. A changed schedule, or resuming a paused report, moves the next run to the next\noccurrence after now (missed occurrences are not caught up).\n",
         "operationId": "reports.update",
         "parameters": [
           {
@@ -64214,6 +64513,40 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachments": {
+                    "additionalProperties": false,
+                    "description": "what each run sends beyond the text (email attaches, Slack with a bot token uploads, webhooks link); null = inline charts only",
+                    "nullable": true,
+                    "properties": {
+                      "csv": {
+                        "description": "a zip of per-tile CSV files",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "inline_charts": {
+                        "description": "chart images in the message (default on)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pdf": {
+                        "description": "a PDF (not available on this server yet)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "xlsx": {
+                        "description": "an XLSX file, a sheet per tile",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "delivery": {
                     "description": "where each run is sent: {\"kind\": \"email\", \"to\": [\"mem_…\" | address]}, {\"kind\": \"slack\", \"secret\": name,\n\"channel\"?} (the secret holds an incoming-webhook URL, or a bot token with channel), {\"kind\": \"webhook\",\n\"whk\": \"whk_…\"} or {\"kind\": \"webhook\", \"url_secret\": name, \"signing_secret\"?: name}\n",
                     "items": {
@@ -64290,6 +64623,10 @@
                   "example1": {
                     "summary": "pause",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [

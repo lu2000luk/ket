@@ -15,8 +15,12 @@ defmodule Ket.Alerts.Channels do
     * `%{"type" => "msteams", "url" => workflows_webhook}`: an Adaptive Card message.
 
   `message`: `title`, `text`, `url` (a dashboard link or nil), `severity` (`critical | error | warning | info`),
-  `dedup_key`, `file` (`{name, content}` or nil), `data` (the webhook JSON) and `action` (`:trigger` default or
-  `:resolve`; only PagerDuty sends resolves, the other channels skip them). `:ok` or `{:error, reason}` (a short
+  `dedup_key`, `file` (`{name, content}` or nil), `data` (the webhook JSON), `action` (`:trigger` default or
+  `:resolve`; only PagerDuty sends resolves, the other channels skip them) and `files` (report runs, 15 §6.8:
+  `[%{name, title, content_type, data, inline, url}]`): email shows the `inline` ones as CID images under an HTML
+  part and attaches the others (≤ 15 MiB in all; the rest as links), Slack with a bot token uploads them all
+  through the external upload API (`files.getUploadURLExternal`, the upload URL, `files.completeUploadExternal`),
+  an incoming-webhook Slack gets their links; webhooks carry them in `data`. `:ok` or `{:error, reason}` (a short
   string; never the URL, headers or body).
 
   Config (`config :ket, Ket.Alerts`): `allow_hosts` (exact hosts that skip the address guard, tests),
@@ -28,6 +32,7 @@ defmodule Ket.Alerts.Channels do
   @pagerduty "https://events.pagerduty.com/v2/enqueue"
   @slack "https://slack.com/api"
   @discord_max 2000
+  @mail_max 15 * 1024 * 1024
   @timeout 10_000
 
   @doc "Sends `message` through `action`."
@@ -99,19 +104,73 @@ defmodule Ket.Alerts.Channels do
     headers = [{"content-type", "application/json"}, {"authorization", "Bearer " <> token}]
     body = Jason.encode!(%{"channel" => channel, "text" => slack_text(msg)})
 
-    with {:ok, resp} <- request(url, headers, body) do
-      case Jason.decode(resp.body) do
-        {:ok, %{"ok" => true}} -> :ok
-        {:ok, %{"error" => e}} when is_binary(e) -> {:error, "slack: " <> cut(e, 100)}
-        _ -> {:error, "slack: unexpected reply"}
-      end
-    end
+    with {:ok, resp} <- request(url, headers, body),
+         {:ok, _} <- slack_reply(resp),
+         do: slack_upload(token, channel, msg[:files] || [])
   end
 
   defp slack(%{"url" => url}, msg),
-    do: post(url, json(), Jason.encode!(%{"text" => slack_text(msg)}))
+    do: post(url, json(), Jason.encode!(%{"text" => slack_text(msg) <> slack_links(msg)}))
 
   defp slack(_a, _msg), do: {:error, "slack needs url, or token and channel"}
+
+  defp slack_reply(resp) do
+    case Jason.decode(resp.body) do
+      {:ok, %{"ok" => true} = r} -> {:ok, r}
+      {:ok, %{"error" => e}} when is_binary(e) -> {:error, "slack: " <> cut(e, 100)}
+      _ -> {:error, "slack: unexpected reply"}
+    end
+  end
+
+  # Slack's external upload: one upload URL per file, then one completion that shares them all in the channel
+  defp slack_upload(_token, _channel, []), do: :ok
+
+  defp slack_upload(token, channel, files) do
+    auth = [
+      {"content-type", "application/x-www-form-urlencoded"},
+      {"authorization", "Bearer " <> token}
+    ]
+
+    uploaded =
+      Enum.reduce_while(files, {:ok, []}, fn f, {:ok, acc} ->
+        case slack_file(auth, f) do
+          {:ok, id} -> {:cont, {:ok, [%{"id" => id, "title" => f[:title] || f.name} | acc]}}
+          e -> {:halt, e}
+        end
+      end)
+
+    with {:ok, ids} <- uploaded,
+         form =
+           URI.encode_query(%{
+             "files" => Jason.encode!(Enum.reverse(ids)),
+             "channel_id" => channel
+           }),
+         {:ok, resp} <- request(slack_api("files.completeUploadExternal"), auth, form),
+         {:ok, _} <- slack_reply(resp),
+         do: :ok
+  end
+
+  defp slack_file(auth, f) do
+    form = URI.encode_query(%{"filename" => f.name, "length" => byte_size(f.data)})
+
+    with {:ok, resp} <- request(slack_api("files.getUploadURLExternal"), auth, form),
+         {:ok, %{"upload_url" => url, "file_id" => id}} when is_binary(url) <- slack_reply(resp),
+         {:ok, _} <- request(url, [{"content-type", "application/octet-stream"}], f.data) do
+      {:ok, id}
+    else
+      {:ok, _} -> {:error, "slack: unexpected reply"}
+      e -> e
+    end
+  end
+
+  defp slack_api(method), do: config(:slack_api, @slack) <> "/" <> method
+
+  # an incoming webhook cannot upload: the run's files as signed links
+  defp slack_links(msg) do
+    for %{url: url, name: name} <- msg[:files] || [], is_binary(url), into: "" do
+      "\n<#{url}|#{slack_escape(name)}>"
+    end
+  end
 
   # crash text is untrusted: escaped so `<!channel>` or `<https://x|label>` cannot ping or label links
   defp slack_text(msg), do: "*#{slack_escape(msg.title)}*\n#{slack_escape(msg.text)}#{link(msg)}"
@@ -126,12 +185,37 @@ defmodule Ket.Alerts.Channels do
   defp email(to, msg) do
     case config(:smtp_url, boot(:smtp_url)) do
       url when is_binary(url) ->
-        SMTP.send(url, List.wrap(to), "[Ket] " <> msg.title, "#{msg.text}#{link(msg)}\n")
+        {text, parts} = email_parts(msg)
+        SMTP.send(url, List.wrap(to), "[Ket] " <> msg.title, text, parts)
 
       _ ->
         {:error, "email needs KET_SMTP_URL"}
     end
   end
+
+  # inline images and attachments up to 15 MiB in all; the files past that go as links
+  defp email_parts(msg) do
+    {inline, rest} = Enum.split_with(msg[:files] || [], & &1.inline)
+    used = inline |> Enum.map(&byte_size(&1.data)) |> Enum.sum()
+
+    {attached, linked, _} =
+      Enum.reduce(rest, {[], [], used}, fn f, {a, l, n} ->
+        size = byte_size(f.data)
+        if n + size <= @mail_max, do: {[f | a], l, n + size}, else: {a, [f | l], n}
+      end)
+
+    links =
+      for f <- Enum.reverse(linked), is_binary(f[:url]), into: "", do: "\n#{f.name}: #{f.url}"
+
+    parts = [
+      inline: Enum.map(inline, &mail_part/1),
+      attachments: attached |> Enum.reverse() |> Enum.map(&mail_part/1)
+    ]
+
+    {"#{msg.text}#{link(msg)}#{links}\n", parts}
+  end
+
+  defp mail_part(f), do: %{name: f.name, title: f[:title], type: f.content_type, data: f.data}
 
   defp webhook(url, secret, msg) do
     body = Jason.encode!(msg[:data] || %{"title" => msg.title, "text" => msg.text})

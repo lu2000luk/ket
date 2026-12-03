@@ -1279,6 +1279,21 @@ var insights = {
     };
   },
   async export(target, o = {}) {
+    if (target.report) {
+      const r2 = await cur().call("reports.export", {
+        id: target.report,
+        run_id: o.runId,
+        format: o.format,
+        theme: o.theme,
+        inline: true
+      });
+      if (!r2.content_base64)
+        throw new KetError(
+          "invalid_input",
+          `${r2.name} is over 8 MiB: export it with the API instead`
+        );
+      return { name: r2.name, contentType: r2.content_type, data: unb64(r2.content_base64) };
+    }
     if (target.dashboard) {
       const r2 = await cur().call(
         "dashboards.export",

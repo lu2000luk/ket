@@ -494,8 +494,9 @@ defmodule Ket.Ops.Insights.Export do
     SQL.download(input, ro, "rows")
   end
 
+  @doc false
   # OD-26: a breakdown on a PII-tagged property shows `[pii n]` labels (one per distinct value, so series stay apart)
-  defp mask(result, %{"mask" => [_ | _] = keys, "source" => %{"type" => "ast", "query" => q}}) do
+  def mask(result, %{"mask" => [_ | _] = keys, "source" => %{"type" => "ast", "query" => q}}) do
     case q do
       %{"breakdown" => %{"prop" => p}} ->
         if p in keys, do: elem(relabel(result, %{}), 0), else: result
@@ -505,7 +506,7 @@ defmodule Ket.Ops.Insights.Export do
     end
   end
 
-  defp mask(result, _spec), do: result
+  def mask(result, _spec), do: result
 
   defp relabel(%{} = m, acc) when not is_struct(m) do
     Enum.reduce(m, {%{}, acc}, fn {k, v}, {out, acc} ->

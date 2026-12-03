@@ -65,6 +65,9 @@ interface Draft {
   covers: string;
   deliveries: DraftDelivery[];
   narrative: boolean;
+  charts: boolean;
+  xlsx: boolean;
+  csv: boolean;
   enabled: boolean;
 }
 
@@ -106,6 +109,9 @@ function draftOf(r: Report | null, defaultDashboard?: string): Draft {
       covers: "window:week",
       deliveries: [blank("email")],
       narrative: false,
+      charts: true,
+      xlsx: false,
+      csv: false,
       enabled: true,
     };
   const p = r.params ?? {};
@@ -126,6 +132,9 @@ function draftOf(r: Report | null, defaultDashboard?: string): Draft {
       whk: d.whk ?? "",
     })),
     narrative: r.narrative,
+    charts: r.attachments?.inline_charts ?? true,
+    xlsx: r.attachments?.xlsx ?? false,
+    csv: r.attachments?.csv ?? false,
     enabled: r.enabled,
   };
 }
@@ -235,6 +244,7 @@ export function ReportEditor({
       params: paramsOf(draft, report?.params),
       delivery: draft.deliveries.map(deliveryOf).filter((d): d is Delivery => d !== null),
       narrative: draft.narrative,
+      attachments: { inline_charts: draft.charts, xlsx: draft.xlsx, csv: draft.csv },
       enabled: draft.enabled,
     };
     try {
@@ -552,6 +562,27 @@ export function ReportEditor({
                   ))}
                 </MenuPopup>
               </Menu>
+            </Group>
+
+            <Group title={t("reports.f_attachments")}>
+              <Toggle
+                label={t("reports.f_inline_charts")}
+                hint={t("reports.f_inline_charts_hint")}
+                checked={draft.charts}
+                onChange={(v) => set("charts", v)}
+              />
+              <Toggle
+                label={t("reports.f_xlsx")}
+                hint={t("reports.f_xlsx_hint")}
+                checked={draft.xlsx}
+                onChange={(v) => set("xlsx", v)}
+              />
+              <Toggle
+                label={t("reports.f_csv")}
+                hint={t("reports.f_csv_hint")}
+                checked={draft.csv}
+                onChange={(v) => set("csv", v)}
+              />
             </Group>
 
             <Group>

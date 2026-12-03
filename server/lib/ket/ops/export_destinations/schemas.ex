@@ -287,11 +287,11 @@ defmodule Ket.Ops.Exports.Adhoc do
       },
       source_kind: %Schema{
         type: :string,
-        enum: ["sql", "insight", "insight_file", "dashboard_file"]
+        enum: ["sql", "insight", "insight_file", "dashboard_file", "report_file"]
       },
       format: %Schema{
         type: :string,
-        enum: ["csv", "jsonl", "parquet", "json", "xlsx", "svg", "png", "pdf"]
+        enum: ["csv", "jsonl", "parquet", "json", "xlsx", "svg", "png", "pdf", "zip"]
       },
       filename: %Schema{type: :string},
       rows: %Schema{type: :integer, nullable: true},
@@ -322,11 +322,12 @@ defmodule Ket.Ops.Exports.Adhoc do
       })
 
   @doc false
-  # 15 §6.6: an `insights.export` file (`insight_file`, `dashboard_file`) is its creator's with insights:read
+  # 15 §6.6: an `insights.export` file (`insight_file`, `dashboard_file`, `report_file`) is its creator's with
+  # insights:read
   def own_file?(%Ket.Actor{id: me} = actor, %{id: id}, target) when is_binary(me) do
     case Ket.Pipelines.get_adhoc(target, id) do
       {:ok, %{source: %{"kind" => k}, created_by: ^me}}
-      when k in ["insight_file", "dashboard_file"] ->
+      when k in ["insight_file", "dashboard_file", "report_file"] ->
         Ket.Authz.can?(actor, "insights:read", target)
 
       _ ->

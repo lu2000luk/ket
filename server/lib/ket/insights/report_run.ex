@@ -116,6 +116,21 @@ defmodule Ket.Insights.ReportRun do
     |> Enum.reduce(%{}, fn r, acc -> Map.put_new(acc, r.report_id, r) end)
   end
 
+  @doc "The newest run of `report_id` that stored frozen results (`reports.export` without a run id)."
+  @spec latest_frozen(String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
+  def latest_frozen(env_id, report_id) do
+    q =
+      from r in __MODULE__,
+        where: r.env_id == ^env_id and r.report_id == ^report_id and not is_nil(r.results_ref),
+        order_by: [desc: r.ran_at],
+        limit: 1
+
+    case Repo.one(q) do
+      %__MODULE__{} = r -> {:ok, r}
+      nil -> {:error, Error.new(:not_found, "this report has no run with frozen results yet")}
+    end
+  end
+
   @doc """
   Creates (or replaces) the run's public link: `{:ok, run, token}`, the token shown once. `days` 1..365.
   """
