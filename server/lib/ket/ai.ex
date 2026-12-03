@@ -88,6 +88,7 @@ defmodule Ket.AI do
       Ket.Secrets,
       Ket.Storage,
       Ket.Tenancy,
+      Ket.Trace,
       Ket.Types.JSON,
       Ket.Vault,
       Ket.Webhooks

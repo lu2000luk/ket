@@ -21,7 +21,7 @@ defmodule Ket.Vault do
   onto another row does not decrypt. `rewrap/1` re-wraps the DEK under the active backend without touching the
   payload (rotation: prepend a key or set `KET_KMS_URI`, rewrap, then drop the old key).
   """
-  use Boundary, deps: [Ket.Egress], exports: [Cache, KMS]
+  use Boundary, deps: [Ket.Egress, Ket.Trace], exports: [Cache, KMS]
 
   alias Ket.Vault.{Cache, KMS}
 
@@ -217,6 +217,8 @@ defmodule Ket.Vault do
         {:error, :unknown_kid}
 
       {_, {:ok, dek}} ->
+        # 13 §15.1: a DEK from the cache marks the span unwrapping it (`ai.credentials`) `ket.cached`
+        Ket.Trace.cache_hit("vault")
         {:ok, dek}
 
       {kms, :miss} ->
