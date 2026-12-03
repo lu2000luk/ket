@@ -24,7 +24,7 @@ defmodule Ket.Trace do
   `start` and `end` (ns since the root's start), `status` (`:ok | :error`), `message`, `attrs` (string keys),
   `events` (`%{name, at, attrs}`, oldest first).
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [], exports: [Links]
 
   @key :ket_trace
   @max_attrs 32
