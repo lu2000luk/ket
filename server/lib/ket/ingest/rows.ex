@@ -26,7 +26,14 @@ defmodule Ket.Ingest.Rows do
 
   A `{:crash_session, columns}` entry (`Ket.Crashes.Sessions`, 06 §2.7.4) goes to `release_sessions`: every column
   but `env_id` was computed at the edge.
+
+  `{:otel_span, columns}`, `{:otel_log, columns}` and `{:otel_metric, columns}` entries (`Ket.Otel`, 12 §6.2) go to
+  `otel_spans`, `otel_logs` and `otel_metrics`: every column but `env_id` was computed at the edge, timestamps as
+  unix milliseconds (`ts`, `end_ts`, `observed_ts`, `start_ts`). Their column lists are the migration's
+  (`Ket.Analytics.Schema`).
   """
+
+  alias Ket.Analytics.Schema
 
   @type table ::
           :events
@@ -38,6 +45,9 @@ defmodule Ket.Ingest.Rows do
           | :crash_occurrences
           | :revenue_events
           | :release_sessions
+          | :otel_spans
+          | :otel_logs
+          | :otel_metrics
 
   @tables [
     :events,
@@ -48,8 +58,13 @@ defmodule Ket.Ingest.Rows do
     :consent_records,
     :crash_occurrences,
     :revenue_events,
-    :release_sessions
+    :release_sessions,
+    :otel_spans,
+    :otel_logs,
+    :otel_metrics
   ]
+  @otel %{otel_span: :otel_spans, otel_log: :otel_logs, otel_metric: :otel_metrics}
+  @otel_times ~w(ts end_ts observed_ts start_ts)a
   @retention_days 365
   # 06 §5.5.1 `consent_records`: the 5-year proof period
   @consent_retention_days 1825
@@ -152,7 +167,8 @@ defmodule Ket.Ingest.Rows do
         [handled: "UInt8", exception_type: @lc, message: "String", frames: "String", os: @lc] ++
         [os_version: @lc, device_model: @lc, app_version: @lc, country_code: @lc] ++
         [dump_key: "String", symbolicated: "UInt8", properties: "String", received_at: @dt] ++
-        [retention_days: "UInt16", payload: "String", identity_verified: "UInt8"],
+        [retention_days: "UInt16", payload: "String", identity_verified: "UInt8"] ++
+        [trace_id: "String"],
     # 0090
     revenue_events:
       [
@@ -188,6 +204,14 @@ defmodule Ket.Ingest.Rows do
         ]
   }
 
+  # 0235: the OTel tables' columns as the migration declares them (written only by `Ket.Otel`)
+  @columns Map.merge(
+             @columns,
+             Map.new(Map.values(@otel), fn t ->
+               {t, Enum.zip(Enum.map(Schema.columns(t), &String.to_atom/1), Schema.types(t))}
+             end)
+           )
+
   @names Map.new(@columns, fn {t, cs} -> {t, Enum.map(cs, fn {c, _} -> Atom.to_string(c) end)} end)
   @types Map.new(@columns, fn {t, cs} -> {t, Enum.map(cs, &elem(&1, 1))} end)
 
@@ -220,6 +244,7 @@ defmodule Ket.Ingest.Rows do
   def table({:crash_raw, _}), do: :crash_occurrences
   def table({:revenue, _}), do: :revenue_events
   def table({:crash_session, _}), do: :release_sessions
+  def table({kind, %{}}) when is_map_key(@otel, kind), do: Map.fetch!(@otel, kind)
   def table({ev, %{}}), do: table(ev)
   def table(ev) when elem(ev, 0) == "$heatmap", do: :heatmap_points
   def table(ev) when elem(ev, 0) == "$flag_exposure", do: :flag_exposures
@@ -264,7 +289,8 @@ defmodule Ket.Ingest.Rows do
 
   defp rows(:crash_occurrences, _env_id, env, {:crash_raw, rec}) do
     payload = rec.payload |> :zstd.decompress() |> IO.iodata_to_binary()
-    row = Map.merge(rec.columns, %{env_id: env, payload: payload})
+    # 0235's trace_id: absent from WAL records written before it
+    row = %{trace_id: ""} |> Map.merge(rec.columns) |> Map.merge(%{env_id: env, payload: payload})
     [values(:crash_occurrences, row, %{})]
   end
 
@@ -273,6 +299,11 @@ defmodule Ket.Ingest.Rows do
 
   defp rows(:release_sessions, _env_id, env, {:crash_session, columns}),
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
+
+  defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
+    times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
+    [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]
+  end
 
   defp rows(table, env_id, env, {ev, %{} = extra}), do: rows(table, env_id, env, ev, extra)
   defp rows(table, env_id, env, ev), do: rows(table, env_id, env, ev, %{})

@@ -67,7 +67,8 @@ defmodule Ket.Ingest do
       UA,
       Bots,
       Tail,
-      Warnings
+      Warnings,
+      Decompress
     ]
 
   alias Ket.Compliance.{Consent, Suppression}

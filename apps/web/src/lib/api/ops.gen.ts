@@ -547,6 +547,8 @@ export const OPS = {
   "ops.search": ["GET", "/orgs/{org_id}/ops/search", "Search Ket's tools"],
   "orgs.get": ["GET", "/orgs/{org_id}", "Get an organization"],
   "orgs.update": ["PATCH", "/orgs/{org_id}", "Rename an organization or change its slug"],
+  "otel_settings.get": ["GET", "/environments/{env_id}/otel-settings", "Read an environment's OpenTelemetry (OTLP) receiver settings"],
+  "otel_settings.update": ["PATCH", "/environments/{env_id}/otel-settings", "Change an environment's OpenTelemetry (OTLP) receiver settings"],
   "ownership_rules.get": ["GET", "/environments/{env_id}/ownership-rules", "Read crash ownership rules"],
   "ownership_rules.update": ["PUT", "/environments/{env_id}/ownership-rules", "Change crash ownership rules"],
   "pii_findings.list": ["GET", "/environments/{env_id}/pii-findings", "List sampled PII findings (the PII review queue)"],

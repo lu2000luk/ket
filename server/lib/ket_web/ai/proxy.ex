@@ -1448,6 +1448,7 @@ defmodule KetWeb.AI.Proxy do
   def observe_fields(conn, auth, req) do
     body = if is_map(req.body), do: req.body, else: %{}
     meta = if is_map(body["metadata"]), do: body["metadata"], else: %{}
+    {trace, span} = traceparent(AI.header(conn, "traceparent"))
 
     %{
       app_user_id: app_user_id(conn, auth, body),
@@ -1460,7 +1461,8 @@ defmodule KetWeb.AI.Proxy do
       message_id: message_id(AI.header(conn, "ket-message-id")),
       client: limit(AI.header(conn, "ket-client"), 64),
       app: app(conn),
-      trace_id: limit(AI.header(conn, "ket-trace-id"), 128),
+      trace_id: limit(AI.header(conn, "ket-trace-id"), 128) || trace,
+      span_id: span,
       properties: properties(AI.header(conn, "ket-properties"), meta),
       log_header: AI.header(conn, "ket-log"),
       consent_denied:
@@ -1469,6 +1471,23 @@ defmodule KetWeb.AI.Proxy do
         )
     }
   end
+
+  # 12 §6.2: the W3C `traceparent` of the caller's span (`00-<32 hex trace>-<16 hex span>-<flags>`), so the customer's
+  # OTel trace shows the AI call; `ket-trace-id` wins for the trace id
+  @doc false
+  def traceparent(
+        <<_v::binary-2, "-", trace::binary-32, "-", span::binary-16, "-", _::binary-2>> = tp
+      ) do
+    trace = String.downcase(trace)
+    span = String.downcase(span)
+
+    if tp =~ ~r/\A[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}\z/i and
+         trace != String.duplicate("0", 32) and span != String.duplicate("0", 16),
+       do: {trace, span},
+       else: {nil, nil}
+  end
+
+  def traceparent(_), do: {nil, nil}
 
   # 04 §25.4: OpenRouter's `usage: {include: true}`; always on for sk callers
   defp usage_include?(%{kind: :sk}, _req), do: true

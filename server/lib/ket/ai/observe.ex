@@ -31,7 +31,8 @@ defmodule Ket.AI.Observe do
 
   @doc """
   Records one finished request. `r` holds the request facts (`request_id`, `ts_ms`, `env_id`, `org_id`, `key_id`,
-  `key_kind`, `app_user_id`, `conversation_id`, `message_id`, `client`, `trace_id`, `properties`, `model`,
+  `key_kind`, `app_user_id`, `conversation_id`, `message_id`, `client`, `trace_id`, `span_id` (the inbound
+  `traceparent` span, 12 §6.2), `properties`, `model`,
   `provider_id`, `provider_slug`, `api_type`, `upstream_model`, `ingress_format`, `egress_format`, `translated`,
   `stream`, `attempts`, `status`, `abort_action`, `error`, `error_message` (the provider's own message, scrubbed),
   `http_status`, `usage` (with `audio_seconds_in` /
@@ -215,6 +216,7 @@ defmodule Ket.AI.Observe do
       finish_reason: default(r[:finish_reason], ""),
       client: default(r[:client], ""),
       trace_id: default(r[:trace_id], ""),
+      span_id: default(r[:span_id], ""),
       properties: default(r[:properties], %{}),
       log_level: Atom.to_string(level),
       log_level_source: Atom.to_string(source),

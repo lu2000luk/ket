@@ -5279,6 +5279,20 @@ export interface Schemas {
     /** org role: owner, admin, member, viewer */
     role?: string;
   };
+  OtelSettings: {
+    accept_publishable_keys?: boolean;
+    enabled?: boolean;
+    /** OTLP/HTTP base path on the edge: <edge>/otlp/v1/{traces,logs,metrics} */
+    endpoint?: string;
+    env_id?: string;
+    max_attribute_value_bytes?: number;
+    max_attributes?: number;
+    max_items?: number;
+    max_log_body_bytes?: number;
+    max_series_per_metric?: number;
+    max_span_events?: number;
+    max_span_links?: number;
+  };
   PiiFindingsPage: {
     findings?: Array<{
       /** what ingest did: redact, hash, drop_property, ... */
@@ -5800,7 +5814,7 @@ export interface Schemas {
   RetentionPolicy: {
     /** the environment overrides the default */
     custom?: boolean;
-    data_kind?: "events" | "sessions_release" | "crash_occurrences" | "attachments" | "debug_artifacts" | "feedback" | "feedback_media" | "replay" | "ai_requests" | "script_invocations" | "flag_exposures" | "deliveries" | "consent_records" | "audit_entries" | "agent_transcripts" | "user_kv" | "computed" | "dsr_records";
+    data_kind?: "events" | "sessions_release" | "crash_occurrences" | "attachments" | "debug_artifacts" | "feedback" | "feedback_media" | "replay" | "ai_requests" | "script_invocations" | "flag_exposures" | "deliveries" | "consent_records" | "otel" | "otel_metrics" | "audit_entries" | "agent_transcripts" | "user_kv" | "computed" | "dsr_records";
     /** effective retention in days; for user_kv and computed: days without a write; null = off */
     days?: number | null;
     default_days?: number | null;
@@ -15345,6 +15359,40 @@ export interface Ops {
     };
     output: Schemas["Org"];
   };
+  /** Read an environment's OpenTelemetry (OTLP) receiver settings */
+  "otel_settings.get": {
+    input: {
+      /** Environment id (`env_...`) */
+      env_id: string;
+    };
+    output: Schemas["OtelSettings"];
+  };
+  /** Change an environment's OpenTelemetry (OTLP) receiver settings */
+  "otel_settings.update": {
+    input: {
+      /** false limits OTLP traces and logs to secret keys */
+      accept_publishable_keys?: boolean;
+      /** false answers 403 to every OTLP request */
+      enabled?: boolean;
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** default 4096 */
+      max_attribute_value_bytes?: number;
+      /** default 128 */
+      max_attributes?: number;
+      /** default 10000 */
+      max_items?: number;
+      /** default 65536 */
+      max_log_body_bytes?: number;
+      /** default 10000 */
+      max_series_per_metric?: number;
+      /** default 128 */
+      max_span_events?: number;
+      /** default 128 */
+      max_span_links?: number;
+    };
+    output: Schemas["OtelSettings"];
+  };
   /** Read crash ownership rules */
   "ownership_rules.get": {
     input: {
@@ -16148,7 +16196,7 @@ export interface Ops {
   /** Change how long an environment keeps a data kind */
   "retention_policies.update": {
     input: {
-      data_kind: "events" | "sessions_release" | "crash_occurrences" | "attachments" | "debug_artifacts" | "feedback" | "feedback_media" | "replay" | "ai_requests" | "script_invocations" | "flag_exposures" | "deliveries" | "consent_records" | "audit_entries" | "agent_transcripts" | "user_kv" | "computed" | "dsr_records";
+      data_kind: "events" | "sessions_release" | "crash_occurrences" | "attachments" | "debug_artifacts" | "feedback" | "feedback_media" | "replay" | "ai_requests" | "script_invocations" | "flag_exposures" | "deliveries" | "consent_records" | "otel" | "otel_metrics" | "audit_entries" | "agent_transcripts" | "user_kv" | "computed" | "dsr_records";
       /** days to keep, within the kind's range; null resets the kind to its default */
       days: number | null;
       /** Environment id (`env_...`) */
@@ -18656,6 +18704,8 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "ops.search": {"method":"GET","path":"/api/v1/orgs/{org_id}/ops/search","pathParams":["org_id"],"query":{"limit":"number","query":"string","toolset":"string"},"body":false,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "orgs.get": {"method":"GET","path":"/api/v1/orgs/{org_id}","pathParams":["org_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"projects:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "orgs.update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"projects:admin","scope":"org","risk":"write","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "otel_settings.get": {"method":"GET","path":"/api/v1/environments/{env_id}/otel-settings","pathParams":["env_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"analytics:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "otel_settings.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/otel-settings","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"events:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ownership_rules.get": {"method":"GET","path":"/api/v1/environments/{env_id}/ownership-rules","pathParams":["env_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"issues:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ownership_rules.update": {"method":"PUT","path":"/api/v1/environments/{env_id}/ownership-rules","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"issues:admin","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "pii_findings.list": {"method":"GET","path":"/api/v1/environments/{env_id}/pii-findings","pathParams":["env_id"],"query":{"after":"string","class":"string","context":"string","detector":"string","limit":"number"},"body":false,"stream":false,"page":"findings","permission":"compliance:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},

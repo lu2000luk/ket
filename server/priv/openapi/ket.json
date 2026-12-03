@@ -16013,6 +16013,8 @@
               "flag_exposures",
               "deliveries",
               "consent_records",
+              "otel",
+              "otel_metrics",
               "audit_entries",
               "agent_transcripts",
               "user_kv",
@@ -20207,6 +20209,70 @@
         "title": "AiFilesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Files.List.Output",
+        "x-validate": null
+      },
+      "OtelSettings": {
+        "properties": {
+          "accept_publishable_keys": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "endpoint": {
+            "description": "OTLP/HTTP base path on the edge: <edge>/otlp/v1/{traces,logs,metrics}",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_attribute_value_bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_attributes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_items": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_log_body_bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_series_per_metric": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_span_events": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_span_links": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.OtelSettings.Settings",
         "x-validate": null
       },
       "CrashAlertRule": {
@@ -35965,6 +36031,8 @@
                 "flag_exposures",
                 "deliveries",
                 "consent_records",
+                "otel",
+                "otel_metrics",
                 "audit_entries",
                 "agent_transcripts",
                 "user_kv",
@@ -72870,6 +72938,63 @@
         "x-ket-scope": "environment"
       }
     },
+    "/otlp/v1/metrics": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "OpenTelemetry ExportMetricsServiceRequest; secret key only.",
+        "operationId": "edge.otlp_v1_metrics.post",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "application/x-protobuf": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-protobuf": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "OTLP/HTTP metrics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "OTLP/HTTP metrics",
+        "tags": [
+          "edge"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/ai/status": {
       "get": {
         "callbacks": {},
@@ -107641,6 +107766,63 @@
         "x-ket-scope": "environment"
       }
     },
+    "/otlp/v1/traces": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "OpenTelemetry ExportTraceServiceRequest; gzip, deflate or zstd; public or secret key (12 §6.2).",
+        "operationId": "edge.otlp_v1_traces.post",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "application/x-protobuf": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-protobuf": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "OTLP/HTTP traces"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "OTLP/HTTP traces",
+        "tags": [
+          "edge"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/{script_id}/resume": {
       "post": {
         "callbacks": {},
@@ -117761,6 +117943,262 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/otel-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000). Items over a limit are rejected and counted in the OTLP partial_success answer.\n",
+        "operationId": "otel_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults",
+                    "value": {
+                      "accept_publishable_keys": true,
+                      "enabled": true,
+                      "endpoint": "/otlp",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "max_attribute_value_bytes": 4096,
+                      "max_attributes": 128,
+                      "max_items": 10000,
+                      "max_log_body_bytes": 65536,
+                      "max_series_per_metric": 10000,
+                      "max_span_events": 128,
+                      "max_span_links": 128
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OtelSettings"
+                }
+              }
+            },
+            "description": "Read an environment's OpenTelemetry (OTLP) receiver settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's OpenTelemetry (OTLP) receiver settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit). Applies within\nseconds on every edge node; stored telemetry is not rewritten.\n",
+        "operationId": "otel_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accept_publishable_keys": {
+                    "description": "false limits OTLP traces and logs to secret keys",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false answers 403 to every OTLP request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_attribute_value_bytes": {
+                    "description": "default 4096",
+                    "maximum": 65536,
+                    "minimum": 64,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_attributes": {
+                    "description": "default 128",
+                    "maximum": 1024,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_items": {
+                    "description": "default 10000",
+                    "maximum": 50000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_log_body_bytes": {
+                    "description": "default 65536",
+                    "maximum": 1048576,
+                    "minimum": 256,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_series_per_metric": {
+                    "description": "default 10000",
+                    "maximum": 1000000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_span_events": {
+                    "description": "default 128",
+                    "maximum": 1024,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_span_links": {
+                    "description": "default 128",
+                    "maximum": 1024,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.OtelSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "allow more series per metric",
+                    "value": {
+                      "accept_publishable_keys": true,
+                      "enabled": true,
+                      "endpoint": "/otlp",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "max_attribute_value_bytes": 4096,
+                      "max_attributes": 128,
+                      "max_items": 10000,
+                      "max_log_body_bytes": 65536,
+                      "max_series_per_metric": 50000,
+                      "max_span_events": 128,
+                      "max_span_links": 128
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OtelSettings"
+                }
+              }
+            },
+            "description": "Change an environment's OpenTelemetry (OTLP) receiver settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's OpenTelemetry (OTLP) receiver settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "max_series_per_metric": 50000
+            },
+            "note": "allow more series per metric"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "events:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/items": {
       "get": {
         "callbacks": {},
@@ -124990,6 +125428,63 @@
         "x-ket-permission": "compliance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/otlp/v1/logs": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "OpenTelemetry ExportLogsServiceRequest; public or secret key.",
+        "operationId": "edge.otlp_v1_logs.post",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "application/x-protobuf": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-protobuf": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "OTLP/HTTP logs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "OTLP/HTTP logs",
+        "tags": [
+          "edge"
+        ]
       }
     },
     "/api/v1/orgs/{org_id}/audit/export": {
