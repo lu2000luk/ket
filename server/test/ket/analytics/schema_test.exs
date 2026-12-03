@@ -47,8 +47,8 @@ defmodule Ket.Analytics.SchemaTest do
     assert Enum.find(Schema.table(:flag_exposures).columns, &(&1.name == "experiment_id")).type ==
              "SimpleAggregateFunction(max, UUID)"
 
-    # 0066 ADD COLUMN with a codec
-    assert List.last(Schema.columns(:crash_occurrences)) == "identity_verified"
+    # 0066 ADD COLUMN with a codec, 0235 ADD COLUMN trace_id last
+    assert List.last(Schema.columns(:crash_occurrences)) == "trace_id"
     assert "payload" in Schema.columns(:crash_occurrences)
 
     overrides = Schema.table(:user_id_overrides)
@@ -64,7 +64,7 @@ defmodule Ket.Analytics.SchemaTest do
 
   test "the 13 materialized views with their source and target" do
     mvs = Schema.rollups()
-    assert length(mvs) == 13
+    assert length(mvs) == 14
     assert %{source: "events", target: "users"} = Enum.find(mvs, &(&1.name == "users_mv"))
     for mv <- mvs, do: assert(Schema.table(mv.target), mv.name)
   end

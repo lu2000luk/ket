@@ -72,6 +72,14 @@ defmodule Ket.Compliance.DSR.Stores do
     end
   end
 
+  defmodule Otel do
+    @moduledoc """
+    `ch:otel`: the person's OpenTelemetry spans, logs and trace summaries (12 §6.2, linked by `user_id` /
+    `distinct_id` at ingest). Metric points hold no subject column (`otel_metrics` is exempt).
+    """
+    use Ket.Compliance.DSR.Store, name: "ch:otel", tables: ~w(otel_spans otel_logs otel_traces)
+  end
+
   defmodule AI do
     @moduledoc """
     `ch:ai_requests`: AI request metadata, stored bodies (their objects first), spend rollups, satisfaction

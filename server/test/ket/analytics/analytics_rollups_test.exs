@@ -137,6 +137,28 @@ defmodule Ket.Analytics.RollupsTest do
     end
   end
 
+  @os ~w(env_id service_name ts end_ts trace_id span_id parent_span_id name status_code user_id retention_days)
+  # #235: 4 traces, each with a root span (the earliest span without a parent) and children in other services
+  defp os_rows do
+    for s <- 1..16 do
+      trace = rem(s, 4)
+
+      %{
+        "env_id" => @env,
+        "service_name" => Enum.at(~w(web api db), rem(s, 3)),
+        "ts" => at(s * 5),
+        "end_ts" => at(s * 5 + 2),
+        "trace_id" => String.duplicate(Integer.to_string(trace + 1), 32),
+        "span_id" => s |> Integer.to_string(16) |> String.pad_leading(16, "0"),
+        "parent_span_id" => if(s <= 4, do: "", else: "00000000000000a#{trace}"),
+        "name" => "op#{s}",
+        "status_code" => if(rem(s, 5) == 0, do: 2, else: 0),
+        "user_id" => if(trace == 3, do: @zero, else: u(trace)),
+        "retention_days" => 14 + rem(s, 3)
+      }
+    end
+  end
+
   defp both(ctx, table, cols, maps, types \\ nil) do
     types = types || types(table, cols)
     rows = for m <- maps, do: Enum.map(cols, &Map.get(m, &1, ""))
@@ -164,9 +186,10 @@ defmodule Ket.Analytics.RollupsTest do
     both(ctx, :events, @ev, b)
     both(ctx, :ai_requests, @ai, ai_rows())
     both(ctx, :release_sessions, @rs, rs_rows())
+    both(ctx, :otel_spans, @os, os_rows())
 
     targets = Rollups.specs() |> Enum.map(& &1.target) |> Enum.uniq()
-    assert length(targets) == 11
+    assert length(targets) == 12
 
     for t <- targets do
       {ch_sql, duck_sql} = reads(Layout.layout(Schema.table(t)), ctx.fx.db)

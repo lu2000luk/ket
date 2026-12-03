@@ -69,3 +69,19 @@ SELECT DISTINCT `env_id`, `partition`, `expires_at` FROM ai_semantic_cache WHERE
 DELETE FROM ai_semantic_cache WHERE `env_id` = 'v_env_id' AND `partition` = 'v_partition' AND `expires_at` IN ('v_expires_at');
 
 DELETE FROM feedback_texts WHERE cast(least(ts + INTERVAL (retention_days) DAY, cast('2106-02-07 06:28:15' AS DATETIME(3))) AS DATETIME(3)) <= cast('2026-09-21 14:13:20' AS DATETIME(3));
+
+SELECT DISTINCT `env_id`, `service_name`, `retention_days`, `ts` FROM otel_spans WHERE cast(least(ts + INTERVAL (retention_days) DAY, cast('2106-02-07 06:28:15' AS DATETIME(3))) AS DATETIME(3)) <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;
+
+DELETE FROM otel_spans WHERE `env_id` = 'v_env_id' AND `service_name` = 'v_service_name' AND `retention_days` = 'v_retention_days' AND `ts` IN ('v_ts');
+
+SELECT DISTINCT `env_id`, `day`, `trace_id`, `user_id` FROM otel_traces WHERE cast(least(cast(day AS DATE) + INTERVAL (retention_days) DAY, cast('2149-06-06' AS DATE)) AS DATE) <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;
+
+DELETE FROM otel_traces WHERE `env_id` = 'v_env_id' AND `day` = 'v_day' AND `trace_id` = 'v_trace_id' AND `user_id` IN ('v_user_id');
+
+SELECT DISTINCT `env_id`, `service_name`, `retention_days`, `ts` FROM otel_logs WHERE cast(least(ts + INTERVAL (retention_days) DAY, cast('2106-02-07 06:28:15' AS DATETIME(3))) AS DATETIME(3)) <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;
+
+DELETE FROM otel_logs WHERE `env_id` = 'v_env_id' AND `service_name` = 'v_service_name' AND `retention_days` = 'v_retention_days' AND `ts` IN ('v_ts');
+
+SELECT DISTINCT `env_id`, `name`, `series_hash`, `retention_days`, `ts` FROM otel_metrics WHERE cast(least(ts + INTERVAL (retention_days) DAY, cast('2106-02-07 06:28:15' AS DATETIME(3))) AS DATETIME(3)) <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;
+
+DELETE FROM otel_metrics WHERE `env_id` = 'v_env_id' AND `name` = 'v_name' AND `series_hash` = 'v_series_hash' AND `retention_days` = 'v_retention_days' AND `ts` IN ('v_ts');
