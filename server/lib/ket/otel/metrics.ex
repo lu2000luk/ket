@@ -15,6 +15,7 @@ defmodule Ket.Otel.Metrics do
   `statement/3` builds them for the goldens.
   """
 
+  alias Ket.Analytics
   alias Ket.Error
   alias Ket.Otel.Read
 
@@ -189,7 +190,7 @@ defmodule Ket.Otel.Metrics do
 
     sql = """
     SELECT name, any(kind), any(unit), any(temporality), any(monotonic), groupUniqArray(20)(service_name),
-           uniqExact(series_hash), toUnixTimestamp64Milli(max(ts))
+           #{Analytics.dialect().uniq("series_hash", :exact, nil)}, toUnixTimestamp64Milli(max(ts))
     FROM #{db}.otel_metrics
     WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')#{q}
     GROUP BY name ORDER BY name LIMIT 1000
@@ -202,7 +203,7 @@ defmodule Ket.Otel.Metrics do
     {q, params} = name_filter(f[:q])
 
     sql = """
-    SELECT DISTINCT name, k FROM #{db}.otel_metrics ARRAY JOIN mapKeys(attrs) AS k
+    SELECT DISTINCT name, k FROM #{db}.otel_metrics #{Analytics.dialect().array_join("mapKeys(attrs)", "k")}
     WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')#{q}
     ORDER BY name, k LIMIT 10000
     """
@@ -291,12 +292,12 @@ defmodule Ket.Otel.Metrics do
     "count" => "count()",
     "min" => "min(value)",
     "max" => "max(value)",
-    "last" => "argMax(value, ts)",
     "p50" => "quantile(0.5)(value)",
     "p90" => "quantile(0.9)(value)",
     "p99" => "quantile(0.99)(value)"
   }
 
+  defp value_expr("last", _kind), do: Analytics.dialect().arg_max("value", "ts", nil)
   defp value_expr(agg, _kind), do: Map.get(@point_exprs, agg, "avg(value)")
 
   defp group_expr(nil, params), do: {"''", params}

@@ -1,4 +1,4 @@
-SELECT intDiv(toUnixTimestamp(ts), {step:UInt32}) * {step:UInt32} AS b, coalesce(mapValues(attrs)[indexOf(mapKeys(attrs), {gk:String})], '') AS g, argMax(value, ts) AS v
+SELECT intDiv(toUnixTimestamp(ts), {step:UInt32}) * {step:UInt32} AS b, coalesce(mapValues(attrs)[indexOf(mapKeys(attrs), {gk:String})], '') AS g, arg_max(value, ts) AS v
 FROM ket.otel_metrics WHERE env_id = {env:UUID} AND name = {name:String} AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC') AND service_name = {fv0:String} AND coalesce(mapValues(attrs)[indexOf(mapKeys(attrs), {fk1:String})], '') = {fv1:String}
 GROUP BY b, g ORDER BY g, b
 

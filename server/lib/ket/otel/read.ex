@@ -287,10 +287,11 @@ defmodule Ket.Otel.Read do
   # one row per trace from its (day, user) rows; the days of [from, to) bound the read
   defp trace_rollup(db, filters) do
     mine = if filters[:user_uuid], do: ", countIf(user_id = {user:UUID}) AS mine", else: ""
+    d = Ket.Analytics.dialect()
 
     """
       SELECT trace_id, toUnixTimestamp64Milli(min(start_ts)) AS s, toUnixTimestamp64Milli(max(end_ts)) AS e,
-             argMinMerge(root_service) AS root_service, argMinMerge(root_name) AS root_name,
+             #{d.merge(:arg_min, "root_service")} AS root_service, #{d.merge(:arg_min, "root_name")} AS root_name,
              sum(span_count) AS spans, sum(error_count) AS errors, toString(max(user_id)) AS u#{mine}
       FROM #{db}.otel_traces
       WHERE env_id = {env:UUID} AND day >= toDate(fromUnixTimestamp64Milli({from:Int64}, 'UTC'))
@@ -324,9 +325,9 @@ defmodule Ket.Otel.Read do
       filters
       |> Map.get(:attributes, [])
       |> Enum.with_index()
+      # the key is a quoted literal (the dialect's JSON path), the value a parameter
       |> Enum.map(fn {{k, v}, i} ->
-        {{k, v}, "JSONExtractString(attrs, {ak#{i}:String}) = {av#{i}:String}",
-         {"ak#{i}", "av#{i}"}}
+        {v, "#{Ket.Analytics.dialect().json_text("attrs", [k])} = {av#{i}:String}", "av#{i}"}
       end)
 
     [
@@ -343,9 +344,6 @@ defmodule Ket.Otel.Read do
   end
 
   defp put_cond({_v, clause, nil}, {cs, p}), do: {cs ++ [clause], p}
-
-  defp put_cond({{k, v}, clause, {kn, vn}}, {cs, p}),
-    do: {cs ++ [clause], Map.merge(p, %{kn => k, vn => v})}
 
   defp put_cond({v, clause, name}, {cs, p}), do: {cs ++ [clause], Map.put(p, name, v)}
 
