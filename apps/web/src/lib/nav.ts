@@ -41,6 +41,7 @@ import {
   ListFilter,
   ListTree,
   LockKeyhole,
+  Logs,
   type LucideIcon,
   MessageSquare,
   MessageSquareText,
@@ -72,6 +73,7 @@ import {
   Users,
   UsersRound,
   Wallet,
+  Waypoints,
   Webhook,
   Workflow,
 } from "lucide-react";
@@ -222,6 +224,8 @@ const ALL_NAV: NavSection[] = [
     items: [
       { to: "/issues", label: "nav.issues", icon: Bug, perm: "issues:read", key: "x" },
       { to: "/crashes", label: "nav.crashes", icon: ListTree, perm: "crashes:read" },
+      { to: "/traces", label: "nav.traces", icon: Waypoints, perm: "analytics:read" },
+      { to: "/logs", label: "nav.logs", icon: Logs, perm: "analytics:read" },
       { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
       {
         to: "/debug-artifacts",

@@ -40,6 +40,8 @@ export interface Occurrence {
   /** `iss_` id once grouped (#87) */
   issue_id?: string | null;
   priority?: number;
+  /** the OpenTelemetry trace the SDK sent (`contexts.trace.trace_id`) */
+  trace_id?: string | null;
 }
 
 export interface Frame {
