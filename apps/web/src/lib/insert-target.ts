@@ -2,9 +2,8 @@
 // (an id, its language, a label, read/write of its text, and the context the agent gets). The agent conversation
 // sends the active target's context with every message, and code blocks in the agent's replies whose language
 // matches get "Insert into editor" / "Replace editor", applied as one undoable edit with a diff and an Undo.
-// TODO(R-33 #294 `sql.assist`, #295 `workspace_propose`): when those rows land, a SQL target becomes the `sql`
-// workspace of #295 (diff cards with "Accept into editor") and the editor's Fix/Explain actions call #294; keep the
-// registration here and swap only how a target receives text.
+// The SQL page also registers its editor or builder as the page workspace (15 §8.2, components/agent/workspace.tsx):
+// then the conversation sends that workspace instead of this context, and changes arrive as accept-able cards.
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { SqlSchema } from "@/lib/sql";
 

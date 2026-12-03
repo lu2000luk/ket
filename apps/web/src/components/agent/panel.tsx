@@ -33,6 +33,7 @@ import { Conversation, type Seed } from "./conversation";
 import { RunHistory } from "./history";
 import { Ago, RunStatusBadge } from "./parts";
 import type { RunTab } from "./wide";
+import { usePageWorkspace, WorkspaceProvider } from "./workspace";
 
 // its Timeline and Audit tabs (two data grids) load only when a run is expanded, not with every page
 const WideRun = lazy(() => import("./wide").then((m) => ({ default: m.WideRun })));
@@ -290,22 +291,26 @@ function PanelBody({ scope, narrow }: { scope: Required<AgentScope>; narrow: boo
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const pathname = useLocation({ select: (l) => l.pathname });
   const context = pageContext(pathname, base);
+  // the SQL editor or builder on the page (15 §8.2): attached to every message, its cards accepted into the page
+  const workspace = usePageWorkspace();
   if (!agent) return null;
   const conversation = (
-    <Conversation
-      key={agent.runId ?? `new-${agent.seed?.n ?? 0}`}
-      env={env}
-      project={project}
-      memberId={me.member.id}
-      runId={agent.runId}
-      onRunCreated={(r) => agent.setRunId(r.id)}
-      // the wide view hides the page, so it is no context for the run
-      context={agent.wide ? null : context}
-      seed={agent.runId ? undefined : agent.seed}
-      compact
-      // the wide view shows the run's facts beside the thread
-      header={agent.wide ? undefined : (run) => run && <RunLine run={run} />}
-    />
+    <WorkspaceProvider value={workspace}>
+      <Conversation
+        key={agent.runId ?? `new-${agent.seed?.n ?? 0}`}
+        env={env}
+        project={project}
+        memberId={me.member.id}
+        runId={agent.runId}
+        onRunCreated={(r) => agent.setRunId(r.id)}
+        // the wide view hides the page, so it is no context for the run
+        context={agent.wide ? null : context}
+        seed={agent.runId ? undefined : agent.seed}
+        compact
+        // the wide view shows the run's facts beside the thread
+        header={agent.wide ? undefined : (run) => run && <RunLine run={run} />}
+      />
+    </WorkspaceProvider>
   );
   return (
     <div className="flex h-full min-h-0 flex-col">

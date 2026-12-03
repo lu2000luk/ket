@@ -1,9 +1,15 @@
 // SQL assist strings (15 §8.1): the editor's Assist menu and answer panel, the builder's Ask bar.
 export const sqlAssistEn = {
+  "sqla.accept_builder": "Accept into builder",
+  "sqla.accept_editor": "Accept into editor",
+  "sqla.accepted_builder": "Accepted into the builder.",
+  "sqla.accepted_editor": "Accepted into the editor.",
   "sqla.apply": "Apply",
   "sqla.ask": "Ask",
   "sqla.ask_placeholder": "Purchases per country last month",
   "sqla.assist": "Assist",
+  "sqla.attached_builder": "Query builder",
+  "sqla.attached_editor": "SQL editor ({n} lines)",
   "sqla.busy_convert": "Converting…",
   "sqla.busy_explain": "Explaining…",
   "sqla.busy_fix": "Fixing…",
@@ -27,6 +33,7 @@ export const sqlAssistEn = {
   "sqla.lines": "Lines {from}–{to}",
   "sqla.low_confidence": "Low confidence",
   "sqla.no_change": "No change to the builder.",
+  "sqla.no_text_change": "Same as the editor.",
   "sqla.optimize": "Optimize",
   "sqla.s_bucket": "Per",
   "sqla.s_columns": "Column",
