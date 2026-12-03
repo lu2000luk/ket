@@ -36,6 +36,10 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "cohorts.get" => {"cohorts:read", {:op, "cohorts.get"}},
     "cohorts.members" => {"cohorts:read", {:op, "cohorts.members"}},
     "insights.query" => {"insights:read", {:op, "insights.query"}},
+    # 15 §10: a saved insight's result, and any insight as a file (the shim's insights.run reads its json table)
+    "insights.run" => {"insights:read", {:op, "insights.run"}},
+    "insights.export" => {"insights:read", {:op, "insights.export"}},
+    "dashboards.export" => {"insights:read", {:unavailable, "dashboard export, #289"}},
     "sql.query" => {"sql:read", {:op, "sql.query"}},
     # per-connector grants are checked by the handler (03 §12.5)
     "appdb.query" => {nil, {Ket.Scripts.Bridge.AppDb, :query}},
