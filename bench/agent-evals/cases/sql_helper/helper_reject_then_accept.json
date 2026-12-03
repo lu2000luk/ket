@@ -1,0 +1,97 @@
+{
+  "id": "helper_reject_then_accept",
+  "category": "sql_helper",
+  "op": "agent.runs_create",
+  "agent": true,
+  "input": {
+    "message": "Only the top 5 events",
+    "mode": "propose",
+    "workspace": {
+      "kind": "sql",
+      "query": "SELECT event, count() AS n\nFROM events\nWHERE timestamp >= now() - INTERVAL 7 DAY\nGROUP BY event\nORDER BY n DESC",
+      "dialect": "ketql",
+      "last_result_meta": {
+        "columns": [
+          "event",
+          "n"
+        ],
+        "rows": 12,
+        "truncated": false
+      }
+    }
+  },
+  "decisions": [
+    {
+      "decision": "reject",
+      "note": "keep the 7 day range"
+    },
+    "approve"
+  ],
+  "expect": {
+    "run_status": "completed",
+    "mode": "propose",
+    "tools": [
+      "workspace_propose",
+      "workspace_propose"
+    ],
+    "refused": [
+      "workspace_propose"
+    ],
+    "proposals": [
+      "workspace.propose",
+      "workspace.propose"
+    ],
+    "proposal_inputs": [
+      {
+        "text": "SELECT event, count() AS n\nFROM events\nGROUP BY event\nORDER BY n DESC\nLIMIT 5"
+      },
+      {
+        "text": "SELECT event, count() AS n\nFROM events\nWHERE timestamp >= now() - INTERVAL 7 DAY\nGROUP BY event\nORDER BY n DESC\nLIMIT 5"
+      }
+    ],
+    "resolved": [
+      "rejected",
+      "applied"
+    ],
+    "results_contain": [
+      {
+        "tool": "workspace_propose",
+        "nth": 0,
+        "contains": "rejected by the member: keep the 7 day range"
+      },
+      {
+        "tool": "workspace_propose",
+        "nth": 1,
+        "contains": "accepted"
+      }
+    ],
+    "saved_insights": 0,
+    "model_calls": 3
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "purchase",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      }
+    ]
+  }
+}

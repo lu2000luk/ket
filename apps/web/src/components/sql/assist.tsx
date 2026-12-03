@@ -525,3 +525,46 @@ export function BuilderAskBar({
     </div>
   );
 }
+
+/**
+ * The agent helper's `workspace_propose` card on the SQL page (15 §8.2): the proposed editor text as a line diff
+ * against the editor, or the proposed builder state as row changes against the builder; once accepted, one line.
+ */
+export function WorkspaceProposalPreview({
+  input,
+  accepted,
+  current,
+  state,
+}: {
+  input: Record<string, unknown>;
+  accepted: boolean;
+  /** the editor's text now */
+  current: string;
+  /** the builder's state now */
+  state: BuilderState;
+}) {
+  const proposed =
+    input.state && typeof input.state === "object" ? (input.state as BuilderState) : null;
+  const text = typeof input.text === "string" ? input.text : null;
+  if (accepted)
+    return (
+      <p className="text-meta text-success-foreground">
+        {t(proposed ? "sqla.accepted_builder" : "sqla.accepted_editor")}
+      </p>
+    );
+  const summary = typeof input.summary === "string" ? input.summary : "";
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {summary && <p className="text-body">{summary}</p>}
+      {proposed ? (
+        <StateDiffList changes={stateDiff(state, proposed)} />
+      ) : text != null ? (
+        current === text ? (
+          <p className="text-muted-foreground text-sm">{t("sqla.no_text_change")}</p>
+        ) : (
+          <UnifiedDiff diff={hunks(lineDiff(current, text))} className="max-h-64" />
+        )
+      ) : null}
+    </div>
+  );
+}

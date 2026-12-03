@@ -877,3 +877,143 @@ describe("SQL assist", () => {
     expect(r.queryByRole("button", { name: "Assist" })).toBeNull();
   });
 });
+
+// 15 §8.2 (#295): the side panel's conversation attaches the editor as the `sql` workspace, and the agent's
+// workspace_propose card is a diff against the editor that "Accept into editor" applies without running it
+describe("SQL agent helper", () => {
+  const helperMe = () =>
+    me({
+      orgs: [
+        org("acme", [
+          project(
+            "app",
+            [env("production", "production")],
+            ["sql:read", "pii:read", "insights:read", "agent:read", "agent:write"],
+          ),
+        ]),
+      ],
+    });
+  const agentRun = (status: string) => ({
+    id: "agr_h",
+    env_id: "env_production",
+    member_id: "mem_1",
+    status,
+    mode: "ask",
+    plan_first: false,
+    model_mode: "smart",
+    model_alias: "ket.agent.smart",
+    title: "Top events",
+    last_seq: 0,
+    turns: 1,
+    tool_calls: 1,
+    input_tokens: 1000,
+    output_tokens: 40,
+    cache_read_tokens: 0,
+    cost_micros: 4200,
+    budget_micros: 2_000_000,
+    shared: false,
+    pending: null,
+    error: null,
+    inserted_at: "2026-11-25T10:00:00Z",
+    updated_at: "2026-11-25T10:01:00Z",
+    completed_at: null,
+  });
+  const aev = (seq: number, type: string, payload: Record<string, unknown>) => ({
+    seq,
+    at: 1_795_000_000_000 + seq * 1000,
+    type,
+    payload,
+  });
+  const OLD = "SELECT event, count() AS n\nFROM events\nGROUP BY event";
+  const NEXT = `${OLD}\nLIMIT 5`;
+
+  it("attaches the editor to a new conversation instead of the insert target", async () => {
+    localStorage.setItem("ket:agent:open", "1");
+    const api = setup(
+      {
+        "agent.runs_create": () => agentRun("running"),
+        "agent.events_list": () => ({ run: agentRun("running"), events: [], last_seq: 0 }),
+      },
+      helperMe(),
+    );
+    const r = renderRoute(PATH, { api });
+    type(await editor(r), OLD);
+    await r.user.type(await r.findByLabelText("Message the agent"), "only the top 5{Enter}");
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "agent.runs_create")?.input).toMatchObject({
+        workspace: { kind: "sql", query: OLD, dialect: "ketql" },
+      }),
+    );
+    const input = api.calls.find((c) => c.name === "agent.runs_create")?.input as {
+      page_context?: Record<string, unknown>;
+    };
+    expect(input.page_context?.selection).toBeUndefined();
+  });
+
+  it("shows a proposed query as a diff and accepts it into the editor without running it", async () => {
+    localStorage.setItem("ket:agent:open", "1");
+    localStorage.setItem("ket:agent:run:env_production", "agr_h");
+    let accepted = false;
+    const card = {
+      proposal_id: "wsp_1",
+      call_id: "c1",
+      kind: "workspace",
+      op: "workspace.propose",
+      input: { text: NEXT, dialect: "ketql", summary: "Top 5 events" },
+      risk: "read",
+      policy: "card",
+      dry_run: null,
+      undo: "none",
+      status: "pending",
+    };
+    const events = () => [
+      aev(1, "msg.user", { text: "only the top 5" }),
+      aev(2, "tool.start", {
+        call_id: "c1",
+        tool: "workspace_propose",
+        input: card.input,
+        turn: 1,
+        risk: "read",
+      }),
+      aev(3, "proposal.created", { proposal: card }),
+      aev(4, "run.status", { status: "awaiting_approval" }),
+      ...(accepted
+        ? [
+            aev(5, "tool.result", { call_id: "c1", ok: true, summary: "accepted", ms: 0 }),
+            aev(6, "proposal.resolved", { proposal_id: "wsp_1", status: "applied", ok: true }),
+          ]
+        : []),
+    ];
+    const api = setup(
+      {
+        "agent.events_list": (i) => {
+          const all = events();
+          return {
+            run: agentRun(accepted ? "running" : "awaiting_approval"),
+            events: all.filter((e) => e.seq > Number(i.after_seq ?? 0)),
+            last_seq: all.length,
+          };
+        },
+        "agent.proposals_decide": () => {
+          accepted = true;
+          return agentRun("running");
+        },
+      },
+      helperMe(),
+    );
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, OLD);
+    expect(await r.findByText("+LIMIT 5")).toBeTruthy();
+    expect((await r.findAllByText("Top 5 events")).length).toBeGreaterThan(0);
+
+    await r.user.click(await r.findByRole("button", { name: "Accept into editor" }));
+    await waitFor(() => expect(ed.value).toBe(NEXT));
+    expect(api.calls.find((c) => c.name === "agent.proposals_decide")?.input).toMatchObject({
+      proposal_id: "wsp_1",
+      decision: "approve",
+    });
+    expect(await r.findByText("Accepted into the editor.")).toBeTruthy();
+    expect(api.calls.filter((c) => c.name === "sql.query")).toHaveLength(0);
+  });
+});

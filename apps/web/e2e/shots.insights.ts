@@ -761,6 +761,7 @@ export const insightShots = (me: unknown): Shot[] => [
   ...sqlAssistShots(me),
   ...builderShots(me),
   ...exportShots(me),
+  ...sqlHelperShots(me),
 ];
 
 // The Builder tab on /sql (15 §7.7): the default state, a busier one with a nested group, a chip editor open, and a
@@ -959,3 +960,125 @@ const exportShots = (me: unknown): Shot[] => {
     ),
   ];
 };
+
+// the agent helper on /sql (15 §8.2): the side panel open on a run whose workspace_propose card is a diff against
+// the editor (SQL tab) or row changes against the builder (Builder tab)
+const helperRun = (id: string, title: string) => ({
+  id,
+  env_id: "env_production",
+  member_id: "mem_1",
+  status: "awaiting_approval",
+  mode: "ask",
+  plan_first: false,
+  model_mode: "smart",
+  model_alias: "ket.agent.smart",
+  title,
+  last_seq: 4,
+  turns: 1,
+  tool_calls: 1,
+  input_tokens: 4200,
+  output_tokens: 160,
+  cache_read_tokens: 0,
+  cost_micros: 9_800,
+  budget_micros: 2_000_000,
+  shared: false,
+  pending: null,
+  error: null,
+  inserted_at: "2026-12-02T10:00:00Z",
+  updated_at: "2026-12-02T10:01:00Z",
+  completed_at: null,
+});
+const helperEvents = (prompt: string, input: Record<string, unknown>) => {
+  const at = Date.parse("2026-12-02T10:00:00Z");
+  const card = {
+    proposal_id: "wsp_1",
+    call_id: "c1",
+    kind: "workspace",
+    op: "workspace.propose",
+    input,
+    risk: "read",
+    policy: "card",
+    dry_run: null,
+    undo: "none",
+    status: "pending",
+  };
+  return [
+    { seq: 1, at, type: "msg.user", payload: { text: prompt } },
+    {
+      seq: 2,
+      at: at + 4000,
+      type: "tool.start",
+      payload: { call_id: "c1", tool: "workspace_propose", input, turn: 1, risk: "read" },
+    },
+    { seq: 3, at: at + 4100, type: "proposal.created", payload: { proposal: card, turn: 1 } },
+    { seq: 4, at: at + 4200, type: "run.status", payload: { status: "awaiting_approval" } },
+  ];
+};
+const helperOps = (run: ReturnType<typeof helperRun>, events: unknown[]) => ({
+  "agent.settings_get": {
+    smart: { alias: "ket.agent.smart", source: "default", effort: "medium", available: true },
+    fast: { alias: "ket.agent.fast", source: "default", effort: "low", available: true },
+    small: { alias: "ket.agent.small", source: "default", effort: "low", available: true },
+  },
+  "agent.runs_get": run,
+  "agent.events_list": (i: Record<string, unknown>) => ({
+    run,
+    events: Number(i.after_seq ?? 0) > 0 ? [] : events,
+    last_seq: 4,
+  }),
+});
+const sqlHelperShots = (me: unknown): Shot[] => [
+  {
+    area: "insights",
+    name: "sql-helper-editor",
+    route: `${BASE}/sql`,
+    ops: {
+      ...sqlOps,
+      ...helperOps(
+        helperRun("agr_sqlh", "Signups, two columns"),
+        helperEvents("Only the columns I need, and filter on time first", {
+          text: [
+            "SELECT timestamp, user_id",
+            "FROM events",
+            "WHERE timestamp >= now() - INTERVAL 7 DAY",
+            "  AND event = 'signup'",
+          ].join("\n"),
+          dialect: "ketql",
+          summary: "Reads two columns and filters on timestamp first",
+        }),
+      ),
+    },
+    me: withPii(me),
+    widths: [1280, 768],
+    storage: {
+      "ket:agent:open": "1",
+      "ket:agent:run:env_production": "agr_sqlh",
+      "ket:sql:draft:env_production": JSON.stringify({ query: ASSIST_QUERY, dialect: "ketql" }),
+    },
+    waitFor: "Accept into editor",
+  },
+  {
+    area: "insights",
+    name: "sql-helper-builder",
+    route: `${BASE}/sql`,
+    ops: {
+      ...builderOps(perDay),
+      ...helperOps(
+        helperRun("agr_sqlb", "Purchases by country"),
+        helperEvents("Only purchases, by the user's country", {
+          state: { ...busy, filters: { all: busy.filters.all.slice(0, 2) } },
+          query: "SELECT …",
+          summary: "Purchases in the last 30 days per country",
+        }),
+      ),
+    },
+    me: withPii(me),
+    widths: [1280],
+    storage: {
+      "ket:agent:open": "1",
+      "ket:agent:run:env_production": "agr_sqlb",
+      ...draft(fresh),
+    },
+    waitFor: "Accept into builder",
+  },
+];

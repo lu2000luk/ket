@@ -1,0 +1,166 @@
+{
+  "description": "Recorded model answers of eval case sql_helper/helper_editor_iterate (15 §8.2-§8.3, #295): the helper run's turns.",
+  "source": "handwritten, 2026-12-03",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"text\": \"SELECT toStartOfDay(ts) AS day, count() AS signups\\nFROM events\\nWHERE event = 'signup' AND timestamp >= now() - INTERVAL 30 DAY\\nGROUP BY day\\nORDER BY day\", \"dialect\": \"ketql\", \"summary\": \"Daily signups, last 30 days\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 3400,
+          "completion_tokens": 120,
+          "total_tokens": 3520
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "sql_query",
+                    "arguments": "{\"query\": \"SELECT toStartOfDay(ts) AS day, count() AS signups\\nFROM events\\nWHERE event = 'signup' AND timestamp >= now() - INTERVAL 30 DAY\\nGROUP BY day\\nORDER BY day\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 3800,
+          "completion_tokens": 120,
+          "total_tokens": 3920
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The events view has no `ts` column; the time is `timestamp`. Proposing the fix.",
+              "tool_calls": [
+                {
+                  "id": "call_3",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"text\": \"SELECT toStartOfDay(timestamp) AS day, count() AS signups\\nFROM events\\nWHERE event = 'signup' AND timestamp >= now() - INTERVAL 30 DAY\\nGROUP BY day\\nORDER BY day\", \"dialect\": \"ketql\", \"summary\": \"Use timestamp instead of ts\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4200,
+          "completion_tokens": 120,
+          "total_tokens": 4320
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-4",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_4",
+                  "type": "function",
+                  "function": {
+                    "name": "sql_query",
+                    "arguments": "{\"query\": \"SELECT toStartOfDay(timestamp) AS day, count() AS signups\\nFROM events\\nWHERE event = 'signup' AND timestamp >= now() - INTERVAL 30 DAY\\nGROUP BY day\\nORDER BY day\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4600,
+          "completion_tokens": 120,
+          "total_tokens": 4720
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-5",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The query in the editor now runs: signups per day for the last 30 days, the latest day at 140. Nothing was saved."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 5000,
+          "completion_tokens": 120,
+          "total_tokens": 5120
+        }
+      }
+    }
+  ]
+}

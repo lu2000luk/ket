@@ -121,6 +121,7 @@ export const agentEn = {
   "agent.risk.egress": "Sends data out",
   "agent.risk.irreversible": "Irreversible",
   "agent.proposal_title": "Wants to: {summary}",
+  "agent.workspace_change": "Change the query",
   "agent.preview": "Preview",
   "agent.preview_input": "Will call {op} with",
   "agent.preview_dry_run": "Simulated result",

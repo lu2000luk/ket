@@ -1,0 +1,98 @@
+{
+  "description": "Recorded model answers of eval case sql_helper/helper_builder_state (15 §8.2-§8.3, #295): the helper run's turns.",
+  "source": "handwritten, 2026-12-03",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"state\": {\"source\": \"orders\", \"joins\": [{\"relation\": \"events.user\"}], \"filters\": {\"all\": [{\"ref\": \"events.event\", \"op\": \"eq\", \"value\": \"purchase\"}, {\"ref\": \"events.timestamp\", \"op\": \"in_last\", \"value\": {\"n\": 7, \"unit\": \"day\"}}]}, \"summarize\": {\"measures\": [{\"fn\": \"count\"}], \"group_by\": [{\"ref\": \"user.properties.country\"}]}, \"sort\": [{\"ref\": \"count\", \"dir\": \"desc\"}], \"limit\": 100}, \"summary\": \"Purchases by country\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 3400,
+          "completion_tokens": 120,
+          "total_tokens": 3520
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The builder's source is events; retrying.",
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"state\": {\"source\": \"events\", \"joins\": [{\"relation\": \"events.user\"}], \"filters\": {\"all\": [{\"ref\": \"events.event\", \"op\": \"eq\", \"value\": \"purchase\"}, {\"ref\": \"events.timestamp\", \"op\": \"in_last\", \"value\": {\"n\": 7, \"unit\": \"day\"}}]}, \"summarize\": {\"measures\": [{\"fn\": \"count\"}], \"group_by\": [{\"ref\": \"user.properties.country\"}]}, \"sort\": [{\"ref\": \"count\", \"dir\": \"desc\"}], \"limit\": 100}, \"summary\": \"Purchases in the last 7 days by the user's country\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 3800,
+          "completion_tokens": 120,
+          "total_tokens": 3920
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The builder now counts purchases in the last 7 days per country, largest first."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4200,
+          "completion_tokens": 120,
+          "total_tokens": 4320
+        }
+      }
+    }
+  ]
+}

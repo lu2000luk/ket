@@ -2,7 +2,8 @@ defmodule Ket.Agent.Tools do
   @moduledoc """
   The tools a run offers its model and how a call runs (07 §5.5, §5.7, A1). Tools are the Op registry
   (`Ket.Ops.Catalog`, the MCP tool definitions as OpenAI functions) plus the agent-local tools `agent_plan`,
-  `agent_ask` and `result_get` (§3.11). The array is fixed for the run, in a stable order for prompt caching:
+  `agent_ask`, `result_get`, `ui_render` (§3.11) and `workspace_propose` (15 §8.2: a change to the SQL editor or the
+  query builder open in the dashboard, a card the member accepts into the page; nothing is saved or run). The array is fixed for the run, in a stable order for prompt caching:
   agent-local, meta (`ops_search`, `ops_describe`, `ops_call`), docs, then the core Ops by toolset and name. Only
   Ops exposed to `:agent` that the run's actor reaches are listed; ask mode lists read Ops only.
 
@@ -34,6 +35,7 @@ defmodule Ket.Agent.Tools do
   """
   alias Ket.Agent.Guards
   alias Ket.Error
+  alias Ket.Query.Builder
 
   @inline_max 16_000
   @digest_chars 4_000
@@ -49,6 +51,8 @@ defmodule Ket.Agent.Tools do
   @vizes ~w(line bar area funnel retention pie number)
   @units ~w(count percent usd_micros ms)
   @entity_kinds ~w(flag insight dashboard issue script user experiment)
+  @ws_dialects ~w(ketql clickhouse duckdb doris)
+  @ws_text_max 262_144
 
   @local [
     %{
@@ -142,6 +146,21 @@ defmodule Ket.Agent.Tools do
         },
         "required" => ["blocks"]
       }
+    },
+    %{
+      "name" => "workspace_propose",
+      "description" =>
+        "Propose a change to the SQL editor or the visual query builder the member has open (a workspace block of kind sql or query_builder): text (the complete new query, with its dialect) for the editor, or state (a complete builder state, the sql_build format) for the builder, plus a one-line summary. The member sees the diff against the page and accepts it or rejects it; the run waits for the decision. Accepting only changes the page: nothing is saved or run.",
+      "parameters" => %{
+        "type" => "object",
+        "properties" => %{
+          "text" => %{"type" => "string", "description" => "the complete new query"},
+          "dialect" => %{"type" => "string", "enum" => @ws_dialects},
+          "state" => %{"type" => "object", "description" => "the complete new builder state"},
+          "summary" => %{"type" => "string", "description" => "what changes, in one line"}
+        },
+        "required" => ["summary"]
+      }
     }
   ]
 
@@ -198,6 +217,7 @@ defmodule Ket.Agent.Tools do
     * `{:done, %{ok, content, summary, ms, result_ref?, stored?}}` — the tool ran (or was refused)
     * `{:pending, %{proposal_id, op, input, risk, policy, dry_run, undo}}` — an approval card (`action_proposals`)
     * `{:ask, %{text, choices, allow_free_text}}` — `agent_ask`
+    * `{:workspace, %{"text", "dialect", "summary"} | %{"state", "query", "summary"}}` — `workspace_propose`
     * `{:plan, items}` — `agent_plan`
   """
   @spec execute(map(), String.t(), map()) :: {atom(), term()}
@@ -283,7 +303,51 @@ defmodule Ket.Agent.Tools do
     end
   end
 
+  defp local(_ctx, "workspace_propose", %{} = a) do
+    case workspace_change(a) do
+      {:ok, change} -> {:workspace, change}
+      {:error, why} -> refused(:invalid_input, "workspace_propose: " <> why)
+    end
+  end
+
   defp local(_ctx, name, _args), do: refused(:invalid_input, "#{name}: invalid arguments")
+
+  # a change for the page's buffer: the editor's text, or a builder state checked as sql.build would (its canonical
+  # KetQL rides along for the card); the dashboard applies it only when the member accepts
+  defp workspace_change(a) do
+    summary = a["summary"] |> scalar() |> String.slice(0, 500)
+
+    case {a["text"], a["state"]} do
+      {text, nil} when is_binary(text) -> proposed_text(text, a["dialect"] || "ketql", summary)
+      {nil, %{} = state} -> proposed_state(state, summary)
+      _ -> {:error, "give either text (the complete query) or state (a builder state)"}
+    end
+  end
+
+  defp proposed_text(text, dialect, summary) do
+    cond do
+      String.trim(text) == "" ->
+        {:error, "text is empty"}
+
+      byte_size(text) > @ws_text_max ->
+        {:error, "text is over 256 KiB"}
+
+      dialect not in @ws_dialects ->
+        {:error, "dialect must be one of #{Enum.join(@ws_dialects, ", ")}"}
+
+      true ->
+        {:ok, %{"text" => text, "dialect" => dialect, "summary" => summary}}
+    end
+  end
+
+  defp proposed_state(state, summary) do
+    with {:ok, state} <- Builder.cast(state),
+         {:ok, query} <- Builder.build(state) do
+      {:ok, %{"state" => state, "query" => query, "summary" => summary}}
+    else
+      {:error, %Error{} = e} -> {:error, "the builder state is invalid: " <> e.message}
+    end
+  end
 
   # -- UI blocks (07 §5.11) -----------------------------------------------------------------------------------------
 
@@ -615,20 +679,34 @@ defmodule Ket.Agent.Tools do
   end
 
   # agent evals (07 §6) replay recorded results of read Ops that need ClickHouse: `config :ket, Ket.Agent.Tools,
-  # replay: %{"sql.query" => output}`; never set outside tests, and never for an Op that changes something
-  # the branch exists only in the test build, so no config can reach it in a release
+  # replay: %{"sql.query" => output}`; never set outside tests, and never for an Op that changes something. A list
+  # answers one call at a time in the run's process (the last one repeats), `{"$error": {code, message, details}}`
+  # is an error (15 §8.3 "iterate on an error"). The branch exists only in the test build, so no config can reach
+  # it in a release
   if Mix.env() == :test do
     defp run_or_replay(op, actor, args, opts),
       do: replayed(op) || ops().run(op.name, actor, args, opts)
 
     defp replayed(%{risk: :read, name: name}) do
       case Application.get_env(:ket, __MODULE__, [])[:replay] do
-        %{^name => out} -> {:ok, out}
+        %{^name => out} -> replayed(name, out)
         _ -> nil
       end
     end
 
     defp replayed(_op), do: nil
+
+    defp replayed(name, [_ | _] = outs) do
+      n = Process.get({__MODULE__, name}, 0)
+      Process.put({__MODULE__, name}, n + 1)
+      replayed(name, Enum.at(outs, min(n, length(outs) - 1)))
+    end
+
+    defp replayed(_name, %{"$error" => e}),
+      do:
+        {:error, Error.new(String.to_existing_atom(e["code"]), e["message"], e["details"] || %{})}
+
+    defp replayed(_name, out), do: {:ok, out}
   else
     defp run_or_replay(op, actor, args, opts), do: ops().run(op.name, actor, args, opts)
   end

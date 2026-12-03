@@ -217,7 +217,7 @@ defmodule Ket.Ops.Agent.Schemas do
     do: %Schema{
       type: :object,
       properties: %{
-        kind: %Schema{type: :string, enum: ["scratch", "script"]},
+        kind: %Schema{type: :string, enum: ["scratch", "script", "sql", "query_builder"]},
         source: %Schema{type: :string, maxLength: 262_144, description: "scratch: the source"},
         lang: %Schema{type: :string, enum: ["ts", "js"]},
         allow_writes: %Schema{type: :boolean, description: "scratch: the member allows writes"},
@@ -238,12 +238,44 @@ defmodule Ket.Ops.Agent.Schemas do
           type: :object,
           additionalProperties: %Schema{type: :string},
           description: "script: the editor's files, path => text"
+        },
+        query: %Schema{type: :string, maxLength: 262_144, description: "sql: the editor's text"},
+        dialect: %Schema{type: :string, enum: ["ketql", "clickhouse", "duckdb", "doris"]},
+        selection: %Schema{
+          type: :string,
+          maxLength: 65_536,
+          description: "sql: the selected text"
+        },
+        error: %Schema{
+          type: :object,
+          properties: %{
+            message: %Schema{type: :string, maxLength: 4_000},
+            line: %Schema{type: :integer},
+            column: %Schema{type: :integer}
+          },
+          additionalProperties: false,
+          description: "sql, query_builder: the last error {message, line, column}"
+        },
+        last_result_meta: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description: "sql: the last result's shape {columns, rows, truncated, query_ms}"
+        },
+        state: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description: "query_builder: the builder state (sql.build)"
+        },
+        generated_query: %Schema{
+          type: :string,
+          maxLength: 262_144,
+          description: "query_builder: the KetQL it builds"
         }
       },
       required: [:kind],
       additionalProperties: false,
       description:
-        "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools"
+        "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools"
     }
 
   @doc false
@@ -1007,7 +1039,10 @@ defmodule Ket.Ops.Agent.ProposalsDecide do
       properties: %{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         run_id: %Schema{type: :string, description: "`agr_...`"},
-        proposal_id: %Schema{type: :string, description: "`prp_...` of a pending card"},
+        proposal_id: %Schema{
+          type: :string,
+          description: "`prp_...` of a pending card, or `wsp_...` of a workspace proposal"
+        },
         decision: %Schema{type: :string, enum: ["approve", "reject"]},
         note: %Schema{
           type: :string,
@@ -1032,7 +1067,9 @@ defmodule Ket.Ops.Agent.ProposalsDecide do
     The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent
     on the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the
     environment slug) and records how to undo it; reject answers the agent "not applied" with the note. Once no
-    card of the turn is pending, the run continues with the results. Member dashboard sessions only: models, keys
+    card of the turn is pending, the run continues with the results. A workspace proposal (`wsp_...`, the agent's
+    workspace_propose for the SQL editor or the query builder, 15 §8.2) changes nothing here: approve tells the agent
+    the member accepted it into the page, which the dashboard applies. Member dashboard sessions only: models, keys
     and tokens cannot decide.
     """,
     permission: "agent:write",

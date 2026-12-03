@@ -45,6 +45,8 @@ import {
 } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
+import { WORKSPACE_PROPOSE } from "@/components/agent/parts";
+import { useRegisterPageWorkspace } from "@/components/agent/workspace";
 import {
   AddToDashboardDialog,
   type DashboardCandidate,
@@ -61,8 +63,10 @@ import {
   type AssistDialect,
   AssistMenu,
   type AssistTask,
+  BuilderAskBar,
   EditorAssistPanel,
   useSqlAssist,
+  WorkspaceProposalPreview,
 } from "@/components/sql/assist";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
 import { BuilderConfig } from "@/components/sql/query-builder";
@@ -960,6 +964,94 @@ function SqlWorkspace() {
     </Panel>
   );
 
+  // the agent helper (15 §8.2): the side panel attaches the editor or the builder to every message, and a
+  // `workspace_propose` card the member accepts lands here; nothing is saved or run
+  const runError =
+    run.status === "error"
+      ? {
+          message: errorMessage(run.error).slice(0, 4000),
+          ...(marker ? { line: marker.line, column: marker.column } : {}),
+        }
+      : undefined;
+  function acceptProposal(input: Record<string, unknown>) {
+    if (input.state && typeof input.state === "object") {
+      const next = input.state as BuilderState;
+      setBstate(next);
+      setNotFit(null);
+      setResultTab(next.summarize ? "chart" : "table");
+      if (!builder) {
+        // the editor unmounts; the builder builds the accepted state
+        editor.current = null;
+        setMode("builder");
+      }
+      return;
+    }
+    if (typeof input.text !== "string") return;
+    if (builder) {
+      setNotFit(null);
+      setMode("sql");
+    }
+    // while the builder is open the editor is away: the text seeds it when it mounts
+    setText(input.text);
+    if (typeof input.dialect === "string") setDialect(asDialect(input.dialect));
+  }
+  useRegisterPageWorkspace(
+    canAssist
+      ? {
+          kind: builder ? "query_builder" : "sql",
+          label: builder
+            ? t("sqla.attached_builder")
+            : t("sqla.attached_editor", { n: query.split("\n").length }),
+          snapshot: () => {
+            if (builder)
+              return {
+                kind: "query_builder",
+                state: bstate,
+                ...(builtNow ? { generated_query: builtNow.query } : {}),
+                ...(buildError
+                  ? { error: { message: buildError.slice(0, 4000) } }
+                  : runError
+                    ? { error: runError }
+                    : {}),
+              };
+            const selection = editor.current?.selection?.()?.slice(0, 65_536);
+            return {
+              kind: "sql",
+              query,
+              dialect,
+              ...(selection?.trim() ? { selection } : {}),
+              ...(runError ? { error: runError } : {}),
+              ...(result
+                ? {
+                    last_result_meta: {
+                      columns: result.columns.slice(0, 50).map((c) => `${c.name} ${c.type}`),
+                      rows: result.rows.length,
+                      truncated: !!result.meta?.truncated,
+                    },
+                  }
+                : {}),
+            };
+          },
+          preview: (p) =>
+            p.op === WORKSPACE_PROPOSE ? (
+              <WorkspaceProposalPreview
+                input={p.input}
+                accepted={p.status === "applied"}
+                current={query}
+                state={bstate as unknown as Record<string, unknown>}
+              />
+            ) : null,
+          approveLabel: (p) =>
+            p.op === WORKSPACE_PROPOSE
+              ? t(p.input.state ? "sqla.accept_builder" : "sqla.accept_editor")
+              : undefined,
+          accept: (p) => {
+            if (p.op === WORKSPACE_PROPOSE) acceptProposal(p.input);
+          },
+        }
+      : null,
+  );
+
   // ⌘K lists the builder's actions while the Builder tab is open (15 §7.7)
   const sections = [
     ["filter:", "filter"],
@@ -1103,16 +1195,25 @@ function SqlWorkspace() {
             ) : unbuilding ? (
               <Skeleton className="h-72 w-full rounded-xl" />
             ) : (
-              <BuilderConfig
-                state={bstate}
-                onChange={setBstate}
-                schema={schemaQ.data}
-                relations={relations.source === bstate.source ? relations.list : []}
-                error={buildError}
-                onRun={runFull}
-                menu={qbMenu}
-                onMenu={setQbMenu}
-              />
+              <div className="flex min-w-0 flex-col gap-4">
+                {canAssist && (
+                  <BuilderAskBar
+                    envId={envId}
+                    state={bstate as unknown as Record<string, unknown>}
+                    onApply={(s) => setBstate(s as unknown as BuilderState)}
+                  />
+                )}
+                <BuilderConfig
+                  state={bstate}
+                  onChange={setBstate}
+                  schema={schemaQ.data}
+                  relations={relations.source === bstate.source ? relations.list : []}
+                  error={buildError}
+                  onRun={runFull}
+                  menu={qbMenu}
+                  onMenu={setQbMenu}
+                />
+              </div>
             )
           }
           result={

@@ -70,7 +70,11 @@ export function RiskBadge({ risk, className }: { risk: Risk; className?: string 
 }
 
 /** The Op's one-line summary from the registry (`flags.archive` → "Archive a flag"). */
-export const opSummary = (op: string) => (isOpName(op) ? OPS[op][2] : op);
+/** The card op of `workspace_propose` (15 §8.2): a change to the page's query, not a registry Op. */
+export const WORKSPACE_PROPOSE = "workspace.propose";
+
+export const opSummary = (op: string) =>
+  op === WORKSPACE_PROPOSE ? t("agent.workspace_change") : isOpName(op) ? OPS[op][2] : op;
 
 /** The model's copy of a tool result is wrapped in `<untrusted>`: the data inside, parsed when it is JSON. */
 export function untrustedValue(s: string): unknown {

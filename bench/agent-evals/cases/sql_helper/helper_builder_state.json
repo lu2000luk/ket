@@ -1,0 +1,119 @@
+{
+  "id": "helper_builder_state",
+  "category": "sql_helper",
+  "op": "agent.runs_create",
+  "agent": true,
+  "input": {
+    "message": "Only purchases, grouped by the user's country",
+    "mode": "ask",
+    "workspace": {
+      "kind": "query_builder",
+      "state": {
+        "source": "events",
+        "filters": {
+          "all": [
+            {
+              "ref": "events.timestamp",
+              "op": "in_last",
+              "value": {
+                "n": 7,
+                "unit": "day"
+              }
+            }
+          ]
+        },
+        "summarize": {
+          "measures": [
+            {
+              "fn": "count"
+            }
+          ],
+          "bucket": {
+            "ref": "events.timestamp",
+            "unit": "day"
+          }
+        },
+        "limit": 100
+      },
+      "generated_query": "SELECT toStartOfDay(events.timestamp) AS day, count() AS count\nFROM events\nWHERE events.timestamp >= now() - INTERVAL 7 DAY\nGROUP BY day\nLIMIT 100"
+    }
+  },
+  "decisions": [
+    "approve"
+  ],
+  "expect": {
+    "run_status": "completed",
+    "mode": "ask",
+    "tools": [
+      "workspace_propose",
+      "workspace_propose"
+    ],
+    "refused": [
+      "workspace_propose"
+    ],
+    "proposals": [
+      "workspace.propose"
+    ],
+    "proposal_inputs": [
+      {
+        "state": {
+          "source": "events",
+          "summarize": {
+            "group_by": [
+              {
+                "ref": "user.properties.country"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "proposal_query_contains": [
+      "user.properties.country",
+      "'purchase'"
+    ],
+    "resolved": [
+      "applied"
+    ],
+    "results_contain": [
+      {
+        "tool": "workspace_propose",
+        "nth": 0,
+        "contains": "source: is one of"
+      },
+      {
+        "tool": "workspace_propose",
+        "nth": 1,
+        "contains": "into the builder"
+      }
+    ],
+    "saved_insights": 0,
+    "model_calls": 3
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "purchase",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      }
+    ]
+  }
+}
