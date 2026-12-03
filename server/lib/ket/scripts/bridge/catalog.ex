@@ -115,6 +115,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},
     "journeys.enroll" => {"messaging:write", {:unavailable, "journeys, #117"}},
     "log.flush" => {nil, {H, :log_flush}},
+    # utils.notify (12 §2.5): per-integration grants and the request-path refusal are the handler's
+    "notify.send" => {nil, {Ket.Scripts.Bridge.Notify, :send}},
     # utils.scratchpad.* (03 §22): scratch runs only; the read Op of each kind checks the caller's permission
     "scratchpad.load" => {nil, {Ket.Scripts.Scratch, :load}}
   }

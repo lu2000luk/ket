@@ -540,6 +540,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `dsf` | data request form (14 §14, R-32) | `dss` | data request form submission (14 §14) |
 | `ssc` | script schedule: a code or dashboard cron row of `script_schedules` (18 §12, R-37) | `uik` | UI Kit item: one `ui/<kind>/<name>` directory or React email of the project repo (19 §4.3, R-38) |
 | `uiv` | UI Kit version: one compile of an item tree (19 §4.3) | `uip` | UI Kit preview link token (19 §13.6) |
+| `ald` | alert delivery: one notification of an incident through one route, sent, failed, suppressed or deferred (12 §4.4, added #232) | `als` | alert settings: default routes and quiet hours of an org, project or env (12 §4.4, added #232) |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 

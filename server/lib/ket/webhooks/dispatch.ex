@@ -28,6 +28,13 @@ defmodule Ket.Webhooks.Dispatch do
   end
 
   defp dispatch(%{"type" => type} = args, org_id, env_id, ids, data) do
+    # the internal event bus: event alert rules listen here (12 §4.2, `Ket.AlertRules.on_event/1`)
+    :telemetry.execute(
+      [:ket, :webhooks, :event],
+      %{count: 1},
+      Map.merge(ids, %{type: type, object: data.object})
+    )
+
     envelope = Webhooks.envelope(type, args["created_at"], ids, args["actor"], data)
     endpoints = Webhooks.subscribed(org_id, env_id, type)
     Repo.transact_write(fn -> fan_out(endpoints, args["event_id"], type, envelope) end)

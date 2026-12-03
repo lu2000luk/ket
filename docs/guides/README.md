@@ -4,6 +4,8 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Operating Ket](operations.md)
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
 - [Connecting app databases](connectors.md)
+- [Integrations](integrations/README.md): chat apps, incident tools, env overrides, health, inbound endpoints
+- [Alerts](alerts.md): ops alert rules, incidents, routes, quiet hours, `utils.notify`
 - [AI satisfaction estimation](ai-satisfaction.md)
 - [Consent and cookies](consent.md)
 - [Connecting MCP clients](mcp.md)

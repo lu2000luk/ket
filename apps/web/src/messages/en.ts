@@ -14,8 +14,10 @@ import { flagsF } from "./flags-f";
 import { gitBrowser } from "./git";
 import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
+import { integrationsEn } from "./integrations";
 import { issuesEn } from "./issues";
 import { mcpEn } from "./mcp";
+import { opsAlertsEn } from "./ops-alerts";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
 import { reportsEn } from "./reports";
@@ -47,11 +49,13 @@ export const en = {
   ...flagsF,
   ...gitBrowser,
   ...insightsEn,
+  ...integrationsEn,
   ...sqlChartEn,
   ...sqlAssistEn,
   ...queryBuilderEn,
   ...issuesEn,
   ...mcpEn,
+  ...opsAlertsEn,
   ...peopleEn,
   ...reportsEn,
   ...scripts,

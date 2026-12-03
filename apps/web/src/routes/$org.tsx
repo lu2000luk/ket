@@ -1,5 +1,6 @@
 import { createFileRoute, notFound, Outlet, useMatch } from "@tanstack/react-router";
 import {
+  Cable,
   FolderGit2,
   KeyRound,
   PlugZap,
@@ -60,6 +61,7 @@ function OrgNav({ org }: { org: MeOrg }) {
       </NavGroup>
       {(can(org, "projects:read") ||
         can(org, "pipelines:read") ||
+        can(org, "integrations:read") ||
         can(org, "keys:read") ||
         can(org, "dashboards:share") ||
         can(org, "audit:read")) && (
@@ -80,6 +82,11 @@ function OrgNav({ org }: { org: MeOrg }) {
           {can(org, "pipelines:read") && (
             <NavLink href={`/${org.slug}/settings/webhooks`} icon={<Webhook aria-hidden />}>
               {t("nav.webhooks")}
+            </NavLink>
+          )}
+          {can(org, "integrations:read") && (
+            <NavLink href={`/${org.slug}/settings/integrations`} icon={<Cable aria-hidden />}>
+              {t("nav.integrations")}
             </NavLink>
           )}
           {can(org, "keys:read") && (

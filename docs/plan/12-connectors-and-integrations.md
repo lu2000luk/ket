@@ -82,6 +82,8 @@ CREATE TABLE integration_runs (             -- one row per sync/import/health ru
 
 Resolution in an env: env-only install ?? project install (with its env override) ?? org install, matched by name; a project may disable an org integration for itself (same rule as AI providers, R-8). Adapter-neutral per 01 §5.3 (SQLite: `jsonb` → `text`, `bytea` → `blob`).
 
+As built (#230): partial unique indexes replace `UNIQUE (org_id, project_id, env_id, name)` (one per level, live rows only, named by their columns so libSQL reports them), `integrations` gains `kid` (keyring id of `credentials_enc`) and `failures` (consecutive failed checks), `integration_env_overrides` gains `kid` and timestamps, `integration_runs` gains `params`, `job_id` and `created_by`. A project disabling an org install stores one `disabled` override row per environment of the project. Inbound endpoints are ordinary `webhook_incoming` rows named after the `int_` id; both incoming tables were rebuilt so `env_id` may be NULL (org and project installs) and endpoints gained `timestamp_header` (§2.4).
+
 ### 2.3 Kinds, directions and capabilities
 
 Each kind is a module implementing `Ket.Integrations.Kind` (`config_schema/0`, `capabilities/0`, `test/2`, `health/2`, optional `deliver/3`, `receive/3`, `sync/3`, `query/3`). `provides` is a subset of:
@@ -121,6 +123,8 @@ Catalog (v1):
 | `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | `release_source`, `artifact_source`, `git_source` | 14 §4 |
 | `google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | `survey_source` | 14 §10–§11 |
 
+As built (#230): the six channels of `Ket.Alerts.Channels` are the first kinds (`discord`, `slack`, `msteams`, `email`, `webhook`, `pagerduty`; `webhook` and `pagerduty` also `alert_sink`), delivering through the existing channel code; the other catalog rows arrive with their roadmap rows. Kinds are compiled in (`Ket.Integrations.Kinds`), extendable through `config :ket, Ket.Integrations, kinds: %{...}` (how tests add a fake kind with every capability). Each kind's `meta/0` adds `category` (the dashboard grouping) and an optional `inbound` scheme. `Ket.Integrations.Schema` validates the JSON Schema subset (string/number/integer/boolean/array/object, enum, lengths, pattern, `uri`/`email`, `writeOnly` = credential); a credential sent in `config` is refused.
+
 ### 2.4 Ops, permissions and health
 
 New permission resource `integrations` (`read`, `write`, `delete`, `admin`; registered in 01 §4.5). Org-level installs need `integrations:admin` at org scope; project/env installs `integrations:write` there.
@@ -137,6 +141,8 @@ New permission resource `integrations` (`read`, `write`, `delete`, `admin`; regi
 | `integrations.rotate_inbound_secret` | new signing secret for the inbound endpoint, previous accepted for 24 h |
 
 Health: `Ket.Integrations.Jobs.Health` (jobs role) checks every enabled install every 5 min (kinds declare a cheaper or no check; a notification channel is checked by a dry request where the API has one, e.g. Telegram `getMe`, Gotify `GET /health`, else by its last delivery result). Three consecutive failures → `failing` (webhook event `integration.failing`, and the alert metric `integration.failing`, §4.2); the next success → `ok` (`integration.recovered`). Imports that fall behind their freshness target are `degraded`.
+
+As built (#230): all 15 Ops are org-scoped paths (`/api/v1/orgs/:org_id/integrations…`) that take `project_id`/`env_id` to target a project or env; writes to org installs check `integrations:admin` at org scope, and writing a secret ref needs `secrets:reveal` (models never pass one). `update` merges `credentials` (a key set to null removes it); under an env target a project install's `config`/`credentials`/`disabled` go to that env's override (`reset_override` drops it), under a project/env target an org install takes only `disabled`. A kind whose `health/2` returns `:skip` (notification channels: a check would post a message) keeps its status, only `last_check_at` moves. `integration.failing` / `integration.recovered` are org webhook events (object carries `project_id`/`env_id`). Inbound requests are verified by `Ket.Webhooks.Verify` with new schemes `bearer`, `grafana` (body HMAC, or `<ts>:<body>` with `timestamp_header`, ±5 min) and `cap` (`Cap-Signature: t=…,v1=…`, Stripe-style), then queued on the `integrations` Oban queue for the kind's `receive/3`. The health cron also prunes runs (health after 2 days, others after 30). Not built in #230: the connector-style circuit breaker and the `integration.failing` alert metric (§4.2 rows), and the `query` console (no `data_source` kind yet).
 
 ### 2.5 Scripts
 
@@ -161,6 +167,8 @@ interface Capabilities { notify?: ReadonlyArray<string> }
 - `/:org/settings/integrations` (org installs) and `/settings/integrations` (project, env overrides as a per-env column) list installs by capability group (Notifications, Automation, Observability, Analytics sources, Crash sources, Status), each with a status dot, last check and last run. "Add integration" opens a catalog grid (search, capability filter); each kind's form is rendered from its JSON Schema with secret fields write-only and a "Send test" / "Test connection" button (`integrations.test`). The detail page has Config, Runs (`integration_runs.list`, live while running), Inbound (URL, signing secret rotate, last deliveries) and, for data sources, a query console.
 - Connectors stay at `/connectors` and also appear in the Integrations list under "Databases" (link through).
 - Built to `apps/web/DESIGN.md` with Playwright screenshot reviews (R-24); no page description copy.
+
+As built (#230): the list groups installs by the kind's `category`; the project page shows org, project and current-env installs with a "Replaced" mark on shadowed names, and lists the project's connectors under "Databases" linking to `/connectors`. Env overrides are edited on the detail page opened from an environment ("Override in <env>", other envs' overrides listed below it) instead of a per-env column; an org install seen from a project shows only "Off in this project". Runs refresh after an action instead of streaming. Guide: `docs/guides/integrations/README.md`.
 
 ## 3. Reverse proxy and CDN configuration
 
@@ -297,6 +305,8 @@ Evaluation: `Ket.Alerts.Jobs.Evaluate` (Oban cron, every minute, jobs role, one 
 
 Defaults shipped (seeded per instance, enabled, with no route until the owner picks a channel, so they show on `/admin/alerts` but notify nobody): the 01/08 §8.3 Prometheus alert set mirrored as Ket rules (WAL filling, analytics insert failing, Oban backlog, workerd restarts, disk low, backup stale) plus `script.error_rate > 10 %`, `ai.error_rate > 5 %`, `integration.failing`. Operators with Prometheus keep `deploy/prometheus/ket-rules.yaml` (#125); both can run.
 
+As built (#232): the rules engine is its own context `Ket.AlertRules` (rules `alr_`, incidents `inc_`, deliveries `ald_`, settings `als_`; `Ket.Alerts` keeps the senders) with `Ket.AlertRules.Jobs.Evaluate` (one global cron job) running **one analytics statement per rule** (ClickHouse SQL rewritten for DuckDB and Doris, goldens per dialect; `HAVING count() > 0` makes an empty window no data on every backend), not one per table and env. Catalog built: `script.{duration,errors,error_rate,timeouts,circuit_open}`, `ai.{error_rate,latency,spend}`, `ingest.warnings` (analytics); `ingest.{wal_fill,flush_lag}`, `disk.free_ratio`, `health.unready`, `analytics.errors`, `scripts.restarts`, `vm.memory` (node snapshots, `Ket.AlertRules.NodeMetrics`); `jobs.{backlog,oldest_age}`, `appdb.size`, `integration.failing`; event metrics from webhook events and telemetry (`export.failed`, `connector.failing`, `git_remote.failing`, `integration.failing`, `dsr.failed`, `script.quarantined`, `script.canary_rolled_back`, `flag.*`, `experiment.guardrail_breached`, `policy.halted`, `ai.budget.threshold`), resolved by their recovery event where one exists. Not built (their sources do not exist yet): `ingest.rejected`, `analytics.size`, `import.lag`, `otel.rejected`, `connector_query`, `backup.age`, `deploy.*`/`backup.*`/`budget.exceeded` events. Incidents use `org_id`/`project_id`/`env_id` (not `scope_*`), add `firing_at`, `last_eval_at`, `ok_count` and `transitions` (the flapping window) and are unique per open `(org_id, dedup_key)`. Defaults are seeded per org (not per instance) at the first evaluation.
+
 ### 4.3 Channels
 
 Existing senders unchanged in behaviour; new senders follow the same contract (`:ok | {:error, short}`, never the URL or token in errors, `Ket.Egress` guard, 10 s timeout):
@@ -321,6 +331,8 @@ Grafana OnCall OSS was put in maintenance mode on 2025-03-11 and archived on 202
 
 Per-integration rate limiting: one delivery at a time per integration (Oban partition by `integration_id`), backoff on 429 with `Retry-After`, the 08 §3.3 retry schedule capped at 1 h for alerts (an alert older than that is stale; the incident page shows the failed delivery).
 
+As built (#232): ntfy publishes JSON to the server root (`{topic, title, message, priority, tags, click, markdown}`) instead of headers; `script_job` enqueues the env's `jobs.run:<job>` like the crash `script` action. Retry-After is read as seconds (Discord: `X-RateLimit-Reset-After`); the Notify job snoozes for it. Oban (not Pro) has no partitions, so deliveries to one integration may overlap instead of running one at a time. Crash rule actions accept `{integration}` (or `{type: "integration", integration}`) and crash notifications open and resolve `crash_rule` incidents.
+
 ### 4.4 Routing, cooldown, dedup, resolve, quiet hours
 
 - **Routes.** A rule's `routes`, else the scope's default route list (`alert_settings` per org/project/env: `default_routes`, `quiet_hours`), else nothing (dashboard only). Each route: `integration`, `min_severity` (default `warning`), `notify_resolved` (default true for ops rules, false for crash rules, keeping 06 behaviour), optional `quiet_hours` override.
@@ -328,13 +340,19 @@ Per-integration rate limiting: one delivery at a time per integration (Oban part
 - **Cooldown.** `repeat_interval_s` re-notifies a still-firing incident (default 4 h; 0 never). A rule that resolves and fires again within 5 min reopens the same incident instead of creating a new one.
 - **Quiet hours.** `{tz, days: ["mon"…], from: "22:00", to: "07:00", mode: "suppress" | "defer", except_severity: ["critical"]}`. `defer` sends one summary per route at the end of the window (incidents that fired and their current state); `suppress` drops notifications (the incident still records them as suppressed). Mute: `alert_rules.mute {until}` and per-incident ack (stops repeats, not resolve notices).
 
+As built (#232): quiet hours are validated per route and per settings row (zone, days, HH:MM, `from ≠ to`); a `defer` route's summary goes out on the first evaluation after the window. `alert_rules.mute {minutes}` (0 unmutes) instead of `{until}`.
+
 ### 4.5 Ops
 
 `alert_rules.{list,get,create,update,delete,enable,disable,mute,test,metrics}` (`alerts:read/write`; instance rules `instance:admin`); `alert_rules.test` evaluates a rule now without saving and returns the value per group and the would-be state; `alert_incidents.{list,get,ack,resolve,notify_test}`; `alert_settings.{get,update}` (default routes and quiet hours per scope). Crash rule Ops (06 §2.13) accept `{integration}` actions. All are generated into REST, MCP and the agent (R-3).
 
+As built (#232): no `enable`/`disable` Ops (`update {enabled}` does it); `alert_settings.update` takes `clear_quiet_hours: true` to remove them. Every Op is org-scoped (`/api/v1/orgs/:org_id/alert-rules…`, `project_id`/`env_id` pick the level). The script bridge `utils.notify` (`notify.send`, capability `notify`) has the REST/MCP twin `integrations.notify`.
+
 ### 4.6 Dashboard
 
 `/alerts` keeps insight alerts and gains tabs **Rules** (ops rules of the env and project, a metric picker with a live preview chart from `alert_rules.test`, routes editor with channel pickers from integrations), **Incidents** (all sources: Ket rules, crash rules, Grafana, Alertmanager, Uptime Kuma, Sentry; filters state/severity/source; ack/resolve) and **Settings** (default routes, quiet hours). Instance rules live at `/admin/alerts` with the same components.
+
+As built (#232): `/alerts` is a new env page (no insight alerts there yet) in the reliability group, and `/admin/alerts` an admin page; both use `components/alerts/ops-alerts.tsx`. The preview runs on demand (12 windows). The crash rule editor gained an "Integration" action.
 
 ### 4.7 Incoming alerts (Grafana, Alertmanager, Uptime Kuma, Sentry)
 

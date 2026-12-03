@@ -1,0 +1,1152 @@
+// Integration screens (12 §2.6): `/:org/settings/integrations` (org installs) and the project's
+// `/settings/integrations` (its project and environment installs plus the org's). The list grouped by category,
+// the kinds catalog, settings forms rendered from each kind's JSON Schema (write-only properties are credentials),
+// test, health checks, import runs, the inbound endpoint, env overrides and the per-project switch of org installs.
+
+import type { Schemas } from "@ket/api";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, Blocks, Cable, Plus, Search } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { KindLabel } from "@/components/kind-label";
+import { HideWhenEmpty, Panel } from "@/components/page";
+import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
+import { StatusBadge as Status } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { type OpInput, useOpQuery } from "@/lib/api";
+import { useOpPages } from "@/lib/data";
+import { formatNumber, type MessageKey, t } from "@/lib/i18n";
+import type { MeEnv } from "@/lib/session";
+import {
+  Ago,
+  ConfirmButton,
+  DangerMenu,
+  Facts,
+  type FieldSpec,
+  JsonView,
+  Section,
+  SettingsForm,
+  SettingsPage,
+  ShownOnce,
+  StatusBadge,
+  useSave,
+} from "./kit";
+
+type Kind = Schemas["IntegrationKind"];
+type Install = Schemas["Integration"];
+type Run = Schemas["IntegrationRun"];
+type Delivery = NonNullable<NonNullable<Install["inbound"]>["deliveries"]>[number];
+
+/** Where a screen is: the org (`/:org/settings/integrations`) or one env of a project (its settings). */
+export interface Place {
+  orgId: string;
+  /** the org settings link (the project page links org installs there) */
+  orgBase: string;
+  project?: { id: string; environments: MeEnv[] };
+  env?: MeEnv;
+}
+
+const CATEGORIES = [
+  "notifications",
+  "automation",
+  "observability",
+  "analytics",
+  "crashes",
+  "status",
+  "backups",
+  "forges",
+  "forms",
+  "ai",
+  "testing",
+];
+
+const scopeOf = (p: Place): OpInput =>
+  p.project && p.env
+    ? { org_id: p.orgId, project_id: p.project.id, env_id: p.env.id }
+    : { org_id: p.orgId };
+
+/** The target a write of install `i` goes to: its own level (org, project or env). */
+const ownTarget = (p: Place, i: Install): OpInput =>
+  i.scope === "org"
+    ? { org_id: p.orgId }
+    : i.scope === "project"
+      ? { org_id: p.orgId, project_id: p.project?.id }
+      : { org_id: p.orgId, project_id: p.project?.id, env_id: i.env_id };
+
+const label = (key: string, fallback: string) => {
+  const s = t(key as MessageKey);
+  return s === undefined ? fallback : s;
+};
+const categoryLabel = (c: string | undefined) => (c ? label(`integrations.category.${c}`, c) : "");
+const capLabel = (c: string) => label(`integrations.cap.${c}`, c);
+const runLabel = (k: string | undefined) => (k ? label(`integrations.run.${k}`, k) : "—");
+
+function useKinds(orgId: string) {
+  const q = useOpQuery<Schemas["IntegrationsKindsOutput"]>(
+    "integrations.kinds",
+    { org_id: orgId },
+    { staleTime: Number.POSITIVE_INFINITY },
+  );
+  return q.data?.kinds ?? [];
+}
+
+/** A kind's logo (a neutral block for kinds without one) and its title. */
+function KindName({ kind, kinds }: { kind: string | undefined; kinds: Kind[] }) {
+  if (!kind) return <>—</>;
+  const k = kinds.find((x) => x.kind === kind);
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 align-middle [&_svg]:size-4 [&_svg]:shrink-0">
+      {kindIcon(kind) ?? <Blocks aria-hidden />}
+      <span className="truncate">{k?.title ?? kind}</span>
+    </span>
+  );
+}
+
+function HealthBadge({ i }: { i: Pick<Install, "status" | "enabled" | "last_error"> }) {
+  if (i.enabled === false) return <StatusBadge status="disabled" />;
+  return <StatusBadge status={i.status} />;
+}
+
+// --- JSON Schema forms ----------------------------------------------------------------------------------------
+
+interface Prop {
+  type?: string;
+  title?: string;
+  description?: string;
+  enum?: string[];
+  format?: string;
+  writeOnly?: boolean;
+  minimum?: number;
+  maximum?: number;
+  examples?: unknown[];
+}
+interface KindSchema {
+  properties?: Record<string, Prop>;
+  required?: string[];
+}
+
+export const secretKeys = (schema: KindSchema | undefined) =>
+  Object.entries(schema?.properties ?? {})
+    .filter(([, p]) => p.writeOnly)
+    .map(([k]) => k);
+
+/**
+ * The form fields of a kind's settings: credentials (`writeOnly`) as secret inputs (empty keeps the stored value),
+ * enums as selects, arrays as one value per line, objects as JSON. `partial` (an env override) requires nothing.
+ * Exported for tests.
+ */
+export function schemaFields(
+  schema: KindSchema | undefined,
+  opts: { set?: string[]; partial?: boolean } = {},
+): FieldSpec[] {
+  const required = new Set(opts.partial ? [] : (schema?.required ?? []));
+  return Object.entries(schema?.properties ?? {}).map(([name, p]) => {
+    const base = {
+      name,
+      label: p.title ?? name,
+      help: p.description,
+      required: required.has(name) && !(p.writeOnly && opts.set?.includes(name)),
+    };
+    const optional = !required.has(name) && p.type !== "boolean";
+    if (p.writeOnly)
+      return {
+        ...base,
+        kind: "secret" as const,
+        // an optional credential not stored yet waits behind its chip
+        optional: !required.has(name) && !opts.set?.includes(name),
+        // a stored credential keeps the kit's "leave empty to keep" placeholder
+        placeholder: opts.set?.includes(name) ? undefined : "",
+        help: p.description ?? t("integrations.secret_ref_help"),
+      };
+    if (p.enum)
+      return {
+        ...base,
+        optional,
+        kind: "select" as const,
+        options: p.enum.map((v) => ({ value: v, label: v })),
+      };
+    if (p.type === "boolean") return { ...base, kind: "bool" as const };
+    if (p.type === "integer" || p.type === "number")
+      return {
+        ...base,
+        optional,
+        kind: "number" as const,
+        min: p.minimum,
+        max: p.maximum,
+        step: p.type === "integer" ? 1 : ("any" as const),
+      };
+    if (p.type === "array") return { ...base, optional, kind: "lines" as const };
+    if (p.type === "object") return { ...base, optional, kind: "json" as const };
+    return {
+      ...base,
+      optional,
+      kind: "text" as const,
+      wide: p.format === "uri",
+      placeholder: typeof p.examples?.[0] === "string" ? p.examples[0] : undefined,
+    };
+  });
+}
+
+/** A form's changes as the Op input: credentials apart from config. Exported for tests. */
+export function splitChanges(schema: KindSchema | undefined, changes: Record<string, unknown>) {
+  const secrets = new Set(secretKeys(schema));
+  const props = schema?.properties ?? {};
+  const config: Record<string, unknown> = {};
+  const credentials: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(changes)) {
+    if (secrets.has(k)) credentials[k] = v;
+    else if (k in props) config[k] = v;
+    else rest[k] = v;
+  }
+  return {
+    ...rest,
+    ...(Object.keys(config).length ? { config } : {}),
+    ...(Object.keys(credentials).length ? { credentials } : {}),
+  };
+}
+
+// --- list -----------------------------------------------------------------------------------------------------
+
+export function IntegrationList({
+  place,
+  base,
+  canWrite,
+  connectors,
+}: {
+  place: Place;
+  base: string;
+  canWrite: boolean;
+  /** the project's connectors page: its databases are listed under "Databases" (12 §2.6) */
+  connectors?: string;
+}) {
+  const scope = scopeOf(place);
+  const navigate = useNavigate();
+  const kinds = useKinds(place.orgId);
+  const q = useOpPages<Schemas["IntegrationsListOutput"]>("integrations.list", {
+    ...scope,
+    limit: 200,
+  });
+  const [open, setOpen] = useState(false);
+  const [secret, setSecret] = useState<string | null>(null);
+  const rows = useMemo(() => {
+    const all = q.data?.pages.flatMap((p) => p.integrations ?? []) ?? [];
+    const cat = (i: Install) => {
+      const c = kinds.find((k) => k.kind === i.kind)?.category ?? "";
+      const n = CATEGORIES.indexOf(c);
+      return n < 0 ? CATEGORIES.length : n;
+    };
+    return [...all].sort((a, b) => cat(a) - cat(b) || (a.name ?? "").localeCompare(b.name ?? ""));
+  }, [q.data, kinds]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const columns: Column<Install>[] = [
+    {
+      id: "name",
+      header: t("integrations.name"),
+      title: (i) => i.name,
+      className: "min-w-48",
+      cell: (i) => (
+        <Link
+          className="truncate rounded-sm font-medium font-mono text-mono outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          to={`${base}/${i.id}` as "/"}
+        >
+          {i.name}
+        </Link>
+      ),
+    },
+    {
+      id: "kind",
+      header: t("integrations.kind"),
+      className: "min-w-40",
+      cell: (i) => <KindName kind={i.kind} kinds={kinds} />,
+    },
+    ...(place.project
+      ? [
+          {
+            id: "scope",
+            header: t("integrations.scope"),
+            cell: (i: Install) => (
+              <span className="flex min-w-0 items-center gap-2">
+                {t(`integrations.scope.${i.scope ?? "org"}` as MessageKey)}
+                {i.overridden_by && (
+                  <Badge
+                    variant="secondary"
+                    title={t("integrations.overridden", {
+                      scope: t(
+                        `integrations.scope.${byId.get(i.overridden_by)?.scope ?? "project"}` as MessageKey,
+                      ).toLowerCase(),
+                    })}
+                  >
+                    {t("integrations.overridden_short")}
+                  </Badge>
+                )}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "provides",
+      header: t("integrations.provides"),
+      hideable: true,
+      className: "max-w-72",
+      title: (i) => (i.provides ?? []).map(capLabel).join(", "),
+      cell: (i) => (
+        <span className="truncate text-muted-foreground">
+          {(i.provides ?? []).map(capLabel).join(", ")}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: t("integrations.status"),
+      cell: (i) =>
+        i.env_overrides?.some((o) => o.disabled) && i.scope === "org" ? (
+          <Status status="disabled" label={t("integrations.disabled_here")} />
+        ) : (
+          <HealthBadge i={i} />
+        ),
+    },
+    {
+      id: "checked",
+      header: t("integrations.last_check"),
+      cell: (i) => (i.last_check_at ? <Ago at={i.last_check_at} /> : "—"),
+    },
+  ];
+  return (
+    <SettingsPage
+      title={t("integrations.title")}
+      actions={
+        canWrite && (
+          <HideWhenEmpty>
+            <Button onClick={() => setOpen(true)}>
+              <Plus aria-hidden />
+              {t("integrations.add")}
+            </Button>
+          </HideWhenEmpty>
+        )
+      }
+    >
+      {secret && <ShownOnce label={t("integrations.secret_once")} secret={secret} />}
+      {q.isError && !q.data ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="integrations"
+          label={t("integrations.title")}
+          columns={columns}
+          rows={q.isPending ? undefined : rows}
+          paging={q}
+          loading={q.isPending}
+          rowKey={(i) => i.id ?? ""}
+          group={(i) =>
+            categoryLabel(kinds.find((k) => k.kind === i.kind)?.category) || t("integrations.title")
+          }
+          onOpen={(i) => void navigate({ href: `${base}/${i.id}` })}
+          empty={
+            <EmptyState
+              icon={<Cable aria-hidden />}
+              title={t("integrations.none")}
+              description={t("integrations.none_body")}
+              firstRun
+              action={
+                canWrite && (
+                  <Button onClick={() => setOpen(true)}>
+                    <Plus aria-hidden />
+                    {t("integrations.add")}
+                  </Button>
+                )
+              }
+            />
+          }
+        />
+      )}
+      {place.project && connectors && <Databases projectId={place.project.id} href={connectors} />}
+      <AddSheet
+        open={open}
+        onOpenChange={setOpen}
+        place={place}
+        kinds={kinds}
+        onCreated={(i) => {
+          setOpen(false);
+          if (i.inbound_secret) setSecret(i.inbound_secret);
+          else void navigate({ href: `${base}/${i.id}` });
+        }}
+      />
+    </SettingsPage>
+  );
+}
+
+/** The project's connectors (app databases and HTTP APIs), linking to their own page. */
+function Databases({ projectId, href }: { projectId: string; href: string }) {
+  const q = useOpPages<Schemas["ConnectorsListOutput"]>("connectors.list", {
+    project_id: projectId,
+    limit: 200,
+  });
+  const rows = q.data?.pages.flatMap((p) => p.connectors ?? []) ?? [];
+  if (q.isPending || q.isError || rows.length === 0) return null;
+  const columns: Column<Schemas["Connector"]>[] = [
+    {
+      id: "name",
+      header: t("integrations.name"),
+      className: "min-w-48",
+      cell: (c) => (
+        <Link
+          className="truncate rounded-sm font-medium font-mono text-mono outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          to={`${href}/${c.id}` as "/"}
+        >
+          {c.name}
+        </Link>
+      ),
+    },
+    {
+      id: "kind",
+      header: t("integrations.kind"),
+      cell: (c) => <KindLabel set="connector" value={c.kind} />,
+    },
+    {
+      id: "description",
+      header: t("settings.description"),
+      className: "max-w-96",
+      cell: (c) => <span className="truncate text-muted-foreground">{c.description ?? "—"}</span>,
+    },
+  ];
+  return (
+    <Section
+      title={t("integrations.databases")}
+      variant="bare"
+      actions={
+        <Button size="sm" variant="outline" render={<Link to={href as "/"} />}>
+          {t("integrations.databases_open")}
+        </Button>
+      }
+    >
+      <DataGrid
+        id="integrations-databases"
+        label={t("integrations.databases")}
+        columns={columns}
+        rows={rows}
+        rowKey={(c) => c.id ?? ""}
+        controls={false}
+      />
+    </Section>
+  );
+}
+
+// --- catalog and create ---------------------------------------------------------------------------------------
+
+/** Kinds matching a search text and a capability, in category order. Exported for tests. */
+export function filterKinds(kinds: Kind[], q: string, capability: string | null): Kind[] {
+  const needle = q.trim().toLowerCase();
+  return kinds
+    .filter(
+      (k) =>
+        (!capability || (k.capabilities ?? []).includes(capability)) &&
+        (!needle ||
+          [k.kind, k.title, k.description, categoryLabel(k.category)].some((s) =>
+            s?.toLowerCase().includes(needle),
+          )),
+    )
+    .sort(
+      (a, b) =>
+        CATEGORIES.indexOf(a.category ?? "") - CATEGORIES.indexOf(b.category ?? "") ||
+        (a.title ?? "").localeCompare(b.title ?? ""),
+    );
+}
+
+function AddSheet({
+  open,
+  onOpenChange,
+  place,
+  kinds,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  place: Place;
+  kinds: Kind[];
+  onCreated: (i: Install) => void;
+}) {
+  const [kind, setKind] = useState<Kind | null>(null);
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        if (!o) setKind(null);
+      }}
+    >
+      <SheetPopup className="[--sheet-w:40rem]">
+        <SheetHeader>
+          <SheetTitle>
+            {kind ? <KindName kind={kind.kind} kinds={kinds} /> : t("integrations.choose_kind")}
+          </SheetTitle>
+        </SheetHeader>
+        <SheetBody className="flex flex-col gap-6">
+          {kind ? (
+            <CreateForm
+              kind={kind}
+              place={place}
+              onBack={() => setKind(null)}
+              onCreated={(i) => {
+                setKind(null);
+                onCreated(i);
+              }}
+            />
+          ) : (
+            <Catalog kinds={kinds} onPick={setKind} />
+          )}
+        </SheetBody>
+      </SheetPopup>
+    </Sheet>
+  );
+}
+
+function Catalog({ kinds, onPick }: { kinds: Kind[]; onPick: (k: Kind) => void }) {
+  const [q, setQ] = useState("");
+  const [cap, setCap] = useState<string | null>(null);
+  const caps = [...new Set(kinds.flatMap((k) => k.capabilities ?? []))];
+  const capItems = [
+    { value: "", label: t("integrations.any_capability") },
+    ...caps.map((c) => ({ value: c, label: capLabel(c) })),
+  ];
+  const shown = filterKinds(kinds, q, cap);
+  const groups: [string, Kind[]][] = [];
+  for (const k of shown) {
+    const last = groups.at(-1);
+    if (last && last[0] === k.category) last[1].push(k);
+    else groups.push([k.category ?? "", [k]]);
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative min-w-48 flex-1">
+          <Search
+            aria-hidden
+            className="-translate-y-1/2 pointer-events-none absolute start-2.5 top-1/2 z-10 size-4 text-muted-foreground"
+          />
+          <Input
+            nativeInput
+            aria-label={t("integrations.search")}
+            placeholder={t("integrations.search")}
+            className="[&_input]:ps-8"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <Select
+          items={capItems}
+          value={cap ?? ""}
+          onValueChange={(v) => setCap(v ? String(v) : null)}
+        >
+          <SelectTrigger aria-label={t("integrations.capability")} className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectPopup>
+            {capItems.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      </div>
+      {groups.length === 0 && (
+        <EmptyState variant="no-results" title={t("integrations.no_kinds")} level={2} />
+      )}
+      {groups.map(([category, list]) => (
+        <section key={category} className="flex flex-col gap-2">
+          <h3 className="font-medium text-meta text-muted-foreground">{categoryLabel(category)}</h3>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {list.map((k) => (
+              <button
+                key={k.kind}
+                type="button"
+                onClick={() => onPick(k)}
+                aria-label={k.title ?? k.kind}
+                aria-describedby={k.description ? `kind-${k.kind}-desc` : undefined}
+                className="flex min-w-0 flex-col items-start gap-1 rounded-lg border bg-card p-3 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="font-medium text-body">
+                  <KindName kind={k.kind} kinds={kinds} />
+                </span>
+                {k.description && (
+                  <span
+                    id={`kind-${k.kind}-desc`}
+                    className="line-clamp-2 text-meta text-muted-foreground"
+                  >
+                    {k.description}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function CreateForm({
+  kind,
+  place,
+  onBack,
+  onCreated,
+}: {
+  kind: Kind;
+  place: Place;
+  onBack: () => void;
+  onCreated: (i: Install) => void;
+}) {
+  const schema = kind.config_schema as KindSchema | undefined;
+  const create = useSave<Install>("integrations.create", onCreated);
+  const fields: FieldSpec[] = [
+    {
+      name: "name",
+      label: t("integrations.name"),
+      kind: "text",
+      required: true,
+      help: t("integrations.name_help"),
+    },
+    ...(place.project && place.env
+      ? [
+          {
+            name: "where",
+            label: t("integrations.scope_here"),
+            kind: "select" as const,
+            options: [
+              { value: "project", label: t("integrations.scope_project") },
+              { value: "env", label: t("integrations.scope_env", { env: place.env.name }) },
+            ],
+          },
+        ]
+      : []),
+    ...schemaFields(schema),
+  ];
+  return (
+    <>
+      <div className="flex flex-col items-start gap-2">
+        <Button variant="ghost" size="sm" className="-ms-2.5" onClick={onBack}>
+          <ArrowLeft aria-hidden />
+          {t("integrations.back_to_catalog")}
+        </Button>
+        {kind.description && <p className="text-body text-muted-foreground">{kind.description}</p>}
+      </div>
+      <SettingsForm
+        layout="plain"
+        value={{ name: kind.kind, where: "project" }}
+        fields={fields}
+        saveLabel={t("integrations.create")}
+        pending={create.isPending}
+        onSave={(c) => {
+          const { where, name, ...rest } = c;
+          const target =
+            place.project && place.env
+              ? {
+                  org_id: place.orgId,
+                  project_id: place.project.id,
+                  ...(where === "env" ? { env_id: place.env.id } : {}),
+                }
+              : { org_id: place.orgId };
+          create.mutate({
+            ...target,
+            kind: kind.kind,
+            name: (name as string | undefined) ?? kind.kind,
+            ...splitChanges(schema, rest),
+          });
+        }}
+      />
+    </>
+  );
+}
+
+// --- detail ---------------------------------------------------------------------------------------------------
+
+export function IntegrationDetail({
+  place,
+  id,
+  back,
+  canWrite,
+}: {
+  place: Place;
+  id: string;
+  back: string;
+  canWrite: boolean;
+}) {
+  const scope = scopeOf(place);
+  const input = { ...scope, id };
+  const navigate = useNavigate();
+  const kinds = useKinds(place.orgId);
+  const q = useOpQuery<Install>("integrations.get", input);
+  const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
+    ...input,
+    limit: 50,
+  });
+  const after = () => void runs.refetch();
+  const test = useSave<Schemas["IntegrationsTestOutput"]>("integrations.test", after, null);
+  const check = useSave<Install>("integrations.check_now", after, t("integrations.check_done"));
+  const sync = useSave<Run>("integrations.sync_now", after, t("integrations.sync_started"));
+  const remove = useSave("integrations.delete", () => void navigate({ href: back }));
+  if (q.isPending) return <PageSkeleton />;
+  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  const i = q.data;
+  const kind = kinds.find((k) => k.kind === i.kind);
+  // an org install seen from a project is managed in the org settings; the project only turns it off
+  const own = place.project ? i.scope !== "org" : true;
+  const target = { ...ownTarget(place, i), id };
+  const testLabel = (i.provides ?? []).includes("notification_channel")
+    ? t("integrations.send_test")
+    : t("integrations.test");
+  return (
+    <SettingsPage
+      title={<span className="break-all font-mono">{i.name}</span>}
+      breadcrumb={[{ label: t("nav.integrations"), href: back }, { label: i.name ?? id }]}
+      meta={
+        <>
+          <KindName kind={i.kind} kinds={kinds} />
+          <HealthBadge i={i} />
+          {place.project && (
+            <span>{t(`integrations.scope.${i.scope ?? "org"}` as MessageKey)}</span>
+          )}
+          {i.id && <CopyValue value={i.id} textClassName="font-mono" />}
+        </>
+      }
+      actions={
+        canWrite && (
+          <>
+            {kind?.testable !== false && (
+              <Button
+                variant="outline"
+                loading={test.isPending}
+                onClick={() => test.mutate({ ...scope, id })}
+              >
+                {testLabel}
+              </Button>
+            )}
+            <Button variant="outline" loading={check.isPending} onClick={() => check.mutate(input)}>
+              {t("integrations.check_now")}
+            </Button>
+            {kind?.syncs && (
+              <Button variant="outline" loading={sync.isPending} onClick={() => sync.mutate(input)}>
+                {t("integrations.sync_now")}
+              </Button>
+            )}
+            {own && (
+              <DangerMenu
+                label={t("settings.delete")}
+                title={t("integrations.delete_title")}
+                description={t("integrations.delete_body", { name: i.name ?? "" })}
+                pending={remove.isPending}
+                onConfirm={() => remove.mutate(target)}
+              />
+            )}
+          </>
+        )
+      }
+    >
+      {test.data && <TestResult r={test.data} />}
+      <Section title={t("integrations.health")}>
+        <Facts
+          items={[
+            [
+              t("integrations.last_check"),
+              i.last_check_at ? <Ago key="c" at={i.last_check_at} /> : "—",
+            ],
+            [t("integrations.failures"), formatNumber(i.failures ?? 0)],
+            ...(i.last_error
+              ? [
+                  [
+                    t("integrations.last_error"),
+                    <span key="e" className="text-destructive-foreground">
+                      {i.last_error}
+                    </span>,
+                  ] as [ReactNode, ReactNode],
+                ]
+              : []),
+            [t("integrations.provides"), (i.provides ?? []).map(capLabel).join(", ") || "—"],
+          ]}
+        />
+      </Section>
+      {own ? (
+        <InstallSettings i={i} kind={kind} target={target} canWrite={canWrite} />
+      ) : (
+        <OrgInstallHere i={i} place={place} canWrite={canWrite} />
+      )}
+      {own && place.env && i.scope === "project" && (
+        <EnvOverride i={i} kind={kind} place={place} env={place.env} canWrite={canWrite} />
+      )}
+      {i.inbound && <Inbound i={i} target={target} canWrite={canWrite && own} />}
+      <Runs q={runs} scope={scope} canWrite={canWrite} />
+    </SettingsPage>
+  );
+}
+
+function TestResult({ r }: { r: Schemas["IntegrationsTestOutput"] }) {
+  return (
+    <Panel role="status" className="flex flex-col gap-2 p-3 text-body">
+      <span className="flex flex-wrap items-center gap-2">
+        <Status
+          status={r.ok ? "ok" : "failed"}
+          label={r.ok ? t("integrations.test_ok") : t("integrations.test_failed")}
+        />
+        {r.latency_ms != null && (
+          <span className="text-muted-foreground tabular-nums">
+            {t("integrations.latency", { ms: formatNumber(r.latency_ms) })}
+          </span>
+        )}
+        {r.error && <span className="text-destructive-foreground">{r.error}</span>}
+      </span>
+      {r.details && Object.keys(r.details).length > 0 && (
+        <JsonView value={r.details} label={t("integrations.stats")} />
+      )}
+    </Panel>
+  );
+}
+
+function InstallSettings({
+  i,
+  kind,
+  target,
+  canWrite,
+}: {
+  i: Install;
+  kind: Kind | undefined;
+  target: OpInput;
+  canWrite: boolean;
+}) {
+  const schema = kind?.config_schema as KindSchema | undefined;
+  const update = useSave("integrations.update");
+  const fields: FieldSpec[] = [
+    { name: "name", label: t("integrations.name"), kind: "text", required: true },
+    { name: "enabled", label: t("integrations.enabled"), kind: "bool" },
+    ...schemaFields(schema, { set: i.credential_keys }),
+  ];
+  return (
+    <Section title={t("integrations.settings")} variant="flush">
+      <SettingsForm
+        key={JSON.stringify([i.updated_at, i.config])}
+        value={{ ...i.config, name: i.name, enabled: i.enabled }}
+        fields={fields}
+        disabled={!canWrite}
+        pending={update.isPending}
+        onSave={(c) => update.mutate({ ...target, ...splitChanges(schema, c) })}
+      />
+    </Section>
+  );
+}
+
+/** An org install on a project page: managed in the org settings; the project can turn it off for itself. */
+function OrgInstallHere({ i, place, canWrite }: { i: Install; place: Place; canWrite: boolean }) {
+  const update = useSave("integrations.update");
+  const off = (i.env_overrides ?? []).some((o) => o.disabled);
+  return (
+    <Section title={t("integrations.settings")}>
+      <div className="flex flex-col gap-4">
+        <Label className="flex items-start justify-between gap-4 font-normal">
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium text-body">{t("integrations.disable_here")}</span>
+            <span className="text-meta text-muted-foreground">
+              {t("integrations.disable_here_help")}
+            </span>
+          </span>
+          <Switch
+            checked={off}
+            disabled={!canWrite || update.isPending}
+            onCheckedChange={(v) =>
+              update.mutate({
+                org_id: place.orgId,
+                project_id: place.project?.id,
+                id: i.id,
+                disabled: v,
+              })
+            }
+          />
+        </Label>
+        <div>
+          <Button
+            size="sm"
+            variant="outline"
+            render={<Link to={`${place.orgBase}/${i.id}` as "/"} />}
+          >
+            {t("integrations.org_owned_link")}
+          </Button>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function EnvOverride({
+  i,
+  kind,
+  place,
+  env,
+  canWrite,
+}: {
+  i: Install;
+  kind: Kind | undefined;
+  place: Place;
+  env: MeEnv;
+  canWrite: boolean;
+}) {
+  const schema = kind?.config_schema as KindSchema | undefined;
+  const ov = (i.env_overrides ?? []).find((o) => o.env_id === env.id);
+  const target = { org_id: place.orgId, project_id: place.project?.id, env_id: env.id, id: i.id };
+  const update = useSave("integrations.update");
+  const reset = useSave("integrations.update");
+  const fields: FieldSpec[] = [
+    { name: "disabled", label: t("integrations.override_off", { env: env.name }), kind: "bool" },
+    ...schemaFields(schema, { set: ov?.credential_keys, partial: true }),
+  ];
+  const others = (i.env_overrides ?? []).filter((o) => o.env_id !== env.id);
+  const envName = (id: string | undefined) =>
+    place.project?.environments.find((e) => e.id === id)?.name ?? id ?? "—";
+  return (
+    <Section
+      title={t("integrations.override", { env: env.name })}
+      description={t("integrations.override_help", { env: env.name })}
+      variant="flush"
+      actions={
+        canWrite &&
+        ov && (
+          <ConfirmButton
+            size="sm"
+            variant="outline"
+            label={t("integrations.override_reset")}
+            title={t("integrations.override_reset")}
+            description={t("integrations.override_reset_body", { env: env.name })}
+            pending={reset.isPending}
+            onConfirm={() => reset.mutate({ ...target, reset_override: true })}
+          />
+        )
+      }
+    >
+      <SettingsForm
+        key={JSON.stringify(ov ?? null)}
+        value={{ ...(ov?.config ?? {}), disabled: ov?.disabled ?? false }}
+        fields={fields}
+        disabled={!canWrite}
+        pending={update.isPending}
+        onSave={(c) => update.mutate({ ...target, ...splitChanges(schema, c) })}
+      />
+      {others.length > 0 && (
+        <div className="border-t px-4 py-3">
+          <Facts
+            items={others.map((o) => [
+              envName(o.env_id),
+              o.disabled
+                ? t("settings.disabled")
+                : [...Object.keys(o.config ?? {}), ...(o.credential_keys ?? [])].join(", ") || "—",
+            ])}
+          />
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function Inbound({ i, target, canWrite }: { i: Install; target: OpInput; canWrite: boolean }) {
+  const inbound = i.inbound;
+  const [secret, setSecret] = useState<string | null>(null);
+  const rotate = useSave<Schemas["IntegrationsRotateInboundSecretOutput"]>(
+    "integrations.rotate_inbound_secret",
+    (r) => setSecret(r.secret ?? null),
+    null,
+  );
+  if (!inbound) return null;
+  const url = `${typeof window === "undefined" ? "" : window.location.origin}${inbound.url ?? ""}`;
+  const columns: Column<Delivery>[] = [
+    {
+      id: "status",
+      header: t("integrations.delivery_status"),
+      cell: (d) => <StatusBadge status={d.status} />,
+    },
+    {
+      id: "reason",
+      header: t("integrations.reason"),
+      cell: (d) => <span className="font-mono text-mono">{d.reason ?? "—"}</span>,
+    },
+    {
+      id: "ip",
+      header: t("integrations.ip"),
+      cell: (d) => <span className="font-mono text-mono">{d.ip ?? "—"}</span>,
+    },
+    {
+      id: "size",
+      header: t("integrations.size"),
+      numeric: true,
+      unit: "B",
+      cell: (d) => (d.body_bytes == null ? "—" : formatNumber(d.body_bytes)),
+    },
+    {
+      id: "at",
+      header: t("integrations.received"),
+      cell: (d) => <Ago at={d.inserted_at} />,
+    },
+  ];
+  return (
+    <Section
+      title={t("integrations.inbound")}
+      variant="bare"
+      actions={
+        canWrite && (
+          <ConfirmButton
+            size="sm"
+            variant="outline"
+            label={t("integrations.rotate")}
+            title={t("integrations.rotate")}
+            description={t("integrations.rotate_body")}
+            pending={rotate.isPending}
+            onConfirm={() => rotate.mutate(target)}
+          />
+        )
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {secret && <ShownOnce label={t("integrations.secret_once")} secret={secret} />}
+        <Panel className="p-4">
+          <Facts
+            items={[
+              [t("integrations.inbound_url"), url, true],
+              [
+                t("integrations.inbound_scheme"),
+                <KindLabel key="s" set="webhook_scheme" value={inbound.scheme} />,
+              ],
+              ...(inbound.signature_header
+                ? [
+                    [t("integrations.signature_header"), inbound.signature_header, true] as [
+                      ReactNode,
+                      ReactNode,
+                      boolean,
+                    ],
+                  ]
+                : []),
+              ...(inbound.timestamp_header
+                ? [
+                    [t("integrations.timestamp_header"), inbound.timestamp_header, true] as [
+                      ReactNode,
+                      ReactNode,
+                      boolean,
+                    ],
+                  ]
+                : []),
+            ]}
+          />
+        </Panel>
+        <DataGrid
+          id="integration-deliveries"
+          label={t("integrations.deliveries")}
+          columns={columns}
+          rows={inbound.deliveries ?? []}
+          rowKey={(d) => `${d.inserted_at}-${d.ip}-${d.status}`}
+          controls={false}
+          empty={<EmptyState title={t("integrations.deliveries_none")} level={2} />}
+        />
+      </div>
+    </Section>
+  );
+}
+
+function duration(r: Run): string {
+  if (!r.finished_at || !r.started_at) return "—";
+  const ms = new Date(r.finished_at).getTime() - new Date(r.started_at).getTime();
+  return ms < 1000 ? `${formatNumber(ms)} ms` : `${formatNumber(Math.round(ms / 100) / 10)} s`;
+}
+
+function Runs({
+  q,
+  scope,
+  canWrite,
+}: {
+  q: ReturnType<typeof useOpPages<Schemas["IntegrationRunsListOutput"]>>;
+  scope: OpInput;
+  canWrite: boolean;
+}) {
+  const cancel = useSave<Run>("integrations.cancel_run", () => void q.refetch());
+  const columns: Column<Run>[] = [
+    { id: "kind", header: t("integrations.run_kind"), cell: (r) => runLabel(r.kind) },
+    {
+      id: "status",
+      header: t("integrations.status"),
+      cell: (r) => <StatusBadge status={r.status} />,
+    },
+    { id: "started", header: t("integrations.started"), cell: (r) => <Ago at={r.started_at} /> },
+    {
+      id: "duration",
+      header: t("integrations.duration"),
+      numeric: true,
+      cell: (r) => duration(r),
+    },
+    {
+      id: "result",
+      header: t("integrations.stats"),
+      className: "max-w-96",
+      title: (r) => r.error ?? undefined,
+      cell: (r) =>
+        r.error ? (
+          <span className="truncate text-destructive-foreground">{r.error}</span>
+        ) : (
+          <span className="truncate font-mono text-mono text-muted-foreground">
+            {Object.entries(r.stats ?? {})
+              .map(([k, v]) => `${k}=${typeof v === "number" ? formatNumber(v) : String(v)}`)
+              .join(" ") || "—"}
+          </span>
+        ),
+    },
+    ...(canWrite
+      ? [
+          {
+            id: "cancel",
+            header: <span className="sr-only">{t("integrations.cancel_run")}</span>,
+            cell: (r: Run) =>
+              r.status === "running" && r.kind !== "health" ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-label={t("integrations.cancel_run_label", { id: r.id ?? "" })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    cancel.mutate({ ...scope, run_id: r.id });
+                  }}
+                >
+                  {t("integrations.cancel_run")}
+                </Button>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <Section title={t("integrations.runs")} variant="bare">
+      {q.isError && !q.data ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="integration-runs"
+          label={t("integrations.runs")}
+          columns={columns}
+          rows={q.data?.pages.flatMap((p) => p.runs ?? [])}
+          paging={q}
+          loading={q.isPending}
+          rowKey={(r) => r.id ?? ""}
+          controls={false}
+          empty={<EmptyState title={t("integrations.runs_none")} level={2} />}
+        />
+      )}
+    </Section>
+  );
+}

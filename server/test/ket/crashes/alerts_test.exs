@@ -474,6 +474,65 @@ defmodule Ket.Crashes.AlertsTest do
     end
   end
 
+  describe "integration actions (#232)" do
+    test "an integration action sends through the named channel; the issue is an incident until resolved",
+         c do
+      {:ok, _} =
+        Ops.run("integrations.create", c.owner, %{
+          "org_id" => c.org.id,
+          "project_id" => c.project.id,
+          "kind" => "ntfy",
+          "name" => "ops-ntfy",
+          "config" => %{"url" => c.base <> "/ntfy", "topic" => "crashes"}
+        })
+
+      rule!(c, %{
+        "conditions" => [%{"type" => "new_issue"}],
+        "actions" => [%{"integration" => "ops-ntfy"}]
+      })
+
+      {id, r} = issue!(c, 4)
+      Alerts.process(%{created: [id], regressed: [], reports: %{id => [r]}}, counts(%{}))
+      assert [trigger] = jobs()
+      assert :ok = perform(trigger)
+      assert_receive {:http, "/ntfy", _, body}
+      assert %{"topic" => "crashes", "title" => title} = Jason.decode!(body)
+      assert title =~ "TypeError: boom 4"
+
+      assert {:ok, %{incidents: [inc]}} =
+               Ops.run("alert_incidents.list", c.owner, %{
+                 "org_id" => c.org.id,
+                 "env_id" => c.env.id
+               })
+
+      assert %{source: "crash_rule", state: "firing", dedup_key: ^id} = inc
+
+      assert {:ok, %{status: "resolved"}} =
+               op(c, "issues.update", %{"id" => id, "status" => "resolved"})
+
+      assert [_, resolve] = jobs()
+
+      # ntfy has no native resolve and crash rules never asked for one: the job succeeds without a request
+      assert :ok = perform(resolve)
+      refute_receive {:http, "/ntfy", _, _}, 100
+
+      assert {:ok, %{incidents: [%{state: "resolved"}]}} =
+               Ops.run("alert_incidents.list", c.owner, %{
+                 "org_id" => c.org.id,
+                 "env_id" => c.env.id
+               })
+    end
+
+    test "an integration action must name an integration", c do
+      assert {:error, %Error{code: :invalid_input}} =
+               op(c, "crash_alert_rules.create", %{
+                 "name" => "bad",
+                 "conditions" => [%{"type" => "new_issue"}],
+                 "actions" => [%{"type" => "integration", "integration" => "no spaces"}]
+               })
+    end
+  end
+
   describe "channels" do
     test "slack webhook and token, failures, email over SMTP", c do
       msg = %{

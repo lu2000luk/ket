@@ -17,6 +17,9 @@ defmodule Ket.Webhooks.Verify do
   | `jwt` | `authorization: Bearer <jwt>` | HS256 (HS384, HS512) JWS; `exp` / `nbf` when present (±60 s) | the secret | `exp`; the `jti`, else the signature, plus the body hash (a token is often reused) |
   | `basic` | `authorization: Basic <base64 user:password>` | equality | `user:password` | none; none |
   | `hmac` | `signature_header` (default `x-signature`): `<hex>` or `sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; none (no nonce: equal bodies are distinct requests) |
+  | `bearer` | `authorization: Bearer <secret>` | equality | the secret | none; none (Alertmanager `http_config` credentials) |
+  | `grafana` | `signature_header` (default `x-grafana-alerting-signature`): `<hex>`; optional `timestamp_header` | HMAC-SHA256 over the body, or `<ts>:<body>` when the endpoint names a timestamp header | the secret | ±5 min with a timestamp; the signature |
+  | `cap` | `cap-signature: t=<ts>,v1=<hex>` (capd) | HMAC-SHA256 over `<ts>.<body>` (Stripe's construction) | the secret | ±5 min; the signature |
   | `none` | — | — | — | — |
 
   Twilio signs the public URL it was configured with: `check/5` takes it as `opts[:url]` (the edge passes
@@ -61,18 +64,29 @@ defmodule Ket.Webhooks.Verify do
          do: {:ok, "id:" <> id}
   end
 
-  def check(%{scheme: :stripe} = e, h, body, now, _opts) do
-    parts =
-      for part <- String.split(h["stripe-signature"] || "", ","),
-          [k, v] <- [String.split(part, "=", parts: 2)],
-          do: {String.trim(k), String.trim(v)}
+  def check(%{scheme: :stripe} = e, h, body, now, _opts),
+    do: timestamped(e, h["stripe-signature"], body, now)
 
-    sigs = for {"v1", s} <- parts, do: String.downcase(s)
+  def check(%{scheme: :cap} = e, h, body, now, _opts),
+    do: timestamped(e, h["cap-signature"], body, now)
 
-    with {:ok, ts} <- stripe_ts(parts, sigs),
-         :ok <- fresh(ts, now),
-         :ok <- match(e, now, sigs, &hex(mac(&1, "#{ts}.#{body}"))),
-         do: {:ok, "sig:#{ts}:" <> hex(:crypto.hash(:sha256, body))}
+  def check(%{scheme: :bearer} = e, h, _body, now, _opts) do
+    with {:ok, "Bearer " <> token} <- present(h["authorization"]),
+         :ok <- match(e, now, [String.trim(token)], & &1) do
+      {:ok, nil}
+    else
+      {:error, :bad_signature} -> {:error, :bad_signature}
+      _ -> {:error, :missing_signature}
+    end
+  end
+
+  def check(%{scheme: :grafana} = e, h, body, now, _opts) do
+    header = Map.get(e, :signature_header) || "x-grafana-alerting-signature"
+
+    with {:ok, sig} <- sha256_sig(h[header]),
+         {:ok, data} <- grafana_data(Map.get(e, :timestamp_header), h, body, now),
+         :ok <- match(e, now, [sig], &hex(mac(&1, data))),
+         do: {:ok, "sig:" <> sig}
   end
 
   def check(%{scheme: :github} = e, h, body, now, _opts) do
@@ -163,7 +177,7 @@ defmodule Ket.Webhooks.Verify do
 
   @doc "Seconds a replay key is remembered: twice the timestamp tolerance, or a day for schemes without one."
   @spec replay_period(atom()) :: pos_integer()
-  def replay_period(scheme) when scheme in [:standard_webhooks, :stripe, :slack],
+  def replay_period(scheme) when scheme in [:standard_webhooks, :stripe, :slack, :cap],
     do: 2 * @tolerance_s
 
   def replay_period(_scheme), do: 86_400
@@ -242,6 +256,35 @@ defmodule Ket.Webhooks.Verify do
   end
 
   defp std_headers(_h, _sigs), do: {:error, :missing_signature}
+
+  # Stripe's `t=<ts>,v1=<hex>[,v1=<hex>]` over `<ts>.<body>` (also capd's `cap-signature`)
+  defp timestamped(e, header, body, now) do
+    parts =
+      for part <- String.split(header || "", ","),
+          [k, v] <- [String.split(part, "=", parts: 2)],
+          do: {String.trim(k), String.trim(v)}
+
+    sigs = for {"v1", s} <- parts, do: String.downcase(s)
+
+    with {:ok, ts} <- stripe_ts(parts, sigs),
+         :ok <- fresh(ts, now),
+         :ok <- match(e, now, sigs, &hex(mac(&1, "#{ts}.#{body}"))),
+         do: {:ok, "sig:#{ts}:" <> hex(:crypto.hash(:sha256, body))}
+  end
+
+  # Grafana signs `<ts>:<body>` when its contact point sets a timestamp header; an endpoint that names one requires it
+  defp grafana_data(nil, _h, body, _now), do: {:ok, body}
+
+  defp grafana_data(header, h, body, now) do
+    with {:ok, raw} <- present(h[header]),
+         {ts, ""} <- Integer.parse(raw),
+         :ok <- fresh(ts, now) do
+      {:ok, "#{raw}:#{body}"}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :missing_signature}
+    end
+  end
 
   defp stripe_ts(parts, [_ | _]) do
     with {_, ts} <- List.keyfind(parts, "t", 0),

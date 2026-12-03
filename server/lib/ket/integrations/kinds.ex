@@ -1,0 +1,78 @@
+defmodule Ket.Integrations.Kinds do
+  @moduledoc """
+  The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
+  (#232 alert channels, #233 script sources, #235 OTLP, #238 Grafana, #242 Cap, #243 imports, R-31 backup targets,
+  R-32 forges and form platforms). `config :ket, Ket.Integrations, kinds: %{"key" => Module}` adds kinds (tests).
+  """
+  alias Ket.Integrations.Kinds.{Channels, ScriptJob}
+
+  @builtin %{
+    "discord" => Channels.Discord,
+    "slack" => Channels.Slack,
+    "msteams" => Channels.MSTeams,
+    "email" => Channels.Email,
+    "webhook" => Channels.Webhook,
+    "pagerduty" => Channels.PagerDuty,
+    "ntfy" => Channels.Ntfy,
+    "gotify" => Channels.Gotify,
+    "matrix" => Channels.Matrix,
+    "mattermost" => Channels.Mattermost,
+    "telegram" => Channels.Telegram,
+    "grafana_irm" => Channels.GrafanaIRM,
+    "alertmanager" => Channels.Alertmanager,
+    "script_job" => ScriptJob
+  }
+
+  @doc "Every kind: key → module."
+  @spec all() :: %{String.t() => module()}
+  def all,
+    do:
+      Map.merge(
+        @builtin,
+        Keyword.get(Application.get_env(:ket, Ket.Integrations, []), :kinds, %{})
+      )
+
+  @doc "The module of kind `key`, or `invalid_input`."
+  @spec fetch(term()) :: {:ok, module()} | {:error, Ket.Error.t()}
+  def fetch(key) do
+    case Map.fetch(all(), key) do
+      {:ok, mod} ->
+        {:ok, mod}
+
+      :error ->
+        {:error,
+         Ket.Error.new(:invalid_input, "unknown integration kind #{inspect(key)}", %{
+           reason: "unknown_kind"
+         })}
+    end
+  end
+
+  @doc "One catalog entry: key, title, category, description, capabilities, config schema, inbound scheme, docs."
+  @spec describe(String.t(), module()) :: map()
+  def describe(key, mod) do
+    meta = mod.meta()
+    inbound = meta[:inbound]
+
+    %{
+      kind: key,
+      title: meta.title,
+      category: to_string(meta.category),
+      description: meta[:description],
+      capabilities: mod.capabilities(),
+      config_schema: mod.config_schema(),
+      inbound: inbound && to_string(inbound[:scheme]),
+      testable: true,
+      syncs: function_exported?(mod, :sync, 3),
+      queries: function_exported?(mod, :query, 3),
+      docs: meta[:docs]
+    }
+  end
+
+  @doc "The catalog, sorted by category then title."
+  @spec catalog() :: [map()]
+  def catalog do
+    all()
+    |> Enum.map(fn {k, m} -> Code.ensure_loaded!(m) && describe(k, m) end)
+    |> Enum.sort_by(&{&1.category, &1.title})
+  end
+end
