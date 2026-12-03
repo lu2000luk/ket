@@ -647,7 +647,7 @@ At the end of the request (`trace.decide`):
 2. `ket-trace: force` from an authorized caller (§12.2) → keep (`forced`).
 3. Error (per `always_keep_errors`) or slower than `slow_ms` → keep (`error` / `slow`).
 4. Expression false → drop (`expr`).
-5. Percentage: `uint64(trace_id[8..15]) mod 1 000 000 < percent × 10 000` → keep (`sampled`), else drop (`pct`). Hashing the trace id keeps the decision consistent across services and Ket nodes of one distributed trace.
+5. Percentage: `uint64(trace_id[8..15]) mod 1 000 000 < percent × 10 000` → keep (`sampled`), else drop (`pct`). Hashing the trace id keeps the decision consistent across services and Ket nodes of one distributed trace. As built (Milestone I, #256 review): for a caller not authenticated with a secret, member, `pat` or `sat` key the trace id is first replaced by `HMAC-SHA256(secret_key_base, trace_id)[0..15]` (also for `record_ratio`), so an end user cannot pick an always-sampled `traceparent`; Ket nodes still agree.
 6. Kept → write budget (§20.3): over budget → drop (`budget`).
 
 Drops are counted by reason in `ket_trace_decisions_total{env, decision, reason}`; the Requests page shows the kept share.
