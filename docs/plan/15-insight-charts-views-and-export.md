@@ -363,6 +363,32 @@ a warm-up warms the node that runs it. The client still calls the widget Ops its
 `dashboards.run` (viewport-first `tile_ids`); the UP16 harness is `apps/web/bench/view.spec.ts`
 (`pnpm --filter web bench:view`).
 
+**As built (#285, views UI).** Every view of §5.2 is drawn by one shell (`components/dashboards/view-page.tsx`):
+`ViewPage` for the Overview, `/web`, `/ai` (new, "AI overview" in the AI nav), `/ai/spend` and `/revenue`, and
+`ViewBand` above the lists of `/issues` (reliability), `/releases`, `/feedback`, `/experiments` and `/flags`
+(collapsible, the state per member in local storage; no band without `insights:read`, or when the view fails).
+The former pages stay whole as explorers at `/web/explore`, `/ai/spend/explore` and `/revenue/explore`, which the
+views link as "Explore". Widget tiles of a view or a dashboard read `dashboards.run` through `RunProvider`
+(`components/dashboards/view-run.tsx`): tiles are asked as they come within 400 px of the viewport (all at once
+without `IntersectionObserver`), in batches of at most 50 `tile_ids`, and running groups are polled through
+`insights.query_result`; when the run fails, the Overview's widgets (events and AI KPIs, top events and issues,
+activity) fall back to their own Op calls. Insight, query and text tiles still
+fetch themselves. Each group of the `dashboards.run` response also carries the call's `input`, which the client
+needs to tell this period's call from the previous one and one `issues.list` from another. The catalog widgets are
+in `widgets.tsx` (KPIs, top events and issues, activity) and `widgets-area.tsx` (web tables with a breakdown switch,
+vitals, goals, live, spend by and spend windows, provider health, release health, feedback, experiments, flags,
+MRR movements, onboarding). Data gaps in #284's plan, as built: `ai.errors_by_provider` runs `ai_status.get` and is
+drawn as provider health; `flags.recent_changes` reads a page of 100 `flags.list` rows and sorts them by
+`updated_at` on the client; the KPI `ai_cache_hit` runs `ai_spend.cache` for both periods. `ai.latency` and the
+KPIs `ai_latency_p95`, `ai_error_rate`, `experiments_significant` and `guardrail_breaches` have no data source yet
+(`ai_spend.query` has no latency or errors; significance needs the analysis), so they are left out like hidden
+tiles; `web.goals` shows its empty state until goals have a project config. Edit mode keeps the native drag and
+keyboard moves of 3o (no `@dnd-kit`); "Add tile" adds an insight, a KetQL query (`sql:read`), text, a KPI or any
+catalog widget; a band save is refused past two rows. "Customize" is not rendered below `md`; a band there shows its
+first two tiles and "Show all". Dashboards gain "Pin for everyone" (`insights:admin`, `sidebar.pinned`; listed under
+"Dashboards" in every member's sidebar) and "Make private" / "Share with the project", with their badges. The time
+heatmap defaults of §5.2 wait for a layout version bump.
+
 ## 6. Export
 
 ### 6.1 Formats
