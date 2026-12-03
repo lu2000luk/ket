@@ -3,9 +3,10 @@ defmodule Ket.Pipelines.AdhocExport do
   One ad-hoc export (`adhoc_exports`, 02 §12.2): a SQL editor query or an insight, written once as a file in
   `Ket.Storage` (kind `exports`) and downloaded through a presigned link. `source` is
   `%{"kind" => "sql", "query", "dialect", "params", "variables"}`, `%{"kind" => "insight", "query" => <insight
-  query>}` or `%{"kind" => "insight_file", "source", "options", ...}` (an `insights.export` file, 15 §6.5); `format`
+  query>}` or `%{"kind" => "insight_file", "source", "options", ...}` (an `insights.export` file, 15 §6.5) or `%{"kind" => "dashboard_file", "tiles", ...}` (a `dashboards.export`
+  file, 15 §6.1); `format`
   `csv` | `jsonl` | `parquet` (SQL), `csv` | `json` (insight) or `csv` | `json` | `xlsx` | `svg` | `png` | `pdf`
-  (insight file).
+  (insight file), `xlsx` | `svg` | `png` | `pdf` (dashboard file).
   """
   use Ket.ID.Schema, prefix: "exr"
 

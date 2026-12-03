@@ -876,17 +876,26 @@ defmodule Ket.Ops.Dashboards.Run do
     Map.new(results, fn {gid, r} -> {gid, Map.put(r, :input, inputs[gid])} end)
   end
 
-  defp source(actor, "dsh_" <> _ = id, t) do
+  @doc false
+  # the dashboard (`dsh_` id) or the caller's effective view layout (`dashboards.export` too)
+  def source(actor, "dsh_" <> _ = id, t) do
     with {:ok, d} <- Dashboard.fetch(actor, t.project_id, id),
-         do: {:ok, %{id: d.id, view_key: nil, tiles: d.tiles, variables: d.variables}}
+         do:
+           {:ok, %{id: d.id, view_key: nil, name: d.name, tiles: d.tiles, variables: d.variables}}
   end
 
-  defp source(actor, key, t) do
+  def source(actor, key, t) do
     with {:ok, layout} <- Views.resolve(t.project_id, key, ViewShape.member_id(actor)) do
       c = Views.content(layout)
 
       {:ok,
-       %{id: layout.row && layout.row.id, view_key: key, tiles: c.tiles, variables: c.variables}}
+       %{
+         id: layout.row && layout.row.id,
+         view_key: key,
+         name: Map.get(layout.default, :name) || key,
+         tiles: c.tiles,
+         variables: c.variables
+       }}
     end
   end
 

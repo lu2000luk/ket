@@ -6,5 +6,5 @@ defmodule Ket.Exports do
   SVG) on the sandbox workerd pool. The Ops (`insights.export`, `dashboards.export`, `reports.export`) build on
   these. No dependencies, so any context can encode (`Ket.Insights.SQL` downloads use the CSV encoder).
   """
-  use Boundary, deps: [Ket.Error], exports: [Csv, Xlsx]
+  use Boundary, deps: [Ket.Error], exports: [Csv, Grid, Xlsx]
 end

@@ -25,6 +25,7 @@ import {
   QueryTileDialog,
   TextTileDialog,
 } from "@/components/dashboards/dialogs";
+import { ExportItems } from "@/components/dashboards/export-items";
 import type { TileContext } from "@/components/dashboards/tile";
 import { tileName, ViewGrid } from "@/components/dashboards/view-grid";
 import { RunProvider } from "@/components/dashboards/view-run";
@@ -209,6 +210,8 @@ function useViewEditor(viewKey: ViewKey, fallback: Tile[] | undefined) {
     admin && view?.source !== "personal" ? "project" : "personal";
 
   return {
+    viewKey,
+    envId: env.id,
     org,
     project,
     readsViews,
@@ -280,6 +283,8 @@ function ViewMenuItems({ e, range }: { e: Editor; range?: Range }) {
           {t("views.save_as_dashboard")}
         </MenuItem>
       )}
+      <MenuSeparator />
+      <ExportItems envId={e.envId} id={e.viewKey} variables={range ? { range } : undefined} />
       {admin && view.project_customized && (
         <>
           <MenuSeparator />
