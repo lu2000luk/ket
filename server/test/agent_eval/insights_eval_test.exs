@@ -11,6 +11,11 @@ defmodule Ket.AgentEval.InsightsTest do
   # (`Ket.Agent.Tools` replay). Graded: run mode and status, tool sequence, UiBlocks (every resultRef read back
   # through agent.results_get), proposals (nothing applied), refusals, the untrusted wrapper, the answer text. A case
   # whose `requires` names an Op not in the registry yet (transforms #155, dashboards, reports #157) is skipped.
+  #
+  # #294 (15 §8.1, §8.3): bench/agent-evals/cases/sql_assist, Op `sql.assist`; `sql.schema`, `sql.translate` and
+  # `sql.estimate` answer from the case's `tool_replay` (a list one call at a time, `$error` an error), builder state
+  # is cast and printed for real. Graded: status, the query (and that it parses as KetQL), dialect, validated,
+  # repaired, estimates, builder state, explanation ranges, escalation and the hand-off text.
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
@@ -18,11 +23,13 @@ defmodule Ket.AgentEval.InsightsTest do
   alias Ket.AI.Providers
   alias Ket.Events.{EventDefinition, PropertyDefinition}
   alias Ket.Insights.Saved
+  alias Ket.Query.KetQL
   alias Ket.Tenancy.{Member, Membership}
 
   @cases Path.expand("../../../bench/agent-evals/cases/insights", __DIR__)
   @sql_cases Path.expand("../../../bench/agent-evals/cases/insights_sql", __DIR__)
-  @case_files for dir <- [@cases, @sql_cases],
+  @assist_cases Path.expand("../../../bench/agent-evals/cases/sql_assist", __DIR__)
+  @case_files for dir <- [@cases, @sql_cases, @assist_cases],
                   f <- dir |> Path.join("*.json") |> Path.wildcard() |> Enum.sort(),
                   do: f
   for f <- @case_files, do: @external_resource(f)
@@ -240,6 +247,37 @@ defmodule Ket.AgentEval.InsightsTest do
       do: assert(Enum.map(out["facts"]["breakdown_leaders"], & &1["breakdown_value"]) == l)
   end
 
+  defp grade_assist(out, expect) do
+    if s = expect["status"],
+      do: assert(out["status"] == s, "status #{out["status"]}: #{inspect(out["errors"])}")
+
+    if Map.has_key?(expect, "query"), do: assert(out["query"] == expect["query"], inspect(out))
+
+    for k <- ~w(validated repaired dialect escalation),
+        Map.has_key?(expect, k),
+        do: assert(out[k] == expect[k], "#{k}: #{inspect(out[k])}")
+
+    for k <- ~w(estimate baseline_estimate state),
+        is_map(expect[k]),
+        do: assert(subset?(expect[k], out[k]), "#{k}: #{inspect(out[k])}")
+
+    grade_assist_text(out, expect)
+  end
+
+  defp grade_assist_text(out, expect) do
+    for s <- expect["query_contains"] || [], do: assert(out["query"] =~ s, out["query"])
+    for s <- expect["handoff_contains"] || [], do: assert(out["handoff"]["message"] =~ s)
+
+    if l = expect["explanation_lines"],
+      do: assert(for(e <- out["explanation"], do: [e["from_line"], e["to_line"]]) == l)
+
+    # graded for real, not replayed: the proposal parses as KetQL over views Ket knows (15 §8.3)
+    if expect["parses"] do
+      assert {:ok, t} = KetQL.translate(out["query"], database: "ket"), out["query"]
+      assert t.referenced_views -- KetQL.views() == []
+    end
+  end
+
   for file <- @case_files do
     kase = file |> File.read!() |> Jason.decode!()
     @kase kase
@@ -258,6 +296,7 @@ defmodule Ket.AgentEval.InsightsTest do
       case kase["op"] do
         "insights.ask" -> grade_ask(out, kase["expect"])
         "insights.summarize" -> grade_summarize(out, kase["expect"])
+        "sql.assist" -> grade_assist(out, kase["expect"])
       end
 
       if kase["expect"]["run_status"], do: grade_run(c, actor, out, kase["expect"])
@@ -381,6 +420,48 @@ defmodule Ket.AgentEval.InsightsTest do
       Explain.facts(%{"series" => [%{"label" => %{}, "breakdown_value" => [1], "data" => [1]}]})
 
     assert [%{"label" => "{}", "breakdown_value" => "[1]"}] = facts["series"]
+  end
+
+  describe "sql.assist" do
+    setup c do
+      kase = Jason.decode!(File.read!(Path.join(@assist_cases, "assist_write_editor.json")))
+      setup_case(c, kase)
+      %{kase: kase, input: Map.put(kase["input"], "env_id", c.env.id)}
+    end
+
+    test "needs agent:read besides sql:read, and calls no model without it", c do
+      scoped = %{c.admin | scopes: ["sql:read"]}
+      assert {:error, %{code: :forbidden}} = Ops.run("sql.assist", scoped, c.input)
+      assert model_calls() == 0
+    end
+
+    test "checks the task's inputs before calling the model", c do
+      for bad <- [
+            %{"task" => "write"},
+            %{"task" => "explain"},
+            %{"task" => "explain", "target" => "builder", "query" => "SELECT 1"},
+            %{"task" => "convert", "query" => "SELECT 1"},
+            %{"task" => "convert", "query" => "SELECT 1", "to_dialect" => "ketql"}
+          ] do
+        assert {:error, %{code: :invalid_input}} =
+                 Ops.run("sql.assist", c.admin, Map.put(bad, "env_id", c.env.id)),
+               inspect(bad)
+      end
+
+      assert model_calls() == 0
+    end
+
+    test "is audited as a sensitive read and runs nothing", c do
+      assert {:ok, %{status: "ok"}} = Ops.run("sql.assist", c.admin, c.input)
+
+      assert Repo.exists?(
+               from(a in Ket.Audit.Entry,
+                 where: a.op == "read:sql.assist" and a.actor_id == ^c.admin.id
+               )
+             )
+
+      refute Repo.exists?(from(a in Ket.Audit.Entry, where: a.op == "read:sql.query"))
+    end
   end
 
   test "nearest ranks a very long model-emitted name without blowing up" do
