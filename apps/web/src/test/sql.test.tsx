@@ -950,6 +950,25 @@ describe("SQL agent helper", () => {
     expect(input.page_context?.selection).toBeUndefined();
   });
 
+  it("caps the attached query at the Op's 256 KiB limit", async () => {
+    localStorage.setItem("ket:agent:open", "1");
+    const api = setup(
+      {
+        "agent.runs_create": () => agentRun("running"),
+        "agent.events_list": () => ({ run: agentRun("running"), events: [], last_seq: 0 }),
+      },
+      helperMe(),
+    );
+    const r = renderRoute(PATH, { api });
+    type(await editor(r), `SELECT 1 -- ${"x".repeat(300_000)}`);
+    await r.user.type(await r.findByLabelText("Message the agent"), "why{Enter}");
+    await waitFor(() => expect(api.calls.find((c) => c.name === "agent.runs_create")).toBeTruthy());
+    const input = api.calls.find((c) => c.name === "agent.runs_create")?.input as {
+      workspace: { query: string };
+    };
+    expect(input.workspace.query).toHaveLength(262_144);
+  });
+
   it("shows a proposed query as a diff and accepts it into the editor without running it", async () => {
     localStorage.setItem("ket:agent:open", "1");
     localStorage.setItem("ket:agent:run:env_production", "agr_h");

@@ -27,7 +27,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Composer, type SendOptions } from "./composer";
 import { ThreadView } from "./thread";
-import { type HelperSuggestion, useWorkspace } from "./workspace";
+import { canApprove, type HelperSuggestion, useWorkspace } from "./workspace";
 
 export interface Seed {
   text: string;
@@ -212,7 +212,9 @@ export function Conversation({
 
   const noModels = settings.data && !settings.data.smart.available && !settings.data.fast.available;
   // typed, destructive and data-egress cards are approved one at a time, after reading them
-  const batch = thread.pending.filter((p) => p.policy !== "card_typed" && !RISKY.has(p.risk));
+  const batch = thread.pending.filter(
+    (p) => p.policy !== "card_typed" && !RISKY.has(p.risk) && canApprove(workspace, p),
+  );
   const single = thread.pending.length - batch.length;
 
   // the thread follows new content while the member is at its end; a turn that ends on cards scrolls to the first
