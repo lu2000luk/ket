@@ -1099,6 +1099,47 @@
         "x-struct": "Elixir.Ket.Ops.Environments.IdentityGet.Output",
         "x-validate": null
       },
+      "RequestTraceVariables": {
+        "properties": {
+          "variables": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "string",
+                    "number",
+                    "bool",
+                    "list"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTraceVariables",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.Variables.Output",
+        "x-validate": null
+      },
       "UsersTimelineOutput": {
         "properties": {
           "events": {
@@ -26303,6 +26344,203 @@
         "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.HfPreview.Output",
         "x-validate": null
       },
+      "RequestTraceSettings": {
+        "properties": {
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expression_disabled_until": {
+            "description": "over 100 expression errors in a minute switch it off for 10 minutes on a node (only errors and forced requests are kept)",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expression_error": {
+            "description": "the stored expression no longer compiles: nothing matches it until fixed",
+            "nullable": true,
+            "properties": {
+              "col": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "hint": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "line": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "message": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node": {
+            "description": "this node's switches",
+            "properties": {
+              "max_per_s": {
+                "description": "KET_TRACES_MAX_PER_S",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "traces": {
+                "description": "KET_TRACES",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overrides": {
+            "description": "settings stored at this scope; the others are defaults",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "env",
+              "instance"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "settings": {
+            "description": "the effective values",
+            "properties": {
+              "always_keep_errors": {
+                "description": "keep 5xx, failed spans and script errors whatever percent and expression say (default true)",
+                "nullable": false,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "capture": {
+                "additionalProperties": false,
+                "description": "span detail switches (default both true)",
+                "nullable": false,
+                "properties": {
+                  "db_statements": {
+                    "description": "statement templates on query spans",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script_logs": {
+                    "description": "script log lines as span events",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "description": "store traces at all (default true)",
+                "nullable": false,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "expression": {
+                "description": "KEX boolean over the request variables a request must match; \"\" keeps every request",
+                "maxLength": 4096,
+                "nullable": false,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_per_s": {
+                "description": "kept traces per second per node, burst 5x (default 20)",
+                "maximum": 10000,
+                "minimum": 1,
+                "nullable": false,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_spans": {
+                "description": "spans per trace before they merge into aggregates (default 512)",
+                "maximum": 2048,
+                "minimum": 64,
+                "nullable": false,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "percent": {
+                "description": "share of matching requests kept, 2 decimals (default 5 on production, 100 elsewhere, 0 instance)",
+                "maximum": 100,
+                "minimum": 0,
+                "nullable": false,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "record_ratio": {
+                "description": "share of requests recorded at all, decided at the start (default 1)",
+                "maximum": 1,
+                "minimum": 0,
+                "nullable": false,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "slow_ms": {
+                "description": "keep requests slower than this like errors (default none)",
+                "minimum": 1,
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ttl_days": {
+                "description": "days a kept trace is stored (default 7)",
+                "maximum": 90,
+                "minimum": 1,
+                "nullable": false,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTraceSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.Settings",
+        "x-validate": null
+      },
       "InsightsWebOutput": {
         "properties": {
           "compare": {
@@ -27034,6 +27272,84 @@
         "title": "GitRemote",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.GitRemotes.Remote",
+        "x-validate": null
+      },
+      "RequestTraceSettingsTestOutput": {
+        "properties": {
+          "error": {
+            "description": "a compile error: 1-based line and column, message, hint",
+            "nullable": true,
+            "properties": {
+              "col": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "hint": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "line": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "message": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expression": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "matches": {
+            "description": "samples the expression keeps",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "items": {
+              "properties": {
+                "error": {
+                  "description": "a runtime error (the request would not match)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "index": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "match": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTraceSettingsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.Test.Output",
         "x-validate": null
       },
       "SecretsRevealOutput": {
@@ -58442,7 +58758,7 @@
     "/api/v1/orgs/{org_id}/admin/network/refresh": {
       "post": {
         "callbacks": {},
-        "description": "Fetches the published IP ranges of the cloudflare, fastly and cloudfront presets now (the daily job does the\r\nsame): a provider that fails keeps its last good list and reports the error on its preset. Applied on every\r\nnode at once. Fails when no list could be fetched, and is unavailable when KET_PROXY_RANGES_AUTO_UPDATE is\r\nfalse (air-gapped installs use the bundled snapshot). Needs instance admin; audited.\r\n",
+        "description": "Fetches the published IP ranges of the cloudflare, fastly and cloudfront presets now (the daily job does the\nsame): a provider that fails keeps its last good list and reports the error on its preset. Applied on every\nnode at once. Fails when no list could be fetched, and is unavailable when KET_PROXY_RANGES_AUTO_UPDATE is\nfalse (air-gapped installs use the bundled snapshot). Needs instance admin; audited.\n",
         "operationId": "proxy_settings.refresh_ranges",
         "parameters": [
           {
@@ -61264,7 +61580,7 @@
     "/api/v1/orgs/{org_id}/admin/settings": {
       "get": {
         "callbacks": {},
-        "description": "The boot settings an instance admin can also store in the instance (worker counts, private-network egress,\r\nWAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,\r\ntype and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:\r\nstored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\r\nNeeds instance admin.\r\n",
+        "description": "The boot settings an instance admin can also store in the instance (worker counts, private-network egress,\nWAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,\ntype and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:\nstored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\nNeeds instance admin.\n",
         "operationId": "instance_settings.get",
         "parameters": [
           {
@@ -61359,7 +61675,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Stores instance settings (see instance_settings.get for the keys) in the app DB; null clears one back to its\r\ndefault. Values take the same form and checks as their KET_* variable (mcp_profile full | docs-only,\r\ntrusted_proxies a list of IPs/CIDRs and presets); a setting whose variable is set is refused (the environment\r\nwins). Applied on every node at once: settings with restart true take effect after instance.restart. Needs instance\r\nadmin; audited.\r\n",
+        "description": "Stores instance settings (see instance_settings.get for the keys) in the app DB; null clears one back to its\ndefault. Values take the same form and checks as their KET_* variable (mcp_profile full | docs-only,\ntrusted_proxies a list of IPs/CIDRs and presets); a setting whose variable is set is refused (the environment\nwins). Applied on every node at once: settings with restart true take effect after instance.restart. Needs instance\nadmin; audited.\n",
         "operationId": "instance_settings.update",
         "parameters": [
           {
@@ -65811,6 +66127,321 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "insights:write",
         "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/request-traces/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Request analysis settings of the environment: every public request is recorded as a span tree and decided at\nits end. Kept: errors (5xx, failed spans, script errors) when always_keep_errors, requests slower than slow_ms,\n`ket-trace: force` from an sk/pat/sat key or a member session; then requests that match expression (KEX over\nthe request_trace_settings.variables) and fall in percent (by trace id, the same on every node), within\nmax_per_s. Returns the effective values, which are stored here (overrides), a stored expression that no longer\ncompiles, the error breaker and this node's KET_TRACES switches.\n",
+        "operationId": "request_trace_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a production env that keeps slow AI requests",
+                    "value": {
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expression_disabled_until": null,
+                      "expression_error": null,
+                      "node": {
+                        "max_per_s": 200,
+                        "traces": true
+                      },
+                      "overrides": [
+                        "expression"
+                      ],
+                      "scope": "env",
+                      "settings": {
+                        "always_keep_errors": true,
+                        "capture": {
+                          "db_statements": true,
+                          "script_logs": true
+                        },
+                        "enabled": true,
+                        "expression": "request.type == \"ai\" && response.duration_ms > 3000",
+                        "max_per_s": 20,
+                        "max_spans": 512,
+                        "percent": 5.0,
+                        "record_ratio": 1.0,
+                        "slow_ms": null,
+                        "ttl_days": 7
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTraceSettings"
+                }
+              }
+            },
+            "description": "Get request trace settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get request trace settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a production env that keeps slow AI requests"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the environment's request analysis settings: enabled, percent (0-100), expression (KEX boolean over\nrequest_trace_settings.variables, e.g. request.type == \"ai\" && response.duration_ms > 3000; \"\" keeps every\nrequest), ttl_days (1-90), always_keep_errors, slow_ms, record_ratio (0-1, decided at the request's start),\nmax_per_s, max_spans (64-2048), capture {db_statements, script_logs}. Omitted keys are kept; null returns one to\nits default. The expression is compiled first: an error is invalid_input with line and col. Every node applies\nthe change within seconds. Audited.\n",
+        "operationId": "request_trace_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "always_keep_errors": {
+                    "description": "keep 5xx, failed spans and script errors whatever percent and expression say (default true)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "capture": {
+                    "additionalProperties": false,
+                    "description": "span detail switches (default both true)",
+                    "nullable": true,
+                    "properties": {
+                      "db_statements": {
+                        "description": "statement templates on query spans",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "script_logs": {
+                        "description": "script log lines as span events",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "store traces at all (default true)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expression": {
+                    "description": "KEX boolean over the request variables a request must match; \"\" keeps every request",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_per_s": {
+                    "description": "kept traces per second per node, burst 5x (default 20)",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_spans": {
+                    "description": "spans per trace before they merge into aggregates (default 512)",
+                    "maximum": 2048,
+                    "minimum": 64,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "percent": {
+                    "description": "share of matching requests kept, 2 decimals (default 5 on production, 100 elsewhere, 0 instance)",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "record_ratio": {
+                    "description": "share of requests recorded at all, decided at the start (default 1)",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slow_ms": {
+                    "description": "keep requests slower than this like errors (default none)",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttl_days": {
+                    "description": "days a kept trace is stored (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.RequestTraces.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep slow AI requests (and every error)",
+                    "value": {
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expression_disabled_until": null,
+                      "expression_error": null,
+                      "node": {
+                        "max_per_s": 200,
+                        "traces": true
+                      },
+                      "overrides": [
+                        "expression"
+                      ],
+                      "scope": "env",
+                      "settings": {
+                        "always_keep_errors": true,
+                        "capture": {
+                          "db_statements": true,
+                          "script_logs": true
+                        },
+                        "enabled": true,
+                        "expression": "request.type == \"ai\" && response.duration_ms > 3000",
+                        "max_per_s": 20,
+                        "max_spans": 512,
+                        "percent": 5.0,
+                        "record_ratio": 1.0,
+                        "slow_ms": null,
+                        "ttl_days": 7
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTraceSettings"
+                }
+              }
+            },
+            "description": "Change request trace settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change request trace settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "expression": "request.type == \"ai\" && response.duration_ms > 3000"
+            },
+            "note": "keep slow AI requests (and every error)"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "analytics:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -76418,6 +77049,321 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/request-traces/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Request analysis settings for requests that name no environment (sign-in, OAuth, the OpenAPI document,\nunauthenticated calls): the same keys as request_trace_settings.get, defaults percent 0 (only errors, slow and\nforced requests are kept). Needs instance admin.\n",
+        "operationId": "request_trace_settings.get_instance",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "errors and requests over 2 s",
+                    "value": {
+                      "env_id": null,
+                      "expression_disabled_until": null,
+                      "expression_error": null,
+                      "node": {
+                        "max_per_s": 200,
+                        "traces": true
+                      },
+                      "overrides": [
+                        "slow_ms"
+                      ],
+                      "scope": "instance",
+                      "settings": {
+                        "always_keep_errors": true,
+                        "capture": {
+                          "db_statements": true,
+                          "script_logs": true
+                        },
+                        "enabled": true,
+                        "expression": "",
+                        "max_per_s": 20,
+                        "max_spans": 512,
+                        "percent": 0.0,
+                        "record_ratio": 1.0,
+                        "slow_ms": 2000,
+                        "ttl_days": 7
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTraceSettings"
+                }
+              }
+            },
+            "description": "Get instance request trace settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get instance request trace settings",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "errors and requests over 2 s"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the request analysis settings for requests that name no environment, with the keys of\nrequest_trace_settings.update (null returns one to its default; the expression is compiled first, an error is\ninvalid_input with line and col). Every node applies the change within seconds. Needs instance admin; audited.\n",
+        "operationId": "request_trace_settings.update_instance",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "always_keep_errors": {
+                    "description": "keep 5xx, failed spans and script errors whatever percent and expression say (default true)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "capture": {
+                    "additionalProperties": false,
+                    "description": "span detail switches (default both true)",
+                    "nullable": true,
+                    "properties": {
+                      "db_statements": {
+                        "description": "statement templates on query spans",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "script_logs": {
+                        "description": "script log lines as span events",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "store traces at all (default true)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expression": {
+                    "description": "KEX boolean over the request variables a request must match; \"\" keeps every request",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_per_s": {
+                    "description": "kept traces per second per node, burst 5x (default 20)",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_spans": {
+                    "description": "spans per trace before they merge into aggregates (default 512)",
+                    "maximum": 2048,
+                    "minimum": 64,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "percent": {
+                    "description": "share of matching requests kept, 2 decimals (default 5 on production, 100 elsewhere, 0 instance)",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "record_ratio": {
+                    "description": "share of requests recorded at all, decided at the start (default 1)",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slow_ms": {
+                    "description": "keep requests slower than this like errors (default none)",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttl_days": {
+                    "description": "days a kept trace is stored (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.RequestTraces.InstanceUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sample 1 % of env-less requests",
+                    "value": {
+                      "env_id": null,
+                      "expression_disabled_until": null,
+                      "expression_error": null,
+                      "node": {
+                        "max_per_s": 200,
+                        "traces": true
+                      },
+                      "overrides": [
+                        "percent"
+                      ],
+                      "scope": "instance",
+                      "settings": {
+                        "always_keep_errors": true,
+                        "capture": {
+                          "db_statements": true,
+                          "script_logs": true
+                        },
+                        "enabled": true,
+                        "expression": "",
+                        "max_per_s": 20,
+                        "max_spans": 512,
+                        "percent": 1.0,
+                        "record_ratio": 1.0,
+                        "slow_ms": null,
+                        "ttl_days": 7
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTraceSettings"
+                }
+              }
+            },
+            "description": "Change instance request trace settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change instance request trace settings",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "percent": 1
+            },
+            "note": "sample 1 % of env-less requests"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/git/blobs": {
       "get": {
         "callbacks": {},
@@ -78291,7 +79237,7 @@
     "/api/v1/orgs/{org_id}/admin/network": {
       "get": {
         "callbacks": {},
-        "description": "Reverse proxy and CDN setup of the public listener: the proxy settings (trusted_proxies with CIDRs and presets\r\ncloudflare, fastly, cloudfront, vercel, akamai, private; client_ip_headers; geo_headers; geo_source;\r\ngeo_custom_headers; proxy_ranges_auto_update; the deprecated ingest_* forms) with their KET_* variable and\r\nsource, each preset's ranges (count, fetched or bundled, last refresh, error), the effective client IP header\r\norder and geo mapping, and request: how the calling request reached Ket (peer, trusted, preset, header,\r\nclient IP, scheme, CDN geo fields; the /_ket/whoami answer). Needs instance admin.\r\n",
+        "description": "Reverse proxy and CDN setup of the public listener: the proxy settings (trusted_proxies with CIDRs and presets\ncloudflare, fastly, cloudfront, vercel, akamai, private; client_ip_headers; geo_headers; geo_source;\ngeo_custom_headers; proxy_ranges_auto_update; the deprecated ingest_* forms) with their KET_* variable and\nsource, each preset's ranges (count, fetched or bundled, last refresh, error), the effective client IP header\norder and geo mapping, and request: how the calling request reached Ket (peer, trusted, preset, header,\nclient IP, scheme, CDN geo fields; the /_ket/whoami answer). Needs instance admin.\n",
         "operationId": "proxy_settings.get",
         "parameters": [
           {
@@ -78447,7 +79393,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Stores reverse proxy and CDN settings in the app DB, in the form of their KET_* variable: trusted_proxies (IPs,\r\nCIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, private), client_ip_headers ([\"auto\"] or an\r\nordered header list), geo_headers (auto, off, cloudflare, vercel, cloudfront, fastly, custom), geo_source\r\n(headers_then_geoip, geoip, headers), geo_custom_headers (field=header pairs for custom), proxy_ranges_auto_update.\r\nnull clears one back to its default; a setting whose variable is set is refused. Validated, then applied on every\r\nnode at once without a restart. Needs instance admin; audited.\r\n",
+        "description": "Stores reverse proxy and CDN settings in the app DB, in the form of their KET_* variable: trusted_proxies (IPs,\nCIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, private), client_ip_headers ([\"auto\"] or an\nordered header list), geo_headers (auto, off, cloudflare, vercel, cloudfront, fastly, custom), geo_source\n(headers_then_geoip, geoip, headers), geo_custom_headers (field=header pairs for custom), proxy_ranges_auto_update.\nnull clears one back to its default; a setting whose variable is set is refused. Validated, then applied on every\nnode at once without a restart. Needs instance admin; audited.\n",
         "operationId": "proxy_settings.update",
         "parameters": [
           {
@@ -89041,7 +89987,7 @@
     "/api/v1/orgs/{org_id}/admin/restart": {
       "post": {
         "callbacks": {},
-        "description": "Restarts every node of the instance about a second after answering: the BEAM reboots in place, so env vars and\r\nstored instance settings are read again (settings with restart true take effect). Requests in flight fail and\r\nthe dashboard is away until the nodes are back. Unavailable unless KET_ALLOW_DASHBOARD_RESTART (default: the\r\nvalue of KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS) is true. Needs instance admin; audited.\r\n",
+        "description": "Restarts every node of the instance about a second after answering: the BEAM reboots in place, so env vars and\nstored instance settings are read again (settings with restart true take effect). Requests in flight fail and\nthe dashboard is away until the nodes are back. Unavailable unless KET_ALLOW_DASHBOARD_RESTART (default: the\nvalue of KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS) is true. Needs instance admin; audited.\n",
         "operationId": "instance.restart",
         "parameters": [
           {
@@ -92488,6 +93434,92 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/request-traces/variables": {
+      "get": {
+        "callbacks": {},
+        "description": "The variables a request trace expression (request_trace_settings.update) reads, with their KEX types: request.*\n(id, type, route, method, op, time, hour, weekday, ip, user_agent, bytes_in, sdk), response.* (status,\nerror_code, duration_ms, ttfb_ms, post_ms, bytes_out, streamed, client_aborted), geo.*, auth.*, user.*, env.*,\nproject.id, ai.*, scripts.*, cache.hits, trace.*. Absent values are null and a comparison with null is false.\n",
+        "operationId": "request_trace_settings.variables",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "two of the variables",
+                    "value": {
+                      "variables": [
+                        {
+                          "description": "ingest, flags, ofrep, computed, ai, api, ...",
+                          "name": "request.type",
+                          "type": "string"
+                        },
+                        {
+                          "description": "root start to the last byte",
+                          "name": "response.duration_ms",
+                          "type": "number"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTraceVariables"
+                }
+              }
+            },
+            "description": "List request trace expression variables"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List request trace expression variables",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "two of the variables"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -105644,6 +106676,145 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/request-traces/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Evaluates a request trace expression (default: the environment's stored one) against up to 100 sample variable\nmaps (names as in request_trace_settings.variables, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100};\nmissing ones are null) and returns which match. A compile error comes back in error with line and col (nothing\nis evaluated); a runtime error is reported per sample and counts as no match, as on live requests. Stores\nnothing.\n",
+        "operationId": "request_trace_settings.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expression": {
+                    "description": "the KEX expression (default: the env's stored one)",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "samples": {
+                    "description": "variable maps, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "samples"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.RequestTraces.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "only the AI request is kept",
+                    "value": {
+                      "error": null,
+                      "expression": "request.type == \"ai\" && response.duration_ms > 3000",
+                      "matches": 1,
+                      "results": [
+                        {
+                          "error": null,
+                          "index": 0,
+                          "match": true
+                        },
+                        {
+                          "error": null,
+                          "index": 1,
+                          "match": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTraceSettingsTestOutput"
+                }
+              }
+            },
+            "description": "Test a request trace expression"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test a request trace expression",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "expression": "request.type == \"ai\" && response.duration_ms > 3000",
+              "samples": [
+                {
+                  "request.type": "ai",
+                  "response.duration_ms": 4100
+                },
+                {
+                  "request.type": "flags",
+                  "response.duration_ms": 4100
+                }
+              ]
+            },
+            "note": "only the AI request is kept"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/approval-requests/{id}/approve": {
