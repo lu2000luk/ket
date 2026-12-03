@@ -13623,7 +13623,7 @@ export interface Ops {
       name: string;
       /** Project id (`prj_...`) */
       project_id: string;
-      /** an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect": "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform": {"name"}, "builder": {...}} (builder: the sql.build state the query came from; kept while it prints the query, else re-derived with sql.unbuild or dropped) */
+      /** an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect": "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform": {"name"}, "builder": {...}} (builder: the sql.build state the query came from; kept while it prints the query, else re-derived with sql.unbuild or dropped). An AST's optional "viz": {"type": line|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, "limit" top N, rest as "Other") and gauge (the first total; "min", "max", "target", "bands": [{"to", "tone": good|warn|bad}])} */
       query: { [key: string]: unknown };
       /** SQL insights: also a saved view KetQL queries can read by this name */
       view_name?: string | null;
@@ -13960,7 +13960,7 @@ export interface Ops {
       name?: string;
       /** Project id (`prj_...`) */
       project_id: string;
-      /** an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect": "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform": {"name"}, "builder": {...}} (builder: the sql.build state the query came from; kept while it prints the query, else re-derived with sql.unbuild or dropped) */
+      /** an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect": "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform": {"name"}, "builder": {...}} (builder: the sql.build state the query came from; kept while it prints the query, else re-derived with sql.unbuild or dropped). An AST's optional "viz": {"type": line|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, "limit" top N, rest as "Other") and gauge (the first total; "min", "max", "target", "bands": [{"to", "tone": good|warn|bad}])} */
       query?: { [key: string]: unknown };
       /** SQL insights: also a saved view KetQL queries can read by this name */
       view_name?: string | null;

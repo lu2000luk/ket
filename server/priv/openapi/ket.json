@@ -53025,7 +53025,7 @@
                     "x-validate": null
                   },
                   "query": {
-                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped)\n",
+                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped). An AST's optional \"viz\": {\"type\":\nline|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, \"limit\" top N, rest as \"Other\")\nand gauge (the first total; \"min\", \"max\", \"target\", \"bands\": [{\"to\", \"tone\": good|warn|bad}])}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -85698,7 +85698,7 @@
                     "x-validate": null
                   },
                   "query": {
-                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped)\n",
+                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped). An AST's optional \"viz\": {\"type\":\nline|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, \"limit\" top N, rest as \"Other\")\nand gauge (the first total; \"min\", \"max\", \"target\", \"bands\": [{\"to\", \"tone\": good|warn|bad}])}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
