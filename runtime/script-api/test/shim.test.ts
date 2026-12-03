@@ -615,6 +615,26 @@ describe("globals", () => {
     });
   });
 
+  test("utils.notify reaches notify.send with snake_case inputs", async () => {
+    const { env, seen } = fake(() => ({ ok: true, data: { ok: true } }));
+    g.crash.report = async () =>
+      g.utils.notify("ops-ntfy", { title: "T", text: "x", severity: "error", dedupKey: "k1" });
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({ ok: true });
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops).toContainEqual({
+      op: "notify.send",
+      args: {
+        integration: "ops-ntfy",
+        title: "T",
+        text: "x",
+        severity: "error",
+        url: undefined,
+        dedup_key: "k1",
+      },
+    });
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")

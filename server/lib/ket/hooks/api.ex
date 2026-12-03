@@ -60,6 +60,20 @@ defmodule Ket.Hooks.API do
     })
   end
 
+  @doc """
+  `utils.notify` for Elixir hooks (12 §2.5): sends `msg` (`title`, `text`, `severity`, `url`, `dedup_key`) through
+  the `notification_channel` integration named `integration` (the `notify.send` bridge op). `{:ok, %{ok: true}}`,
+  `{:ok, %{ok: false, error: msg}}` when the channel refused it, or the bridge error.
+  """
+  @spec notify(t(), String.t(), map()) :: {:ok, term()} | {:error, Ket.Error.t()}
+  def notify(api, integration, msg),
+    do:
+      call(
+        api,
+        "notify.send",
+        msg |> Map.new(fn {k, v} -> {to_string(k), v} end) |> Map.put("integration", integration)
+      )
+
   @doc "Adds a line (`level` :debug | :info | :warn | :error) to the invocation's logs (500 lines, 4 KB each)."
   @spec log(t(), atom(), iodata()) :: :ok
   def log(%__MODULE__{log: fun}, level, message) when is_function(fun, 2) do

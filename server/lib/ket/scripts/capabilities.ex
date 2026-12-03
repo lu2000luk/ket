@@ -7,7 +7,8 @@ defmodule Ket.Scripts.Capabilities do
 
   Shape: `kv`, `users`, `computed`, `policies`, `experiments`: `"read" | "write"`; `flags`: `"read" |
   "override" | "write"`; `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`;
-  `ai`: a subset of `["decide", "complete", "prompts"]`; `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
+  `ai`: a subset of `["decide", "complete", "prompts"]`; `notify`: a list of integration names or `"*"` (12 §2.5);
+  `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
@@ -45,6 +46,7 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => "read",
     "events" => "*",
     "connectors" => %{"*" => "write"},
+    "notify" => "*",
     "ai" => ["complete", "decide", "prompts"],
     "jobs" => true,
     "offers" => true,
@@ -94,6 +96,13 @@ defmodule Ket.Scripts.Capabilities do
   defp check(k, v) when k in @flags and is_boolean(v), do: if(v, do: {:ok, true}, else: :drop)
   defp check(k, _) when k in @flags, do: {:error, "expected a boolean"}
   defp check("events", "*"), do: {:ok, "*"}
+  defp check("notify", "*"), do: {:ok, "*"}
+
+  defp check("notify", names) when is_list(names) do
+    if Enum.all?(names, &(is_binary(&1) and &1 =~ @name)),
+      do: {:ok, names |> Enum.uniq() |> Enum.sort()},
+      else: {:error, "expected \"*\" or a list of integration names"}
+  end
 
   defp check("events", names) when is_list(names) do
     if Enum.all?(names, &(is_binary(&1) and &1 =~ @name)),
@@ -113,7 +122,9 @@ defmodule Ket.Scripts.Capabilities do
       else: {:error, "expected {name: \"read\" | \"write\"}"}
   end
 
-  defp check(k, _) when k in ["events", "ai", "connectors"], do: {:error, "invalid value"}
+  defp check(k, _) when k in ["events", "ai", "connectors", "notify"],
+    do: {:error, "invalid value"}
+
   defp check(_k, _), do: {:error, "unknown capability"}
 
   @doc """
@@ -145,7 +156,9 @@ defmodule Ket.Scripts.Capabilities do
 
   defp covered?(have, path, level) do
     Enum.any?(have, fn {p, l, _} ->
-      l >= level and (p == path or (p == "events.*" and String.starts_with?(path, "events.")))
+      l >= level and
+        (p == path or (p == "events.*" and String.starts_with?(path, "events.")) or
+           (p == "notify.*" and String.starts_with?(path, "notify.")))
     end)
   end
 
@@ -161,6 +174,12 @@ defmodule Ket.Scripts.Capabilities do
 
       {"events", names} ->
         for n <- names, do: {"events." <> n, 1, "events: #{n}"}
+
+      {"notify", "*"} ->
+        [{"notify.*", 1, "notify: *"}]
+
+      {"notify", names} ->
+        for n <- names, do: {"notify." <> n, 1, "notify: #{n}"}
 
       {"ai", list} ->
         for a <- list, do: {"ai." <> a, 1, "ai: #{a}"}

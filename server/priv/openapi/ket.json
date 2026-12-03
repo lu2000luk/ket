@@ -2595,6 +2595,29 @@
         "x-struct": "Elixir.Ket.Ops.PrivacySettings.Settings",
         "x-validate": null
       },
+      "AlertRulesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRule"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertRulesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertRules.List.Output",
+        "x-validate": null
+      },
       "ScriptsListOutput": {
         "properties": {
           "next": {
@@ -10238,6 +10261,106 @@
         "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.List.Output",
         "x-validate": null
       },
+      "AlertRulesTestOutput": {
+        "properties": {
+          "aggregation": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "groups": {
+            "description": "the value per group now, whether the condition holds and the state the rule would be in",
+            "items": {
+              "properties": {
+                "condition": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "enum": [
+                    "ok",
+                    "pending",
+                    "firing",
+                    "resolved"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metric": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "one point per window, oldest first, ending now",
+            "items": {
+              "properties": {
+                "at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "groups": {
+                  "items": {
+                    "properties": {
+                      "labels": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertRulesTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertRules.Test.Output",
+        "x-validate": null
+      },
       "IngestSettings": {
         "properties": {
           "blocked_events": {
@@ -11338,6 +11461,215 @@
         "title": "CompliancePrivacyNoticeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Compliance.PrivacyNotice.Output",
+        "x-validate": null
+      },
+      "AlertSettings": {
+        "properties": {
+          "default_routes": {
+            "description": "routes of rules without their own",
+            "items": {
+              "properties": {
+                "integration": {
+                  "description": "name of a notification_channel or alert_sink integration",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "min_severity": {
+                  "description": "default warning",
+                  "enum": [
+                    "critical",
+                    "error",
+                    "warning",
+                    "info"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "notify_resolved": {
+                  "description": "send resolves (default: only to channels that resolve natively)",
+                  "nullable": true,
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "quiet_hours": {
+                  "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+                  "nullable": true,
+                  "properties": {
+                    "days": {
+                      "items": {
+                        "enum": [
+                          "mon",
+                          "tue",
+                          "wed",
+                          "thu",
+                          "fri",
+                          "sat",
+                          "sun"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "except_severity": {
+                      "items": {
+                        "enum": [
+                          "critical",
+                          "error",
+                          "warning",
+                          "info"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "from": {
+                      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "mode": {
+                      "enum": [
+                        "suppress",
+                        "defer"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "to": {
+                      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "tz": {
+                      "description": "IANA zone, default Etc/UTC",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "integration"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 10,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "quiet_hours": {
+            "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+            "nullable": true,
+            "properties": {
+              "days": {
+                "items": {
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "except_severity": {
+                "items": {
+                  "enum": [
+                    "critical",
+                    "error",
+                    "warning",
+                    "info"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "from": {
+                "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "mode": {
+                "enum": [
+                  "suppress",
+                  "defer"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "to": {
+                "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tz": {
+                "description": "IANA zone, default Etc/UTC",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "org",
+              "project",
+              "environment"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertRules.SettingsView",
         "x-validate": null
       },
       "PoliciesExplainOutput": {
@@ -18020,6 +18352,29 @@
         "x-struct": "Elixir.Ket.Ops.AI.Request",
         "x-validate": null
       },
+      "AlertIncidentsListOutput": {
+        "properties": {
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/AlertIncident"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertIncidentsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertIncidents.List.Output",
+        "x-validate": null
+      },
       "DashboardsRunActionOutput": {
         "properties": {
           "args": {
@@ -20220,7 +20575,7 @@
             "x-validate": null
           },
           "actions": {
-            "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
+            "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, integration {integration (a notification_channel integration name)}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
             "items": {
               "additionalProperties": true,
               "type": "object",
@@ -21607,6 +21962,74 @@
         "title": "AiPlaygroundRunOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Playground.Run.Output",
+        "x-validate": null
+      },
+      "AlertDelivery": {
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`ald_...`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sent_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "suppressed",
+              "deferred",
+              "summarized"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "transition": {
+            "enum": [
+              "firing",
+              "resolved",
+              "repeat",
+              "summary",
+              "test"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertDelivery",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertRules.DeliveryView",
         "x-validate": null
       },
       "GroupsListOutput": {
@@ -25626,6 +26049,115 @@
         "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.Evaluate.Output",
         "x-validate": null
       },
+      "AlertRulesMetricsOutput": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "properties": {
+                "aggregations": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "default": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "filters": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "group_by": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "enum": [
+                    "threshold",
+                    "event"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "recovery": {
+                  "description": "event metrics: the event type that resolves the incident",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scope": {
+                  "description": "env: per environment; instance: org rules only; any: every level",
+                  "enum": [
+                    "env",
+                    "instance",
+                    "any"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "analytics, node, oban, appdb, integrations or events",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unit": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertRulesMetricsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertRules.Metrics.Output",
+        "x-validate": null
+      },
       "GitIdent": {
         "properties": {
           "email": {
@@ -27616,6 +28148,25 @@
         "x-struct": "Elixir.Ket.Ops.Dsr.Download.Output",
         "x-validate": null
       },
+      "IntegrationsNotifyOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsNotifyOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.Notify.Output",
+        "x-validate": null
+      },
       "ReportRun": {
         "properties": {
           "deliveries": {
@@ -27739,6 +28290,22 @@
         "title": "ReportRun",
         "type": "object",
         "x-struct": null,
+        "x-validate": null
+      },
+      "AlertIncidentsNotifyTestOutput": {
+        "properties": {
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/AlertDelivery"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertIncidentsNotifyTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertIncidents.NotifyTest.Output",
         "x-validate": null
       },
       "AiSatisfactionRetrainOutput": {
@@ -30458,6 +31025,165 @@
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Run",
         "x-validate": null
       },
+      "AlertIncident": {
+        "properties": {
+          "acked_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "acked_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dedup_key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deliveries": {
+            "description": "the last 50 notifications (alert_incidents.get only)",
+            "items": {
+              "$ref": "#/components/schemas/AlertDelivery"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "firing_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flapping": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`inc_...`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "labels": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_eval_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_notified_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rule_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "error",
+              "warning",
+              "info"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "ket_rule, crash_rule, or the integration kind of an alert source",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "firing",
+              "resolved"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertIncident",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertRules.IncidentView",
+        "x-validate": null
+      },
       "PluginFilesGetOutput": {
         "properties": {
           "content": {
@@ -31617,6 +32343,309 @@
         "title": "AiPromptsGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Prompts.Get.Output",
+        "x-validate": null
+      },
+      "AlertRule": {
+        "properties": {
+          "aggregation": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "for_s": {
+            "description": "pending this long before firing (default 0: fire at once)",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "group_by": {
+            "description": "the metric's group-by keys: one incident per group",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`alr_...`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "threshold (default): a metric over a window; event: an event metric fires on each event",
+            "enum": [
+              "threshold",
+              "event"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metric": {
+            "description": "a key of alert_rules.metrics",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "muted_until": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "no_data": {
+            "description": "what a window without data counts as (default keep)",
+            "enum": [
+              "keep",
+              "ok",
+              "alert"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "op": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repeat_interval_s": {
+            "description": "re-notify a firing, unacked incident (default 14400; 0 never; else at least 300)",
+            "maximum": 604800,
+            "minimum": 0,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resolve_after": {
+            "description": "clean evaluations before resolving (default 2)",
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "routes": {
+            "description": "where it notifies; empty uses the scope's default routes (alert_settings)",
+            "items": {
+              "properties": {
+                "integration": {
+                  "description": "name of a notification_channel or alert_sink integration",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "min_severity": {
+                  "description": "default warning",
+                  "enum": [
+                    "critical",
+                    "error",
+                    "warning",
+                    "info"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "notify_resolved": {
+                  "description": "send resolves (default: only to channels that resolve natively)",
+                  "nullable": true,
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "quiet_hours": {
+                  "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+                  "nullable": true,
+                  "properties": {
+                    "days": {
+                      "items": {
+                        "enum": [
+                          "mon",
+                          "tue",
+                          "wed",
+                          "thu",
+                          "fri",
+                          "sat",
+                          "sun"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "except_severity": {
+                      "items": {
+                        "enum": [
+                          "critical",
+                          "error",
+                          "warning",
+                          "info"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "from": {
+                      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "mode": {
+                      "enum": [
+                        "suppress",
+                        "defer"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "to": {
+                      "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "tz": {
+                      "description": "IANA zone, default Etc/UTC",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "integration"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 10,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "org",
+              "project",
+              "environment"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "seeded": {
+            "description": "one of the default rules",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "severity": {
+            "description": "default warning",
+            "enum": [
+              "critical",
+              "error",
+              "warning",
+              "info"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "threshold": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_s": {
+            "description": "default 300",
+            "maximum": 86400,
+            "minimum": 60,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AlertRule",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AlertRules.RuleView",
         "x-validate": null
       },
       "AiCatalogImportSourcesOutput": {
@@ -34769,6 +35798,231 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/alert-incidents": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists alert incidents newest first, paged: those of ops alert rules, crash alert rules and alert sources\n(Grafana, Alertmanager ... integrations). Org scope: instance incidents; project scope: the project's; with\nenv_id: that environment's and the project's. Filters: state (pending, firing, resolved), severity, source,\nrule_id; q searches the title. Each has its labels, value, flapping flag, timestamps and ack.\n",
+        "operationId": "alert_incidents.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the title",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the title",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "rule_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "enum": [
+                "critical",
+                "error",
+                "warning",
+                "info"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "ket_rule, crash_rule or an alert source kind",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "ket_rule, crash_rule or an alert source kind",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "firing",
+                "resolved"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "what is firing",
+                    "value": {
+                      "incidents": [
+                        {
+                          "acked_at": null,
+                          "acked_by": null,
+                          "dedup_key": "alr_01h455vb4pex5vsknk084sn02q|script=checkout-v2",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "firing_at": "2026-12-01T10:02:00Z",
+                          "flapping": false,
+                          "id": "inc_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": null,
+                          "labels": {
+                            "script": "checkout-v2"
+                          },
+                          "last_eval_at": "2026-12-01T10:06:00Z",
+                          "last_notified_at": "2026-12-01T10:02:00Z",
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "resolved_at": null,
+                          "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+                          "severity": "error",
+                          "source": "ket_rule",
+                          "started_at": "2026-12-01T10:00:00Z",
+                          "state": "firing",
+                          "summary": "ratio script.error_rate = 8.3 % (> 5) over 5 min",
+                          "title": "Checkout script errors · script=checkout-v2",
+                          "value": 8.3
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentsListOutput"
+                }
+              }
+            },
+            "description": "List incidents"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List incidents",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "state": "firing"
+            },
+            "note": "what is firing"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "incidents"
+        },
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/breakers": {
       "get": {
         "callbacks": {},
@@ -36075,6 +37329,695 @@
         "x-ket-permission": "compliance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/alert-rules/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an ops alert rule; its open incidents resolve without notifying, past incidents stay. Cannot be undone.",
+        "operationId": "alert_rules.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "remove a rule",
+                    "value": {
+                      "aggregation": "ratio",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filters": {
+                        "script": "checkout-*"
+                      },
+                      "for_s": 120,
+                      "group_by": [
+                        "script"
+                      ],
+                      "id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "threshold",
+                      "metric": "script.error_rate",
+                      "muted_until": null,
+                      "name": "Checkout script errors",
+                      "no_data": "keep",
+                      "op": ">",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repeat_interval_s": 14400,
+                      "resolve_after": 2,
+                      "routes": [
+                        {
+                          "integration": "ops-ntfy",
+                          "min_severity": "warning",
+                          "notify_resolved": true,
+                          "quiet_hours": null
+                        }
+                      ],
+                      "scope": "environment",
+                      "seeded": false,
+                      "severity": "error",
+                      "threshold": 5,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "window_s": 300
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            },
+            "description": "Delete an alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an alert rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "alr_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "remove a rule"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one ops alert rule visible from the scope (see alert_rules.list).",
+        "operationId": "alert_rules.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one rule",
+                    "value": {
+                      "aggregation": "ratio",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filters": {
+                        "script": "checkout-*"
+                      },
+                      "for_s": 120,
+                      "group_by": [
+                        "script"
+                      ],
+                      "id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "threshold",
+                      "metric": "script.error_rate",
+                      "muted_until": null,
+                      "name": "Checkout script errors",
+                      "no_data": "keep",
+                      "op": ">",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repeat_interval_s": 14400,
+                      "resolve_after": 2,
+                      "routes": [
+                        {
+                          "integration": "ops-ntfy",
+                          "min_severity": "warning",
+                          "notify_resolved": true,
+                          "quiet_hours": null
+                        }
+                      ],
+                      "scope": "environment",
+                      "seeded": false,
+                      "severity": "error",
+                      "threshold": 5,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "window_s": 300
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            },
+            "description": "Get an alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an alert rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "alr_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one rule"
+          }
+        ],
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the given fields of an ops alert rule (routes, filters and group_by are replaced whole). enabled: false\nresolves its open incidents without notifying. Instance rules (org scope) need instance:admin.\n",
+        "operationId": "alert_rules.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation": {
+                    "description": "one of the metric's aggregations (default its default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "additionalProperties": true,
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "for_s": {
+                    "description": "pending this long before firing (default 0: fire at once)",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "the metric's group-by keys: one incident per group",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "threshold (default): a metric over a window; event: an event metric fires on each event",
+                    "enum": [
+                      "threshold",
+                      "event"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "a key of alert_rules.metrics",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "no_data": {
+                    "description": "what a window without data counts as (default keep)",
+                    "enum": [
+                      "keep",
+                      "ok",
+                      "alert"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "op": {
+                    "enum": [
+                      ">",
+                      ">=",
+                      "<",
+                      "<=",
+                      "==",
+                      "!="
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repeat_interval_s": {
+                    "description": "re-notify a firing, unacked incident (default 14400; 0 never; else at least 300)",
+                    "maximum": 604800,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resolve_after": {
+                    "description": "clean evaluations before resolving (default 2)",
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "routes": {
+                    "description": "where it notifies; empty uses the scope's default routes (alert_settings)",
+                    "items": {
+                      "properties": {
+                        "integration": {
+                          "description": "name of a notification_channel or alert_sink integration",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "min_severity": {
+                          "description": "default warning",
+                          "enum": [
+                            "critical",
+                            "error",
+                            "warning",
+                            "info"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "notify_resolved": {
+                          "description": "send resolves (default: only to channels that resolve natively)",
+                          "nullable": true,
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "quiet_hours": {
+                          "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+                          "nullable": true,
+                          "properties": {
+                            "days": {
+                              "items": {
+                                "enum": [
+                                  "mon",
+                                  "tue",
+                                  "wed",
+                                  "thu",
+                                  "fri",
+                                  "sat",
+                                  "sun"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "except_severity": {
+                              "items": {
+                                "enum": [
+                                  "critical",
+                                  "error",
+                                  "warning",
+                                  "info"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "from": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "mode": {
+                              "enum": [
+                                "suppress",
+                                "defer"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "to": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "tz": {
+                              "description": "IANA zone, default Etc/UTC",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "integration"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "severity": {
+                    "description": "default warning",
+                    "enum": [
+                      "critical",
+                      "error",
+                      "warning",
+                      "info"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "window_s": {
+                    "description": "default 300",
+                    "maximum": 86400,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertRules.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "raise the threshold",
+                    "value": {
+                      "aggregation": "ratio",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filters": {
+                        "script": "checkout-*"
+                      },
+                      "for_s": 120,
+                      "group_by": [
+                        "script"
+                      ],
+                      "id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "threshold",
+                      "metric": "script.error_rate",
+                      "muted_until": null,
+                      "name": "Checkout script errors",
+                      "no_data": "keep",
+                      "op": ">",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repeat_interval_s": 14400,
+                      "resolve_after": 2,
+                      "routes": [
+                        {
+                          "integration": "ops-ntfy",
+                          "min_severity": "warning",
+                          "notify_resolved": true,
+                          "quiet_hours": null
+                        }
+                      ],
+                      "scope": "environment",
+                      "seeded": false,
+                      "severity": "error",
+                      "threshold": 10,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "window_s": 300
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            },
+            "description": "Update an alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an alert rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "alr_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "threshold": 10
+            },
+            "note": "raise the threshold"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/adhoc_exports/{id}": {
@@ -45728,6 +47671,589 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/alert-rules": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists ops alert rules oldest first, paged with limit/after; q searches name and metric. Org scope (org_id only):\nthe instance rules (seeded defaults included); project scope: the project's rules and its environments'; with\nenv_id: that environment's and the project's. Each has its metric, filters, aggregation, condition (op,\nthreshold, window_s, for_s, resolve_after, no_data), group_by, severity, routes, repeat interval and mute.\n",
+        "operationId": "alert_rules.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or metric",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or metric",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an environment's rules",
+                    "value": {
+                      "next": null,
+                      "rules": [
+                        {
+                          "aggregation": "ratio",
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "enabled": true,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "filters": {
+                            "script": "checkout-*"
+                          },
+                          "for_s": 120,
+                          "group_by": [
+                            "script"
+                          ],
+                          "id": "alr_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-12-01T10:00:00Z",
+                          "kind": "threshold",
+                          "metric": "script.error_rate",
+                          "muted_until": null,
+                          "name": "Checkout script errors",
+                          "no_data": "keep",
+                          "op": ">",
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "repeat_interval_s": 14400,
+                          "resolve_after": 2,
+                          "routes": [
+                            {
+                              "integration": "ops-ntfy",
+                              "min_severity": "warning",
+                              "notify_resolved": true,
+                              "quiet_hours": null
+                            }
+                          ],
+                          "scope": "environment",
+                          "seeded": false,
+                          "severity": "error",
+                          "threshold": 5,
+                          "updated_at": "2026-12-01T10:00:00Z",
+                          "window_s": 300
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRulesListOutput"
+                }
+              }
+            },
+            "description": "List alert rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List alert rules",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an environment's rules"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "rules"
+        },
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds an ops alert rule at the scope's level: org (org_id only: an instance rule, needs instance:admin; any\nmetric), project (all its environments; env metrics get an env label) or environment. A threshold rule\ncompares the metric's aggregation over window_s with op/threshold every minute: pending, firing after for_s,\nresolved after resolve_after clean evaluations; group_by opens one incident per group. An event rule fires on\neach event of its type. Routes name notification_channel integrations (min_severity, notify_resolved, quiet\nhours); without routes the scope's default routes apply. Preview with alert_rules.test.\n",
+        "operationId": "alert_rules.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation": {
+                    "description": "one of the metric's aggregations (default its default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "additionalProperties": true,
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "for_s": {
+                    "description": "pending this long before firing (default 0: fire at once)",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "the metric's group-by keys: one incident per group",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "threshold (default): a metric over a window; event: an event metric fires on each event",
+                    "enum": [
+                      "threshold",
+                      "event"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "a key of alert_rules.metrics",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "no_data": {
+                    "description": "what a window without data counts as (default keep)",
+                    "enum": [
+                      "keep",
+                      "ok",
+                      "alert"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "op": {
+                    "enum": [
+                      ">",
+                      ">=",
+                      "<",
+                      "<=",
+                      "==",
+                      "!="
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repeat_interval_s": {
+                    "description": "re-notify a firing, unacked incident (default 14400; 0 never; else at least 300)",
+                    "maximum": 604800,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resolve_after": {
+                    "description": "clean evaluations before resolving (default 2)",
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "routes": {
+                    "description": "where it notifies; empty uses the scope's default routes (alert_settings)",
+                    "items": {
+                      "properties": {
+                        "integration": {
+                          "description": "name of a notification_channel or alert_sink integration",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "min_severity": {
+                          "description": "default warning",
+                          "enum": [
+                            "critical",
+                            "error",
+                            "warning",
+                            "info"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "notify_resolved": {
+                          "description": "send resolves (default: only to channels that resolve natively)",
+                          "nullable": true,
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "quiet_hours": {
+                          "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+                          "nullable": true,
+                          "properties": {
+                            "days": {
+                              "items": {
+                                "enum": [
+                                  "mon",
+                                  "tue",
+                                  "wed",
+                                  "thu",
+                                  "fri",
+                                  "sat",
+                                  "sun"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "except_severity": {
+                              "items": {
+                                "enum": [
+                                  "critical",
+                                  "error",
+                                  "warning",
+                                  "info"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "from": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "mode": {
+                              "enum": [
+                                "suppress",
+                                "defer"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "to": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "tz": {
+                              "description": "IANA zone, default Etc/UTC",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "integration"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "severity": {
+                    "description": "default warning",
+                    "enum": [
+                      "critical",
+                      "error",
+                      "warning",
+                      "info"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "window_s": {
+                    "description": "default 300",
+                    "maximum": 86400,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "metric"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertRules.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "error rate of the checkout scripts, per script",
+                    "value": {
+                      "aggregation": "ratio",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filters": {
+                        "script": "checkout-*"
+                      },
+                      "for_s": 120,
+                      "group_by": [
+                        "script"
+                      ],
+                      "id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "threshold",
+                      "metric": "script.error_rate",
+                      "muted_until": null,
+                      "name": "Checkout script errors",
+                      "no_data": "keep",
+                      "op": ">",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repeat_interval_s": 14400,
+                      "resolve_after": 2,
+                      "routes": [
+                        {
+                          "integration": "ops-ntfy",
+                          "min_severity": "warning",
+                          "notify_resolved": true,
+                          "quiet_hours": null
+                        }
+                      ],
+                      "scope": "environment",
+                      "seeded": false,
+                      "severity": "error",
+                      "threshold": 5,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "window_s": 300
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            },
+            "description": "Create an alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an alert rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "filters": {
+                "script": "checkout-*"
+              },
+              "for_s": 120,
+              "group_by": [
+                "script"
+              ],
+              "metric": "script.error_rate",
+              "name": "Checkout script errors",
+              "op": ">",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "routes": [
+                {
+                  "integration": "ops-ntfy",
+                  "notify_resolved": true
+                }
+              ],
+              "severity": "error",
+              "threshold": 5
+            },
+            "note": "error rate of the checkout scripts, per script"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/explain": {
       "post": {
         "callbacks": {},
@@ -50882,6 +53408,122 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/alert-rules/metrics": {
+      "get": {
+        "callbacks": {},
+        "description": "The metric catalog of ops alert rules: threshold metrics (analytics: script duration, errors, error rate,\ntimeouts, AI error rate, latency, spend, ingest warnings, per environment; node: WAL fill, flush lag, free\ndisk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,\napp DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics\n(export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics\nonly fit org rules.\n",
+        "operationId": "alert_rules.metrics",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "threshold",
+                "event"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "threshold metrics",
+                    "value": {
+                      "metrics": [
+                        {
+                          "aggregations": [
+                            "ratio"
+                          ],
+                          "default": "ratio",
+                          "description": "Share of failed invocations",
+                          "filters": [
+                            "script",
+                            "hook",
+                            "hook_class",
+                            "runtime"
+                          ],
+                          "group_by": [
+                            "script",
+                            "hook",
+                            "hook_class",
+                            "runtime"
+                          ],
+                          "key": "script.error_rate",
+                          "kind": "threshold",
+                          "scope": "env",
+                          "source": "analytics",
+                          "title": "Script error rate",
+                          "unit": "%"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRulesMetricsOutput"
+                }
+              }
+            },
+            "description": "List alert metrics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List alert metrics",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "kind": "threshold",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "threshold metrics"
+          }
+        ],
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/group_types/{group_type}": {
       "patch": {
         "callbacks": {},
@@ -51125,6 +53767,154 @@
         "x-ket-permission": "compliance:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/alert-incidents/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one alert incident with its last 50 notifications (integration, firing/resolved/repeat/summary/test, sent, failed with the error, suppressed or deferred by quiet hours).",
+        "operationId": "alert_incidents.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`inc_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`inc_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one incident",
+                    "value": {
+                      "acked_at": null,
+                      "acked_by": null,
+                      "dedup_key": "alr_01h455vb4pex5vsknk084sn02q|script=checkout-v2",
+                      "deliveries": [
+                        {
+                          "attempts": 1,
+                          "error": null,
+                          "id": "ald_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-12-01T10:02:00Z",
+                          "integration": "ops-ntfy",
+                          "sent_at": "2026-12-01T10:02:01Z",
+                          "status": "sent",
+                          "transition": "firing"
+                        }
+                      ],
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "firing_at": "2026-12-01T10:02:00Z",
+                      "flapping": false,
+                      "id": "inc_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": null,
+                      "labels": {
+                        "script": "checkout-v2"
+                      },
+                      "last_eval_at": "2026-12-01T10:06:00Z",
+                      "last_notified_at": "2026-12-01T10:02:00Z",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "resolved_at": null,
+                      "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "severity": "error",
+                      "source": "ket_rule",
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "state": "firing",
+                      "summary": "ratio script.error_rate = 8.3 % (> 5) over 5 min",
+                      "title": "Checkout script errors · script=checkout-v2",
+                      "value": 8.3
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncident"
+                }
+              }
+            },
+            "description": "Get an incident"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an incident",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "inc_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one incident"
+          }
+        ],
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/reports": {
@@ -85929,6 +88719,172 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/{id}/notify": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends one message (title, text, severity, optional link and dedup key) through a notification_channel\nintegration visible from the scope (Discord, Slack, Teams, email, webhook, PagerDuty, ntfy, Gotify, Matrix,\nMattermost, Telegram, Grafana IRM, Alertmanager, a script job), as scripts do with utils.notify. A failed send is a\nsuccessful call with ok false and the error (credentials masked).\n",
+        "operationId": "integrations.notify",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dedup_key": {
+                    "description": "groups repeats where the channel supports it",
+                    "maxLength": 255,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "severity": {
+                    "description": "default info",
+                    "enum": [
+                      "critical",
+                      "error",
+                      "warning",
+                      "info"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "text": {
+                    "maxLength": 16000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "a link the message carries",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "title",
+                  "text"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.Notify.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "tell the team",
+                    "value": {
+                      "error": null,
+                      "ok": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsNotifyOutput"
+                }
+              }
+            },
+            "description": "Send a notification"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a notification",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ops-slack",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "severity": "info",
+              "text": "checkout v42 is live",
+              "title": "Deploy finished"
+            },
+            "note": "tell the team"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/members/{member_id}": {
       "delete": {
         "callbacks": {},
@@ -92670,6 +95626,148 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/alert-incidents/{id}/resolve": {
+      "post": {
+        "callbacks": {},
+        "description": "Resolves an open incident by hand; routes that send resolves are told. A rule whose condition still holds opens\na new incident at its next evaluation.\n",
+        "operationId": "alert_incidents.resolve",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`inc_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`inc_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertIncidents.Resolve.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "close it",
+                    "value": {
+                      "acked_at": null,
+                      "acked_by": null,
+                      "dedup_key": "alr_01h455vb4pex5vsknk084sn02q|script=checkout-v2",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "firing_at": "2026-12-01T10:02:00Z",
+                      "flapping": false,
+                      "id": "inc_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": null,
+                      "labels": {
+                        "script": "checkout-v2"
+                      },
+                      "last_eval_at": "2026-12-01T10:06:00Z",
+                      "last_notified_at": "2026-12-01T10:02:00Z",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "resolved_at": "2026-12-01T10:20:00Z",
+                      "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "severity": "error",
+                      "source": "ket_rule",
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "state": "resolved",
+                      "summary": "ratio script.error_rate = 8.3 % (> 5) over 5 min",
+                      "title": "Checkout script errors · script=checkout-v2",
+                      "value": 8.3
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncident"
+                }
+              }
+            },
+            "description": "Resolve an incident"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resolve an incident",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "inc_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "close it"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/findings/{id}": {
       "get": {
         "callbacks": {},
@@ -93501,6 +96599,173 @@
         "x-ket-permission": "analytics:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/alert-rules/{id}/mute": {
+      "post": {
+        "callbacks": {},
+        "description": "Mutes an ops alert rule's notifications for minutes (up to 30 days; 0 unmutes). The rule keeps evaluating and\nits incidents keep their states; only deliveries stop.\n",
+        "operationId": "alert_rules.mute",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "minutes": {
+                    "description": "mute this long from now; 0 unmutes",
+                    "maximum": 43200,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "minutes"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertRules.Mute.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "mute for an hour",
+                    "value": {
+                      "aggregation": "ratio",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filters": {
+                        "script": "checkout-*"
+                      },
+                      "for_s": 120,
+                      "group_by": [
+                        "script"
+                      ],
+                      "id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "threshold",
+                      "metric": "script.error_rate",
+                      "muted_until": "2026-12-01T11:00:00Z",
+                      "name": "Checkout script errors",
+                      "no_data": "keep",
+                      "op": ">",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repeat_interval_s": 14400,
+                      "resolve_after": 2,
+                      "routes": [
+                        {
+                          "integration": "ops-ntfy",
+                          "min_severity": "warning",
+                          "notify_resolved": true,
+                          "quiet_hours": null
+                        }
+                      ],
+                      "scope": "environment",
+                      "seeded": false,
+                      "severity": "error",
+                      "threshold": 5,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "window_s": 300
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRule"
+                }
+              }
+            },
+            "description": "Mute an alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Mute an alert rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "alr_01h455vb4pex5vsknk084sn02q",
+              "minutes": 60,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "mute for an hour"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/audit/verify": {
@@ -103476,6 +106741,148 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/alert-incidents/{id}/ack": {
+      "post": {
+        "callbacks": {},
+        "description": "Acknowledges an open incident: repeat notifications stop; the resolve notice still goes out.",
+        "operationId": "alert_incidents.ack",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`inc_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`inc_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertIncidents.Ack.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "someone is on it",
+                    "value": {
+                      "acked_at": "2026-12-01T10:07:00Z",
+                      "acked_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "dedup_key": "alr_01h455vb4pex5vsknk084sn02q|script=checkout-v2",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "firing_at": "2026-12-01T10:02:00Z",
+                      "flapping": false,
+                      "id": "inc_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": null,
+                      "labels": {
+                        "script": "checkout-v2"
+                      },
+                      "last_eval_at": "2026-12-01T10:06:00Z",
+                      "last_notified_at": "2026-12-01T10:02:00Z",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "resolved_at": null,
+                      "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "severity": "error",
+                      "source": "ket_rule",
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "state": "firing",
+                      "summary": "ratio script.error_rate = 8.3 % (> 5) over 5 min",
+                      "title": "Checkout script errors · script=checkout-v2",
+                      "value": 8.3
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncident"
+                }
+              }
+            },
+            "description": "Acknowledge an incident"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Acknowledge an incident",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "inc_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "someone is on it"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/secrets/{name}/reveal": {
       "post": {
         "callbacks": {},
@@ -111981,6 +115388,443 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/alert-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the alert settings of exactly this scope (org, project or environment): default routes (used by rules\nwithout routes) and quiet hours (used by routes without their own). Unset fields fall back env → project → org.\n",
+        "operationId": "alert_settings.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a project's defaults",
+                    "value": {
+                      "default_routes": [
+                        {
+                          "integration": "ops-ntfy",
+                          "min_severity": "warning",
+                          "notify_resolved": true,
+                          "quiet_hours": null
+                        }
+                      ],
+                      "quiet_hours": null,
+                      "scope": "project",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettings"
+                }
+              }
+            },
+            "description": "Get alert settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get alert settings",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a project's defaults"
+          }
+        ],
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets the default routes and/or quiet hours of this scope (org scope needs instance:admin). Omitted fields stay;\nclear_quiet_hours removes the quiet hours, default_routes [] empties the routes.\n",
+        "operationId": "alert_settings.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "clear_quiet_hours": {
+                    "description": "remove this scope's quiet hours",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_routes": {
+                    "description": "routes of rules without their own (replaced whole)",
+                    "items": {
+                      "properties": {
+                        "integration": {
+                          "description": "name of a notification_channel or alert_sink integration",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "min_severity": {
+                          "description": "default warning",
+                          "enum": [
+                            "critical",
+                            "error",
+                            "warning",
+                            "info"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "notify_resolved": {
+                          "description": "send resolves (default: only to channels that resolve natively)",
+                          "nullable": true,
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "quiet_hours": {
+                          "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+                          "nullable": true,
+                          "properties": {
+                            "days": {
+                              "items": {
+                                "enum": [
+                                  "mon",
+                                  "tue",
+                                  "wed",
+                                  "thu",
+                                  "fri",
+                                  "sat",
+                                  "sun"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "except_severity": {
+                              "items": {
+                                "enum": [
+                                  "critical",
+                                  "error",
+                                  "warning",
+                                  "info"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "from": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "mode": {
+                              "enum": [
+                                "suppress",
+                                "defer"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "to": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "tz": {
+                              "description": "IANA zone, default Etc/UTC",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "integration"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "quiet_hours": {
+                    "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+                    "nullable": true,
+                    "properties": {
+                      "days": {
+                        "items": {
+                          "enum": [
+                            "mon",
+                            "tue",
+                            "wed",
+                            "thu",
+                            "fri",
+                            "sat",
+                            "sun"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "except_severity": {
+                        "items": {
+                          "enum": [
+                            "critical",
+                            "error",
+                            "warning",
+                            "info"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "from": {
+                        "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "mode": {
+                        "enum": [
+                          "suppress",
+                          "defer"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "tz": {
+                        "description": "IANA zone, default Etc/UTC",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "quiet nights, summarized in the morning",
+                    "value": {
+                      "default_routes": [
+                        {
+                          "integration": "ops-ntfy",
+                          "min_severity": "warning",
+                          "notify_resolved": true,
+                          "quiet_hours": null
+                        }
+                      ],
+                      "quiet_hours": {
+                        "days": [
+                          "mon",
+                          "tue",
+                          "wed",
+                          "thu",
+                          "fri",
+                          "sat",
+                          "sun"
+                        ],
+                        "except_severity": [
+                          "critical"
+                        ],
+                        "from": "22:00",
+                        "mode": "defer",
+                        "to": "07:00",
+                        "tz": "Europe/Rome"
+                      },
+                      "scope": "project",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettings"
+                }
+              }
+            },
+            "description": "Update alert settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update alert settings",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "quiet_hours": {
+                "from": "22:00",
+                "mode": "defer",
+                "to": "07:00",
+                "tz": "Europe/Rome"
+              }
+            },
+            "note": "quiet nights, summarized in the morning"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/release-health": {
       "get": {
         "callbacks": {},
@@ -115501,7 +119345,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Adds a crash alert rule to the environment (at most 200). It fires when its occurrence filters all hold and any\n(or all, match: all) of its conditions hold: new_issue, regression, frequency {count, window_s}, users {count,\nwindow_s}, priority_at_least {priority} (after crash.report hooks set it), issue_escalating. Each action\n(Discord, Slack, email, signed webhook, PagerDuty, Teams; URLs and keys can name project secrets) sends at most\nonce per issue per action_interval_s (default 30 min). digest: hour, day or week turns the email actions into a\ndigest of new issues. A crash.report script can call ctx.skipAlerts() to replace these alerts.\n",
+        "description": "Adds a crash alert rule to the environment (at most 200). It fires when its occurrence filters all hold and any\n(or all, match: all) of its conditions hold: new_issue, regression, frequency {count, window_s}, users {count,\nwindow_s}, priority_at_least {priority} (after crash.report hooks set it), issue_escalating. Each action\n(Discord, Slack, email, signed webhook, PagerDuty, Teams, an integration by name; URLs and keys can name\nproject secrets) sends at most once per issue per action_interval_s (default 30 min). digest: hour, day or week\nturns the email actions into a digest of new issues. A crash.report script can call ctx.skipAlerts() to replace these alerts.\n",
         "operationId": "crash_alert_rules.create",
         "parameters": [
           {
@@ -115532,7 +119376,7 @@
                     "x-validate": null
                   },
                   "actions": {
-                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, integration {integration (a notification_channel integration name)}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
                     "items": {
                       "additionalProperties": true,
                       "type": "object",
@@ -118709,6 +122553,541 @@
         "x-ket-permission": "projects:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/alert-rules/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Evaluates a threshold rule now without saving it (the fields of alert_rules.create, or id of a saved rule plus\nchanged fields): the metric value per group, whether the condition holds, and the state the rule would move\nto; points adds that many earlier windows for a preview chart. Reads analytics like the minute evaluator.\n",
+        "operationId": "alert_rules.test",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation": {
+                    "description": "one of the metric's aggregations (default its default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "additionalProperties": true,
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "for_s": {
+                    "description": "pending this long before firing (default 0: fire at once)",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "the metric's group-by keys: one incident per group",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "a saved rule (`alr_...`); other fields override it",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "threshold (default): a metric over a window; event: an event metric fires on each event",
+                    "enum": [
+                      "threshold",
+                      "event"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "a key of alert_rules.metrics",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "default: preview",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "no_data": {
+                    "description": "what a window without data counts as (default keep)",
+                    "enum": [
+                      "keep",
+                      "ok",
+                      "alert"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "op": {
+                    "enum": [
+                      ">",
+                      ">=",
+                      "<",
+                      "<=",
+                      "==",
+                      "!="
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "points": {
+                    "description": "earlier windows for a preview chart (default 0)",
+                    "maximum": 24,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repeat_interval_s": {
+                    "description": "re-notify a firing, unacked incident (default 14400; 0 never; else at least 300)",
+                    "maximum": 604800,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resolve_after": {
+                    "description": "clean evaluations before resolving (default 2)",
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "routes": {
+                    "description": "where it notifies; empty uses the scope's default routes (alert_settings)",
+                    "items": {
+                      "properties": {
+                        "integration": {
+                          "description": "name of a notification_channel or alert_sink integration",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "min_severity": {
+                          "description": "default warning",
+                          "enum": [
+                            "critical",
+                            "error",
+                            "warning",
+                            "info"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "notify_resolved": {
+                          "description": "send resolves (default: only to channels that resolve natively)",
+                          "nullable": true,
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "quiet_hours": {
+                          "description": "a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through",
+                          "nullable": true,
+                          "properties": {
+                            "days": {
+                              "items": {
+                                "enum": [
+                                  "mon",
+                                  "tue",
+                                  "wed",
+                                  "thu",
+                                  "fri",
+                                  "sat",
+                                  "sun"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "except_severity": {
+                              "items": {
+                                "enum": [
+                                  "critical",
+                                  "error",
+                                  "warning",
+                                  "info"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "from": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "mode": {
+                              "enum": [
+                                "suppress",
+                                "defer"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "to": {
+                              "pattern": "^[0-2][0-9]:[0-5][0-9]$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "tz": {
+                              "description": "IANA zone, default Etc/UTC",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "integration"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "severity": {
+                    "description": "default warning",
+                    "enum": [
+                      "critical",
+                      "error",
+                      "warning",
+                      "info"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "window_s": {
+                    "description": "default 300",
+                    "maximum": 86400,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertRules.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "preview a new rule",
+                    "value": {
+                      "aggregation": "ratio",
+                      "groups": [
+                        {
+                          "condition": true,
+                          "labels": {
+                            "script": "checkout-v2"
+                          },
+                          "state": "firing",
+                          "value": 8.3
+                        }
+                      ],
+                      "metric": "script.error_rate",
+                      "series": [
+                        {
+                          "at": "2026-12-01T09:55:00Z",
+                          "groups": [
+                            {
+                              "labels": {
+                                "script": "checkout-v2"
+                              },
+                              "value": 2.0
+                            }
+                          ]
+                        },
+                        {
+                          "at": "2026-12-01T10:00:00Z",
+                          "groups": [
+                            {
+                              "labels": {
+                                "script": "checkout-v2"
+                              },
+                              "value": 8.3
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRulesTestOutput"
+                }
+              }
+            },
+            "description": "Preview an alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview an alert rule",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "group_by": [
+                "script"
+              ],
+              "metric": "script.error_rate",
+              "op": ">",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "points": 1,
+              "threshold": 5
+            },
+            "note": "preview a new rule"
+          }
+        ],
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/alert-incidents/{id}/notify-test": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends a test notification of an incident through one integration, or through every route of its rule, ignoring\nquiet hours. The deliveries are queued; their outcome shows on alert_incidents.get.\n",
+        "operationId": "alert_incidents.notify_test",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`inc_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`inc_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "send only through this integration (a name)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AlertIncidents.NotifyTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "check a channel",
+                    "value": {
+                      "deliveries": [
+                        {
+                          "attempts": 0,
+                          "error": null,
+                          "id": "ald_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-12-01T10:02:00Z",
+                          "integration": "ops-ntfy",
+                          "sent_at": null,
+                          "status": "pending",
+                          "transition": "test"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentsNotifyTestOutput"
+                }
+              }
+            },
+            "description": "Send a test notification"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a test notification",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "inc_01h455vb4pex5vsknk084sn02q",
+              "integration": "ops-ntfy",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "check a channel"
+          }
+        ],
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/webhooks": {
@@ -122434,7 +126813,7 @@
                     "x-validate": null
                   },
                   "actions": {
-                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, integration {integration (a notification_channel integration name)}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
                     "items": {
                       "additionalProperties": true,
                       "type": "object",
