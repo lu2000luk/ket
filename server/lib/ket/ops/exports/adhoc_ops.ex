@@ -191,7 +191,7 @@ defmodule Ket.Ops.Exports.Download do
     description: """
     Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a
     succeeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days). The creator of an
-    insights.export file needs only insights:read.
+    insights.export file needs only insights:read; an unmasked one (made with pii:read) needs pii:read.
     """,
     permission: "data:export",
     scope: :environment,
@@ -214,7 +214,32 @@ defmodule Ket.Ops.Exports.Download do
     ]
 
   @impl true
-  def run(_actor, input, opts), do: Ket.Pipelines.adhoc_download(opts[:target], input.id)
+  def run(_actor, input, opts) do
+    t = opts[:target]
+
+    with :ok <- unmasked_ok(t, input.id, opts[:mask_pii]),
+         do: Ket.Pipelines.adhoc_download(t, input.id)
+  end
+
+  # 15 §6.6: an insights.export file written without masking (its creator had pii:read) needs pii:read to download
+  defp unmasked_ok(_t, _id, nil), do: :ok
+
+  defp unmasked_ok(t, id, _mask) do
+    case Ket.Pipelines.get_adhoc(t, id) do
+      {:ok, %{source: %{"kind" => "insight_file"} = s}} ->
+        if s["mask"] == nil, do: unmasked(), else: :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp unmasked do
+    {:error,
+     Ket.Error.new(:forbidden, "this file is not masked: it needs pii:read", %{
+       permission: "pii:read"
+     })}
+  end
 
   @impl true
   def self_service?(actor, input, target), do: Adhoc.own_file?(actor, input, target)

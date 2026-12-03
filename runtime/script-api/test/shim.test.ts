@@ -1241,13 +1241,14 @@ describe("insights (15 §10)", () => {
       t: {
         columns: table.columns,
         data: table.rows,
-        meta: { name: "x.json", rows: 1, truncated: false, exportId: "exr_2" },
+        meta: { name: "x.json", rows: 1, truncated: false },
       },
       code: "unavailable",
     });
     expect(seen.find((s) => s.op === "insights.export")?.args).toMatchObject({
       insight_id: "ins_1",
       format: "json",
+      store: false,
       variables: { date_from: "2026-01-01" },
     });
   });
