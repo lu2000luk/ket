@@ -73,7 +73,8 @@ defmodule Ket.Ops.Backups.Download do
     with :ok <- Schemas.export(actor, target),
          {:ok, row} <- Schemas.row(actor, target, input.backup_id),
          {:ok, link} <- Ket.Backups.Transfer.download_url(row) do
-      {:ok, %{link | expires_at: DateTime.to_iso8601(link.expires_at)}, %{"backup_id" => [nil, row.id]}}
+      {:ok, %{link | expires_at: DateTime.to_iso8601(link.expires_at)},
+       %{"backup_id" => [nil, row.id]}}
     end
   end
 end
@@ -151,7 +152,8 @@ defmodule Ket.Ops.Backups.UploadUrl do
     with :ok <- Schemas.export(actor, target),
          :ok <- Schemas.admin(actor, target, :instance, nil),
          {:ok, link} <- Ket.Backups.Transfer.upload_url(target.org_id, Schemas.actor(actor)) do
-      {:ok, %{link | expires_at: DateTime.to_iso8601(link.expires_at)}, %{"upload_id" => [nil, link.upload_id]}}
+      {:ok, %{link | expires_at: DateTime.to_iso8601(link.expires_at)},
+       %{"upload_id" => [nil, link.upload_id]}}
     end
   end
 end
@@ -176,7 +178,10 @@ defmodule Ket.Ops.Backups.Verify do
           enum: ["header", "full", "deep"],
           description: "header (default, now), full or deep (queued)"
         },
-        passphrase: %Schema{type: :string, description: "header: checks the MAC of a passphrase-only file"}
+        passphrase: %Schema{
+          type: :string,
+          description: "header: checks the MAC of a passphrase-only file"
+        }
       },
       required: [:org_id, :backup_id],
       additionalProperties: false
@@ -221,7 +226,8 @@ defmodule Ket.Ops.Backups.Verify do
           else: queue(row, level)
 
       with {:ok, row} <- result,
-           do: {:ok, Schemas.render(row), %{"backup_id" => [nil, row.id], "level" => [nil, level]}}
+           do:
+             {:ok, Schemas.render(row), %{"backup_id" => [nil, row.id], "level" => [nil, level]}}
     end
   end
 

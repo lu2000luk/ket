@@ -21,6 +21,7 @@ defmodule Ket.Pipelines.Sign do
     region = creds[:region] || region(uri.host)
     scope = "#{date}/#{region}/s3/aws4_request"
     host = if uri.port in [nil, 80, 443], do: uri.host, else: "#{uri.host}:#{uri.port}"
+
     payload =
       cond do
         opts[:unsigned] -> "UNSIGNED-PAYLOAD"

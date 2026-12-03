@@ -46,7 +46,8 @@ defmodule Ket.Backups.Plans do
   `destination`, `include`, `compression`, `encryption`, `passphrase`, `schedule`, `timezone`, `retention`,
   `verify`, `download_ttl_h`, `enabled`).
   """
-  @spec create(map(), map(), String.t(), DateTime.t()) :: {:ok, Plan.t()} | {:error, Ket.Error.t()}
+  @spec create(map(), map(), String.t(), DateTime.t()) ::
+          {:ok, Plan.t()} | {:error, Ket.Error.t()}
   def create(scope, attrs, created_by, now \\ DateTime.utc_now()) do
     base = %Plan{
       id: Ket.ID.generate("bpl"),
@@ -75,7 +76,11 @@ defmodule Ket.Backups.Plans do
   @doc "Soft-deletes a plan; its backups stay in the catalog and at their destination."
   @spec delete(Plan.t()) :: {:ok, Plan.t()}
   def delete(%Plan{} = plan),
-    do: {:ok, plan |> Ecto.Changeset.change(deleted_at: DateTime.utc_now(), enabled: false) |> Repo.update!()}
+    do:
+      {:ok,
+       plan
+       |> Ecto.Changeset.change(deleted_at: DateTime.utc_now(), enabled: false)
+       |> Repo.update!()}
 
   # --- validation -------------------------------------------------------------------------------------------------
 
@@ -162,7 +167,8 @@ defmodule Ket.Backups.Plans do
     end
   end
 
-  defp schedule(cron, tz) when cron in [nil, ""], do: with({:ok, tz} <- timezone(tz), do: {:ok, nil, tz})
+  defp schedule(cron, tz) when cron in [nil, ""],
+    do: with({:ok, tz} <- timezone(tz), do: {:ok, nil, tz})
 
   defp schedule(cron, tz) do
     case Schedules.check(cron, timezone_name(tz)) do
@@ -242,16 +248,22 @@ defmodule Ket.Backups.Plans do
 
   defp scheduled_passphrase(nil, _spec, _enc), do: :ok
 
-  defp scheduled_passphrase(_expr, %{"encryption" => e}, nil) when e in ["passphrase", "keyring+passphrase"],
-    do: invalid("a scheduled passphrase plan needs its passphrase")
+  defp scheduled_passphrase(_expr, %{"encryption" => e}, nil)
+       when e in ["passphrase", "keyring+passphrase"],
+       do: invalid("a scheduled passphrase plan needs its passphrase")
 
   defp scheduled_passphrase(_expr, _spec, _enc), do: :ok
 
   defp native(plan, %{"include" => %{"analytics" => "native"}}, dest) do
     cond do
-      plan.scope != "instance" -> invalid("native analytics backups are instance-scope only")
-      dest["kind"] != "integration" -> invalid("native analytics backups need an S3 or R2 destination")
-      true -> :ok
+      plan.scope != "instance" ->
+        invalid("native analytics backups are instance-scope only")
+
+      dest["kind"] != "integration" ->
+        invalid("native analytics backups need an S3 or R2 destination")
+
+      true ->
+        :ok
     end
   end
 
@@ -306,7 +318,9 @@ defmodule Ket.Backups.Plans do
   def due(col, now) when col in [:next_run_at, :next_verify_at] do
     Repo.all(
       from(p in Plan,
-        where: p.enabled and is_nil(p.deleted_at) and not is_nil(field(p, ^col)) and field(p, ^col) <= ^now
+        where:
+          p.enabled and is_nil(p.deleted_at) and not is_nil(field(p, ^col)) and
+            field(p, ^col) <= ^now
       )
     )
   end

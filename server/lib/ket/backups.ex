@@ -226,7 +226,9 @@ defmodule Ket.Backups do
   def run(id, spec, opts \\ []) do
     result =
       case native_target(id, spec, opts) do
-        {:ok, opts} -> Run.run(id, spec, opts)
+        {:ok, opts} ->
+          Run.run(id, spec, opts)
+
         {:error, e} ->
           fail(id, e.message)
           {:error, e}
@@ -235,15 +237,33 @@ defmodule Ket.Backups do
     Lifecycle.after_run(result, id, spec, opts)
   end
 
-  defp native_target(id, %{"include" => %{"analytics" => "native"}, "destination" => %{"kind" => "integration"} = d}, opts) do
+  defp native_target(
+         id,
+         %{
+           "include" => %{"analytics" => "native"},
+           "destination" => %{"kind" => "integration"} = d
+         },
+         opts
+       ) do
     row = Ket.Repo.get!(Backup, id)
 
     with {:ok, s3} <- Destination.store(%{org_id: row.org_id, project_id: nil, env_id: nil}, d) do
       if s3.profile == :hf do
-        {:error, Ket.Error.new(:invalid_input, "native analytics backups are not offered for Hugging Face buckets")}
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "native analytics backups are not offered for Hugging Face buckets"
+         )}
       else
         url = S3.base_url(s3) <> if(s3.prefix == "", do: "", else: "/" <> s3.prefix)
-        target = %{url: url, access_key_id: s3.key, secret_access_key: s3.secret, region: s3.region}
+
+        target = %{
+          url: url,
+          access_key_id: s3.key,
+          secret_access_key: s3.secret,
+          region: s3.region
+        }
+
         {:ok, Keyword.put_new(opts, :native_target, target)}
       end
     end
@@ -252,7 +272,8 @@ defmodule Ket.Backups do
   defp native_target(_id, _spec, opts), do: {:ok, opts}
 
   @doc "Starts a run of `plan` now (Op `backup_plans.run_now`, the scheduler): a catalog row and its job."
-  @spec run_plan(Ket.Backups.Plan.t(), String.t(), keyword) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
+  @spec run_plan(Ket.Backups.Plan.t(), String.t(), keyword) ::
+          {:ok, Backup.t()} | {:error, Ket.Error.t()}
   def run_plan(plan, created_by, opts \\ []) do
     spec = Plans.spec(plan)
 
@@ -272,10 +293,12 @@ defmodule Ket.Backups do
     end
   end
 
-  defp passphrase_at_hand(%{"encryption" => e} = spec) when e in ["passphrase", "keyring+passphrase"] do
+  defp passphrase_at_hand(%{"encryption" => e} = spec)
+       when e in ["passphrase", "keyring+passphrase"] do
     if spec["passphrase"] || spec["plan_passphrase"],
       do: :ok,
-      else: {:error, Ket.Error.new(:invalid_input, "this plan stores no passphrase: pass passphrase")}
+      else:
+        {:error, Ket.Error.new(:invalid_input, "this plan stores no passphrase: pass passphrase")}
   end
 
   defp passphrase_at_hand(_spec), do: :ok

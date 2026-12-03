@@ -46,7 +46,11 @@ defmodule Ket.Backups.Jobs.Tick do
         plan.id
       end
 
-    %{runs: Enum.reject(runs, &is_nil/1), verifies: verifies, expired: Lifecycle.expire_downloads(now)}
+    %{
+      runs: Enum.reject(runs, &is_nil/1),
+      verifies: verifies,
+      expired: Lifecycle.expire_downloads(now)
+    }
   end
 
   # instance backups are catalogued under the owner's org: the oldest one

@@ -46,18 +46,28 @@ defmodule Ket.Backups.Retention do
   @spec keep([map()], map(), String.t()) :: MapSet.t()
   def keep(backups, retention, tz \\ "Etc/UTC") do
     r = Map.merge(@defaults, retention || %{})
-    sorted = backups |> Enum.map(&{&1, local(&1.at, tz)}) |> Enum.sort_by(&elem(&1, 1), {:desc, NaiveDateTime})
+
+    sorted =
+      backups
+      |> Enum.map(&{&1, local(&1.at, tz)})
+      |> Enum.sort_by(&elem(&1, 1), {:desc, NaiveDateTime})
 
     last = sorted |> Enum.take(r["keep_last"]) |> Enum.map(&elem(&1, 0).id)
 
     buckets = [
       {r["daily"], &NaiveDateTime.to_date/1},
-      {r["weekly"], &(&1 |> NaiveDateTime.to_date() |> Date.to_erl() |> :calendar.iso_week_number())},
+      {r["weekly"],
+       &(&1 |> NaiveDateTime.to_date() |> Date.to_erl() |> :calendar.iso_week_number())},
       {r["monthly"], &{&1.year, &1.month}},
       {r["yearly"], & &1.year}
     ]
 
-    for({n, bucket} <- buckets, id <- newest_per(sorted, bucket, n), into: MapSet.new(last), do: id)
+    for(
+      {n, bucket} <- buckets,
+      id <- newest_per(sorted, bucket, n),
+      into: MapSet.new(last),
+      do: id
+    )
   end
 
   # the newest backup of each of the `n` most recent buckets (sorted is newest first)

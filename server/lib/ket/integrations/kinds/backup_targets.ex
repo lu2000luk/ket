@@ -82,11 +82,17 @@ defmodule Ket.Integrations.Kinds.BackupTargets do
 
   # two 5 MiB parts that complete (then deleted) and an upload that aborts cleanly (13 §6.3)
   defp multipart(s3, key) do
-    path = Path.join(System.tmp_dir!(), "ket-probe-" <> Base.encode16(:crypto.strong_rand_bytes(6)))
+    path =
+      Path.join(System.tmp_dir!(), "ket-probe-" <> Base.encode16(:crypto.strong_rand_bytes(6)))
+
     File.write!(path, :binary.copy(<<0>>, 2 * @probe_part))
 
     try do
-      with :ok <- step("multipart", S3.upload_file(s3, key <> ".mp", path, multipart: true, part_size: @probe_part)),
+      with :ok <-
+             step(
+               "multipart",
+               S3.upload_file(s3, key <> ".mp", path, multipart: true, part_size: @probe_part)
+             ),
            :ok <- step("multipart delete", S3.delete(s3, key <> ".mp")),
            {:ok, id} <- step_value("multipart abort", S3.create_multipart(s3, key <> ".abort")),
            :ok <- step("multipart abort", S3.abort_multipart(s3, key <> ".abort", id)),
@@ -156,7 +162,13 @@ defmodule Ket.Integrations.Kinds.BackupTargets do
 
   @doc false
   def endpoint(desc),
-    do: %{"type" => "string", "format" => "uri", "title" => "Endpoint", "maxLength" => 2048, "description" => desc}
+    do: %{
+      "type" => "string",
+      "format" => "uri",
+      "title" => "Endpoint",
+      "maxLength" => 2048,
+      "description" => desc
+    }
 end
 
 defmodule Ket.Integrations.Kinds.BackupTargets.S3 do
@@ -165,7 +177,8 @@ defmodule Ket.Integrations.Kinds.BackupTargets.S3 do
 
   use BackupTargets,
     title: "S3-compatible storage",
-    description: "Backups to an S3 bucket: AWS, MinIO, Garage, SeaweedFS, Backblaze B2 or GCS interop.",
+    description:
+      "Backups to an S3 bucket: AWS, MinIO, Garage, SeaweedFS, Backblaze B2 or GCS interop.",
     schema: %{
       "type" => "object",
       "properties" =>
@@ -173,7 +186,12 @@ defmodule Ket.Integrations.Kinds.BackupTargets.S3 do
         |> Map.merge(BackupTargets.credentials(nil))
         |> Map.merge(%{
           "endpoint" => BackupTargets.endpoint("Empty for AWS (by region)"),
-          "region" => %{"type" => "string", "title" => "Region", "maxLength" => 64, "default" => "us-east-1"},
+          "region" => %{
+            "type" => "string",
+            "title" => "Region",
+            "maxLength" => 64,
+            "default" => "us-east-1"
+          },
           "path_style" => %{
             "type" => "boolean",
             "title" => "Path-style addressing",
@@ -226,12 +244,15 @@ defmodule Ket.Integrations.Kinds.BackupTargets.HFBucket do
 
   use BackupTargets,
     title: "Hugging Face Storage Bucket",
-    description: "Backups to a private Hugging Face Storage Bucket through its S3-compatible gateway.",
+    description:
+      "Backups to a private Hugging Face Storage Bucket through its S3-compatible gateway.",
     schema: %{
       "type" => "object",
       "properties" =>
         BackupTargets.common()
-        |> Map.merge(BackupTargets.credentials("HFAK… key generated from a Hugging Face access token"))
+        |> Map.merge(
+          BackupTargets.credentials("HFAK… key generated from a Hugging Face access token")
+        )
         |> Map.merge(%{
           "namespace" => %{
             "type" => "string",

@@ -21,7 +21,11 @@ defmodule Ket.Ops.Backups.Schemas do
       type: :object,
       properties: %{
         id: %Schema{type: :string, description: "`bkp_…`"},
-        plan_id: %Schema{type: :string, nullable: true, description: "`bpl_…`, null for ad-hoc backups"},
+        plan_id: %Schema{
+          type: :string,
+          nullable: true,
+          description: "`bpl_…`, null for ad-hoc backups"
+        },
         scope: %Schema{type: :string, enum: ["instance", "org", "project", "env"]},
         org_id: %Schema{type: :string, nullable: true},
         project_id: %Schema{type: :string, nullable: true},
@@ -153,8 +157,14 @@ defmodule Ket.Ops.Backups.Schemas do
               "node, instance admin) or integration (an s3, r2 or hf_bucket install)"
         },
         path: %Schema{type: :string, description: "local: an absolute directory on the node"},
-        integration_id: %Schema{type: :string, description: "integration: the install (`int_…` or name)"},
-        prefix: %Schema{type: :string, description: "integration: a folder under the install's prefix"}
+        integration_id: %Schema{
+          type: :string,
+          description: "integration: the install (`int_…` or name)"
+        },
+        prefix: %Schema{
+          type: :string,
+          description: "integration: a folder under the install's prefix"
+        }
       },
       required: [:kind]
     }
@@ -183,7 +193,8 @@ defmodule Ket.Ops.Backups.Schemas do
   @doc false
   # the instance scope and a directory on the node are instance-admin matters (13 §6.6, §10)
   def admin(actor, target, scope_kind, destination) do
-    needs? = scope_kind in [:instance, "instance"] or get_in(destination || %{}, ["kind"]) == "local"
+    needs? =
+      scope_kind in [:instance, "instance"] or get_in(destination || %{}, ["kind"]) == "local"
 
     if needs? and not Ket.Authz.can?(actor, "instance:admin", %{org_id: target.org_id}),
       do:
@@ -197,7 +208,8 @@ defmodule Ket.Ops.Backups.Schemas do
   def export(actor, target) do
     if Ket.Authz.can?(actor, "data:export", %{org_id: target.org_id}),
       do: :ok,
-      else: {:error, Ket.Error.new(:forbidden, "downloading or uploading backups needs data:export")}
+      else:
+        {:error, Ket.Error.new(:forbidden, "downloading or uploading backups needs data:export")}
   end
 
   @doc false

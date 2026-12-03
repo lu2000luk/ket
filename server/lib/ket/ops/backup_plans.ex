@@ -35,7 +35,10 @@ defmodule Ket.Ops.BackupPlans.Schemas do
           level: %Schema{type: :integer, description: "zstd 1-19, gzip 1-9"}
         }
       },
-      encryption: %Schema{type: :string, enum: ["none", "keyring", "passphrase", "keyring+passphrase"]},
+      encryption: %Schema{
+        type: :string,
+        enum: ["none", "keyring", "passphrase", "keyring+passphrase"]
+      },
       passphrase: %Schema{
         type: :string,
         minLength: 12,
@@ -50,14 +53,18 @@ defmodule Ket.Ops.BackupPlans.Schemas do
       retention: %Schema{
         type: :object,
         additionalProperties: false,
-        description: "GFS: newest keep_last, plus the newest per day/ISO week/month/year for that many",
+        description:
+          "GFS: newest keep_last, plus the newest per day/ISO week/month/year for that many",
         properties: %{
           keep_last: %Schema{type: :integer, minimum: 0},
           daily: %Schema{type: :integer, minimum: 0},
           weekly: %Schema{type: :integer, minimum: 0},
           monthly: %Schema{type: :integer, minimum: 0},
           yearly: %Schema{type: :integer, minimum: 0},
-          include_manual: %Schema{type: :boolean, description: "manual runs count too (default false)"}
+          include_manual: %Schema{
+            type: :boolean,
+            description: "manual runs count too (default false)"
+          }
         }
       },
       verify: %Schema{
@@ -65,7 +72,11 @@ defmodule Ket.Ops.BackupPlans.Schemas do
         additionalProperties: false,
         properties: %{
           after_upload: %Schema{type: :string, enum: ["none", "header", "full"]},
-          deep_cron: %Schema{type: :string, nullable: true, description: "weekly deep check; empty = off"}
+          deep_cron: %Schema{
+            type: :string,
+            nullable: true,
+            description: "weekly deep check; empty = off"
+          }
         }
       },
       download_ttl_h: %Schema{type: :integer, minimum: 1, maximum: 720},
@@ -88,7 +99,10 @@ defmodule Ket.Ops.BackupPlans.Schemas do
         include: %Schema{type: :object, additionalProperties: true},
         compression: %Schema{type: :object, additionalProperties: true},
         encryption: %Schema{type: :string},
-        passphrase_set: %Schema{type: :boolean, description: "a passphrase is stored (never returned)"},
+        passphrase_set: %Schema{
+          type: :boolean,
+          description: "a passphrase is stored (never returned)"
+        },
         schedule: %Schema{type: :string, nullable: true},
         timezone: %Schema{type: :string},
         retention: %Schema{type: :object, additionalProperties: true},
@@ -120,7 +134,9 @@ defmodule Ket.Ops.BackupPlans.Schemas do
   @doc false
   def render(%Plan{} = p) do
     last =
-      Ket.Repo.one(from(b in Backup, where: b.plan_id == ^p.id, order_by: [desc: b.started_at], limit: 1))
+      Ket.Repo.one(
+        from(b in Backup, where: b.plan_id == ^p.id, order_by: [desc: b.started_at], limit: 1)
+      )
 
     %{
       id: p.id,
@@ -172,7 +188,12 @@ defmodule Ket.Ops.BackupPlans.Schemas do
           project_id: nil,
           env_id: nil,
           destination: %{"kind" => "integration", "integration_id" => "backups-r2"},
-          include: %{"analytics" => "logical", "objects" => true, "request_traces" => false, "keyring" => false},
+          include: %{
+            "analytics" => "logical",
+            "objects" => true,
+            "request_traces" => false,
+            "keyring" => false
+          },
           compression: %{"algo" => "zstd", "level" => 3},
           encryption: "keyring",
           passphrase_set: false,
@@ -334,7 +355,8 @@ defmodule Ket.Ops.BackupPlans.Get do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, plan} <- Schemas.get(actor, opts[:target], input.plan_id), do: {:ok, Schemas.render(plan)}
+    with {:ok, plan} <- Schemas.get(actor, opts[:target], input.plan_id),
+         do: {:ok, Schemas.render(plan)}
   end
 end
 
@@ -429,7 +451,10 @@ defmodule Ket.Ops.BackupPlans.Update do
       title: "BackupPlansUpdateInput",
       type: :object,
       properties:
-        Map.merge(Schemas.fields(), %{org_id: B.org_id(), plan_id: %Schema{type: :string, description: "`bpl_…`"}}),
+        Map.merge(Schemas.fields(), %{
+          org_id: B.org_id(),
+          plan_id: %Schema{type: :string, description: "`bpl_…`"}
+        }),
       required: [:org_id, :plan_id],
       additionalProperties: false
     })
@@ -456,7 +481,17 @@ defmodule Ket.Ops.BackupPlans.Update do
     examples: [
       %{
         input: %{org_id: B.ids().org, plan_id: Schemas.bpl(), retention: %{daily: 14}},
-        output: Schemas.example(%{retention: %{"keep_last" => 3, "daily" => 14, "weekly" => 4, "monthly" => 6, "yearly" => 0, "include_manual" => false}}),
+        output:
+          Schemas.example(%{
+            retention: %{
+              "keep_last" => 3,
+              "daily" => 14,
+              "weekly" => 4,
+              "monthly" => 6,
+              "yearly" => 0,
+              "include_manual" => false
+            }
+          }),
         note: "keep two weeks of dailies"
       }
     ]
@@ -620,7 +655,10 @@ defmodule Ket.Ops.BackupPlans.Rescan do
       type: :object,
       properties: %{
         files: %Schema{type: :integer, description: ".ketbak files at the destination"},
-        added: %Schema{type: :integer, description: "files the catalog did not know (source discovered)"},
+        added: %Schema{
+          type: :integer,
+          description: "files the catalog did not know (source discovered)"
+        },
         skipped: %Schema{type: :integer, description: "files whose header could not be read"}
       },
       required: [:files, :added, :skipped]

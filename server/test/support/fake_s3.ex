@@ -12,6 +12,7 @@ defmodule Ket.Test.FakeS3 do
   `start/1` returns `%{server, port, endpoint, cdn}`; the store is an Agent. `fail/4` makes the next `n` calls of
   an operation answer `status` (with `Retry-After: 0` for 429/503). `log/1` lists `{op, details}` in order.
   """
+  use Boundary, check: [in: false, out: false]
   import Plug.Conn
 
   @doc "Starts a fake. Opts: `mode`, `buckets` (default `[\"ket\"]`), `min_part` (default 5 MiB), `key`."
@@ -94,7 +95,13 @@ defmodule Ket.Test.FakeS3 do
 
   defp s3(conn, agent, st, bucket, key) do
     op = op(conn, key)
-    log(agent, op, %{host: conn.host, headers: Map.new(conn.req_headers), query: conn.query_params})
+
+    log(agent, op, %{
+      host: conn.host,
+      headers: Map.new(conn.req_headers),
+      query: conn.query_params
+    })
+
     injected = take_failure(agent, op)
 
     cond do
@@ -205,7 +212,12 @@ defmodule Ket.Test.FakeS3 do
   defp handle(:create, conn, agent, _st, bucket, key) do
     id = Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
     Agent.update(agent, &put_in(&1.uploads[id], %{key: "#{bucket}/#{key}", parts: %{}}))
-    send_resp(conn, 200, "<InitiateMultipartUploadResult><UploadId>#{id}</UploadId></InitiateMultipartUploadResult>")
+
+    send_resp(
+      conn,
+      200,
+      "<InitiateMultipartUploadResult><UploadId>#{id}</UploadId></InitiateMultipartUploadResult>"
+    )
   end
 
   defp handle(:upload_part, conn, agent, st, _bucket, _key) do
@@ -225,14 +237,24 @@ defmodule Ket.Test.FakeS3 do
     id = conn.query_params["uploadId"]
 
     with %{} = up <- st.uploads[id],
-         numbers = Regex.scan(~r{<PartNumber>(\d+)</PartNumber>}, conn.assigns.body) |> Enum.map(&String.to_integer(Enum.at(&1, 1))),
+         numbers =
+           Regex.scan(~r{<PartNumber>(\d+)</PartNumber>}, conn.assigns.body)
+           |> Enum.map(&String.to_integer(Enum.at(&1, 1))),
          parts = Enum.map(numbers, &up.parts[&1]),
          :ok <- complete_ok(st, parts) do
       Agent.update(agent, fn s ->
-        %{s | objects: Map.put(s.objects, up.key, IO.iodata_to_binary(parts)), uploads: Map.delete(s.uploads, id)}
+        %{
+          s
+          | objects: Map.put(s.objects, up.key, IO.iodata_to_binary(parts)),
+            uploads: Map.delete(s.uploads, id)
+        }
       end)
 
-      send_resp(conn, 200, "<CompleteMultipartUploadResult><ETag>\"x\"</ETag></CompleteMultipartUploadResult>")
+      send_resp(
+        conn,
+        200,
+        "<CompleteMultipartUploadResult><ETag>\"x\"</ETag></CompleteMultipartUploadResult>"
+      )
     else
       nil -> error(conn, 404, "NoSuchUpload")
       {:error, code} -> error(conn, 400, code)

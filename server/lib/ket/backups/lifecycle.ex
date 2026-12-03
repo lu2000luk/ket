@@ -70,7 +70,13 @@ defmodule Ket.Backups.Lifecycle do
 
         case verify_upload(s3, row, file, level, spec["passphrase"]) do
           :ok ->
-            {:ok, update(row, status: final, verify_level: level, verify_status: "ok", verified_at: now())}
+            {:ok,
+             update(row,
+               status: final,
+               verify_level: level,
+               verify_status: "ok",
+               verified_at: now()
+             )}
 
           {:error, e} ->
             row = update(row, verify_level: level, verify_status: "failed", verified_at: now())
@@ -95,7 +101,11 @@ defmodule Ket.Backups.Lifecycle do
   defp upload(s3, row, file, opts) do
     started = System.monotonic_time(:millisecond)
     result = Destination.upload(s3, row, file, opts[:upload] || [])
-    Logger.info("backup #{row.id} uploaded in #{System.monotonic_time(:millisecond) - started} ms")
+
+    Logger.info(
+      "backup #{row.id} uploaded in #{System.monotonic_time(:millisecond) - started} ms"
+    )
+
     result
   end
 
@@ -116,9 +126,14 @@ defmodule Ket.Backups.Lifecycle do
 
   defp head(s3, key, size) do
     case S3.head(s3, key) do
-      {:ok, %{size: ^size}} = ok -> ok
-      {:ok, %{size: other}} -> mismatch("the stored file has #{inspect(other)} bytes, #{size} were written")
-      e -> e
+      {:ok, %{size: ^size}} = ok ->
+        ok
+
+      {:ok, %{size: other}} ->
+        mismatch("the stored file has #{inspect(other)} bytes, #{size} were written")
+
+      e ->
+        e
     end
   end
 
@@ -134,14 +149,19 @@ defmodule Ket.Backups.Lifecycle do
     {:ok, info} = Format.read_header({:binary, local})
     hash = fn d, h -> :crypto.hash_update(h, d) end
 
-    with {:ok, h, _} <- S3.stream(s3, key, :crypto.hash_init(:sha256), hash, range: {Format.region_size(), nil}) do
-      if "sha256:" <> Base.encode16(:crypto.hash_final(h), case: :lower) == info.header["processedHash"],
-        do: :ok,
-        else: mismatch("processedHash of the stored body does not match")
+    with {:ok, h, _} <-
+           S3.stream(s3, key, :crypto.hash_init(:sha256), hash,
+             range: {Format.region_size(), nil}
+           ) do
+      if "sha256:" <> Base.encode16(:crypto.hash_final(h), case: :lower) ==
+           info.header["processedHash"],
+         do: :ok,
+         else: mismatch("processedHash of the stored body does not match")
     end
   end
 
-  defp mismatch(message), do: {:error, Ket.Error.new(:backup_hash_mismatch, "verification: " <> message)}
+  defp mismatch(message),
+    do: {:error, Ket.Error.new(:backup_hash_mismatch, "verification: " <> message)}
 
   # --- events and metrics -----------------------------------------------------------------------------------------
 
@@ -149,7 +169,10 @@ defmodule Ket.Backups.Lifecycle do
     plan = row.plan_id && Repo.get(Plan, row.plan_id)
     emit(type, row, plan)
 
-    duration = if row.finished_at, do: DateTime.diff(row.finished_at, row.started_at, :millisecond) / 1000, else: 0
+    duration =
+      if row.finished_at,
+        do: DateTime.diff(row.finished_at, row.started_at, :millisecond) / 1000,
+        else: 0
 
     :telemetry.execute(
       [:ket, :backup, :finish],
@@ -157,14 +180,20 @@ defmodule Ket.Backups.Lifecycle do
       %{plan: row.plan_id || "adhoc", status: row.status, ok: row.status in @ok}
     )
 
-    for {kind, n} <- [raw: row.raw_bytes, processed: row.processed_bytes], n,
+    for {kind, n} <- [raw: row.raw_bytes, processed: row.processed_bytes],
+        n,
         do: :telemetry.execute([:ket, :backup, :bytes], %{bytes: n}, %{kind: kind})
   end
 
   @doc "Queues org webhook event `type` for `row` (of `plan`, or nil)."
   @spec emit(String.t(), Backup.t(), Plan.t() | nil) :: :ok
   def emit(type, row, plan) do
-    Ket.Webhooks.enqueue_org(type, row.org_id, %Ket.Actor{kind: :system, id: "system"}, object(row, plan))
+    Ket.Webhooks.enqueue_org(
+      type,
+      row.org_id,
+      %Ket.Actor{kind: :system, id: "system"},
+      object(row, plan)
+    )
   end
 
   defp object(row, plan) do
@@ -196,7 +225,8 @@ defmodule Ket.Backups.Lifecycle do
   @spec verify(Backup.t(), String.t(), keyword()) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
   def verify(row, level, opts \\ [])
 
-  def verify(%Backup{status: s} = row, level, opts) when s in @ok and level in ~w(header full deep) do
+  def verify(%Backup{status: s} = row, level, opts)
+      when s in @ok and level in ~w(header full deep) do
     result = with_file(row, level, opts, &check(&1, level, opts))
 
     {status, error} =
@@ -206,13 +236,22 @@ defmodule Ket.Backups.Lifecycle do
         {:error, %Ket.Error{message: m}} -> {"failed", "verification (#{level}): " <> m}
       end
 
-    row = update(row, verified_at: now(), verify_level: level, verify_status: status, error: error)
-    if status == "failed", do: emit("backup.verify_failed", row, row.plan_id && Repo.get(Plan, row.plan_id))
+    row =
+      update(row, verified_at: now(), verify_level: level, verify_status: status, error: error)
+
+    if status == "failed",
+      do: emit("backup.verify_failed", row, row.plan_id && Repo.get(Plan, row.plan_id))
+
     {:ok, row}
   end
 
   def verify(%Backup{}, _level, _opts),
-    do: {:error, Ket.Error.new(:invalid_input, "only finished backups (ok) can be verified; levels header, full, deep")}
+    do:
+      {:error,
+       Ket.Error.new(
+         :invalid_input,
+         "only finished backups (ok) can be verified; levels header, full, deep"
+       )}
 
   # a remote file is read through a staging copy for full and deep checks (the reader works on files)
   defp with_file(row, level, opts, fun) do
@@ -221,10 +260,16 @@ defmodule Ket.Backups.Lifecycle do
         fun.(Destination.local_path(row, opts))
 
       level == "header" ->
-        with {:ok, region} <- Destination.region(row, target(row), opts), do: fun.({:binary, region})
+        with {:ok, region} <- Destination.region(row, target(row), opts),
+             do: fun.({:binary, region})
 
       true ->
-        tmp = Path.join(Ket.Backups.staging_dir(opts), "verify-#{row.id}-#{System.unique_integer([:positive])}")
+        tmp =
+          Path.join(
+            Ket.Backups.staging_dir(opts),
+            "verify-#{row.id}-#{System.unique_integer([:positive])}"
+          )
+
         File.mkdir_p!(Path.dirname(tmp))
 
         try do
@@ -237,7 +282,9 @@ defmodule Ket.Backups.Lifecycle do
 
   defp check(src, "header", opts), do: ok(Format.check_header(src, passphrase: opts[:passphrase]))
   defp check(src, "full", opts), do: ok(Format.verify(src, passphrase: opts[:passphrase]))
-  defp check(src, "deep", opts), do: ok(Format.verify(src, deep: true, passphrase: opts[:passphrase]))
+
+  defp check(src, "deep", opts),
+    do: ok(Format.verify(src, deep: true, passphrase: opts[:passphrase]))
 
   defp ok({:ok, _}), do: :ok
   defp ok(e), do: e
@@ -254,7 +301,11 @@ defmodule Ket.Backups.Lifecycle do
         )
       )
 
-    if newest, do: {:ok, _} = Oban.insert(Ket.Backups.Jobs.Verify.new(%{"backup_id" => newest.id, "level" => "deep"}))
+    if newest,
+      do:
+        {:ok, _} =
+          Oban.insert(Ket.Backups.Jobs.Verify.new(%{"backup_id" => newest.id, "level" => "deep"}))
+
     :ok
   end
 
@@ -268,10 +319,13 @@ defmodule Ket.Backups.Lifecycle do
   @spec prune(Plan.t(), keyword()) :: [String.t()]
   def prune(%Plan{} = plan, opts \\ []) do
     latest =
-      Repo.one(from(b in Backup, where: b.plan_id == ^plan.id, order_by: [desc: b.started_at], limit: 1))
+      Repo.one(
+        from(b in Backup, where: b.plan_id == ^plan.id, order_by: [desc: b.started_at], limit: 1)
+      )
 
     if latest && latest.status in @ok do
-      sources = if plan.retention["include_manual"], do: ["schedule", "manual"], else: ["schedule"]
+      sources =
+        if plan.retention["include_manual"], do: ["schedule", "manual"], else: ["schedule"]
 
       candidates =
         Repo.all(
@@ -326,7 +380,10 @@ defmodule Ket.Backups.Lifecycle do
   @spec rescan(Plan.t(), String.t()) :: {:ok, map()} | {:error, Ket.Error.t()}
   def rescan(%Plan{destination: %{"kind" => "integration"} = dest} = plan, created_by) do
     with {:ok, %{files: files, skipped: skipped}} <- Destination.list(Plans.target(plan), dest) do
-      known = MapSet.new(Repo.all(from(b in Backup, where: b.org_id == ^plan.org_id, select: b.location)))
+      known =
+        MapSet.new(
+          Repo.all(from(b in Backup, where: b.org_id == ^plan.org_id, select: b.location))
+        )
 
       added =
         for f <- files, not MapSet.member?(known, f.key) do
@@ -392,7 +449,8 @@ defmodule Ket.Backups.Lifecycle do
     plans =
       Repo.all(
         from(p in Plan,
-          where: p.org_id == ^org_id and p.enabled and is_nil(p.deleted_at) and not is_nil(p.schedule)
+          where:
+            p.org_id == ^org_id and p.enabled and is_nil(p.deleted_at) and not is_nil(p.schedule)
         )
       )
 

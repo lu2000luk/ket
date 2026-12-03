@@ -14,7 +14,12 @@ defmodule Ket.Repo.Migrations.CreateBackupPlans do
       add :destination, :map, null: false
       add :include, :map, null: false, default: fragment("'{}'")
       add :compression, :map, null: false, default: fragment(~s('{"algo":"zstd","level":3}'))
-      enum(:encryption, ~w(none keyring passphrase keyring+passphrase), null: false, default: "keyring")
+
+      enum(:encryption, ~w(none keyring passphrase keyring+passphrase),
+        null: false,
+        default: "keyring"
+      )
+
       add :passphrase_enc, :binary
       add :schedule, :text
       add :timezone, :text, null: false, default: "UTC"

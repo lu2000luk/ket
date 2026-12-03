@@ -41,7 +41,8 @@ defmodule Ket.Backups.Transfer do
          url: url,
          filename: name,
          size: size(row),
-         expires_at: DateTime.utc_now() |> DateTime.add(@download_ttl) |> DateTime.truncate(:second)
+         expires_at:
+           DateTime.utc_now() |> DateTime.add(@download_ttl) |> DateTime.truncate(:second)
        }}
     end
   end
@@ -51,9 +52,10 @@ defmodule Ket.Backups.Transfer do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp present(row, opts) do
-    if Destination.local?(row.destination) and not File.regular?(Destination.local_path(row, opts)),
-      do: {:error, Ket.Error.new(:gone, "the backup file is no longer on the node")},
-      else: :ok
+    if Destination.local?(row.destination) and
+         not File.regular?(Destination.local_path(row, opts)),
+       do: {:error, Ket.Error.new(:gone, "the backup file is no longer on the node")},
+       else: :ok
   end
 
   defp size(%Backup{processed_bytes: n}) when is_integer(n), do: n + Format.region_size()
@@ -63,7 +65,8 @@ defmodule Ket.Backups.Transfer do
   What a download token's key names (`KetWeb.Objects`): `{:file, path}` for a file on the node, `{:remote, s3, key}`
   for one at an integration destination, or `{:error, :not_found}`.
   """
-  @spec source(String.t(), keyword()) :: {:file, Path.t()} | {:remote, term(), String.t()} | {:error, :not_found}
+  @spec source(String.t(), keyword()) ::
+          {:file, Path.t()} | {:remote, term(), String.t()} | {:error, :not_found}
   def source("_backups/" <> name, opts \\ []) do
     with [_, id] <- Regex.run(@backup_file, name),
          %Backup{status: s} = row when s in @ok <- Ket.Repo.get(Backup, id) do
@@ -87,11 +90,14 @@ defmodule Ket.Backups.Transfer do
   end
 
   @doc "Streams bytes `first..last` of a remote backup file: `fun.(chunk, acc)` per chunk; `{:ok, acc}`."
-  @spec stream_remote(term(), String.t(), {non_neg_integer(), non_neg_integer()}, acc, (binary(), acc -> acc)) ::
+  @spec stream_remote(term(), String.t(), {non_neg_integer(), non_neg_integer()}, acc, (binary(),
+                                                                                        acc ->
+                                                                                          acc)) ::
           {:ok, acc} | {:error, Ket.Error.t()}
         when acc: term()
   def stream_remote(s3, key, range, acc, fun) do
-    with {:ok, acc, _} <- Ket.ObjectStore.S3.stream(s3, key, acc, fun, range: range), do: {:ok, acc}
+    with {:ok, acc, _} <- Ket.ObjectStore.S3.stream(s3, key, acc, fun, range: range),
+         do: {:ok, acc}
   end
 
   @doc "True for a storage key a backup download or upload token names."
@@ -110,7 +116,13 @@ defmodule Ket.Backups.Transfer do
     id = "upl_" <> Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
     dir = uploads_dir(opts)
     File.mkdir_p!(dir)
-    meta = %{"org_id" => org_id, "created_by" => created_by, "created_at" => DateTime.to_iso8601(DateTime.utc_now())}
+
+    meta = %{
+      "org_id" => org_id,
+      "created_by" => created_by,
+      "created_at" => DateTime.to_iso8601(DateTime.utc_now())
+    }
+
     File.write!(Path.join(dir, id <> ".json"), Jason.encode!(meta))
     File.write!(Path.join(dir, id <> ".partial"), "")
     {:ok, url} = Ket.Storage.presign_put("_backups/uploads/" <> id, @upload_ttl, @max_upload)

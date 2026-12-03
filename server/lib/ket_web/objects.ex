@@ -50,7 +50,10 @@ defmodule KetWeb.Objects do
         case File.stat(path) do
           {:ok, %File.Stat{size: size}} ->
             SensitiveRead.download(key, token, ip(conn), user_agent(conn))
-            ranged(conn, size, name, fn conn, status, first, len -> local(conn, method, status, path, first, len) end)
+
+            ranged(conn, size, name, fn conn, status, first, len ->
+              local(conn, method, status, path, first, len)
+            end)
 
           _ ->
             Problem.send(conn, Error.new(:gone, "the backup file is no longer on the node"))
@@ -112,14 +115,17 @@ defmodule KetWeb.Objects do
 
   defp range(_, _size), do: :all
 
-  defp satisfiable(first, last, size) when first < size and first <= last, do: {max(first, 0), last}
+  defp satisfiable(first, last, size) when first < size and first <= last,
+    do: {max(first, 0), last}
+
   defp satisfiable(_first, _last, _size), do: :unsatisfiable
 
   # sobelow_skip ["Traversal.SendFile"]
   defp local(conn, "HEAD", status, _path, _first, len),
     do: conn |> put_resp_header("content-length", to_string(len)) |> send_resp(status, "")
 
-  defp local(conn, _method, status, path, first, len), do: send_file(conn, status, path, first, len)
+  defp local(conn, _method, status, path, first, len),
+    do: send_file(conn, status, path, first, len)
 
   defp remote(conn, "HEAD", status, _s3, _key, _first, len),
     do: conn |> put_resp_header("content-length", to_string(len)) |> send_resp(status, "")

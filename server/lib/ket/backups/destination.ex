@@ -32,7 +32,12 @@ defmodule Ket.Backups.Destination do
     prefix = d["prefix"]
 
     if prefix in [nil, ""] or (is_binary(prefix) and prefix =~ @prefix),
-      do: {:ok, Map.reject(%{"kind" => "integration", "integration_id" => id, "prefix" => prefix}, &(elem(&1, 1) in [nil, ""]))},
+      do:
+        {:ok,
+         Map.reject(
+           %{"kind" => "integration", "integration_id" => id, "prefix" => prefix},
+           &(elem(&1, 1) in [nil, ""])
+         )},
       else: invalid("destination.prefix: path segments of letters, digits, . _ -")
   end
 
@@ -109,13 +114,15 @@ defmodule Ket.Backups.Destination do
 
   @doc "The node path of a local catalog row's file (staging, download, local, upload)."
   @spec local_path(Backup.t(), keyword()) :: Path.t()
-  def local_path(%Backup{destination: %{"kind" => "local"}, location: loc}, _opts) when is_binary(loc), do: loc
+  def local_path(%Backup{destination: %{"kind" => "local"}, location: loc}, _opts)
+      when is_binary(loc), do: loc
 
   def local_path(%Backup{} = row, opts),
     do: Path.join(Ket.Backups.staging_dir(opts), row.id <> ".ketbak")
 
   @doc "Uploads the staged file of `row` to its integration destination; returns the object key."
-  @spec upload(S3.t(), Backup.t(), Path.t(), keyword()) :: {:ok, String.t()} | {:error, Ket.Error.t()}
+  @spec upload(S3.t(), Backup.t(), Path.t(), keyword()) ::
+          {:ok, String.t()} | {:error, Ket.Error.t()}
   def upload(s3, row, file, opts \\ []) do
     key = object_key(s3, row)
 
@@ -171,7 +178,8 @@ defmodule Ket.Backups.Destination do
   The `.ketbak` files of an integration destination: `[%{key, size, header}]` (header parsed from a ranged GET of
   each file's header region; unreadable files are skipped and counted in `skipped`).
   """
-  @spec list(map(), map()) :: {:ok, %{files: [map()], skipped: non_neg_integer()}} | {:error, Ket.Error.t()}
+  @spec list(map(), map()) ::
+          {:ok, %{files: [map()], skipped: non_neg_integer()}} | {:error, Ket.Error.t()}
   def list(target, dest) do
     n = Format.region_size()
 
@@ -187,7 +195,11 @@ defmodule Ket.Backups.Destination do
           end
         end
 
-      {:ok, %{files: Enum.reject(read, &(&1 == :skipped)), skipped: Enum.count(read, &(&1 == :skipped))}}
+      {:ok,
+       %{
+         files: Enum.reject(read, &(&1 == :skipped)),
+         skipped: Enum.count(read, &(&1 == :skipped))
+       }}
     end
   end
 end

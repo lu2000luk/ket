@@ -35,7 +35,9 @@ defmodule Ket.Backups.URL do
   defp creds(k, s) when is_binary(k) and k != "" and is_binary(s) and s != "", do: :ok
 
   defp creds(_k, _s),
-    do: {:error, "set KET_BACKUP_ACCESS_KEY_ID and KET_BACKUP_SECRET_ACCESS_KEY (env or KET_SECRETS_DIR)"}
+    do:
+      {:error,
+       "set KET_BACKUP_ACCESS_KEY_ID and KET_BACKUP_SECRET_ACCESS_KEY (env or KET_SECRETS_DIR)"}
 
   defp attrs("s3", bucket, [_ | _] = key, q) when is_binary(bucket) do
     {:ok,
@@ -60,8 +62,13 @@ defmodule Ket.Backups.URL do
   end
 
   defp attrs("hf", "buckets", [namespace, bucket | [_ | _] = key], q) do
-    {:ok, %{"profile" => "hf", "namespace" => namespace, "bucket" => bucket, "endpoint" => q["endpoint"]},
-     Enum.join(key, "/")}
+    {:ok,
+     %{
+       "profile" => "hf",
+       "namespace" => namespace,
+       "bucket" => bucket,
+       "endpoint" => q["endpoint"]
+     }, Enum.join(key, "/")}
   end
 
   defp attrs(_scheme, _host, _parts, _q),
@@ -77,6 +84,7 @@ defmodule Ket.Backups.URL do
   end
 
   @doc "Copies a remote file to the local `path` (`ket backup verify`)."
-  @spec download(S3.t(), String.t(), Path.t()) :: {:ok, non_neg_integer()} | {:error, Ket.Error.t()}
+  @spec download(S3.t(), String.t(), Path.t()) ::
+          {:ok, non_neg_integer()} | {:error, Ket.Error.t()}
   def download(s3, key, path), do: S3.download(s3, key, path)
 end

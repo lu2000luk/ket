@@ -53,7 +53,9 @@ defmodule Ket.CLI.Backup do
 
   defp path(src) do
     if src =~ ~r/\A[a-z][a-z0-9+.-]*:\/\//,
-      do: {:error, "#{src}: local files, file://, s3://, r2:// and hf://buckets/ URLs can be read here"},
+      do:
+        {:error,
+         "#{src}: local files, file://, s3://, r2:// and hf://buckets/ URLs can be read here"},
       else: {:ok, src}
   end
 

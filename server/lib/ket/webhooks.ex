@@ -144,8 +144,14 @@ defmodule Ket.Webhooks do
       example: @backup_example
     },
     "backup.failed" => %{
-      description: "A backup run or its upload failed; `error` says why. Retention never runs after one.",
-      example: %{@backup_example | status: "failed", location: nil, error: "object store: HTTP 403"}
+      description:
+        "A backup run or its upload failed; `error` says why. Retention never runs after one.",
+      example: %{
+        @backup_example
+        | status: "failed",
+          location: nil,
+          error: "object store: HTTP 403"
+      }
     },
     "backup.verify_failed" => %{
       description:

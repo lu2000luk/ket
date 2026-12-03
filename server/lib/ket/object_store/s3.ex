@@ -75,7 +75,12 @@ defmodule Ket.ObjectStore.S3 do
           endpoint = blank(a["endpoint"]) || "https://s3.#{region}.amazonaws.com"
           aws? = URI.parse(endpoint).host |> to_string() |> String.ends_with?(".amazonaws.com")
           style = a["path_style"]
-          %{endpoint: endpoint, region: region, path_style: if(is_boolean(style), do: style, else: not aws?)}
+
+          %{
+            endpoint: endpoint,
+            region: region,
+            path_style: if(is_boolean(style), do: style, else: not aws?)
+          }
       end
 
     struct!(
@@ -134,7 +139,10 @@ defmodule Ket.ObjectStore.S3 do
   end
 
   defp encode_key(key),
-    do: key |> String.split("/") |> Enum.map_join("/", fn seg -> URI.encode(seg, &URI.char_unreserved?/1) end)
+    do:
+      key
+      |> String.split("/")
+      |> Enum.map_join("/", fn seg -> URI.encode(seg, &URI.char_unreserved?/1) end)
 
   @doc "The part size of a `size`-byte upload (fixed for the whole upload; 13 §6.2)."
   @spec part_size(t(), non_neg_integer()) :: pos_integer()
@@ -179,7 +187,9 @@ defmodule Ket.ObjectStore.S3 do
     max = opts[:max] || @put_max
 
     collect = fn data, {acc, n} ->
-      if n + byte_size(data) > max, do: throw({:s3_too_large, max}), else: {[acc, data], n + byte_size(data)}
+      if n + byte_size(data) > max,
+        do: throw({:s3_too_large, max}),
+        else: {[acc, data], n + byte_size(data)}
     end
 
     with {:ok, {iodata, _n}, _resp} <- stream(cfg, key, {[], 0}, collect, opts),
@@ -293,19 +303,33 @@ defmodule Ket.ObjectStore.S3 do
              headers: class(cfg)
            ) do
       case tag(r.body, "UploadId") do
-        nil -> {:error, Ket.Error.new(:upstream_error, "CreateMultipartUpload returned no UploadId")}
-        id -> {:ok, id}
+        nil ->
+          {:error, Ket.Error.new(:upstream_error, "CreateMultipartUpload returned no UploadId")}
+
+        id ->
+          {:ok, id}
       end
     end
   end
 
   @doc "`UploadPart` number `n` of `upload_id` from bytes `offset..offset+size-1` of the file `path`; `{:ok, etag}`."
-  @spec upload_part(t(), String.t(), String.t(), pos_integer(), Path.t(), non_neg_integer(), pos_integer()) ::
+  @spec upload_part(
+          t(),
+          String.t(),
+          String.t(),
+          pos_integer(),
+          Path.t(),
+          non_neg_integer(),
+          pos_integer()
+        ) ::
           {:ok, String.t()} | error()
   def upload_part(cfg, key, upload_id, n, path, offset, size) do
-    url = url(cfg, key) <> "?" <> URI.encode_query([{"partNumber", n}, {"uploadId", upload_id}], :rfc3986)
+    url =
+      url(cfg, key) <>
+        "?" <> URI.encode_query([{"partNumber", n}, {"uploadId", upload_id}], :rfc3986)
 
-    with {:ok, r} <- request(cfg, "PUT", url, body: fn -> file_range(path, offset, size) end, size: size) do
+    with {:ok, r} <-
+           request(cfg, "PUT", url, body: fn -> file_range(path, offset, size) end, size: size) do
       case header(r, "etag") do
         nil -> {:error, Ket.Error.new(:upstream_error, "UploadPart #{n} returned no ETag")}
         etag -> {:ok, etag}
@@ -314,7 +338,8 @@ defmodule Ket.ObjectStore.S3 do
   end
 
   @doc "`CompleteMultipartUpload` with `parts` (`[{number, etag}]`)."
-  @spec complete_multipart(t(), String.t(), String.t(), [{pos_integer(), String.t()}]) :: :ok | error()
+  @spec complete_multipart(t(), String.t(), String.t(), [{pos_integer(), String.t()}]) ::
+          :ok | error()
   def complete_multipart(cfg, key, upload_id, parts) do
     xml =
       "<CompleteMultipartUpload>" <>
@@ -327,8 +352,12 @@ defmodule Ket.ObjectStore.S3 do
     # S3 may answer 200 with an <Error> body when the completion failed late
     with {:ok, r} <- request(cfg, "POST", url, body: fn -> xml end, size: byte_size(xml)) do
       case tag(r.body, "Code") do
-        nil -> :ok
-        code -> {:error, Ket.Error.new(:upstream_error, "CompleteMultipartUpload: #{code}", %{s3_code: code})}
+        nil ->
+          :ok
+
+        code ->
+          {:error,
+           Ket.Error.new(:upstream_error, "CompleteMultipartUpload: #{code}", %{s3_code: code})}
       end
     end
   end
@@ -410,9 +439,15 @@ defmodule Ket.ObjectStore.S3 do
       ordered: false
     )
     |> Enum.reduce_while({:ok, []}, fn
-      {:ok, {n, {:ok, etag}}}, {:ok, acc} -> {:cont, {:ok, [{n, etag} | acc]}}
-      {:ok, {_n, {:error, _} = e}}, _acc -> {:halt, e}
-      {:exit, reason}, _acc -> {:halt, {:error, Ket.Error.new(:upstream_error, "part upload crashed: #{inspect(reason)}")}}
+      {:ok, {n, {:ok, etag}}}, {:ok, acc} ->
+        {:cont, {:ok, [{n, etag} | acc]}}
+
+      {:ok, {_n, {:error, _} = e}}, _acc ->
+        {:halt, e}
+
+      {:exit, reason}, _acc ->
+        {:halt,
+         {:error, Ket.Error.new(:upstream_error, "part upload crashed: #{inspect(reason)}")}}
     end)
   end
 
@@ -443,7 +478,8 @@ defmodule Ket.ObjectStore.S3 do
   @doc false
   # one signed request with retries; opts: `headers`, `body` (0-arity fun returning iodata or an enumerable, so a
   # retry rebuilds it), `size`, `sink` (`{acc, fun}` streams the response body)
-  @spec request(t(), String.t(), String.t(), keyword()) :: {:ok, map()} | {:ok, term(), map()} | error()
+  @spec request(t(), String.t(), String.t(), keyword()) ::
+          {:ok, map()} | {:ok, term(), map()} | error()
   def request(cfg, method, url, opts \\ []), do: attempt(cfg, method, url, opts, 0)
 
   defp attempt(cfg, method, url, opts, n) do
@@ -499,10 +535,12 @@ defmodule Ket.ObjectStore.S3 do
           response(cfg, method, url, %{st | body: IO.iodata_to_binary(st.body)}, opts, follow?)
 
         {:error, e, %{data?: false}} ->
-          {:retry, nil, Ket.Error.new(:upstream_error, "object store unreachable: " <> Exception.message(e))}
+          {:retry, nil,
+           Ket.Error.new(:upstream_error, "object store unreachable: " <> Exception.message(e))}
 
         {:error, e, _st} ->
-          {:error, Ket.Error.new(:upstream_error, "object store transfer broke: " <> Exception.message(e))}
+          {:error,
+           Ket.Error.new(:upstream_error, "object store transfer broke: " <> Exception.message(e))}
       end
     end
   end
@@ -546,7 +584,10 @@ defmodule Ket.ObjectStore.S3 do
 
         if URI.parse(target).host == URI.parse(url).host do
           extra = opts[:headers] || []
-          signed = Sign.sigv4(method, target, creds(cfg), unsigned: true, headers: sign_headers(extra))
+
+          signed =
+            Sign.sigv4(method, target, creds(cfg), unsigned: true, headers: sign_headers(extra))
+
           send_request(cfg, method, target, signed ++ extra, nil, opts, false)
         else
           send_request(cfg, method, target, opts[:headers] || [], nil, opts, false)
@@ -573,7 +614,10 @@ defmodule Ket.ObjectStore.S3 do
         true -> :upstream_error
       end
 
-    Ket.Error.new(kind, "object store: " <> String.slice(text, 0, 300), %{status: status, s3_code: code})
+    Ket.Error.new(kind, "object store: " <> String.slice(text, 0, 300), %{
+      status: status,
+      s3_code: code
+    })
   end
 
   defp egress(url) do
@@ -625,7 +669,11 @@ defmodule Ket.ObjectStore.S3 do
       |> String.replace("&amp;", "&")
 
   defp escape(s),
-    do: s |> String.replace("&", "&amp;") |> String.replace("<", "&lt;") |> String.replace(">", "&gt;")
+    do:
+      s
+      |> String.replace("&", "&amp;")
+      |> String.replace("<", "&lt;")
+      |> String.replace(">", "&gt;")
 
   defp to_int(nil), do: nil
 
