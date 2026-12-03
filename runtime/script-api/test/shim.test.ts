@@ -1206,7 +1206,7 @@ describe("insights (15 §10)", () => {
     expect(body.toString("latin1")).toContain("Traffic, last 4 weeks");
   });
 
-  test("insights.run reads the json table; a dashboard export is the dashboards.export bridge op", async () => {
+  test("insights.run reads the json table; a dashboard export waits for the dashboards.export file", async () => {
     const table = { columns: [{ name: "Time", type: "time" }], rows: [[1767225600]] };
     const { env, seen } = fake((op) =>
       op === "insights.export"
@@ -1222,19 +1222,22 @@ describe("insights (15 §10)", () => {
             },
           }
         : {
-            ok: false,
-            error: { code: "unavailable", message: "not available yet: dashboard export" },
+            ok: true,
+            data: {
+              status: "done",
+              name: "Growth.svg",
+              content_type: "image/svg+xml",
+              export_id: "exr_3",
+              tiles: 2,
+              hidden: [],
+              content_base64: Buffer.from("<svg/>").toString("base64"),
+            },
           },
     );
     g.crash.report = async () => {
       const t = await g.insights.run("ins_1", { dateFrom: "2026-01-01" });
-      let code = null;
-      try {
-        await g.insights.export({ dashboard: "dsh_1" }, { format: "pdf" });
-      } catch (e) {
-        code = (e as G).code;
-      }
-      return { t, code };
+      const f = await g.insights.export({ dashboard: "dsh_1" }, { format: "svg", range: "30d" });
+      return { t, file: [f.name, f.contentType, new TextDecoder().decode(f.data)] };
     };
     const out = (await entry(env).e.invoke(call("crash.report"))) as G;
     expect(out.result).toEqual({
@@ -1243,7 +1246,14 @@ describe("insights (15 §10)", () => {
         data: table.rows,
         meta: { name: "x.json", rows: 1, truncated: false, exportId: "exr_2" },
       },
-      code: "unavailable",
+      file: ["Growth.svg", "image/svg+xml", "<svg/>"],
+    });
+    expect(seen.find((s) => s.op === "dashboards.export")?.args).toMatchObject({
+      id: "dsh_1",
+      format: "svg",
+      variables: { date_from: "-30d" },
+      wait: true,
+      inline: true,
     });
     expect(seen.find((s) => s.op === "insights.export")?.args).toMatchObject({
       insight_id: "ins_1",

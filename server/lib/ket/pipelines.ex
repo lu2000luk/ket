@@ -830,6 +830,8 @@ defmodule Ket.Pipelines do
   @insight_formats [:csv, :json]
   # `insights.export` files (15 §6.5): written by the Op's own encoders, `file_writer/0`
   @file_formats [:csv, :json, :xlsx, :svg, :png, :pdf]
+  # `dashboards.export` files (15 §6.1), `Ket.Ops.Dashboards.Export`
+  @dashboard_formats [:xlsx, :svg, :png, :pdf]
 
   @doc """
   Queues an ad-hoc export of the target environment. `attrs`: `source` (`%{kind: "sql", query, dialect,
@@ -868,6 +870,11 @@ defmodule Ket.Pipelines do
   defp adhoc_format("insight_file", _f),
     do: invalid("an insight file is #{Enum.join(@file_formats, ", ")}")
 
+  defp adhoc_format("dashboard_file", f) when f in @dashboard_formats, do: :ok
+
+  defp adhoc_format("dashboard_file", _f),
+    do: invalid("a dashboard file is #{Enum.join(@dashboard_formats, ", ")}")
+
   defp adhoc_format(kind, _f) when kind in ["sql", "insight"],
     do:
       invalid(
@@ -892,6 +899,7 @@ defmodule Ket.Pipelines do
 
   # built by `insights.export` itself, never by a caller
   defp adhoc_source(%{"kind" => "insight_file", "source" => %{}}), do: :ok
+  defp adhoc_source(%{"kind" => "dashboard_file", "tiles" => t}) when is_list(t), do: :ok
 
   defp filename(nil, format), do: {:ok, "export.#{ext(format)}"}
 
@@ -1159,6 +1167,9 @@ defmodule Ket.Pipelines do
   # `insights.export` (15 §6.5): the Op module renders and encodes; named at run time, as Ket.Ops depends on this
   defp write_adhoc(%AdhocExport{source: %{"kind" => "insight_file"}} = x),
     do: file_writer().write_file(x)
+
+  defp write_adhoc(%AdhocExport{source: %{"kind" => "dashboard_file"}} = x),
+    do: Module.concat(["Ket", "Ops", "Dashboards", "Export"]).write_file(x)
 
   defp write_adhoc(_x), do: {:error, "invalid export source"}
 

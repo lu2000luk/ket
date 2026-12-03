@@ -278,6 +278,7 @@ export const OPS = {
   "dashboards.add_tile": ["POST", "/projects/{project_id}/dashboards/{id}/tiles", "Add a tile to a dashboard"],
   "dashboards.create": ["POST", "/projects/{project_id}/dashboards", "Create a dashboard"],
   "dashboards.delete": ["DELETE", "/projects/{project_id}/dashboards/{id}", "Delete a dashboard"],
+  "dashboards.export": ["POST", "/environments/{env_id}/dashboards/{id}/export", "Export a dashboard as a file"],
   "dashboards.get": ["GET", "/projects/{project_id}/dashboards/{id}", "Get a dashboard"],
   "dashboards.layout_update": ["PUT", "/projects/{project_id}/dashboards/{id}/layout", "Reorder and resize a dashboard's tiles"],
   "dashboards.list": ["GET", "/projects/{project_id}/dashboards", "List dashboards"],
