@@ -8,7 +8,8 @@ import { activeSlot, getTriple } from "@/lib/theme";
 import { errorMessage } from "@/lib/toast";
 
 export type ExportFormat = "csv" | "xlsx" | "png" | "pdf";
-export const FORMATS: ExportFormat[] = ["csv", "xlsx", "png", "pdf"];
+// shortcut: PDF is left out while the server answers `unavailable` for it (#287); add it back with the render step.
+export const FORMATS: ExportFormat[] = ["csv", "xlsx", "png"];
 
 export type ExportSource =
   | { insight_id: string }
@@ -83,7 +84,9 @@ export function loadPrefs(): ExportPrefs {
   const d = defaultPrefs();
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<ExportPrefs> | null;
-    return v && typeof v === "object" ? { ...d, ...v } : d;
+    if (!v || typeof v !== "object") return d;
+    const p = { ...d, ...v };
+    return FORMATS.includes(p.format) ? p : { ...p, format: d.format };
   } catch {
     return d;
   }
@@ -106,6 +109,13 @@ export function sizeOf(p: ExportPrefs, el?: HTMLElement | null): [number, number
   if (p.size === "custom") return [clamp(p.width), clamp(p.height)];
   return el?.clientWidth ? [clamp(el.clientWidth), clamp(el.clientHeight)] : [960, 540];
 }
+
+/** Browsers refuse bigger canvases (Safari: 16 777 216 px), so a PNG is at most this many pixels. */
+export const MAX_PIXELS = 16_777_216;
+
+/** `scale` lowered so a `w` × `h` chart stays within MAX_PIXELS. */
+export const fitScale = (w: number, h: number, scale: number) =>
+  Math.min(scale, Math.sqrt(MAX_PIXELS / (w * h)));
 
 /** The PNG is taken from the screen when it would look the same: current theme, size as shown, a chart drawn. */
 export const fromScreen = (target: ExportTarget, p: ExportPrefs) =>
@@ -186,7 +196,10 @@ function backgroundOf(el: HTMLElement): string | undefined {
 
 async function screenPng(el: HTMLElement, scale: number): Promise<Blob> {
   const { captureElement } = await import("@ket/ui/feedback");
-  return captureElement(el, { scale, backgroundColor: backgroundOf(el) });
+  // captureElement multiplies by devicePixelRatio: fit the product, then hand back its share
+  const dpr = window.devicePixelRatio || 1;
+  const fit = fitScale(el.clientWidth || 1, el.clientHeight || 1, scale * dpr) / dpr;
+  return captureElement(el, { scale: fit, backgroundColor: backgroundOf(el) });
 }
 
 async function svgToPng(svg: Uint8Array, w: number, h: number, scale: number): Promise<Blob> {
@@ -196,8 +209,9 @@ async function svgToPng(svg: Uint8Array, w: number, h: number, scale: number): P
     img.src = url;
     await img.decode();
     const c = document.createElement("canvas");
-    c.width = w * scale;
-    c.height = h * scale;
+    const s = fitScale(w, h, scale);
+    c.width = Math.floor(w * s);
+    c.height = Math.floor(h * s);
     c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
     return await new Promise<Blob>((res, rej) =>
       c.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"),
@@ -244,6 +258,8 @@ async function withToast<T>(name: string, work: Promise<T>): Promise<T> {
 }
 
 export const POLL_MS = 1500;
+/** How long a toast follows an export; after that the run is only on `/exports`. */
+export const FOLLOW_MS = 10 * 60_000;
 
 interface Adhoc {
   status: string;
@@ -258,11 +274,19 @@ export async function follow(api: Api, envId: string, id: string, name: string) 
     timeout: 0,
   });
   try {
-    for (;;) {
+    for (const end = Date.now() + FOLLOW_MS; ; ) {
       const x = await api.op<Adhoc>("exports.get_adhoc", { env_id: envId, id });
       if (x.status === "succeeded") break;
       if (x.status === "failed" || x.status === "cancelled")
         throw new Error(x.error || t("export.failed"));
+      if (Date.now() >= end) {
+        toastManager.update(toastId, {
+          type: "info",
+          title: t("export.still_running", { name }),
+          timeout: 8000,
+        });
+        return;
+      }
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
     toastManager.update(toastId, {

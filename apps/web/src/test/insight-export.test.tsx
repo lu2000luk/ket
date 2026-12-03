@@ -3,7 +3,15 @@
 import { configure, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpName } from "@/lib/api";
-import { defaultPrefs, exportInput, loadPrefs } from "@/lib/exports";
+import {
+  defaultPrefs,
+  exportInput,
+  FOLLOW_MS,
+  fitScale,
+  follow,
+  loadPrefs,
+  MAX_PIXELS,
+} from "@/lib/exports";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
@@ -158,23 +166,12 @@ describe("insight Export menu", () => {
     );
   });
 
-  it("PDF asks for paper and orientation", async () => {
-    const api = apiWith({
-      "insights.export": () => ({ status: "running", export_id: "exr_8", name: "Signups.pdf" }),
-      "exports.get_adhoc": () => ({ id: "exr_8", status: "failed", error: "row limit" }),
-    });
-    const r = renderRoute(`${BASE}/insights/ins_9`, { api });
+  it("PDF is not offered while the server cannot render it", async () => {
+    localStorage.setItem("ket:export", JSON.stringify({ format: "pdf" }));
+    expect(loadPrefs().format).toBe("csv");
+    const r = renderRoute(`${BASE}/insights/ins_9`, { api: apiWith() });
     const menu = await openMenu(r);
-    await r.user.click(within(menu).getByRole("menuitem", { name: "Download PDF" }));
-    expect(await r.findByText("row limit")).toBeTruthy();
-    expect(exportsOf(api)[0]).toMatchObject({
-      format: "pdf",
-      async: true,
-      orientation: "landscape",
-      width: 960,
-      height: 540,
-    });
-    expect(["a4", "letter"]).toContain(exportsOf(api)[0].paper);
+    expect(within(menu).queryByRole("menuitem", { name: "Download PDF" })).toBeNull();
   });
 
   it("Download PNG takes the chart from the screen: no Op, no audit row", async () => {
@@ -271,5 +268,39 @@ describe("exportInput", () => {
     });
     expect(input).not.toHaveProperty("viz");
     expect(input).not.toHaveProperty("include");
+  });
+});
+
+describe("limits", () => {
+  it("fitScale keeps a PNG within the canvas limit", () => {
+    expect(fitScale(960, 540, 2)).toBe(2);
+    const s = fitScale(4096, 4096, 3);
+    expect(4096 * s * 4096 * s).toBeLessThanOrEqual(MAX_PIXELS + 1);
+    expect(s).toBeLessThan(3);
+  });
+
+  it("follow stops polling after FOLLOW_MS", async () => {
+    vi.useFakeTimers();
+    try {
+      let polls = 0;
+      const api = mockApi({
+        requests: signedIn(member),
+        ops: {
+          "exports.get_adhoc": () => {
+            polls++;
+            return { id: "exr_1", status: "running" };
+          },
+        },
+      });
+      const run = follow(api, "env_1", "exr_1", "Signups.xlsx");
+      await vi.advanceTimersByTimeAsync(FOLLOW_MS + 10_000);
+      await run;
+      const n = polls;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(polls).toBe(n);
+      expect(n).toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
