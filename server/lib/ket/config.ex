@@ -110,6 +110,8 @@ defmodule Ket.Config do
     allow_dashboard_upload_elixir_plugins: [type: :boolean, default: false],
     allow_dashboard_restart: [type: {:or, [:boolean, nil]}],
     hook_cache_max_mb: [type: :pos_integer, default: 64],
+    traces: [type: :boolean, default: true],
+    traces_max_per_s: [type: :pos_integer, default: 200],
     valkey_url: [type: {:or, [:string, nil]}],
     data_dir: [type: :string, default: "/var/lib/ket"],
     secrets_dir: [type: {:or, [:string, nil]}]
@@ -238,6 +240,9 @@ defmodule Ket.Config do
     {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
     # hook output cache (03 §6.4): node-local size bound
     {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
+    # request analysis (13 §22): the recording kill switch of this node and its kept-trace budget per second
+    {:traces, "KET_TRACES", :on_off, false},
+    {:traces_max_per_s, "KET_TRACES_MAX_PER_S", :pos_int, false},
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)
     {:valkey_url, "KET_VALKEY_URL", :url, false},
     # env-only security gates: the dashboard edits KET_PLUGINS_DIR sources (plugin_files.*) and restarts the instance
@@ -850,6 +855,10 @@ defmodule Ket.Config do
   defp parse(:mcp_profile, "full"), do: {:ok, :full}
   defp parse(:mcp_profile, "docs-only"), do: {:ok, :docs_only}
   defp parse(:mcp_profile, _raw), do: {:error, "full or docs-only"}
+
+  defp parse(:on_off, raw) when raw in ~w(on true 1), do: {:ok, true}
+  defp parse(:on_off, raw) when raw in ~w(off false 0), do: {:ok, false}
+  defp parse(:on_off, _raw), do: {:error, "on or off"}
 
   defp parse(:wal_fsync, "group"), do: {:ok, :group}
   defp parse(:wal_fsync, "interval_10ms"), do: {:ok, :interval_10ms}

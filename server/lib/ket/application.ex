@@ -40,6 +40,7 @@ defmodule Ket.Application do
       Ket.Scripts,
       Ket.Secrets,
       Ket.Telemetry,
+      Ket.Traces,
       Ket.Users,
       Ket.Vault,
       Ket.Webhooks,
@@ -123,6 +124,8 @@ defmodule Ket.Application do
     # agent runs live on the node that started them (07 §5.1)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
+      # request trace settings cache, expression error counters and write budgets (13 §16)
+      Ket.Traces,
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
       # dashboard login rate limits and Argon2 slots (01 §4.4)
       Ket.Accounts,
