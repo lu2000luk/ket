@@ -1,12 +1,14 @@
 // The Share dialog of a dashboard or a saved insight (08 §2.14, OD-15): create a public link or an iframe embed
 // (expiry, the longest range viewers may pick, allowed origins and signed URLs for embeds), then copy the link,
-// the iframe snippet and, for a signed embed, the embed key and a signing snippet: all shown once. Below, the
+// the iframe snippet and, for a signed embed, the embed key and a signing snippet: all shown once. Downloads
+// (`allow_export`, 15 §6.9) let viewers export CSV/XLSX/PNG through `shares.export`. Below, the
 // target's live links with their expiry and last view, each revocable.
 import { Check, Code2, Copy, Link2 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { CodeBlock, ConfirmButton, ShownOnce } from "@/components/settings/kit";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -19,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Select,
@@ -34,11 +37,13 @@ import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import {
   type CreatedShare,
   EXPIRIES,
+  EXPORT_FORMATS,
   iframeSnippet,
   isOrigin,
   MAX_RANGES,
   parseOrigins,
   type Share,
+  type ShareExportFormat,
   type ShareMode,
   signingSnippet,
 } from "@/lib/shares";
@@ -116,6 +121,8 @@ function NewShare({
   const [originsText, setOriginsText] = useState("");
   const [originsError, setOriginsError] = useState<string | null>(null);
   const [signed, setSigned] = useState(false);
+  const [allowExport, setAllowExport] = useState(false);
+  const [formats, setFormats] = useState<ShareExportFormat[]>(["csv", "png"]);
   const create = useOpMutation<CreatedShare>("shares.create", {
     onSuccess: onCreated,
     onError: (e) => toast.error(e),
@@ -136,6 +143,7 @@ function NewShare({
   function submit(e: FormEvent) {
     e.preventDefault();
     if (mode === "embed" && !checkOrigins()) return;
+    if (allowExport && formats.length === 0) return;
     create.mutate({
       env_id: envId,
       target_type: target.type,
@@ -145,6 +153,7 @@ function NewShare({
       max_range_days: Number(maxRange),
       ...(label.trim() ? { label: label.trim() } : {}),
       ...(mode === "embed" ? { allowed_origins: origins, signed } : {}),
+      ...(allowExport ? { allow_export: true, export_formats: formats } : {}),
     });
   }
 
@@ -269,6 +278,40 @@ function NewShare({
               </Field>
             </>
           )}
+          <Field className="flex-row items-start gap-3">
+            <Switch id={`${id}-export`} checked={allowExport} onCheckedChange={setAllowExport} />
+            <div className="flex flex-col gap-1">
+              <FieldLabel htmlFor={`${id}-export`}>{t("share.allow_export")}</FieldLabel>
+              <FieldDescription>{t("share.allow_export_help")}</FieldDescription>
+            </div>
+          </Field>
+          {allowExport && (
+            <fieldset className="flex flex-col gap-2 pl-12">
+              <legend className="sr-only">{t("share.formats")}</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {EXPORT_FORMATS.map((f) => (
+                  <Label key={f} className="inline-flex items-center gap-2 font-normal">
+                    <Checkbox
+                      checked={formats.includes(f)}
+                      onCheckedChange={(on) =>
+                        setFormats((cur) =>
+                          on
+                            ? EXPORT_FORMATS.filter((x) => x === f || cur.includes(x))
+                            : cur.filter((x) => x !== f),
+                        )
+                      }
+                    />
+                    {t(`share.format_${f}`)}
+                  </Label>
+                ))}
+              </div>
+              {formats.length === 0 && (
+                <p role="alert" className="text-destructive-foreground text-meta">
+                  {t("share.formats_required")}
+                </p>
+              )}
+            </fieldset>
+          )}
         </div>
 
         <ActiveShares orgId={orgId} envId={envId} targetId={target.id} />
@@ -367,6 +410,7 @@ export function ShareFacts({ share: s }: { share: Share }) {
         t("share.never_viewed")
       )}
       {s.signed && ` · ${t("share.signed_short")}`}
+      {s.allow_export && ` · ${t("share.downloads_short")}`}
     </>
   );
 }

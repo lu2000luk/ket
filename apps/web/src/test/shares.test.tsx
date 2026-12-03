@@ -126,6 +126,115 @@ describe("the public page", () => {
     );
   });
 
+  it("a dashboard link offers its downloads on each runnable chart tile", async () => {
+    const base = layout();
+    const chart = {
+      id: "chart",
+      type: "insight",
+      title: "Signups by day",
+      w: 6,
+      h: 3,
+      insight: { name: "Signups", kind: "trends" },
+      available: true,
+    };
+    const api = mockApi({
+      ops: {
+        "shares.view": (input) => ({
+          ...base,
+          share: { ...base.share, export_formats: ["xlsx"] },
+          target: { ...base.target, tiles: [...base.target.tiles, chart] },
+          result: input.tile_id ? trends : null,
+        }),
+        "shares.export": () => {
+          throw new ApiError(429, "rate_limited", "too many exports of this link");
+        },
+      },
+    });
+    const r = renderRoute(`/s/${TOKEN}`, { api });
+    const menu = await r.findByRole("button", { name: "Export Signups by day" });
+    // text, stat and unavailable tiles get no menu; the dashboard page itself has none
+    expect(r.getAllByRole("button", { name: /^Export/ })).toHaveLength(1);
+    await r.user.click(menu);
+    await r.user.click(await r.findByRole("menuitem", { name: "Download XLSX" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "shares.export")?.input).toMatchObject({
+        tile_id: "chart",
+        format: "xlsx",
+      }),
+    );
+    expect(await r.findByText("too many exports of this link")).toBeTruthy();
+  });
+
+  it("an insight share exports from the page header in the allowed formats only", async () => {
+    const saved: Blob[] = [];
+    const had = URL.createObjectURL;
+    URL.createObjectURL = (b: Blob | MediaSource) => {
+      saved.push(b as Blob);
+      return "blob:x";
+    };
+    try {
+      const insight = {
+        ...layout(),
+        share: { ...layout().share, export_formats: ["csv", "png"] },
+        target: {
+          type: "insight",
+          id: "ins_1",
+          name: "Signups",
+          interval: null,
+          tiles: [
+            {
+              id: "insight",
+              type: "insight",
+              title: null,
+              w: 12,
+              h: 4,
+              insight: { name: "Signups", kind: "trends" },
+              available: true,
+            },
+          ],
+        },
+      };
+      const api = mockApi({
+        ops: {
+          "shares.view": (input) => ({ ...insight, result: input.tile_id ? trends : null }),
+          "shares.export": () => ({
+            status: "done",
+            export_id: "exr_1",
+            name: "Signups.csv",
+            content_type: "text/csv",
+            content_base64: btoa("Date,signup\r\n"),
+            url: "https://ket.example.com/api/v1/objects/x",
+          }),
+        },
+      });
+      const r = renderRoute(`/s/${TOKEN}?sig=abc&exp=1900000000`, { api });
+      await r.user.click(await r.findByRole("button", { name: "Export" }));
+      const items = await r.findAllByRole("menuitem");
+      expect(items.map((i) => i.textContent)).toEqual(["Download CSV", "Download PNG"]);
+      await r.user.click(items[0]);
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(await saved[0].text()).toBe("Date,signup\r\n");
+      expect(api.calls.find((c) => c.name === "shares.export")?.input).toMatchObject({
+        token: TOKEN,
+        sig: "abc",
+        exp: 1900000000,
+        range: "7d",
+        tile_id: "insight",
+        format: "csv",
+        inline: true,
+      });
+    } finally {
+      URL.createObjectURL = had;
+    }
+  });
+
+  it("a link without downloads shows no Export menu", async () => {
+    const api = mockApi({ ops: { "shares.view": () => layout() } });
+    const r = renderRoute(`/s/${TOKEN}`, { api });
+    await r.findByRole("heading", { level: 1, name: "Growth" });
+    expect(r.queryByRole("button", { name: /^Export/ })).toBeNull();
+  });
+
   it("says a dead link is not available, without telling why", async () => {
     const api = mockApi({
       ops: {
@@ -246,6 +355,34 @@ describe("the Share dialog", () => {
     expect(within(done).getByText("secret-key-1")).toBeTruthy();
     await r.user.click(within(done).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(r.queryByRole("dialog")).toBeNull());
+  });
+
+  it("allows downloads in the picked formats", async () => {
+    const api = apiWith({
+      "dashboards.get": () => dashboard,
+      "shares.list": () => ({ shares: [share({ allow_export: true })], next: null }),
+      "shares.create": () => ({
+        share: share({ id: "shl_2", allow_export: true, export_formats: ["csv", "xlsx"] }),
+        token: TOKEN,
+        url: `https://ket.example.com/s/${TOKEN}`,
+        embed_secret: null,
+      }),
+    });
+    const r = renderRoute("/acme/app/production/dashboards/dsh_1", { api });
+    await r.user.click(await r.findByRole("button", { name: "Share" }));
+    const dlg = await r.findByRole("dialog");
+    expect(await within(dlg).findByText(/downloads on/)).toBeTruthy();
+    await r.user.click(within(dlg).getByRole("switch", { name: "Allow downloads" }));
+    await r.user.click(within(dlg).getByRole("checkbox", { name: "PNG" }));
+    await r.user.click(within(dlg).getByRole("checkbox", { name: "Excel" }));
+    await r.user.click(within(dlg).getByRole("button", { name: "Create link" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "shares.create")?.input).toMatchObject({
+        mode: "link",
+        allow_export: true,
+        export_formats: ["csv", "xlsx"],
+      }),
+    );
   });
 
   it("needs at least one origin for an embed", async () => {

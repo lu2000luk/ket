@@ -750,6 +750,7 @@ defmodule Ket.Ops do
     Ket.Ops.Secrets.Rotate,
     Ket.Ops.SocketTokens.Create,
     Ket.Ops.Shares.Create,
+    Ket.Ops.Shares.Export,
     Ket.Ops.Shares.List,
     Ket.Ops.Shares.Revoke,
     Ket.Ops.Shares.View,
@@ -890,9 +891,10 @@ defmodule Ket.Ops do
       else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{surface} actors")}
   end
 
-  # 08 §2.14: a share token is a credential for its public view only, never for any other Op
-  defp check_exposure(%Actor{kind: :share}, %{name: name}) when name != "shares.view",
-    do: {:error, Error.new(:forbidden, "#{name} is not available to share links")}
+  # 08 §2.14, 15 §6.9: a share token is a credential for its public view and exports only, never for any other Op
+  defp check_exposure(%Actor{kind: :share}, %{name: name})
+       when name not in ["shares.view", "shares.export"],
+       do: {:error, Error.new(:forbidden, "#{name} is not available to share links")}
 
   defp check_exposure(_actor, _op), do: :ok
 

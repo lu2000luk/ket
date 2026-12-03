@@ -31,7 +31,11 @@ function sharedTile(t: (typeof dashboardRows)[number]["tiles"][number]) {
   };
 }
 
-function view(target: "dashboard" | "insight", mode: "link" | "embed"): Fixture {
+function view(
+  target: "dashboard" | "insight",
+  mode: "link" | "embed",
+  exportFormats: string[] = [],
+): Fixture {
   const d = dashboardRows[0];
   const ins = byId.get("ins_funnel");
   const tiles =
@@ -51,7 +55,13 @@ function view(target: "dashboard" | "insight", mode: "link" | "embed"): Fixture 
   return (input: Record<string, unknown>) => {
     const range = (input.range as string) ?? "30d";
     const out = {
-      share: { mode, expires_at: ahead(26), max_range_days: 90, timezone: "Europe/Rome" },
+      share: {
+        mode,
+        expires_at: ahead(26),
+        max_range_days: 90,
+        timezone: "Europe/Rome",
+        export_formats: exportFormats,
+      },
       target: {
         type: target,
         id: target === "dashboard" ? d.id : "ins_funnel",
@@ -164,6 +174,19 @@ export const shareShots: Shot[] = [
   },
   {
     area: "shares",
+    name: "public-dashboard-export",
+    route: `/s/${TOKEN}`,
+    ops: { "shares.view": view("dashboard", "link", ["csv", "xlsx", "png"]) },
+  },
+  {
+    area: "shares",
+    name: "public-insight-export",
+    route: `/s/${TOKEN}`,
+    ops: { "shares.view": view("insight", "link", ["csv", "png"]) },
+    clicks: ["Export"],
+  },
+  {
+    area: "shares",
     name: "embed-dashboard",
     route: `/s/${TOKEN}?range=7d`,
     ops: { "shares.view": view("dashboard", "embed") },
@@ -191,6 +214,14 @@ export const shareShots: Shot[] = [
     route: "/acme/app/production/dashboards/dsh_growth",
     ops: dialogOps,
     click: "Share",
+  },
+  {
+    area: "shares",
+    name: "share-dialog-downloads",
+    route: "/acme/app/production/dashboards/dsh_growth",
+    ops: dialogOps,
+    click: "Share",
+    steps: [{ click: "Allow downloads", role: "switch" }],
   },
   {
     area: "shares",
