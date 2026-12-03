@@ -6,9 +6,10 @@ defmodule Ket.Traces do
   The transport starts a trace per public request (`KetWeb.RequestId.start/1`) with `head/2` as its `on_env`
   callback, and at the end calls `finish/2` with the finished trace: the decision runs, its outcome counts in
   `ket_trace_decisions_total{decision, reason}` (per-env numbers stay out of metric labels, 08 §8.1), and a kept
-  trace gets its `trace.decide` span and is handed on as the telemetry event `[:ket, :trace, :kept]` (measurements
-  `count`, `spans`; metadata `trace`, `reason`, `env_id`, `ttl_days`, `capture`), which the trace store (#258)
-  writes.
+  trace gets its `trace.decide` span, is written by the trace store (`Ket.Traces.Store`, #258: WAL record kind
+  `request_trace`; a WAL at half its budget turns a keep into a `budget` drop first) and is announced as the
+  telemetry event `[:ket, :trace, :kept]` (measurements `count`, `spans`; metadata `trace`, `reason`, `env_id`,
+  `ttl_days`, `capture`). Reads: `Ket.Traces.Read` (the `request_traces.*` Ops), links: `Ket.Traces.Links`.
 
   Node switches (13 §22): `KET_TRACES` (`on`; `off` records nothing on this node) and `KET_TRACES_MAX_PER_S` (200
   kept traces per second per node).
@@ -17,12 +18,24 @@ defmodule Ket.Traces do
   cached settings entry on its change message.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.Flags, Ket.Repo, Ket.Tenancy, Ket.Trace],
-    exports: [Decide, Settings, Vars]
+    deps: [
+      Ket.Analytics,
+      Ket.Authz,
+      Ket.Compliance,
+      Ket.Error,
+      Ket.Flags,
+      Ket.ID,
+      Ket.Ingest,
+      Ket.Otel,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Trace
+    ],
+    exports: [Decide, Links, Read, Settings, Store, Vars]
 
   use GenServer
 
-  alias Ket.Traces.{Decide, Settings}
+  alias Ket.Traces.{Decide, Settings, Store}
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -126,6 +139,10 @@ defmodule Ket.Traces do
         node_max_per_s: node_max_per_s()
       )
 
+    # 13 §20.3: a WAL at half its budget drops traces (`budget`) before anything else is affected
+    decision =
+      if elem(decision, 0) == :keep and not Store.admit?(), do: {:drop, :budget}, else: decision
+
     {outcome, reason} = decision
 
     :telemetry.execute([:ket, :trace, :decision], %{count: 1}, %{
@@ -171,6 +188,8 @@ defmodule Ket.Traces do
         duration_ns: t0 + dur,
         span_count: trace.span_count + 1
     }
+
+    Store.write(trace, %{reason: reason, ttl_days: s.ttl_days})
 
     :telemetry.execute([:ket, :trace, :kept], %{count: 1, spans: trace.span_count}, %{
       trace: trace,

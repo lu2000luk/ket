@@ -16,11 +16,28 @@ defmodule Ket.Ingest.WAL do
   @doc "`:high` while the WAL disk is above its gate (80 % of `KET_WAL_MAX_BYTES`, 02 §6.3): the edge sheds with 503."
   @callback pressure() :: :ok | :high
 
+  @doc """
+  `pressure/0` with a step before it: `:half` while the bytes behind the slowest checkpoint reach 50 % of
+  `KET_WAL_MAX_BYTES` (13 §20.3: request traces are dropped first, before ingest sheds at the gate).
+  """
+  @callback level() :: :ok | :half | :high
+  @optional_callbacks level: 0
+
   @spec append(String.t(), [Ket.Ingest.event()]) :: :ok | {:error, term()}
   def append(env_id, events), do: impl().append(env_id, events)
 
   @spec pressure() :: :ok | :high
   def pressure, do: impl().pressure()
+
+  @doc "The sink's `level/0` (a sink without one: its `pressure/0`)."
+  @spec level() :: :ok | :half | :high
+  def level do
+    m = impl()
+
+    if Code.ensure_loaded?(m) and function_exported?(m, :level, 0),
+      do: m.level(),
+      else: m.pressure()
+  end
 
   @doc """
   The edge role's children: with the disk sink, `pipeline/3` on the configured `KET_WAL_*` options and the
@@ -115,4 +132,7 @@ defmodule Ket.Ingest.WAL.Disk do
 
   @impl true
   defdelegate pressure, to: Log
+
+  @impl true
+  defdelegate level, to: Log
 end

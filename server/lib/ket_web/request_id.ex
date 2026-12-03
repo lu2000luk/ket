@@ -199,7 +199,12 @@ defmodule KetWeb.RequestId do
         conn
 
       trace ->
-        trace = %{trace | vars: vars(conn, trace)} |> root(conn)
+        # the client's own x-request-id: a lookup key of the stored trace (13 §17.2)
+        trace =
+          %{trace | vars: vars(conn, trace)}
+          |> root(conn)
+          |> Map.put(:client_request_id, client_id(conn))
+
         Ket.Traces.finish(trace, force: force?(conn), geo: fn -> geoip(conn) end)
         conn
     end

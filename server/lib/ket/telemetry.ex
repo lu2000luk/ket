@@ -120,6 +120,14 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :trace, :decision],
         tags: [:decision, :reason]
       ),
+      # a kept trace the store did not write (13 §20.3): `wal` (the WAL above 50 %), `append` (the WAL refused it)
+      sum("ket.trace.write_dropped.total",
+        event_name: [:ket, :trace, :write_dropped],
+        measurement: :count,
+        tags: [:reason]
+      ),
+      # a kept trace past 256 KiB encoded, cut down to fit (13 §20.2)
+      counter("ket.trace.truncated.total", event_name: [:ket, :trace, :truncated]),
       # a trace expression that failed or hit the step limit at runtime (13 §16.3)
       counter("ket.trace.expr_errors.total", event_name: [:ket, :trace, :expr_error]),
       # a `Forwarded`/`X-Forwarded-For` walk ended at an `unknown` or obfuscated node (12 §3.3)
