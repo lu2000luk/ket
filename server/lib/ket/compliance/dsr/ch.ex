@@ -67,7 +67,7 @@ defmodule Ket.Compliance.DSR.CH do
   @ts Map.new(
         ~w(events heatmap_points crash_occurrences feedback feedback_texts ai_requests ai_bodies
            script_invocations revenue_events policy_assignments release_sessions ai_satisfaction_estimates
-           object_refs user_kv_changes),
+           object_refs user_kv_changes otel_spans otel_logs),
         &{&1, "ts"}
       )
 

@@ -173,6 +173,27 @@ defmodule Ket.Analytics.Rollups do
             {:uniq_if, "e.user_id", "e.status = 'crashed' AND e.user_id <> #{@zero}"},
           retention_days: {:max, "e.retention_days"}
         ]
+      },
+      %{
+        name: "otel_traces_mv",
+        source: "otel_spans",
+        target: "otel_traces",
+        where: nil,
+        group: [
+          env_id: "e.env_id",
+          day: "CAST(e.ts AS DATE)",
+          trace_id: "e.trace_id",
+          user_id: "e.user_id"
+        ],
+        aggs: [
+          start_ts: {:min, "e.ts"},
+          end_ts: {:max, "e.end_ts"},
+          root_service: {:arg_min_if, "e.service_name", "e.ts", "e.parent_span_id = ''"},
+          root_name: {:arg_min_if, "e.name", "e.ts", "e.parent_span_id = ''"},
+          span_count: {:count},
+          error_count: {:count_if, "e.status_code = 2"},
+          retention_days: {:max, "e.retention_days"}
+        ]
       }
     ]
   end

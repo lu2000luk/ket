@@ -13,3 +13,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Custom views](custom-views.md): the Overview and area views, layouts, pins, private dashboards
 - [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
 - [Query builder and agent help](query-builder.md)
+- [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking

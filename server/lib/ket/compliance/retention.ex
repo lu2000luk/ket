@@ -52,6 +52,8 @@ defmodule Ket.Compliance.Retention do
     {"flag_exposures", 90, 7, 3650, "ClickHouse flag exposures"},
     {"deliveries", 180, 7, 3650, "ClickHouse message deliveries"},
     {"consent_records", 1825, 365, 3650, "ClickHouse consent records (5-year proof period)"},
+    {"otel", 14, 1, 3650, "ClickHouse OpenTelemetry spans, traces and logs"},
+    {"otel_metrics", 90, 1, 3650, "ClickHouse OpenTelemetry metric points"},
     {"audit_entries", 365, 90, 3650, "app DB audit log"},
     {"agent_transcripts", 90, 7, 3650, "agent transcripts"},
     {"user_kv", nil, 1, 3650,

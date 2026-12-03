@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS {database}.crash_occurrences
   "retention_days"    USMALLINT DEFAULT 0,
   "payload"           BLOB DEFAULT '',
   "identity_verified" UTINYINT DEFAULT 0,
+  "trace_id"          VARCHAR DEFAULT '',
   PRIMARY KEY ("env_id", "issue_id", "uuid")
 );
 
@@ -140,7 +141,8 @@ CREATE TABLE IF NOT EXISTS {database}.ai_requests
   "provider_cost_micros"   BIGINT DEFAULT 0,
   "error_message"          VARCHAR DEFAULT '',
   "conv_source"            VARCHAR DEFAULT '',
-  "cache_savings_micros"   BIGINT DEFAULT 0
+  "cache_savings_micros"   BIGINT DEFAULT 0,
+  "span_id"                VARCHAR DEFAULT ''
 );
 
 -- ket:sql_exposed: true

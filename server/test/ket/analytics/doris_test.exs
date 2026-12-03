@@ -69,7 +69,7 @@ defmodule Ket.Analytics.DorisTest do
       first = queries(fe)
       creates = Enum.filter(first, &(&1 =~ ~r/^CREATE TABLE IF NOT EXISTS ket\./))
       # every table of every version, plus the bookkeeping table
-      assert length(creates) == length(Schema.tables()) - 1 + 5 + 1
+      assert length(creates) == length(Schema.tables()) - 1 + 6 + 1
       assert Enum.all?(creates, &(&1 =~ ~s("replication_num" = "3") or &1 =~ "schema_migrations"))
       refute Enum.any?(first, &(&1 =~ "{"))
 

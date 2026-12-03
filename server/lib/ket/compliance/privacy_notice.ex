@@ -24,6 +24,8 @@ defmodule Ket.Compliance.PrivacyNotice do
     "flag_exposures" => "feature flag and experiment assignments",
     "deliveries" => "messages sent to you",
     "consent_records" => "your consent choices (kept as proof)",
+    "otel" => "app performance traces and logs",
+    "otel_metrics" => "app performance metrics",
     "user_kv" => "per-user settings stored by the app",
     "computed" => "per-user computed values",
     "dsr_records" => "your privacy requests",

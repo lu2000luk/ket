@@ -8,6 +8,7 @@ defmodule Ket.Ingest.EnvConfig do
       (when set, other names are dropped and other non-`$` property keys removed), `pii_props` (key → `hash` |
       `drop`, merged over the project's PII-tagged property definitions), `strict_schema` (names neither verified
       in `Ket.Events` nor built-in are stored with `$unverified: true`);
+    * `otel`: the raw `"otel"` settings of the OTLP receiver (`Ket.Otel.Settings.effective/1` reads them)
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
 
@@ -62,6 +63,7 @@ defmodule Ket.Ingest.EnvConfig do
           strict_schema: boolean(),
           known_events: MapSet.t(String.t()),
           keys: %{String.t() => key_settings()},
+          otel: map(),
           config_version: non_neg_integer()
         }
 
@@ -87,6 +89,7 @@ defmodule Ket.Ingest.EnvConfig do
       strict_schema: false,
       known_events: MapSet.new(),
       keys: %{},
+      otel: %{},
       config_version: 0
     }
 
@@ -287,6 +290,7 @@ defmodule Ket.Ingest.EnvConfig do
       known_events:
         if(strict?, do: Ket.Events.verified_names(env.project_id), else: MapSet.new()),
       keys: Map.new(s["key_settings"], fn {k, v} -> {k, key_settings(v)} end),
+      otel: Map.get(env.settings || %{}, "otel") || %{},
       config_version: env.config_version || 0
     }
   end

@@ -1,0 +1,44 @@
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          {"key": "service.name", "value": {"stringValue": "checkout"}},
+          {"key": "deployment.environment.name", "value": {"stringValue": "production"}}
+        ]
+      },
+      "scopeLogs": [
+        {
+          "scope": {"name": "com.example.logger"},
+          "logRecords": [
+            {
+              "timeUnixNano": "1793491200100000000",
+              "observedTimeUnixNano": "1793491200100500000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": {"stringValue": "order 1234 placed"},
+              "attributes": [
+                {"key": "order.id", "value": {"intValue": "1234"}},
+                {"key": "user.id", "value": {"stringValue": "user-42"}}
+              ],
+              "traceId": "5B8EFFF798038103D269B633813FC60C",
+              "spanId": "EEE19B7EC3C1B174",
+              "flags": 1
+            },
+            {
+              "observedTimeUnixNano": "1793491200300000000",
+              "severityNumber": 17,
+              "severityText": "ERROR",
+              "eventName": "payment.failed",
+              "body": {"kvlistValue": {"values": [
+                {"key": "reason", "value": {"stringValue": "declined"}},
+                {"key": "attempt", "value": {"intValue": "3"}}
+              ]}},
+              "attributes": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

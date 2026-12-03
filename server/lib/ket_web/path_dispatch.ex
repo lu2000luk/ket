@@ -9,7 +9,7 @@ defmodule KetWeb.PathDispatch do
   error); after the response started, and for client errors (a body read that timed out, a bad request), the
   exception goes on to Bandit as before.
 
-  `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
+  `/i/ /f/ /c/ /ofrep/ /otlp/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
@@ -42,7 +42,7 @@ defmodule KetWeb.PathDispatch do
     Whoami
   }
 
-  @edge ~w(i f c ofrep)
+  @edge ~w(i f c ofrep otlp)
   # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
   @registry ~w(consent-banner.json)
   @roles ~w(edge api ai)a

@@ -6,8 +6,8 @@ defmodule Ket.Analytics.Doris.Rollups do
   the inserted rows by key (`SUM`, `MIN`, `MAX`, `REPLACE_IF_NOT_NULL`, `HLL_UNION`, `AGG_STATE` `GENERIC`).
 
   One function per ClickHouse MV (the latest version of each: 0003 with 0178's non-empty values, 0004 with 0075's
-  session columns, 0076, 0087, 0165's spend views, 0178's user_platforms_mv), plus `user_overrides_map`, the Doris
-  stand-in for the overrides dictionary (11 §4.1).
+  session columns, 0076, 0087, 0165's spend views, 0178's user_platforms_mv, 0235's otel_traces_mv), plus
+  `user_overrides_map`, the Doris stand-in for the overrides dictionary (11 §4.1).
   `Ket.Analytics.Schema.rollups/0` lists the same targets; `doris_migrations_test.exs` checks both agree.
   """
   @zero "'00000000-0000-0000-0000-000000000000'"
@@ -20,12 +20,13 @@ defmodule Ket.Analytics.Doris.Rollups do
 
   def targets("ai_requests"), do: ~w(ai_spend_daily ai_spend_15m)
   def targets("release_sessions"), do: ~w(release_health_daily)
+  def targets("otel_spans"), do: ~w(otel_traces)
   def targets("user_id_overrides"), do: ~w(user_overrides_map)
   def targets(_), do: []
 
   @doc "The sources whose batches go through a staging table."
   @spec sources() :: [String.t()]
-  def sources, do: ~w(events ai_requests release_sessions user_id_overrides)
+  def sources, do: ~w(events ai_requests release_sessions user_id_overrides otel_spans)
 
   @doc "The statements that copy a staged batch (`label`) of `source` into `source` and its rollups."
   @spec statements(String.t(), String.t(), [String.t()], String.t()) :: [String.t()]
@@ -197,6 +198,19 @@ defmodule Ket.Analytics.Doris.Rollups do
     """
   end
 
+  # 0235: one row per (trace, day, user); the root is the earliest span without a parent
+  defp rollup("otel_traces", db, from) do
+    """
+    INSERT INTO #{db}.otel_traces (`env_id`, `day`, `trace_id`, `user_id`, `start_ts`, `end_ts`, `root_service`,
+      `root_name`, `span_count`, `error_count`, `retention_days`)
+    SELECT e.env_id, to_date(e.ts), e.trace_id, e.user_id, min(e.ts), max(e.end_ts),
+      #{root("e.service_name")}, #{root("e.name")}, count(*), sum(if(e.status_code = 2, 1, 0)),
+      max(e.retention_days)
+    FROM #{from}
+    GROUP BY e.env_id, to_date(e.ts), e.trace_id, e.user_id
+    """
+  end
+
   # the latest override of each user; a deleted one maps the user back to itself (0001's _latest view)
   defp rollup("user_overrides_map", db, from) do
     """
@@ -205,6 +219,11 @@ defmodule Ket.Analytics.Doris.Rollups do
     FROM #{from}
     """
   end
+
+  # ClickHouse's argMinStateIf(x, ts, parent_span_id = '')
+  defp root(x),
+    do:
+      "min_by_state(if(e.parent_span_id = '', #{x}, NULL), if(e.parent_span_id = '', e.ts, NULL))"
 
   # 0178: the latest non-empty value (ClickHouse's argMaxStateIf(x, ts, x != ''))
   defp latest(x), do: "max_by_state(if(#{x} != '', #{x}, NULL), if(#{x} != '', e.ts, NULL))"
