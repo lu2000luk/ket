@@ -51,6 +51,7 @@ defmodule Ket.Agent do
       Ket.Repo,
       Ket.Scripts,
       Ket.Tenancy,
+      Ket.Trace,
       Ket.Types.JSON
     ],
     exports: [AgentEvent, AgentRun, Anomalies, Digest, Digests, Finding, Findings, Store]
@@ -135,8 +136,12 @@ defmodule Ket.Agent do
              model_alias: AgentModels.alias_of(Atom.to_string(model_mode)),
              title: attrs[:title] || String.slice(attrs.message, 0, 80),
              node: Atom.to_string(node()),
-             budget_micros: min(attrs[:budget_micros] || @default_budget, @max_budget)
+             budget_micros: min(attrs[:budget_micros] || @default_budget, @max_budget),
+             request_id: Ket.Trace.request_id()
            }) do
+      # 13 §15.5 `agent_run`: the span that started it links to the run
+      Ket.Trace.link("agent_run", run.id)
+
       {run, _} =
         Store.persist(
           run,

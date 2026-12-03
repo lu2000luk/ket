@@ -220,7 +220,12 @@ defmodule KetWeb.Edge.Computed do
   end
 
   # the definition and the access check come first: a denied read never loads the value
-  defp read_one(a, {key, app_user}) do
+  # 13 §15.2 `computed.read` per key, the script spans of a compute inside it
+  defp read_one(a, item) do
+    Ket.Trace.span("computed.read", fn -> do_read_one(a, item) end)
+  end
+
+  defp do_read_one(a, {key, app_user}) do
     scope = if app_user, do: :user, else: :global
 
     case Computed.definition(a.env_id, key) do

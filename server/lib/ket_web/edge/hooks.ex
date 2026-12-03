@@ -159,10 +159,14 @@ defmodule KetWeb.Edge.Hooks do
     end
   end
 
+  defp enqueue(e, conn, body, ip),
+    do: Ket.Trace.span("webhooks.enqueue", fn -> accept(e, conn, body, ip) |> trace_job() end)
+
   defp receive_body(conn, e, ip) do
     case Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
-        case accept(e, conn, body, ip) do
+        # 13 §15.2: the signature check and the job that carries the request (13 §15.5 `job`)
+        case enqueue(e, conn, body, ip) do
           {:ok, :ignored} ->
             accepted_resp(conn)
 
@@ -180,6 +184,13 @@ defmodule KetWeb.Edge.Hooks do
         close(conn, err)
     end
   end
+
+  defp trace_job({:ok, %Oban.Job{id: id}} = ok) when is_integer(id) do
+    Ket.Trace.link("job", Integer.to_string(id))
+    ok
+  end
+
+  defp trace_job(other), do: other
 
   # a duplicate (inside the scheme's replay window) shares the first request's job
   defp accepted(conn, %Revenue.Source{}, _job, _log), do: accepted_resp(conn)

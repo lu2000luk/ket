@@ -205,8 +205,11 @@ defmodule KetWeb.PathDispatch do
     end
   end
 
+  # 13 §15.1 `ket.route`: the prefix dispatch and role check; the handler's own spans follow it
   defp serve(conn, roles, role, fun) do
-    if role in roles,
+    served? = Ket.Trace.span("ket.route", %{"ket.role" => role}, fn -> role in roles end)
+
+    if served?,
       do: fun.(),
       else:
         Problem.send(
