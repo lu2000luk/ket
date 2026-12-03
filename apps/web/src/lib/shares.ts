@@ -8,6 +8,7 @@ import type { Interval } from "@/lib/insights/types";
 
 export type ShareMode = "link" | "embed";
 export type ShareStatus = "active" | "expired" | "revoked";
+export type ShareExportFormat = "csv" | "xlsx" | "png" | "pdf";
 
 export interface Share {
   id: string;
@@ -24,6 +25,9 @@ export interface Share {
   allowed_origins: string[];
   locked_filters: Record<string, unknown>[];
   max_range_days: number;
+  /** viewers may download files (`shares.export`, 15 §6.9) */
+  allow_export?: boolean;
+  export_formats?: ShareExportFormat[];
   status: ShareStatus;
   expires_at: string;
   revoked_at: string | null;
@@ -52,7 +56,14 @@ export interface SharedTile {
 }
 
 export interface SharedView {
-  share: { mode: ShareMode; expires_at: string; max_range_days: number; timezone: string };
+  share: {
+    mode: ShareMode;
+    expires_at: string;
+    max_range_days: number;
+    timezone: string;
+    /** what `shares.export` downloads here; empty (or absent) when the link allows none */
+    export_formats?: ShareExportFormat[];
+  };
   target: {
     type: "dashboard" | "insight";
     id: string;
@@ -77,6 +88,68 @@ export interface SignedParams {
 
 /** Expiry choices of the share dialog, in days. */
 export const EXPIRIES = [7, 30, 90, 365] as const;
+/**
+ * The download formats a share can offer viewers: PDF stays out until the server renders it (`shares.export`
+ * answers `unavailable`); PNG is drawn here from the server's SVG chart.
+ */
+export const EXPORT_FORMATS = [
+  "csv",
+  "xlsx",
+  "png",
+] as const satisfies readonly ShareExportFormat[];
+
+/** The sync answer of `shares.export` with `inline: true`. */
+export interface ShareExportFile {
+  name: string;
+  content_type: string;
+  content_base64?: string;
+  url: string;
+}
+
+/** The bytes of a base64 file as a Blob. */
+export function base64Blob(b64: string, type: string): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+/** Saves a Blob through a temporary object URL. */
+export function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  // revoking right after click() can cancel the download in Firefox and Safari
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Rasterizes an SVG document to a PNG of `width` × `height` CSS px at `scale`. */
+export async function svgToPng(svg: Blob, width: number, height: number, scale = 2): Promise<Blob> {
+  const url = URL.createObjectURL(svg);
+  try {
+    const img = new Image(width, height);
+    await new Promise<void>((ok, fail) => {
+      img.onload = () => ok();
+      img.onerror = () => fail(new Error("the chart image did not load"));
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no canvas");
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0, width, height);
+    return await new Promise<Blob>((ok, fail) =>
+      canvas.toBlob((b) => (b ? ok(b) : fail(new Error("no PNG"))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Range caps a viewer may pick up to, in days. */
 export const MAX_RANGES = [1, 7, 30, 90] as const;
 

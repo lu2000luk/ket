@@ -3,7 +3,7 @@
 // (until transforms run: its untransformed table), markdown text, or an action button that runs a script's job. Each tile loads, fails and retries on its own
 // (DESIGN.md "States": per-widget errors), and its menu opens, refreshes, resizes, moves and removes it.
 
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,11 +22,13 @@ import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import { ActionTileBody } from "@/components/dashboards/action-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
+import { type ExportActions, ExportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
 import { renderMarkdown } from "@/components/git/highlight";
 import { EntityIcon } from "@/components/icons/entity-icon";
 import { KindLabel } from "@/components/insights/kinds";
 import { ResultView, type Viz } from "@/components/insights/result-view";
+import { isShareViz, ShareChart, ShareTable } from "@/components/insights/share-viz";
 import { formatKpi, KpiCard } from "@/components/kpi";
 import { Panel } from "@/components/page";
 import { SqlChart } from "@/components/sql/sql-chart";
@@ -35,6 +37,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
+  MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
@@ -53,7 +56,9 @@ import {
   type Tile,
   withVariables,
 } from "@/lib/dashboards";
+import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { type MessageKey, t } from "@/lib/i18n";
+import { hourCycle, summaryText, viewerLocale, viewerZone } from "@/lib/insights/time-heatmap";
 import type {
   FunnelResult,
   InsightQuery,
@@ -61,7 +66,7 @@ import type {
   SavedInsight,
   TrendsResult,
 } from "@/lib/insights/types";
-import { useInsightQuery } from "@/lib/insights/use-insight-query";
+import { insightQueryKey, useInsightQuery } from "@/lib/insights/use-insight-query";
 import {
   cellText,
   defaultViz,
@@ -154,6 +159,7 @@ export function DashboardTile({
   fill?: boolean;
 }) {
   const [refreshing, setRefreshing] = useState(0);
+  const [asTable, setAsTable] = useState(false);
   const lg = useMedia("(min-width: 1024px)");
   const ctx = lockedCtx(tile, dashCtx);
   // a query tile draws its inline AST as an unsaved insight
@@ -184,6 +190,15 @@ export function DashboardTile({
         href={insight && tile.type !== "query" ? href : undefined}
         actions={actions}
         onRefresh={onRefresh}
+        asTable={
+          insight && (tile.type === "insight" || tile.type === "query") ? asTable : undefined
+        }
+        onAsTable={setAsTable}
+        exportTarget={
+          insight && tile.type !== "text" && tile.type !== "action" && tile.type !== "widget"
+            ? tileExport(tile, insight, ctx, title)
+            : null
+        }
       />
     ) : null;
   const tick = ctx.refresh + refreshing;
@@ -231,9 +246,23 @@ export function DashboardTile({
         />
       );
     return insight.query.kind === "sql" ? (
-      <SqlTileBody tile={tile} insight={insight} ctx={ctx} tick={tick} height={bodyPx} />
+      <SqlTileBody
+        tile={tile}
+        insight={insight}
+        ctx={ctx}
+        tick={tick}
+        height={bodyPx}
+        asTable={asTable}
+      />
     ) : (
-      <AstTileBody tile={tile} insight={insight} ctx={ctx} tick={tick} height={bodyPx} />
+      <AstTileBody
+        tile={tile}
+        insight={insight}
+        ctx={ctx}
+        tick={tick}
+        height={bodyPx}
+        asTable={asTable}
+      />
     );
   })();
 
@@ -245,7 +274,9 @@ export function DashboardTile({
         style={style}
         data-tile={tile.id}
       >
-        <div className="absolute end-2 top-2 z-10">{menu}</div>
+        <div className="absolute end-2 top-2 z-10" data-export-skip>
+          {menu}
+        </div>
         {tile.type === "text" || tile.type === "action" ? (
           <div className="min-h-0 flex-1 overflow-auto p-4 pe-12">{body}</div>
         ) : (
@@ -279,11 +310,47 @@ export function DashboardTile({
         {insight && tile.w >= 4 && (
           <KindLabel kind={insight.query.kind} className="shrink-0 text-meta" />
         )}
-        <div className="ms-auto shrink-0">{menu}</div>
+        <div className="ms-auto shrink-0" data-export-skip>
+          {menu}
+        </div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">{body}</div>
     </Panel>
   );
+}
+
+/** What a tile's Export exports: its insight under the dashboard's range, interval and filters, as drawn. */
+function tileExport(
+  tile: Tile,
+  insight: SavedInsight,
+  ctx: TileContext,
+  title: string,
+): ExportTarget {
+  const chart = () => document.querySelector<HTMLElement>(`[data-tile=${JSON.stringify(tile.id)}]`);
+  if (insight.query.kind === "sql")
+    return {
+      envId: ctx.envId,
+      source: { insight_id: insight.id },
+      title,
+      variables: ctx.sqlVariables,
+      ...(ctx.variables.params ? { params: ctx.variables.params } : {}),
+      viz: { ...(insight.query as { viz?: SqlViz }).viz, ...(tile.viz as SqlViz | undefined) },
+      chart,
+    };
+  const { viz, ...ast } = insight.query as InsightQuery & { viz?: Viz };
+  const q = withVariables(
+    ast as InsightQuery,
+    ctx.range,
+    ctx.variables.interval,
+    ctx.variables.filters,
+  );
+  return {
+    envId: ctx.envId,
+    source: { ast: withoutEnv(insightQueryKey(ctx.envId, q)[1]) },
+    title,
+    viz: { ...viz, ...(tile.viz as Viz | undefined) },
+    chart,
+  };
 }
 
 function TileMenu({
@@ -291,11 +358,52 @@ function TileMenu({
   href,
   actions,
   onRefresh,
+  asTable,
+  onAsTable,
+  exportTarget,
 }: {
   tile: Tile;
   href?: string;
   actions: TileActions;
   onRefresh?: () => void;
+  /** the "View as table" state of a chart tile; undefined hides the item */
+  asTable?: boolean;
+  onAsTable?: (on: boolean) => void;
+  exportTarget: ExportTarget | null;
+}) {
+  const exp = useExport(exportTarget);
+  return (
+    <>
+      <TileMenuBody
+        tile={tile}
+        href={href}
+        actions={actions}
+        onRefresh={onRefresh}
+        asTable={asTable}
+        onAsTable={onAsTable}
+        exp={exp}
+      />
+      {exp.dialog}
+    </>
+  );
+}
+
+function TileMenuBody({
+  tile,
+  href,
+  actions,
+  onRefresh,
+  asTable,
+  onAsTable,
+  exp,
+}: {
+  tile: Tile;
+  href?: string;
+  actions: TileActions;
+  onRefresh?: () => void;
+  asTable?: boolean;
+  onAsTable?: (on: boolean) => void;
+  exp: ExportActions;
 }) {
   const name = tile.title || t("dash.tile");
   return (
@@ -325,6 +433,12 @@ function TileMenu({
             {t("dash.refresh_tile")}
           </MenuItem>
         )}
+        {asTable !== undefined && (
+          <MenuCheckboxItem checked={asTable} onCheckedChange={(on) => onAsTable?.(on)}>
+            {t("chart.view_table")}
+          </MenuCheckboxItem>
+        )}
+        {exp.ready && <ExportSubmenu exp={exp} />}
         {actions.canWrite && (
           <>
             {tile.type === "text" && (
@@ -400,12 +514,14 @@ function AstTileBody({
   ctx,
   tick,
   height,
+  asTable,
 }: {
   tile: Tile;
   insight: SavedInsight;
   ctx: TileContext;
   tick: number;
   height: number;
+  asTable?: boolean;
 }) {
   const { viz: saved, ...ast } = insight.query as InsightQuery & { viz?: Viz };
   const viz = { ...saved, ...(tile.viz as Viz | undefined) };
@@ -424,6 +540,7 @@ function AstTileBody({
   }, [insight.id, insight.updated_at, ctx.range, ctx.variables.interval, filtersKey, stat]);
   const result = useInsightQuery(ctx.envId, sent);
   useTick(tick, result.refresh);
+  const [segment, setSegment] = useTileSegment(tile.id);
 
   if (result.isError)
     return <QueryError error={result.error} retry={() => void result.refetch()} className="m-4" />;
@@ -442,8 +559,28 @@ function AstTileBody({
       height={height}
       timeZone={ctx.timeZone}
       fetching={result.isFetching}
+      asTable={asTable}
+      math={(ast as InsightQuery).series?.[0]?.math}
+      segment={segment}
+      onSegment={setSegment}
     />
   );
+}
+
+/** A time heatmap tile's segment, kept in `?seg.<tileId>=` (15 §3.9) where the page keeps it. */
+function useTileSegment(id: string) {
+  const navigate = useNavigate();
+  const key = `seg.${id}`;
+  const value = useRouterState({
+    select: (s) => (s.location.search as Record<string, unknown>)[key],
+  });
+  const set = (seg: string) =>
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, [key]: seg }),
+      replace: true,
+    } as never);
+  return [typeof value === "string" ? value : undefined, set] as const;
 }
 
 /** An AST insight's result drawn in a tile (also the shared view's tiles, `/s/$token`). */
@@ -455,6 +592,10 @@ export function AstResult({
   height,
   timeZone,
   fetching,
+  asTable,
+  math,
+  segment,
+  onSegment,
 }: {
   result: InsightResult;
   viz: Viz;
@@ -463,11 +604,24 @@ export function AstResult({
   height: number;
   timeZone: string;
   fetching?: boolean;
+  /** "View as table" from the tile menu */
+  asTable?: boolean;
+  /** time heatmaps: the series math, and the segment shown (`?seg.<tileId>=` on dashboards) */
+  math?: string | null;
+  segment?: string;
+  onSegment?: (key: string) => void;
 }) {
-  if (stat) return <AstStat label={label} result={r} />;
+  if (stat) return <AstStat label={label} result={r} segment={segment} />;
+  const share = r.kind === "trends" && isShareViz(viz.type);
   return (
     <div className={cn(fetching && "opacity-60")}>
-      {r.kind === "trends" && viz.type !== "number" && viz.type !== "table" ? (
+      {r.kind === "trends" && share && asTable ? (
+        <ShareTable result={r} caption={label} />
+      ) : r.kind === "trends" && share ? (
+        <ShareChart result={r} viz={viz} label={label} height={height - 36} />
+      ) : r.kind === "trends" && asTable ? (
+        <ResultView result={r} viz={{ type: "table" }} timeZone={r.timezone ?? timeZone} />
+      ) : r.kind === "trends" && viz.type !== "number" && viz.type !== "table" ? (
         <TrendsChart
           result={r}
           mode={(viz.type ?? "line") as TimeSeriesMode}
@@ -480,6 +634,10 @@ export function AstResult({
           result={r}
           viz={viz}
           timeZone={(r as { timezone?: string }).timezone ?? timeZone}
+          math={math}
+          segment={segment}
+          onSegment={onSegment}
+          height={height}
         />
       )}
     </div>
@@ -545,7 +703,16 @@ export function TrendsChart({
   );
 }
 
-export function AstStat({ label, result: r }: { label: string; result: InsightResult }) {
+export function AstStat({
+  label,
+  result: r,
+  segment,
+}: {
+  label: string;
+  result: InsightResult;
+  /** time heatmaps: the tile's chosen segment (`?seg.<tileId>=`), else the first */
+  segment?: string;
+}) {
   if (r.kind === "trends") {
     const s = r.series[0];
     const p = r.compare?.[0];
@@ -570,6 +737,18 @@ export function AstStat({ label, result: r }: { label: string; result: InsightRe
       />
     );
   }
+  if (r.kind === "time_heatmap") {
+    // the summary line and the peak cell's value (15 §3.9)
+    const seg = r.segments.find((x) => x.key === segment) ?? r.segments[0];
+    const peak = seg?.cells.reduce((m, c) => Math.max(m, c[2]), 0) ?? 0;
+    const line = summaryText(r, seg?.summary, {
+      cycle: hourCycle(viewerLocale()),
+      viewerZone: viewerZone(),
+    });
+    return (
+      <StatValue label={label} value={seg ? peak : null} hint={line ?? undefined} delta={false} />
+    );
+  }
   return <StatValue label={label} value={null} hint={t("dash.stat_unsupported")} />;
 }
 
@@ -582,6 +761,7 @@ export function StatValue({
   exact = fmtNumber,
   loading,
   hint,
+  delta,
 }: {
   label: string;
   value?: number | null;
@@ -591,6 +771,8 @@ export function StatValue({
   exact?: (n: number) => string;
   loading?: boolean;
   hint?: string;
+  /** false: no delta line (a value without a previous period) */
+  delta?: boolean;
 }) {
   return (
     <KpiCard
@@ -601,7 +783,14 @@ export function StatValue({
       format={format}
       exact={exact}
       loading={loading}
-      footer={hint && <span className="text-meta text-muted-foreground">{hint}</span>}
+      delta={delta}
+      footer={
+        hint && (
+          <span className="truncate text-meta text-muted-foreground" title={hint}>
+            {hint}
+          </span>
+        )
+      }
     />
   );
 }
@@ -612,12 +801,14 @@ function SqlTileBody({
   ctx,
   tick,
   height,
+  asTable,
 }: {
   tile: Tile;
   insight: SavedInsight;
   ctx: TileContext;
   tick: number;
   height: number;
+  asTable?: boolean;
 }) {
   const q = insight.query as { viz?: SqlViz; transform?: { name: string } };
   const run = useOpQuery<SqlResult>(
@@ -674,7 +865,7 @@ function SqlTileBody({
           </AlertDescription>
         </Alert>
       )}
-      {tile.type !== "view" && vizReady(viz) ? (
+      {tile.type !== "view" && !asTable && vizReady(viz) ? (
         <SqlChart result={r} viz={viz} label={label} height={height - 36} timeZone={ctx.timeZone} />
       ) : (
         table

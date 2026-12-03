@@ -86,6 +86,9 @@ defmodule Ket.Agent do
   @doc "Natural language → insight (07 §5.10): `Ket.Agent.NLQ.ask/4`."
   defdelegate ask(actor, target, attrs, opts \\ []), to: Ket.Agent.NLQ
 
+  @doc "The SQL editor's and query builder's inline help (15 §8.1): `Ket.Agent.SQLAssist.assist/4`."
+  defdelegate sql_assist(actor, target, attrs, opts \\ []), to: Ket.Agent.SQLAssist, as: :assist
+
   @doc "Explain this chart (07 §8.4): `Ket.Agent.Explain.explain/4`."
   defdelegate explain(actor, target, attrs, opts \\ []), to: Ket.Agent.Explain
 

@@ -7,6 +7,7 @@ import { Copy, ExternalLink, Link2, Share2 } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Page, PageHeader, Section } from "@/components/page";
 import { RunStatus } from "@/components/reports/bits";
+import { ReportExportMenu } from "@/components/reports/export-menu";
 import { FrozenTiles, NarrativePanel } from "@/components/reports/frozen-run";
 import { KIND_ICON } from "@/components/reports/report-editor";
 import { EmptyState, NoAccess, NotFound, PageSkeleton, QueryError } from "@/components/states";
@@ -103,13 +104,17 @@ function RunPage() {
           </>
         }
         actions={
-          canWrite &&
           r.status !== "running" &&
           f && (
-            <Button onClick={() => setSharing(true)}>
-              <Share2 aria-hidden />
-              {t("reports.share")}
-            </Button>
+            <>
+              <ReportExportMenu envId={env.id} reportId={reportId} runId={runId} />
+              {canWrite && (
+                <Button onClick={() => setSharing(true)}>
+                  <Share2 aria-hidden />
+                  {t("reports.share")}
+                </Button>
+              )}
+            </>
           )
         }
       />

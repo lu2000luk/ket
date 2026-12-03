@@ -18,7 +18,7 @@ defmodule Ket.Insights.Saved do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo}
-  alias Ket.Query.{Ast, KetQL}
+  alias Ket.Query.{Ast, Builder, KetQL}
 
   @type t :: %__MODULE__{}
 
@@ -29,7 +29,7 @@ defmodule Ket.Insights.Saved do
     in inner intersect interval into is join last left like limit not null nulls offset on or order outer over
     prewhere qualify right rollup sample select semi settings then ties to top totals true union using when where
     window with)
-  @sql_keys ~w(kind dialect query params viz transform)
+  @sql_keys ~w(kind dialect query params viz transform builder)
 
   schema "insights" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -128,6 +128,10 @@ defmodule Ket.Insights.Saved do
     end
   end
 
+  @doc "Checks an insight query (an AST or a SQL insight, as `query` of a saved insight); the normalised query."
+  @spec check_query(term) :: {:ok, map} | {:error, Error.t()}
+  def check_query(q), do: query(q)
+
   defp query(q) when is_map(q) do
     q = q |> Jason.encode!() |> Jason.decode!()
 
@@ -166,7 +170,32 @@ defmodule Ket.Insights.Saved do
                  params: defaults(q),
                  variables: stub_vars()
                ),
-             do: {:ok, Map.put_new(q, "dialect", "ketql")}
+             do: builder_state(Map.put_new(q, "dialect", "ketql"))
+    end
+  end
+
+  # 15 §7.4: the query text is authoritative; a stored builder state is kept when it prints that text, else the
+  # text's own state replaces it, or it is dropped when the query has no builder form
+  defp builder_state(%{"builder" => nil} = q), do: {:ok, Map.delete(q, "builder")}
+
+  defp builder_state(%{"builder" => b} = q) do
+    with {:ok, state} <- Builder.cast(b) do
+      text = String.trim(q["query"])
+
+      cond do
+        q["dialect"] != "ketql" -> {:ok, Map.delete(q, "builder")}
+        Builder.build(state) == {:ok, text} -> {:ok, Map.put(q, "builder", state)}
+        true -> {:ok, rederive(q, text)}
+      end
+    end
+  end
+
+  defp builder_state(q), do: {:ok, q}
+
+  defp rederive(q, text) do
+    case Builder.unbuild(text) do
+      {:ok, state} -> Map.put(q, "builder", state)
+      {:error, _} -> Map.delete(q, "builder")
     end
   end
 
@@ -176,7 +205,7 @@ defmodule Ket.Insights.Saved do
   end
 
   defp stub_vars,
-    do: %{date_from: "2026-01-01", date_to: "2026-01-02", interval: "day", filters: []}
+    do: %{date_from: "2026-01-01", date_to: "2026-01-02", interval: "day", filters: [], tz: "UTC"}
 
   defp view(_project_id, _current, _q, nil), do: :ok
 

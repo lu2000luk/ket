@@ -18,8 +18,17 @@ defmodule Ket.Ops.Reports.Runner do
   4. with `narrative: true` asks `ket.agent.fast` (through Ket's AI proxy, `Ket.AI.Internal`) for a ≤ 250-word
      summary of the fact sheet, checked by `Ket.Insights.Narrative.validate/3`, regenerated once, else replaced by
      the fact-sheet template;
-  5. delivers one text summary (numbers of stat, trend, funnel and SQL tiles, tables cut to 5 rows, charts as a
-     link to the frozen run; no chart images, R-20) to every `delivery` entry through `Ket.Alerts.Channels`.
+  5. builds the run's files from the frozen document (`Ket.Ops.Reports.Files`, 15 §6.8): the chart images (SVG,
+     ≤ 20) and the `attachments` the report asks for (XLSX, a zip of CSVs), stored next to the frozen document and
+     linked with signed URLs (7 days);
+  6. delivers one text summary (numbers of stat, trend, funnel and SQL tiles, tables cut to 5 rows, a link to the
+     frozen run) with those files to every `delivery` entry through `Ket.Alerts.Channels`: email inlines the
+     charts (CID) and attaches the files, Slack with a bot token uploads them, an incoming-webhook Slack gets
+     their links in the text and webhooks get them in `files`.
+
+  PII (15 §6.8): the frozen results are masked (`Ket.Ops.Reports.Files.mask/2`, the project's PII-tagged
+  properties) unless the report's creator and every recipient are members holding `pii:read`; Slack and webhook
+  deliveries always mask.
 
   The run is `delivered` when the document was stored and every delivery was sent, else `failed` (`error`,
   per-delivery outcomes in `deliveries`).
@@ -30,7 +39,8 @@ defmodule Ket.Ops.Reports.Runner do
   alias Ket.AI.{Internal, Snapshot}
   alias Ket.Alerts.Channels
   alias Ket.Insights.{Narrative, ReportRun, Reports, Saved}
-  alias Ket.Ops.Reports.Jobs
+  alias Ket.Ops.Dashboards.Jobs.WarmViews
+  alias Ket.Ops.Reports.{Files, Jobs}
   alias Ket.Scripts.Schedules
 
   @hours %{"1h" => 1, "24h" => 24, "7d" => 168, "30d" => 720, "90d" => 2160}
@@ -38,9 +48,13 @@ defmodule Ket.Ops.Reports.Runner do
   @narrative_model "ket.agent.fast"
   @narrative_timeout 30_000
   @max_table_rows 5
+  @link_s 7 * 86_400
 
-  @doc "Oban queues and crontab of reports (`Ket.Application.jobs/0`): the tick; runs use `rollups`."
-  def jobs, do: [crontab: [Jobs.Tick.cron()]]
+  @doc """
+  Oban queues and crontab of reports and dashboards (`Ket.Application.jobs/0`): the report tick and the view
+  warm-up (15 §5.8); runs use `rollups`.
+  """
+  def jobs, do: [crontab: [Jobs.Tick.cron(), WarmViews.cron()]]
 
   # ---- schedule ----
 
@@ -100,7 +114,7 @@ defmodule Ket.Ops.Reports.Runner do
 
   @doc """
   Runs `run` (see the moduledoc). Opts (tests): `run_tile` (`fn insight, tile, ctx -> {:ok, result} | {:error,
-  %Ket.Error{}} end`), `snap` (the AI snapshot).
+  %Ket.Error{}} end`), `snap` (the AI snapshot), `chart` (the chart renderer of `Ket.Ops.Reports.Files.charts/2`).
   """
   @spec run(ReportRun.t(), keyword()) :: {:ok, ReportRun.t()} | {:error, Error.t()}
   def run(%ReportRun{} = run, opts \\ []) do
@@ -148,18 +162,29 @@ defmodule Ket.Ops.Reports.Runner do
 
   defp complete(run, report, project, env, ctx, tiles, opts) do
     window = ctx.window
-    facts = Narrative.facts(tiles)
-    {narrative, n_status} = narrative(report, facts, window, project, opts)
 
-    doc = %{
-      "report" => %{"id" => report.id, "name" => report.name, "description" => report.description},
-      "source" => report.source,
-      "ran_at" => run.ran_at,
-      "timezone" => window.tz,
-      "window" => window_json(window),
-      "tiles" => tiles,
-      "facts" => facts
-    }
+    # masked first: the facts, the narrative and its prompt only ever see the masked tiles
+    doc =
+      Files.mask(
+        %{
+          "report" => %{
+            "id" => report.id,
+            "name" => report.name,
+            "description" => report.description
+          },
+          "source" => report.source,
+          "ran_at" => run.ran_at,
+          "timezone" => window.tz,
+          "window" => window_json(window),
+          "tiles" => tiles,
+          "masked" => false
+        },
+        mask_keys(report, project, env)
+      )
+
+    facts = Narrative.facts(doc["tiles"])
+    doc = Map.put(doc, "facts", facts)
+    {narrative, n_status} = narrative(report, facts, window, project, opts)
 
     key =
       Storage.key(
@@ -172,7 +197,13 @@ defmodule Ket.Ops.Reports.Runner do
 
     stored = Storage.put(key, Jason.encode!(doc))
     link = link(project, env, report, run)
-    msg = message(report, run, doc, narrative, link)
+
+    files =
+      if match?({:ok, _}, stored) and (report.delivery || []) != [],
+        do: files(report, doc, {project, env, run}, opts),
+        else: []
+
+    msg = report |> message(run, doc, narrative, link) |> with_files(files)
 
     deliveries =
       if match?({:ok, _}, stored),
@@ -180,19 +211,7 @@ defmodule Ket.Ops.Reports.Runner do
         else: []
 
     errors = Enum.count(tiles, &Map.has_key?(&1, "error"))
-
-    {status, error} =
-      cond do
-        not match?({:ok, _}, stored) ->
-          Logger.warning("report run #{run.id}: the frozen results could not be stored")
-          {"failed", %{"message" => "the frozen results could not be stored"}}
-
-        Enum.any?(deliveries, &(&1["status"] == "failed")) ->
-          {"failed", %{"message" => "a delivery failed"}}
-
-        true ->
-          {"delivered", nil}
-      end
+    {status, error} = outcome(run, stored, deliveries)
 
     ReportRun.finish(run, %{
       status: status,
@@ -205,7 +224,9 @@ defmodule Ket.Ops.Reports.Runner do
         "tiles" => length(tiles),
         "tile_errors" => errors,
         "facts" => length(facts),
-        "window" => window.label
+        "window" => window.label,
+        "masked" => doc["masked"] == true,
+        "files" => Enum.map(files, &file_summary/1)
       },
       narrative: narrative,
       narrative_status: n_status,
@@ -222,6 +243,28 @@ defmodule Ket.Ops.Reports.Runner do
       error: %{"message" => message}
     })
   end
+
+  defp outcome(run, stored, deliveries) do
+    cond do
+      not match?({:ok, _}, stored) ->
+        Logger.warning("report run #{run.id}: the frozen results could not be stored")
+        {"failed", %{"message" => "the frozen results could not be stored"}}
+
+      Enum.any?(deliveries, &(&1["status"] == "failed")) ->
+        {"failed", %{"message" => "a delivery failed"}}
+
+      true ->
+        {"delivered", nil}
+    end
+  end
+
+  defp file_summary(f),
+    do: %{
+      "name" => f.name,
+      "content_type" => f.content_type,
+      "bytes" => byte_size(f.data),
+      "inline" => f.inline
+    }
 
   @doc "The frozen document of a finished run (`results_ref`), nil when it has none."
   @spec frozen(ReportRun.t()) :: {:ok, map | nil} | {:error, Error.t()}
@@ -344,12 +387,14 @@ defmodule Ket.Ops.Reports.Runner do
     case insight do
       {:ok, ins} ->
         base =
-          Map.merge(base, %{
+          base
+          |> Map.merge(%{
             "title" => t["title"] || ins.name,
             "insight_name" => ins.name,
             "kind" => ins.query["kind"],
             "insight_viz" => ins.query["viz"]
           })
+          |> put_if("breakdown_prop", breakdown_prop(ins.query))
 
         case safe_run(ctx, ins, t) do
           {:ok, result} ->
@@ -367,6 +412,10 @@ defmodule Ket.Ops.Reports.Runner do
     end
   end
 
+  # what `Ket.Ops.Reports.Files.mask/2` checks against the PII-tagged properties
+  defp breakdown_prop(%{"breakdown" => %{"prop" => p}}) when is_binary(p), do: p
+  defp breakdown_prop(_q), do: nil
+
   # one tile crashing is that tile's error, never the run's
   defp safe_run(ctx, ins, t) do
     ctx.run_tile.(ins, t, ctx)
@@ -378,21 +427,35 @@ defmodule Ket.Ops.Reports.Runner do
 
   @doc false
   # the default tile runner: the Ops a member would call, with the frozen window
+  def run_tile(%{query: %{"kind" => "sql"} = q} = ins, _tile, ctx) when is_nil(ins.id) do
+    # an inline SQL query tile (15 §5.1): sql.query with the declared params' defaults
+    defaults = for {k, %{} = spec} <- q["params"] || %{}, into: %{}, do: {k, spec["default"]}
+
+    input = %{
+      "env_id" => ctx.env.id,
+      "query" => q["query"],
+      "dialect" => q["dialect"] || "ketql",
+      "params" => Map.merge(defaults, ctx.vars["params"] || %{}),
+      "variables" => sql_variables(ctx)
+    }
+
+    Ops.run("sql.query", ctx.actor, input)
+  end
+
   def run_tile(%{query: %{"kind" => "sql"}} = ins, _tile, ctx) do
-    w = ctx.window
-
-    variables =
-      %{"date_from" => iso(w.from), "date_to" => iso(w.to), "interval" => w.interval}
-      |> put_if("filters", ctx.vars["filters"])
-
     input =
-      %{"env_id" => ctx.env.id, "id" => ins.id, "variables" => variables}
+      %{"env_id" => ctx.env.id, "id" => ins.id, "variables" => sql_variables(ctx)}
       |> put_if("params", ctx.vars["params"])
 
     Ops.run("insights.run", ctx.actor, input)
   end
 
   def run_tile(ins, _tile, ctx), do: Ops.run("insights.query", ctx.actor, ast(ins.query, ctx))
+
+  defp sql_variables(%{window: w} = ctx),
+    do:
+      %{"date_from" => iso(w.from), "date_to" => iso(w.to), "interval" => w.interval}
+      |> put_if("filters", ctx.vars["filters"])
 
   @doc false
   # the saved AST with the frozen window, the interval, the report filters and the previous period of trends
@@ -514,6 +577,10 @@ defmodule Ket.Ops.Reports.Runner do
       |> Map.put("summary", t |> tile_lines() |> Enum.join("\n"))
 
   defp tile_lines(%{"type" => "text"}), do: []
+
+  defp tile_lines(%{"error" => %{"code" => "pii_hidden", "message" => m}} = t),
+    do: ["• #{t["title"]}: hidden (#{m})"]
+
   defp tile_lines(%{"error" => %{"message" => m}} = t), do: ["• #{t["title"]}: failed (#{m})"]
 
   defp tile_lines(%{"result" => %{"kind" => "trends", "series" => [s | _]} = r} = t) do
@@ -587,6 +654,89 @@ defmodule Ket.Ops.Reports.Runner do
   defp cell(nil), do: "null"
   defp cell(v) when is_binary(v), do: String.slice(v, 0, 80)
   defp cell(v), do: v |> Jason.encode!() |> String.slice(0, 80)
+
+  # ---- PII and files ----
+
+  # 15 §6.8 (ends the #157 shortcut): unmasked only when the creator and every recipient are members with pii:read
+  defp mask_keys(report, project, env) do
+    t = %{org_id: project.org_id, project_id: project.id, env_id: env.id}
+
+    if pii_reader?(report.created_by, t) and
+         Enum.all?(report.delivery || [], &pii_delivery?(&1, t)),
+       do: nil,
+       else: project.id |> Ket.Events.pii_properties() |> Map.keys()
+  end
+
+  defp pii_delivery?(%{"kind" => "email", "to" => to}, t), do: Enum.all?(to, &pii_reader?(&1, t))
+  defp pii_delivery?(_d, _t), do: false
+
+  defp pii_reader?("mem_" <> _ = id, t),
+    do: Ket.Authz.can?(%Actor{kind: :member, id: id, org_id: t.org_id}, "pii:read", t)
+
+  defp pii_reader?(_id, _t), do: false
+
+  # the charts and attachments of the run, stored beside the frozen document and signed for 7 days; a file that
+  # cannot be built or stored is left out (the text still goes)
+  defp files(report, doc, {project, env, run}, opts) do
+    att = Reports.attachments(report)
+    fopts = [chart: opts[:chart], env_name: env.name]
+    base = Files.safe(report.name)
+
+    charts =
+      if att["inline_charts"],
+        do: doc |> Files.charts(fopts) |> Enum.map(&Map.put(&1, :inline, true)),
+        else: []
+
+    extra =
+      for {k, ext} <- [{"xlsx", "xlsx"}, {"csv", "zip"}],
+          att[k] == true,
+          {:ok, f} <- [Files.file(doc, ext, fopts)],
+          do: %{title: report.name, name: "#{base}.#{ext}", data: f.body, inline: false}
+
+    scope = %{org_id: project.org_id, project_id: project.id, env_id: env.id}
+
+    (charts ++ extra)
+    |> Enum.with_index(1)
+    |> Enum.flat_map(fn {f, i} -> store(f, i, scope, run) end)
+  end
+
+  defp store(f, i, scope, run) do
+    ext = f.name |> Path.extname() |> String.trim_leading(".")
+    key = Storage.key(scope, "report-runs", "#{run.id}-#{i}", ext, run.ran_at)
+
+    with {:ok, _} <- Storage.put(key, f.data),
+         {:ok, url} <- Storage.presign_get(key, @link_s, filename: f.name) do
+      [
+        Map.merge(f, %{
+          content_type: Files.content_type(ext),
+          url: url,
+          expires_at: DateTime.add(DateTime.utc_now(), @link_s)
+        })
+      ]
+    else
+      _ ->
+        Logger.warning("report run #{run.id}: file #{i} could not be stored")
+        []
+    end
+  end
+
+  # webhooks get the files as signed links; the channels read `files` for inline images, uploads and attachments
+  defp with_files(msg, []), do: msg
+
+  defp with_files(msg, files) do
+    links =
+      for f <- files,
+          do: %{
+            "name" => f.name,
+            "title" => f.title,
+            "content_type" => f.content_type,
+            "bytes" => byte_size(f.data),
+            "url" => f.url,
+            "expires_at" => f.expires_at
+          }
+
+    msg |> Map.put(:files, files) |> Map.update!(:data, &Map.put(&1, "files", links))
+  end
 
   # ---- delivery ----
 

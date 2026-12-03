@@ -33,6 +33,7 @@ import { type OpName, opQuery, useApi, useOpMutation } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 import { t } from "@/lib/i18n";
 import { NAV_ITEMS } from "@/lib/nav";
+import { usePageActionList } from "@/lib/page-actions";
 import { SCRATCH_PERMISSION } from "@/lib/scratchpad";
 import { can, envSwitch, type MeEnv } from "@/lib/session";
 import { setTheme } from "@/lib/theme";
@@ -172,6 +173,8 @@ export function CommandPalette({
       },
     );
 
+  // what the open page lends (the query builder's actions), listed first
+  const page = usePageActionList();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks only close over values listed here
   const groups: PaletteGroup[] = useMemo(() => {
     const nav: PaletteItem[] = [];
@@ -310,6 +313,7 @@ export function CommandPalette({
     );
 
     const out: PaletteGroup[] = [
+      { value: t("palette.page"), items: page },
       { value: t("palette.navigation"), items: nav },
       { value: t("palette.entities"), items: entities },
       { value: t("palette.actions"), items: actions },
@@ -328,7 +332,7 @@ export function CommandPalette({
         })),
       });
     return out.filter((g) => g.items.length > 0);
-  }, [base, env, me, project, q, results, sources, run]);
+  }, [base, env, me, project, q, results, sources, run, page]);
 
   return (
     <>

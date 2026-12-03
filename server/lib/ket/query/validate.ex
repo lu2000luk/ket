@@ -4,7 +4,8 @@ defmodule Ket.Query.Validate do
   filters, buckets and result rows. Returns the AST with defaults filled and the checked filters, and a `prep`
   map the compilers share:
 
-      %{timezone, interval, range: {from_spec, to_spec}, from: DateTime, to: DateTime, buckets, formula, test_filters}
+      %{timezone, timezone_source, project_timezone, now, interval, range: {from_spec, to_spec}, from: DateTime,
+        to: DateTime, buckets, formula, test_filters}
 
   `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
   """
@@ -24,6 +25,7 @@ defmodule Ket.Query.Validate do
     Range,
     Retention,
     Stickiness,
+    TimeHeatmap,
     Trends
   }
 
@@ -36,7 +38,7 @@ defmodule Ket.Query.Validate do
   @spec run(Ast.t(), Ctx.t()) :: {:ok, Ast.t(), map} | {:error, Error.t()}
   def run(%Ast{} = ast, %Ctx{limits: limits} = ctx) do
     interval = ast.interval || "day"
-    tz = ast.date_range.timezone || ctx.timezone
+    {tz, tz_source} = timezone(ast, ctx)
 
     with :ok <- Ctx.timezone(tz),
          :ok <- Groups.check(ast, ctx),
@@ -62,20 +64,36 @@ defmodule Ket.Query.Validate do
           exclude_test_accounts: ast.exclude_test_accounts != false
       }
 
-      {:ok, ast,
-       %{
-         timezone: tz,
-         interval: interval,
-         range: range,
-         from: from,
-         to: to,
-         buckets: buckets,
-         formula: formula,
-         compare_to: compare_to,
-         test_filters: test_filters
-       }}
+      with {:ok, ast} <- options(ast, ctx, from, to) do
+        {:ok, ast,
+         %{
+           timezone: tz,
+           timezone_source: tz_source,
+           project_timezone: ctx.timezone,
+           now: ctx.now,
+           interval: interval,
+           range: range,
+           from: from,
+           to: to,
+           buckets: buckets,
+           formula: formula,
+           compare_to: compare_to,
+           test_filters: test_filters
+         }}
+      end
     end
   end
+
+  # the zone the query runs in and where it came from (`viewer`, `project`, `zone`: a fixed IANA name)
+  defp timezone(%{kind: "time_heatmap"} = ast, ctx), do: TimeHeatmap.timezone(ast, ctx.timezone)
+  defp timezone(%{date_range: %{timezone: tz}}, _ctx) when is_binary(tz), do: {tz, "zone"}
+  defp timezone(_ast, ctx), do: {ctx.timezone, "project"}
+
+  # per-kind options checked against the resolved range
+  defp options(%{kind: "time_heatmap"} = ast, ctx, from, to),
+    do: TimeHeatmap.validate(ast, ctx, from, to)
+
+  defp options(ast, _ctx, _from, _to), do: {:ok, ast}
 
   defp kind(%{kind: "paths"} = ast), do: Paths.validate(ast)
   defp kind(%{series: nil}), do: bad("series is required")

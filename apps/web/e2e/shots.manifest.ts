@@ -20,6 +20,7 @@ import { reportShots } from "./shots.reports";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
 import { shareShots } from "./shots.shares";
+import { viewShots } from "./shots.views";
 import { WIDGET_SHOTS } from "./shots.widgets";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
@@ -538,8 +539,8 @@ export const SHOTS: Shot[] = [
     clicks: ["Customize", "Add tile"],
     widths: [1280],
     play: async (page) => {
-      await page.getByRole("menuitem", { name: "Widget" }).hover();
-      await page.getByRole("menuitem", { name: "KPI: Events" }).waitFor();
+      await page.getByRole("menuitem", { name: "KPI", exact: true }).hover();
+      await page.getByRole("menuitem", { name: "Events", exact: true }).waitFor();
     },
   },
   {
@@ -719,6 +720,7 @@ export const SHOTS: Shot[] = [
   ...SETTINGS_SHOTS_2,
   ...SETTINGS_SHOTS_3,
   ...WIDGET_SHOTS,
+  ...viewShots([...CRASH_SHOTS, ...FLAG_SHOTS]),
   ...shareShots,
   ...reportShots,
   ...AGENT_SHOTS,

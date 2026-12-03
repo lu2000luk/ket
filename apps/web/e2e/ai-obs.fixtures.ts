@@ -1280,7 +1280,7 @@ export const AI_OBS_SHOTS: AiShot[] = [
   },
   { name: "request", route: `${R}/requests/${REQUESTS[0].id}`, ops: aiObsOps },
   { name: "request-error", route: `${R}/requests/${REQUESTS[5].id}`, ops: aiObsOps },
-  { name: "spend", route: `${R}/spend`, ops: aiObsOps },
+  { name: "spend", route: `${R}/spend/explore`, ops: aiObsOps },
   { name: "spend-total", route: `${R}/spend?group=none&range=30d`, ops: aiObsOps },
   { name: "conversations", route: `${R}/conversations`, ops: aiObsOps },
   { name: "conversation", route: `${R}/conversations/cnv_1`, ops: aiObsOps },

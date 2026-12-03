@@ -1,0 +1,81 @@
+{
+  "id": "assist_convert_duckdb",
+  "category": "sql_assist",
+  "op": "sql.assist",
+  "input": {
+    "task": "convert",
+    "query": "SELECT toStartOfDay(timestamp) AS day, uniqExact(user_id) AS users\nFROM events\nWHERE timestamp >= now() - INTERVAL 30 DAY\nGROUP BY day\nORDER BY day",
+    "to_dialect": "duckdb"
+  },
+  "tool_replay": {
+    "sql.schema": {
+      "views": [
+        {
+          "name": "events",
+          "columns": [
+            {
+              "name": "timestamp",
+              "type": "DateTime64(3)"
+            },
+            {
+              "name": "event",
+              "type": "String"
+            },
+            {
+              "name": "user_id",
+              "type": "Nullable(UUID)"
+            },
+            {
+              "name": "properties",
+              "type": "JSON"
+            }
+          ]
+        },
+        {
+          "name": "users",
+          "columns": [
+            {
+              "name": "user_id",
+              "type": "UUID"
+            },
+            {
+              "name": "created_at",
+              "type": "DateTime64(3)"
+            }
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "scope": "event",
+          "key": "amount",
+          "type": "Float64"
+        },
+        {
+          "scope": "user",
+          "key": "country",
+          "type": "String"
+        }
+      ],
+      "group_types": [],
+      "cohorts": [
+        {
+          "id": "coh_01jdcpowerusers0000000000",
+          "name": "Power users"
+        }
+      ],
+      "dialect": "clickhouse"
+    }
+  },
+  "expect": {
+    "status": "ok",
+    "query": "SELECT date_trunc('day', timestamp) AS day, count(DISTINCT user_id) AS users\nFROM events\nWHERE timestamp >= now() - INTERVAL 30 DAY\nGROUP BY day\nORDER BY day",
+    "dialect": "duckdb",
+    "validated": false,
+    "model_calls": 1
+  },
+  "seed": {
+    "events": [],
+    "properties": []
+  }
+}

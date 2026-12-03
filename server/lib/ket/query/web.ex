@@ -19,7 +19,8 @@ defmodule Ket.Query.Web do
       `not found` (any case); the SDK sends no HTTP status, so the title is the signal
     * `:web_goals` (with `goals`) - per goal the converting visitors and the conversion count
 
-  With `compare: "previous_period"` every statement also runs for the previous period.
+  With `compare: "previous_period"` every statement also runs for the previous period. `sections` (`kinds/1`)
+  runs only the statements of the listed parts (`goals` also runs the overview); the default is every part.
 
   Definitions:
 
@@ -102,6 +103,17 @@ defmodule Ket.Query.Web do
         minimum: 1,
         nullable: true,
         description: "rows per table (default 10, at most the breakdown limit, 25)"
+      },
+      sections: %Schema{
+        type: :array,
+        minItems: 1,
+        uniqueItems: true,
+        nullable: true,
+        items: %Schema{
+          type: :string,
+          enum: ~w(overview series pages tables vitals engagement outbound not_found goals)
+        },
+        description: "only these parts (default all): a dashboard tile asks for what it draws"
       }
     },
     required: [:date_range],
@@ -140,6 +152,18 @@ defmodule Ket.Query.Web do
     :web_outbound,
     :web_not_found
   ]
+  # `sections` → the statements each needs (`tables` are the session tables)
+  @section_kinds %{
+    "overview" => [:web_overview],
+    "series" => [:web_series],
+    "pages" => [:web_pages],
+    "tables" => [:web_tables],
+    "vitals" => [:web_vitals],
+    "engagement" => [:web_engagement],
+    "outbound" => [:web_outbound],
+    "not_found" => [:web_not_found],
+    "goals" => [:web_goals]
+  }
   @zero "toUUID('00000000-0000-0000-0000-000000000000')"
   # the realtime tables' dimensions, as an array of (dim, value) pairs
   @live_dims "[('pages', pathname), ('referrers', toString(referring_domain)),
@@ -272,7 +296,7 @@ defmodule Ket.Query.Web do
   @spec compile(t, map, Ctx.t()) :: [Compiled.t()]
   def compile(q, prep, %Ctx{} = ctx) do
     rollup = rollup?(q, prep, ctx)
-    kinds = if q.goals != [], do: @kinds ++ [:web_goals], else: @kinds
+    kinds = kinds(q)
     periods = if q.compare, do: [:current, :previous], else: [:current]
 
     for period <- periods, kind <- kinds do
@@ -297,6 +321,25 @@ defmodule Ket.Query.Web do
 
   defp comment(ctx),
     do: Jason.encode!(%{env_id: ctx.env_id, op: ctx.op, request_id: ctx.request_id})
+
+  @doc "The statement kinds `q` asks for: its `sections` (goals need the overview's visitors), else all of them."
+  @spec kinds(t | map) :: [atom]
+  def kinds(q) do
+    all = if q.goals != [], do: @kinds ++ [:web_goals], else: @kinds
+
+    case Map.get(q, :sections) do
+      [_ | _] = s ->
+        wanted =
+          s
+          |> Enum.flat_map(&Map.get(@section_kinds, &1, []))
+          |> then(&if(:web_goals in &1, do: [:web_overview | &1], else: &1))
+
+        Enum.filter(all, &(&1 in wanted))
+
+      _ ->
+        all
+    end
+  end
 
   defp d, do: Ket.Analytics.dialect()
   defp uniq(x), do: d().uniq(x, :approx, nil)

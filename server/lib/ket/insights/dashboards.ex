@@ -10,7 +10,7 @@ defmodule Ket.Insights.Dashboards do
 
   `insight` draws a saved insight; `stat` shows one number of it (a trend's total, a SQL result's first value);
   `view` is a SQL insight whose transform returns UiBlocks (until transforms run, the tile shows its untransformed
-  table); `text` is markdown; `query` draws an inline insight AST (no saved insight); `widget` a built-in block of
+  table); `text` is markdown; `query` draws an inline insight AST or SQL insight (no saved insight); `widget` a built-in block of
   the closed catalog `Ket.Insights.Widgets` with its `config`; `action` a button that runs a script's job with a
   small form's values as its args (`Ket.Insights.Dashboards.Action`, Op `dashboards.run_action`). `lock` pins a tile's `range`/`interval` over the
   dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
@@ -21,6 +21,11 @@ defmodule Ket.Insights.Dashboards do
   Views (15 §5): a row with a `view_key` is a layout of a built-in page (the Overview), `owner_id` set for a
   member's personal variant; such rows are never listed or read as dashboards (`view_row/3`, `put_view/5`,
   `delete_view/3`; resolution in `Ket.Insights.Views`).
+
+  Private dashboards (15 §5.1, #283): a row without `view_key` whose `owner_id` is set is its owner's alone;
+  `get/3` and `page/2` with a `viewer` leave other members' private rows out. `sidebar`
+  (`%{"pinned" => true, "position" => 3}`) pins a shared dashboard in everyone's sidebar (`pinned/1`, 15 §5.7);
+  a row with an `owner_id` cannot be pinned.
   """
   use Ket.ID.Schema, prefix: "dsh"
 
@@ -29,7 +34,6 @@ defmodule Ket.Insights.Dashboards do
   alias Ket.{Error, Repo}
   alias Ket.Insights.Dashboards.Action
   alias Ket.Insights.{Saved, Widgets}
-  alias Ket.Query.Ast
 
   @type t :: %__MODULE__{}
 
@@ -54,6 +58,7 @@ defmodule Ket.Insights.Dashboards do
     field :view_key, :string
     field :owner_id, :string
     field :base_version, :integer
+    field :sidebar, Ket.Types.JSON
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
@@ -61,11 +66,21 @@ defmodule Ket.Insights.Dashboards do
   @doc false
   def changeset(d, attrs) do
     d
-    |> cast(attrs, [:name, :description, :tiles, :variables, :icon])
+    |> cast(attrs, [:name, :description, :tiles, :variables, :icon, :sidebar, :owner_id])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 1000)
+    |> validate_pin()
   end
+
+  # a pin shows the dashboard to everyone, a private row (or a personal view) is one member's
+  defp validate_pin(cs) do
+    if get_field(cs, :owner_id) && pinned?(get_field(cs, :sidebar)),
+      do: add_error(cs, :sidebar, "a private dashboard cannot be pinned for everyone"),
+      else: cs
+  end
+
+  defp pinned?(sidebar), do: is_map(sidebar) and sidebar["pinned"] == true
 
   @spec create(String.t(), map, String.t() | nil) :: {:ok, t} | {:error, Error.t()}
   def create(project_id, attrs, created_by) do
@@ -99,6 +114,20 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
+  @doc """
+  Dashboard `id` as `viewer` (a member id, or nil for a caller without one) may read it: another member's private
+  dashboard is `:not_found`.
+  """
+  @spec get(String.t(), String.t(), String.t() | nil) :: {:ok, t} | {:error, Error.t()}
+  def get(project_id, id, viewer) do
+    case get(project_id, id) do
+      {:ok, %{owner_id: owner} = d} when is_nil(owner) or owner == viewer -> {:ok, d}
+      {:ok, _} -> {:error, Error.new(:not_found, "dashboard not found")}
+      err -> err
+    end
+  end
+
+  @doc "Dashboard `id`, private or not (the system's read: report runs, share links)."
   @spec get(String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
   def get(project_id, id) do
     with {:ok, id} when is_binary(id) <- Ecto.Type.cast(__schema__(:type, :id), id),
@@ -111,7 +140,7 @@ defmodule Ket.Insights.Dashboards do
 
   @doc """
   One page of the project's live dashboards, newest first, and their count (`Ket.Repo.Page.counted/4`): `opts`
-  `limit`, `after`, `q` (name or description).
+  `limit`, `after`, `q` (name or description), `viewer` (the member whose private dashboards are listed too).
   """
   @spec page(String.t(), keyword()) ::
           {:ok, {[t], String.t() | nil, non_neg_integer()}} | {:error, Error.t()}
@@ -119,8 +148,29 @@ defmodule Ket.Insights.Dashboards do
     do:
       project_id
       |> live()
+      |> visible_to(opts[:viewer])
       |> Repo.Page.search([:name, :description], opts[:q])
       |> Repo.Page.counted([desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+
+  @doc "The shared dashboards pinned in the sidebar (15 §5.7), by `position` then name; at most 100."
+  @spec pinned(String.t()) :: [t]
+  def pinned(project_id) do
+    # shortcut: pins are filtered here, not in SQL (the JSON column differs per dialect); fine for a few hundred
+    # dashboards with a sidebar value, move to a column when projects pin far more
+    from(d in live(project_id),
+      where: is_nil(d.owner_id) and not is_nil(d.sidebar),
+      limit: 1000
+    )
+    |> Repo.all()
+    |> Enum.filter(&pinned?(&1.sidebar))
+    |> Enum.sort_by(&{&1.sidebar["position"] || 0, &1.name})
+    |> Enum.take(100)
+  end
+
+  defp visible_to(q, nil), do: from(d in q, where: is_nil(d.owner_id))
+
+  defp visible_to(q, viewer),
+    do: from(d in q, where: is_nil(d.owner_id) or d.owner_id == ^viewer)
 
   @doc "Appends a tile (or puts it at `index`); its id is generated when it has none."
   @spec add_tile(String.t(), String.t(), map, non_neg_integer() | nil) ::
@@ -271,10 +321,26 @@ defmodule Ket.Insights.Dashboards do
   # ---- checks ----
 
   defp checked(project_id, attrs, current \\ []) do
-    with {:ok, attrs} <- checked_tiles(project_id, attrs, current) do
+    with {:ok, attrs} <- checked_tiles(project_id, attrs, current),
+         {:ok, attrs} <- checked_sidebar(attrs) do
       checked_variables(attrs)
     end
   end
+
+  defp checked_sidebar(%{sidebar: nil} = attrs), do: {:ok, attrs}
+
+  defp checked_sidebar(%{sidebar: s} = attrs) when is_map(s) do
+    s = stringify(s)
+
+    if map_size(Map.drop(s, ~w(pinned position))) == 0 and is_boolean(Map.get(s, "pinned", false)) and
+         span?(s["position"], 999),
+       # an unpinned row stores nil, so `pinned/1` reads only pinned rows
+       do: {:ok, %{attrs | sidebar: if(s["pinned"] == true, do: s)}},
+       else: bad(~s(sidebar is {"pinned": true|false, "position"?: 1..999}))
+  end
+
+  defp checked_sidebar(%{sidebar: _}), do: bad("sidebar is an object or null")
+  defp checked_sidebar(attrs), do: {:ok, attrs}
 
   defp checked_tiles(project_id, %{tiles: tiles} = attrs, current) when is_list(tiles) do
     if length(tiles) > @max_tiles do
@@ -412,7 +478,8 @@ defmodule Ket.Insights.Dashboards do
         bad("a query tile holds an insight query object of at most #{@max_json} bytes")
 
       true ->
-        with {:ok, _} <- Ast.cast(Map.delete(t["query"], "viz")), do: :ok
+        # an AST, or a SQL insight (`"kind": "sql"`, checked as a saved one, 15 §5.1)
+        with {:ok, _} <- Saved.check_query(t["query"]), do: :ok
     end
   end
 

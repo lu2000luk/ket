@@ -85,6 +85,8 @@ defmodule Ket.Ops.SQL.Common do
     base ++
       [
         views: Saved.views(t.project_id),
+        # KetQL `{tz}` without a dashboard variable (15 §3.8)
+        timezone: Ket.Tenancy.get_project(t.project_id).timezone,
         group_types: Ket.Groups.type_indexes(t.project_id),
         cohorts: Enum.map(Ket.Cohorts.list(t.project_id), &%{id: &1.id, name: &1.name}),
         prop_types: SQL.prop_types(base),
@@ -115,14 +117,7 @@ defmodule Ket.Ops.SQL.Common do
   def audit(actor, opts, op, query, result) do
     t = opts[:target]
 
-    {outcome, rows} =
-      case result do
-        {:ok, %{rows: n}} when is_integer(n) -> {"ok", n}
-        {:ok, %{rows: r}} when is_list(r) -> {"ok", length(r)}
-        {:ok, _} -> {"ok", nil}
-        {:running, _} -> {"running", nil}
-        {:error, %Ket.Error{code: c}} -> {to_string(c), nil}
-      end
+    {outcome, rows} = outcome(result)
 
     Ket.Audit.record(%{
       org_id: t.org_id,
@@ -149,6 +144,15 @@ defmodule Ket.Ops.SQL.Common do
 
     result
   end
+
+  defp outcome({:ok, %{rows: n}}) when is_integer(n), do: {"ok", n}
+  defp outcome({:ok, %{rows: r}}) when is_list(r), do: {"ok", length(r)}
+  defp outcome({:ok, _}), do: {"ok", nil}
+  defp outcome({:running, _}), do: {"running", nil}
+  # a dashboard run served this caller a cached result (15 §5.8)
+  defp outcome({:cached, %{"rows" => r}}) when is_list(r), do: {"cached", length(r)}
+  defp outcome({:cached, _}), do: {"cached", nil}
+  defp outcome({:error, %Ket.Error{code: c}}), do: {to_string(c), nil}
 
   @doc false
   def input(input),

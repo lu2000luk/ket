@@ -404,8 +404,29 @@ defmodule Ket.Agent.Run do
       {:ask, q} ->
         q = Map.merge(q, %{"call_id" => id, "question_id" => id})
         {st, evs ++ [{"ask", q}], pend, ask || q}
+
+      {:workspace, change} ->
+        p = workspace_card(id, name, change)
+        {st, evs ++ [{"proposal.created", %{"proposal" => p, "turn" => n}}], pend ++ [p], ask}
     end
   end
+
+  # 15 §8.2: a workspace_propose card; no action_proposals row (nothing runs on the server when it is accepted), so
+  # its id is the run's own and only this run decides it
+  defp workspace_card(id, name, change),
+    do: %{
+      "proposal_id" => "wsp_" <> Base.encode16(:crypto.strong_rand_bytes(10), case: :lower),
+      "kind" => "workspace",
+      "op" => "workspace.propose",
+      "input" => change,
+      "risk" => "read",
+      "policy" => "card",
+      "dry_run" => nil,
+      "undo" => "none",
+      "call_id" => id,
+      "tool" => name,
+      "status" => "pending"
+    }
 
   defp waiting(state, events, status, pending, tool_calls) do
     persist(state, events ++ [{"run.status", %{"status" => Atom.to_string(status)}}], %{
@@ -455,6 +476,7 @@ defmodule Ket.Agent.Run do
     cancelled = payload == :cancelled
 
     open
+    |> Enum.reject(&(&1["kind"] == "workspace"))
     |> Enum.map(& &1["proposal_id"])
     |> Enum.filter(&is_binary/1)
     |> Tools.withdraw(if cancelled, do: "run cancelled", else: "answered by a message")
@@ -513,7 +535,7 @@ defmodule Ket.Agent.Run do
     with %{} = call <-
            open || {:error, Error.new(:not_found, "no pending change #{inspect(id)} here")},
          :ok <- typed(call, decision, opts[:confirm], state.env),
-         {:ok, _} <- Tools.decide(opts.member, state.run.org_id, id, decision, opts[:note]) do
+         {:ok, _} <- record(call, opts.member, state.run.org_id, decision, opts[:note]) do
       {r, undo, status} = outcome(state, call, decision, opts[:note])
       {state, ev, msg} = result(state, call["call_id"], pending["turn"], r)
       calls = Enum.map(calls, &mark(&1, id, status))
@@ -535,6 +557,23 @@ defmodule Ket.Agent.Run do
 
       {:ok, after_decision(append(state, [msg]), ev ++ [resolved], pending, calls)}
     end
+  end
+
+  defp record(%{"kind" => "workspace"}, _member, _org_id, _decision, _note), do: {:ok, nil}
+
+  defp record(call, member, org_id, decision, note),
+    do: Tools.decide(member, org_id, call["proposal_id"], decision, note)
+
+  # an accepted workspace change is the dashboard's to apply: the run only learns the answer
+  defp outcome(_state, %{"kind" => "workspace", "input" => input}, :approve, _note) do
+    where = if Map.has_key?(input, "state"), do: "builder", else: "editor"
+
+    {%{
+       "ok" => true,
+       "content" => "accepted: the member put it into the #{where} (nothing was saved or run)",
+       "summary" => "accepted",
+       "ms" => 0
+     }, nil, "applied"}
   end
 
   defp outcome(state, call, :approve, _note) do

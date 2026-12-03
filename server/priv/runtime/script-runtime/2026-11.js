@@ -19,6 +19,7 @@ __export(api_exports, {
   feedback: () => feedback,
   flags: () => flags,
   http: () => http,
+  insights: () => insights,
   jobs: () => jobs,
   journeys: () => journeys,
   makeUser: () => makeUser,
@@ -1252,6 +1253,84 @@ var http = { route: (spec) => defs({}, { handle: `http.route:${spec}` }) };
 var webhooks = {
   incoming: (name) => defs({}, { receive: `webhooks.receive:${name}` })
 };
+var insightOpts = (o) => {
+  const v = {};
+  if (typeof o.range === "string") v.date_from = `-${o.range}`;
+  if (o.dateFrom) v.date_from = o.dateFrom;
+  if (o.dateTo) v.date_to = o.dateTo;
+  if (o.interval) v.interval = o.interval;
+  if (o.filters) v.filters = o.filters;
+  return { variables: v, params: o.params, timezone: o.timezone };
+};
+async function exportFile(args) {
+  const r = await cur().call("insights.export", { ...args, inline: true });
+  if (!r.content_base64)
+    throw new KetError("invalid_input", `${r.name} is over 8 MiB: export it with the API instead`);
+  return { ...r, data: unb64(r.content_base64) };
+}
+var insights = {
+  async run(id, o = {}) {
+    const r = await exportFile({ insight_id: id, format: "json", store: false, ...insightOpts(o) });
+    const t = JSON.parse(new TextDecoder().decode(r.data));
+    return {
+      columns: t.columns,
+      data: t.rows,
+      meta: { name: r.name, rows: r.rows, truncated: r.truncated }
+    };
+  },
+  async export(target, o = {}) {
+    if (target.report) {
+      const r2 = await cur().call("reports.export", {
+        id: target.report,
+        run_id: o.runId,
+        format: o.format,
+        theme: o.theme,
+        inline: true
+      });
+      if (!r2.content_base64)
+        throw new KetError(
+          "invalid_input",
+          `${r2.name} is over 8 MiB: export it with the API instead`
+        );
+      return { name: r2.name, contentType: r2.content_type, data: unb64(r2.content_base64) };
+    }
+    if (target.dashboard) {
+      const r2 = await cur().call(
+        "dashboards.export",
+        {
+          id: target.dashboard,
+          format: o.format,
+          theme: o.theme,
+          locale: o.locale,
+          timezone: o.timezone,
+          variables: insightOpts(o).variables,
+          wait: true,
+          inline: true
+        }
+      );
+      if (r2.status !== "done") throw new KetError("export_failed", r2.error ?? `${r2.name} failed`);
+      if (!r2.content_base64)
+        throw new KetError(
+          "invalid_input",
+          `${r2.name} is over 8 MiB: export it with the API instead`
+        );
+      return { name: r2.name, contentType: r2.content_type, data: unb64(r2.content_base64) };
+    }
+    const include = o.table === void 0 && o.chart === void 0 ? void 0 : { table: o.table, chart: o.chart };
+    const r = await exportFile({
+      insight_id: target.insight,
+      format: o.format,
+      theme: o.theme,
+      scale: o.scale,
+      width: o.width,
+      height: o.height,
+      locale: o.locale,
+      include,
+      ...insightOpts(o)
+    });
+    return { name: r.name, contentType: r.content_type, data: r.data };
+  }
+};
 
 // src/globals.ts
 var { utils: utils2, secretsApi: secrets, ...rest } = api_exports;
@@ -1262,6 +1341,7 @@ Object.assign(globalThis, {
       "users",
       "sessions",
       "cohorts",
+      "insights",
       "crash",
       "feedback",
       "ai",

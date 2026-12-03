@@ -46,7 +46,10 @@ defmodule Ket.Ops.Insights.Insight do
       description: """
       an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect":
       "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform":
-      {"name"}}
+      {"name"}, "builder": {...}} (builder: the sql.build state the query came from; kept while it prints the
+      query, else re-derived with sql.unbuild or dropped). An AST's optional "viz": {"type":
+      line|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, "limit" top N, rest as "Other")
+      and gauge (the first total; "min", "max", "target", "bands": [{"to", "tone": good|warn|bad}])}
       """
     }
 
@@ -490,7 +493,7 @@ defmodule Ket.Ops.Insights.Run do
   @moduledoc "Op `insights.run`: runs a saved insight in one environment (kind `sql` through `sql.query`)."
 
   alias Ket.{Authz, Error, Insights, Tenancy}
-  alias Ket.Insights.{Saved, SQL}
+  alias Ket.Insights.{Saved, SQL, TimeHeatmap}
   alias Ket.Ops.Insights.Query
   alias Ket.Ops.SQL.Common
   alias OpenApiSpex.Schema
@@ -584,9 +587,17 @@ defmodule Ket.Ops.Insights.Run do
           Common.run_opts(actor, opts) ++ [cache: if(input.refresh, do: :refresh, else: true)]
         )
 
-      Common.audit(actor, opts, "insights.run", sql, res)
+      actor
+      |> Common.audit(opts, "insights.run", sql, res)
+      |> heatmap(q["viz"])
     end
   end
+
+  # 15 §3.8: a SQL insight drawn as a time heatmap also gets the heatmap shape, totals and summary
+  defp heatmap({:ok, %{columns: _, rows: _} = r}, %{"type" => "time_heatmap"} = viz),
+    do: {:ok, Map.put(r, :time_heatmap, TimeHeatmap.from_sql(r, viz))}
+
+  defp heatmap(res, _viz), do: res
 
   defp sql_allowed(actor, target) do
     if Authz.can?(actor, "sql:read", target),

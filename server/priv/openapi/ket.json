@@ -25,6 +25,95 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.List.Output",
         "x-validate": null
       },
+      "ReportsExportOutput": {
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_base64": {
+            "description": "the file, with inline (≤ 8 MiB)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_id": {
+            "description": "`exr_` id (exports.get_adhoc, exports.download)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "masked": {
+            "description": "PII-tagged values are masked",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "done"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "description": "tiles in the file",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "signed download link, 24 h",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "export_id",
+          "run_id",
+          "name",
+          "content_type",
+          "tiles",
+          "bytes",
+          "masked",
+          "url"
+        ],
+        "title": "ReportsExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Reports.Export.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesListOutput": {
         "properties": {
           "behavior_spaces": {
@@ -46,6 +135,64 @@
         "title": "BehaviorSpacesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.List.Output",
+        "x-validate": null
+      },
+      "SqlUnbuildOutput": {
+        "properties": {
+          "fits": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reasons": {
+            "description": "why it does not fit, first part first",
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "line": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "position": {
+                  "description": "byte offset",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "the builder state when it fits",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "fits",
+          "reasons"
+        ],
+        "title": "SqlUnbuildOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SQL.Unbuild.Output",
         "x-validate": null
       },
       "CrashAlertRulesTestOutput": {
@@ -2579,6 +2726,12 @@
       },
       "Share": {
         "properties": {
+          "allow_export": {
+            "description": "viewers may download files (shares.export)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "allowed_origins": {
             "items": {
               "type": "string",
@@ -2608,6 +2761,22 @@
           "expires_at": {
             "format": "date-time",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_formats": {
+            "items": {
+              "enum": [
+                "csv",
+                "xlsx",
+                "png",
+                "pdf"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -3891,6 +4060,17 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "export_formats": {
+                "description": "what shares.export may download here; empty when the link allows no export",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
               "max_range_days": {
                 "type": "integer",
                 "x-struct": null,
@@ -4715,6 +4895,13 @@
       },
       "Report": {
         "properties": {
+          "attachments": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "created_at": {
             "format": "date-time",
             "type": "string",
@@ -11748,6 +11935,193 @@
         "x-struct": "Elixir.Ket.Ops.AI.Prompts.ListVersions.Output",
         "x-validate": null
       },
+      "SqlAssistOutput": {
+        "properties": {
+          "baseline_estimate": {
+            "description": "optimize: what the original query reads",
+            "nullable": true,
+            "properties": {
+              "marks": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "parts": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rows": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "confidence": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dialect": {
+            "description": "the dialect of query",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "description": "what is still wrong: {message, code, line, column}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "escalation": {
+            "description": "low_confidence or invalid: offer Continue in the agent panel",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimate": {
+            "nullable": true,
+            "properties": {
+              "marks": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "parts": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rows": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "explanation": {
+            "description": "explain: [{from_line, to_line, text}], 1-based lines of the query or selection",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "handoff": {
+            "description": "{message}: the agent panel's first message, with the attempt",
+            "nullable": true,
+            "properties": {
+              "message": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "query": {
+            "description": "the proposed query, validated (null for explain and when validation failed)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repaired": {
+            "description": "a repair round trip ran",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sql": {
+            "description": "the SQL the backend would run for query",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "additionalProperties": true,
+            "description": "target builder: the proposed builder state, normalized as sql.build",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "low_confidence",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "description": "what changed and why (fix, optimize), or what the query does (explain)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "task": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "validated": {
+            "description": "query passed sql.translate and sql.estimate (false: a raw dialect the backend does not run)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "task",
+          "status",
+          "query",
+          "confidence",
+          "validated",
+          "errors",
+          "explanation",
+          "cost_micros"
+        ],
+        "title": "SqlAssistOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SQL.Assist.Output",
+        "x-validate": null
+      },
       "ExperimentResult": {
         "properties": {
           "computed_at": {
@@ -13491,6 +13865,205 @@
         "x-struct": "Elixir.Ket.Ops.Proposals.List.Output",
         "x-validate": null
       },
+      "InsightTimeHeatmap": {
+        "additionalProperties": false,
+        "description": "kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary.",
+        "nullable": true,
+        "properties": {
+          "aggregate": {
+            "enum": [
+              "sum",
+              "average"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "axes": {
+            "enum": [
+              "weekday_hour",
+              "monthday_hour",
+              "date_hour",
+              "calendar"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "marginals": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale": {
+            "enum": [
+              "sqrt",
+              "linear",
+              "log"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "segments": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bots": {
+                  "enum": [
+                    "exclude",
+                    "include",
+                    "only"
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "filters": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "group_type": {
+                        "description": "scope group: the group type name; `prop` is then a property of that group",
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "op": {
+                        "enum": [
+                          "eq",
+                          "neq",
+                          "in",
+                          "nin",
+                          "contains",
+                          "not_contains",
+                          "regex",
+                          "gt",
+                          "gte",
+                          "lt",
+                          "lte",
+                          "is_set",
+                          "is_not_set",
+                          "between",
+                          "before",
+                          "after"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prop": {
+                        "maxLength": 200,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "scope": {
+                        "enum": [
+                          "event",
+                          "user",
+                          "session",
+                          "group",
+                          "cohort",
+                          "kv"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                        "nullable": true,
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "op"
+                    ],
+                    "title": "InsightFilter",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "maxLength": 32,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "label": {
+                  "maxLength": 100,
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "key"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 6,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "maxLength": 64,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "week_start": {
+            "enum": [
+              "locale",
+              "monday",
+              "sunday",
+              "saturday"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "weekend": {
+            "items": {
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 7,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InsightTimeHeatmap",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Query.Ast.TimeHeatmap",
+        "x-validate": null
+      },
       "MembersListOutput": {
         "properties": {
           "members": {
@@ -13736,6 +14309,16 @@
             "x-struct": null,
             "x-validate": null
           },
+          "shape": {
+            "description": "page: the whole page; band: at most 2 rows of tiles above an area's list",
+            "enum": [
+              "page",
+              "band"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "source": {
             "description": "whose layout this is: the caller's own, the project's shared one, or Ket's default",
             "enum": [
@@ -13784,7 +14367,7 @@
             "x-validate": null
           },
           "view_key": {
-            "description": "the view (`overview`)",
+            "description": "the view (`overview`, `web`, `ai`, ...)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -14881,8 +15464,22 @@
             "x-struct": null,
             "x-validate": null
           },
+          "private": {
+            "description": "only its owner (the creator) lists and opens it",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "project_id": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sidebar": {
+            "additionalProperties": true,
+            "description": "{pinned, position}: pinned in everyone's sidebar",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -19584,6 +20181,95 @@
         "x-struct": "Elixir.Ket.Ops.Issues.List.Output",
         "x-validate": null
       },
+      "DashboardsExportOutput": {
+        "properties": {
+          "bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_base64": {
+            "description": "the file, with wait and inline (≤ 8 MiB)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "why a waited export failed",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_id": {
+            "description": "`exr_` id (exports.get_adhoc, exports.download)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden": {
+            "description": "titles of the tiles left out because the caller may not read them",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "description": "tiles in the file",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "with wait: signed download link, 24 h",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "export_id",
+          "name",
+          "content_type",
+          "tiles",
+          "hidden"
+        ],
+        "title": "DashboardsExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Export.Output",
+        "x-validate": null
+      },
       "ScriptsDevBridgeOutput": {
         "properties": {
           "data": {
@@ -21946,6 +22632,15 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "shape": {
+                  "enum": [
+                    "page",
+                    "band"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "source": {
                   "enum": [
                     "personal",
@@ -22043,6 +22738,67 @@
         "title": "Group",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Groups.Get.Output",
+        "x-validate": null
+      },
+      "SqlBuildOutput": {
+        "properties": {
+          "params": {
+            "description": "bound parameter values, by name",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "query": {
+            "description": "canonical KetQL (sql.query with dialect ketql)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "referenced_views": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "relations": {
+            "description": "joins offered on the source: [{id, name, label, kind, to, key}]",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sql": {
+            "description": "the SQL the active analytics backend runs",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "the state as checked and normalized",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "query",
+          "state",
+          "sql",
+          "params",
+          "referenced_views",
+          "relations"
+        ],
+        "title": "SqlBuildOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SQL.Build.Output",
         "x-validate": null
       },
       "AgentRunsListOutput": {
@@ -24261,6 +25017,64 @@
         "title": "AiAlias",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Alias",
+        "x-validate": null
+      },
+      "DashboardsRunOutput": {
+        "properties": {
+          "groups": {
+            "additionalProperties": true,
+            "description": "by group id: {op, input (the call's input), status: done (result, stale, cached, computed_at) | failed (error) | running (query_id: poll insights.query_result)}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden_tiles": {
+            "description": "tiles left out because the caller may not read their data",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the `dsh_` row (null for a default view)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "description": "each tile's id and the groups holding its data; error when it cannot run",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variables": {
+            "additionalProperties": true,
+            "description": "the variables applied",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "view_key": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "tiles",
+          "groups",
+          "hidden_tiles"
+        ],
+        "title": "DashboardsRunOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Run.Output",
         "x-validate": null
       },
       "AiSatisfactionEvaluateOutput": {
@@ -28758,6 +29572,79 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.SourcesList.Output",
         "x-validate": null
       },
+      "InsightsExportOutput": {
+        "properties": {
+          "bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_base64": {
+            "description": "the file, with inline: true (≤ 8 MiB)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_id": {
+            "description": "`exr_` id (exports.get_adhoc, exports.download)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "done",
+              "running"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "signed download link, 24 h",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "name",
+          "content_type"
+        ],
+        "title": "InsightsExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Insights.Export.Output",
+        "x-validate": null
+      },
       "ScriptsScratchRun": {
         "properties": {
           "capabilities": {
@@ -31248,7 +32135,12 @@
               "csv",
               "jsonl",
               "parquet",
-              "json"
+              "json",
+              "xlsx",
+              "svg",
+              "png",
+              "pdf",
+              "zip"
             ],
             "type": "string",
             "x-struct": null,
@@ -31269,7 +32161,10 @@
           "source_kind": {
             "enum": [
               "sql",
-              "insight"
+              "insight",
+              "insight_file",
+              "dashboard_file",
+              "report_file"
             ],
             "type": "string",
             "x-struct": null,
@@ -34495,7 +35390,7 @@
     "/api/v1/environments/{env_id}/adhoc_exports/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one ad-hoc export (exports.create): status, format, rows, bytes, the error, and when its file expires.",
+        "description": "Reads one ad-hoc export (exports.create, or insights.export: its creator needs only insights:read): status, format, rows, bytes, the error, and when its file expires.",
         "operationId": "exports.get_adhoc",
         "parameters": [
           {
@@ -35968,7 +36863,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -37847,7 +38744,7 @@
                   },
                   "tile": {
                     "additionalProperties": true,
-                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -37878,7 +38775,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -39042,7 +39941,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -40011,6 +40912,214 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/shares/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Public: the share token is the credential. Exports the shared insight, or one dashboard tile (`tile_id`), as\ncsv, xlsx or svg (the chart; png and pdf need the server's image step) under the range, the dashboard's\nfilters and the link's locked (and signed) filters. Only links created with allow_export, in their\nexport_formats (svg counts as png); others are not_found. PII values are always masked. At most 10 exports per\nminute and 4 at once per link. Returns a signed 24 h `url` (`inline: true`: also `content_base64`).\n",
+        "operationId": "shares.export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "set by the server from the token",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "exp": {
+                    "description": "signed embeds: expiry, unix seconds",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "signed embeds: base64url JSON filters",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "csv",
+                      "xlsx",
+                      "svg",
+                      "png",
+                      "pdf"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "height": {
+                    "description": "px, default 540",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "description": "also return the file as content_base64",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "range": {
+                    "description": "default: the saved one",
+                    "enum": [
+                      "1h",
+                      "24h",
+                      "30d",
+                      "7d",
+                      "90d"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "wide",
+                      "long"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sig": {
+                    "description": "signed embeds: base64url HMAC-SHA256",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "enum": [
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tile_id": {
+                    "description": "the dashboard tile to export (`insight` for an insight share, the default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "the share token `ket_shr_…`",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "width": {
+                    "description": "px, default 960",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "token",
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Shares.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one tile of a shared dashboard as CSV",
+                    "value": {
+                      "bytes": 1240,
+                      "content_type": "text/csv",
+                      "expires_at": "2026-03-02T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "name": "Signups.csv",
+                      "rows": 30,
+                      "status": "done",
+                      "truncated": false,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsExportOutput"
+                }
+              }
+            },
+            "description": "Download a file of a public link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "security": [],
+        "summary": "Download a file of a public link",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "format": "csv",
+              "tile_id": "t1a2b3c4d",
+              "token": "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa"
+            },
+            "note": "one tile of a shared dashboard as CSV"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/scripts/runtime": {
       "get": {
         "callbacks": {},
@@ -40093,7 +41202,7 @@
     "/api/v1/environments/{env_id}/shares": {
       "post": {
         "callbacks": {},
-        "description": "Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`\nis a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the\ntarget's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token\n(and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),\n`filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url\nHMAC-SHA256(key, \"<token>.<exp>.<filters>\"). Expires after `expires_in_days` (default 30, max 365).\n",
+        "description": "Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`\nis a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the\ntarget's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token\n(and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),\n`filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url\nHMAC-SHA256(key, \"<token>.<exp>.<filters>\"). Expires after `expires_in_days` (default 30, max 365).\n`allow_export` lets viewers download masked files in `export_formats` (csv, xlsx, png, pdf; default csv, png).\n",
         "operationId": "shares.create",
         "parameters": [
           {
@@ -40115,6 +41224,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "allow_export": {
+                    "description": "viewers may download files with shares.export (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "allowed_origins": {
                     "description": "embed only: origins allowed to frame it (https://app.example.com, https://*.example.com, *)",
                     "items": {
@@ -40132,6 +41247,25 @@
                     "maximum": 365,
                     "minimum": 1,
                     "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "export_formats": {
+                    "description": "with allow_export: the formats viewers may download (default csv, png)",
+                    "items": {
+                      "enum": [
+                        "csv",
+                        "xlsx",
+                        "png",
+                        "pdf"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 4,
+                    "minItems": 1,
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -40216,6 +41350,7 @@
                     "value": {
                       "embed_secret": "Zx8…",
                       "share": {
+                        "allow_export": false,
                         "allowed_origins": [
                           "https://admin.example.com"
                         ],
@@ -40223,6 +41358,10 @@
                         "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                         "env_id": "env_01h455vb4pex5vsknk084sn02q",
                         "expires_at": "2026-04-01T10:00:00.000Z",
+                        "export_formats": [
+                          "csv",
+                          "png"
+                        ],
                         "id": "shl_01h455vb4pex5vsknk084sn02q",
                         "label": "Customer admin panel",
                         "last_viewed_at": null,
@@ -43644,6 +44783,157 @@
         ],
         "x-ket-permission": "projects:admin",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/reports/{id}/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Exports a run of report `id` (`run_id`, default the latest run with frozen results) from its frozen results,\nnever re-querying, as `format` xlsx (a sheet per tile plus a Query sheet), csv (a zip with one CSV per tile)\nor svg (the whole run as one image, at most 16384 px tall). pdf and png are not available on this server\nyet. Written within the call: returns the signed `url` (24 h) and the `exr_` id (exports.download);\n`inline: true` also returns `content_base64` (≤ 8 MiB). PII-tagged values are masked unless the caller holds\npii:read and the run was frozen unmasked.\n",
+        "operationId": "reports.export",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "enum": [
+                      "pdf",
+                      "png",
+                      "xlsx",
+                      "csv",
+                      "svg"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "description": "also return the file as content_base64 (≤ 8 MiB)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "run_id": {
+                    "description": "`rpr_` id; default the latest run with frozen results",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "enum": [
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Reports.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the latest run of a report as XLSX",
+                    "value": {
+                      "bytes": 9812,
+                      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "expires_at": "2026-03-03T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "masked": false,
+                      "name": "Weekly growth.xlsx",
+                      "rows": 31,
+                      "run_id": "rpr_01h455vb4pex5vsknk084sn02q",
+                      "status": "done",
+                      "tiles": 4,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsExportOutput"
+                }
+              }
+            },
+            "description": "Export a report run as a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export a report run as a file",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "xlsx",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the latest run of a report as XLSX"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -48887,6 +50177,10 @@
                       "next": null,
                       "reports": [
                         {
+                          "attachments": {
+                            "inline_charts": true,
+                            "xlsx": true
+                          },
                           "created_at": "2026-03-01T10:00:00.000000Z",
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                           "delivery": [
@@ -48973,7 +50267,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a scheduled report in this environment: a dashboard or a list of saved insights frozen on a cron\nschedule (in the project timezone unless `schedule.timezone` is set), for a relative `range` or the previous\ncomplete calendar `window` (day, week, month, year). Each run freezes every tile's result (viewable and\nshareable), then sends a text summary (no chart images) to the `delivery` list: email to members or\naddresses, Slack through a secret, or a webhook endpoint. `narrative: true` adds an AI summary whose\nnumbers are checked against the results.\n",
+        "description": "Creates a scheduled report in this environment: a dashboard or a list of saved insights frozen on a cron\nschedule (in the project timezone unless `schedule.timezone` is set), for a relative `range` or the previous\ncomplete calendar `window` (day, week, month, year). Each run freezes every tile's result (viewable and\nshareable), then sends a text summary to the `delivery` list: email to members or addresses, Slack through\na secret, or a webhook endpoint. `attachments` adds chart images (default) and XLSX/CSV files: inline in\nemail, uploaded with a Slack bot token, signed links for webhooks. Results are masked unless the creator and\nevery recipient are members with pii:read. `narrative: true` adds an AI summary whose numbers are checked.\n",
         "operationId": "reports.create",
         "parameters": [
           {
@@ -48995,6 +50289,40 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachments": {
+                    "additionalProperties": false,
+                    "description": "what each run sends beyond the text (email attaches, Slack with a bot token uploads, webhooks link); null = inline charts only",
+                    "nullable": true,
+                    "properties": {
+                      "csv": {
+                        "description": "a zip of per-tile CSV files",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "inline_charts": {
+                        "description": "chart images in the message (default on)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pdf": {
+                        "description": "a PDF (not available on this server yet)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "xlsx": {
+                        "description": "an XLSX file, a sheet per tile",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "delivery": {
                     "description": "where each run is sent: {\"kind\": \"email\", \"to\": [\"mem_…\" | address]}, {\"kind\": \"slack\", \"secret\": name,\n\"channel\"?} (the secret holds an incoming-webhook URL, or a bot token with channel), {\"kind\": \"webhook\",\n\"whk\": \"whk_…\"} or {\"kind\": \"webhook\", \"url_secret\": name, \"signing_secret\"?: name}\n",
                     "items": {
@@ -49075,6 +50403,10 @@
                   "example1": {
                     "summary": "every Monday at 08:00, last week's dashboard by email",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [
@@ -50127,7 +51459,7 @@
     "/api/v1/environments/{env_id}/web": {
       "post": {
         "callbacks": {},
-        "description": "Web analytics of one environment over `date_range` (as in `insights.query`): `overview` (visitors,\npageviews, sessions, bounce rate, avg session duration s), `series` per `interval`, `tables` of the top\n`limit` (default 10): pages, outbound links, 404 pages (title has 404 / not found) and per session entry\nand exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen\nsize, country, region, city, language, hostname; `vitals` (LCP INP CLS FCP TTFB p50-p99, ratings, per\npage) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight\nfilters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path\nglob) add conversions to the overview and session tables. `bots`: exclude/include/only.\n`compare: \"previous_period\"` repeats every tile for the previous period. `refresh` skips the cache.\n",
+        "description": "Web analytics of one environment over `date_range` (as in `insights.query`): `overview` (visitors,\npageviews, sessions, bounce rate, avg session duration s), `series` per `interval`, `tables` of the top\n`limit` (default 10): pages, outbound links, 404 pages (title has 404 / not found) and per session entry\nand exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen\nsize, country, region, city, language, hostname; `vitals` (LCP INP CLS FCP TTFB p50-p99, ratings, per\npage) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight\nfilters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path\nglob) add conversions to the overview and session tables. `bots`: exclude/include/only.\n`compare: \"previous_period\"` repeats every tile for the previous period. `sections` computes only those\nparts. `refresh` skips the cache.\n",
         "operationId": "insights.web",
         "parameters": [
           {
@@ -50368,6 +51700,31 @@
                     "description": "Skip the result cache read and store the new result (default false)",
                     "nullable": true,
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sections": {
+                    "description": "only these parts (default all): a dashboard tile asks for what it draws",
+                    "items": {
+                      "enum": [
+                        "overview",
+                        "series",
+                        "pages",
+                        "tables",
+                        "vitals",
+                        "engagement",
+                        "outbound",
+                        "not_found",
+                        "goals"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "nullable": true,
+                    "type": "array",
+                    "uniqueItems": true,
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -52668,7 +54025,7 @@
                     "x-validate": null
                   },
                   "query": {
-                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}}\n",
+                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped). An AST's optional \"viz\": {\"type\":\nline|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, \"limit\" top N, rest as \"Other\")\nand gauge (the first total; \"min\", \"max\", \"target\", \"bands\": [{\"to\", \"tone\": good|warn|bad}])}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -53108,7 +54465,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -53184,7 +54543,7 @@
     "/api/v1/environments/{env_id}/query": {
       "post": {
         "callbacks": {},
-        "description": "Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:\n`kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like\n`-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,\n`exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and\n`total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or\nproperty values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),\n`lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no\n`series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,\nnot users. `meta` reports query time, rows read, the plan, the sampling fraction, and\n`cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with\n`details.errors`. Per-kind options (funnel `viz`, retention `brackets`, paths `cleaning`, `compare_to`) are\nin the input schema.\n",
+        "description": "Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:\n`kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like\n`-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`. Kinds: `trends`\n(`breakdown`, `formula`, `compare`; `data` buckets and `total` for additive maths), `funnel`, `retention`,\n`funnel_correlation` (a funnel plus `correlation`; `odds_ratio`, `p_value`), `stickiness` (users by number of\nactive windows), `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant`), `paths` (no\n`series`; `nodes` and `edges` per level), `time_heatmap` (one series, `$any` = every event; `time_heatmap.axes`\nweekday_hour, monthday_hour, date_hour or calendar, `segments`; per segment `[row, col, value]` cells, totals\nand summary facts). `aggregation_group_type` counts groups, not users. `meta` reports query time, rows read,\nthe plan, sampling and `cached`/`computed_at` (`refresh: true` recomputes). Invalid queries: `invalid_input`\nwith `details.errors`. Per-kind options are in the input schema.\n",
         "operationId": "insights.query",
         "parameters": [
           {
@@ -53820,7 +55179,8 @@
                       "funnel_correlation",
                       "stickiness",
                       "lifecycle",
-                      "paths"
+                      "paths",
+                      "time_heatmap"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -54302,6 +55662,205 @@
                     "minItems": 1,
                     "type": "array",
                     "x-struct": null,
+                    "x-validate": null
+                  },
+                  "time_heatmap": {
+                    "additionalProperties": false,
+                    "description": "kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary.",
+                    "nullable": true,
+                    "properties": {
+                      "aggregate": {
+                        "enum": [
+                          "sum",
+                          "average"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "axes": {
+                        "enum": [
+                          "weekday_hour",
+                          "monthday_hour",
+                          "date_hour",
+                          "calendar"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "marginals": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "scale": {
+                        "enum": [
+                          "sqrt",
+                          "linear",
+                          "log"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "segments": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bots": {
+                              "enum": [
+                                "exclude",
+                                "include",
+                                "only"
+                              ],
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "filters": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "group_type": {
+                                    "description": "scope group: the group type name; `prop` is then a property of that group",
+                                    "maxLength": 64,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "op": {
+                                    "enum": [
+                                      "eq",
+                                      "neq",
+                                      "in",
+                                      "nin",
+                                      "contains",
+                                      "not_contains",
+                                      "regex",
+                                      "gt",
+                                      "gte",
+                                      "lt",
+                                      "lte",
+                                      "is_set",
+                                      "is_not_set",
+                                      "between",
+                                      "before",
+                                      "after"
+                                    ],
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "prop": {
+                                    "maxLength": 200,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "scope": {
+                                    "enum": [
+                                      "event",
+                                      "user",
+                                      "session",
+                                      "group",
+                                      "cohort",
+                                      "kv"
+                                    ],
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "value": {
+                                    "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                                    "nullable": true,
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  }
+                                },
+                                "required": [
+                                  "scope",
+                                  "op"
+                                ],
+                                "title": "InsightFilter",
+                                "type": "object",
+                                "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                                "x-validate": null
+                              },
+                              "nullable": true,
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "key": {
+                              "maxLength": 32,
+                              "minLength": 1,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "label": {
+                              "maxLength": 100,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 6,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "summary": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "week_start": {
+                        "enum": [
+                          "locale",
+                          "monday",
+                          "sunday",
+                          "saturday"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "weekend": {
+                        "items": {
+                          "maximum": 7,
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 7,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "title": "InsightTimeHeatmap",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.TimeHeatmap",
                     "x-validate": null
                   },
                   "trends": {
@@ -63290,6 +64849,10 @@
                   "example1": {
                     "summary": "delete",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [
@@ -63408,6 +64971,10 @@
                   "example1": {
                     "summary": "one report",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [
@@ -63488,7 +65055,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a report's name, description, source, schedule, params, delivery, narrative or enabled; fields not\npassed are kept. A changed schedule, or resuming a paused report, moves the next run to the next occurrence\nafter now (missed occurrences are not caught up).\n",
+        "description": "Changes a report's name, description, source, schedule, params, delivery, attachments, narrative or enabled;\nfields not passed are kept. A changed schedule, or resuming a paused report, moves the next run to the next\noccurrence after now (missed occurrences are not caught up).\n",
         "operationId": "reports.update",
         "parameters": [
           {
@@ -63522,6 +65089,40 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attachments": {
+                    "additionalProperties": false,
+                    "description": "what each run sends beyond the text (email attaches, Slack with a bot token uploads, webhooks link); null = inline charts only",
+                    "nullable": true,
+                    "properties": {
+                      "csv": {
+                        "description": "a zip of per-tile CSV files",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "inline_charts": {
+                        "description": "chart images in the message (default on)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pdf": {
+                        "description": "a PDF (not available on this server yet)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "xlsx": {
+                        "description": "an XLSX file, a sheet per tile",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "delivery": {
                     "description": "where each run is sent: {\"kind\": \"email\", \"to\": [\"mem_…\" | address]}, {\"kind\": \"slack\", \"secret\": name,\n\"channel\"?} (the secret holds an incoming-webhook URL, or a bot token with channel), {\"kind\": \"webhook\",\n\"whk\": \"whk_…\"} or {\"kind\": \"webhook\", \"url_secret\": name, \"signing_secret\"?: name}\n",
                     "items": {
@@ -63598,6 +65199,10 @@
                   "example1": {
                     "summary": "pause",
                     "value": {
+                      "attachments": {
+                        "inline_charts": true,
+                        "xlsx": true
+                      },
                       "created_at": "2026-03-01T10:00:00.000000Z",
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "delivery": [
@@ -71027,6 +72632,202 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "users:write",
         "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/dashboards/{id}/run": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the tiles of a dashboard (`id`: dsh_ id) or a view (`id`: a view key such as overview or web) in this\nenvironment in one request and returns their data: each tile names the groups holding its data, and each\ngroup is one Op call (identical calls are shared; every web widget is one insights.web call) with its\nresult. Groups not done within wait_ms come back running with a query_id for insights.query_result. With\nswr (default for views) an expired cached result returns at once as stale: true and refreshes in the\nbackground. `tile_ids` runs only those tiles; `variables` override the saved ones. Tiles the caller may not\nread are left out (hidden_tiles).\n",
+        "operationId": "dashboards.run",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): where the tiles run",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): where the tiles run",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "refresh": {
+                    "description": "skip every cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "swr": {
+                    "description": "return an expired cached result at once (stale: true) and refresh it; default true for views",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tile_ids": {
+                    "description": "only these tiles (the ones in view first); default every tile",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "over the saved variables: range (\"7d\"), date_from/date_to, interval, filters, params",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wait_ms": {
+                    "description": "how long to wait for results before returning handles (default 1500)",
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.Run.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the Overview: one group done from cache, one still running, one failed",
+                    "value": {
+                      "groups": {
+                        "g1": {
+                          "cached": true,
+                          "computed_at": "2026-03-01T10:00:00.000Z",
+                          "op": "events.volume",
+                          "result": {
+                            "rows": [
+                              {
+                                "count": 42,
+                                "event": "signup",
+                                "users": 30
+                              }
+                            ]
+                          },
+                          "stale": false,
+                          "status": "done"
+                        },
+                        "g2": {
+                          "op": "ai_spend.query",
+                          "query_id": "qry_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                          "status": "running"
+                        },
+                        "g3": {
+                          "error": {
+                            "code": "forbidden",
+                            "message": "missing permission issues:read"
+                          },
+                          "op": "issues.list",
+                          "status": "failed"
+                        }
+                      },
+                      "hidden_tiles": 1,
+                      "id": null,
+                      "tiles": [
+                        {
+                          "groups": [
+                            "g1",
+                            "g2"
+                          ],
+                          "id": "kpis"
+                        },
+                        {
+                          "groups": [
+                            "g3"
+                          ],
+                          "id": "top_issues"
+                        }
+                      ],
+                      "variables": {
+                        "range": "7d"
+                      },
+                      "view_key": "overview"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsRunOutput"
+                }
+              }
+            },
+            "description": "Run a dashboard's tiles"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a dashboard's tiles",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "overview"
+            },
+            "note": "the Overview: one group done from cache, one still running, one failed"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -80342,12 +82143,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -80383,6 +82184,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -80467,7 +82269,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else\nthe project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a\nbuilt-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller\nmay not read are left out and counted in `hidden_tiles`. Change it with dashboards.view_save.\n",
+        "description": "Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else\nthe project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a\nbuilt-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller\nmay not read are left out and counted in `hidden_tiles`. A `band` view (shape) holds at most 2 rows of tiles.\nChange it with dashboards.view_save.\n",
         "operationId": "dashboards.view",
         "parameters": [
           {
@@ -80483,12 +82285,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -80520,6 +82322,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -80616,12 +82419,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -80673,7 +82476,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -80715,6 +82518,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -83661,6 +85465,7 @@
                       "next": null,
                       "shares": [
                         {
+                          "allow_export": false,
                           "allowed_origins": [
                             "https://admin.example.com"
                           ],
@@ -83668,6 +85473,10 @@
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
                           "expires_at": "2026-04-01T10:00:00.000Z",
+                          "export_formats": [
+                            "csv",
+                            "png"
+                          ],
                           "id": "shl_01h455vb4pex5vsknk084sn02q",
                           "label": "Customer admin panel",
                           "last_viewed_at": null,
@@ -85136,7 +86945,7 @@
                     "x-validate": null
                   },
                   "query": {
-                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}}\n",
+                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped). An AST's optional \"viz\": {\"type\":\nline|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, \"limit\" top N, rest as \"Other\")\nand gauge (the first total; \"min\", \"max\", \"target\", \"bands\": [{\"to\", \"tone\": good|warn|bad}])}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -85999,7 +87808,7 @@
                   },
                   "workspace": {
                     "additionalProperties": false,
-                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "description": "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools",
                     "properties": {
                       "allow_writes": {
                         "description": "scratch: the member allows writes",
@@ -86034,9 +87843,45 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "entry": {
                         "maxLength": 255,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "error": {
+                        "additionalProperties": false,
+                        "description": "sql, query_builder: the last error {message, line, column}",
+                        "properties": {
+                          "column": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "line": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "message": {
+                            "maxLength": 4000,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -86051,10 +87896,19 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "generated_query": {
+                        "description": "query_builder: the KetQL it builds",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "kind": {
                         "enum": [
                           "scratch",
-                          "script"
+                          "script",
+                          "sql",
+                          "query_builder"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -86069,9 +87923,30 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "last_result_meta": {
+                        "additionalProperties": true,
+                        "description": "sql: the last result's shape {columns, rows, truncated, query_ms}",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "description": "sql: the editor's text",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "script_id": {
                         "description": "script: `scr_...`",
                         "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "selection": {
+                        "description": "sql: the selected text",
+                        "maxLength": 65536,
                         "type": "string",
                         "x-struct": null,
                         "x-validate": null
@@ -86086,6 +87961,13 @@
                         "description": "scratch: the source",
                         "maxLength": 262144,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "state": {
+                        "additionalProperties": true,
+                        "description": "query_builder: the builder state (sql.build)",
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       }
@@ -88848,7 +90730,7 @@
                   },
                   "workspace": {
                     "additionalProperties": false,
-                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "description": "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools",
                     "properties": {
                       "allow_writes": {
                         "description": "scratch: the member allows writes",
@@ -88883,9 +90765,45 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "entry": {
                         "maxLength": 255,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "error": {
+                        "additionalProperties": false,
+                        "description": "sql, query_builder: the last error {message, line, column}",
+                        "properties": {
+                          "column": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "line": {
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "message": {
+                            "maxLength": 4000,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -88900,10 +90818,19 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "generated_query": {
+                        "description": "query_builder: the KetQL it builds",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "kind": {
                         "enum": [
                           "scratch",
-                          "script"
+                          "script",
+                          "sql",
+                          "query_builder"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -88918,9 +90845,30 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "last_result_meta": {
+                        "additionalProperties": true,
+                        "description": "sql: the last result's shape {columns, rows, truncated, query_ms}",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "description": "sql: the editor's text",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "script_id": {
                         "description": "script: `scr_...`",
                         "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "selection": {
+                        "description": "sql: the selected text",
+                        "maxLength": 65536,
                         "type": "string",
                         "x-struct": null,
                         "x-validate": null
@@ -88935,6 +90883,13 @@
                         "description": "scratch: the source",
                         "maxLength": 262144,
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "state": {
+                        "additionalProperties": true,
+                        "description": "query_builder: the builder state (sql.build)",
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       }
@@ -89572,6 +91527,367 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/sql/assist": {
+      "post": {
+        "callbacks": {},
+        "description": "Inline help in the SQL editor and the query builder: one Fast model call through Ket's AI proxy\n(ket.agent.fast, origin ket_agent) with the environment's schema digest. Tasks: write (prompt → KetQL, or a\nbuilder state with target builder), explain (the query or selection keyed to line ranges), fix (query + error),\noptimize (query + sql.estimate totals → a cheaper equivalent and why), convert (between ketql, clickhouse,\nduckdb, doris). Every returned query is validated with sql.translate and sql.estimate (builder state through\nsql.build's checks) with one repair round trip; one still invalid is not returned (status failed). It never\nruns the query: run it with sql.query. Below 0.6 confidence or on failure, handoff.message seeds an agent panel\nconversation with the attempt. Needs agent:read too; at most 30 calls a minute per member; audited.\n",
+        "operationId": "sql.assist",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dialect": {
+                    "description": "the query's dialect (default ketql)",
+                    "enum": [
+                      "ketql",
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "error": {
+                    "additionalProperties": false,
+                    "description": "fix: the last error",
+                    "properties": {
+                      "column": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "line": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "message": {
+                        "maxLength": 4000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "estimate": {
+                    "description": "optimize: sql.estimate totals of the query (measured when absent)",
+                    "properties": {
+                      "marks": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "parts": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rows": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "values of the query's `{name:Type}` parameters (strings, numbers, booleans or lists)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prompt": {
+                    "description": "write: what the query should answer",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "the editor text",
+                    "maxLength": 65536,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "selection": {
+                    "description": "the selected text (explain a part)",
+                    "maxLength": 65536,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "state": {
+                    "additionalProperties": true,
+                    "description": "the builder state (15 §7.2), as sql.build takes it",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target": {
+                    "description": "editor (default): answers KetQL; builder (write, fix): answers builder state",
+                    "enum": [
+                      "editor",
+                      "builder"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "task": {
+                    "enum": [
+                      "write",
+                      "explain",
+                      "fix",
+                      "optimize",
+                      "convert"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to_dialect": {
+                    "description": "convert: the dialect to convert to",
+                    "enum": [
+                      "ketql",
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": false,
+                    "description": "dashboard variables for KetQL `{date_from}`, `{date_to}`, `{interval}`, `{filters}`",
+                    "properties": {
+                      "date_from": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "date_to": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "filters": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "group_type": {
+                              "description": "scope group: the group type name; `prop` is then a property of that group",
+                              "maxLength": 64,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "op": {
+                              "enum": [
+                                "eq",
+                                "neq",
+                                "in",
+                                "nin",
+                                "contains",
+                                "not_contains",
+                                "regex",
+                                "gt",
+                                "gte",
+                                "lt",
+                                "lte",
+                                "is_set",
+                                "is_not_set",
+                                "between",
+                                "before",
+                                "after"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "prop": {
+                              "maxLength": 200,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "scope": {
+                              "enum": [
+                                "event",
+                                "user",
+                                "session",
+                                "group",
+                                "cohort",
+                                "kv"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "value": {
+                              "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                              "nullable": true,
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "op"
+                          ],
+                          "title": "InsightFilter",
+                          "type": "object",
+                          "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                          "x-validate": null
+                        },
+                        "maxItems": 20,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "interval": {
+                        "enum": [
+                          "minute",
+                          "hour",
+                          "day",
+                          "week",
+                          "month",
+                          "year"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "task"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SQL.Assist.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "fix a typo",
+                    "value": {
+                      "baseline_estimate": null,
+                      "confidence": 0.95,
+                      "cost_micros": 280,
+                      "dialect": "ketql",
+                      "errors": [],
+                      "escalation": null,
+                      "estimate": {
+                        "marks": 10,
+                        "parts": 2,
+                        "rows": 81920
+                      },
+                      "explanation": [],
+                      "handoff": null,
+                      "query": "SELECT event, count() FROM events GROUP BY event",
+                      "repaired": false,
+                      "sql": "SELECT event, count() FROM ket.events WHERE env_id = {env:UUID} GROUP BY event",
+                      "state": null,
+                      "status": "ok",
+                      "summary": "GROUP BY named evnt, a typo of the event column.",
+                      "target": "editor",
+                      "task": "fix",
+                      "validated": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SqlAssistOutput"
+                }
+              }
+            },
+            "description": "Write, explain, fix, optimize or convert a query"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Write, explain, fix, optimize or convert a query",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "error": {
+                "column": 43,
+                "line": 1,
+                "message": "Unknown identifier evnt"
+              },
+              "query": "SELECT event, count() FROM events GROUP BY evnt",
+              "task": "fix"
+            },
+            "note": "fix a typo"
+          }
+        ],
+        "x-ket-permission": "sql:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -90326,6 +92642,7 @@
                   "example1": {
                     "summary": "revoke",
                     "value": {
+                      "allow_export": false,
                       "allowed_origins": [
                         "https://admin.example.com"
                       ],
@@ -90333,6 +92650,10 @@
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "expires_at": "2026-04-01T10:00:00.000Z",
+                      "export_formats": [
+                        "csv",
+                        "png"
+                      ],
                       "id": "shl_01h455vb4pex5vsknk084sn02q",
                       "label": "Customer admin panel",
                       "last_viewed_at": null,
@@ -92291,7 +94612,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -92406,7 +94729,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -92477,7 +94802,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or\nvariables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n",
+        "description": "Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or\nvariables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n`private` (true: only the caller sees it) and `sidebar` (pin for everyone, insights:admin; null unpins).\n",
         "operationId": "dashboards.update",
         "parameters": [
           {
@@ -92588,10 +94913,39 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sidebar": {
+                    "additionalProperties": false,
+                    "description": "pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins",
+                    "nullable": true,
+                    "properties": {
+                      "pinned": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "description": "order in the group",
+                        "maximum": 999,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -92631,7 +94985,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -97112,6 +99468,231 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/dashboards/{id}/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Exports a dashboard (`id`: dsh_ id) or a view (`id`: a view key such as overview or web) in this environment\nas `format` xlsx (a sheet per tile with data, named by its title, plus a Query sheet) or svg (the whole grid\nas one image under a header, at most 16384 px tall). pdf and png are not available on this server yet.\n`variables` override the saved ones; tiles the caller may not read are left out and named in `hidden`.\nAlways runs in the background: returns {status: running, export_id}; poll exports.get_adhoc or wait for the\nexport.succeeded webhook, then exports.download. `wait: true` writes the file within the call and returns\nits signed `url` (`inline: true`: also `content_base64`, ≤ 8 MiB).\n",
+        "operationId": "dashboards.export",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): where the tiles run",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): where the tiles run",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "appendix": {
+                    "description": "PDF: a table of every tile after the grid",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "pdf",
+                      "png",
+                      "xlsx",
+                      "svg"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "description": "with wait: also return the file as content_base64 (≤ 8 MiB)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "orientation": {
+                    "enum": [
+                      "portrait",
+                      "landscape"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paper": {
+                    "enum": [
+                      "a4",
+                      "letter"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "enum": [
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "over the saved variables: range (\"7d\"), date_from/date_to, interval, filters, params",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wait": {
+                    "description": "write the file within this call (returns status done)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a dashboard as XLSX in the background; one tile needs a permission the caller lacks",
+                    "value": {
+                      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "hidden": [
+                        "AI spend"
+                      ],
+                      "name": "Growth.xlsx",
+                      "status": "running",
+                      "tiles": 12
+                    }
+                  },
+                  "example2": {
+                    "summary": "the Overview over the last 30 days as one image, written within the call",
+                    "value": {
+                      "bytes": 48210,
+                      "content_type": "image/svg+xml",
+                      "expires_at": "2026-03-02T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "hidden": [],
+                      "name": "Overview.svg",
+                      "status": "done",
+                      "tiles": 9,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsExportOutput"
+                }
+              }
+            },
+            "description": "Export a dashboard as a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export a dashboard as a file",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "xlsx",
+              "id": "dsh_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a dashboard as XLSX in the background; one tile needs a permission the caller lacks"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "svg",
+              "id": "overview",
+              "variables": {
+                "range": "30d"
+              },
+              "wait": true
+            },
+            "note": "the Overview over the last 30 days as one image, written within the call"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/agent/runs/{run_id}": {
       "get": {
         "callbacks": {},
@@ -101078,6 +103659,279 @@
         "x-ket-long-running": true,
         "x-ket-permission": "data:export",
         "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/sql/build": {
+      "post": {
+        "callbacks": {},
+        "description": "Prints the visual query builder's state as canonical KetQL (one clause per line) and returns the SQL the active\nanalytics backend would run, without running it. State: `source` (a ket_sql view), `joins` (relations by id:\n`events.user`, `events.session`, `events.group` with `type`, aggregated `users.events` with measures and\n`within`), `columns` (`{ref, as}` or `{formula, as}`), `filters` (`{all|any: [...]}` of `{ref, op, value}`,\nnested 3 deep; ops by type: text eq neq contains starts_with ends_with regex in nin is_set, number gt gte lt lte\nbetween, time in_last before after on this in_range, boolean is_true is_false, arrays has has_any, user\nin_cohort), `summarize` (`measures` count count_if uniq sum avg min max median p75 p90 p95 p99, `group_by`,\n`bucket` {ref, unit, tz}, `having`), `sort`, `limit` (≤ 10000). Refs: `events.timestamp`,\n`events.properties.plan`, `user.properties.country`, output names. Errors name the failing path.\n",
+        "operationId": "sql.build",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "additionalProperties": true,
+                    "description": "the builder state: source, joins, columns, filters, summarize, sort, limit, viz (15 §7.2)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": false,
+                    "description": "dashboard variables for KetQL `{date_from}`, `{date_to}`, `{interval}`, `{filters}`",
+                    "properties": {
+                      "date_from": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "date_to": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "filters": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "group_type": {
+                              "description": "scope group: the group type name; `prop` is then a property of that group",
+                              "maxLength": 64,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "op": {
+                              "enum": [
+                                "eq",
+                                "neq",
+                                "in",
+                                "nin",
+                                "contains",
+                                "not_contains",
+                                "regex",
+                                "gt",
+                                "gte",
+                                "lt",
+                                "lte",
+                                "is_set",
+                                "is_not_set",
+                                "between",
+                                "before",
+                                "after"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "prop": {
+                              "maxLength": 200,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "scope": {
+                              "enum": [
+                                "event",
+                                "user",
+                                "session",
+                                "group",
+                                "cohort",
+                                "kv"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "value": {
+                              "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                              "nullable": true,
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "op"
+                          ],
+                          "title": "InsightFilter",
+                          "type": "object",
+                          "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                          "x-validate": null
+                        },
+                        "maxItems": 20,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "interval": {
+                        "enum": [
+                          "minute",
+                          "hour",
+                          "day",
+                          "week",
+                          "month",
+                          "year"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SQL.Build.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "purchases per day",
+                    "value": {
+                      "params": {},
+                      "query": "SELECT toStartOfDay(events.timestamp) AS day, count() AS count\nFROM events\nWHERE events.event = 'purchase'\nGROUP BY toStartOfDay(events.timestamp)\nLIMIT 100",
+                      "referenced_views": [
+                        "events"
+                      ],
+                      "relations": [
+                        {
+                          "id": "events.user",
+                          "kind": "sugar",
+                          "label": "their user",
+                          "name": "user",
+                          "to": "users"
+                        }
+                      ],
+                      "sql": "SELECT toStartOfDay(events.timestamp) AS day, count() AS count FROM events ...",
+                      "state": {
+                        "filters": {
+                          "all": [
+                            {
+                              "op": "eq",
+                              "ref": "events.event",
+                              "value": "purchase"
+                            }
+                          ]
+                        },
+                        "limit": 100,
+                        "source": "events",
+                        "summarize": {
+                          "bucket": {
+                            "ref": "events.timestamp",
+                            "unit": "day"
+                          },
+                          "measures": [
+                            {
+                              "fn": "count"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SqlBuildOutput"
+                }
+              }
+            },
+            "description": "Build KetQL from a query builder state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Build KetQL from a query builder state",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "state": {
+                "filters": {
+                  "all": [
+                    {
+                      "op": "eq",
+                      "ref": "events.event",
+                      "value": "purchase"
+                    }
+                  ]
+                },
+                "limit": 100,
+                "source": "events",
+                "summarize": {
+                  "bucket": {
+                    "ref": "events.timestamp",
+                    "unit": "day"
+                  },
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              }
+            },
+            "note": "purchases per day"
+          }
+        ],
+        "x-ket-permission": "sql:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -105771,6 +108625,158 @@
         "x-ket-permission": "config:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/sql/unbuild": {
+      "post": {
+        "callbacks": {},
+        "description": "Maps a KetQL query onto the visual query builder's state (the SQL tab switching back to the Builder tab),\nwithout running it. It fits when it reads one ket_sql view, joins only the builder's relations, and its\nfilters, measures (count, countIf, uniqExact, sum, avg, min, max, quantile), group keys, time bucket, HAVING,\nORDER BY and LIMIT have builder forms; computed columns must use the formula functions. Otherwise `fits` is\nfalse and `reasons` holds the first part that does not fit with its line and column (\"Uses a window\nfunction\"). Raw backend dialects never fit. `sql.build` of the returned state prints the same query for any\nquery `sql.build` printed.\n",
+        "operationId": "sql.unbuild",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dialect": {
+                    "description": "raw backend dialects never fit the builder",
+                    "enum": [
+                      "ketql",
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "maxLength": 65536,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SQL.Unbuild.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "fits",
+                    "value": {
+                      "fits": true,
+                      "reasons": [],
+                      "state": {
+                        "source": "events",
+                        "summarize": {
+                          "group_by": [
+                            {
+                              "ref": "events.event"
+                            }
+                          ],
+                          "measures": [
+                            {
+                              "fn": "count"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "example2": {
+                    "summary": "does not fit",
+                    "value": {
+                      "fits": false,
+                      "reasons": [
+                        {
+                          "column": 28,
+                          "line": 1,
+                          "message": "Uses a window function",
+                          "position": 27
+                        }
+                      ],
+                      "state": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SqlUnbuildOutput"
+                }
+              }
+            },
+            "description": "Read a KetQL query back as a query builder state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a KetQL query back as a query builder state",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": "SELECT event, count() AS count FROM events GROUP BY event"
+            },
+            "note": "fits"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": "SELECT event, row_number() OVER () FROM events"
+            },
+            "note": "does not fit"
+          }
+        ],
+        "x-ket-permission": "sql:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/routing-rules": {
@@ -115663,7 +118669,7 @@
     "/api/v1/projects/{project_id}/dashboards": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. `q` searches name and description; `total` counts the matches.\n",
+        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. `q` searches name and description; `total` counts the matches. The caller's\nprivate dashboards are listed, other members' are not. `pinned: true` returns the sidebar's pinned dashboards.\n",
         "operationId": "dashboards.list",
         "parameters": [
           {
@@ -115705,6 +118711,18 @@
             }
           },
           {
+            "description": "true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored)",
+            "in": "query",
+            "name": "pinned",
+            "required": false,
+            "schema": {
+              "description": "true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "search: case-insensitive substring of the name or description",
             "in": "query",
             "name": "q",
@@ -115734,7 +118752,9 @@
                           "hidden_tiles": 0,
                           "id": "dsh_01h455vb4pex5vsknk084sn02q",
                           "name": "Growth",
+                          "private": false,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "sidebar": null,
                           "tiles": [
                             {
                               "h": 3,
@@ -115812,7 +118832,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n",
+        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n`private: true` keeps it to the caller; `sidebar: {\"pinned\": true}` pins it for everyone (insights:admin).\n",
         "operationId": "dashboards.create",
         "parameters": [
           {
@@ -115904,10 +118924,39 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sidebar": {
+                    "additionalProperties": false,
+                    "description": "pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins",
+                    "nullable": true,
+                    "properties": {
+                      "pinned": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "description": "order in the group",
+                        "maximum": 999,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -115950,7 +118999,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -125850,6 +128901,336 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/insights/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Exports a saved insight (`insight_id`), an insight AST (`ast`, as insights.query takes it) or a SQL query\n(`sql`; also needs sql:read and pii:read) as `format` csv (the table as \"View as table\" shows it, ISO times,\nformula-looking text defused), xlsx (Data and Query sheets, typed cells), json ({columns, rows}) or svg (the\nchart; `theme`, `width` × `height`, `locale`, `timezone`, `segment`). `variables` override date_from, date_to\nand interval; `shape: long` gives one row per (bucket, series). At most 100000 rows (`truncated`). Without\npii:read, values of PII-tagged properties (breakdowns, correlated properties) are masked. Returns a signed 24 h `url` (`inline: true`:\nalso `content_base64`, ≤ 8 MiB; with `store: false` only that, no file or link); `async: true` returns {status: running, export_id}: poll exports.get_adhoc\n(export.succeeded webhook). png and pdf are not available on this server yet.\n",
+        "operationId": "insights.export",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ast": {
+                    "additionalProperties": true,
+                    "description": "an insights.query input without env_id",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "csv",
+                      "xlsx",
+                      "json",
+                      "svg",
+                      "png",
+                      "pdf"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "height": {
+                    "description": "px, default 540",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "chart": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "metadata": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "table": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "insight_id": {
+                    "description": "a saved insight (`ins_`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "orientation": {
+                    "enum": [
+                      "portrait",
+                      "landscape"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paper": {
+                    "enum": [
+                      "a4",
+                      "letter"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale": {
+                    "maximum": 3,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "segment": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "wide",
+                      "long"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sql": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "params": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "maxLength": 65536,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "variables": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store": {
+                    "description": "false (with inline): only content_base64, no stored file, exr_ row or url",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "description": "light (default), dark or a {background, accent, contrast} theme triple",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "date_from, date_to, interval (and a SQL insight's other variables)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "viz": {
+                    "additionalProperties": true,
+                    "description": "chart options (default the saved insight's)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "width": {
+                    "description": "px, default 960",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Insights.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a saved insight as CSV",
+                    "value": {
+                      "bytes": 1240,
+                      "content_type": "text/csv",
+                      "expires_at": "2026-03-02T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "name": "Signups.csv",
+                      "rows": 30,
+                      "status": "done",
+                      "truncated": false,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  },
+                  "example2": {
+                    "summary": "a SQL query as XLSX in the background",
+                    "value": {
+                      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "name": "query.xlsx",
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsExportOutput"
+                }
+              }
+            },
+            "description": "Export an insight as a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export an insight as a file",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "csv",
+              "insight_id": "ins_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a saved insight as CSV"
+          },
+          {
+            "input": {
+              "async": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "xlsx",
+              "sql": {
+                "query": "SELECT event, count() AS n FROM events GROUP BY event"
+              }
+            },
+            "note": "a SQL query as XLSX in the background"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/artifacts/{artifact_id}": {
       "delete": {
         "callbacks": {},
@@ -126917,7 +130298,7 @@
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/decide": {
       "post": {
         "callbacks": {},
-        "description": "The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent\non the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the\nenvironment slug) and records how to undo it; reject answers the agent \"not applied\" with the note. Once no\ncard of the turn is pending, the run continues with the results. Member dashboard sessions only: models, keys\nand tokens cannot decide.\n",
+        "description": "The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent\non the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the\nenvironment slug) and records how to undo it; reject answers the agent \"not applied\" with the note. Once no\ncard of the turn is pending, the run continues with the results. A workspace proposal (`wsp_...`, the agent's\nworkspace_propose for the SQL editor or the query builder, 15 §8.2) changes nothing here: approve tells the agent\nthe member accepted it into the page, which the dashboard applies. Member dashboard sessions only: models, keys\nand tokens cannot decide.\n",
         "operationId": "agent.proposals_decide",
         "parameters": [
           {
@@ -126945,12 +130326,12 @@
             }
           },
           {
-            "description": "`prp_...` of a pending card",
+            "description": "`prp_...` of a pending card, or `wsp_...` of a workspace proposal",
             "in": "path",
             "name": "proposal_id",
             "required": true,
             "schema": {
-              "description": "`prp_...` of a pending card",
+              "description": "`prp_...` of a pending card, or `wsp_...` of a workspace proposal",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -129497,7 +132878,7 @@
     "/api/v1/environments/{env_id}/adhoc_exports/{id}/download": {
       "get": {
         "callbacks": {},
-        "description": "Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a\nsucceeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days).\n",
+        "description": "Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a\nsucceeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days). The creator of an\ninsights.export file needs only insights:read; an unmasked one (made with pii:read) needs pii:read.\n",
         "operationId": "exports.download",
         "parameters": [
           {
@@ -130371,6 +133752,7 @@
                       "result": null,
                       "share": {
                         "expires_at": "2026-04-01T10:00:00.000Z",
+                        "export_formats": [],
                         "max_range_days": 90,
                         "mode": "link",
                         "timezone": "UTC"
@@ -136086,7 +139468,7 @@
     "/api/v1/projects/{project_id}/views": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's views (built-in pages whose layout is a dashboard, such as the Overview) with whose layout\nthe caller sees (`source`: personal, project or default) and whether Ket ships a newer default layout. Read one\nwith dashboards.view.\n",
+        "description": "Lists the project's views (built-in pages whose layout is a dashboard: the Overview, web analytics, AI, AI\nspend and revenue pages, and the bands above the issues, releases, feedback, experiments and flags lists) with\ntheir `shape` (page or band), whose layout the caller sees (`source`: personal, project or default) and\nwhether Ket ships a newer default layout. Read one with dashboards.view.\n",
         "operationId": "dashboards.views",
         "parameters": [
           {
@@ -136114,6 +139496,7 @@
                         {
                           "name": "Overview",
                           "project_customized": false,
+                          "shape": "page",
                           "source": "default",
                           "update_available": false,
                           "updated_at": null,

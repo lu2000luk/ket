@@ -99,6 +99,7 @@ export function SuggestField({
   hideLabel,
   className,
   icons,
+  itemLabel,
 }: {
   label: string;
   value: string;
@@ -109,6 +110,8 @@ export function SuggestField({
   className?: string;
   /** the items' entity icons (event definitions, owner item 3n): before each item and the chosen value */
   icons?: ReadonlyMap<string, IconSpec>;
+  /** a display name for an item that is a token (`$any` → "Any event"); the value stays the token */
+  itemLabel?: (item: string) => string | undefined;
 }) {
   const icon = icons?.get(value);
   return (
@@ -126,7 +129,11 @@ export function SuggestField({
             {(item: string) => (
               <AutocompleteItem key={item} value={item}>
                 {icons && <EntityIcon icon={icons.get(item)} kind="event" size={16} />}
-                <span className="font-mono text-xs">{item}</span>
+                {itemLabel?.(item) ? (
+                  <span className="text-xs">{itemLabel(item)}</span>
+                ) : (
+                  <span className="font-mono text-xs">{item}</span>
+                )}
               </AutocompleteItem>
             )}
           </AutocompleteList>

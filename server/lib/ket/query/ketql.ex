@@ -33,6 +33,8 @@ defmodule Ket.Query.KetQL do
     * `session.<column>`: `LEFT JOIN sessions AS __s`
     * `inCohort('coh_…' | 'name')` (names from `:cohorts`, `[%{id, name}]`)
     * `'usr_…'`, `'ses_…'`, `'dev_…'`, `'cli_…'` compared with a UUID column -> a UUID parameter
+    * `{tz}` (15 §3.8): the viewer's or project's IANA zone, from `:variables` or else `:timezone` (else UTC), a
+      bound string, so `toDayOfWeek(timestamp, 0, {tz})` works in every dialect's translation
     * `{date_from}`, `{date_to}` (ISO 8601), `{interval}`, `{filters}` from `:variables`: insight filter ASTs,
       AND-ed. `event` scope compiles as in insights (`Ket.Query.Filter`, unqualified columns); `user`, `kv`,
       `cohort`, `session` and `group` (with `group_type`, or a type index as `prop` for the group key) become an
@@ -40,7 +42,7 @@ defmodule Ket.Query.KetQL do
       `sessions`, `groups`) on the scope's events-like source, so they need no base table and no `ket_canon`
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Channels, Filter, Limits, Params, Prop, Vocab}
+  alias Ket.Query.{Ast, Channels, Ctx, Filter, Limits, Params, Prop, Vocab}
   alias Ket.Query.KetQL.Lexer
 
   @events [:props, :promoted, :user, :session, :groups]
@@ -68,7 +70,7 @@ defmodule Ket.Query.KetQL do
 
   @max_joins 16
   @max_keys 50
-  @vars ~w(date_from date_to interval filters)
+  @vars ~w(date_from date_to interval filters tz)
   @forbidden %{
     "SETTINGS" => "SETTINGS is not allowed: the environment's ClickHouse limits are fixed",
     "INTO" => "INTO OUTFILE is not allowed",
@@ -85,6 +87,9 @@ defmodule Ket.Query.KetQL do
 
   @doc "The visible `ket_sql` view names."
   def views, do: @views |> Map.keys() |> Enum.sort()
+
+  @doc "The sugar a view supports as a `FROM` source (`:props`, `:promoted`, `:user`, `:session`, `:groups`)."
+  def caps(view), do: Map.get(@views, view, [])
 
   @doc """
   Translates (KetQL) or checks (raw) one query. Options: `:dialect` (`"ketql"` default, or the active analytics backend's own name: `"clickhouse"`, `"duckdb"`, `"doris"`), `:database`
@@ -238,7 +243,8 @@ defmodule Ket.Query.KetQL do
     values = Map.new(st.opts[:params] || %{}, fn {k, v} -> {to_string(k), v} end)
 
     cond do
-      name in @vars or Regex.match?(~r/\Ap\d+\z/, name) ->
+      # a typed `{tz:String}` stays the user's own parameter (saved SQL from before `{tz}` existed)
+      (name in @vars and name != "tz") or Regex.match?(~r/\Ap\d+\z/, name) ->
         fail("parameter name #{name} is reserved", p)
 
       not Map.has_key?(values, name) ->
@@ -261,7 +267,18 @@ defmodule Ket.Query.KetQL do
 
     case Map.fetch(vars, name) do
       {:ok, v} when not is_nil(v) -> variable(name, v, p, st)
+      # the zone defaults to the project's (`:timezone`), then UTC
+      _ when name == "tz" -> variable(name, st.opts[:timezone] || "UTC", p, st)
       _ -> fail("no value for {#{name}}", p)
+    end
+  end
+
+  defp variable("tz", v, p, st) do
+    if is_binary(v) and Ctx.timezone(v) == :ok do
+      {ph, params} = Params.bind(st.params, v, "String")
+      {gen(ph, p), %{st | params: params}}
+    else
+      fail("{tz} must be an IANA time zone name", p)
     end
   end
 

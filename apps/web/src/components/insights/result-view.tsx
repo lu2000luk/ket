@@ -1,11 +1,21 @@
 // An insight result drawn per kind (08 §2.2): uPlot time series for trends and funnel trends, SVG funnel, retention
 // grid, bars for stickiness, lifecycle and time to convert, the paths sankey and the correlation table. Every chart
 // sits in a <ChartFrame> (table view, text summary). Points, steps and cells can become cohorts (`onCohort`).
+
+import {
+  funnelTable,
+  lifecycleTable,
+  pathsTable,
+  retentionCurveTable,
+  stepsTable as shapeSteps,
+  stickinessTable,
+  trendsTable,
+} from "@ket/chart-render";
 import { Ban } from "lucide-react";
 import { useMemo } from "react";
 import { type BarSeries, Bars } from "@/components/charts/bars";
-import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
-import { type Columns, summarize, toColumns } from "@/components/charts/data";
+import { ChartFrame, DataTable, ShapedTable, shapeLabel } from "@/components/charts/chart-frame";
+import { summarize, toColumns } from "@/components/charts/data";
 import {
   fmtBucket,
   fmtCompact,
@@ -15,8 +25,10 @@ import {
   fmtRatio,
 } from "@/components/charts/format";
 import { Funnel } from "@/components/charts/funnel";
+import type { GaugeBand } from "@/components/charts/options";
 import { RetentionGrid } from "@/components/charts/retention-grid";
-import { edgeRows, Sankey } from "@/components/charts/sankey";
+import { Sankey } from "@/components/charts/sankey";
+import { TimeHeatmap } from "@/components/charts/time-heatmap";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,10 +48,19 @@ import type {
   TrendSeries,
   TrendsResult,
 } from "@/lib/insights/types";
+import { isShareViz, ShareChart, ShareTable, type ShareVizType } from "./share-viz";
 
-/** Display options stored with a saved insight (`query.viz`). */
+/** Display options stored with a saved insight (`query.viz`); the share vizzes and the gauge options are 15 §4. */
 export interface Viz {
-  type?: "line" | "area" | "bar" | "stacked" | "number" | "table";
+  type?: "line" | "area" | "bar" | "stacked" | "number" | "table" | ShareVizType;
+  /** pie, donut, treemap, bar list: top N slices, the rest summed into "Other" (pie and donut default 12) */
+  limit?: number;
+  legend?: boolean;
+  /** gauge */
+  min?: number;
+  max?: number;
+  target?: number;
+  bands?: GaugeBand[];
 }
 
 /** What the "save as cohort" dialog offers: the choices of users at the selected point. */
@@ -54,6 +75,13 @@ interface Props {
   timeZone?: string;
   onCohort?: (choices: CohortChoice[]) => void;
   onExclude?: (row: CorrelationRow) => void;
+  /** time heatmaps: the series math ("4 events" in tooltips), the colour scale and the selected segment */
+  math?: string | null;
+  scale?: "sqrt" | "linear" | "log";
+  segment?: string;
+  onSegment?: (key: string) => void;
+  /** a tile's body height (time heatmaps fit their cells to it) */
+  height?: number;
 }
 
 const named = (s: { label: string; breakdown: string | null }) =>
@@ -78,6 +106,18 @@ export function ResultView(props: Props) {
       return <PathsView result={r} />;
     case "funnel_correlation":
       return <CorrelationView result={r} onExclude={props.onExclude} />;
+    case "time_heatmap":
+      return (
+        <TimeHeatmap
+          result={r}
+          label={t("insights.chart", { kind: t("kind.time_heatmap") })}
+          math={props.math}
+          scale={props.scale}
+          segment={props.segment}
+          onSegment={props.onSegment}
+          height={props.height}
+        />
+      );
     default:
       return null;
   }
@@ -91,19 +131,6 @@ function NoData() {
         <EmptyDescription>{t("insights.no_data_body")}</EmptyDescription>
       </EmptyHeader>
     </Empty>
-  );
-}
-
-function seriesTable(cols: Columns, interval?: string | null, timeZone?: string, fmt = fmtNumber) {
-  return (
-    <DataTable
-      caption={t("chart.table")}
-      columns={[t("chart.bucket"), ...cols.labels]}
-      rows={cols.xs.map((x, i) => [
-        fmtBucket(x, interval, timeZone),
-        ...cols.ys.map((ys) => (ys[i] == null ? null : fmt(ys[i] as number))),
-      ])}
-    />
   );
 }
 
@@ -139,6 +166,18 @@ function TrendsView({ result: r, viz, timeZone, onCohort }: Props & { result: Tr
       })),
     );
   const summary = summarize(cols, fmtNumber);
+  if (isShareViz(type)) {
+    const label = t("insights.chart", { kind: t(`viz.${type}`) });
+    return (
+      <ChartFrame
+        label={label}
+        summary={summary}
+        table={() => <ShareTable result={r} caption={label} />}
+      >
+        {() => <ShareChart result={r} viz={viz ?? {}} label={label} />}
+      </ChartFrame>
+    );
+  }
   if (type === "number")
     return (
       <section
@@ -165,11 +204,11 @@ function TrendsView({ result: r, viz, timeZone, onCohort }: Props & { result: Tr
     <ChartFrame
       label={t("insights.chart", { kind: t("kind.trends") })}
       summary={summary}
-      table={() => seriesTable(cols, r.interval, timeZone)}
+      table={() => <ShapedTable table={trendsTable(r, shapeLabel)} timeZone={timeZone} />}
     >
       {(id) =>
         type === "table" ? (
-          seriesTable(cols, r.interval, timeZone)
+          <ShapedTable table={trendsTable(r, shapeLabel)} timeZone={timeZone} />
         ) : (
           <TimeSeries
             cols={cols}
@@ -188,32 +227,7 @@ function TrendsView({ result: r, viz, timeZone, onCohort }: Props & { result: Tr
 }
 
 function stepsTable(results: FunnelSteps[]) {
-  return (
-    <DataTable
-      caption={t("chart.table")}
-      columns={[
-        t("funnel.step"),
-        t("funnel.breakdown"),
-        t("funnel.users"),
-        t("funnel.conversion"),
-        t("funnel.from_previous"),
-        t("funnel.dropped"),
-        t("funnel.median_time"),
-      ]}
-      numeric={(i) => i > 1}
-      rows={results.flatMap((res) =>
-        res.steps.map((s) => [
-          `${s.step + 1}. ${s.label}`,
-          res.breakdown ?? "",
-          fmtNumber(s.count),
-          fmtRatio(s.conversion_rate),
-          fmtRatio(s.step_conversion_rate),
-          fmtNumber(s.drop_off),
-          fmtDuration(s.median_time_to_convert),
-        ]),
-      )}
-    />
-  );
+  return <ShapedTable table={shapeSteps(results, shapeLabel)} />;
 }
 
 function FunnelView({ result: r, timeZone, onCohort }: Props & { result: FunnelResult }) {
@@ -244,17 +258,7 @@ function FunnelView({ result: r, timeZone, onCohort }: Props & { result: FunnelR
             users: fmtNumber(ttc.users),
             median: fmtDuration(ttc.median),
           })}
-          table={() => (
-            <DataTable
-              caption={t("chart.table")}
-              columns={[t("funnel.from"), t("funnel.to"), t("funnel.users")]}
-              rows={ttc.bins.map((b) => [
-                fmtDuration(b.from),
-                fmtDuration(b.to),
-                fmtNumber(b.users),
-              ])}
-            />
-          )}
+          table={() => <ShapedTable table={funnelTable(r, shapeLabel)} />}
         >
           {(id) => (
             <Bars
@@ -280,7 +284,7 @@ function FunnelView({ result: r, timeZone, onCohort }: Props & { result: FunnelR
       <ChartFrame
         label={t("funnel.viz.trends")}
         summary={summarize(cols, fmtRatio)}
-        table={() => seriesTable(cols, null, timeZone, fmtRatio)}
+        table={() => <ShapedTable table={funnelTable(r, shapeLabel)} timeZone={timeZone} />}
       >
         {(id) => (
           <TimeSeries
@@ -393,13 +397,7 @@ function RetentionView({ result: r, timeZone, onCohort }: Props & { result: Rete
       <ChartFrame
         label={t("retention.curve")}
         summary={summarize(curve, fmtPct)}
-        table={() => (
-          <DataTable
-            caption={t("chart.table")}
-            columns={[t("retention.period_col"), ...curve.labels]}
-            rows={curve.xs.map((x, i) => [x, ...curve.ys.map((ys) => fmtPct(ys[i]))])}
-          />
-        )}
+        table={() => <ShapedTable table={retentionCurveTable(r, shapeLabel)} />}
       >
         {(id) => (
           <TimeSeries
@@ -442,13 +440,7 @@ function StickinessView({ result: r }: { result: StickinessResult }) {
     <ChartFrame
       label={t("insights.chart", { kind: t("kind.stickiness") })}
       summary={r.series.map((s) => `${named(s)}: ${fmtNumber(s.total)}`).join("; ")}
-      table={() => (
-        <DataTable
-          caption={t("chart.table")}
-          columns={[t("stickiness.active_in"), ...series.map((s) => s.label)]}
-          rows={categories.map((c, i) => [c, ...series.map((s) => fmtNumber(s.values[i]))])}
-        />
-      )}
+      table={() => <ShapedTable table={stickinessTable(r, shapeLabel)} />}
     >
       {(id) => (
         <Bars
@@ -487,13 +479,10 @@ function LifecycleView({ result: r, timeZone }: { result: LifecycleResult; timeZ
               )
               .join("; ")}
             table={() => (
-              <DataTable
+              <ShapedTable
                 caption={title}
-                columns={[t("chart.bucket"), ...series.map((b) => b.label)]}
-                rows={s.data.map((d, i) => [
-                  `${categories[i]}${d.incomplete ? ` (${t("lifecycle.incomplete")})` : ""}`,
-                  ...STATES.map((st) => fmtNumber(d[st])),
-                ])}
+                table={lifecycleTable(r, shapeLabel, s)}
+                timeZone={timeZone}
               />
             )}
           >
@@ -527,7 +516,7 @@ function PathsView({ result: r }: { result: PathsResult }) {
       <ChartFrame
         label={t("insights.chart", { kind: t("kind.paths") })}
         summary={t("paths.summary", { nodes: r.nodes.length, edges: r.edges.length })}
-        table={() => <DataTable caption={t("chart.table")} columns={columns} rows={edgeRows(r)} />}
+        table={() => <ShapedTable table={pathsTable(r, shapeLabel)} />}
       >
         {(id) => (
           <Sankey

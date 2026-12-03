@@ -36,6 +36,10 @@ defmodule Ket.Scripts.Runtime.Router do
     |> Enum.sort_by(&:erlang.phash2({version_key, elem(&1, 0)}), :desc)
   end
 
+  @doc "Whether this node runs any process in `pool`, ready or not (rows of `:ket_wd_procs`)."
+  @spec configured?(atom()) :: boolean()
+  def configured?(pool), do: :ets.match(@procs, {{pool, :_}, :_, :_, :_, :_, :_}) != []
+
   defp candidates([a, b | rest]) when elem(a, 5) > elem(b, 5), do: [b, a | Enum.take(rest, 1)]
   defp candidates([a, b | rest]), do: [a, b | Enum.take(rest, 1)]
   defp candidates(ranked), do: ranked

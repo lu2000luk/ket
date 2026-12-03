@@ -190,4 +190,16 @@ export const reportsEn = {
   "reports.f_name_required": "Give the report a name",
   "reports.f_source_required": "Pick a dashboard or at least one insight",
   "reports.f_cron_required": "Enter a cron expression",
+  "reports.f_attachments": "Attachments",
+  "reports.f_inline_charts": "Chart images",
+  "reports.f_inline_charts_hint":
+    "Inline in email, uploaded to Slack with a bot token, linked elsewhere",
+  "reports.f_xlsx": "XLSX file",
+  "reports.f_xlsx_hint": "One sheet per tile",
+  "reports.f_csv": "CSV files",
+  "reports.f_csv_hint": "A zip with one CSV per tile",
+  "reports.export": "Export",
+  "reports.export_csv": "Export CSV",
+  "reports.export_image": "Export image",
+  "reports.export_latest": "Export latest run",
 } as const;

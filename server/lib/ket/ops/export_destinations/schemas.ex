@@ -285,8 +285,14 @@ defmodule Ket.Ops.Exports.Adhoc do
         type: :string,
         enum: ["pending", "running", "succeeded", "failed", "cancelled"]
       },
-      source_kind: %Schema{type: :string, enum: ["sql", "insight"]},
-      format: %Schema{type: :string, enum: ["csv", "jsonl", "parquet", "json"]},
+      source_kind: %Schema{
+        type: :string,
+        enum: ["sql", "insight", "insight_file", "dashboard_file", "report_file"]
+      },
+      format: %Schema{
+        type: :string,
+        enum: ["csv", "jsonl", "parquet", "json", "xlsx", "svg", "png", "pdf", "zip"]
+      },
       filename: %Schema{type: :string},
       rows: %Schema{type: :integer, nullable: true},
       bytes: %Schema{type: :integer, nullable: true},
@@ -314,6 +320,22 @@ defmodule Ket.Ops.Exports.Adhoc do
         expired: x.status == :succeeded and is_nil(x.storage_key),
         created_at: x.inserted_at
       })
+
+  @doc false
+  # 15 §6.6: an `insights.export` file (`insight_file`, `dashboard_file`, `report_file`) is its creator's with
+  # insights:read
+  def own_file?(%Ket.Actor{id: me} = actor, %{id: id}, target) when is_binary(me) do
+    case Ket.Pipelines.get_adhoc(target, id) do
+      {:ok, %{source: %{"kind" => k}, created_by: ^me}}
+      when k in ["insight_file", "dashboard_file", "report_file"] ->
+        Ket.Authz.can?(actor, "insights:read", target)
+
+      _ ->
+        false
+    end
+  end
+
+  def own_file?(_actor, _input, _target), do: false
 
   @doc false
   def example(extra \\ %{}),

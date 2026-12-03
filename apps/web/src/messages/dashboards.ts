@@ -95,8 +95,6 @@ export const dashboardsEn = {
   "sql.filters": "Filters",
   "sql.run_options": "More run options",
   "sql.more_actions": "More query actions",
-  "sql.subtitle":
-    "Query the environment's events, users and sessions in KetQL or ClickHouse SQL, then save the query as an insight.",
   "dash.add_action_ellipsis": "Action…",
   "dash.edit_action": "Edit action",
   "dash.edit_chart_ellipsis": "Edit chart…",
@@ -146,4 +144,10 @@ export const dashboardsEn = {
   "action.type_user": "User",
   "action.user_placeholder": "User id or distinct id",
   "action.view_invocation": "View invocation",
+  "dash_export.failed": "The export failed",
+  "dash_export.image": "Export image",
+  "dash_export.ready": "Export ready",
+  "dash_export.running": "Exporting…",
+  "dash_export.slow": "Still exporting: the file will be on the exports page",
+  "dash_export.xlsx": "Export XLSX",
 } as const;

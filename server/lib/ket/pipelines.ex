@@ -828,11 +828,18 @@ defmodule Ket.Pipelines do
 
   @sql_formats [:csv, :jsonl, :parquet]
   @insight_formats [:csv, :json]
+  # `insights.export` files (15 §6.5): written by the Op's own encoders, `file_writer/0`
+  @file_formats [:csv, :json, :xlsx, :svg, :png, :pdf]
+  # `dashboards.export` files (15 §6.1), `Ket.Ops.Dashboards.Export`
+  @dashboard_formats [:xlsx, :svg, :png, :pdf]
+  # `reports.export` files (15 §6.8), written synchronously from a run's frozen results (`record_adhoc/3`)
+  @report_formats [:xlsx, :svg, :zip, :png, :pdf]
 
   @doc """
   Queues an ad-hoc export of the target environment. `attrs`: `source` (`%{kind: "sql", query, dialect,
   params, variables}` or `%{kind: "insight", query: <insight query>}`), `format`, `filename` (optional, without
-  extension). `actor` is recorded as the creator.
+  extension), `queue` (default true; false when the caller runs `perform_adhoc/3` itself, so no job races it).
+  `actor` is recorded as the creator.
   """
   @spec create_adhoc(target(), Actor.t(), map()) :: {:ok, AdhocExport.t()} | {:error, Error.t()}
   def create_adhoc(target, %Actor{} = actor, attrs) do
@@ -854,13 +861,27 @@ defmodule Ket.Pipelines do
           created_by: actor.id
         })
 
-      {:ok, _} = Oban.insert(Jobs.Adhoc.new(%{id: x.id}))
+      if attrs[:queue] != false, do: {:ok, _} = Oban.insert(Jobs.Adhoc.new(%{id: x.id}))
       {:ok, x}
     end
   end
 
   defp adhoc_format("sql", f) when f in @sql_formats, do: :ok
   defp adhoc_format("insight", f) when f in @insight_formats, do: :ok
+  defp adhoc_format("insight_file", f) when f in @file_formats, do: :ok
+
+  defp adhoc_format("insight_file", _f),
+    do: invalid("an insight file is #{Enum.join(@file_formats, ", ")}")
+
+  defp adhoc_format("dashboard_file", f) when f in @dashboard_formats, do: :ok
+
+  defp adhoc_format("dashboard_file", _f),
+    do: invalid("a dashboard file is #{Enum.join(@dashboard_formats, ", ")}")
+
+  defp adhoc_format("report_file", f) when f in @report_formats, do: :ok
+
+  defp adhoc_format("report_file", _f),
+    do: invalid("a report file is #{Enum.join(@report_formats, ", ")}")
 
   defp adhoc_format(kind, _f) when kind in ["sql", "insight"],
     do:
@@ -884,6 +905,11 @@ defmodule Ket.Pipelines do
   defp adhoc_source(%{"kind" => "insight"}),
     do: invalid("source.query must be an insights.query input (no dialect, params or variables)")
 
+  # built by `insights.export` itself, never by a caller
+  defp adhoc_source(%{"kind" => "insight_file", "source" => %{}}), do: :ok
+  defp adhoc_source(%{"kind" => "dashboard_file", "tiles" => t}) when is_list(t), do: :ok
+  defp adhoc_source(%{"kind" => "report_file", "run_id" => id}) when is_binary(id), do: :ok
+
   defp filename(nil, format), do: {:ok, "export.#{ext(format)}"}
 
   defp filename(name, format) when is_binary(name) do
@@ -894,6 +920,49 @@ defmodule Ket.Pipelines do
 
   defp ext(:jsonl), do: "jsonl"
   defp ext(f), do: Atom.to_string(f)
+
+  @doc """
+  Records a file an `insights.export` call already wrote synchronously (15 §6.5) as a succeeded ad-hoc export, so
+  it is listed, kept 7 days (or `keep_s` seconds) and downloaded like the async ones. `attrs`: `source`
+  (`%{kind: "insight_file", ...}`), `format`, `filename` (without extension), `body`, `rows`, optional `keep_s`.
+  Returns the row; no webhook (the caller has the file).
+  """
+  @spec record_adhoc(target(), Actor.t(), map()) :: {:ok, AdhocExport.t()} | {:error, Error.t()}
+  def record_adhoc(target, %Actor{} = actor, attrs) do
+    format = attrs.format
+    source = attrs.source |> Jason.encode!() |> Jason.decode!()
+
+    with :ok <- adhoc_format(source["kind"], format),
+         {:ok, name} <- filename(attrs[:filename], format) do
+      now = DateTime.utc_now()
+      id = Ket.ID.generate("exr")
+      key = Storage.key(target, "exports", id, ext(format), now)
+
+      case Storage.put(key, attrs.body) do
+        {:ok, bytes} ->
+          {:ok,
+           Repo.insert!(%AdhocExport{
+             id: id,
+             org_id: target.org_id,
+             project_id: target.project_id,
+             env_id: target.env_id,
+             status: :succeeded,
+             source: source,
+             format: format,
+             filename: name,
+             rows: attrs[:rows],
+             bytes: bytes,
+             storage_key: key,
+             created_by: actor.id,
+             finished_at: now,
+             expires_at: DateTime.add(now, min(attrs[:keep_s] || @keep_s, @keep_s))
+           })}
+
+        {:error, _} ->
+          {:error, Error.new(:internal, "could not write the export file")}
+      end
+    end
+  end
 
   @doc "A page of the environment's ad-hoc exports, newest first (`limit` / `after`)."
   @spec page_adhoc(target(), keyword()) ::
@@ -944,9 +1013,13 @@ defmodule Ket.Pipelines do
     end
   end
 
+  # the link never outlives the file (share exports keep theirs an hour)
   defp link(x) do
-    case Storage.presign_get(x.storage_key, @link_s, filename: x.filename) do
-      {:ok, url} -> {:ok, %{url: url, expires_at: DateTime.add(DateTime.utc_now(), @link_s)}}
+    now = DateTime.utc_now()
+    s = if x.expires_at, do: max(min(@link_s, DateTime.diff(x.expires_at, now)), 1), else: @link_s
+
+    case Storage.presign_get(x.storage_key, s, filename: x.filename) do
+      {:ok, url} -> {:ok, %{url: url, expires_at: DateTime.add(now, s)}}
       {:error, _} -> {:error, Error.new(:internal, "could not sign the download link")}
     end
   end
@@ -1105,7 +1178,16 @@ defmodule Ket.Pipelines do
     end
   end
 
+  # `insights.export` (15 §6.5): the Op module renders and encodes; named at run time, as Ket.Ops depends on this
+  defp write_adhoc(%AdhocExport{source: %{"kind" => "insight_file"}} = x),
+    do: file_writer().write_file(x)
+
+  defp write_adhoc(%AdhocExport{source: %{"kind" => "dashboard_file"}} = x),
+    do: Module.concat(["Ket", "Ops", "Dashboards", "Export"]).write_file(x)
+
   defp write_adhoc(_x), do: {:error, "invalid export source"}
+
+  defp file_writer, do: Module.concat(["Ket", "Ops", "Insights", "Export"])
 
   defp statement(input, opts) do
     case InsightsSQL.export_statement(input, opts) do

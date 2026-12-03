@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type MessageKey, t } from "@/lib/i18n";
-import { MATHS, takesProp } from "@/lib/insights/ast";
+import { MATHS, TH_MATHS, takesProp } from "@/lib/insights/ast";
 import type { InsightKind, InsightSeries } from "@/lib/insights/types";
 import { ChoiceField, SuggestField, TextField } from "./fields";
 import { FilterList } from "./filters";
@@ -13,7 +13,7 @@ export const letter = (i: number) => String.fromCharCode(65 + (i % 26));
 
 /** How many series a kind takes: [min, max]. */
 export function seriesBounds(kind: InsightKind): [number, number] {
-  if (kind === "lifecycle") return [1, 1];
+  if (kind === "lifecycle" || kind === "time_heatmap") return [1, 1];
   if (kind === "retention") return [1, 2];
   if (kind === "funnel" || kind === "funnel_correlation" || kind === "paths") return [2, 20];
   return [1, 20];
@@ -39,7 +39,11 @@ export function SeriesEditor({
 }) {
   const [, max] = seriesBounds(kind);
   const steps = kind === "funnel" || kind === "funnel_correlation" || kind === "paths";
-  const withMath = kind === "trends";
+  const heat = kind === "time_heatmap";
+  const withMath = kind === "trends" || heat;
+  // a time heatmap reads every event with `$any` (15 §3.10: offered first)
+  const events = heat ? ["$any", ...vocab.events.filter((e) => e !== "$any")] : vocab.events;
+  const maths = heat ? MATHS.filter((m) => TH_MATHS.has(m)) : MATHS;
   const set = (i: number, s: InsightSeries) => onChange(series.map((x, j) => (j === i ? s : x)));
   const swap = (i: number, j: number) => {
     const next = [...series];
@@ -96,8 +100,11 @@ export function SeriesEditor({
                 <SuggestField
                   label={t("series.event", { name: title })}
                   value={s.event}
-                  items={vocab.events}
+                  items={events}
                   icons={vocab.eventIcons}
+                  itemLabel={
+                    heat ? (e) => (e === "$any" ? t("th.any_event") : undefined) : undefined
+                  }
                   placeholder="$pageview"
                   onChange={(event) => set(i, { ...s, event })}
                   className="min-w-40 flex-1"
@@ -106,7 +113,7 @@ export function SeriesEditor({
                   <ChoiceField
                     label={t("series.math", { name: title })}
                     value={s.math ?? "total"}
-                    options={MATHS.map((m) => ({ value: m, label: t(`math.${m}` as MessageKey) }))}
+                    options={maths.map((m) => ({ value: m, label: t(`math.${m}` as MessageKey) }))}
                     onChange={(math) =>
                       set(i, { ...s, math, ...(takesProp(math) ? {} : { prop: undefined }) })
                     }

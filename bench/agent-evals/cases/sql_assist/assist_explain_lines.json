@@ -1,0 +1,80 @@
+{
+  "id": "assist_explain_lines",
+  "category": "sql_assist",
+  "op": "sql.assist",
+  "input": {
+    "task": "explain",
+    "query": "SELECT toString(user.properties.country) AS country, count() AS purchases\nFROM events\nWHERE event = 'purchase' AND timestamp >= now() - INTERVAL 30 DAY\nGROUP BY country\nORDER BY purchases DESC\nLIMIT 100"
+  },
+  "tool_replay": {
+    "sql.schema": {
+      "views": [
+        {
+          "name": "events",
+          "columns": [
+            {
+              "name": "timestamp",
+              "type": "DateTime64(3)"
+            },
+            {
+              "name": "event",
+              "type": "String"
+            },
+            {
+              "name": "user_id",
+              "type": "Nullable(UUID)"
+            },
+            {
+              "name": "properties",
+              "type": "JSON"
+            }
+          ]
+        },
+        {
+          "name": "users",
+          "columns": [
+            {
+              "name": "user_id",
+              "type": "UUID"
+            },
+            {
+              "name": "created_at",
+              "type": "DateTime64(3)"
+            }
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "scope": "event",
+          "key": "amount",
+          "type": "Float64"
+        },
+        {
+          "scope": "user",
+          "key": "country",
+          "type": "String"
+        }
+      ],
+      "group_types": [],
+      "cohorts": [
+        {
+          "id": "coh_01jdcpowerusers0000000000",
+          "name": "Power users"
+        }
+      ],
+      "dialect": "clickhouse"
+    }
+  },
+  "expect": {
+    "status": "ok",
+    "query": null,
+    "validated": true,
+    "explanation_lines": [[1, 1], [3, 3], [4, 6]],
+    "model_calls": 1
+  },
+  "seed": {
+    "events": [],
+    "properties": []
+  }
+}

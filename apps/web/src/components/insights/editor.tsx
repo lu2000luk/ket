@@ -6,16 +6,21 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   AreaChart,
+  ChartBar,
   ChartColumn,
   ChartColumnStacked,
   ChartLine,
+  ChartPie,
   ChevronDown,
   CircleAlert,
   CircleDashed,
   Copy,
+  Donut,
   Ellipsis,
+  Gauge,
   Hash,
   LayoutDashboard,
+  LayoutGrid,
   type LucideIcon,
   Play,
   RefreshCw,
@@ -29,6 +34,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import { Choice } from "@/components/data/parts";
+import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
@@ -46,12 +53,19 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { ApiError, useOpMutation } from "@/lib/api";
+import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { autoInterval, KINDS, normalize, problems, switchKind } from "@/lib/insights/ast";
+import {
+  autoInterval,
+  KINDS,
+  normalize,
+  problems,
+  switchKind,
+  takesInterval,
+} from "@/lib/insights/ast";
 import type { CorrelationRow, InsightKind, InsightQuery, SavedInsight } from "@/lib/insights/types";
-import { useInsightQuery } from "@/lib/insights/use-insight-query";
+import { insightQueryKey, useInsightQuery } from "@/lib/insights/use-insight-query";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 import { CacheInfo, CacheMenu } from "./cache";
@@ -68,9 +82,19 @@ import {
 } from "./options";
 import { type CohortChoice, ResultView, type Viz } from "./result-view";
 import { SeriesEditor } from "./series";
+import { isShareViz, SHARE_VIZ, ShareVizOptions } from "./share-viz";
+import { TimeHeatmapOptionsPanel } from "./time-heatmap-options";
 import { useVocab } from "./vocab";
 
-const VIZ: NonNullable<Viz["type"]>[] = ["line", "area", "bar", "stacked", "number", "table"];
+const VIZ: NonNullable<Viz["type"]>[] = [
+  "line",
+  "area",
+  "bar",
+  "stacked",
+  "number",
+  "table",
+  ...SHARE_VIZ,
+];
 const VIZ_ICON: Record<NonNullable<Viz["type"]>, LucideIcon> = {
   line: ChartLine,
   area: AreaChart,
@@ -78,6 +102,11 @@ const VIZ_ICON: Record<NonNullable<Viz["type"]>, LucideIcon> = {
   stacked: ChartColumnStacked,
   number: Hash,
   table: Table2,
+  pie: ChartPie,
+  donut: Donut,
+  treemap: LayoutGrid,
+  gauge: Gauge,
+  bar_list: ChartBar,
 };
 const DEBOUNCE_MS = 300;
 
@@ -109,6 +138,7 @@ export function InsightEditor({
   const [adding, setAdding] = useState(false);
   const [sharing, setSharing] = useState(false);
   const main = useRef<HTMLElement>(null);
+  const chart = useRef<HTMLDivElement>(null);
   const canWrite = can(project, "insights:write");
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
 
@@ -124,10 +154,22 @@ export function InsightEditor({
   const issues = useMemo(() => problems(run), [run]);
   // "auto" interval: the bucket that fits the chart width (08 §2.2 rule 1)
   const sent = useMemo<InsightQuery>(() => {
-    if (run.interval || run.kind === "paths" || run.kind === "funnel_correlation") return run;
+    if (run.interval || !takesInterval(run.kind)) return run;
     return { ...run, interval: autoInterval(run.date_range, main.current?.clientWidth || 800) };
   }, [run]);
   const result = useInsightQuery(env.id, sent, { enabled: issues.length === 0 });
+
+  // Export takes the query as it ran (unsaved edits included), under the saved name
+  const exportTarget: ExportTarget | null =
+    issues.length === 0
+      ? {
+          envId: env.id,
+          source: { ast: withoutEnv(insightQueryKey(env.id, sent)[1]) },
+          title: saved?.name ?? kindLabel(q.kind),
+          ...(viz.type ? { viz } : {}),
+          chart: () => chart.current,
+        }
+      : null;
 
   const set = (patch: Partial<InsightQuery>) => setQ((cur) => ({ ...cur, ...patch }));
   const query = () => ({ ...normalize(q), ...(viz.type ? { viz } : {}) });
@@ -187,6 +229,8 @@ export function InsightEditor({
         return <RetentionOptionsPanel q={q} set={set} />;
       case "paths":
         return <PathsOptionsPanel q={q} set={set} vocab={vocab} />;
+      case "time_heatmap":
+        return <TimeHeatmapOptionsPanel q={q} set={set} vocab={vocab} />;
       default:
         return null;
     }
@@ -228,6 +272,7 @@ export function InsightEditor({
         actions={
           <>
             {saved && <OpenInScratchpad kind="insight" id={saved.id} />}
+            <ExportMenu target={exportTarget} />
             {saved && canWrite && (
               <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
                 <LayoutDashboard aria-hidden />
@@ -345,24 +390,20 @@ export function InsightEditor({
               )}
               <div className="ms-auto flex flex-wrap items-center gap-2">
                 {q.kind === "trends" && (
-                  <SegmentedControl size="sm" aria-label={t("insights.chart_type")}>
-                    {VIZ.map((v) => {
+                  <Choice
+                    size="sm"
+                    label={t("insights.chart_type")}
+                    value={viz.type ?? "line"}
+                    options={VIZ.map((v) => {
                       const Icon = VIZ_ICON[v];
-                      const on = (viz.type ?? "line") === v;
-                      return (
-                        <SegmentedControlItem
-                          key={v}
-                          aria-pressed={on}
-                          data-pressed={on ? "" : undefined}
-                          aria-label={t(`viz.${v}` as MessageKey)}
-                          title={t(`viz.${v}` as MessageKey)}
-                          onClick={() => setViz({ ...viz, type: v })}
-                        >
-                          <Icon aria-hidden />
-                        </SegmentedControlItem>
-                      );
+                      return { value: v, label: t(`viz.${v}`), icon: <Icon aria-hidden /> };
                     })}
-                  </SegmentedControl>
+                    onChange={(v) => setViz({ ...viz, type: v as Viz["type"] })}
+                    className="w-36 min-w-0"
+                  />
+                )}
+                {q.kind === "trends" && isShareViz(viz.type) && (
+                  <ShareVizOptions viz={viz} onChange={setViz} />
                 )}
                 <CacheMenu envId={env.id} canClear={canWrite} />
                 <Button
@@ -435,13 +476,14 @@ export function InsightEditor({
               )}
 
               {result.data && (
-                <div className={result.isFetching ? "opacity-60" : undefined}>
+                <div ref={chart} className={result.isFetching ? "opacity-60" : undefined}>
                   <ResultView
                     result={result.data}
                     viz={viz}
                     timeZone={(result.data as { timezone?: string }).timezone ?? project.timezone}
                     onCohort={can(project, "cohorts:write") ? setCohort : undefined}
                     onExclude={q.kind === "funnel_correlation" ? onExclude : undefined}
+                    math={q.series?.[0]?.math}
                   />
                 </div>
               )}

@@ -430,6 +430,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": ""
       },
       {
+        "name": "KET_RENDER_MAX_CONCURRENCY",
+        "def": "2",
+        "help": "chart/table export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s, then 429 render_busy"
+      },
+      {
         "name": "KET_SCRIPTS_WAL_HOOK_MAX_BYTES",
         "def": "2147483648",
         "help": "edge hook WAL consumer budget for durable event hooks: past 2 GiB or 1 h of lag they spill to Oban"

@@ -8,6 +8,7 @@ import { dashboardsEn } from "./dashboards";
 import { dsEn } from "./ds";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
+import { exportUiEn } from "./export-ui";
 import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
 import { gitBrowser } from "./git";
@@ -16,17 +17,22 @@ import { insightsEn } from "./insights";
 import { issuesEn } from "./issues";
 import { mcpEn } from "./mcp";
 import { peopleEn } from "./people";
+import { queryBuilderEn } from "./query-builder";
 import { reportsEn } from "./reports";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
+import { sqlAssistEn } from "./sql-assist";
 import { sqlChartEn } from "./sql-chart";
+import { timeHeatmapEn } from "./time-heatmap";
 import { viewsEn } from "./views";
 import { widgetsEn } from "./widgets";
 
 export const en = {
   ...widgetsEn,
+  ...timeHeatmapEn,
+  ...exportUiEn,
   ...iconsEn,
   ...viewsEn,
   ...aiConfigEn,
@@ -42,6 +48,8 @@ export const en = {
   ...gitBrowser,
   ...insightsEn,
   ...sqlChartEn,
+  ...sqlAssistEn,
+  ...queryBuilderEn,
   ...issuesEn,
   ...mcpEn,
   ...peopleEn,

@@ -26,6 +26,7 @@ defmodule Ket.Query do
       Ast.DateRange,
       Ast.Filter,
       Ast.Series,
+      Builder,
       Compiled,
       Ctx,
       Executor,
@@ -42,6 +43,7 @@ defmodule Ket.Query do
       Result,
       Retention,
       Sampling,
+      TimeHeatmap,
       Validate,
       Vocab,
       Web
@@ -62,6 +64,7 @@ defmodule Ket.Query do
     Result,
     Retention,
     Stickiness,
+    TimeHeatmap,
     Trends,
     Validate
   }
@@ -125,6 +128,9 @@ defmodule Ket.Query do
     do: Lifecycle.compile(ast, prep, ctx, period)
 
   defp compile_kind("paths", ast, prep, ctx, period), do: Paths.compile(ast, prep, ctx, period)
+
+  defp compile_kind("time_heatmap", ast, prep, ctx, period),
+    do: TimeHeatmap.compile(ast, prep, ctx, period)
 
   @doc "Runs one compiled statement. Options: `:conn` (a pool atom or connection, default `:read`), `:query_id`."
   @spec execute(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}

@@ -114,7 +114,7 @@ defmodule KetWeb.ApiSpec do
          tags: [to_string(op.toolset)],
          deprecated: if(op.deprecated, do: true),
          # 08 §2.14: the share token in the body is the credential
-         security: if(op.name == "shares.view", do: []),
+         security: if(op.name in ["shares.view", "shares.export"], do: []),
          extensions: extensions(op, input),
          parameters: params,
          requestBody: body,

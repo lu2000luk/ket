@@ -58,6 +58,7 @@ defmodule Ket.Ops do
       Ket.Error,
       Ket.Events,
       Ket.Experiments,
+      Ket.Exports,
       Ket.Feedback,
       Ket.Flags,
       Ket.Git,
@@ -353,10 +354,12 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.AddTile,
     Ket.Ops.Dashboards.Create,
     Ket.Ops.Dashboards.Delete,
+    Ket.Ops.Dashboards.Export,
     Ket.Ops.Dashboards.Get,
     Ket.Ops.Dashboards.LayoutUpdate,
     Ket.Ops.Dashboards.List,
     Ket.Ops.Dashboards.RemoveTile,
+    Ket.Ops.Dashboards.Run,
     Ket.Ops.Dashboards.RunAction,
     Ket.Ops.Dashboards.Update,
     Ket.Ops.Dashboards.VariablesUpdate,
@@ -367,6 +370,7 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.Widgets,
     Ket.Ops.Reports.Create,
     Ket.Ops.Reports.Delete,
+    Ket.Ops.Reports.Export,
     Ket.Ops.Reports.Get,
     Ket.Ops.Reports.List,
     Ket.Ops.Reports.RunNow,
@@ -595,6 +599,7 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.CacheStats,
     Ket.Ops.Insights.Create,
     Ket.Ops.Insights.Delete,
+    Ket.Ops.Insights.Export,
     Ket.Ops.Insights.Get,
     Ket.Ops.Insights.List,
     Ket.Ops.Insights.Run,
@@ -746,6 +751,7 @@ defmodule Ket.Ops do
     Ket.Ops.Secrets.Rotate,
     Ket.Ops.SocketTokens.Create,
     Ket.Ops.Shares.Create,
+    Ket.Ops.Shares.Export,
     Ket.Ops.Shares.List,
     Ket.Ops.Shares.Revoke,
     Ket.Ops.Shares.View,
@@ -753,6 +759,9 @@ defmodule Ket.Ops do
     Ket.Ops.Vault.Status,
     Ket.Ops.SQL.Query,
     Ket.Ops.SQL.QueryCancel,
+    Ket.Ops.SQL.Assist,
+    Ket.Ops.SQL.Build,
+    Ket.Ops.SQL.Unbuild,
     Ket.Ops.SQL.QueryResult,
     Ket.Ops.SQL.ColumnValues,
     Ket.Ops.SQL.Download,
@@ -883,9 +892,10 @@ defmodule Ket.Ops do
       else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{surface} actors")}
   end
 
-  # 08 §2.14: a share token is a credential for its public view only, never for any other Op
-  defp check_exposure(%Actor{kind: :share}, %{name: name}) when name != "shares.view",
-    do: {:error, Error.new(:forbidden, "#{name} is not available to share links")}
+  # 08 §2.14, 15 §6.9: a share token is a credential for its public view and exports only, never for any other Op
+  defp check_exposure(%Actor{kind: :share}, %{name: name})
+       when name not in ["shares.view", "shares.export"],
+       do: {:error, Error.new(:forbidden, "#{name} is not available to share links")}
 
   defp check_exposure(_actor, _op), do: :ok
 

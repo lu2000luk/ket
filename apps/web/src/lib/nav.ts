@@ -178,6 +178,7 @@ const ALL_NAV: NavSection[] = [
     label: "nav.ai",
     icon: Bot,
     items: [
+      { to: "/ai", label: "nav.ai_overview", icon: LayoutDashboard, perm: "ai:read" },
       { to: "/ai/requests", label: "nav.ai_requests", icon: ScrollText, perm: "ai:read", key: "a" },
       { to: "/ai/spend", label: "nav.ai_spend", icon: Coins, perm: "ai:read" },
       {

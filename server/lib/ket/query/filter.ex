@@ -161,6 +161,15 @@ defmodule Ket.Query.Filter do
 
   # ---- compilation ----
 
+  @doc "The `event = …` predicate of a series event as a list; `$any` (every event, 15 §3.1) has none."
+  @spec event_preds(String.t(), Params.t()) :: {[String.t()], Params.t()}
+  def event_preds("$any", params), do: {[], params}
+
+  def event_preds(event, params) do
+    {e, params} = Params.bind(params, event, "String")
+    {["event = #{e}"], params}
+  end
+
   @doc "Predicate over `events` columns for one checked filter."
   @spec sql(struct, Ctx.t(), Params.t()) :: {String.t(), Params.t()}
   def sql(%{scope: "cohort"} = f, ctx, params) do

@@ -74,6 +74,11 @@ function readTheme(host: HTMLElement, colors: string[]): ChartTheme {
       fg: v("--popover-foreground", "#111"),
       border: v("--popover-border", "#ddd"),
     },
+    tones: {
+      good: v("--success", "#16a34a"),
+      warn: v("--warning", "#d97706"),
+      bad: v("--destructive", "#dc2626"),
+    },
   };
 }
 
