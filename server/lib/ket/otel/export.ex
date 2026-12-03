@@ -8,6 +8,8 @@ defmodule Ket.Otel.Export do
   One process per node (every node: scripts, the AI proxy and the crash pipeline all report here). The callers
   (`Ket.Scripts.Observe`, `Ket.AI.Observe`, `Ket.Crashes.Pipeline`) first ask `wanted?/1`, an ETS read: an env's
   installs are loaded here (app DB, outside the request path) and cached for 30 s; a miss answers false and loads.
+  An `otlp` integration change (`Ket.Integrations.topic/0`, after commit, every node) reloads every known env at once;
+  the buffer of an install that no longer resolves is dropped (`reason: :removed`).
   Records then arrive by cast and are turned into spans and log records per install (`Ket.Otel.Export.Build`:
   the install's `signals`, `bridge_spans`, `ai_content`, `service_name`), sampled per trace at the install's
   `sample_ratio` (errors always kept: failed invocations, failed AI requests, error log lines, crashes).
@@ -16,7 +18,8 @@ defmodule Ket.Otel.Export do
   install). A flush posts traces and logs; on a retryable answer (429, 502, 503, 504, transport errors) it waits the
   `Retry-After` delay (capped at `max_retry_after_ms`, 30 s; exponential from 1 s without one) and tries again, up to
   `attempts` (3) in all, then drops. Drops are counted with telemetry `[:ket, :otlp, :export, :dropped]` (`%{items}`,
-  `%{signal, reason}`: `retries_exhausted`, `rejected`, `buffer_full`, `overload`), metric
+  `%{signal, reason}`: `retries_exhausted`, `rejected`, `buffer_full`, `overload`, `removed`, `invalid` (a record
+  that cannot be built)), metric
   `ket_otlp_export_dropped_total`; telemetry is lossy by design, the source rows stay in Ket. Past `max_buffer`
   (10,000) items per install the oldest are dropped, and casts are refused while the mailbox holds more than
   `max_queue` (10,000) messages.
@@ -117,6 +120,7 @@ defmodule Ket.Otel.Export do
   def init(opts) do
     Process.flag(:trap_exit, true)
     if :ets.whereis(@envs) == :undefined, do: :ets.new(@envs, [:named_table, :public, :set])
+    Phoenix.PubSub.subscribe(Ket.PubSub, Ket.Integrations.topic())
     {:ok, tasks} = Task.Supervisor.start_link()
     st = %{opts: opts, targets: %{}, bufs: %{}, busy: %{}, tasks: tasks, waiting: []}
     schedule(st)
@@ -129,7 +133,7 @@ defmodule Ket.Otel.Export do
   def handle_cast({:item, env_id, item}, st) do
     st =
       Enum.reduce(Map.get(st.targets, env_id, []), st, fn inst, st ->
-        add(st, inst, items(item, inst))
+        add(st, inst, safe_items(item, inst))
       end)
 
     {:noreply, st}
@@ -159,6 +163,10 @@ defmodule Ket.Otel.Export do
   end
 
   def handle_info({:DOWN, ref, _, _, _}, st), do: {:noreply, done(st, ref)}
+
+  def handle_info({:integrations_changed, "otlp"}, st),
+    do: {:noreply, Enum.reduce(Map.keys(st.targets), st, &load(&2, &1))}
+
   def handle_info(_msg, st), do: {:noreply, st}
 
   @impl true
@@ -180,11 +188,18 @@ defmodule Ket.Otel.Export do
     targets = targets(env_id)
     :ets.insert(@envs, {env_id, targets != [], System.monotonic_time(:millisecond) + @ttl_ms})
     :ets.delete(@envs, {:loading, env_id})
-    # an install's buffer keeps the newest settings (credentials rotate, endpoints move)
+
+    # an install's buffer keeps the newest settings (credentials rotate, endpoints move); a removed one's goes
+    live = Map.new(targets, &{key(&1), &1})
+
     bufs =
-      Enum.reduce(targets, st.bufs, fn i, bufs ->
-        if Map.has_key?(bufs, key(i)), do: put_in(bufs, [key(i), :inst], i), else: bufs
-      end)
+      for {{_id, ^env_id} = k, buf} <- st.bufs, reduce: st.bufs do
+        bufs ->
+          case live do
+            %{^k => i} -> Map.put(bufs, k, %{buf | inst: i})
+            _ -> drop_buf(bufs, k, buf)
+          end
+      end
 
     %{st | targets: Map.put(st.targets, env_id, targets), bufs: bufs}
   rescue
@@ -235,6 +250,16 @@ defmodule Ket.Otel.Export do
       else: {[], []}
   end
 
+  # one malformed record must not take the process (and every install's buffer) down
+  defp safe_items(item, inst) do
+    items(item, inst)
+  rescue
+    e ->
+      Logger.warning("OTLP export skipped a record: #{Exception.message(e)}")
+      dropped(1, "all", :invalid)
+      {[], []}
+  end
+
   defp sample(items, inst) do
     ratio = inst.config["sample_ratio"] || 1
     Enum.filter(items, &(&1.error or Build.sampled?(&1.trace_id, ratio)))
@@ -258,6 +283,12 @@ defmodule Ket.Otel.Export do
     buf = if buf.n > max, do: trim(buf, max), else: buf
     st = %{st | bufs: Map.put(st.bufs, key(inst), buf)}
     if buf.n >= config(st.opts, :batch), do: start_flush(st, key(inst)), else: st
+  end
+
+  defp drop_buf(bufs, k, buf) do
+    dropped(length(buf.spans), "traces", :removed)
+    dropped(length(buf.logs), "logs", :removed)
+    Map.delete(bufs, k)
   end
 
   # one buffer per install and env: an org install resolves with each env's override

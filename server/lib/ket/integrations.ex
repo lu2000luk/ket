@@ -260,8 +260,25 @@ defmodule Ket.Integrations do
           enabled: Map.get(attrs, :enabled, true) != false
         })
 
-      insert(cs, mod)
+      cs |> insert(mod) |> changed()
     end
+  end
+
+  @doc "The PubSub topic of change messages `{:integrations_changed, kind}` (create, update, delete)."
+  @spec topic() :: String.t()
+  def topic, do: "integrations"
+
+  # caches of resolved installs (the OTLP exporter) reload on every node
+  defp changed({:ok, %Integration{kind: kind}} = r), do: broadcast(kind, r)
+  defp changed({:ok, %Integration{kind: kind}, _} = r), do: broadcast(kind, r)
+  defp changed(r), do: r
+
+  defp broadcast(kind, r) do
+    Repo.after_commit(fn ->
+      Phoenix.PubSub.broadcast(Ket.PubSub, topic(), {:integrations_changed, kind})
+    end)
+
+    r
   end
 
   defp insert(cs, mod) do
@@ -287,11 +304,15 @@ defmodule Ket.Integrations do
   def update(target, ref, attrs) do
     with {:ok, i} <- get(target, ref),
          {:ok, mod} <- Kinds.fetch(i.kind) do
-      case {Integration.level(i), level(target)} do
-        {:org, scope} when scope != :org -> org_disable(target, i, attrs)
-        {:project, :environment} -> override(target, i, mod, attrs)
-        _ -> update_install(i, mod, attrs)
-      end
+      changed(apply_update(target, i, mod, attrs))
+    end
+  end
+
+  defp apply_update(target, i, mod, attrs) do
+    case {Integration.level(i), level(target)} do
+      {:org, scope} when scope != :org -> org_disable(target, i, attrs)
+      {:project, :environment} -> override(target, i, mod, attrs)
+      _ -> update_install(i, mod, attrs)
     end
   end
 
@@ -417,7 +438,7 @@ defmodule Ket.Integrations do
           do: finish_cancelled(r)
 
       if i.whk_id, do: Webhooks.delete_incoming(endpoint_target(i), i.whk_id)
-      i |> Ecto.Changeset.change(deleted_at: now) |> Repo.update()
+      i |> Ecto.Changeset.change(deleted_at: now) |> Repo.update() |> changed()
     end
   end
 

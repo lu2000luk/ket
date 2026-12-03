@@ -5,6 +5,7 @@ defmodule Ket.Otel.ExportTest do
   # and the kind's test. The app env and the named exporter are node-global: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.Crashes.{Normalize, Pipeline}
   alias Ket.Integrations.Kinds.Otlp
   alias Ket.Ops
   alias Ket.Otel.{Decode, Export}
@@ -297,6 +298,79 @@ defmodule Ket.Otel.ExportTest do
     [%{scope_logs: [%{log_records: [rec]}]}] = logs.resource_logs
     assert rec.severity_text == "ERROR"
     assert attr(rec.attributes, "exception.type") == "TypeError"
+  end
+
+  test "an otlp integration change reloads at once and drops a removed install's buffer", c do
+    install(c, %{"signals" => ["script_spans"]})
+    Export.script(inv_row(c, "ok"), [], [], nil)
+
+    {:ok, _} =
+      Ops.run("integrations.update", c.admin, %{
+        org_id: c.org,
+        project_id: c.project,
+        id: "collector",
+        enabled: false
+      })
+
+    # the change message is in the exporter's mailbox before this call
+    :ok = Export.flush()
+    assert_received {:telemetry, :dropped, 1, %{signal: "traces", reason: :removed}}
+    refute_received {:otlp, _, _, _, _, _}
+    refute Export.wanted?(c.env)
+  end
+
+  test "a malformed record is dropped as invalid; the exporter keeps its buffers", c do
+    install(c, %{"signals" => ["script_spans"]})
+    Export.script(inv_row(c, "ok"), [], [], nil)
+    Export.script(inv_row(c, "ok", %{wall_us: nil}), [], [], nil)
+    :ok = Export.flush()
+    assert_received {:telemetry, :dropped, 1, %{signal: "all", reason: :invalid}}
+    assert_received {:otlp, :traces, _, _, _, traces}
+    [%{scope_spans: [%{spans: [_]}]}] = traces.resource_spans
+  end
+
+  test "the crash pipeline exports an occurrence as a log record", c do
+    install(c, %{"signals" => ["crash_logs"]})
+    ts = System.os_time(:millisecond)
+
+    {:ok, event} =
+      Normalize.event(
+        %{
+          "event_id" => "0193f1c2-5a2b-7c3d-8e4f-123456789abc",
+          "timestamp" => ts / 1000,
+          "platform" => "javascript",
+          "exception" => %{"values" => [%{"type" => "TypeError", "value" => "x is undefined"}]}
+        },
+        "event",
+        %{},
+        ts
+      )
+
+    uuid = event["event_id"] |> String.replace("-", "") |> Base.decode16!(case: :lower)
+
+    Pipeline.process(c.env, %{
+      columns: %{
+        ts: DateTime.from_unix!(ts, :millisecond),
+        uuid: uuid,
+        issue_id: <<0::128>>,
+        fingerprint: <<0::128>>,
+        platform: "javascript",
+        level: "error",
+        release: "web@1.0",
+        handled: 0,
+        exception_type: "TypeError",
+        priority: 0
+      },
+      payload: IO.iodata_to_binary(:zstd.compress(Jason.encode!(event))),
+      attachments: []
+    })
+
+    :ok = Export.flush()
+    assert_received {:otlp, :logs, _, _, _, logs}
+    [%{scope_logs: [%{log_records: [rec]}]}] = logs.resource_logs
+    assert attr(rec.attributes, "ket.crash.id") == Ket.ID.encode("crs", uuid)
+    assert "iss_" <> _ = attr(rec.attributes, "ket.crash.issue_id")
+    assert attr(rec.attributes, "ket.crash.handled") == false
   end
 
   test "retries honour Retry-After, then drops are counted", c do
