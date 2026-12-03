@@ -4,6 +4,8 @@ defmodule Ket.Migrate.AppDB.Conn do
   next to the other side's (both may be the same repo module), plus schema introspection. Every call sets the
   side's dynamic repo first, so the two sides never mix.
   """
+  # the app DB reader is its own boundary: backups use it without the `ket migrate` engine (and its CLI deps)
+  use Boundary, top_level?: true, deps: [Ket.Boot, Ket.Repo, Ket.Migrate.AppDB.Values]
 
   alias Ket.Migrate.AppDB.Values
 

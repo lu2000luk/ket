@@ -580,7 +580,10 @@ defmodule Ket.Analytics.Migrate do
   # rows in the logical (insert) form, ordered by the key
   defp select(s, plan, {pred, params}, tail) do
     exprs = Enum.zip_with(plan.cols, plan.types, &select_expr(s, &1, &2))
-    where = Enum.reject([pred, live_pred(plan.table)], &(&1 == ""))
+    # a backup's environment filter (`pages/3`)
+    {fpred, fparams} = Map.get(plan, :filter, {"", %{}})
+    params = Map.merge(params, fparams)
+    where = Enum.reject([pred, fpred, live_pred(plan.table)], &(&1 == ""))
     where = if where == [], do: "", else: " WHERE " <> Enum.join(where, " AND ")
     order = Enum.map_join(plan.key, ", ", &quote_ident(s, &1))
 
@@ -662,6 +665,137 @@ defmodule Ket.Analytics.Migrate do
   end
 
   defp insert_settings(_to, _table), do: []
+
+  # ---- backup reads (13 §3.2, #251) -------------------------------------------------------------------------------
+
+  @doc """
+  A source side over connections that are already open, nothing started or stopped: `conn: :read` reads through
+  the node's own pools (a live backup), a fixture's connection in tests.
+  """
+  @spec side(atom, term, keyword) :: side
+  def side(kind, conn, boot \\ []),
+    do: %__MODULE__{
+      kind: kind,
+      backend: Map.fetch!(@backends, kind),
+      boot: boot,
+      conn: conn,
+      stop: fn -> :ok end,
+      role: :source
+    }
+
+  @doc """
+  The rows of a base table in key order, as a lazy stream of pages (lists of rows in the logical insert form of
+  `Schema.columns/1`), without tombstones; `:env_ids` (raw 16-byte ids) limits it to those environments' rows,
+  `:batch_rows` sets the page size.
+  """
+  @spec pages(side, String.t(), keyword) :: Enumerable.t()
+  def pages(%__MODULE__{} = s, table, opts \\ []) do
+    cols = Schema.columns(table)
+    key = key_columns(table)
+    n = Keyword.get(opts, :batch_rows, @batch_rows)
+
+    plan = %{
+      table: table,
+      cols: cols,
+      types: Schema.types(table),
+      key: key,
+      key_idx: key_idx(cols, key),
+      filter: env_filter(s, opts[:env_ids])
+    }
+
+    Stream.unfold({:next, nil}, fn
+      :done ->
+        nil
+
+      {:next, last} ->
+        case next_batch(s, plan, last, n) do
+          {[], _} -> nil
+          {rows, k} -> {rows, if(length(rows) < n, do: :done, else: {:next, k})}
+        end
+    end)
+  end
+
+  @doc "Rows `pages/3` yields for the same `env_ids`."
+  @spec rows(side, String.t(), [binary] | nil) :: non_neg_integer
+  def rows(%__MODULE__{} = s, table, env_ids) do
+    {pred, params} = env_filter(s, env_ids)
+    where = Enum.reject([pred, live_pred(table)], &(&1 == ""))
+    where = if where == [], do: "", else: " WHERE " <> Enum.join(where, " AND ")
+    %Result{rows: [[n]]} = query!(s, "SELECT count(*) FROM #{from(s, table)}#{where}", params)
+    to_int(n)
+  end
+
+  @doc """
+  The finalized rows of a rollup (one per logical key: the keys, then per aggregate its value, and its key for
+  `arg_*`, uniq as counts; the 11 §10.4 reseed form), in key order, as a lazy stream of pages; `:env_ids` as
+  `pages/3`. `final_columns/1` names the columns.
+  """
+  @spec final_pages(side, String.t(), keyword) :: Enumerable.t()
+  def final_pages(%__MODULE__{} = s, target, opts \\ []) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+    n = Keyword.get(opts, :batch_rows, @batch_rows)
+    {fpred, fparams} = env_filter(s, opts[:env_ids])
+    nk = length(plan.keys)
+
+    Stream.unfold({:next, nil}, fn
+      :done ->
+        nil
+
+      {:next, last} ->
+        {pred, params} = if last, do: after_keys(s, plan, last), else: {"", %{}}
+        pred = [fpred, pred] |> Enum.reject(&(&1 == "")) |> Enum.join(" AND ")
+
+        case finals(s, plan, {pred, Map.merge(fparams, params)}, "LIMIT #{n}") do
+          [] ->
+            nil
+
+          rows ->
+            {rows, if(length(rows) < n, do: :done, else: {:next, Enum.take(List.last(rows), nk)})}
+        end
+    end)
+  end
+
+  @doc "Finalized keys `final_pages/3` yields for the same `env_ids`."
+  @spec final_rows(side, String.t(), [binary] | nil) :: non_neg_integer
+  def final_rows(%__MODULE__{} = s, target, env_ids) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+    {pred, params} = env_filter(s, env_ids)
+    where = if pred == "", do: "", else: " WHERE " <> pred
+    keys = Enum.map_join(plan.keys, ", ", &quote_ident(s, &1))
+
+    sql =
+      "SELECT count(*) FROM (SELECT #{keys} FROM #{quote_ident(s, target)}#{where} GROUP BY #{keys}) AS k"
+
+    %Result{rows: [[n]]} = query!(s, sql, params)
+    to_int(n)
+  end
+
+  @doc "The column names of `final_pages/3` rows: keys, then per aggregate its value (and `<c>__k` for `arg_*`)."
+  @spec final_columns(String.t()) :: [String.t()]
+  def final_columns(target) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+
+    plan.keys ++
+      Enum.flat_map(plan.spec.aggs, fn {c, agg} ->
+        if elem(agg, 0) in [:arg_max, :arg_min, :arg_max_if, :arg_min_if],
+          do: [to_string(c), "#{c}__k"],
+          else: [to_string(c)]
+      end)
+  end
+
+  defp env_filter(_s, nil), do: {"", %{}}
+  defp env_filter(_s, []), do: {"1 = 0", %{}}
+
+  defp env_filter(s, env_ids) do
+    {terms, params} =
+      env_ids
+      |> Enum.with_index()
+      |> Enum.map_reduce(%{}, fn {id, i}, acc ->
+        {"{e#{i}:UUID}", Map.put(acc, "e#{i}", param(id, "UUID"))}
+      end)
+
+    {"#{quote_ident(s, "env_id")} IN (#{Enum.join(terms, ", ")})", params}
+  end
 
   # ---- rollup reseed (DuckDB targets) -----------------------------------------------------------------------------
 

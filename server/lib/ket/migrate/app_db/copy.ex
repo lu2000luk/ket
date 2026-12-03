@@ -13,6 +13,8 @@ defmodule Ket.Migrate.AppDB.Copy do
       order (every row, as a multiset, for a table without a key), in each side's logical values
       (`Ket.Migrate.AppDB.Values`).
   """
+  # the app DB reader is its own boundary: backups use it without the `ket migrate` engine (and its CLI deps)
+  use Boundary, top_level?: true, deps: [Ket.Migrate.AppDB.Conn, Ket.Migrate.AppDB.Values]
 
   alias Ket.Migrate.AppDB.{Conn, Values}
 

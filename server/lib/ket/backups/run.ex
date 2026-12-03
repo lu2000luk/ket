@@ -1,0 +1,381 @@
+defmodule Ket.Backups.Run do
+  @moduledoc """
+  One backup run (13 §3, §4): holds object GC, freezes analytics writes, opens the app-DB snapshot (the cut,
+  `cutAt`), streams the sections into one `.ketbak` file (`Ket.Backups.Format.write/3`: app DB in foreign-key order,
+  analytics base then finalized rollups, objects, config, keyring, manifest) and records the result in the catalog
+  row. The freeze ends right after the analytics section (or early, at 50 % WAL, marking the run `fuzzy`), the GC
+  hold when the file is complete; both also on failure.
+
+  Writes into the app DB never happen inside the Postgres snapshot transaction (it is read-only): the catalog row is
+  updated before and after it, and the freeze is lifted from a separate process.
+  """
+
+  alias Ket.Analytics.{Freeze, Migrate}
+  alias Ket.Backups.{Backup, Format}
+  alias Ket.Backups.Sources.{AppDB, Analytics, Objects}
+
+  @doc """
+  Runs the backup of catalog row `id` with `spec` (`Ket.Backups.normalize/1`; `passphrase` in it when a passphrase
+  recipient is asked). Options (tests): `:staging_dir`, `:after_cut` (called with the snapshot after the cut),
+  `:wal_fill` (0-arity, 0.0..1.0), `:analytics` (a `Ket.Analytics.Migrate` source side; default the node's pools),
+  `:native_target` / `:native_exec` (native analytics, #252). Returns the updated row.
+  """
+  @spec run(String.t(), map, keyword) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
+  def run(id, spec, opts \\ []) do
+    row = Ket.Repo.get!(Backup, id)
+    {:ok, state} = Agent.start_link(fn -> initial() end)
+
+    result =
+      with {:ok, file} <- target_file(row, spec, opts) do
+        Ket.Storage.hold_gc(id)
+
+        try do
+          write(row, spec, file, state, opts)
+        rescue
+          e -> {:error, Ket.Error.new(:unavailable, "backup failed: " <> Exception.message(e))}
+        after
+          release_freeze(state, nil)
+          Ket.Storage.release_gc(id)
+        end
+      end
+
+    finish(row, result, state)
+  end
+
+  defp initial,
+    do: %{
+      counts: %{},
+      tables: %{},
+      objects: 0,
+      bytes: 0,
+      missing: [],
+      warnings: [],
+      consistency: "strict",
+      reason: nil,
+      frozen_by_run: false,
+      read_only: false,
+      native: nil
+    }
+
+  # --- destination ------------------------------------------------------------------------------------------------
+
+  # the destination directory is the operator's (staging dir or a local path an instance admin chose)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp target_file(row, _spec, opts) do
+    dir =
+      case row.destination do
+        %{"kind" => "local", "path" => path} -> path
+        _ -> Ket.Backups.staging_dir(opts)
+      end
+
+    case File.mkdir_p(dir) do
+      :ok ->
+        {:ok, Path.join(dir, row.id <> ".ketbak")}
+
+      {:error, reason} ->
+        {:error,
+         Ket.Error.new(:unavailable, "cannot create #{dir}: #{:file.format_error(reason)}")}
+    end
+  end
+
+  # --- the run ----------------------------------------------------------------------------------------------------
+
+  defp write(row, spec, file, state, opts) do
+    mode = get_in(spec, ["include", "analytics"]) || "logical"
+    analytics? = mode != "skip" and analytics_running?(opts)
+    if analytics?, do: freeze(row.id, state)
+
+    opts = Keyword.put_new(opts, :staging_dir, Ket.Backups.staging_dir(opts))
+
+    AppDB.with_snapshot(Keyword.put(opts, :id, row.id), fn snap ->
+      # a Postgres snapshot transaction is read-only (a sandboxed test transaction is not)
+      read_only = snap.kind == :postgres and snap.snapshot_id != nil
+
+      Agent.update(
+        state,
+        &%{&1 | consistency: snap.consistency, reason: snap.reason, read_only: read_only}
+      )
+
+      scope = scope(row)
+
+      with {:ok, sets, env_ids} <- AppDB.scope_sets(snap, raw_scope(scope)),
+           {:ok, specs} <- AppDB.plan(snap, scope.kind),
+           {:ok, native} <- native(mode, scope, opts, row.id) do
+        Agent.update(state, &%{&1 | native: native})
+        version = AppDB.schema_version(snap)
+        columns = Map.new(specs, fn s -> {s.name, Enum.map(s.columns, &elem(&1, 0))} end)
+        actx = %{snap: snap, sets: sets, scope_kind: scope.kind, version: version, specs: specs}
+
+        {keys, missing} =
+          if Map.get(spec["include"] || %{}, "objects", true),
+            do: Objects.keys(%{snap: snap, sets: sets, scope: scope, columns: columns}),
+            else: {[], []}
+
+        Agent.update(state, &%{&1 | missing: missing})
+
+        anctx = %{
+          side: opts[:analytics] || node_side(),
+          env_ids: env_ids,
+          mode: if(analytics? and native == nil, do: mode, else: "skip"),
+          release: &release_freeze(state, &1),
+          wal_fill: opts[:wal_fill] || (&Analytics.wal_fill/0)
+        }
+
+        entries =
+          [
+            Stream.map(AppDB.entries(actx), &counted(&1, state)),
+            Stream.map(Analytics.entries(anctx), &counted(&1, state)),
+            keys
+            |> Objects.entries(&missing(state, &1), &bytes(state, &1))
+            |> Stream.each(fn _ -> Agent.update(state, &%{&1 | objects: &1.objects + 1}) end),
+            if(scope.kind == :instance, do: [Objects.config_entry()], else: []),
+            if(spec["include"]["keyring"], do: [Objects.keyring_entry()], else: [])
+          ]
+          |> Stream.concat()
+
+        Format.write(file, entries,
+          backup_id: row.id,
+          compression: compression(spec["compression"]),
+          recipients: recipients(spec),
+          header: fn -> header(scope, snap, version, mode, native, spec, state) end,
+          manifest: fn -> manifest(scope, snap, env_ids, native, state) end
+        )
+        |> then(&with({:ok, header} <- &1, do: {:ok, header, snap}))
+      end
+    end)
+  end
+
+  # the node's own pools, its boot config naming the database
+  defp node_side,
+    do: Migrate.side(Ket.Analytics.name(), :read, Application.get_env(:ket, :boot, []))
+
+  defp analytics_running?(opts), do: opts[:analytics] != nil or Ket.Analytics.running?()
+
+  defp freeze(id, state) do
+    unless Freeze.frozen?() do
+      # {:error, :busy}: an insert in flight did not finish in time; it lands before or after the cut
+      case Freeze.freeze("backup:" <> id) do
+        {:error, reason} when reason != :busy ->
+          warn(state, "analytics writes could not be frozen: #{inspect(reason)}")
+          fuzzy(state, "analytics writes were not frozen")
+
+        _ ->
+          Agent.update(state, &%{&1 | frozen_by_run: true})
+      end
+    end
+  end
+
+  # lifts the run's own freeze once; `reason` (not nil): early, the run becomes fuzzy. From a separate process
+  # while this one is inside the read-only Postgres snapshot transaction.
+  defp release_freeze(state, reason) do
+    if Process.alive?(state) and Agent.get(state, & &1.frozen_by_run) do
+      Agent.update(state, &%{&1 | frozen_by_run: false})
+      unfreeze = fn -> Freeze.unfreeze("backup") end
+
+      if Agent.get(state, & &1.read_only),
+        do: Task.await(Task.async(unfreeze), 30_000),
+        else: unfreeze.()
+
+      if reason, do: fuzzy(state, reason)
+    end
+
+    :ok
+  end
+
+  defp fuzzy(state, reason),
+    do: Agent.update(state, &%{&1 | consistency: "fuzzy", reason: reason})
+
+  defp warn(state, text), do: Agent.update(state, &%{&1 | warnings: &1.warnings ++ [text]})
+  defp missing(state, key), do: Agent.update(state, &%{&1 | missing: &1.missing ++ [key]})
+  defp bytes(state, n), do: Agent.update(state, &%{&1 | bytes: &1.bytes + n})
+
+  # per source: tables and rows, read from each entry's end
+  defp counted(entry, state) do
+    source = entry.begin.source
+    meta = entry.end_meta
+
+    %{
+      entry
+      | end_meta: fn ->
+          r = meta.()
+
+          Agent.update(state, fn s ->
+            {t, n} = Map.get(s.counts, source, {0, 0})
+
+            %{
+              s
+              | counts: Map.put(s.counts, source, {t + 1, n + r.rows}),
+                tables: Map.put(s.tables, entry.begin.path, r.rows)
+            }
+          end)
+
+          r
+        end
+    }
+  end
+
+  defp native("native", %{kind: :instance}, opts, id) do
+    side = opts[:analytics] || node_side()
+
+    cond do
+      side.kind not in [:clickhouse, :doris] ->
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "native analytics backups exist for ClickHouse and Doris only"
+         )}
+
+      opts[:native_target] == nil ->
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "native analytics backups need an S3-compatible destination"
+         )}
+
+      true ->
+        Analytics.native(side, opts[:native_target], id, opts[:native_exec])
+    end
+  end
+
+  defp native("native", _scope, _opts, _id),
+    do:
+      {:error, Ket.Error.new(:invalid_input, "native analytics backups are instance-scope only")}
+
+  defp native(_mode, _scope, _opts, _id), do: {:ok, nil}
+
+  defp compression(%{"algo" => "none"}), do: :none
+
+  defp compression(%{"algo" => algo, "level" => level}),
+    do: {String.to_existing_atom(algo), level}
+
+  defp compression(_), do: {:zstd, 3}
+
+  defp recipients(spec) do
+    pw = spec["passphrase"]
+
+    case spec["encryption"] do
+      "none" -> []
+      "passphrase" -> [{:passphrase, pw}]
+      "keyring+passphrase" -> [:keyring, {:passphrase, pw}]
+      _ -> [:keyring]
+    end
+  end
+
+  # --- header, manifest, catalog ----------------------------------------------------------------------------------
+
+  defp scope(row) do
+    %{
+      kind: String.to_existing_atom(row.scope),
+      org_id: row.org_id,
+      project_id: row.project_id,
+      env_id: row.env_id
+    }
+  end
+
+  defp raw_scope(scope) do
+    Map.new(scope, fn
+      {:kind, k} -> {:kind, k}
+      {k, nil} -> {k, nil}
+      {k, id} -> {k, id |> Ket.ID.decode() |> elem(1) |> elem(1)}
+    end)
+  end
+
+  defp header(scope, snap, version, mode, native, spec, state) do
+    s = Agent.get(state, & &1)
+    {app_tables, app_rows} = Map.get(s.counts, "app_db", {0, 0})
+    {an_tables, an_rows} = Map.get(s.counts, "analytics", {0, 0})
+
+    %{
+      scope:
+        %{
+          kind: to_string(scope.kind),
+          orgId: scope.org_id,
+          projectId: scope.project_id,
+          envId: scope.env_id
+        }
+        |> Map.reject(fn {_, v} -> v == nil end),
+      schema: %{
+        appDbKind: to_string(snap.kind),
+        appDb: version && to_string(version),
+        analyticsKind: to_string(Ket.Analytics.name()),
+        analytics: Ket.Analytics.schema_version()
+      },
+      contents: %{
+        appDb: %{tables: app_tables, rows: app_rows},
+        analytics:
+          %{mode: if(native, do: "native", else: mode), tables: an_tables, rows: an_rows}
+          |> then(&if native, do: Map.merge(&1, %{hashed: false, encrypted: false}), else: &1),
+        git: %{
+          repos: Map.get(s.tables, "app_db/git_repos", 0),
+          objects: Map.get(s.tables, "app_db/git_objects", 0)
+        },
+        objects: %{count: s.objects, bytes: s.bytes, missing: length(s.missing)},
+        keyring: spec["include"]["keyring"] == true,
+        requestTraces: spec["include"]["request_traces"] == true
+      },
+      cutAt: iso(snap.cut_at),
+      consistency: s.consistency
+    }
+  end
+
+  defp manifest(scope, snap, env_ids, native, state) do
+    s = Agent.get(state, & &1)
+
+    %{
+      cutAt: iso(snap.cut_at),
+      consistency: s.consistency,
+      consistencyReason: s.reason,
+      snapshotId: snap.snapshot_id,
+      scope: to_string(scope.kind),
+      envs: if(env_ids == :all, do: "all", else: Enum.map(env_ids, &Ket.ID.encode("env", &1))),
+      missing: s.missing,
+      warnings: s.warnings,
+      analytics: native && %{native: native}
+    }
+  end
+
+  defp finish(row, result, state) do
+    s = if Process.alive?(state), do: Agent.get(state, & &1), else: initial()
+    if Process.alive?(state), do: Agent.stop(state)
+    now = DateTime.utc_now()
+
+    changes =
+      case result do
+        {:ok, header, snap} ->
+          %{
+            status: if(s.missing == [] and s.warnings == [], do: "ok", else: "ok_with_warnings"),
+            location: location(row, header),
+            processed_bytes: header["processedSize"],
+            raw_bytes: header["rawSize"],
+            processed_sha256: sha(header["processedHash"]),
+            raw_sha256: sha(header["rawHash"]),
+            header: Format.public_header(header),
+            consistency: header["consistency"],
+            cut_at: snap.cut_at,
+            finished_at: now
+          }
+
+        {:error, %Ket.Error{message: message}} ->
+          %{status: "failed", error: message, finished_at: now}
+      end
+
+    updated = row |> Ecto.Changeset.change(changes) |> Ket.Repo.update!()
+
+    case result do
+      {:ok, _, _} -> {:ok, updated}
+      {:error, _} = e -> e
+    end
+  end
+
+  defp location(row, _header) do
+    case row.destination do
+      %{"kind" => "local", "path" => path} -> Path.join(path, row.id <> ".ketbak")
+      _ -> row.id <> ".ketbak"
+    end
+  end
+
+  defp sha("sha256:" <> hex), do: Base.decode16!(hex, case: :lower)
+  defp sha(_), do: nil
+
+  defp iso(dt), do: dt |> DateTime.truncate(:millisecond) |> DateTime.to_iso8601()
+end
