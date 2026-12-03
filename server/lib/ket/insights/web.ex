@@ -24,6 +24,10 @@ defmodule Ket.Insights.Web do
   unknown device, ...). `tables` has every key of `Ket.Query.Web.dims/0` plus `pages`, `outbound_links` and
   `not_found_pages`. Rates, shares and averages are nil without a denominator. A vitals rating is the p75's:
   `good`, `needs_improvement` or `poor`.
+
+  With `sections` (#284, a dashboard tile asks for what it draws) only those parts are computed: `overview`
+  (`%{}`), `series` (`[]`) and `tables` (only the requested tables) stay keys, `vitals` and `engagement` are left
+  out when not asked for.
   """
   alias Ket.Query.Result
   alias Ket.Query.Web
@@ -44,21 +48,25 @@ defmodule Ket.Insights.Web do
     )
   end
 
+  # a part whose statement did not run (`sections`) is left out; overview, series and tables are always keys
   defp period(q, by, p) do
-    r = &Map.fetch!(by, {&1, p})
-    overview = overview(r.(:web_overview))
+    r = &Map.get(by, {&1, p})
+    overview = if res = r.(:web_overview), do: overview(res), else: %{}
 
     overview =
-      if q.goals == [], do: overview, else: Map.put(overview, :goals, goals(q, r, overview))
+      if r.(:web_goals), do: Map.put(overview, :goals, goals(q, r, overview)), else: overview
 
     %{
       overview: overview,
-      series: series(r.(:web_series)),
-      tables: tables(q, r),
-      vitals: vitals(r.(:web_vitals)),
-      engagement: engagement(r.(:web_engagement))
+      series: if(res = r.(:web_series), do: series(res), else: []),
+      tables: tables(q, r)
     }
+    |> put_part(:vitals, r.(:web_vitals), &vitals/1)
+    |> put_part(:engagement, r.(:web_engagement), &engagement/1)
   end
+
+  defp put_part(map, _key, nil, _fun), do: map
+  defp put_part(map, key, res, fun), do: Map.put(map, key, fun.(res))
 
   defp overview(%Result{rows: [[pvs, vis, ses, bounces, avg]]}) do
     %{
@@ -87,29 +95,28 @@ defmodule Ket.Insights.Web do
         do: %{bucket: iso(bucket), ts: ts, visitors: vis, pageviews: pvs, sessions: ses}
   end
 
+  defp tables(q, r) do
+    %{}
+    |> Map.merge(if res = r.(:web_tables), do: dim_tables(q, res), else: %{})
+    |> put_part(:pages, r.(:web_pages), &page_rows/1)
+    |> put_part(:outbound_links, r.(:web_outbound), fn res ->
+      for [v, vis, n] <- res.rows, do: %{value: v, visitors: vis, clicks: n}
+    end)
+    |> put_part(:not_found_pages, r.(:web_not_found), &page_rows/1)
+  end
+
   # d is from the closed compile-time Web.dims() list
   # sobelow_skip ["DOS.StringToAtom"]
-  defp tables(q, r) do
-    by_dim = Enum.group_by(r.(:web_tables).rows, &hd/1)
+  defp dim_tables(q, %Result{rows: rows}) do
+    by_dim = Enum.group_by(rows, &hd/1)
 
-    dims =
-      Map.new(Web.dims(), fn d ->
-        rows = for row <- Map.get(by_dim, d, []), do: dim_row(d, row, q.goals != [])
-        {String.to_atom(d), rows}
-      end)
-
-    Map.merge(dims, %{
-      pages:
-        for([v, vis, pvs] <- r.(:web_pages).rows, do: %{value: v, visitors: vis, pageviews: pvs}),
-      outbound_links:
-        for([v, vis, n] <- r.(:web_outbound).rows, do: %{value: v, visitors: vis, clicks: n}),
-      not_found_pages:
-        for(
-          [v, vis, pvs] <- r.(:web_not_found).rows,
-          do: %{value: v, visitors: vis, pageviews: pvs}
-        )
-    })
+    Map.new(Web.dims(), fn d ->
+      {String.to_atom(d), for(row <- Map.get(by_dim, d, []), do: dim_row(d, row, q.goals != []))}
+    end)
   end
+
+  defp page_rows(%Result{rows: rows}),
+    do: for([v, vis, pvs] <- rows, do: %{value: v, visitors: vis, pageviews: pvs})
 
   defp dim_row(d, [_, value, vis, ses, bounces, convs], goals?) do
     row = %{value: value, visitors: vis, sessions: ses, bounce_rate: rate(bounces, ses)}

@@ -180,7 +180,7 @@ defmodule Ket.Insights.Saved do
   end
 
   defp stub_vars,
-    do: %{date_from: "2026-01-01", date_to: "2026-01-02", interval: "day", filters: []}
+    do: %{date_from: "2026-01-01", date_to: "2026-01-02", interval: "day", filters: [], tz: "UTC"}
 
   defp view(_project_id, _current, _q, nil), do: :ok
 

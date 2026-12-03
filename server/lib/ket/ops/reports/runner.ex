@@ -30,6 +30,7 @@ defmodule Ket.Ops.Reports.Runner do
   alias Ket.AI.{Internal, Snapshot}
   alias Ket.Alerts.Channels
   alias Ket.Insights.{Narrative, ReportRun, Reports, Saved}
+  alias Ket.Ops.Dashboards.Jobs.WarmViews
   alias Ket.Ops.Reports.Jobs
   alias Ket.Scripts.Schedules
 
@@ -39,8 +40,11 @@ defmodule Ket.Ops.Reports.Runner do
   @narrative_timeout 30_000
   @max_table_rows 5
 
-  @doc "Oban queues and crontab of reports (`Ket.Application.jobs/0`): the tick; runs use `rollups`."
-  def jobs, do: [crontab: [Jobs.Tick.cron()]]
+  @doc """
+  Oban queues and crontab of reports and dashboards (`Ket.Application.jobs/0`): the report tick and the view
+  warm-up (15 §5.8); runs use `rollups`.
+  """
+  def jobs, do: [crontab: [Jobs.Tick.cron(), WarmViews.cron()]]
 
   # ---- schedule ----
 

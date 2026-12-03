@@ -1410,7 +1410,8 @@ defmodule Ket.Analytics.Doris.Compat do
   # Doris division by zero is NULL, never infinite
   def fun("ifNotFinite", [x, y], nil), do: "ifnull(#{x}, #{y})"
   def fun("isFinite", [x], nil), do: "(#{x} IS NOT NULL)"
-  def fun("intDiv", [a, b], nil), do: "(#{a} DIV #{b})"
+  # the operands may be sums (`intDiv(x + 3, 7)`): DIV binds tighter than +
+  def fun("intDiv", [a, b], nil), do: "((#{a}) DIV (#{b}))"
   def fun("modulo", [a, b], nil), do: "(#{a} % #{b})"
   def fun("log", [x], nil), do: "ln(#{x})"
   def fun("erfc", [x], nil), do: erfc(x)

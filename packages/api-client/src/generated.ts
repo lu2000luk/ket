@@ -4708,6 +4708,31 @@ export interface Schemas {
     /** numeric event property for sum, avg, min, max, median, p75, p90, p95, p99; optional for the per_user_* maths (then the per-user value is the sum of it instead of the event count) */
     prop?: string | null;
   };
+  /** kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary. */
+  InsightTimeHeatmap: {
+    aggregate?: "sum" | "average";
+    axes?: "weekday_hour" | "monthday_hour" | "date_hour" | "calendar";
+    marginals?: boolean;
+    scale?: "sqrt" | "linear" | "log";
+    segments?: Array<{
+      bots?: "exclude" | "include" | "only" | null;
+      filters?: Array<{
+        /** scope group: the group type name; `prop` is then a property of that group */
+        group_type?: string | null;
+        op: "eq" | "neq" | "in" | "nin" | "contains" | "not_contains" | "regex" | "gt" | "gte" | "lt" | "lte" | "is_set" | "is_not_set" | "between" | "before" | "after";
+        prop?: string | null;
+        scope: "event" | "user" | "session" | "group" | "cohort" | "kv";
+        /** scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`) */
+        value?: unknown;
+      }> | null;
+      key: string;
+      label?: string | null;
+    }>;
+    summary?: boolean;
+    timezone?: string;
+    week_start?: "locale" | "monday" | "sunday" | "saturday";
+    weekend?: Array<number>;
+  } | null;
   InsightsAskOutput: {
     confidence: number;
     cost_micros: number;
@@ -13706,7 +13731,7 @@ export interface Ops {
         } | null;
       } | null;
       interval?: "minute" | "hour" | "day" | "week" | "month" | "year" | null;
-      kind: "trends" | "funnel" | "retention" | "funnel_correlation" | "stickiness" | "lifecycle" | "paths";
+      kind: "trends" | "funnel" | "retention" | "funnel_correlation" | "stickiness" | "lifecycle" | "paths" | "time_heatmap";
       /** kind paths (takes no series): per session, the time-ordered nodes with consecutive repeats collapsed. `types` (default all): event = every event but `$pageview`/`$screen`, page = `$pageview` by pathname, screen = `$screen` by screen_name. `start`: paths begin at the session's first `start`; `end`: paths stop at the first `end` (sessions without it are dropped); with only `end`, the last `steps` nodes up to it. `steps` (2..20, default 5), `edge_limit` (1..50, default 50) top edges and nodes per level, the rest fold into `$other`. */
       paths?: {
         /** applied in order to every node name: `regex` matches are replaced by `alias` */
@@ -13775,6 +13800,31 @@ export interface Ops {
         /** numeric event property for sum, avg, min, max, median, p75, p90, p95, p99; optional for the per_user_* maths (then the per-user value is the sum of it instead of the event count) */
         prop?: string | null;
       }>;
+      /** kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary. */
+      time_heatmap?: {
+        aggregate?: "sum" | "average";
+        axes?: "weekday_hour" | "monthday_hour" | "date_hour" | "calendar";
+        marginals?: boolean;
+        scale?: "sqrt" | "linear" | "log";
+        segments?: Array<{
+          bots?: "exclude" | "include" | "only" | null;
+          filters?: Array<{
+            /** scope group: the group type name; `prop` is then a property of that group */
+            group_type?: string | null;
+            op: "eq" | "neq" | "in" | "nin" | "contains" | "not_contains" | "regex" | "gt" | "gte" | "lt" | "lte" | "is_set" | "is_not_set" | "between" | "before" | "after";
+            prop?: string | null;
+            scope: "event" | "user" | "session" | "group" | "cohort" | "kv";
+            /** scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`) */
+            value?: unknown;
+          }> | null;
+          key: string;
+          label?: string | null;
+        }>;
+        summary?: boolean;
+        timezone?: string;
+        week_start?: "locale" | "monday" | "sunday" | "saturday";
+        weekend?: Array<number>;
+      } | null;
       /** kind trends display: `display` linear (default) or cumulative (running total; for unique_users and dau the distinct actors so far), `smoothing` (1..30: trailing moving average over that many buckets, default 1 = none) */
       trends?: {
         display?: "linear" | "cumulative";

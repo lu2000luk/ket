@@ -711,7 +711,7 @@ defmodule Ket.Insights.SQL do
       database: creds[:database],
       params: input[:params] || %{},
       variables: input[:variables] || %{}
-    ] ++ Keyword.take(opts, [:prop_types, :group_types, :cohorts])
+    ] ++ Keyword.take(opts, [:prop_types, :group_types, :cohorts, :timezone])
   end
 
   defp shape({:ok, res}, t, id, _src, opts) do

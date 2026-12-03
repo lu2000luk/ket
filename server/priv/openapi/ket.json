@@ -13491,6 +13491,205 @@
         "x-struct": "Elixir.Ket.Ops.Proposals.List.Output",
         "x-validate": null
       },
+      "InsightTimeHeatmap": {
+        "additionalProperties": false,
+        "description": "kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary.",
+        "nullable": true,
+        "properties": {
+          "aggregate": {
+            "enum": [
+              "sum",
+              "average"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "axes": {
+            "enum": [
+              "weekday_hour",
+              "monthday_hour",
+              "date_hour",
+              "calendar"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "marginals": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale": {
+            "enum": [
+              "sqrt",
+              "linear",
+              "log"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "segments": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bots": {
+                  "enum": [
+                    "exclude",
+                    "include",
+                    "only"
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "filters": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "group_type": {
+                        "description": "scope group: the group type name; `prop` is then a property of that group",
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "op": {
+                        "enum": [
+                          "eq",
+                          "neq",
+                          "in",
+                          "nin",
+                          "contains",
+                          "not_contains",
+                          "regex",
+                          "gt",
+                          "gte",
+                          "lt",
+                          "lte",
+                          "is_set",
+                          "is_not_set",
+                          "between",
+                          "before",
+                          "after"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prop": {
+                        "maxLength": 200,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "scope": {
+                        "enum": [
+                          "event",
+                          "user",
+                          "session",
+                          "group",
+                          "cohort",
+                          "kv"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                        "nullable": true,
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "scope",
+                      "op"
+                    ],
+                    "title": "InsightFilter",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "maxLength": 32,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "label": {
+                  "maxLength": 100,
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "key"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 6,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "maxLength": 64,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "week_start": {
+            "enum": [
+              "locale",
+              "monday",
+              "sunday",
+              "saturday"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "weekend": {
+            "items": {
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 7,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InsightTimeHeatmap",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Query.Ast.TimeHeatmap",
+        "x-validate": null
+      },
       "MembersListOutput": {
         "properties": {
           "members": {
@@ -53225,7 +53424,7 @@
     "/api/v1/environments/{env_id}/query": {
       "post": {
         "callbacks": {},
-        "description": "Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:\n`kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like\n`-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,\n`exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and\n`total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or\nproperty values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),\n`lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no\n`series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,\nnot users. `meta` reports query time, rows read, the plan, the sampling fraction, and\n`cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with\n`details.errors`. Per-kind options (funnel `viz`, retention `brackets`, paths `cleaning`, `compare_to`) are\nin the input schema.\n",
+        "description": "Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:\n`kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like\n`-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`. Kinds: `trends`\n(`breakdown`, `formula`, `compare`; `data` buckets and `total` for additive maths), `funnel`, `retention`,\n`funnel_correlation` (a funnel plus `correlation`; `odds_ratio`, `p_value`), `stickiness` (users by number of\nactive windows), `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant`), `paths` (no\n`series`; `nodes` and `edges` per level), `time_heatmap` (one series, `$any` = every event; `time_heatmap.axes`\nweekday_hour, monthday_hour, date_hour or calendar, `segments`; per segment `[row, col, value]` cells, totals\nand summary facts). `aggregation_group_type` counts groups, not users. `meta` reports query time, rows read,\nthe plan, sampling and `cached`/`computed_at` (`refresh: true` recomputes). Invalid queries: `invalid_input`\nwith `details.errors`. Per-kind options are in the input schema.\n",
         "operationId": "insights.query",
         "parameters": [
           {
@@ -53861,7 +54060,8 @@
                       "funnel_correlation",
                       "stickiness",
                       "lifecycle",
-                      "paths"
+                      "paths",
+                      "time_heatmap"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -54343,6 +54543,205 @@
                     "minItems": 1,
                     "type": "array",
                     "x-struct": null,
+                    "x-validate": null
+                  },
+                  "time_heatmap": {
+                    "additionalProperties": false,
+                    "description": "kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary.",
+                    "nullable": true,
+                    "properties": {
+                      "aggregate": {
+                        "enum": [
+                          "sum",
+                          "average"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "axes": {
+                        "enum": [
+                          "weekday_hour",
+                          "monthday_hour",
+                          "date_hour",
+                          "calendar"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "marginals": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "scale": {
+                        "enum": [
+                          "sqrt",
+                          "linear",
+                          "log"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "segments": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bots": {
+                              "enum": [
+                                "exclude",
+                                "include",
+                                "only"
+                              ],
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "filters": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "group_type": {
+                                    "description": "scope group: the group type name; `prop` is then a property of that group",
+                                    "maxLength": 64,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "op": {
+                                    "enum": [
+                                      "eq",
+                                      "neq",
+                                      "in",
+                                      "nin",
+                                      "contains",
+                                      "not_contains",
+                                      "regex",
+                                      "gt",
+                                      "gte",
+                                      "lt",
+                                      "lte",
+                                      "is_set",
+                                      "is_not_set",
+                                      "between",
+                                      "before",
+                                      "after"
+                                    ],
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "prop": {
+                                    "maxLength": 200,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "scope": {
+                                    "enum": [
+                                      "event",
+                                      "user",
+                                      "session",
+                                      "group",
+                                      "cohort",
+                                      "kv"
+                                    ],
+                                    "type": "string",
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  },
+                                  "value": {
+                                    "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                                    "nullable": true,
+                                    "x-struct": null,
+                                    "x-validate": null
+                                  }
+                                },
+                                "required": [
+                                  "scope",
+                                  "op"
+                                ],
+                                "title": "InsightFilter",
+                                "type": "object",
+                                "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                                "x-validate": null
+                              },
+                              "nullable": true,
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "key": {
+                              "maxLength": 32,
+                              "minLength": 1,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "label": {
+                              "maxLength": 100,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "key"
+                          ],
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 6,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "summary": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "week_start": {
+                        "enum": [
+                          "locale",
+                          "monday",
+                          "sunday",
+                          "saturday"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "weekend": {
+                        "items": {
+                          "maximum": 7,
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 7,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "title": "InsightTimeHeatmap",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.TimeHeatmap",
                     "x-validate": null
                   },
                   "trends": {

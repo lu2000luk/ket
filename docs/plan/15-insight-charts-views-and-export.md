@@ -152,9 +152,20 @@ SETTINGS group_by_use_nulls = 1, log_comment = {lc:String}
 
 Planner: `event_hourly` (02 §7.5) serves `math: total` with only event filters, bots excluded and no segment filters, **when the zone's offset is a whole hour for the whole range** (the UTC hour buckets then map exactly to local hours; Asia/Kolkata, Asia/Kathmandu or Australia/Adelaide read raw events). DuckDB reads its exploded rollup and Doris its aggregate table the same way (11 §7.3, §7.4). Sampling follows 02 §10.4 (`meta.sampled`, values scaled). The cache key includes the zone and the week start is not part of it (display only).
 
+**As built (#280).** `Ket.Query.TimeHeatmap` compiles, `Ket.Insights.TimeHeatmap` shapes; the differences from the text above:
+
+- The grouping sets are written `GROUP BY CUBE(r, c)` (the same sets `(r, c), (r), (c), ()` on all three dialects; the Doris rewrite reads a bare `(r, c)` as a tuple) over an inner `SELECT` that projects `r`, `c`, the measure input and one boolean column per segment; a rolled-up key is NULL (ClickHouse `group_by_use_nulls = 1`), so no `grouping()` marker is needed.
+- Keys are integers everywhere: `date_hour` rows are the local day number, `calendar` columns the ISO week index `(day number + 3) div 7`; the shaper returns them as ISO dates (`calendar` columns are the weeks' Mondays). DuckDB gained `toHour`, `toDayOfMonth`, `toDayOfWeek` macros in `priv/duckdb/compat.sql`; Doris already rewrote them.
+- `average`: the inner query groups per occurrence key (`intDiv(epoch + s, 3600)`, `s` the zone's sub-hour offset at the range start, so a +05:30 hour or a fall-back 01:00 is one key each; the local day for `calendar`), an occurrence without a matching event is 0. Cells divide by their occurrences; row, column and grand totals divide by the local days they span ("per day"). The range and the occurrences are resolved in Elixir (`bounds/1`, `occurrences/4`) the way `Range.with_sql/4` resolves them in the database.
+- `timezone` default `project` ignores `date_range.timezone`; `viewer` takes it (falling back to the project's); an IANA name is fixed. `meta` carries `timezone`, `timezone_source` (`viewer`, `project`, `zone`), `project_timezone`, `aggregate`, `plans`, `rollup`, `sampled`.
+- Added: `time_heatmap.weekend` (ISO days, default `[6, 7]`): the client sends its locale's weekend so the `weekday_band`/`weekend` rules match the viewer's week. Summary facts: `band` is the first and last hour (inclusive); `peak_day` carries `date` (and `col` for `date_hour`, the busiest day's busiest hour), `weekend` carries `col` and `share`. The `sparse` threshold reads events (the per-day `average` total times the days).
+- Explicit `sampling` works for `total`/`sum` (scaled); automatic sampling does not apply to the kind. `compare`, `formula` and `breakdown` are rejected. Series event `$any` also works in trends (raw and `event_hourly`), and the auto-sampling estimate then reads every event.
+
 ### 3.8 SQL insights and other sources
 
 A SQL insight (02 §10.9) gets `viz: {"type": "time_heatmap", "axes": "weekday_hour", "row": "dow", "col": "hour", "value": "n", "segment": "kind"?}` and returns those columns; KetQL gains `{tz}` (the viewer or project zone, bound like `{date_from}`) so `toDayOfWeek(timestamp, 0, {tz})` works on every dialect's translation. Marginals and the summary are then computed by Ket from the cells (sums; the builder says so for distinct counts). This covers `ai_requests`, `crashes`, `feedback`, `otel_*` and any table in `ket_sql`.
+
+**As built (#280).** KetQL `{tz}` binds `variables.tz`, else the project's zone (the SQL Ops pass it), else UTC. `insights.run` of a SQL insight whose `viz.type` is `time_heatmap` adds `time_heatmap` to the SQL result: the §3.5 shape from the `row`/`col`/`value`/`segment` columns (optional `axes`, `weekend`), with summed totals and the summary (`calendar` SQL results get none: their keys are free text).
 
 ### 3.9 Chart (`components/charts/time-heatmap.tsx`)
 
@@ -166,9 +177,22 @@ Built in SVG (≤ 2 208 cells), inside `ChartFrame` like every chart.
 - **Narrow**: below 480 px of tile width the grid transposes (hours as rows, days as columns) and the marginals swap; below 300 px marginals hide. Reduced motion changes nothing (no motion is used).
 - **Tiles**: an `insight`/`query` tile draws the chart at its size; a `stat` tile of this kind shows the summary line and the peak cell's value.
 
+**As built (#281).** `components/charts/time-heatmap.tsx` draws the grid; the display model is pure in `lib/insights/time-heatmap.ts` (week info, rotation, labels, colour level, cell text, summary phrasing), fixtures for every summary rule and grid in `time-heatmap.fixtures.ts` (Vitest and the screenshot harness). Differences from the text above:
+
+- Three stacked SVGs (column bars, the grid with row labels and totals, hour ticks) inside one sideways scroll pane; the grid part scrolls vertically above 31 rows, so the ticks stay in view (the "sticky" ticks). The tooltip sits outside the scroll panes.
+- Colours mix in OKLab (`color-mix(in oklab, …)`), as `HeatGrid` does: `--muted` is achromatic, and an OKLCH mix with a hue of 0 detours through red.
+- Locale: UI text stays English (`t()`, R-12); the week's first day, weekend and the hour cycle come from `navigator.language` (`Intl.Locale#getWeekInfo`, fallback Monday and Sat/Sun). The client sends that weekend as `time_heatmap.weekend` when it is not Sat/Sun, and the viewer zone as `date_range.timezone`, both at send time only (`withViewer`), never into the saved AST or `?q=`.
+- Calendars are re-bucketed into the display week (a Sunday-first locale gets Sunday columns from the server's ISO weeks); the table view reads weeks × weekdays.
+- Transposition below 480 px applies to `weekday_hour`, `monthday_hour` and `calendar`, and only once the columns would drop under the 10 px cell (a 470 px punch card keeps its 24 columns); `date_hour` is already dates × hours (tall, narrow). In a tile the cells also shrink (to 10 px) to fit the tile's height; rows that still do not fit scroll inside the grid, and tick labels that would overlap are skipped.
+- Tooltip units: "events", "users" or "sessions" for the counting maths, the number alone for property maths and SQL values. Keyboard: arrows, Home/End (Ctrl for the grid's corners), PageUp/PageDown (first/last row), Escape hides the tooltip; the focused cell gets a 2 px ring stroke.
+- The SQL editor's browser-bucketed `time_heatmap` viz (`x` timestamp, optional `y`) draws through the same component, with peak facts computed in the browser (`peakFacts`: sparse, else peak and band); a saved SQL insight's server shape (`insights.run` `time_heatmap`) is drawn as is.
+- Dashboards keep a tile's segment in `?seg.<tileId>=` (the dashboard route keeps `seg.*` keys); other pages keep it in the tile's state. A `stat` tile shows the first segment's peak cell value with the summary line as its footer.
+
 ### 3.10 Builder
 
 A "Time heatmap" kind tab: one series row (`Any event` first in the event picker, measure), axes, aggregate (Total / Average per occurrence), time zone (Project / Viewer / pick), week start (Locale / Monday / Sunday / Saturday), colour scale, segments (name + filters + bots, "Add bots segment" preset, ≤ 6, drag to reorder), marginals and summary switches. The AST stays in `?q=` as for every kind.
+
+**As built (#281).** The kind is an entry of the builder's kind menu (`KINDS`), its options in `components/insights/time-heatmap-options.tsx`. The series editor offers `$any` first and only the maths of §3.2; `interval` is never sent. A picked zone is free text with the `Intl.supportedValuesOf("timeZone")` suggestions. Segments reorder by drag handle or arrow keys (`useReorder`); "Add bots segment" adds "All traffic" first when the list is empty and hides once a bots-only segment exists. The builder flags a `date_hour` range over 92 days and a `calendar` over 3 years before running.
 
 ## 4. Other chart types
 
@@ -311,6 +335,33 @@ web and revenue widgets and KPIs need `insights:read`, crash-free KPIs and `rele
 `onboarding.checklist` `projects:read`. Inline SQL `query` tiles (`{"kind": "sql", ...}`, checked as a saved SQL
 insight) are accepted now; a report freezes them through `sql.query`. SQL tiles (inline or a saved SQL insight)
 are hidden without `sql:read` and `pii:read` (scripts pass on `sql:read`).
+
+**As built (#284, batched runs and warm views).** `dashboards.run` is one Op on one route,
+`POST /api/v1/environments/:env_id/dashboards/:id/run`, where `id` is a `dsh_` id or a view key (no separate
+`…/views/:view_key/run`). `Ket.Ops.Dashboards.Runner` plans each visible tile as the Op calls the dashboard makes
+for it (saved AST insights through `insights.query` with the variables applied, saved SQL insights through
+`insights.run`, inline queries through `insights.query`/`sql.query`, catalog widgets through their Ops:
+`events.volume`, `ai_spend.query`/`ai_spend.current`, `issues.list`, `release_health.get`, `audit.list`,
+`feedback.list`, `experiments.list`, `flags.list`/`flags.stale_report`, `revenue.query`, `projects.get`,
+`insights.web_live`, `insights.web`); every call runs as the caller through `Ket.Ops.run/4`, so each keeps its own
+permission check and PII masking. The response lists each tile's group ids and a `groups` map (`{op, status: done
+| failed | running, result | error | query_id, stale, cached, computed_at}`), so a shared call is sent once.
+`insights.web` gains `sections` (overview, series, pages, tables, vitals, engagement, outbound, not_found, goals;
+only those statements run); every web call of one run with the same range, interval and filters merges into one
+(sections joined, the largest `limit` capped at 25, `compare` when a web KPI asks for it). The KPI `active_users`
+reads web visitors (there is no all-events series yet). Groups run in tile order at most the env's
+`max_env_concurrency` at once in a task that outlives the request; those not done in `wait_ms` are open
+`insights.query_result` handles (`Ket.Insights.Async.open/2`). The run cache is `Ket.Insights.TileCache` (per node,
+fresh 60 s, kept 24 h for `swr`, at most 20 000 entries, one background refresher per key); its key leaves the
+clock out (relative ranges stay relative), so a stale entry is found after the minute moves. Warm-up: a view open
+(`dashboards.run` by anyone but the system) is recorded in `dashboard_view_opens` (one row per env and view, at most
+one write per 2 minutes and node); the cron `Ket.Ops.Dashboards.Jobs.WarmViews` (every 15 min) queues one
+`WarmView` per view opened in the last 7 days, staggered over the 15 minutes on `rollups`, which runs the shared
+layout with its default variables as the system (whose permission fingerprint is a full-access member's). The
+jobs live in the Ops layer (they call Ops), not in `Ket.Insights.Jobs.RefreshDashboard`; the caches being per node,
+a warm-up warms the node that runs it. The client still calls the widget Ops itself until #285 switches the views to
+`dashboards.run` (viewport-first `tile_ids`); the UP16 harness is `apps/web/bench/view.spec.ts`
+(`pnpm --filter web bench:view`).
 
 ## 6. Export
 

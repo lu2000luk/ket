@@ -6,7 +6,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { ApiError, useApi } from "@/lib/api";
-import { normalize } from "./ast";
+import { normalize, withViewer } from "./ast";
 import type { InsightQuery, InsightResult, QueryProgress } from "./types";
 
 type Handle = {
@@ -36,7 +36,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
   });
 
 export function insightQueryKey(envId: string, q: InsightQuery) {
-  return ["insights.query", { env_id: envId, ...normalize(q) }] as const;
+  return ["insights.query", { env_id: envId, ...withViewer(normalize(q)) }] as const;
 }
 
 export function useInsightQuery(envId: string, q: InsightQuery, opts: { enabled?: boolean } = {}) {

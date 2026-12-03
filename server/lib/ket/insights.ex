@@ -45,6 +45,8 @@ defmodule Ket.Insights do
       Shares,
       SQL,
       SQL.History,
+      TileCache,
+      TimeHeatmap,
       Views,
       Widgets
     ]
@@ -61,6 +63,7 @@ defmodule Ket.Insights do
     Paths,
     Retention,
     Stickiness,
+    TimeHeatmap,
     Trends
   }
 
@@ -324,11 +327,11 @@ defmodule Ket.Insights do
 
   @doc false
   # the concurrency slots (02 §10.5): one registry entry per running statement, gone when its process dies;
-  # and the result cache (`Ket.Insights.Cache`)
+  # the result cache (`Ket.Insights.Cache`), the async handles and the dashboard run cache (`TileCache`)
   def child_spec(_) do
     children =
       [Registry.child_spec(keys: :duplicate, name: @slots) | Cache.child_specs()] ++
-        Async.child_specs()
+        Async.child_specs() ++ [Ket.Insights.TileCache]
 
     %{
       id: __MODULE__,
@@ -497,6 +500,7 @@ defmodule Ket.Insights do
   defp shape(%{kind: "stickiness"} = ast, prep, pairs), do: Stickiness.shape(ast, prep, pairs)
   defp shape(%{kind: "lifecycle"} = ast, prep, pairs), do: Lifecycle.shape(ast, prep, pairs)
   defp shape(%{kind: "paths"} = ast, prep, pairs), do: Paths.shape(ast, prep, pairs)
+  defp shape(%{kind: "time_heatmap"} = ast, prep, pairs), do: TimeHeatmap.shape(ast, prep, pairs)
 
   defp shape(%{kind: "retention"} = ast, prep, pairs),
     do: Retention.shape(ast, prep, pairs, &meta/3)

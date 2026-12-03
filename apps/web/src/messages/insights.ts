@@ -306,6 +306,7 @@ export const insightsEn = {
   "range.-180d": "Last 180 days",
   "range.-1y": "Last year",
   "range.-24h": "Last 24 hours",
+  "range.-28d": "Last 28 days",
   "range.-30d": "Last 30 days",
   "range.-7d": "Last 7 days",
   "range.-90d": "Last 90 days",
