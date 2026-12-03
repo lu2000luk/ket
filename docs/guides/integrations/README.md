@@ -28,8 +28,9 @@ what it can provide. Ket ships these today:
 | `email` | notifications | Recipients; mail goes through the instance SMTP server (`KET_SMTP_URL`) |
 | `webhook` | notifications, alert sink | URL, signing secret (Standard Webhooks headers) |
 | `pagerduty` | notifications, alert sink | Integration key (credential), severity override |
+| `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../opentelemetry.md#exporting-to-your-own-backend) |
 
-More kinds (Grafana, Alertmanager, OTLP, analytics and crash imports, forges, form platforms) arrive with their
+More kinds (Grafana, Alertmanager, analytics and crash imports, forges, form platforms) arrive with their
 own features; they use the same pages and Ops.
 
 ## Credentials
