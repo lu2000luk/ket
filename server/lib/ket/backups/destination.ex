@@ -181,10 +181,17 @@ defmodule Ket.Backups.Destination do
   @spec list(map(), map()) ::
           {:ok, %{files: [map()], skipped: non_neg_integer()}} | {:error, Ket.Error.t()}
   def list(target, dest) do
+    with {:ok, s3} <- store(target, dest),
+         do: list_store(s3, if(s3.prefix == "", do: "", else: s3.prefix <> "/"))
+  end
+
+  @doc "`list/2` of a store under `prefix` (`ket backup list --from <url>`)."
+  @spec list_store(S3.t(), String.t()) ::
+          {:ok, %{files: [map()], skipped: non_neg_integer()}} | {:error, Ket.Error.t()}
+  def list_store(s3, prefix) do
     n = Format.region_size()
 
-    with {:ok, s3} <- store(target, dest),
-         {:ok, objects} <- S3.list(s3, if(s3.prefix == "", do: "", else: s3.prefix <> "/")) do
+    with {:ok, objects} <- S3.list(s3, prefix) do
       read = for o <- objects, String.ends_with?(o.key, ".ketbak"), do: listed(s3, o, n)
 
       {:ok,

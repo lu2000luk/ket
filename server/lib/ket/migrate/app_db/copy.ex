@@ -131,12 +131,18 @@ defmodule Ket.Migrate.AppDB.Copy do
     :ok
   end
 
-  @doc "The target's run: `{run_id, %{table => %{last_key, rows_done, done}}}`, or nil."
-  @spec run_state(Conn.t()) :: {String.t(), map} | nil
-  def run_state(dst) do
+  @doc """
+  The target's run: `{run_id, %{table => %{last_key, rows_done, done}}}`, or nil. With `run`, only that run's rows
+  (a restore's `rst_…` checkpoints next to other runs).
+  """
+  @spec run_state(Conn.t(), String.t() | nil) :: {String.t(), map} | nil
+  def run_state(dst, run \\ nil) do
+    {where, params} = if run, do: {" WHERE run_id = #{Conn.ph(dst, 1)}", [run]}, else: {"", []}
+
     case Conn.query(
            dst,
-           "SELECT run_id, table_name, last_key, rows_done, done FROM ket_migrate_runs"
+           "SELECT run_id, table_name, last_key, rows_done, done FROM ket_migrate_runs" <> where,
+           params
          ) do
       {:ok, %{rows: [[run | _] | _] = rows}} ->
         {run,
@@ -328,12 +334,13 @@ defmodule Ket.Migrate.AppDB.Copy do
   @doc """
   Inserts `rows` (target params in `spec.columns` order) into `spec.name` in multi-row statements; a NULL into a
   column of `spec.defaults` takes its default. `on_conflict: :ignore` skips rows whose key exists (a restore
-  keeps the target's audit rows and shared members, 13 §8.3, §8.7).
+  keeps the target's audit rows and shared members, 13 §8.3, §8.7); `on_conflict: :update` overwrites them by
+  `spec.key`.
   """
   @spec insert(Conn.t(), map, [list], keyword) :: :ok
-  def insert(dst, spec, rows, opts \ []) do
+  def insert(dst, spec, rows, opts \\ []) do
     cols = Enum.map(spec.columns, &elem(&1, 0))
-    tail = if opts[:on_conflict] == :ignore, do: " ON CONFLICT DO NOTHING", else: ""
+    tail = conflict(opts[:on_conflict], cols, spec)
     per = max(1, min(500, div(30_000, length(cols))))
 
     for chunk <- Enum.chunk_every(rows, per) do
@@ -352,6 +359,22 @@ defmodule Ket.Migrate.AppDB.Copy do
 
     :ok
   end
+
+  defp conflict(:ignore, _cols, _spec), do: " ON CONFLICT DO NOTHING"
+
+  # a restore's `replace` of the scope's own orgs/projects/environments rows: kept rows reference them (13 §8.3)
+  defp conflict(:update, cols, %{key: [_ | _] = key}) do
+    case cols -- key do
+      [] ->
+        " ON CONFLICT DO NOTHING"
+
+      rest ->
+        " ON CONFLICT (#{Enum.map_join(key, ", ", &q/1)}) DO UPDATE SET " <>
+          Enum.map_join(rest, ", ", &"#{q(&1)} = excluded.#{q(&1)}")
+    end
+  end
+
+  defp conflict(_, _cols, _spec), do: ""
 
   defp value_sql(dst, spec, {col, i}) do
     case spec.defaults do
@@ -402,8 +425,9 @@ defmodule Ket.Migrate.AppDB.Copy do
     {Enum.join(parts, sep), next}
   end
 
-  # explicit ids leave a serial's sequence behind: point each at max + 1
-  defp reset_sequences(dst) do
+  @doc false
+  # explicit ids leave a serial's sequence behind: point each at max + 1 (also after a restore)
+  def reset_sequences(dst) do
     %{rows: rows} =
       Conn.query!(dst, """
       SELECT quote_ident(c.relname), a.attname
@@ -507,6 +531,14 @@ defmodule Ket.Migrate.AppDB.Copy do
         )
     end
   end
+
+  @doc """
+  True when every row of `rows` (target params in `spec.columns` order, `spec.key` set) is in `dst` with the same
+  logical values (the sampled checksums of a restore's verify, 13 §8.5).
+  """
+  @spec rows_present?(Conn.t(), map, [list]) :: boolean
+  def rows_present?(dst, spec, rows),
+    do: rows |> Enum.chunk_every(100) |> Enum.all?(&chunk_matches?(dst, spec, &1))
 
   defp chunk_matches?(dst, spec, rows) do
     names = Enum.map(spec.columns, &elem(&1, 0))

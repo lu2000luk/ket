@@ -5,7 +5,7 @@ defmodule Ket.CLI do
   `bin/ket eval 'Ket.CLI.main(System.argv())' <args>`, so `docker run <image> doctor` works like `ket doctor`.
 
   Commands: `migrate` (`Ket.CLI.Migrate`), `schema up|status`, `doctor` (`Ket.CLI.Doctor`), `secrets put|list|rm`
-  (`Ket.CLI.Secrets`), `backup inspect|verify` (`Ket.CLI.Backup`), `admin create <email>`, `analytics freeze|unfreeze|status` (through the running node,
+  (`Ket.CLI.Secrets`), `backup create|list|inspect|verify|restore` (`Ket.CLI.Backup`), `admin create <email>`, `analytics freeze|unfreeze|status` (through the running node,
   `Ket.CLI.Remote`), `setup`, `version`, `help [command]`.
 
   A command starts only what it needs (the app DB repo, the analytics client), never the `:ket` application, its
@@ -15,7 +15,17 @@ defmodule Ket.CLI do
   Exit codes: 0 ok, 1 failed, 2 usage error.
   """
   use Boundary,
-    deps: [Ket.Accounts, Ket.Analytics, Ket.Backups, Ket.Boot, Ket.Config, Ket.Repo],
+    deps: [
+      Ket.Accounts,
+      Ket.Analytics,
+      Ket.Backups,
+      Ket.Boot,
+      Ket.Config,
+      Ket.Error,
+      Ket.ID,
+      Ket.ObjectStore,
+      Ket.Repo
+    ],
     exports: [Prompt, Standalone]
 
   alias Ket.CLI.{Backup, Doctor, Migrate, Prompt, Remote, Secrets}
@@ -31,8 +41,10 @@ defmodule Ket.CLI do
     {"admin", "create <email> [--org SLUG] [--name NAME] [--password-file F] [--reset]",
      "create an org owner (password prompted, or read from a file)"},
     {"analytics", "freeze | unfreeze | status", "the analytics write freeze of the running node"},
-    {"backup", "inspect <file> | verify <file> [--deep]",
-     "read the header of a .ketbak file / check its hashes and keys"},
+    {"backup",
+     "create [--scope S] [--to URL] | list [--from URL] | inspect <file> | verify <file> [--deep] | " <>
+       "restore <file|url> [--mode dry_run|empty|replace] [--scope S] [--resume RST] [--yes]",
+     "back up (stopped instance or through the node), list a destination, read or check a .ketbak file, restore it"},
     {"setup", "", "where the setup CLI is and how to run it"},
     {"version", "", "print the Ket version"},
     {"help", "[command]", "this help"}

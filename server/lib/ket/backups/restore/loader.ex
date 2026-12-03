@@ -26,9 +26,11 @@ defmodule Ket.Backups.Restore.Loader do
            )
   @fixups "#fixups"
 
+  @samples 100
+
   @doc """
-  The initial accumulator of a pass. `ctx`: `%{run, app, tables, deferred, analytics, filter, write, upsert, skip,
-  done, stop_after}` (see `Ket.Backups.Restore`).
+  The initial accumulator of a pass. `ctx`: `%{run, app, tables, deferred, analytics, filter, write, conflict, skip,
+  done, staging, stop_after}` (see `Ket.Backups.Restore`); `conflict` maps a table to `:ignore` or `:update`.
   """
   @spec init(map) :: map
   def init(ctx),
@@ -38,6 +40,8 @@ defmodule Ket.Backups.Restore.Loader do
       kept: %{},
       backup: %{},
       fixups: [],
+      samples: %{},
+      specs: %{},
       objects: 0,
       object_bytes: 0,
       warnings: [],
@@ -203,7 +207,7 @@ defmodule Ket.Backups.Restore.Loader do
     nulls = Enum.map(spec.columns, fn {c, _, _} -> c in spec.deferred end)
     params = Enum.map(rows, &null_deferred(&1, nulls))
     done = cur.rows_done + length(rows)
-    on_conflict = if cur.table in ctx.upsert, do: :ignore
+    on_conflict = Map.get(ctx.conflict, cur.table)
 
     on(ctx.app, fn ->
       {:ok, _} =
@@ -214,7 +218,23 @@ defmodule Ket.Backups.Restore.Loader do
     end)
 
     acc = %{acc | cur: %{cur | batch: cur.batch + 1, rows_done: done}, batches: acc.batches + 1}
-    maybe_stop(acc)
+    acc |> sample(cur, on_conflict, rows) |> maybe_stop()
+  end
+
+  # the first and last row of each batch, checked in the target by key after the load (`Copy.rows_present?/3`);
+  # rows that may have kept the target's version (`:ignore`) are not sampled
+  defp sample(acc, _cur, :ignore, _rows), do: acc
+  defp sample(acc, %{spec: %{key: k}}, _, _rows) when k in [nil, []], do: acc
+  defp sample(acc, _cur, _, []), do: acc
+
+  defp sample(acc, cur, _, rows) do
+    picked = Enum.uniq([hd(rows), List.last(rows)])
+
+    %{
+      acc
+      | samples: Map.update(acc.samples, cur.table, picked, &Enum.take(picked ++ &1, @samples)),
+        specs: Map.put_new(acc.specs, cur.table, cur.spec)
+    }
   end
 
   defp null_deferred(row, nulls),

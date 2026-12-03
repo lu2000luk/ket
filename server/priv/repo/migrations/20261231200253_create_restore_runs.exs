@@ -6,7 +6,8 @@ defmodule Ket.Repo.Migrations.CreateRestoreRuns do
   def change do
     create table(:restore_runs) do
       id(:backup_id)
-      id(:org_id, null: false)
+      # nil for an instance restore from the CLI
+      id(:org_id)
       add :source, :map, null: false
       add :target_scope, :map, null: false
       enum(:mode, ~w(dry_run empty replace), null: false)

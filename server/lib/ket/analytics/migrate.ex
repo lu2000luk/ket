@@ -804,7 +804,7 @@ defmodule Ket.Analytics.Migrate do
   fixture's connection in tests); nothing started or stopped.
   """
   @spec target(atom, term, keyword) :: side
-  def target(kind, conn, boot \ []), do: %{side(kind, conn, boot) | role: :target}
+  def target(kind, conn, boot \\ []), do: %{side(kind, conn, boot) | role: :target}
 
   @doc """
   Writes `rows` of base table `table` (logical insert form, `columns` a subset of `Schema.columns/1` in row order)
