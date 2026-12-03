@@ -663,6 +663,8 @@ schedules.cron("weekly-traffic", "0 8 * * 1").run = async () => {
 
 `docs/guides/time-heatmaps.md` (axes, measures, segments, zones, summary rules, SQL viz), `docs/guides/custom-views.md` (views, bands, defaults, permissions, pins, "Use as Overview"), `docs/guides/query-builder.md` (sources, relations, operators, formulas, switching to SQL, agent help and its tasks), `docs/guides/exporting.md` (formats, limits, PII, audit, API/MCP/script examples, report attachments, share-link exports, fonts via `KET_RENDER_FONTS_DIR`), and the generated REST/MCP/script references.
 
+As built (#296): the four guides exist and are linked from `docs/guides/README.md`; the agent help is in `query-builder.md` (no separate guide). They describe what is built: `png`/`pdf` server exports, the XLSX Chart sheet and `KET_RENDER_FONTS_DIR` are documented as not yet available (§6.3 as built), and the dashboard's PNG comes from the browser. The generated REST/MCP/script references are #121's `mix ket.docs.gen`, which does not exist yet; the guides give the routes, MCP tool names and script calls by hand.
+
 ## 13. Risks and open questions (defaults chosen)
 
 - **Server charts differ from screen charts** (ECharts vs uPlot). Default: accept, same tokens and rules, side-by-side screenshot review; the client "as shown" PNG covers exact copies.

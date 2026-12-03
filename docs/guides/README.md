@@ -8,3 +8,7 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Consent and cookies](consent.md)
 - [Connecting MCP clients](mcp.md)
 - [The Ket agent](agent.md)
+- [Time heatmaps](time-heatmaps.md)
+- [Custom views](custom-views.md): the Overview and area views, layouts, pins, private dashboards
+- [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
+- [Query builder and agent help](query-builder.md)
