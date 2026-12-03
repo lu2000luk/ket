@@ -307,6 +307,23 @@ defmodule Ket.Telemetry do
         measurement: :duration_ms,
         tags: [:status, :kind]
       ),
+      # backups (13 §7.5): KetBackupStale reads the first
+      last_value("ket.backup.last_success_timestamp_seconds",
+        event_name: [:ket, :backup, :finish],
+        measurement: :last_success_ts,
+        tags: [:plan],
+        keep: & &1.ok
+      ),
+      distribution("ket.backup.duration_seconds",
+        event_name: [:ket, :backup, :finish],
+        measurement: :duration_s,
+        tags: [:status]
+      ),
+      last_value("ket.backup.bytes",
+        event_name: [:ket, :backup, :bytes],
+        measurement: :bytes,
+        tags: [:kind]
+      ),
       # jobs and VM
       last_value("ket.oban.queue.depth",
         event_name: [:ket, :oban, :queue],

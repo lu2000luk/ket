@@ -20,8 +20,9 @@ defmodule Ket.AlertRules.Metrics do
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
   As built (#232): `connector_query` (needs a Prometheus data source, #238), `otel.rejected` (#235),
-  `import.lag` (#243), `backup.age` (R-31), `analytics.size` and `ingest.rejected` (no node counter yet) are not
-  in the catalog; each arrives with the row that adds its source.
+  `import.lag` (#243), `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
+  arrives with the row that adds its source. `backup.age` (threshold, per plan) and the `backup.failed` /
+  `backup.verify_failed` events arrived with #252 (13 §7.5).
   """
   import Ecto.Query, only: [from: 2]
 
@@ -243,6 +244,18 @@ defmodule Ket.AlertRules.Metrics do
       default: "count",
       zero: true,
       description: "Integrations whose health check keeps failing"
+    },
+    %{
+      key: "backup.age",
+      title: "Backup age",
+      unit: "h",
+      source: "backups",
+      scope: "any",
+      filters: ["plan"],
+      group_by: ["plan"],
+      aggregations: ["max"],
+      default: "max",
+      description: "Hours since the newest successful backup of each enabled scheduled plan"
     }
   ]
 
@@ -259,7 +272,9 @@ defmodule Ket.AlertRules.Metrics do
     {"flag.scheduled_change_failed", nil, "Scheduled flag change failed"},
     {"experiment.guardrail_breached", nil, "Experiment guardrail breached"},
     {"policy.halted", nil, "Policy halted"},
-    {"ai.budget.threshold", nil, "AI budget threshold"}
+    {"ai.budget.threshold", nil, "AI budget threshold"},
+    {"backup.failed", "backup.succeeded", "Backup failed"},
+    {"backup.verify_failed", "backup.succeeded", "Backup verification failed"}
   ]
 
   @doc "Every metric of the catalog (threshold metrics first, then event metrics)."
@@ -429,6 +444,7 @@ defmodule Ket.AlertRules.Metrics do
       "oban" -> {:ok, oban(rule, now)}
       "appdb" -> appdb()
       "integrations" -> {:ok, integrations(rule)}
+      "backups" -> {:ok, backups(rule, now)}
       _ -> {:ok, []}
     end
   end
@@ -772,6 +788,23 @@ defmodule Ket.AlertRules.Metrics do
     case rule.group_by || [] do
       [] -> [{%{}, rows |> Enum.map(&elem(&1, 1)) |> Enum.sum() |> Kernel.*(1.0)}]
       group -> regroup_sum(rows, group)
+    end
+  end
+
+  # backup.age (13 §7.5): hours since each plan's newest successful backup, the plans of the rule's scope
+  defp backups(rule, now) do
+    filters = rule.filters || %{}
+
+    rows =
+      for a <- Ket.Backups.Lifecycle.ages(rule.org_id, now),
+          in_scope?(a, rule),
+          matches?(%{"plan" => a.name}, filters),
+          do: {%{"plan" => a.name}, a.age_h * 1.0}
+
+    cond do
+      rows == [] -> []
+      (rule.group_by || []) == [] -> [{%{}, rows |> Enum.map(&elem(&1, 1)) |> Enum.max()}]
+      true -> rows
     end
   end
 

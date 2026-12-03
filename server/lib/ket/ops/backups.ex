@@ -21,6 +21,7 @@ defmodule Ket.Ops.Backups.Schemas do
       type: :object,
       properties: %{
         id: %Schema{type: :string, description: "`bkp_…`"},
+        plan_id: %Schema{type: :string, nullable: true, description: "`bpl_…`, null for ad-hoc backups"},
         scope: %Schema{type: :string, enum: ["instance", "org", "project", "env"]},
         org_id: %Schema{type: :string, nullable: true},
         project_id: %Schema{type: :string, nullable: true},
@@ -32,7 +33,8 @@ defmodule Ket.Ops.Backups.Schemas do
         status: %Schema{
           type: :string,
           description:
-            "running, ok, ok_with_warnings, failed (later: uploading, verifying, expired, deleted)"
+            "running, uploading, verifying, ok, ok_with_warnings, failed, cancelled, expired (retention or " <>
+              "download TTL) or deleted"
         },
         destination: %Schema{type: :object, additionalProperties: true},
         location: %Schema{
@@ -56,6 +58,9 @@ defmodule Ket.Ops.Backups.Schemas do
           description: "strict or fuzzy (13 §4)"
         },
         cut_at: %Schema{type: :string, format: :"date-time", nullable: true},
+        verified_at: %Schema{type: :string, format: :"date-time", nullable: true},
+        verify_level: %Schema{type: :string, nullable: true, description: "header, full or deep"},
+        verify_status: %Schema{type: :string, nullable: true, description: "ok, failed or no_key"},
         started_at: %Schema{type: :string, format: :"date-time"},
         finished_at: %Schema{type: :string, format: :"date-time", nullable: true},
         error: %Schema{type: :string, nullable: true},
@@ -76,6 +81,7 @@ defmodule Ket.Ops.Backups.Schemas do
   def render(b),
     do: %{
       id: b.id,
+      plan_id: b.plan_id,
       scope: b.scope,
       org_id: b.org_id,
       project_id: b.project_id,
@@ -88,6 +94,9 @@ defmodule Ket.Ops.Backups.Schemas do
       raw_bytes: b.raw_bytes,
       consistency: b.consistency,
       cut_at: b.cut_at && DateTime.to_iso8601(b.cut_at),
+      verified_at: b.verified_at && DateTime.to_iso8601(b.verified_at),
+      verify_level: b.verify_level,
+      verify_status: b.verify_status,
       started_at: DateTime.to_iso8601(b.started_at),
       finished_at: b.finished_at && DateTime.to_iso8601(b.finished_at),
       error: b.error,
@@ -101,6 +110,7 @@ defmodule Ket.Ops.Backups.Schemas do
       Map.merge(
         %{
           id: @ids.bkp,
+          plan_id: nil,
           scope: "env",
           org_id: @ids.org,
           project_id: "prj_01h455vb4pex5vsknk084sn02q",
@@ -113,6 +123,9 @@ defmodule Ket.Ops.Backups.Schemas do
           raw_bytes: nil,
           consistency: nil,
           cut_at: nil,
+          verified_at: nil,
+          verify_level: nil,
+          verify_status: nil,
           started_at: "2026-12-01T02:00:00.000000Z",
           finished_at: nil,
           error: nil,
@@ -124,11 +137,87 @@ defmodule Ket.Ops.Backups.Schemas do
 
   @doc false
   def actor(%{kind: kind, id: id}), do: "#{kind}:#{id}"
+
+  @doc false
+  # the input's destination schema (backups.create, backup_plans.*)
+  def destination do
+    %Schema{
+      type: :object,
+      additionalProperties: false,
+      properties: %{
+        kind: %Schema{
+          type: :string,
+          enum: ["staging", "download", "local", "integration"],
+          description:
+            "staging (node, kept), download (node, deleted after download_ttl_h), local (a directory on the " <>
+              "node, instance admin) or integration (an s3, r2 or hf_bucket install)"
+        },
+        path: %Schema{type: :string, description: "local: an absolute directory on the node"},
+        integration_id: %Schema{type: :string, description: "integration: the install (`int_…` or name)"},
+        prefix: %Schema{type: :string, description: "integration: a folder under the install's prefix"}
+      },
+      required: [:kind]
+    }
+  end
+
+  @doc false
+  def scope(%{scope: "instance"}, t), do: {:ok, %{kind: :instance, org_id: t.org_id}}
+
+  def scope(%{scope: "org"} = i, t) when is_nil(i.project_id) and is_nil(i.env_id),
+    do: {:ok, %{kind: :org, org_id: t.org_id}}
+
+  def scope(%{scope: "project", project_id: p} = i, t) when is_binary(p) and is_nil(i.env_id),
+    do: {:ok, %{kind: :project, org_id: t.org_id, project_id: t.project_id}}
+
+  def scope(%{scope: "env", env_id: e}, t) when is_binary(e),
+    do: {:ok, %{kind: :env, org_id: t.org_id, project_id: t.project_id, env_id: t.env_id}}
+
+  def scope(_input, _t),
+    do:
+      {:error,
+       Ket.Error.new(
+         :invalid_input,
+         "scope: instance and org take no project_id/env_id, project needs project_id, env needs env_id"
+       )}
+
+  @doc false
+  # the instance scope and a directory on the node are instance-admin matters (13 §6.6, §10)
+  def admin(actor, target, scope_kind, destination) do
+    needs? = scope_kind in [:instance, "instance"] or get_in(destination || %{}, ["kind"]) == "local"
+
+    if needs? and not Ket.Authz.can?(actor, "instance:admin", %{org_id: target.org_id}),
+      do:
+        {:error,
+         Ket.Error.new(:forbidden, "instance scope and local destinations need instance admin")},
+      else: :ok
+  end
+
+  @doc false
+  # Ops hand out every byte of the scope's data: data:export on top of backups:write (13 §10)
+  def export(actor, target) do
+    if Ket.Authz.can?(actor, "data:export", %{org_id: target.org_id}),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "downloading or uploading backups needs data:export")}
+  end
+
+  @doc false
+  def stringify(%{} = m) when not is_struct(m),
+    do: for({k, v} <- m, v != nil, into: %{}, do: {to_string(k), stringify(v)})
+
+  def stringify(%_{} = s), do: s |> Map.from_struct() |> stringify()
+  def stringify(v), do: v
+
+  @doc false
+  # the catalog row, checked against the instance scope rule
+  def row(actor, target, id) do
+    with {:ok, row} <- Ket.Backups.get(target.org_id, id),
+         :ok <- admin(actor, target, row.scope, nil),
+         do: {:ok, row}
+  end
 end
 
 defmodule Ket.Ops.Backups.Create do
   @moduledoc "Op `backups.create` (13 §3, §4, §10): a full backup of a scope into a `.ketbak` file."
-  alias Ket.{Authz, Error}
   alias Ket.Ops.Backups.Schemas
   alias OpenApiSpex.Schema
 
@@ -191,19 +280,7 @@ defmodule Ket.Ops.Backups.Create do
           minLength: 12,
           description: "for a passphrase recipient"
         },
-        destination: %Schema{
-          type: :object,
-          additionalProperties: false,
-          properties: %{
-            kind: %Schema{
-              type: :string,
-              enum: ["staging", "local"],
-              description: "default staging"
-            },
-            path: %Schema{type: :string, description: "local: an absolute directory on the node"}
-          },
-          required: [:kind]
-        }
+        destination: Schemas.destination()
       },
       required: [:org_id, :scope],
       additionalProperties: false
@@ -226,8 +303,9 @@ defmodule Ket.Ops.Backups.Create do
     (logical rows, or a native ClickHouse/Doris snapshot for instance scope), git data, stored objects as stored
     (sealed ones stay sealed), the redacted config (instance scope) and, on request, the keyring. Secrets stay
     wrapped by the keyring or KMS. Compression zstd/gzip/none; encryption keyring, passphrase or both (none is
-    allowed). Destination: the node's staging directory or a local directory (instance admin). One backup runs at
-    a time (conflict otherwise). Instance scope needs instance admin.
+    allowed). Destination: the node's staging directory, a download file (backups.download), a local directory
+    (instance admin) or an s3, r2 or hf_bucket integration. One backup runs at a time (conflict otherwise).
+    Instance scope needs instance admin. Plans (backup_plans.*) schedule backups.
     """,
     permission: "backups:write",
     scope: :org,
@@ -269,51 +347,17 @@ defmodule Ket.Ops.Backups.Create do
     target = opts[:target]
 
     raw =
-      stringify(Map.take(input, [:include, :compression, :encryption, :passphrase, :destination]))
+      Schemas.stringify(
+        Map.take(input, [:include, :compression, :encryption, :passphrase, :destination])
+      )
 
-    with {:ok, scope} <- scope(input, target),
-         :ok <- admin(actor, target, scope, raw),
+    with {:ok, scope} <- Schemas.scope(input, target),
+         :ok <- Schemas.admin(actor, target, scope.kind, raw["destination"]),
          {:ok, spec} <- Ket.Backups.normalize(raw),
          {:ok, row} <- Ket.Backups.create(scope, spec, Schemas.actor(actor)) do
       {:ok, Schemas.render(row), %{"scope" => [nil, input.scope], "backup_id" => [nil, row.id]}}
     end
   end
-
-  defp scope(%{scope: "instance"}, t), do: {:ok, %{kind: :instance, org_id: t.org_id}}
-
-  defp scope(%{scope: "org", project_id: nil, env_id: nil}, t),
-    do: {:ok, %{kind: :org, org_id: t.org_id}}
-
-  defp scope(%{scope: "project", project_id: p, env_id: nil}, t) when is_binary(p),
-    do: {:ok, %{kind: :project, org_id: t.org_id, project_id: t.project_id}}
-
-  defp scope(%{scope: "env", env_id: e}, t) when is_binary(e),
-    do: {:ok, %{kind: :env, org_id: t.org_id, project_id: t.project_id, env_id: t.env_id}}
-
-  defp scope(_input, _t),
-    do:
-      {:error,
-       Error.new(
-         :invalid_input,
-         "scope: instance and org take no project_id/env_id, project needs project_id, env needs env_id"
-       )}
-
-  # the instance scope and a directory on the node are instance-admin matters (13 §6.6, §10)
-  defp admin(actor, target, scope, raw) do
-    needs? = scope.kind == :instance or get_in(raw, ["destination", "kind"]) == "local"
-
-    if needs? and not Authz.can?(actor, "instance:admin", %{org_id: target.org_id}),
-      do:
-        {:error,
-         Error.new(:forbidden, "instance scope and local destinations need instance admin")},
-      else: :ok
-  end
-
-  defp stringify(%{} = m) when not is_struct(m),
-    do: for({k, v} <- m, v != nil, into: %{}, do: {to_string(k), stringify(v)})
-
-  defp stringify(%_{} = s), do: s |> Map.from_struct() |> stringify()
-  defp stringify(v), do: v
 end
 
 defmodule Ket.Ops.Backups.List do
@@ -335,7 +379,8 @@ defmodule Ket.Ops.Backups.List do
             org_id: Schemas.org_id(),
             scope: %Schema{type: :string, enum: ["instance", "org", "project", "env"]},
             status: %Schema{type: :string, description: "e.g. ok, failed, running"},
-            for_env_id: %Schema{type: :string, description: "only backups of this environment"}
+            for_env_id: %Schema{type: :string, description: "only backups of this environment"},
+            plan_id: %Schema{type: :string, description: "only backups of this plan (`bpl_…`)"}
           },
           Page.input()
         ),
@@ -366,7 +411,8 @@ defmodule Ket.Ops.Backups.List do
     The org's backup catalog, newest first, `limit` per page (pass `next` as `after`): every backup Ket made of the
     instance, the org, its projects and environments, with its status (running, ok, ok_with_warnings, failed),
     destination and file location, sizes raw and as stored, consistency (strict or fuzzy) and cut time, and the
-    file's public header. Filters: scope, status, for_env_id. Never returns keys or passphrases.
+    file's public header, its plan and verification state. Filters: scope, status, for_env_id, plan_id. Never
+    returns keys or passphrases.
     """,
     permission: "backups:read",
     scope: :org,
@@ -385,7 +431,12 @@ defmodule Ket.Ops.Backups.List do
 
   @impl true
   def run(_actor, input, opts) do
-    filters = %{scope: input.scope, status: input.status, env_id: input.for_env_id}
+    filters = %{
+      scope: input.scope,
+      status: input.status,
+      env_id: input.for_env_id,
+      plan_id: input.plan_id
+    }
 
     with {:ok, {rows, next}} <-
            Ket.Backups.list(opts[:target].org_id, filters, input.limit, input.after) do

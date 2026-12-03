@@ -9,7 +9,8 @@ defmodule Ket.Pipelines.Sign do
 
   @doc """
   SigV4 headers for `method` on `url` (an S3 object URL, path style or virtual-hosted). Opts: `body` (the payload
-  signed, default empty), `headers` (extra headers to sign, lowercase names), `now` (a `DateTime`, tests).
+  signed, default empty), `unsigned: true` (`UNSIGNED-PAYLOAD`: streamed bodies over TLS, 13 §6.2; never
+  `aws-chunked`), `headers` (extra headers to sign, lowercase names), `now` (a `DateTime`, tests).
   """
   @spec sigv4(String.t(), String.t(), map(), keyword()) :: [{String.t(), String.t()}]
   def sigv4(method, url, creds, opts \\ []) do
@@ -20,7 +21,12 @@ defmodule Ket.Pipelines.Sign do
     region = creds[:region] || region(uri.host)
     scope = "#{date}/#{region}/s3/aws4_request"
     host = if uri.port in [nil, 80, 443], do: uri.host, else: "#{uri.host}:#{uri.port}"
-    payload = if body = opts[:body], do: hex(sha256(body)), else: @empty_sha256
+    payload =
+      cond do
+        opts[:unsigned] -> "UNSIGNED-PAYLOAD"
+        body = opts[:body] -> hex(sha256(body))
+        true -> @empty_sha256
+      end
 
     headers =
       Enum.sort([
@@ -55,6 +61,47 @@ defmodule Ket.Pipelines.Sign do
       "AWS4-HMAC-SHA256 Credential=#{creds.key}/#{scope}, SignedHeaders=#{signed}, Signature=#{signature}"
 
     [{"authorization", auth} | Enum.reject(headers, &(elem(&1, 0) == "host"))]
+  end
+
+  @doc """
+  A SigV4 presigned URL (query signing, `UNSIGNED-PAYLOAD`) for `method` on `url`, valid `ttl_s` seconds (at most
+  7 days, the SigV4 limit). `creds` as `sigv4/4`; opts: `now`.
+  """
+  @spec presign(String.t(), String.t(), map(), pos_integer(), keyword()) :: String.t()
+  def presign(method, url, creds, ttl_s, opts \\ []) do
+    uri = URI.parse(url)
+    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+    amz_date = Calendar.strftime(now, "%Y%m%dT%H%M%SZ")
+    date = Calendar.strftime(now, "%Y%m%d")
+    region = creds[:region] || region(uri.host)
+    scope = "#{date}/#{region}/s3/aws4_request"
+    host = if uri.port in [nil, 80, 443], do: uri.host, else: "#{uri.host}:#{uri.port}"
+
+    query =
+      URI.decode_query(uri.query || "")
+      |> Map.merge(%{
+        "X-Amz-Algorithm" => "AWS4-HMAC-SHA256",
+        "X-Amz-Credential" => "#{creds.key}/#{scope}",
+        "X-Amz-Date" => amz_date,
+        "X-Amz-Expires" => Integer.to_string(min(ttl_s, 604_800)),
+        "X-Amz-SignedHeaders" => "host"
+      })
+      |> Enum.sort()
+      |> Enum.map_join("&", fn {k, v} -> enc(k) <> "=" <> enc(v) end)
+
+    canonical =
+      Enum.join(
+        [method, uri_path(uri.path), query, "host:#{host}\n", "host", "UNSIGNED-PAYLOAD"],
+        "\n"
+      )
+
+    to_sign = Enum.join(["AWS4-HMAC-SHA256", amz_date, scope, hex(sha256(canonical))], "\n")
+
+    key =
+      ["AWS4" <> creds.secret, date, region, "s3", "aws4_request"]
+      |> Enum.reduce(fn data, k -> hmac(k, data) end)
+
+    URI.to_string(%{uri | query: query <> "&X-Amz-Signature=" <> hex(hmac(key, to_sign))})
   end
 
   @doc "The SigV4 region of an endpoint host: `s3.<region>.amazonaws.com` names it; R2 and GCS take `auto`."

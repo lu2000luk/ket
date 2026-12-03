@@ -20,6 +20,8 @@ const NAME: Record<string, string> = {
   doris: "Doris",
   http: "HTTP",
   s3: "S3",
+  r2: "Cloudflare R2",
+  hf_bucket: "Hugging Face bucket",
   gcs: "Google Cloud Storage",
   azure: "Azure Blob Storage",
   github: "GitHub",

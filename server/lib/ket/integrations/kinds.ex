@@ -4,7 +4,7 @@ defmodule Ket.Integrations.Kinds do
   (#232 alert channels, #233 script sources, #235 OTLP, #238 Grafana, #242 Cap, #243 imports, R-31 backup targets,
   R-32 forges and form platforms). `config :ket, Ket.Integrations, kinds: %{"key" => Module}` adds kinds (tests).
   """
-  alias Ket.Integrations.Kinds.{Channels, ScriptJob}
+  alias Ket.Integrations.Kinds.{BackupTargets, Channels, ScriptJob}
 
   @builtin %{
     "discord" => Channels.Discord,
@@ -20,7 +20,10 @@ defmodule Ket.Integrations.Kinds do
     "telegram" => Channels.Telegram,
     "grafana_irm" => Channels.GrafanaIRM,
     "alertmanager" => Channels.Alertmanager,
-    "script_job" => ScriptJob
+    "script_job" => ScriptJob,
+    "s3" => BackupTargets.S3,
+    "r2" => BackupTargets.R2,
+    "hf_bucket" => BackupTargets.HFBucket
   }
 
   @doc "Every kind: key → module."

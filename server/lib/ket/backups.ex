@@ -9,28 +9,53 @@ defmodule Ket.Backups do
     * **Sources and snapshot** (#251): `create/2` records a `bkp_` catalog row and queues the run on the Oban queue
       `backups` (one at a time); `Ket.Backups.Run` reads the app DB in one snapshot by the table registry
       (`Ket.Backups.Tables`), analytics under the write freeze, objects as stored, the config and optionally the
-      keyring, into a staging or local file. Destinations, plans and restore build on it (#252, #253).
+      keyring, into a staging or local file.
+    * **Destinations and plans** (#252): `Ket.Backups.Destination` (staging, download, local, or an `s3`, `r2`,
+      `hf_bucket` integration through `Ket.ObjectStore.S3`), `Ket.Backups.Plans` (cron, GFS retention
+      `Ket.Backups.Retention`, verification), `Ket.Backups.Lifecycle` (upload, verify, retention, rescan, events,
+      `backup.age`), `Ket.Backups.Transfer` (presigned download with `Range`, chunked resumable upload) and the
+      minute tick `Ket.Backups.Jobs.Tick`. Restore builds on it (#253).
   """
   use Boundary,
     deps: [
+      Ket.Actor,
       Ket.Analytics,
       Ket.Config,
       Ket.Error,
       Ket.ID,
       Ket.Ingest,
+      Ket.Integrations,
       Ket.Migrate.AppDB.Conn,
       Ket.Migrate.AppDB.Copy,
+      Ket.ObjectStore,
       Ket.Repo,
+      Ket.Scripts,
       Ket.Storage,
+      Ket.Tenancy,
       Ket.Types.JSON,
-      Ket.Vault
+      Ket.Vault,
+      Ket.Webhooks
     ],
-    exports: [Backup, Format, Tables]
+    exports: [
+      Backup,
+      Destination,
+      Format,
+      Lifecycle,
+      Plan,
+      Plans,
+      Retention,
+      Tables,
+      Transfer,
+      URL,
+      Jobs.Tick,
+      Jobs.Verify
+    ]
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.Backups.{Backup, Codec, Run}
-  alias Ket.Backups.Jobs.Create
+  alias Ket.Backups.{Backup, Codec, Destination, Lifecycle, Plans, Run}
+  alias Ket.Backups.Jobs.{Create, Tick, Verify}
+  alias Ket.ObjectStore.S3
   alias Ket.Repo.Page
 
   @scopes ~w(instance org project env)
@@ -39,9 +64,12 @@ defmodule Ket.Backups do
   # a run still `running` after this is a crashed one: it no longer blocks a new backup
   @stale_s 86_400
 
-  @doc "The Oban queues of backups: `backups`, one run at a time per node (13 §4 step 1)."
+  @doc """
+  The Oban queues of backups (`backups`, one run at a time per node, 13 §4 step 1) and the minute tick (schedules,
+  deep verification, download expiry, the default plan).
+  """
   @spec jobs() :: keyword
-  def jobs, do: [queues: [backups: 1]]
+  def jobs, do: [queues: [backups: 1], crontab: [Tick.cron()]]
 
   @doc """
   The staging directory (`KET_BACKUP_STAGING_DIR`, default `<KET_DATA_DIR>/backups`): staging backups, `VACUUM
@@ -57,7 +85,7 @@ defmodule Ket.Backups do
   Validates and fills a backup request (string keys): `include` (`analytics` logical|native|skip, `objects`,
   `request_traces`, `keyring`), `compression` (`{algo: zstd 1-19 | gzip 1-9 | none}`), `encryption`
   (none|keyring|passphrase|keyring+passphrase, with `passphrase` ≥ 12 characters when one is a recipient),
-  `destination` (`{kind: staging}` or `{kind: local, path: <absolute dir>}`).
+  `destination` (`Ket.Backups.Destination.normalize/1`: staging, download, local or an integration).
   """
   @spec normalize(map) :: {:ok, map} | {:error, Ket.Error.t()}
   def normalize(input) do
@@ -100,8 +128,8 @@ defmodule Ket.Backups do
            ),
          :ok <- passphrase(spec),
          :ok <- keyring(spec),
-         :ok <- destination(destination),
-         do: {:ok, spec}
+         {:ok, destination} <- Destination.normalize(destination),
+         do: {:ok, %{spec | "destination" => destination}}
   end
 
   defp compression("none", _), do: :none
@@ -127,32 +155,20 @@ defmodule Ket.Backups do
 
   defp keyring(_spec), do: :ok
 
-  defp destination(%{"kind" => "staging"}), do: :ok
-
-  defp destination(%{"kind" => "local", "path" => path}) when is_binary(path),
-    do:
-      check(
-        Path.type(path) == :absolute and ".." not in Path.split(path),
-        "destination.path: an absolute directory"
-      )
-
-  defp destination(_),
-    do:
-      {:error,
-       Ket.Error.new(:invalid_input, "destination: {kind: staging} or {kind: local, path}")}
-
   defp check(true, _message), do: :ok
   defp check(_, message), do: {:error, Ket.Error.new(:invalid_input, message)}
 
   @doc """
   Records a backup of `scope` (`%{kind, org_id, project_id, env_id}`, prefixed ids) in the catalog as `running` and
-  queues its run. `spec` from `normalize/1`. Refused with `conflict` while another backup runs (13 §4).
+  queues its run. `spec` from `normalize/1` (or `Ket.Backups.Plans.spec/1`). Refused with `conflict` while another
+  backup runs (13 §4), unless `wait: true` (a scheduled run queues behind it). Opts: `source` (default manual),
+  `plan_id`, `wait`.
   """
-  @spec create(map, map, String.t()) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
-  def create(scope, spec, created_by) do
+  @spec create(map, map, String.t(), keyword) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
+  def create(scope, spec, created_by, opts \\ []) do
     id = Ket.ID.generate("bkp")
 
-    with :ok <- idle(),
+    with :ok <- if(opts[:wait], do: :ok, else: idle()),
          {:ok, args} <- job_args(id, spec) do
       row =
         Ket.Repo.insert!(%Backup{
@@ -161,7 +177,8 @@ defmodule Ket.Backups do
           project_id: scope[:project_id],
           env_id: scope[:env_id],
           scope: to_string(scope.kind),
-          source: "manual",
+          plan_id: opts[:plan_id],
+          source: opts[:source] || "manual",
           status: "running",
           destination: spec["destination"],
           started_at: DateTime.utc_now(),
@@ -200,9 +217,85 @@ defmodule Ket.Backups do
     end
   end
 
-  @doc "Runs a queued backup (the job's body; tests call it directly). Options: `Ket.Backups.Run.run/3`."
+  @doc """
+  Runs a queued backup (the job's body; tests call it directly): the file (`Ket.Backups.Run.run/3`, its options),
+  then delivery, verification, events and retention (`Ket.Backups.Lifecycle.after_run/4`; option `upload`).
+  A native analytics section goes to the integration destination (not to an HF bucket, 13 §3.5).
+  """
   @spec run(String.t(), map, keyword) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
-  defdelegate run(id, spec, opts \\ []), to: Run
+  def run(id, spec, opts \\ []) do
+    result =
+      case native_target(id, spec, opts) do
+        {:ok, opts} -> Run.run(id, spec, opts)
+        {:error, e} ->
+          fail(id, e.message)
+          {:error, e}
+      end
+
+    Lifecycle.after_run(result, id, spec, opts)
+  end
+
+  defp native_target(id, %{"include" => %{"analytics" => "native"}, "destination" => %{"kind" => "integration"} = d}, opts) do
+    row = Ket.Repo.get!(Backup, id)
+
+    with {:ok, s3} <- Destination.store(%{org_id: row.org_id, project_id: nil, env_id: nil}, d) do
+      if s3.profile == :hf do
+        {:error, Ket.Error.new(:invalid_input, "native analytics backups are not offered for Hugging Face buckets")}
+      else
+        url = S3.base_url(s3) <> if(s3.prefix == "", do: "", else: "/" <> s3.prefix)
+        target = %{url: url, access_key_id: s3.key, secret_access_key: s3.secret, region: s3.region}
+        {:ok, Keyword.put_new(opts, :native_target, target)}
+      end
+    end
+  end
+
+  defp native_target(_id, _spec, opts), do: {:ok, opts}
+
+  @doc "Starts a run of `plan` now (Op `backup_plans.run_now`, the scheduler): a catalog row and its job."
+  @spec run_plan(Ket.Backups.Plan.t(), String.t(), keyword) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
+  def run_plan(plan, created_by, opts \\ []) do
+    spec = Plans.spec(plan)
+
+    spec =
+      cond do
+        is_binary(opts[:passphrase]) -> Map.put(spec, "passphrase", opts[:passphrase])
+        plan.passphrase_enc != nil -> Map.put(spec, "plan_passphrase", true)
+        true -> spec
+      end
+
+    with :ok <- passphrase_at_hand(spec) do
+      create(Plans.scope(plan), spec, created_by,
+        source: opts[:source] || "manual",
+        plan_id: plan.id,
+        wait: opts[:wait]
+      )
+    end
+  end
+
+  defp passphrase_at_hand(%{"encryption" => e} = spec) when e in ["passphrase", "keyring+passphrase"] do
+    if spec["passphrase"] || spec["plan_passphrase"],
+      do: :ok,
+      else: {:error, Ket.Error.new(:invalid_input, "this plan stores no passphrase: pass passphrase")}
+  end
+
+  defp passphrase_at_hand(_spec), do: :ok
+
+  @doc "Queues a verification of catalog row `row` (`header`, `full` or `deep`), run on the `backups` queue."
+  @spec verify_later(Backup.t(), String.t()) :: :ok
+  def verify_later(row, level) do
+    {:ok, _} = Oban.insert(Verify.new(%{"backup_id" => row.id, "level" => level}))
+    :ok
+  end
+
+  @doc "Deletes a catalog row's file at its destination and marks it `deleted` (Op `backups.delete`)."
+  @spec delete(Backup.t()) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
+  def delete(%Backup{status: s}) when s in ["running", "uploading", "verifying"],
+    do: {:error, Ket.Error.new(:conflict, "the backup is still running")}
+
+  def delete(%Backup{} = row) do
+    with :ok <- Destination.delete(row, Destination.target(row)),
+         do: {:ok, row |> Ecto.Changeset.change(status: "deleted") |> Ket.Repo.update!()}
+  end
 
   @doc "Marks catalog row `id` failed with `message` (a run that could not start)."
   @spec fail(String.t(), String.t()) :: :ok
@@ -240,6 +333,7 @@ defmodule Ket.Backups do
     q = if s = filters[:scope], do: from(b in q, where: b.scope == ^s), else: q
     q = if s = filters[:status], do: from(b in q, where: b.status == ^s), else: q
     q = if e = filters[:env_id], do: from(b in q, where: b.env_id == ^e), else: q
+    q = if p = filters[:plan_id], do: from(b in q, where: b.plan_id == ^p), else: q
     Page.query(q, [desc: :started_at, desc: :id], limit, cursor)
   end
 
