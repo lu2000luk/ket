@@ -1244,7 +1244,23 @@ export const insights = {
       meta: { name: r.name, rows: r.rows, truncated: r.truncated },
     };
   },
-  async export(target: { insight?: string; dashboard?: string }, o: Obj = {}) {
+  async export(target: { insight?: string; dashboard?: string; report?: string }, o: Obj = {}) {
+    if (target.report) {
+      // a report run's frozen results as a file (reports.export, written within the call)
+      const r = await cur().call<ExportAnswer>("reports.export", {
+        id: target.report,
+        run_id: o.runId,
+        format: o.format,
+        theme: o.theme,
+        inline: true,
+      });
+      if (!r.content_base64)
+        throw new KetError(
+          "invalid_input",
+          `${r.name} is over 8 MiB: export it with the API instead`,
+        );
+      return { name: r.name, contentType: r.content_type, data: unb64(r.content_base64) };
+    }
     if (target.dashboard) {
       // a dashboard export runs in the background; wait writes it within the bridge call
       const r = await cur().call<ExportAnswer & { status: string; error?: string }>(

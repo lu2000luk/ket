@@ -31,6 +31,13 @@ export interface DeliveryOutcome {
   error?: string;
 }
 
+export interface ReportAttachments {
+  inline_charts?: boolean;
+  xlsx?: boolean;
+  csv?: boolean;
+  pdf?: boolean;
+}
+
 export type ReportSource = { dashboard: string } | { insights: string[] };
 
 export interface ReportRun {
@@ -64,6 +71,8 @@ export interface Report {
   params: ReportParams;
   delivery: Delivery[];
   narrative: boolean;
+  /** what runs send beyond the text (15 §6.8); null = chart images only */
+  attachments?: ReportAttachments | null;
   enabled: boolean;
   created_by: string;
   next_run_at: string | null;

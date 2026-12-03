@@ -40,6 +40,7 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "insights.run" => {"insights:read", {:op, "insights.run"}},
     "insights.export" => {"insights:read", {:op, "insights.export"}},
     "dashboards.export" => {"insights:read", {:op, "dashboards.export"}},
+    "reports.export" => {"insights:read", {:op, "reports.export"}},
     "sql.query" => {"sql:read", {:op, "sql.query"}},
     # per-connector grants are checked by the handler (03 §12.5)
     "appdb.query" => {nil, {Ket.Scripts.Bridge.AppDb, :query}},

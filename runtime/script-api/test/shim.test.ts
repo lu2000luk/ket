@@ -1262,4 +1262,29 @@ describe("insights (15 §10)", () => {
       variables: { date_from: "2026-01-01" },
     });
   });
+
+  test("a report export reads the reports.export file of the latest run", async () => {
+    const { env, seen } = fake(() => ({
+      ok: true,
+      data: {
+        status: "done",
+        name: "Weekly growth.xlsx",
+        content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        export_id: "exr_4",
+        run_id: "rpr_1",
+        content_base64: Buffer.from("PK").toString("base64"),
+      },
+    }));
+    g.crash.report = async () => {
+      const f = await g.insights.export({ report: "rpt_1" }, { format: "xlsx" });
+      return [f.name, new TextDecoder().decode(f.data)];
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual(["Weekly growth.xlsx", "PK"]);
+    expect(seen.find((s) => s.op === "reports.export")?.args).toMatchObject({
+      id: "rpt_1",
+      format: "xlsx",
+      inline: true,
+    });
+  });
 });

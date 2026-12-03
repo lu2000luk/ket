@@ -194,6 +194,7 @@ describe("reports list", () => {
       params: { window: "week" },
       delivery: [],
       narrative: false,
+      attachments: { inline_charts: true, xlsx: false, csv: false },
       enabled: true,
     });
     await waitFor(() => expect(r.router.state.location.pathname).toBe(`${BASE}/reports/rpt_new`));
@@ -224,6 +225,10 @@ describe("a frozen run", () => {
     expect(api.calls.some((c) => c.name === "insights.query" || c.name === "insights.run")).toBe(
       false,
     );
+
+    await r.user.click(r.getByRole("button", { name: "Export" }));
+    expect(await r.findByRole("menuitem", { name: "Export CSV" })).toBeTruthy();
+    await r.user.keyboard("{Escape}");
 
     await r.user.click(r.getByRole("button", { name: "Share" }));
     const dlg = await r.findByRole("dialog");

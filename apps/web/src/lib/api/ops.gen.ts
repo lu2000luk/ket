@@ -587,6 +587,7 @@ export const OPS = {
   "report_runs.view": ["GET", "/environments/{env_id}/shared/report-runs/{token}", "Read a shared report run (public)"],
   "reports.create": ["POST", "/environments/{env_id}/reports", "Create a scheduled report"],
   "reports.delete": ["DELETE", "/environments/{env_id}/reports/{id}", "Delete a scheduled report"],
+  "reports.export": ["POST", "/environments/{env_id}/reports/{id}/export", "Export a report run as a file"],
   "reports.get": ["GET", "/environments/{env_id}/reports/{id}", "Get a scheduled report"],
   "reports.list": ["GET", "/environments/{env_id}/reports", "List scheduled reports"],
   "reports.run_now": ["POST", "/environments/{env_id}/reports/{id}/run", "Run a scheduled report now"],

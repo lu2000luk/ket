@@ -11,10 +11,11 @@ defmodule Ket.Ops.ReportsTest do
 
   alias Ket.{Actor, Error, Ops, Secrets, Tenancy, Webhooks}
   alias Ket.AI.{Aliases, Providers}
+  alias Ket.Audit.Entry
   alias Ket.Insights.{Dashboards, Narrative, ReportRun, Reports}
   alias Ket.Ops.Reports.{Jobs, Runner}
   alias Ket.Ops.Reports.Runs.Shared
-  alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Tenancy.{Member, Membership, ProjectGrant}
   alias Oban.Job
 
   defmodule Fake do
@@ -28,9 +29,22 @@ defmodule Ket.Ops.ReportsTest do
       pid = Application.get_env(:ket, :reports_test_pid)
       send(pid, {:http, conn.request_path, conn.req_headers, body})
 
-      if conn.request_path == "/fail",
-        do: send_resp(conn, 500, "no"),
-        else: send_resp(conn, 200, "ok")
+      case conn.request_path do
+        "/fail" ->
+          send_resp(conn, 500, "no")
+
+        # the Slack Web API: an upload URL per file on this server, then ok
+        "/api/files.getUploadURLExternal" ->
+          name = URI.decode_query(body)["filename"]
+          url = "http://127.0.0.1:#{conn.port}/upload/#{URI.encode(name)}"
+          send_resp(conn, 200, Jason.encode!(%{ok: true, upload_url: url, file_id: "F" <> name}))
+
+        "/api/" <> _ ->
+          send_resp(conn, 200, ~s({"ok": true}))
+
+        _ ->
+          send_resp(conn, 200, "ok")
+      end
     end
   end
 
@@ -211,12 +225,24 @@ defmodule Ket.Ops.ReportsTest do
             {"params", %{"window" => "fortnight"}},
             {"delivery", [%{"kind" => "email", "to" => ["not an address"]}]},
             {"delivery", [%{"kind" => "slack", "secret" => "bad name!"}]},
-            {"delivery", [%{"kind" => "pigeon"}]}
+            {"delivery", [%{"kind" => "pigeon"}]},
+            {"attachments", %{"zip" => true}},
+            {"attachments", %{"xlsx" => "yes"}}
           ] do
         assert {:error, %Error{code: :invalid_input}} =
                  op(c, "reports.create", Map.put(base, field, value)),
                "#{field}: #{inspect(value)}"
       end
+
+      assert {:error, %Error{code: :unavailable, message: "pdf attachments need" <> _}} =
+               op(c, "reports.create", Map.put(base, "attachments", %{"pdf" => true}))
+
+      assert {:ok, %{attachments: %{"xlsx" => true, "csv" => true}}} =
+               op(
+                 c,
+                 "reports.create",
+                 Map.put(base, "attachments", %{"xlsx" => true, "csv" => true})
+               )
 
       assert {:ok, %{source: %{"insights" => [_, _]}}} =
                op(
@@ -482,6 +508,197 @@ defmodule Ket.Ops.ReportsTest do
     end
   end
 
+  describe "files and PII (15 §6.8, #290)" do
+    test "charts go inline in email, XLSX and CSV attach; a Slack bot uploads them, webhooks get signed links",
+         c do
+      {:ok, e} =
+        Webhooks.create_endpoint(%{org_id: c.org.id, env_id: c.env.id}, %{
+          url: c.base <> "/hook",
+          events: [hd(Webhooks.event_types())]
+        })
+
+      {:ok, _} =
+        Secrets.create(
+          %{org_id: c.org.id, project_id: c.p.id},
+          %{name: "opsBot", values: %{c.env.id => "xoxb-test"}},
+          "test"
+        )
+
+      {port, smtp} = smtp_server(self())
+
+      Application.put_env(
+        :ket,
+        Ket.Alerts,
+        allow_hosts: ["127.0.0.1"],
+        slack_api: c.base <> "/api",
+        smtp_url: "smtp://127.0.0.1:#{port}?from=reports@ket.example"
+      )
+
+      r =
+        report!(c, %{
+          "attachments" => %{"xlsx" => true, "csv" => true},
+          "delivery" => [
+            %{"kind" => "slack", "secret" => "opsBot", "channel" => "C123"},
+            %{"kind" => "webhook", "whk" => e.id},
+            %{"kind" => "email", "to" => [c.owner.id, "team@acme.test"]}
+          ]
+        })
+
+      {:ok, run} = ReportRun.start(r, "manual", DateTime.utc_now())
+
+      assert {:ok, %ReportRun{status: "delivered"} = done} =
+               Runner.run(run, run_tile: stub(self()), chart: chart())
+
+      # two charts (Orders, Signups), the workbook and the CSV zip
+      assert [
+               %{"name" => "chart-1.svg", "inline" => true},
+               %{"name" => "chart-2.svg"},
+               %{"name" => "Weekly growth.xlsx", "inline" => false},
+               %{"name" => "Weekly growth.zip"}
+             ] = done.summary["files"]
+
+      assert_receive {:http, "/api/chat.postMessage", headers, _}, 5_000
+      assert {"authorization", "Bearer xoxb-test"} in headers
+
+      for name <- ["chart-1.svg", "chart-2.svg", "Weekly%20growth.xlsx", "Weekly%20growth.zip"] do
+        assert_receive {:http, "/upload/" <> ^name, _, _}, 5_000
+      end
+
+      assert_receive {:http, "/api/files.completeUploadExternal", _, done_body}, 5_000
+      form = URI.decode_query(done_body)
+      assert form["channel_id"] == "C123"
+      assert [%{"id" => "Fchart-1.svg", "title" => "Orders"} | _] = Jason.decode!(form["files"])
+
+      assert_receive {:http, "/hook", _, hook}, 5_000
+      assert %{"files" => [f1 | _] = files} = Jason.decode!(hook)
+      assert length(files) == 4
+      assert %{"name" => "chart-1.svg", "content_type" => "image/svg+xml"} = f1
+      assert f1["url"] =~ "/api/v1/objects/"
+
+      assert_receive {:smtp, _lines, mail}, 5_000
+      Task.await(smtp)
+      assert mail =~ "multipart/mixed"
+      assert mail =~ "multipart/related"
+      assert mail =~ "Content-ID: <chart-1.svg>"
+      assert mail =~ ~s(src="cid:chart-1.svg")
+      assert mail =~ ~s(Content-Disposition: attachment; filename="Weekly growth.xlsx")
+      assert mail =~ "Orders: 1,234"
+    end
+
+    test "masked for a Slack delivery; reports.export masks for callers without pii:read", c do
+      {:ok, _, _} = Ket.Events.update_property(c.p.id, "email", %{pii: "hash"})
+
+      {:ok, by_email} =
+        Ops.run("insights.create", c.actor, %{
+          "project_id" => c.p.id,
+          "name" => "ByEmail",
+          "query" => %{
+            "kind" => "trends",
+            "series" => [%{"event" => "signup", "math" => "total"}],
+            "breakdown" => %{"scope" => "event", "prop" => "email"},
+            "date_range" => %{"from" => "-30d"}
+          }
+        })
+
+      {:ok, emails} =
+        Ops.run("insights.create", c.actor, %{
+          "project_id" => c.p.id,
+          "name" => "Emails",
+          "query" => %{"kind" => "sql", "query" => "SELECT email, count() AS n FROM events"}
+        })
+
+      source = %{"insights" => [by_email.id, emails.id]}
+
+      slack =
+        report!(c, %{
+          "source" => source,
+          "delivery" => [%{"kind" => "slack", "secret" => "opsSlack"}]
+        })
+
+      mail =
+        report!(c, %{
+          "source" => source,
+          "delivery" => [%{"kind" => "email", "to" => [c.owner.id]}]
+        })
+
+      Application.put_env(:ket, Ket.Alerts,
+        allow_hosts: ["127.0.0.1"],
+        smtp_url: "smtp://127.0.0.1:1"
+      )
+
+      {:ok, run} = ReportRun.start(slack, "manual", DateTime.utc_now())
+
+      assert {:ok, %ReportRun{status: "delivered"} = done} =
+               Runner.run(run, run_tile: pii_stub(), chart: chart())
+
+      assert done.summary["masked"] == true
+
+      assert_receive {:http, "/slack", _, body}, 5_000
+      text = Jason.decode!(body)["text"]
+      assert text =~ "|chart-1.svg>"
+      refute text =~ "a@x.com"
+
+      assert {:ok, %{frozen: %{"masked" => true, "tiles" => [t1, t2]}}} =
+               op(c, "report_runs.get", %{"id" => slack.id, "run_id" => run.id})
+
+      assert %{
+               "result" => %{
+                 "series" => [%{"breakdown" => "[pii 1]"}, %{"breakdown" => "[pii 2]"}]
+               }
+             } = t1
+
+      assert %{"result" => %{"rows" => [["[pii 1]", 1], ["[pii 2]", 2], ["[pii 1]", 3]]}} = t2
+
+      # the owner and an owner recipient hold pii:read: frozen as is (the SMTP target is down: the run fails,
+      # the results are stored)
+      {:ok, run2} = ReportRun.start(mail, "manual", DateTime.utc_now())
+      assert {:ok, %ReportRun{} = done2} = Runner.run(run2, run_tile: pii_stub(), chart: chart())
+      assert done2.summary["masked"] == false
+
+      assert {:ok, %{status: "done", masked: false, name: "Weekly growth.zip", url: url} = out} =
+               op(c, "reports.export", %{"id" => mail.id, "format" => "csv", "inline" => true})
+
+      assert out.run_id == run2.id
+      assert url =~ "/api/v1/objects/"
+      assert csv_of(out) =~ "a@x.com"
+
+      viewer = Repo.insert!(%Member{email: "viewer@acme.test"})
+      Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: viewer.id, role: "viewer"})
+      va = %Actor{kind: :member, id: viewer.id, org_id: c.org.id, request_id: "req-2"}
+
+      assert {:ok, %{masked: true} = vout} =
+               Ops.run("reports.export", va, %{
+                 "env_id" => c.env.id,
+                 "id" => mail.id,
+                 "run_id" => run2.id,
+                 "format" => "csv",
+                 "inline" => true
+               })
+
+      refute csv_of(vout) =~ "a@x.com"
+      assert csv_of(vout) =~ "[pii 1]"
+
+      assert {:ok, %{content_type: "application/vnd.openxmlformats" <> _, tiles: 2}} =
+               op(c, "reports.export", %{"id" => mail.id, "format" => "xlsx"})
+
+      assert {:error, %Error{code: :unavailable}} =
+               op(c, "reports.export", %{"id" => mail.id, "format" => "pdf"})
+
+      other = report!(c)
+
+      assert {:error, %Error{code: :not_found}} =
+               op(c, "reports.export", %{"id" => other.id, "format" => "xlsx"})
+
+      assert [%{changes: %{"format" => [nil, "csv"]}} | _] =
+               Repo.all(
+                 from(a in Entry,
+                   where: a.op == "read:reports.export" and a.env_id == ^c.env.id,
+                   order_by: [asc: a.inserted_at]
+                 )
+               )
+    end
+  end
+
   describe "narrative" do
     test "the AI summary goes through the proxy and its numbers are validated", c do
       answer = "Signups reached 1,240, up 24% on the previous period; orders hit 1.2k."
@@ -672,6 +889,38 @@ defmodule Ket.Ops.ReportsTest do
 
       assert :error = ReportRun.shared(c.env.id, token2)
     end
+  end
+
+  # the render worker's stand-in: one small SVG per tile
+  defp chart, do: fn _spec, _result -> {:ok, ~s(<svg xmlns="http://www.w3.org/2000/svg"/>)} end
+
+  # a breakdown on the PII-tagged `email` and a SQL column named `email`
+  defp pii_stub do
+    fn ins, _tile, _ctx ->
+      case ins.name do
+        "ByEmail" ->
+          {:ok,
+           %{
+             kind: "trends",
+             series: [
+               %{label: "signup", breakdown: "a@x.com", total: 3, data: []},
+               %{label: "signup", breakdown: "b@x.com", total: 2, data: []}
+             ]
+           }}
+
+        "Emails" ->
+          {:ok,
+           %{
+             columns: [%{name: "email", type: "String"}, %{name: "n", type: "UInt64"}],
+             rows: [["a@x.com", 1], ["b@x.com", 2], ["a@x.com", 3]]
+           }}
+      end
+    end
+  end
+
+  defp csv_of(out) do
+    {:ok, files} = :zip.unzip(Base.decode64!(out.content_base64), [:memory])
+    Enum.map_join(files, "\n", fn {_name, bin} -> bin end)
   end
 
   defp dispatch(conn), do: KetWeb.PathDispatch.call(conn, KetWeb.PathDispatch.init([]))
