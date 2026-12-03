@@ -361,8 +361,32 @@ defmodule Ket.Crashes.Alerts do
 
       # a failed insert must not throttle the retry for a whole interval
       if Enum.any?(results, &(&1 != :ok)), do: unfire({rule.id, issue.id})
+      incident(cfg, rule, base)
     end
   end
+
+  # 12 §4.1: the alert is also an incident (source crash_rule, one open per issue) in the shared incident list
+  defp incident(cfg, rule, args) do
+    Ket.AlertRules.open_external(%{
+      source: "crash_rule",
+      rule_id: rule.id,
+      org_id: cfg.org_id,
+      project_id: cfg.project_id,
+      env_id: cfg.env_id,
+      dedup_key: args["issue_id"],
+      severity: priority_severity(args["priority"]),
+      title: "#{args["short_id"]} #{args["title"]}",
+      summary: Enum.join(args["reasons"] || [], ", "),
+      labels: %{"issue" => args["issue_id"], "rule" => rule.name}
+    })
+  rescue
+    e -> Logger.warning("crash alerts: incident not recorded: #{Exception.message(e)}")
+  end
+
+  defp priority_severity(5), do: "critical"
+  defp priority_severity(4), do: "error"
+  defp priority_severity(3), do: "warning"
+  defp priority_severity(_), do: "info"
 
   # only an attaching Discord action carries the crash text: Oban args outlive erasure and retention
   defp with_content(args, %{"type" => "discord"} = a, r) do
@@ -437,12 +461,20 @@ defmodule Ket.Crashes.Alerts do
 
   # -- resolve and test
 
-  @doc "Sends PagerDuty `resolve` events for `issue` through every enabled rule of the env with a PagerDuty action."
+  @doc """
+  Sends `resolve` events for `issue` through every PagerDuty and integration action of the env's enabled rules (12
+  §4.1: only alert sinks act on them) and resolves the issue's crash incidents.
+  """
   @spec resolved(String.t(), Issue.t()) :: :ok
   def resolved(env_id, issue) do
     case AlertRules.get(env_id) do
-      %{rules: rules, slug: slug} ->
-        for rule <- rules, {%{"type" => "pagerduty"}, i} <- Enum.with_index(rule.actions) do
+      %{rules: rules, slug: slug} = cfg ->
+        resolve_incident(cfg, issue)
+
+        # integration actions get the resolve too: alert sinks resolve natively, other channels skip it
+        for rule <- rules,
+            {%{"type" => t}, i} <- Enum.with_index(rule.actions),
+            t in ["pagerduty", "integration"] do
           insert(
             Notify.new(%{
               "env_id" => env_id,
@@ -461,6 +493,12 @@ defmodule Ket.Crashes.Alerts do
       nil ->
         :ok
     end
+  end
+
+  defp resolve_incident(cfg, issue) do
+    Ket.AlertRules.resolve_external(cfg.org_id, "crash_rule", issue.id)
+  rescue
+    e -> Logger.warning("crash alerts: incident not resolved: #{Exception.message(e)}")
   end
 
   @doc """
