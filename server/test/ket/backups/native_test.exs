@@ -26,10 +26,10 @@ defmodule Ket.Backups.NativeTest do
 
   test "Doris: the repository on the destination, then BACKUP SNAPSHOT" do
     assert Analytics.native_sql(:doris, "ket`db", @target, "bkp_x") == [
-             "CREATE REPOSITORY IF NOT EXISTS `ket_backups` WITH S3 ON LOCATION \"s3://ket-backups/prod\" " <>
-               "PROPERTIES (\"s3.endpoint\" = \"https://s3.example.com\", \"s3.region\" = \"eu-west-1\", " <>
-               "\"s3.access_key\" = \"AKIDEXAMPLE\", \"s3.secret_key\" = \"se'cr\\\"et\", " <>
-               "\"use_path_style\" = \"true\")",
+             ~s(CREATE REPOSITORY IF NOT EXISTS `ket_backups` WITH S3 ON LOCATION "s3://ket-backups/prod" ) <>
+               ~s|PROPERTIES ("s3.endpoint" = "https://s3.example.com", "s3.region" = "eu-west-1", | <>
+               ~S|"s3.access_key" = "AKIDEXAMPLE", "s3.secret_key" = "se'cr\"et", | <>
+               ~s|"use_path_style" = "true")|,
              "BACKUP SNAPSHOT `ketdb`.`bkp_x` TO `ket_backups`"
            ]
   end

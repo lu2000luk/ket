@@ -213,7 +213,8 @@ defmodule Ket.Ops.Backups.Create do
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Map.put(Ket.Ops.Backups.Schemas.backup(), :title, "Backup"))
+    alias Ket.Ops.Backups.Schemas
+    OpenApiSpex.schema(Map.put(Schemas.backup(), :title, "Backup"))
   end
 
   use Ket.Op,
@@ -351,7 +352,7 @@ defmodule Ket.Ops.Backups.List do
       title: "BackupsListOutput",
       type: :object,
       properties: %{
-        backups: %Schema{type: :array, items: Ket.Ops.Backups.Schemas.backup()},
+        backups: %Schema{type: :array, items: Schemas.backup()},
         next: Page.next()
       },
       required: [:backups, :next]

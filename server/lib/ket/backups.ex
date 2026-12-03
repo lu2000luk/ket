@@ -31,6 +31,7 @@ defmodule Ket.Backups do
 
   alias Ket.Backups.{Backup, Codec, Run}
   alias Ket.Backups.Jobs.Create
+  alias Ket.Repo.Page
 
   @scopes ~w(instance org project env)
   @encryptions ~w(none keyring passphrase keyring+passphrase)
@@ -239,7 +240,7 @@ defmodule Ket.Backups do
     q = if s = filters[:scope], do: from(b in q, where: b.scope == ^s), else: q
     q = if s = filters[:status], do: from(b in q, where: b.status == ^s), else: q
     q = if e = filters[:env_id], do: from(b in q, where: b.env_id == ^e), else: q
-    Ket.Repo.Page.query(q, [desc: :started_at, desc: :id], limit, cursor)
+    Page.query(q, [desc: :started_at, desc: :id], limit, cursor)
   end
 
   @doc "The scopes a backup can have."

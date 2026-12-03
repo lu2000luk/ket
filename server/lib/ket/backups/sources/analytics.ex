@@ -19,6 +19,7 @@ defmodule Ket.Backups.Sources.Analytics do
 
   alias Ket.Analytics.{Migrate, Schema}
   alias Ket.Backups.Sample
+  alias Ket.Ingest.WAL.Log
 
   @fuzzy_fill 0.5
 
@@ -96,9 +97,9 @@ defmodule Ket.Backups.Sources.Analytics do
   def wal_fill do
     max = Application.get_env(:ket, :boot, [])[:wal_max_bytes] || 20 * 1024 * 1024 * 1024
 
-    case Ket.Ingest.WAL.Log.oldest() do
+    case Log.oldest() do
       nil -> 0.0
-      pos -> Ket.Ingest.WAL.Log.bytes_between(pos) / max
+      pos -> Log.bytes_between(pos) / max
     end
   rescue
     _ -> 0.0

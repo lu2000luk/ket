@@ -15,8 +15,8 @@ defmodule Ket.Backups.Sources.Objects do
       encrypted payload only (13 §5.9; the run refuses it without a passphrase recipient).
   """
 
-  alias Ket.Backups.Tables
   alias Ket.Backups.Sources.AppDB
+  alias Ket.Backups.Tables
 
   @doc """
   The keys an object section copies, `{keys, missing}`: listed keys plus referenced ones; `missing` are referenced

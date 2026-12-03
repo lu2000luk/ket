@@ -4,8 +4,8 @@ defmodule Ket.Backups.AnalyticsTest do
   # env_id, under the write freeze, and the 50 % WAL fallback that lifts it early and marks the run fuzzy.
   use Ket.AnalyticsCase, repo: true
 
-  alias Ket.{Backups, Tenancy}
   alias Ket.Analytics.{Freeze, Migrate, Schema}
+  alias Ket.{Backups, Tenancy}
   alias Ket.Backups.{Backup, Format}
   alias Ket.QueryFixture, as: Q
   alias Ket.Test.BackupFixtures, as: F

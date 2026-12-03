@@ -4,15 +4,17 @@ defmodule Ket.Ops.BackupsOpsTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
+  alias Ket.Backups.Format
   alias Ket.Backups.Jobs.Create
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
+  alias Ket.Test.BackupFixtures
 
   setup do
     opts = Ket.Jobs.options(false, Ket.Application.jobs())
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
 
     prev = Application.get_env(:ket, Ket.Backups)
-    staging = Ket.Test.BackupFixtures.staging()
+    staging = BackupFixtures.staging()
     Application.put_env(:ket, Ket.Backups, staging_dir: staging)
 
     on_exit(fn ->
@@ -113,7 +115,7 @@ defmodule Ket.Ops.BackupsOpsTest do
     assert got.status == "ok" and got.header["encrypted"] == true
 
     path = Path.join(c.staging, got.location)
-    assert {:ok, %{deep: true}} = Ket.Backups.Format.verify(path, deep: true, passphrase: pw)
+    assert {:ok, %{deep: true}} = Format.verify(path, deep: true, passphrase: pw)
   end
 
   test "instance scope and local destinations need instance admin; scopes are checked", c do

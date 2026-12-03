@@ -12,7 +12,7 @@ defmodule Ket.Backups.Run do
 
   alias Ket.Analytics.{Freeze, Migrate}
   alias Ket.Backups.{Backup, Format}
-  alias Ket.Backups.Sources.{AppDB, Analytics, Objects}
+  alias Ket.Backups.Sources.{Analytics, AppDB, Objects}
 
   @doc """
   Runs the backup of catalog row `id` with `spec` (`Ket.Backups.normalize/1`; `passphrase` in it when a passphrase
@@ -85,64 +85,106 @@ defmodule Ket.Backups.Run do
     analytics? = mode != "skip" and analytics_running?(opts)
     if analytics?, do: freeze(row.id, state)
 
-    opts = Keyword.put_new(opts, :staging_dir, Ket.Backups.staging_dir(opts))
+    opts =
+      opts
+      |> Keyword.put_new(:staging_dir, Ket.Backups.staging_dir(opts))
+      |> Keyword.put(:id, row.id)
 
-    AppDB.with_snapshot(Keyword.put(opts, :id, row.id), fn snap ->
-      # a Postgres snapshot transaction is read-only (a sandboxed test transaction is not)
-      read_only = snap.kind == :postgres and snap.snapshot_id != nil
+    run = %{
+      row: row,
+      spec: spec,
+      file: file,
+      state: state,
+      opts: opts,
+      mode: mode,
+      analytics?: analytics?
+    }
 
-      Agent.update(
-        state,
-        &%{&1 | consistency: snap.consistency, reason: snap.reason, read_only: read_only}
-      )
+    AppDB.with_snapshot(opts, &in_snapshot(run, &1))
+  end
 
-      scope = scope(row)
+  defp in_snapshot(run, snap) do
+    # a Postgres snapshot transaction is read-only (a sandboxed test transaction is not)
+    read_only = snap.kind == :postgres and snap.snapshot_id != nil
 
-      with {:ok, sets, env_ids} <- AppDB.scope_sets(snap, raw_scope(scope)),
-           {:ok, specs} <- AppDB.plan(snap, scope.kind),
-           {:ok, native} <- native(mode, scope, opts, row.id) do
-        Agent.update(state, &%{&1 | native: native})
-        version = AppDB.schema_version(snap)
-        columns = Map.new(specs, fn s -> {s.name, Enum.map(s.columns, &elem(&1, 0))} end)
-        actx = %{snap: snap, sets: sets, scope_kind: scope.kind, version: version, specs: specs}
+    Agent.update(
+      run.state,
+      &%{&1 | consistency: snap.consistency, reason: snap.reason, read_only: read_only}
+    )
 
-        {keys, missing} =
-          if Map.get(spec["include"] || %{}, "objects", true),
-            do: Objects.keys(%{snap: snap, sets: sets, scope: scope, columns: columns}),
-            else: {[], []}
+    scope = scope(run.row)
 
-        Agent.update(state, &%{&1 | missing: missing})
+    with {:ok, sets, env_ids} <- AppDB.scope_sets(snap, raw_scope(scope)),
+         {:ok, specs} <- AppDB.plan(snap, scope.kind),
+         {:ok, native} <- native(run.mode, scope, run.opts, run.row.id) do
+      Agent.update(run.state, &%{&1 | native: native})
 
-        anctx = %{
-          side: opts[:analytics] || node_side(),
-          env_ids: env_ids,
-          mode: if(analytics? and native == nil, do: mode, else: "skip"),
-          release: &release_freeze(state, &1),
-          wal_fill: opts[:wal_fill] || (&Analytics.wal_fill/0)
-        }
+      ctx = %{
+        snap: snap,
+        scope: scope,
+        sets: sets,
+        env_ids: env_ids,
+        specs: specs,
+        native: native
+      }
 
-        entries =
-          [
-            Stream.map(AppDB.entries(actx), &counted(&1, state)),
-            Stream.map(Analytics.entries(anctx), &counted(&1, state)),
-            keys
-            |> Objects.entries(&missing(state, &1), &bytes(state, &1))
-            |> Stream.each(fn _ -> Agent.update(state, &%{&1 | objects: &1.objects + 1}) end),
-            if(scope.kind == :instance, do: [Objects.config_entry()], else: []),
-            if(spec["include"]["keyring"], do: [Objects.keyring_entry()], else: [])
-          ]
-          |> Stream.concat()
+      write_file(run, ctx)
+    end
+  end
 
-        Format.write(file, entries,
-          backup_id: row.id,
-          compression: compression(spec["compression"]),
-          recipients: recipients(spec),
-          header: fn -> header(scope, snap, version, mode, native, spec, state) end,
-          manifest: fn -> manifest(scope, snap, env_ids, native, state) end
-        )
-        |> then(&with({:ok, header} <- &1, do: {:ok, header, snap}))
-      end
-    end)
+  defp write_file(%{state: state, spec: spec} = run, ctx) do
+    version = AppDB.schema_version(ctx.snap)
+
+    actx = %{
+      snap: ctx.snap,
+      sets: ctx.sets,
+      scope_kind: ctx.scope.kind,
+      version: version,
+      specs: ctx.specs
+    }
+
+    {keys, missing} = object_keys(spec, ctx)
+    Agent.update(state, &%{&1 | missing: missing})
+
+    entries =
+      [
+        Stream.map(AppDB.entries(actx), &counted(&1, state)),
+        Stream.map(Analytics.entries(analytics_ctx(run, ctx)), &counted(&1, state)),
+        keys
+        |> Objects.entries(&missing(state, &1), &bytes(state, &1))
+        |> Stream.each(fn _ -> Agent.update(state, &%{&1 | objects: &1.objects + 1}) end),
+        if(ctx.scope.kind == :instance, do: [Objects.config_entry()], else: []),
+        if(spec["include"]["keyring"], do: [Objects.keyring_entry()], else: [])
+      ]
+      |> Stream.concat()
+
+    Format.write(run.file, entries,
+      backup_id: run.row.id,
+      compression: compression(spec["compression"]),
+      recipients: recipients(spec),
+      header: fn -> header(ctx, version, run.mode, spec, state) end,
+      manifest: fn -> manifest(ctx, state) end
+    )
+    |> then(&with({:ok, header} <- &1, do: {:ok, header, ctx.snap}))
+  end
+
+  defp object_keys(spec, ctx) do
+    if Map.get(spec["include"] || %{}, "objects", true) do
+      columns = Map.new(ctx.specs, fn s -> {s.name, Enum.map(s.columns, &elem(&1, 0))} end)
+      Objects.keys(%{snap: ctx.snap, sets: ctx.sets, scope: ctx.scope, columns: columns})
+    else
+      {[], []}
+    end
+  end
+
+  defp analytics_ctx(run, ctx) do
+    %{
+      side: run.opts[:analytics] || node_side(),
+      env_ids: ctx.env_ids,
+      mode: if(run.analytics? and ctx.native == nil, do: run.mode, else: "skip"),
+      release: &release_freeze(run.state, &1),
+      wal_fill: run.opts[:wal_fill] || (&Analytics.wal_fill/0)
+    }
   end
 
   # the node's own pools, its boot config naming the database
@@ -280,7 +322,7 @@ defmodule Ket.Backups.Run do
     end)
   end
 
-  defp header(scope, snap, version, mode, native, spec, state) do
+  defp header(%{scope: scope, snap: snap, native: native}, version, mode, spec, state) do
     s = Agent.get(state, & &1)
     {app_tables, app_rows} = Map.get(s.counts, "app_db", {0, 0})
     {an_tables, an_rows} = Map.get(s.counts, "analytics", {0, 0})
@@ -318,7 +360,7 @@ defmodule Ket.Backups.Run do
     }
   end
 
-  defp manifest(scope, snap, env_ids, native, state) do
+  defp manifest(%{scope: scope, snap: snap, env_ids: env_ids, native: native}, state) do
     s = Agent.get(state, & &1)
 
     %{

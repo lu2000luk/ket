@@ -20,6 +20,7 @@ defmodule Ket.Backups.Sources.AppDB do
   """
 
   alias Ket.Backups.{Sample, Tables}
+  alias Ket.Ingest.WAL.Log
   alias Ket.Migrate.AppDB.{Conn, Copy}
 
   @batch 2_000
@@ -146,7 +147,7 @@ defmodule Ket.Backups.Sources.AppDB do
 
   # disksup runs `df`, which can hang on a slow mount: unknown after 2 s (VACUUM INTO then fails by itself)
   defp free(dir) do
-    task = Task.async(fn -> Ket.Ingest.WAL.Log.disksup_free(dir) end)
+    task = Task.async(fn -> Log.disksup_free(dir) end)
 
     case Task.yield(task, 2_000) || Task.shutdown(task, :brutal_kill) do
       {:ok, free} -> free
@@ -223,37 +224,27 @@ defmodule Ket.Backups.Sources.AppDB do
   def scope_sets(_snap, %{kind: :instance}), do: {:ok, nil, :all}
 
   def scope_sets(%{conn: conn}, scope) do
-    {level, id} =
-      case scope.kind do
-        :org -> {:org, scope.org_id}
-        :project -> {:project, scope.project_id}
-        :env -> {:env, scope.env_id}
-      end
-
+    level = scope.kind
+    id = Map.fetch!(scope, %{org: :org_id, project: :project_id, env: :env_id}[level])
     table = %{org: "orgs", project: "projects", env: "environments"}[level]
 
     if ids(conn, "SELECT id FROM #{table} WHERE id = #{lit(conn, id)}") == [] do
       {:error, Ket.Error.new(:not_found, "the backup's #{level} does not exist")}
     else
-      projects =
-        case level do
-          :org -> ids(conn, "SELECT id FROM projects WHERE org_id = #{lit(conn, id)}")
-          :project -> [id]
-          :env -> []
-        end
-
-      envs = if level == :env, do: [id], else: envs_of(conn, projects)
-      orgs = if level == :org, do: [id], else: []
-
-      sets = %{
-        org: Enum.map(orgs, &lit(conn, &1)),
-        project: Enum.map(projects, &lit(conn, &1)),
-        env: Enum.map(envs, &lit(conn, &1))
-      }
-
-      {:ok, sets, envs}
+      {orgs, projects, envs} = below(conn, level, id)
+      lits = &Enum.map(&1, fn x -> lit(conn, x) end)
+      {:ok, %{org: lits.(orgs), project: lits.(projects), env: lits.(envs)}, envs}
     end
   end
+
+  # the org, project and env ids of a scope: an env backup holds no project- or org-level rows
+  defp below(conn, :org, id) do
+    projects = ids(conn, "SELECT id FROM projects WHERE org_id = #{lit(conn, id)}")
+    {[id], projects, envs_of(conn, projects)}
+  end
+
+  defp below(conn, :project, id), do: {[], [id], envs_of(conn, [id])}
+  defp below(_conn, :env, id), do: {[], [], [id]}
 
   defp envs_of(_conn, []), do: []
 

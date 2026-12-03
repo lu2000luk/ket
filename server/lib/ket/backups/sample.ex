@@ -34,7 +34,7 @@ defmodule Ket.Backups.Sample do
     %{s | hash: hash, seen: seen}
   end
 
-  @doc "The `sample` map of `ENTRY_END`: `%{\"n\" => rows sampled, \"sha256\" => \"sha256:<hex>\"}`."
+  @doc ~s(The `sample` map of `ENTRY_END`: `%{"n" => rows sampled, "sha256" => "sha256:<hex>"}`.)
   @spec finish(t) :: map
   def finish(s),
     do: %{
