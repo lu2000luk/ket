@@ -84,7 +84,7 @@ function LogsPage() {
     {
       key: "severity",
       label: t("otel.min_severity"),
-      options: SEVERITIES.map((s) => ({ value: s, label: s })),
+      options: SEVERITIES.map((s) => ({ value: s, label: `≥ ${s}` })),
     },
     {
       key: "service",

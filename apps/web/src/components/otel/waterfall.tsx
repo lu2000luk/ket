@@ -5,7 +5,7 @@
 // shortcut: every row renders (no virtualization); a 5000-span trace is the cap, virtualize if that gets slow.
 import { Link, useParams } from "@tanstack/react-router";
 import { Bot, ChevronRight, ScrollText } from "lucide-react";
-import { type KeyboardEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Mono } from "@/components/ai-obs/parts";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
@@ -22,6 +22,7 @@ import {
 import { t } from "@/lib/i18n";
 import {
   fmtDuration,
+  labelSide,
   nsToMs,
   type Span,
   serviceColors,
@@ -48,6 +49,15 @@ export function Waterfall({ trace }: { trace: Trace }) {
     return m;
   }, [trace.ai_requests]);
   const list = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const [trackPx, setTrackPx] = useState(600);
+  useEffect(() => {
+    const el = track.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setTrackPx(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const toggle = (id: string, on?: boolean) =>
     setCollapsed((c) => {
       const next = new Set(c);
@@ -76,7 +86,7 @@ export function Waterfall({ trace }: { trace: Trace }) {
 
   return (
     <div className="min-w-0 overflow-x-auto rounded-xl border bg-card">
-      <div className="min-w-[44rem]">
+      <div className="min-w-[36rem]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-meta text-muted-foreground">
           {[...colors].map(([svc, i]) => (
             <span key={svc} className="inline-flex min-w-0 items-center gap-1.5">
@@ -91,7 +101,7 @@ export function Waterfall({ trace }: { trace: Trace }) {
         </div>
         <div className="sticky top-0 z-10 grid grid-cols-[minmax(14rem,34%)_minmax(0,1fr)] border-b bg-gray-200 text-meta text-muted-foreground">
           <div className="flex h-8 items-center px-4 font-medium">{t("otel.span")}</div>
-          <div className="relative h-8 me-4">
+          <div ref={track} className="relative h-8 me-4">
             {ticks(totalMs).map((v) => (
               <span
                 key={v}
@@ -108,6 +118,7 @@ export function Waterfall({ trace }: { trace: Trace }) {
             const s = r.span;
             const err = s.status === "error";
             const air = ai.get(s.span_id);
+            const side = labelSide(r.left, r.width, trackPx);
             return (
               <div
                 key={s.span_id}
@@ -193,16 +204,16 @@ export function Waterfall({ trace }: { trace: Trace }) {
                       background: err ? "var(--destructive)" : color(colors.get(s.service)),
                     }}
                   />
-                  {/* after the bar; before it when the bar ends late; at its start when it spans almost the whole trace */}
+                  {/* after the bar when the label fits there, else before it, else inside its start */}
                   <span
                     className={cn(
                       "absolute top-1/2 -translate-y-1/2 whitespace-nowrap px-1.5 text-micro tabular-nums",
-                      r.left + r.width > 70 && r.left < 12 ? "text-white" : "text-muted-foreground",
+                      side === "inside" ? "text-white" : "text-muted-foreground",
                     )}
                     style={
-                      r.left + r.width <= 70
+                      side === "after"
                         ? { left: `${r.left + r.width}%` }
-                        : r.left < 12
+                        : side === "inside"
                           ? { left: `${r.left}%` }
                           : { right: `${100 - r.left}%` }
                     }
@@ -279,9 +290,7 @@ function SpanDrawer({
                   { label: t("otel.kind"), value: span.kind },
                   {
                     label: t("otel.status"),
-                    value: span.status_message
-                      ? `${span.status} · ${span.status_message}`
-                      : span.status,
+                    value: span.status,
                   },
                   { label: t("otel.offset"), value: `+${fmtDuration(nsToMs(span.offset_ns))}` },
                   { label: t("otel.duration"), value: fmtDuration(nsToMs(span.duration_ns)) },

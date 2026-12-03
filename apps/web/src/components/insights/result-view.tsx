@@ -84,10 +84,14 @@ interface Props {
   height?: number;
 }
 
-const named = (s: { label: string; breakdown: string | null }) =>
-  s.breakdown == null
-    ? s.label
-    : `${s.label} · ${s.breakdown === "" ? t("insights.none_value") : s.breakdown}`;
+const named = (s: { label: string; breakdown: string | null }) => {
+  if (s.breakdown == null) return s.label;
+  const b = s.breakdown === "" ? t("insights.none_value") : s.breakdown;
+  // otel_metric series already carry the group value as their label ("(none)" for the empty group)
+  return s.label === s.breakdown || (s.breakdown === "" && s.label === "(none)")
+    ? b
+    : `${s.label} · ${b}`;
+};
 
 export function ResultView(props: Props) {
   const r = props.result;

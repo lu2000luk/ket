@@ -230,3 +230,27 @@ export function serviceColors(spans: Span[]): Map<string, number> {
   for (const s of spans) if (!m.has(s.service)) m.set(s.service, (m.size % 10) + 1);
   return m;
 }
+
+/** Where a bar's duration label goes in a `trackPx`-wide track: after the bar, before it, or inside its start. */
+export function labelSide(
+  left: number,
+  width: number,
+  trackPx: number,
+  labelPx = 64,
+): "after" | "before" | "inside" {
+  if (((100 - left - width) / 100) * trackPx >= labelPx) return "after";
+  if ((left / 100) * trackPx >= labelPx) return "before";
+  return "inside";
+}
+
+/** The duration histogram with the empty power-of-two buckets between its first and last bucket filled in. */
+export function fillBuckets(
+  hist: { min_ms: number; max_ms: number; count: number }[],
+): { min_ms: number; max_ms: number; count: number }[] {
+  if (hist.length === 0) return hist;
+  const by = new Map(hist.map((b) => [b.max_ms, b]));
+  const out = [];
+  for (let max = hist[0].max_ms; max <= hist[hist.length - 1].max_ms; max *= 2)
+    out.push(by.get(max) ?? { min_ms: max === 2 ? 0 : max / 2, max_ms: max, count: 0 });
+  return out;
+}
