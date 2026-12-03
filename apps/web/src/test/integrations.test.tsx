@@ -3,7 +3,12 @@
 // inbound endpoint, the project page's env override and the per-project switch of an org install.
 import { configure, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { filterKinds, schemaFields, splitChanges } from "@/components/settings/integrations";
+import {
+  filterKinds,
+  schemaFields,
+  splitChanges,
+  statText,
+} from "@/components/settings/integrations";
 import type { OpName } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
@@ -100,6 +105,13 @@ const apiWith = (ops: Partial<Record<OpName, Handler>>) =>
     },
   });
 
+describe("run stats", () => {
+  it("reads known flags as words and keeps unknown keys raw", () => {
+    expect(statText("sent", true)).toBe("Sent");
+    expect(statText("rows", 1200)).toBe("rows=1,200");
+  });
+});
+
 describe("schema forms", () => {
   it("maps properties to fields and splits credentials from config", () => {
     const fields = schemaFields(webhookSchema, { set: ["secret"] });
@@ -118,7 +130,7 @@ describe("schema forms", () => {
 });
 
 describe("/:org/settings/integrations", () => {
-  it("lists installs by category and creates one from the catalog", async () => {
+  it("lists installs and creates one from the catalog", async () => {
     const api = apiWith({
       "integrations.list": () => ({ integrations: [install()], next: null }),
       "integrations.create": () => install({ id: "int_2", name: "deploys" }),
@@ -127,11 +139,8 @@ describe("/:org/settings/integrations", () => {
     const r = renderRoute("/acme/settings/integrations", { api });
     const table = await r.findByRole("table", { name: "Integrations" });
     expect(await within(table).findByText("ops-hook")).toBeTruthy();
-    expect(
-      within(table)
-        .getAllByText("Notifications")
-        .some((el) => el.closest("[data-slot=grid-group]")),
-    ).toBe(true);
+    // one category: no group header row
+    expect(table.querySelector("[data-slot=grid-group]")).toBeNull();
 
     await r.user.click(r.getByRole("button", { name: "Add integration" }));
     const sheet = await r.findByRole("dialog");

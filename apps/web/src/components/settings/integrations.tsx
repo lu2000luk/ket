@@ -93,6 +93,13 @@ const label = (key: string, fallback: string) => {
 };
 const categoryLabel = (c: string | undefined) => (c ? label(`integrations.category.${c}`, c) : "");
 const capLabel = (c: string) => label(`integrations.cap.${c}`, c);
+/** a run stat as words: a known flag reads "Sent", a count "Rows 12"; unknown keys stay `key=value` */
+export const statText = (k: string, v: unknown) => {
+  const name = t(`integrations.stat.${k}` as MessageKey);
+  const value = typeof v === "number" ? formatNumber(v) : String(v);
+  if (name === undefined) return `${k}=${value}`;
+  return v === true ? name : `${name} ${value}`;
+};
 const runLabel = (k: string | undefined) => (k ? label(`integrations.run.${k}`, k) : "—");
 
 function useKinds(orgId: string) {
@@ -253,6 +260,7 @@ export function IntegrationList({
     return [...all].sort((a, b) => cat(a) - cat(b) || (a.name ?? "").localeCompare(b.name ?? ""));
   }, [q.data, kinds]);
   const byId = new Map(rows.map((r) => [r.id, r]));
+  const catOf = (i: Install) => kinds.find((k) => k.kind === i.kind)?.category;
   const columns: Column<Install>[] = [
     {
       id: "name",
@@ -303,7 +311,8 @@ export function IntegrationList({
       id: "provides",
       header: t("integrations.provides"),
       hideable: true,
-      className: "max-w-72",
+      // below lg the kind already implies it and Last check needs the room
+      className: "max-w-72 max-lg:hidden",
       title: (i) => (i.provides ?? []).map(capLabel).join(", "),
       cell: (i) => (
         <span className="truncate text-muted-foreground">
@@ -353,8 +362,10 @@ export function IntegrationList({
           paging={q}
           loading={q.isPending}
           rowKey={(i) => i.id ?? ""}
-          group={(i) =>
-            categoryLabel(kinds.find((k) => k.kind === i.kind)?.category) || t("integrations.title")
+          group={
+            new Set(rows.map(catOf)).size > 1
+              ? (i) => categoryLabel(catOf(i)) || t("integrations.title")
+              : undefined
           }
           onOpen={(i) => void navigate({ href: `${base}/${i.id}` })}
           empty={
@@ -920,6 +931,7 @@ function EnvOverride({
       title={t("integrations.override", { env: env.name })}
       description={t("integrations.override_help", { env: env.name })}
       variant="flush"
+      wide
       actions={
         canWrite &&
         ov && (
@@ -1100,9 +1112,9 @@ function Runs({
         r.error ? (
           <span className="truncate text-destructive-foreground">{r.error}</span>
         ) : (
-          <span className="truncate font-mono text-mono text-muted-foreground">
+          <span className="truncate text-muted-foreground tabular-nums">
             {Object.entries(r.stats ?? {})
-              .map(([k, v]) => `${k}=${typeof v === "number" ? formatNumber(v) : String(v)}`)
+              .map(([k, v]) => statText(k, v))
               .join(" ") || "—"}
           </span>
         ),

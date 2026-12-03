@@ -68,6 +68,7 @@ export const integrationsEn = {
   "integrations.started": "Started",
   "integrations.duration": "Duration",
   "integrations.stats": "Result",
+  "integrations.stat.sent": "Sent",
   "integrations.cancel_run": "Cancel",
   "integrations.cancel_run_label": "Cancel run {id}",
   "integrations.inbound": "Inbound endpoint",
