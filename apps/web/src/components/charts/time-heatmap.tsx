@@ -5,6 +5,7 @@
 // roving tab stop (arrows, Home/End, PageUp/PageDown); each cell's name is its tooltip text. Below 480 px of width the
 // grid transposes (hours as rows), below 300 px the marginals hide; `date_hour` scrolls inside the tile.
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Choice } from "@/components/data/parts";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { t } from "@/lib/i18n";
 import {
@@ -114,22 +115,33 @@ export function TimeHeatmap({
       timeZone={zone}
       table={table}
       actions={
-        segs.length > 1 && (
-          <SegmentedControl size="sm" aria-label={t("th.segment")}>
-            {segs.map((s) => {
-              const on = s.key === chosen?.key;
-              return (
-                <SegmentedControlItem
-                  key={s.key}
-                  aria-pressed={on}
-                  data-pressed={on ? "" : undefined}
-                  onClick={() => pick(s.key)}
-                >
-                  {s.label ?? s.key}
-                </SegmentedControlItem>
-              );
-            })}
-          </SegmentedControl>
+        // a segmented control holds 2–5 options (design update); 6 segments get a select
+        segs.length > 5 ? (
+          <Choice
+            size="sm"
+            label={t("th.segment")}
+            value={chosen?.key ?? ""}
+            options={segs.map((s) => ({ value: s.key, label: s.label ?? s.key }))}
+            onChange={pick}
+          />
+        ) : (
+          segs.length > 1 && (
+            <SegmentedControl size="sm" aria-label={t("th.segment")}>
+              {segs.map((s) => {
+                const on = s.key === chosen?.key;
+                return (
+                  <SegmentedControlItem
+                    key={s.key}
+                    aria-pressed={on}
+                    data-pressed={on ? "" : undefined}
+                    onClick={() => pick(s.key)}
+                  >
+                    {s.label ?? s.key}
+                  </SegmentedControlItem>
+                );
+              })}
+            </SegmentedControl>
+          )
         )
       }
     >

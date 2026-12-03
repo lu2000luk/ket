@@ -529,7 +529,7 @@ export function AstResult({
   segment?: string;
   onSegment?: (key: string) => void;
 }) {
-  if (stat) return <AstStat label={label} result={r} />;
+  if (stat) return <AstStat label={label} result={r} segment={segment} />;
   const share = r.kind === "trends" && isShareViz(viz.type);
   return (
     <div className={cn(fetching && "opacity-60")}>
@@ -621,7 +621,16 @@ export function TrendsChart({
   );
 }
 
-export function AstStat({ label, result: r }: { label: string; result: InsightResult }) {
+export function AstStat({
+  label,
+  result: r,
+  segment,
+}: {
+  label: string;
+  result: InsightResult;
+  /** time heatmaps: the tile's chosen segment (`?seg.<tileId>=`), else the first */
+  segment?: string;
+}) {
   if (r.kind === "trends") {
     const s = r.series[0];
     const p = r.compare?.[0];
@@ -648,7 +657,7 @@ export function AstStat({ label, result: r }: { label: string; result: InsightRe
   }
   if (r.kind === "time_heatmap") {
     // the summary line and the peak cell's value (15 §3.9)
-    const seg = r.segments[0];
+    const seg = r.segments.find((x) => x.key === segment) ?? r.segments[0];
     const peak = seg?.cells.reduce((m, c) => Math.max(m, c[2]), 0) ?? 0;
     const line = summaryText(r, seg?.summary, {
       cycle: hourCycle(viewerLocale()),

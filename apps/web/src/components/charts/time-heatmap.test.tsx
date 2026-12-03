@@ -105,6 +105,17 @@ describe("TimeHeatmap: the fixtures", () => {
     seen(/^Spread evenly/);
   });
 
+  it("more than 5 segments get a select instead of the toggle", () => {
+    const segs = ["a", "b", "c", "d", "e", "f"].map((key) => ({
+      ...F.punchCard.segments[0],
+      key,
+      label: key.toUpperCase(),
+    }));
+    draw({ ...F.punchCard, segments: segs });
+    expect(screen.getByRole("combobox", { name: "Segment" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "A" })).toBeNull();
+  });
+
   it("one segment has no toggle", () => {
     draw(F.weekend);
     expect(screen.queryByRole("button", { name: /segment/i })).toBeNull();

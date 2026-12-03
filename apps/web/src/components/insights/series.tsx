@@ -102,6 +102,9 @@ export function SeriesEditor({
                   value={s.event}
                   items={events}
                   icons={vocab.eventIcons}
+                  itemLabel={
+                    heat ? (e) => (e === "$any" ? t("th.any_event") : undefined) : undefined
+                  }
                   placeholder="$pageview"
                   onChange={(event) => set(i, { ...s, event })}
                   className="min-w-40 flex-1"
