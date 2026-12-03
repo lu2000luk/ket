@@ -459,6 +459,13 @@ defmodule Ket.Ops.DashboardViewsTest do
     assert {:ok, %{sidebar: nil}} =
              run(c, :padmin, "dashboards.update", %{"id" => b, "sidebar" => nil})
 
+    # unpinning with pinned: false stores nil too, so pinned/1 never scans unpinned rows
+    assert {:ok, %{sidebar: nil}} =
+             run(c, :padmin, "dashboards.update", %{"id" => a, "sidebar" => %{"pinned" => false}})
+
+    assert {:ok, %{sidebar: %{"pinned" => true}}} =
+             run(c, :padmin, "dashboards.update", pin.(a, 2))
+
     assert {:ok, %{dashboards: [%{id: ^a}]}} =
              run(c, :viewer, "dashboards.list", %{"pinned" => true})
   end

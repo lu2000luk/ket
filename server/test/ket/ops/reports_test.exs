@@ -11,7 +11,7 @@ defmodule Ket.Ops.ReportsTest do
 
   alias Ket.{Actor, Error, Ops, Secrets, Tenancy, Webhooks}
   alias Ket.AI.{Aliases, Providers}
-  alias Ket.Insights.{Narrative, ReportRun, Reports}
+  alias Ket.Insights.{Dashboards, Narrative, ReportRun, Reports}
   alias Ket.Ops.Reports.{Jobs, Runner}
   alias Ket.Ops.Reports.Runs.Shared
   alias Ket.Tenancy.{Member, Membership}
@@ -225,6 +225,21 @@ defmodule Ket.Ops.ReportsTest do
                  Map.put(base, "source", %{"insights" => [c.orders.id, c.signups.id]})
                )
     end
+  end
+
+  test "a dashboard turned private runs only in its owner's reports", c do
+    {:ok, r} = Reports.get(c.env.id, report!(c).id)
+
+    owner = fn id ->
+      Repo.update_all(from(d in Dashboards, where: d.id == ^c.dash.id), set: [owner_id: id])
+    end
+
+    owner.(r.created_by)
+    assert {:ok, _} = Reports.tiles(r)
+
+    owner.("mem_other")
+    assert {:error, %Error{code: :not_found}} = Reports.tiles(r)
+    assert Reports.dashboard_variables(r) == nil
   end
 
   describe "schedule and window" do
