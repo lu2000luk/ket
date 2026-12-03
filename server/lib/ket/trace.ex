@@ -333,10 +333,12 @@ defmodule Ket.Trace do
           status: if(error, do: :error, else: :ok),
           message: error && cut(to_string(error)),
           attrs: %{},
-          events: opts |> Keyword.get(:events, []) |> Enum.take(@max_events)
+          events:
+            opts |> Keyword.get(:events, []) |> Enum.take(@max_events) |> Enum.map(&clean_event/1)
         }
 
         {s, t} = put_attrs(s, t, phase_attr(attrs, t))
+        t = %{t | bytes: t.bytes + Enum.reduce(s.events, 0, &(&2 + event_bytes(&1)))}
         Process.put(@key, add_finished(s, t))
         s.id
 
@@ -397,6 +399,13 @@ defmodule Ket.Trace do
   """
   @spec handle_query(list(), map(), map(), term()) :: :ok
   def handle_query(_event, measurements, metadata, _config) do
+    query_span(measurements, metadata)
+  rescue
+    # :telemetry detaches a handler that raises: one odd metadata shape must not end db.query spans on the node
+    _ -> :ok
+  end
+
+  defp query_span(measurements, metadata) do
     case Process.get(@key) do
       %{recording: :full} = t ->
         total = System.convert_time_unit(measurements[:total_time] || 0, :native, :nanosecond)
@@ -967,8 +976,20 @@ defmodule Ket.Trace do
   defp add_event(s, t, ev) do
     if length(s.events) >= @max_events,
       do: {%{s | attrs: Map.put(s.attrs, "ket.truncated", true)}, %{t | truncated: true}},
-      else: {%{s | events: [ev | s.events]}, %{t | bytes: t.bytes + 32 + byte_size(ev.name)}}
+      else: {%{s | events: [ev | s.events]}, %{t | bytes: t.bytes + event_bytes(ev)}}
   end
+
+  # an event recorded elsewhere (the shim's `utils.trace`): same caps as `event/2`
+  defp clean_event(ev) do
+    attrs =
+      if is_map(ev[:attrs]),
+        do: ev.attrs |> clean() |> Enum.take(@max_attrs) |> Map.new(),
+        else: %{}
+
+    %{name: cut(to_string(ev[:name])), at: ev[:at], attrs: attrs}
+  end
+
+  defp event_bytes(ev), do: 32 + byte_size(ev.name) + attrs_bytes(ev.attrs)
 
   # string keys; strings cut at 1 KiB, other values as they are (numbers, booleans, lists of those)
   defp clean(attrs) do

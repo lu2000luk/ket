@@ -287,6 +287,7 @@ defmodule Ket.Scripts.Runtime do
   defp span_events(%{"events" => evs}, start) when is_list(evs) do
     for e <- Enum.take(evs, 16),
         is_map(e),
+        is_integer(e["offset_us"] || 0),
         do: %{
           name: to_string(e["name"]),
           at: start + (e["offset_us"] || 0) * 1000,

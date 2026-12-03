@@ -142,6 +142,41 @@ defmodule Ket.TraceTest do
            )
   end
 
+  test "events of a recorded span are cleaned, capped and counted toward the byte bound" do
+    start(max_spans: 2048)
+    big = String.duplicate("x", 5000)
+
+    attrs =
+      Map.merge(for(j <- 1..37, into: %{}, do: {"n#{j}", j}), %{
+        "a" => big,
+        "b" => big,
+        "c" => big
+      })
+
+    for _ <- 1..100 do
+      evs = for i <- 1..20, do: %{name: "e#{i}", at: 0, attrs: attrs}
+      Trace.record("rec", 0, 1, %{}, events: evs)
+    end
+
+    trace = Trace.finish()
+    [first | _] = recs = Enum.filter(trace.spans, &(&1.name == "rec" and &1.events != []))
+    assert length(first.events) == 16
+    assert Enum.all?(first.events, &(map_size(&1.attrs) <= 32))
+
+    assert Enum.all?(first.events, fn e ->
+             Enum.all?(e.attrs, fn {_, v} -> byte_size(to_string(v)) <= 1024 end)
+           end)
+
+    # 16 events x ~3.3 KiB per span: the second span already crosses 64 KiB and is aggregated
+    assert length(recs) == 1
+  end
+
+  test "handle_query never raises (telemetry would detach it)" do
+    start()
+    assert :ok = Trace.handle_query([], %{total_time: "odd"}, %{query: %{}}, nil)
+    assert Trace.finish()
+  end
+
   test "a cut never splits a UTF-8 character" do
     start()
     Trace.span("s", fn -> Trace.set(v: String.duplicate("€", 400)) end)
