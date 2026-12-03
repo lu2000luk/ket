@@ -29,9 +29,11 @@ defmodule Ket.Application do
       Ket.Idempotency,
       Ket.Ingest,
       Ket.Insights,
+      Ket.Integrations,
       Ket.Jobs,
       Ket.Keys,
       Ket.Ops,
+      Ket.Otel,
       Ket.Pipelines,
       Ket.Policies,
       Ket.Proxy,
@@ -48,6 +50,7 @@ defmodule Ket.Application do
     ]
 
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
+  alias Ket.Otel.Export, as: OtlpExport
 
   @impl true
   def start(_type, _args) do
@@ -122,6 +125,7 @@ defmodule Ket.Application do
   # every role authenticates keys, so the cache is per node, not per role subtree; it loads after migrations
   defp keys(boot) do
     # agent runs live on the node that started them (07 §5.1)
+    # per-env OTLP export: scripts, the AI proxy and the crash pipeline report on any node (12 §6.3)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       # request trace settings cache, expression error counters and write budgets (13 §16)
@@ -158,6 +162,7 @@ defmodule Ket.Application do
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
         Ket.Ingest.Tail
       ] ++
+      if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs()
   end
 
@@ -187,7 +192,8 @@ defmodule Ket.Application do
       Ket.Agent.jobs(),
       ReportsRunner.jobs(),
       Ket.Analytics.jobs(),
-      Ket.Proxy.jobs()
+      Ket.Proxy.jobs(),
+      Ket.Integrations.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

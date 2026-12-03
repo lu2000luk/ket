@@ -173,6 +173,17 @@ defmodule Ket.Telemetry do
         measurement: :rows,
         tags: [:table]
       ),
+      # per-env OTLP export (12 §6.3): items sent and dropped per signal
+      sum("ket.otlp.export.sent.total",
+        event_name: [:ket, :otlp, :export, :sent],
+        measurement: :items,
+        tags: [:signal]
+      ),
+      sum("ket.otlp.export.dropped.total",
+        event_name: [:ket, :otlp, :export, :dropped],
+        measurement: :items,
+        tags: [:signal, :reason]
+      ),
       # scripts (03)
       # durable hooks (03 §10.1): ket_scripts_hook_dropped_total{env}, spills and the hook WAL consumer's lag
       sum("ket.scripts.hook.dropped.total",

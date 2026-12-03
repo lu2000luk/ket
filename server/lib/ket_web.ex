@@ -23,6 +23,7 @@ defmodule KetWeb do
       Ket.Icons,
       Ket.Ingest,
       Ket.Insights,
+      Ket.Integrations,
       Ket.AI,
       Ket.Keys,
       Ket.MCP,

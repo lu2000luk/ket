@@ -82,6 +82,8 @@ CREATE TABLE integration_runs (             -- one row per sync/import/health ru
 
 Resolution in an env: env-only install ?? project install (with its env override) ?? org install, matched by name; a project may disable an org integration for itself (same rule as AI providers, R-8). Adapter-neutral per 01 §5.3 (SQLite: `jsonb` → `text`, `bytea` → `blob`).
 
+As built (#230): partial unique indexes replace `UNIQUE (org_id, project_id, env_id, name)` (one per level, live rows only, named by their columns so libSQL reports them), `integrations` gains `kid` (keyring id of `credentials_enc`) and `failures` (consecutive failed checks), `integration_env_overrides` gains `kid` and timestamps, `integration_runs` gains `params`, `job_id` and `created_by`. A project disabling an org install stores one `disabled` override row per environment of the project. Inbound endpoints are ordinary `webhook_incoming` rows named after the `int_` id; both incoming tables were rebuilt so `env_id` may be NULL (org and project installs) and endpoints gained `timestamp_header` (§2.4).
+
 ### 2.3 Kinds, directions and capabilities
 
 Each kind is a module implementing `Ket.Integrations.Kind` (`config_schema/0`, `capabilities/0`, `test/2`, `health/2`, optional `deliver/3`, `receive/3`, `sync/3`, `query/3`). `provides` is a subset of:
@@ -121,6 +123,8 @@ Catalog (v1):
 | `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | `release_source`, `artifact_source`, `git_source` | 14 §4 |
 | `google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | `survey_source` | 14 §10–§11 |
 
+As built (#230): the six channels of `Ket.Alerts.Channels` are the first kinds (`discord`, `slack`, `msteams`, `email`, `webhook`, `pagerduty`; `webhook` and `pagerduty` also `alert_sink`), delivering through the existing channel code; the other catalog rows arrive with their roadmap rows. Kinds are compiled in (`Ket.Integrations.Kinds`), extendable through `config :ket, Ket.Integrations, kinds: %{...}` (how tests add a fake kind with every capability). Each kind's `meta/0` adds `category` (the dashboard grouping) and an optional `inbound` scheme. `Ket.Integrations.Schema` validates the JSON Schema subset (string/number/integer/boolean/array/object, enum, lengths, pattern, `uri`/`email`, `writeOnly` = credential); a credential sent in `config` is refused.
+
 ### 2.4 Ops, permissions and health
 
 New permission resource `integrations` (`read`, `write`, `delete`, `admin`; registered in 01 §4.5). Org-level installs need `integrations:admin` at org scope; project/env installs `integrations:write` there.
@@ -137,6 +141,8 @@ New permission resource `integrations` (`read`, `write`, `delete`, `admin`; regi
 | `integrations.rotate_inbound_secret` | new signing secret for the inbound endpoint, previous accepted for 24 h |
 
 Health: `Ket.Integrations.Jobs.Health` (jobs role) checks every enabled install every 5 min (kinds declare a cheaper or no check; a notification channel is checked by a dry request where the API has one, e.g. Telegram `getMe`, Gotify `GET /health`, else by its last delivery result). Three consecutive failures → `failing` (webhook event `integration.failing`, and the alert metric `integration.failing`, §4.2); the next success → `ok` (`integration.recovered`). Imports that fall behind their freshness target are `degraded`.
+
+As built (#230): all 15 Ops are org-scoped paths (`/api/v1/orgs/:org_id/integrations…`) that take `project_id`/`env_id` to target a project or env; writes to org installs check `integrations:admin` at org scope, and writing a secret ref needs `secrets:reveal` (models never pass one). `update` merges `credentials` (a key set to null removes it); under an env target a project install's `config`/`credentials`/`disabled` go to that env's override (`reset_override` drops it), under a project/env target an org install takes only `disabled`. A kind whose `health/2` returns `:skip` (notification channels: a check would post a message) keeps its status, only `last_check_at` moves. `integration.failing` / `integration.recovered` are org webhook events (object carries `project_id`/`env_id`). Inbound requests are verified by `Ket.Webhooks.Verify` with new schemes `bearer`, `grafana` (body HMAC, or `<ts>:<body>` with `timestamp_header`, ±5 min) and `cap` (`Cap-Signature: t=…,v1=…`, Stripe-style), then queued on the `integrations` Oban queue for the kind's `receive/3`. The health cron also prunes runs (health after 2 days, others after 30). Not built in #230: the connector-style circuit breaker and the `integration.failing` alert metric (§4.2 rows), and the `query` console (no `data_source` kind yet).
 
 ### 2.5 Scripts
 
@@ -161,6 +167,8 @@ interface Capabilities { notify?: ReadonlyArray<string> }
 - `/:org/settings/integrations` (org installs) and `/settings/integrations` (project, env overrides as a per-env column) list installs by capability group (Notifications, Automation, Observability, Analytics sources, Crash sources, Status), each with a status dot, last check and last run. "Add integration" opens a catalog grid (search, capability filter); each kind's form is rendered from its JSON Schema with secret fields write-only and a "Send test" / "Test connection" button (`integrations.test`). The detail page has Config, Runs (`integration_runs.list`, live while running), Inbound (URL, signing secret rotate, last deliveries) and, for data sources, a query console.
 - Connectors stay at `/connectors` and also appear in the Integrations list under "Databases" (link through).
 - Built to `apps/web/DESIGN.md` with Playwright screenshot reviews (R-24); no page description copy.
+
+As built (#230): the list groups installs by the kind's `category`; the project page shows org, project and current-env installs with a "Replaced" mark on shadowed names, and lists the project's connectors under "Databases" linking to `/connectors`. Env overrides are edited on the detail page opened from an environment ("Override in <env>", other envs' overrides listed below it) instead of a per-env column; an org install seen from a project shows only "Off in this project". Runs refresh after an action instead of streaming. Guide: `docs/guides/integrations/README.md`.
 
 ## 3. Reverse proxy and CDN configuration
 
@@ -479,6 +487,13 @@ Storage (all three backends, 11 §4 mapping rules; each migration declares `ket:
 - **Script logs** as OTLP log records correlated to the invocation span; crash occurrences optionally as log records with `exception.*` attributes.
 
 Ket encodes with the §6.2 modules and posts with Finch (the global Erlang SDK serves #125 and cannot route per env): a per-integration buffer flushed at 1 s or 512 items, retries on 429/502/503/504 honouring `Retry-After` up to 3 attempts, then drop with `ket_otlp_export_dropped_total` (telemetry is lossy by design; the source rows stay in Ket).
+
+As built (Milestone F, #238):
+
+- Kind `otlp` (`Ket.Integrations.Kinds.Otlp`, category observability, `telemetry_sink`): settings `endpoint`, `protocol`, `compression` (`gzip` default, or `none`), `headers` (credential), `signals` (`script_spans`, `ai_spans`, `script_logs` by default; `crash_logs` opt-in), `sample_ratio`, `bridge_spans`, `ai_content`, `service_name`. `test/2` sends one span `ket.integration.test`; `health/2` posts an empty trace request. Requests go through `Ket.Egress` (the SSRF guard every integration uses, private ranges allowed) instead of Finch.
+- `Ket.Otel.Export` is one process per node (scripts, the AI proxy and the crash pipeline report on any role); an env's installs are cached 30 s in ETS, buffers are per install and env, one flush in flight per buffer, 10 000 items at most. Sampling is by trace id (`Ket.Otel.Export.Build.sampled?/2`), so an invocation's spans and logs share the decision; failed invocations, failed AI requests, `error` log lines and crashes are always kept. Without a `Retry-After` the retry backoff is 1 s then 2 s; a `Retry-After` is capped at 30 s. Metrics `ket_otlp_export_dropped_total{signal,reason}` and `ket_otlp_export_sent_total{signal}`.
+- No env "capture level" exists: bridge child spans follow the install's `bridge_spans` (default on, at most 256 per invocation as `Ket.Scripts.Observe` keeps them). A script span joins the ambient OTel trace of the dispatching process (03 §14.2) when there is one, else its trace id is derived from the invocation id (late logs land on the same trace); an AI span is the child of the inbound `traceparent` (`ai_requests.trace_id`, `span_id`).
+- AI spans are exported by `Ket.AI.Observe.Writer` after the opt-out check and redaction, so `ai_content` sends only what Ket stores (inline bodies, 16 KiB per side, as `gen_ai.input.messages` / `gen_ai.output.messages`); requests logged at `none` export nothing. GenAI attributes follow semconv schema 1.37.0.
 
 ### 6.4 Views and Ops
 

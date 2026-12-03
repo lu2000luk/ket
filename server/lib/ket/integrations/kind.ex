@@ -1,0 +1,49 @@
+defmodule Ket.Integrations.Kind do
+  @moduledoc """
+  One integration kind (12 §2.3): a module compiled into Ket and listed in `Ket.Integrations.Kinds`.
+
+  - `meta/0`: `%{title, category, description}` plus optional `inbound` (`[scheme: atom, signature_header: s,
+    timestamp_header: s]`: the kind receives requests, so an install gets a `Ket.Webhooks.Incoming` endpoint verified
+    under that scheme) and `docs` (a path under `docs/`). `category` groups the dashboard list: `notifications`,
+    `automation`, `observability`, `analytics`, `crashes`, `status`, `backups`, `forges`, `forms`, `ai`, `testing`.
+  - `config_schema/0`: a JSON Schema object (string keys) of the install's settings; properties with
+    `"writeOnly": true` are credentials (stored in the vault, never returned), the rest is `config`. Supported
+    keywords are those of `Ket.Integrations.Schema`. A string credential may be a secret ref
+    (`https://ket-secret.invalid/<NAME>`), resolved from the project (or org) secrets when the install is used.
+  - `capabilities/0`: what the kind can provide (`Ket.Integrations.capabilities/0`); an install turns on a subset.
+  - `test/2`: one check with the given (maybe unsaved) install: send a test notification, query `up`, list one page.
+    `{:ok, details}` (a JSON map shown to the caller) or `{:error, message}` (short, secrets masked).
+  - `health/2`: the periodic check; `:skip` when the kind has no cheap check (status then follows real use).
+  - optional `deliver/3` (notification channels and sinks: `message` = `%{title, text, severity, url, dedup_key,
+    action}`), `receive/3` (a verified inbound request: `%{headers, body, received_at, verified}`), `sync/3` (one
+    import run: `%{kind: :sync | :backfill, params, cursor}` → `{:ok, stats, new_cursor}`) and `query/3`
+    (`data_source` passthrough).
+
+  The install a callback gets: `%{id, name, kind, org_id, project_id, env_id, provides, config, credentials, cursor}`
+  with the env's override merged in and secret refs resolved (`Ket.Integrations.resolved/2`).
+  """
+
+  @type install :: %{
+          required(:id) => String.t() | nil,
+          required(:name) => String.t(),
+          required(:kind) => String.t(),
+          required(:org_id) => String.t(),
+          required(:project_id) => String.t() | nil,
+          required(:env_id) => String.t() | nil,
+          required(:provides) => [String.t()],
+          required(:config) => map(),
+          required(:credentials) => map(),
+          required(:cursor) => map()
+        }
+
+  @callback meta() :: map()
+  @callback config_schema() :: map()
+  @callback capabilities() :: [String.t()]
+  @callback test(install(), keyword()) :: {:ok, map()} | {:error, String.t()}
+  @callback health(install(), keyword()) :: :ok | :skip | {:error, String.t()}
+  @callback deliver(install(), map(), keyword()) :: :ok | {:error, String.t()}
+  @callback receive(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
+  @callback sync(install(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
+  @callback query(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
+  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3
+end

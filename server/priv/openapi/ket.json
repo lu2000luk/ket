@@ -25,6 +25,20 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.List.Output",
         "x-validate": null
       },
+      "IntegrationsQueryOutput": {
+        "properties": {
+          "result": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.Query.Output",
+        "x-validate": null
+      },
       "ReportsExportOutput": {
         "properties": {
           "bytes": {
@@ -889,6 +903,29 @@
         "title": "AuditSink",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AuditSinks.Sink",
+        "x-validate": null
+      },
+      "IntegrationsListOutput": {
+        "properties": {
+          "integrations": {
+            "items": {
+              "$ref": "#/components/schemas/Integration"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.List.Output",
         "x-validate": null
       },
       "AiEvalRunsListOutput": {
@@ -3075,6 +3112,29 @@
         "title": "AiProvidersResolveOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Providers.Resolve.Output",
+        "x-validate": null
+      },
+      "IntegrationRunsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationRunsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.Runs.Output",
         "x-validate": null
       },
       "GitRepo": {
@@ -5500,6 +5560,297 @@
         "title": "AiEvalDatasetsPreprocessOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Preprocess.Output",
+        "x-validate": null
+      },
+      "Integration": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "credential_keys": {
+            "description": "the credential settings that are set; values are never returned",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_overrides": {
+            "description": "per-environment differences seen from this scope",
+            "items": {
+              "properties": {
+                "config": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "credential_keys": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "disabled": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "failures": {
+            "description": "failed health checks in a row",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`int_...`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inbound": {
+            "description": "the endpoint the other tool calls, for kinds that receive",
+            "nullable": true,
+            "properties": {
+              "deliveries": {
+                "description": "the last requests (integrations.get only)",
+                "items": {
+                  "properties": {
+                    "body_bytes": {
+                      "nullable": true,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "inserted_at": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ip": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "reason": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "status": {
+                      "enum": [
+                        "received",
+                        "duplicate",
+                        "rejected"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "previous_expires_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "scheme": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "signature_header": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "timestamp_header": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "url": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "whk_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inbound_secret": {
+            "description": "the inbound endpoint's signing secret, returned once by integrations.create",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "catalog key (integrations.kinds)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_check_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_run": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationRun"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overridden_by": {
+            "description": "a narrower install of the same name that wins in this scope",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provides": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "org",
+              "project",
+              "environment"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "unknown",
+              "ok",
+              "degraded",
+              "failing",
+              "disabled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Integration",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.View",
         "x-validate": null
       },
       "ScriptHandlersStatsOutput": {
@@ -14225,7 +14576,10 @@
               "jwt",
               "basic",
               "hmac",
-              "none"
+              "none",
+              "bearer",
+              "grafana",
+              "cap"
             ],
             "type": "string",
             "x-struct": null,
@@ -14238,7 +14592,14 @@
             "x-validate": null
           },
           "signature_header": {
-            "description": "hmac: header with the hex signature (default x-signature)",
+            "description": "hmac: header with the hex signature (default x-signature); grafana: default x-grafana-alerting-signature",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timestamp_header": {
+            "description": "grafana: the timestamp header; when set the HMAC covers `<timestamp>:<body>` (±5 min)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -15349,6 +15710,43 @@
         "title": "PoliciesAssignmentOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Policies.Assignment.Output",
+        "x-validate": null
+      },
+      "IntegrationsTestOutput": {
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "description": "the `test` run of a saved install",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.Test.Output",
         "x-validate": null
       },
       "RetentionPoliciesListOutput": {
@@ -21476,6 +21874,22 @@
         "x-struct": "Elixir.Ket.Ops.AI.OnlineEvals.List.Output",
         "x-validate": null
       },
+      "IntegrationsKindsOutput": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationKind"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsKindsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.Kinds.Output",
+        "x-validate": null
+      },
       "BatchInput": {
         "additionalProperties": false,
         "properties": {
@@ -23043,6 +23457,37 @@
         "title": "ScriptDeploymentsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptDeployments.List.Output",
+        "x-validate": null
+      },
+      "IntegrationsRotateInboundSecretOutput": {
+        "properties": {
+          "previous_expires_at": {
+            "description": "the old secret is accepted until then",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scheme": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secret": {
+            "description": "the new signing secret, shown once",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsRotateInboundSecretOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.RotateInboundSecret.Output",
         "x-validate": null
       },
       "SqlQueryOutput": {
@@ -24954,6 +25399,88 @@
         "x-struct": "Elixir.Ket.Ops.Experiments.Compute.Output",
         "x-validate": null
       },
+      "IntegrationsHealthOutput": {
+        "properties": {
+          "integrations": {
+            "items": {
+              "properties": {
+                "failures": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_check_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scope": {
+                  "enum": [
+                    "org",
+                    "project",
+                    "environment"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "unknown",
+                    "ok",
+                    "degraded",
+                    "failing",
+                    "disabled"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsHealthOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.Health.Output",
+        "x-validate": null
+      },
       "FlagsEvaluateOutput": {
         "properties": {
           "flags": {
@@ -25747,6 +26274,93 @@
         "title": "ScriptVersion",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.Version",
+        "x-validate": null
+      },
+      "IntegrationRun": {
+        "properties": {
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`isr_...`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "health",
+              "sync",
+              "backfill",
+              "test"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stats": {
+            "additionalProperties": true,
+            "description": "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "ok",
+              "partial",
+              "error",
+              "cancelled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationRun",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.RunView",
         "x-validate": null
       },
       "IncomingWebhooksListOutput": {
@@ -27029,6 +27643,82 @@
         "title": "GitRefsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.RefsList.Output",
+        "x-validate": null
+      },
+      "IntegrationKind": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "category": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config_schema": {
+            "additionalProperties": true,
+            "description": "JSON Schema of the settings; writeOnly properties are credentials",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "docs": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inbound": {
+            "description": "the verification scheme of the inbound endpoint, when the kind receives",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queries": {
+            "description": "answers integrations.query",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "syncs": {
+            "description": "has import runs (sync_now, backfill)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "testable": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationKind",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.KindView",
         "x-validate": null
       },
       "ExperimentLayer": {
@@ -50366,6 +51056,156 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/{id}/backfill": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts a backfill run of an install whose kind imports data: the history between from and to (default now),\nindependent of the saved cursor; imported rows dedupe against what is already stored. One import run per\ninstall at a time (conflict otherwise); cancel it with integrations.cancel_run.\n",
+        "operationId": "integrations.backfill",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "start of the history to import",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "end (default: now)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "from"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.Backfill.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "import three months",
+                    "value": {
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "kind": "backfill",
+                      "params": {
+                        "from": "2026-09-01T00:00:00Z",
+                        "to": null
+                      },
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "stats": {},
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRun"
+                }
+              }
+            },
+            "description": "Backfill an integration's history"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Backfill an integration's history",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "from": "2026-09-01T00:00:00Z",
+              "id": "posthog",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "import three months"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/test_input": {
       "post": {
         "callbacks": {},
@@ -50539,6 +51379,185 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/runs": {
+      "get": {
+        "callbacks": {},
+        "description": "The runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,\nok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the\nerror. Filter by kind; paged with limit/after. Health runs are kept 2 days, the others 30.\n",
+        "operationId": "integration_runs.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "health",
+                "sync",
+                "backfill",
+                "test"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "recent imports",
+                    "value": {
+                      "next": null,
+                      "runs": [
+                        {
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "error": null,
+                          "finished_at": "2026-12-01T10:00:42Z",
+                          "id": "isr_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "kind": "sync",
+                          "params": null,
+                          "started_at": "2026-12-01T10:00:00Z",
+                          "stats": {
+                            "rows_deduped": 20,
+                            "rows_read": 1200,
+                            "rows_written": 1180
+                          },
+                          "status": "ok"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRunsListOutput"
+                }
+              }
+            },
+            "description": "List an integration's runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List an integration's runs",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "posthog",
+              "kind": "sync",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "recent imports"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/group_types/{group_type}": {
@@ -84041,6 +85060,135 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/{id}/sync": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts an import run of an install whose kind imports data (integrations.kinds `syncs`), from its saved cursor,\nin env_id when given. Returns the running run; follow it with integration_runs.list. One import run per\ninstall at a time (conflict otherwise).\n",
+        "operationId": "integrations.sync_now",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.SyncNow.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pull what is new",
+                    "value": {
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "kind": "sync",
+                      "params": null,
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "stats": {},
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRun"
+                }
+              }
+            },
+            "description": "Run an integration import now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run an integration import now",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "posthog",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "pull what is new"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/virtual-keys/{id}/revoke": {
       "post": {
         "callbacks": {},
@@ -87575,6 +88723,268 @@
         },
         "x-ket-permission": "dashboards:share",
         "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/inbound/rotate": {
+      "post": {
+        "callbacks": {},
+        "description": "Gives the install's inbound endpoint a new signing secret (or bearer token) and returns it once; the previous\none is still accepted for 24 hours, so the other tool can be updated without dropping requests. Only for kinds\nthat receive.\n",
+        "operationId": "integrations.rotate_inbound_secret",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secret": {
+                    "description": "the new secret when the other tool generates it (default: a new random one)",
+                    "maxLength": 512,
+                    "minLength": 16,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.RotateInboundSecret.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "after a leak",
+                    "value": {
+                      "previous_expires_at": "2026-12-02T10:00:00Z",
+                      "scheme": "grafana",
+                      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+                      "url": "https://ket.example.com/i/v1/hooks/whk_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsRotateInboundSecretOutput"
+                }
+              }
+            },
+            "description": "Rotate an integration's inbound secret"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rotate an integration's inbound secret",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "grafana-alerts",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "after a leak"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-secret-output": true
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/runs/{run_id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "description": "Cancels a running sync or backfill run: its job stops and the run is marked cancelled; rows already imported\nstay. A run that already finished is a conflict.\n",
+        "operationId": "integrations.cancel_run",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`isr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`isr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.CancelRun.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop a backfill",
+                    "value": {
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": "2026-12-01T10:00:42Z",
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "kind": "sync",
+                      "params": null,
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "stats": {
+                        "rows_deduped": 20,
+                        "rows_read": 1200,
+                        "rows_written": 1180
+                      },
+                      "status": "cancelled"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRun"
+                }
+              }
+            },
+            "description": "Cancel an integration run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel an integration run",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "run_id": "isr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "stop a backfill"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
     },
@@ -92232,7 +93642,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes an incoming endpoint's name, description, enabled flag or signature_header; fields not passed are\nkept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h more. The\nscheme cannot change. A disabled endpoint answers 401 like an unknown one.\n",
+        "description": "Changes an incoming endpoint's name, description, enabled flag, signature_header or timestamp_header; fields\nnot passed are kept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h\nmore. The scheme cannot change. A disabled endpoint answers 401 like an unknown one.\n",
         "operationId": "incoming_webhooks.update",
         "parameters": [
           {
@@ -92316,6 +93726,12 @@
                     "x-validate": null
                   },
                   "signature_header": {
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timestamp_header": {
                     "maxLength": 100,
                     "type": "string",
                     "x-struct": null,
@@ -96185,6 +97601,150 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the kind's check once: sends a test notification, queries the other tool, lists one page or verifies a\nround-trip, with the egress guard of real calls. Either a saved install (id, in env_id when given; unsaved\nconfig/credentials merge over it) or an unsaved one (kind, config, credentials) before integrations.create. A\nfailed test is still a successful call with ok false and the error (credentials masked). A saved install's test\nis recorded as a run.\n",
+        "operationId": "integrations.test",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "non-secret settings of the kind's config_schema (merged on update; a null value removes a key)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "credentials": {
+                    "additionalProperties": true,
+                    "description": "the kind's writeOnly settings, stored in the vault and never returned (merged on update; null removes a key). A value may be a secret ref https://ket-secret.invalid/<NAME>",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "a saved install (int_ id or name); config/credentials then override it for this test",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "an unsaved install's kind (without id)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "send a test message",
+                    "value": {
+                      "details": {
+                        "sent": true
+                      },
+                      "error": null,
+                      "latency_ms": 182,
+                      "ok": true,
+                      "run_id": "isr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsTestOutput"
+                }
+              }
+            },
+            "description": "Test an integration"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test an integration",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ops-slack",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "send a test message"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/export_destinations/{id}/test": {
       "post": {
         "callbacks": {},
@@ -100050,6 +101610,147 @@
         "x-ket-permission": "feedback:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/health": {
+      "get": {
+        "callbacks": {},
+        "description": "The last health check of every install visible from the scope: status, failures in a row, last check time and\nerror. Installs are checked every 5 minutes; three failures in a row make one failing (webhook event\nintegration.failing), the next success ok again (integration.recovered). integrations.check_now runs a check\nat once. Paged with limit/after.\n",
+        "operationId": "integrations.health",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "what is failing",
+                    "value": {
+                      "integrations": [
+                        {
+                          "failures": 3,
+                          "id": "int_01h455vb4pex5vsknk084sn02q",
+                          "kind": "slack",
+                          "last_check_at": "2026-12-01T10:05:00Z",
+                          "last_error": "HTTP 404",
+                          "name": "ops-slack",
+                          "scope": "org",
+                          "status": "failing"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsHealthOutput"
+                }
+              }
+            },
+            "description": "Integration health"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Integration health",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "what is failing"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "integrations"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/timeline": {
@@ -117306,7 +119007,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nor none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
+        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
         "operationId": "incoming_webhooks.create",
         "parameters": [
           {
@@ -117379,7 +119080,10 @@
                       "jwt",
                       "basic",
                       "hmac",
-                      "none"
+                      "none",
+                      "bearer",
+                      "grafana",
+                      "cap"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -117392,6 +119096,12 @@
                     "x-validate": null
                   },
                   "signature_header": {
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timestamp_header": {
                     "maxLength": 100,
                     "type": "string",
                     "x-struct": null,
@@ -117589,6 +119299,480 @@
         ],
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an install: its env overrides and running imports stop, its inbound endpoint answers 401 from then\non, and rules or scripts that name it stop resolving to it (an org install of the same name takes over). An org\ninstall is deleted only at org scope (integrations:admin); a project disables it with integrations.update.\nCannot be undone.\n",
+        "operationId": "integrations.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "remove a channel",
+                    "value": {
+                      "config": {
+                        "channel": "C0123456789"
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "credential_keys": [
+                        "token"
+                      ],
+                      "enabled": true,
+                      "env_id": null,
+                      "env_overrides": [],
+                      "failures": 0,
+                      "id": "int_01h455vb4pex5vsknk084sn02q",
+                      "inbound": null,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "slack",
+                      "last_check_at": "2026-12-01T10:05:00Z",
+                      "last_error": null,
+                      "last_run": null,
+                      "name": "ops-slack",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "overridden_by": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "provides": [
+                        "notification_channel"
+                      ],
+                      "scope": "project",
+                      "status": "ok",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            },
+            "description": "Delete an integration"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an integration",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ops-slack",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "remove a channel"
+          }
+        ],
+        "x-ket-permission": "integrations:delete",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one install (int_ id, or a name: the narrowest visible install of that name) with its settings, the\ncredential keys that are set (never values), status, last run, env overrides seen from the scope, and its\ninbound endpoint (URL, verification scheme, the last 10 requests) for kinds that receive.\n",
+        "operationId": "integrations.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by name",
+                    "value": {
+                      "config": {
+                        "channel": "C0123456789"
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "credential_keys": [
+                        "token"
+                      ],
+                      "enabled": true,
+                      "env_id": null,
+                      "env_overrides": [],
+                      "failures": 0,
+                      "id": "int_01h455vb4pex5vsknk084sn02q",
+                      "inbound": null,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "slack",
+                      "last_check_at": "2026-12-01T10:05:00Z",
+                      "last_error": null,
+                      "last_run": null,
+                      "name": "ops-slack",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "overridden_by": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "provides": [
+                        "notification_channel"
+                      ],
+                      "scope": "project",
+                      "status": "ok",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            },
+            "description": "Get an integration"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an integration",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ops-slack",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "by name"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an install: name, provides, enabled, config and credentials (merged into the stored ones; a null value\nremoves a key; omit credentials to keep them). With env_id on a project install it writes that environment's\noverride instead (config, credentials, disabled; reset_override drops it). Under a project scope an org install\nonly takes disabled (the project turns it off for itself); edit it at org scope, which needs\nintegrations:admin. A model cannot pass credentials.\n",
+        "operationId": "integrations.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "non-secret settings of the kind's config_schema (merged on update; a null value removes a key)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "credentials": {
+                    "additionalProperties": true,
+                    "description": "the kind's writeOnly settings, stored in the vault and never returned (merged on update; null removes a key). A value may be a secret ref https://ket-secret.invalid/<NAME>",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "disabled": {
+                    "description": "an override: turn the install off in env_id (or, for an org install under a project scope, in every environment of the project)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provides": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_override": {
+                    "description": "drop env_id's override of a project install",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "post to another channel",
+                    "value": {
+                      "config": {
+                        "channel": "C0987654321"
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "credential_keys": [
+                        "token"
+                      ],
+                      "enabled": true,
+                      "env_id": null,
+                      "env_overrides": [],
+                      "failures": 0,
+                      "id": "int_01h455vb4pex5vsknk084sn02q",
+                      "inbound": null,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "slack",
+                      "last_check_at": "2026-12-01T10:05:00Z",
+                      "last_error": null,
+                      "last_run": null,
+                      "name": "ops-slack",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "overridden_by": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "provides": [
+                        "notification_channel"
+                      ],
+                      "scope": "project",
+                      "status": "ok",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            },
+            "description": "Update an integration"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an integration",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "channel": "C0987654321"
+              },
+              "id": "ops-slack",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "post to another channel"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
     },
@@ -118429,6 +120613,133 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/kinds": {
+      "get": {
+        "callbacks": {},
+        "description": "The catalog of integration kinds Ket ships (notification channels, alert sources, script sources, data\nsources, importers, backup targets ...): each with its title, category, capabilities, the JSON Schema of its\nsettings (writeOnly properties are credentials, sent in `credentials`), whether it has an inbound endpoint\n(and its verification scheme), import runs or queries. Use it to build integrations.create input.\n",
+        "operationId": "integrations.kinds",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only kinds that can provide it",
+            "in": "query",
+            "name": "capability",
+            "required": false,
+            "schema": {
+              "description": "only kinds that can provide it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: kind key or title",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: kind key or title",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "kinds that send notifications",
+                    "value": {
+                      "kinds": [
+                        {
+                          "capabilities": [
+                            "notification_channel"
+                          ],
+                          "category": "notifications",
+                          "config_schema": {
+                            "properties": {
+                              "url": {
+                                "format": "uri",
+                                "type": "string",
+                                "writeOnly": true
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "description": "Messages to a Slack channel through an incoming webhook or a bot token.",
+                          "docs": "docs/guides/integrations/README.md",
+                          "inbound": null,
+                          "kind": "slack",
+                          "queries": false,
+                          "syncs": false,
+                          "testable": true,
+                          "title": "Slack"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsKindsOutput"
+                }
+              }
+            },
+            "description": "List integration kinds"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List integration kinds",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "capability": "notification_channel",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "q": "slack"
+            },
+            "note": "kinds that send notifications"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/catalog/overrides": {
       "put": {
         "callbacks": {},
@@ -119251,6 +121562,149 @@
         "x-ket-risk": "egress",
         "x-ket-scope": "org",
         "x-ket-secret-output": true
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/check": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the install's health check now (the same check the 5-minute job runs) and returns the install with its\nnew status, last check and error. Kinds without a cheap check only update the check time.\n",
+        "operationId": "integrations.check_now",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.CheckNow.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "re-check after fixing the URL",
+                    "value": {
+                      "config": {
+                        "channel": "C0123456789"
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "credential_keys": [
+                        "token"
+                      ],
+                      "enabled": true,
+                      "env_id": null,
+                      "env_overrides": [],
+                      "failures": 0,
+                      "id": "int_01h455vb4pex5vsknk084sn02q",
+                      "inbound": null,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "slack",
+                      "last_check_at": "2026-12-01T10:05:00Z",
+                      "last_error": null,
+                      "last_run": null,
+                      "name": "ops-slack",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "overridden_by": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "provides": [
+                        "notification_channel"
+                      ],
+                      "scope": "project",
+                      "status": "ok",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            },
+            "description": "Check an integration's health now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check an integration's health now",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ops-slack",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "re-check after fixing the URL"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/ai/conversations": {
@@ -127459,6 +129913,391 @@
         "x-ket-permission": "ai:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the integration installs visible from a scope, by name: org scope (org_id only) the org's; project scope\n(project_id) the project's and the inherited org ones; with env_id also that environment's own. Each has its\nstatus (unknown, ok, degraded, failing, disabled), last check and error, last run, the credential keys that are\nset (never values), overridden_by (a narrower install of the same name wins) and the env overrides seen from\nthe scope. Paged with limit/after; q searches name and kind.\n",
+        "operationId": "integrations.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only installs that provide it",
+            "in": "query",
+            "name": "capability",
+            "required": false,
+            "schema": {
+              "description": "only installs that provide it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "description": "only this kind",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or kind",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or kind",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a project's integrations",
+                    "value": {
+                      "integrations": [
+                        {
+                          "config": {
+                            "channel": "C0123456789"
+                          },
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "credential_keys": [
+                            "token"
+                          ],
+                          "enabled": true,
+                          "env_id": null,
+                          "env_overrides": [],
+                          "failures": 0,
+                          "id": "int_01h455vb4pex5vsknk084sn02q",
+                          "inbound": null,
+                          "inserted_at": "2026-12-01T10:00:00Z",
+                          "kind": "slack",
+                          "last_check_at": "2026-12-01T10:05:00Z",
+                          "last_error": null,
+                          "last_run": null,
+                          "name": "ops-slack",
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "overridden_by": null,
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "provides": [
+                            "notification_channel"
+                          ],
+                          "scope": "project",
+                          "status": "ok",
+                          "updated_at": "2026-12-01T10:00:00Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsListOutput"
+                }
+              }
+            },
+            "description": "List integrations"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List integrations",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a project's integrations"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "integrations"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Installs an integration of a kind (integrations.kinds) at the scope's level: org (org_id only; needs\nintegrations:admin at org scope, usable by every project), project (project_id) or one environment (env_id).\nconfig and credentials follow the kind's config_schema (writeOnly properties go in credentials, stored in the\nvault, never returned). A kind that receives gets an inbound endpoint: its URL is in `inbound` and its signing\nsecret in `inbound_secret`, returned only here. Check it with integrations.test. A model cannot pass\ncredentials.\n",
+        "operationId": "integrations.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "non-secret settings of the kind's config_schema (merged on update; a null value removes a key)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "credentials": {
+                    "additionalProperties": true,
+                    "description": "the kind's writeOnly settings, stored in the vault and never returned (merged on update; null removes a key). A value may be a secret ref https://ket-secret.invalid/<NAME>",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "a key of integrations.kinds",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "a-z or 0-9 first, then a-z 0-9 _ -; unique per scope; scripts and alert rules use it",
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provides": {
+                    "description": "the kind's capabilities to turn on (default: all)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a project Slack channel; a human enters the bot token",
+                    "value": {
+                      "config": {
+                        "channel": "C0123456789"
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "credential_keys": [
+                        "token"
+                      ],
+                      "enabled": true,
+                      "env_id": null,
+                      "env_overrides": [],
+                      "failures": 0,
+                      "id": "int_01h455vb4pex5vsknk084sn02q",
+                      "inbound": null,
+                      "inbound_secret": null,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "slack",
+                      "last_check_at": "2026-12-01T10:05:00Z",
+                      "last_error": null,
+                      "last_run": null,
+                      "name": "ops-slack",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "overridden_by": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "provides": [
+                        "notification_channel"
+                      ],
+                      "scope": "project",
+                      "status": "unknown",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            },
+            "description": "Create an integration"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an integration",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "channel": "C0123456789"
+              },
+              "kind": "slack",
+              "name": "ops-slack",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a project Slack channel; a human enters the bot token"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-secret-output": true
       }
     },
     "/api/v1/environments/{env_id}/feedback/{id}": {
@@ -144428,6 +147267,140 @@
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nUpstream failures are connector_error with the upstream message (credentials masked).\n",
+        "operationId": "integrations.query",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "additionalProperties": true,
+                    "description": "the kind's query shape, e.g. {op: \"query_range\", query, start, end, step}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.Query.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an instant query",
+                    "value": {
+                      "result": {
+                        "result": [],
+                        "resultType": "vector"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsQueryOutput"
+                }
+              }
+            },
+            "description": "Query an integration data source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query an integration data source",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "prometheus",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "query": {
+                "op": "query",
+                "query": "up"
+              }
+            },
+            "note": "an instant query"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
     }
   },
   "security": [
@@ -144481,6 +147454,9 @@
     },
     {
       "name": "insights"
+    },
+    {
+      "name": "integrations"
     },
     {
       "name": "keys"

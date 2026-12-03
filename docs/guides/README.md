@@ -5,6 +5,7 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Running behind a reverse proxy or CDN](reverse-proxy.md): trusted proxies, CDN presets, geo headers, `whoami`
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
 - [Connecting app databases](connectors.md)
+- [Integrations](integrations/README.md): chat apps, incident tools, env overrides, health, inbound endpoints
 - [AI satisfaction estimation](ai-satisfaction.md)
 - [Consent and cookies](consent.md)
 - [Connecting MCP clients](mcp.md)

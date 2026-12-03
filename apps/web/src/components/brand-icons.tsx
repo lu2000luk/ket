@@ -1,9 +1,10 @@
 // Brand logos for select options and lists of known products (DESIGN.md "Icons": logos of known products).
 // Paths from simple-icons 16.38.0 (CC0-1.0, https://simpleicons.org), copied so the bundle only carries these
 // few; monochrome (currentColor) by default, `brand` paints the official color where it helps recognition.
-// Brands simple-icons does not carry (AWS S3/Bedrock, Azure, Slack, Microsoft Teams, OpenAI, xAI, Groq, Together, Fireworks, Twilio, Standard Webhooks,
+// Brands simple-icons does not carry (AWS S3/Bedrock, Azure, Slack, Microsoft Teams, OpenAI, xAI, Groq, Together, Fireworks, Twilio, Standard Webhooks, Grafana, Cap,
 // Exa, Tavily, Serper, KetQL) use a neutral Lucide icon in `kindIcon`. Labels: components/kind-label.tsx.
 import {
+  Activity,
   Binary,
   Bot,
   Braces,
@@ -19,6 +20,7 @@ import {
   MessageSquare,
   Phone,
   Search,
+  ShieldCheck,
   ShieldOff,
   ToggleLeft,
   Type,
@@ -279,6 +281,10 @@ export function kindIcon(value: string): ReactNode {
     jwt: KeyRound,
     basic: Lock,
     hmac: Fingerprint,
+    bearer: KeyRound,
+    grafana: Activity,
+    otlp: Activity,
+    cap: ShieldCheck,
   };
   // no verification: a warning tone, it accepts anything
   if (value === "none") return <ShieldOff aria-hidden className="text-warning-foreground" />;

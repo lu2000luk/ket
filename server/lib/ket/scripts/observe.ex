@@ -11,7 +11,8 @@ defmodule Ket.Scripts.Observe do
     2. when `Ket.Scripts.Observe.Writer` runs on this node: the `script_invocations` row (03 §14.1; `invalid_result`
        is stored as `error` with `error_name` `InvalidResult`), its `script_logs` lines (script logs, then one
        `debug` line `bridge spans` with `attrs.spans`, 03 §14.2) and, when captured, the ctx snapshot (03 §14.3)
-       go to the writer; `filtered` invocations only bump a per-minute counter;
+       go to the writer and to the env's OTLP exports (`Ket.Otel.Export`, 12 §6.3); `filtered` invocations only
+       bump a per-minute counter;
     3. the row (as `event: hook`) is published on the live tail stream `invocations` and each log line on
        `scripts` (`Ket.Ingest.Tail`, `tail:<env_id>:<stream>`; nothing happens without a viewer).
 
@@ -27,6 +28,7 @@ defmodule Ket.Scripts.Observe do
   """
 
   alias Ket.Ingest.Tail
+  alias Ket.Otel.Export
   alias Ket.Scripts.Bridge
   alias Ket.Scripts.Observe.{Read, Redact, Writer}
 
@@ -128,7 +130,25 @@ defmodule Ket.Scripts.Observe do
     logs = log_rows(row, list(resp["logs"]), list(resp["spans"]), 0)
     row = %{row | log_lines: Enum.count(logs, &(&1.message != "bridge spans"))}
     Writer.push(row, logs, ref && capture(inv, row, resp))
+    Export.script(row, logs, list(resp["spans"]), ambient_trace())
     tail(row, logs)
+  end
+
+  # the caller's OTel trace (03 §14.2), so the exported invocation span joins it (12 §6.3)
+  defp ambient_trace do
+    case :otel_tracer.current_span_ctx() do
+      :undefined ->
+        nil
+
+      ctx ->
+        trace = to_string(:otel_span.hex_trace_id(ctx))
+
+        if trace in ["", String.duplicate("0", 32)],
+          do: nil,
+          else: {trace, to_string(:otel_span.hex_span_id(ctx))}
+    end
+  rescue
+    _ -> nil
   end
 
   @doc """
@@ -160,6 +180,7 @@ defmodule Ket.Scripts.Observe do
 
       lines = log_rows(row, list(logs) ++ err_lines, list(spans), 256)
       if lines != [], do: Writer.push(nil, lines, nil)
+      Export.script(nil, lines, [], nil)
       tail(nil, lines)
     end
 

@@ -36,7 +36,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              ai_async: 10,
              ai_online: 4,
              symbolicate: 2,
-             agent: 2
+             agent: 2,
+             integrations: 5
            ]
 
     assert [
@@ -98,7 +99,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"*/15 * * * *", Ket.Ops.Dashboards.Jobs.WarmViews},
              {"23 * * * *", Ket.Analytics.Janitor},
              {"43 2 * * *", Ket.Analytics.Jobs.Backup},
-             {"29 4 * * *", Ket.Proxy.Jobs.RefreshRanges}
+             {"29 4 * * *", Ket.Proxy.Jobs.RefreshRanges},
+             {"*/5 * * * *", Ket.Integrations.Jobs.Health}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
