@@ -166,6 +166,10 @@ defmodule Ket.Ingest.WALChaosTest do
     phase.(div(@outage_s * 1000, 3))
     kill(Process.whereis(Log))
     phase.(div(@outage_s * 1000, 3))
+
+    # the outage was real: an insert failed while the table was away. A slow host may not finish an insert
+    # within the phases, so the table stays away until one has; after the restore only the poison would fail
+    assert_receive {:insert, :events, :error}, 60_000
     Ch.query!(@pool, "RENAME TABLE events_down TO events")
 
     # each batcher dies once between an insert and its checkpoint; then one is killed again while catching up
@@ -180,8 +184,6 @@ defmodule Ket.Ingest.WALChaosTest do
     sent = sent |> List.flatten() |> MapSet.new() |> MapSet.union(direct)
 
     assert MapSet.size(acked) > 0
-    # the outage was real: inserts failed while the table was away
-    assert_received {:insert, :events, :error}
 
     for t <- Rows.tables(), do: await_caught_up(:"ch_#{t}")
 
