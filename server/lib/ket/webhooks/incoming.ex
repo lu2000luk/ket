@@ -7,6 +7,10 @@ defmodule Ket.Webhooks.Incoming do
   are verified at all (others get the 401 of a bad signature). `handlers` (optional, at most 50 script slugs): only
   those scripts' `webhooks.receive:<name>` handlers run for this endpoint (two endpoints of one name, e.g. one per
   provider, can feed different scripts).
+
+  `env_id` is nil only for the inbound endpoint of an org or project integration (`Ket.Integrations`, 12 §2.1): such
+  an endpoint is in no environment's list and its requests go to the integration, not to scripts.
+  `timestamp_header` (scheme `grafana`): the header Grafana sends the signing timestamp in, when configured there.
   """
   use Ket.ID.Schema, prefix: "whk"
 
@@ -26,7 +30,10 @@ defmodule Ket.Webhooks.Incoming do
     :jwt,
     :basic,
     :hmac,
-    :none
+    :none,
+    :bearer,
+    :grafana,
+    :cap
   ]
 
   @doc "The verification schemes."
@@ -42,6 +49,7 @@ defmodule Ket.Webhooks.Incoming do
     field :previous_secret, :string, redact: true
     field :previous_expires_at, :utc_datetime_usec
     field :signature_header, :string
+    field :timestamp_header, :string
     field :description, :string
     field :enabled, :boolean, default: true
     field :allowed_cidrs, Ket.Types.JSON
@@ -56,13 +64,25 @@ defmodule Ket.Webhooks.Incoming do
 
   def changeset(e, attrs, :update) do
     e
-    |> cast(attrs, [:name, :signature_header, :description, :enabled, :allowed_cidrs, :handlers])
+    |> cast(attrs, [
+      :name,
+      :signature_header,
+      :timestamp_header,
+      :description,
+      :enabled,
+      :allowed_cidrs,
+      :handlers
+    ])
     |> validate_required([:name, :scheme])
     |> validate_format(:name, ~r/\A[A-Za-z0-9_.-]{1,100}\z/,
       message: "must be 1-100 of A-Z a-z 0-9 _ . -"
     )
     |> update_change(:signature_header, &String.downcase/1)
     |> validate_format(:signature_header, ~r/\A[a-z0-9-]{1,100}\z/,
+      message: "must be an HTTP header name"
+    )
+    |> update_change(:timestamp_header, &String.downcase/1)
+    |> validate_format(:timestamp_header, ~r/\A[a-z0-9-]{1,100}\z/,
       message: "must be an HTTP header name"
     )
     |> validate_length(:description, max: 1000)
