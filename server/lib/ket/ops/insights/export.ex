@@ -55,7 +55,7 @@ defmodule Ket.Ops.Insights.Export do
           type: :object,
           properties: %{
             query: %Schema{type: :string, maxLength: 65_536},
-            dialect: %Schema{type: :string, enum: ["ketql", "clickhouse", "duckdb"]},
+            dialect: %Schema{type: :string, enum: ["ketql", "clickhouse", "duckdb", "doris"]},
             params: %Schema{type: :object, additionalProperties: true},
             variables: %Schema{type: :object, additionalProperties: true}
           },
@@ -102,7 +102,11 @@ defmodule Ket.Ops.Insights.Export do
         paper: %Schema{type: :string, enum: ["a4", "letter"]},
         orientation: %Schema{type: :string, enum: ["portrait", "landscape"]},
         async: %Schema{type: :boolean},
-        inline: %Schema{type: :boolean}
+        inline: %Schema{type: :boolean},
+        store: %Schema{
+          type: :boolean,
+          description: "false (with inline): only content_base64, no stored file, exr_ row or url"
+        }
       },
       required: [:env_id, :format],
       additionalProperties: false
@@ -134,7 +138,7 @@ defmodule Ket.Ops.Insights.Export do
           description: "the file, with inline: true (≤ 8 MiB)"
         }
       },
-      required: [:status, :export_id, :name, :content_type]
+      required: [:status, :name, :content_type]
     })
   end
 
@@ -147,8 +151,8 @@ defmodule Ket.Ops.Insights.Export do
     formula-looking text defused), xlsx (Data and Query sheets, typed cells), json ({columns, rows}) or svg (the
     chart; `theme`, `width` × `height`, `locale`, `timezone`, `segment`). `variables` override date_from, date_to
     and interval; `shape: long` gives one row per (bucket, series). At most 100000 rows (`truncated`). Without
-    pii:read, breakdown values of PII-tagged properties are masked. Returns a signed 24 h `url` (`inline: true`:
-    also `content_base64`, ≤ 8 MiB); `async: true` returns {status: running, export_id}: poll exports.get_adhoc
+    pii:read, values of PII-tagged properties (breakdowns, correlated properties) are masked. Returns a signed 24 h `url` (`inline: true`:
+    also `content_base64`, ≤ 8 MiB; with `store: false` only that, no file or link); `async: true` returns {status: running, export_id}: poll exports.get_adhoc
     (export.succeeded webhook). png and pdf are not available on this server yet.
     """,
     permission: "insights:read",
@@ -217,9 +221,12 @@ defmodule Ket.Ops.Insights.Export do
     with {:ok, src} <- source(input, t),
          :ok <- sql_allowed(actor, src, t),
          {:ok, spec} <- spec(input, src, opts[:mask_pii]) do
-      if input.async,
-        do: queue(actor, t, spec),
-        else: sync(actor, spec, input, opts)
+      cond do
+        input.async -> queue(actor, t, spec)
+        input.store == false and input.inline -> unstored(actor, spec, opts)
+        input.store == false -> invalid("store: false needs inline: true")
+        true -> sync(actor, spec, input, opts)
+      end
     end
   end
 
@@ -387,6 +394,29 @@ defmodule Ket.Ops.Insights.Export do
     end
   end
 
+  # `store: false` (scripts' insights.run): the file inline only, no storage, `adhoc_exports` row or link
+  defp unstored(actor, spec, opts) do
+    with {:ok, file} <- build(actor, spec, opts) do
+      body = IO.iodata_to_binary(file.body)
+
+      if byte_size(body) > @inline_max do
+        invalid("the file is over 8 MiB: export it with store: true")
+      else
+        out = %{
+          status: "done",
+          name: "#{filename(spec)}.#{spec["format"]}",
+          content_type: @types[spec["format"]],
+          bytes: byte_size(body),
+          rows: file.rows,
+          truncated: file.truncated,
+          content_base64: Base.encode64(body)
+        }
+
+        {:ok, out, changes(spec, actor, out)}
+      end
+    end
+  end
+
   defp queue(actor, t, spec) do
     with {:ok, x} <-
            Pipelines.create_adhoc(t, actor, %{
@@ -449,7 +479,7 @@ defmodule Ket.Ops.Insights.Export do
     %{
       format: [nil, spec["format"]],
       source: [nil, ref],
-      export_id: [nil, out.export_id],
+      export_id: [nil, out[:export_id]],
       rows: [nil, out[:rows]],
       bytes: [nil, out[:bytes]],
       truncated: [nil, out[:truncated] || false],
@@ -487,32 +517,41 @@ defmodule Ket.Ops.Insights.Export do
     SQL.download(input, ro, "rows")
   end
 
-  # OD-26: a breakdown on a PII-tagged property shows `[pii n]` labels (one per distinct value, so series stay apart)
-  defp mask(result, %{"mask" => [_ | _] = keys, "source" => %{"type" => "ast", "query" => q}}) do
-    case q do
-      %{"breakdown" => %{"prop" => p}} ->
-        if p in keys, do: elem(relabel(result, %{}), 0), else: result
+  @doc false
+  # OD-26: values of PII-tagged properties show `[pii n]` labels (one per distinct value, so series stay apart): a
+  # breakdown on such a property, and the `value` of a correlation row whose `prop` is one
+  def mask(result, %{"mask" => [_ | _] = keys, "source" => %{"type" => "ast", "query" => q}}) do
+    bd? =
+      case q do
+        %{"breakdown" => %{"prop" => p}} -> p in keys
+        _ -> false
+      end
 
-      _ ->
-        result
-    end
+    elem(relabel(result, {bd?, keys}, %{}), 0)
   end
 
-  defp mask(result, _spec), do: result
+  def mask(result, _spec), do: result
 
-  defp relabel(%{} = m, acc) when not is_struct(m) do
+  defp relabel(%{} = m, ctx, acc) when not is_struct(m) do
     Enum.reduce(m, {%{}, acc}, fn {k, v}, {out, acc} ->
       {v, acc} =
-        if k in [:breakdown, "breakdown"] and is_binary(v),
+        if is_binary(v) and pii_key?(m, k, ctx),
           do: pii_label(v, acc),
-          else: relabel(v, acc)
+          else: relabel(v, ctx, acc)
 
       {Map.put(out, k, v), acc}
     end)
   end
 
-  defp relabel(l, acc) when is_list(l), do: Enum.map_reduce(l, acc, &relabel/2)
-  defp relabel(v, acc), do: {v, acc}
+  defp relabel(l, ctx, acc) when is_list(l), do: Enum.map_reduce(l, acc, &relabel(&1, ctx, &2))
+  defp relabel(v, _ctx, acc), do: {v, acc}
+
+  defp pii_key?(_m, k, {true, _keys}) when k in [:breakdown, "breakdown"], do: true
+
+  defp pii_key?(m, k, {_bd?, keys}) when k in [:value, "value"],
+    do: (Map.get(m, :prop) || Map.get(m, "prop")) in keys
+
+  defp pii_key?(_m, _k, _ctx), do: false
 
   defp pii_label(v, acc) do
     case acc do
@@ -626,7 +665,7 @@ defmodule Ket.Ops.Insights.Export do
         Enum.zip_with(cols, kinds, fn c, {type, _} ->
           %{"name" => col(c, :name), "type" => type}
         end),
-      "rows" => Enum.map(rows, fn row -> Enum.zip_with(row, kinds, &sql_cell/2) end)
+      "rows" => rows |> Enum.map_reduce(MapSet.new(), &sql_row(&1, kinds, &2)) |> elem(0)
     }
   end
 
@@ -635,12 +674,24 @@ defmodule Ket.Ops.Insights.Export do
   defp sql_kind(type) do
     base = unwrap(to_string(type))
 
+    # ClickHouse (Int64, Float64, Decimal(9, 2), DateTime64(3, 'UTC')) and DuckDB (BIGINT, UHUGEINT, DOUBLE,
+    # DECIMAL(18,3), TIMESTAMP WITH TIME ZONE) names; Doris reports none (text). Not Interval*/TIME (of day).
     cond do
-      base =~ ~r/\A(U?Int|Float|Decimal)/ -> {"number", nil}
-      base =~ ~r/\ADate/ -> {"time", zone_of(base)}
-      true -> {"text", nil}
+      number_type?(base) ->
+        {"number", nil}
+
+      base =~ ~r/\A(Date(Time)?\d*|TIMESTAMP(_S|_MS|_NS|TZ)?)(\(|\s|\z)/i ->
+        {"time", zone_of(base)}
+
+      true ->
+        {"text", nil}
     end
   end
+
+  defp number_type?(t),
+    do:
+      t =~ ~r/\A(U?Int|Float|Decimal)\d*(\(|\z)/i or
+        t =~ ~r/\A(U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?|DOUBLE|REAL|NUMERIC)(\(|\z)/i
 
   defp unwrap(type) do
     case Regex.run(~r/\A(?:Nullable|LowCardinality)\((.*)\)\z/, type) do
@@ -656,6 +707,32 @@ defmodule Ket.Ops.Insights.Export do
     end
   end
 
+  # `seen`: the {column, text} of ambiguous local times met so far (a DST fall-back hour): the first is the earlier
+  # instant, a repeat the later one
+  defp sql_row(row, kinds, seen) do
+    row
+    |> Enum.zip(kinds)
+    |> Enum.with_index()
+    |> Enum.map_reduce(seen, fn {{v, kind}, i}, seen -> sql_cell(v, kind, {i, seen}) end)
+  end
+
+  defp sql_cell(v, {"time", zone}, {i, seen}) when is_binary(v) do
+    case epoch(v, zone) do
+      {:ambiguous, first, second} ->
+        if MapSet.member?(seen, {i, v}),
+          do: {second, seen},
+          else: {first, MapSet.put(seen, {i, v})}
+
+      nil ->
+        {v, seen}
+
+      s ->
+        {s, seen}
+    end
+  end
+
+  defp sql_cell(v, kind, {_i, seen}), do: {sql_cell(v, kind), seen}
+
   defp sql_cell(v, {"number", _}) when is_binary(v) do
     case Float.parse(v) do
       {f, ""} -> if String.contains?(v, [".", "e", "E"]), do: f, else: String.to_integer(v)
@@ -663,7 +740,6 @@ defmodule Ket.Ops.Insights.Export do
     end
   end
 
-  defp sql_cell(v, {"time", zone}) when is_binary(v), do: epoch(v, zone) || v
   defp sql_cell(v, _kind), do: v
 
   defp epoch(v, zone) do
@@ -673,12 +749,21 @@ defmodule Ket.Ops.Insights.Export do
         _ -> NaiveDateTime.from_iso8601(String.replace(v, " ", "T", global: false))
       end
 
-    with {:ok, n} <- naive, {:ok, dt} <- DateTime.from_naive(n, zone) do
-      ms = DateTime.to_unix(dt, :millisecond)
-      if rem(ms, 1000) == 0, do: div(ms, 1000), else: ms / 1000
-    else
+    case naive do
+      {:ok, n} -> zoned(DateTime.from_naive(n, zone))
       _ -> nil
     end
+  end
+
+  defp zoned({:ok, dt}), do: seconds(dt)
+  # a local time skipped by DST: the instant just after the gap
+  defp zoned({:gap, _before, later}), do: seconds(later)
+  defp zoned({:ambiguous, first, second}), do: {:ambiguous, seconds(first), seconds(second)}
+  defp zoned(_), do: nil
+
+  defp seconds(dt) do
+    ms = DateTime.to_unix(dt, :millisecond)
+    if rem(ms, 1000) == 0, do: div(ms, 1000), else: ms / 1000
   end
 
   # sheets Data (typed) and Query (what was exported); the Chart sheet needs the PNG step (not built)

@@ -1215,7 +1215,7 @@ interface ExportAnswer {
   content_type: string;
   rows: number | null;
   truncated: boolean;
-  export_id: string;
+  export_id?: string;
   content_base64?: string;
 }
 const insightOpts = (o: Obj) => {
@@ -1235,12 +1235,13 @@ async function exportFile(args: Obj): Promise<ExportAnswer & { data: Uint8Array 
 }
 export const insights = {
   async run(id: string, o: Obj = {}) {
-    const r = await exportFile({ insight_id: id, format: "json", ...insightOpts(o) });
+    // store: false: no stored file, exr_ row or link per read (scripts call this from routes and hooks)
+    const r = await exportFile({ insight_id: id, format: "json", store: false, ...insightOpts(o) });
     const t = JSON.parse(new TextDecoder().decode(r.data)) as { columns: Json[]; rows: Json[][] };
     return {
       columns: t.columns,
       data: t.rows,
-      meta: { name: r.name, rows: r.rows, truncated: r.truncated, exportId: r.export_id },
+      meta: { name: r.name, rows: r.rows, truncated: r.truncated },
     };
   },
   async export(target: { insight?: string; dashboard?: string }, o: Obj = {}) {

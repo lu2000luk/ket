@@ -290,6 +290,97 @@ defmodule Ket.Ops.InsightsExportTest do
            }
   end
 
+  test "store: false returns the file inline only: no exr_ row, no link; it needs inline", c do
+    q = %{"sql" => %{"query" => @sql}, "format" => "json", "store" => false}
+
+    assert {:error, %Error{code: :invalid_input}} = export(c, c.member, q)
+    assert {:ok, out} = export(c, c.member, Map.put(q, "inline", true))
+    assert %{status: "done", rows: 2, name: "query.json"} = out
+    refute Map.has_key?(out, :export_id) or Map.has_key?(out, :url)
+    assert %{"rows" => [["=cmd", 1], ["op_event", 2]]} = Jason.decode!(file(out))
+    assert Repo.aggregate(Ket.Pipelines.AdhocExport, :count) == 0
+    assert [_] = audits(c)
+  end
+
+  test "the inline sql source takes the doris dialect" do
+    assert "doris" in Export.Input.schema().properties.sql.properties.dialect.enum
+  end
+
+  test "an unmasked insight file needs pii:read to download, even with data:export", c do
+    assert {:ok, out} = export(c, c.member, %{"sql" => %{"query" => @sql}, "format" => "csv"})
+    no_pii = %{c.member | scopes: ["data:export", "insights:read"]}
+
+    assert {:error, %Error{code: :forbidden}} =
+             Ops.run("exports.download", no_pii, %{env_id: c.env.id, id: out.export_id})
+
+    assert {:ok, %{url: _}} =
+             Ops.run("exports.download", c.member, %{env_id: c.env.id, id: out.export_id})
+  end
+
+  test "masking covers correlation rows of PII-tagged properties, not only breakdowns" do
+    spec = %{
+      "mask" => ["email"],
+      "source" => %{"type" => "ast", "query" => %{"kind" => "funnel_correlation"}}
+    }
+
+    result = %{
+      kind: "funnel_correlation",
+      results: [
+        %{scope: "user", prop: "email", value: "a@x.io", breakdown: nil},
+        %{scope: "user", prop: "plan", value: "pro", breakdown: nil},
+        %{scope: "user", prop: "email", value: "b@x.io", breakdown: nil},
+        %{scope: "user", prop: "email", value: "a@x.io", breakdown: nil},
+        %{event: "signup", breakdown: nil}
+      ]
+    }
+
+    assert Enum.map(Export.mask(result, spec).results, &(&1[:value] || &1[:event])) ==
+             ["[pii 1]", "pro", "[pii 2]", "[pii 1]", "signup"]
+
+    # a breakdown on a PII-tagged property is masked too; on another property it is not
+    bd = %{results: [%{prop: "plan", value: "pro", breakdown: "a@x.io"}]}
+    on = put_in(spec, ["source", "query", "breakdown"], %{"prop" => "email"})
+    off = put_in(spec, ["source", "query", "breakdown"], %{"prop" => "plan"})
+    assert [%{breakdown: "[pii 1]", value: "pro"}] = Export.mask(bd, on).results
+    assert [%{breakdown: "a@x.io"}] = Export.mask(bd, off).results
+  end
+
+  test "sql_table types DuckDB names and DST-ambiguous times; Doris and Interval stay text" do
+    t =
+      Export.sql_table(%{
+        columns: [
+          %{name: "a", type: "BIGINT"},
+          %{name: "b", type: "DOUBLE"},
+          %{name: "c", type: "DECIMAL(18,3)"},
+          %{name: "d", type: "TIMESTAMP WITH TIME ZONE"},
+          %{name: "e", type: "DATE"},
+          %{name: "f", type: "UHUGEINT"},
+          %{name: "g", type: "IntervalDay"},
+          %{name: "h", type: "TIME"},
+          %{name: "i", type: ""}
+        ],
+        rows: [
+          ["1", "1.5", "2.250", "2026-01-01 00:00:00", "2026-01-01", "3", "1", "10:00:00", "x"]
+        ]
+      })
+
+    assert Enum.map(t["columns"], & &1["type"]) ==
+             ~w(number number number time time number text text text)
+
+    assert t["rows"] == [
+             [1, 1.5, 2.25, 1_767_225_600, 1_767_225_600, 3, "1", "10:00:00", "x"]
+           ]
+
+    # Europe/Rome falls back at 03:00 CEST on 2026-10-25: the two 02:00 buckets are an hour apart; the skipped
+    # 02:30 of 2026-03-29 is the instant after the gap
+    z = %{name: "t", type: "DateTime('Europe/Rome')"}
+
+    assert Export.sql_table(%{
+             columns: [z],
+             rows: [["2026-10-25 02:00:00"], ["2026-10-25 02:00:00"], ["2026-03-29 02:30:00"]]
+           })["rows"] == [[1_792_886_400], [1_792_890_000], [1_774_746_000]]
+  end
+
   describe "insight sources (render worker)" do
     @describetag :workerd
 
