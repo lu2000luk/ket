@@ -52,6 +52,7 @@ import {
   type ExportPrefs,
   type ExportTarget,
   FORMATS,
+  fitScale,
   fromScreen,
   loadPrefs,
   runExport,
@@ -294,9 +295,9 @@ export function ExportDialog({
         : "4 / 3";
   const caption =
     p.format === "png"
-      ? `${t("export.px", { w: w * p.scale, h: h * p.scale })}${
-          fromScreen(target, { ...p, size }) ? ` · ${t("export.as_shown")}` : ""
-        }`
+      ? `${t("export.px", { w: Math.floor(w * fitScale(w, h, p.scale)), h: Math.floor(h * fitScale(w, h, p.scale)) })}${
+          fitScale(w, h, p.scale) < p.scale ? ` · ${t("export.reduced")}` : ""
+        }${fromScreen(target, { ...p, size }) ? ` · ${t("export.as_shown")}` : ""}`
       : p.format === "pdf"
         ? `${t(`export.paper.${p.paper}` as MessageKey)} · ${t(`export.${p.orientation}` as MessageKey)}`
         : t(`export.shape.${p.shape}` as MessageKey);

@@ -43,4 +43,6 @@ export const exportUiEn = {
   "export.ready": "{name} is ready",
   "export.download": "Download",
   "export.failed": "Export failed",
+  "export.still_running": "{name} is still exporting; it will be on Exports",
+  "export.reduced": "reduced to fit",
 } as const;
