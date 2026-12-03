@@ -1,4 +1,4 @@
-// AI spend and usage (04 §10, 08 §2.5 `/ai` spend dashboards, #79/#165): live counters for this hour, day, week
+// AI spend explorer (`/ai/spend/explore`; #285 made `/ai/spend` a view, this is its "Explore"; 04 §10, 08 §2.5 `/ai` spend dashboards, #79/#165): live counters for this hour, day, week
 // and month (ai_spend.current), one large chart over the range (ai_spend.query) of cost, requests or tokens — the
 // total with the previous period dashed, or stacked by key / user / alias / model / provider / app (top 5 + other) —
 // and the ranked breakdown of the same grouping, with prompt-cache hits and savings per alias / provider / model
@@ -43,7 +43,9 @@ import {
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 
-export const Route = createFileRoute("/$org/$project/$env/ai/spend")({ component: SpendPage });
+export const Route = createFileRoute("/$org/$project/$env/ai/spend/explore")({
+  component: SpendPage,
+});
 
 const GROUPS = ["none", "alias", "model", "provider", "key", "user", "app"] as const;
 type Group = (typeof GROUPS)[number];
@@ -233,7 +235,17 @@ function SpendPage() {
 
   return (
     <Page>
-      <PageHeader title={t("aio.spend_title")} actions={<TimeRangePicker />} />
+      <PageHeader
+        breadcrumb={[
+          {
+            label: t("aio.spend_title"),
+            href: `/${org.slug}/${project.slug}/${env.slug}/ai/spend`,
+          },
+          { label: t("views.explore") },
+        ]}
+        title={t("views.explore")}
+        actions={<TimeRangePicker />}
+      />
       <Section>
         {current.isError ? (
           <QueryError error={current.error} retry={() => current.refetch()} className="" />

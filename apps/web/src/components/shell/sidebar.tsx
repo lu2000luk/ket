@@ -47,7 +47,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ChromeTips, Tip, TooltipPopup, TooltipPrimitive } from "@/components/ui/tooltip";
 import { shortcutText } from "@/lib/actions";
-import { useApi } from "@/lib/api";
+import { useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { findNav, NAV, type NavSection } from "@/lib/nav";
 import { can, instanceQuery, type Me, type MeProject } from "@/lib/session";
@@ -273,6 +273,7 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
           })}
         </NavGroup>
       )}
+      <SharedPins base={base} rest={rest} project={project} />
       {rail ? (
         <div className="flex flex-col items-center gap-1 border-sidebar-border border-t pt-2">
           {sections.map((s) => (
@@ -452,6 +453,48 @@ export function NavGroup({
 }
 
 /** A sidebar link to a built href (pages that do not exist yet still resolve through the shell placeholder). */
+/**
+ * Dashboards pinned for everyone (15 §5.7, `sidebar.pinned` on shared dashboards): a "Dashboards" group in their
+ * `position` order, above the sections. Personal pins stay in "Pinned".
+ */
+function SharedPins({
+  base,
+  rest,
+  project,
+}: {
+  base: string;
+  rest: string | null;
+  project: MeProject;
+}) {
+  const q = useOpQuery<{ dashboards?: { id: string; name: string; icon?: unknown }[] }>(
+    "dashboards.list",
+    { project_id: project.id, pinned: true },
+    { enabled: can(project, "insights:read"), retry: false },
+  );
+  const list = q.data?.dashboards ?? [];
+  if (list.length === 0) return null;
+  return (
+    <NavGroup id="shared-dashboards" label={t("views.nav_dashboards")}>
+      {list.map((d) => (
+        <NavLink
+          key={d.id}
+          href={`${base}/dashboards/${d.id}`}
+          icon={
+            d.icon ? (
+              <EntityIcon icon={d.icon as never} size={16} />
+            ) : (
+              <LayoutDashboard aria-hidden />
+            )
+          }
+          current={rest === `/dashboards/${d.id}`}
+        >
+          {d.name}
+        </NavLink>
+      ))}
+    </NavGroup>
+  );
+}
+
 export function NavLink({
   href,
   icon,

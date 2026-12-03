@@ -5,6 +5,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FlaskConical, Plus } from "lucide-react";
 import { useState } from "react";
+import { ViewBand } from "@/components/dashboards/view-page";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { ExperimentStatus } from "@/components/experiments/results";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
@@ -162,6 +163,7 @@ function ExperimentsPage() {
           </>
         }
       />
+      <ViewBand viewKey="experiments" label={t("views.band.experiments")} />
       <KpiStrip label={t("exp.summary")}>
         {(["running", "draft", "stopped", "concluded"] as const).map((s) => (
           <StatusCount

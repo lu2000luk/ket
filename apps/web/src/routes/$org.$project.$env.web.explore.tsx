@@ -1,4 +1,4 @@
-// `/web` (08 §2.5): web analytics from `insights.web` — overview tiles with the previous period, visitors /
+// `/web/explore` (08 §2.5; #285 made `/web` a view, this explorer is its "Explore"): web analytics from `insights.web` — overview tiles with the previous period, visitors /
 // pageviews / sessions over time, top tables (pages, entry/exit, referrers, channels, UTM, devices, browsers, OS,
 // screens, geography, languages, hosts, outbound links, 404s), web vitals with ratings, engagement and goals, plus
 // realtime visitors (`insights.web_live`, every 15 s) and release adoption (`insights.release_adoption`).
@@ -40,7 +40,9 @@ import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
 import { en } from "@/messages/en";
 
-export const Route = createFileRoute("/$org/$project/$env/web")({ component: WebAnalytics });
+export const Route = createFileRoute("/$org/$project/$env/web/explore")({
+  component: WebAnalytics,
+});
 
 type Row = Record<string, string | number | null>;
 interface Vital {
@@ -251,7 +253,7 @@ function Releases({ envId, range }: { envId: string; range: DateRange }) {
 }
 
 function WebAnalytics() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const vocab = useVocab(project, env);
   const [range, setRange] = useState<DateRange>({ from: "-7d" });
   const [interval, setBucket] = useState<Interval | undefined>(undefined);
@@ -324,7 +326,11 @@ function WebAnalytics() {
   return (
     <Page>
       <PageHeader
-        title={t("web.title")}
+        breadcrumb={[
+          { label: t("web.title"), href: `/${org.slug}/${project.slug}/${env.slug}/web` },
+          { label: t("views.explore") },
+        ]}
+        title={t("views.explore")}
         actions={
           <Button
             variant="outline"

@@ -6,6 +6,7 @@ import { useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { ViewBand } from "@/components/dashboards/view-page";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { Choice } from "@/components/flags/choice";
@@ -99,6 +100,7 @@ function FlagsPage() {
           )
         }
       />
+      <ViewBand viewKey="flags" label={t("views.band.flags")} />
       <div className="flex min-w-0 flex-col gap-4">
         <Tabs
           value={view}
