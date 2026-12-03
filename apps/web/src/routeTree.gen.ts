@@ -52,6 +52,8 @@ import { Route as OrgProjectEnvScratchpadRouteImport } from './routes/$org.$proj
 import { Route as OrgProjectEnvSecretsRouteImport } from './routes/$org.$project.$env.secrets'
 import { Route as OrgProjectEnvSqlRouteImport } from './routes/$org.$project.$env.sql'
 import { Route as OrgProjectEnvUserStoreRouteImport } from './routes/$org.$project.$env.user-store'
+import { Route as OrgSettingsIntegrationsIndexRouteImport } from './routes/$org.settings.integrations.index'
+import { Route as OrgSettingsIntegrationsIntegrationIdRouteImport } from './routes/$org.settings.integrations.$integrationId'
 import { Route as OrgSettingsWebhooksIndexRouteImport } from './routes/$org.settings.webhooks.index'
 import { Route as OrgSettingsWebhooksWebhookIdRouteImport } from './routes/$org.settings.webhooks.$webhookId'
 import { Route as SReportEnvIdTokenRouteImport } from './routes/s.report.$envId.$token'
@@ -165,6 +167,8 @@ import { Route as OrgProjectEnvScriptsScriptIdDeploymentsRouteImport } from './r
 import { Route as OrgProjectEnvScriptsScriptIdInvocationsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.invocations'
 import { Route as OrgProjectEnvSettingsEnvironmentsIndexRouteImport } from './routes/$org.$project.$env.settings.environments.index'
 import { Route as OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport } from './routes/$org.$project.$env.settings.environments.$envId'
+import { Route as OrgProjectEnvSettingsIntegrationsIndexRouteImport } from './routes/$org.$project.$env.settings.integrations.index'
+import { Route as OrgProjectEnvSettingsIntegrationsIntegrationIdRouteImport } from './routes/$org.$project.$env.settings.integrations.$integrationId'
 import { Route as OrgProjectEnvWebhooksIncomingWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.incoming.$webhookId'
 import { Route as OrgProjectEnvAiEvalsDatasetsDatasetIdRouteImport } from './routes/$org.$project.$env.ai.evals.datasets.$datasetId'
 import { Route as OrgProjectEnvAiEvalsRunsRunIdRouteImport } from './routes/$org.$project.$env.ai.evals.runs.$runId'
@@ -389,6 +393,18 @@ const OrgProjectEnvUserStoreRoute = OrgProjectEnvUserStoreRouteImport.update({
   path: '/user-store',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgSettingsIntegrationsIndexRoute =
+  OrgSettingsIntegrationsIndexRouteImport.update({
+    id: '/settings/integrations/',
+    path: '/settings/integrations/',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsIntegrationsIntegrationIdRoute =
+  OrgSettingsIntegrationsIntegrationIdRouteImport.update({
+    id: '/settings/integrations/$integrationId',
+    path: '/settings/integrations/$integrationId',
+    getParentRoute: () => OrgRoute,
+  } as any)
 const OrgSettingsWebhooksIndexRoute =
   OrgSettingsWebhooksIndexRouteImport.update({
     id: '/settings/webhooks/',
@@ -1052,6 +1068,18 @@ const OrgProjectEnvSettingsEnvironmentsEnvIdRoute =
     path: '/settings/environments/$envId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvSettingsIntegrationsIndexRoute =
+  OrgProjectEnvSettingsIntegrationsIndexRouteImport.update({
+    id: '/settings/integrations/',
+    path: '/settings/integrations/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsIntegrationIdRoute =
+  OrgProjectEnvSettingsIntegrationsIntegrationIdRouteImport.update({
+    id: '/settings/integrations/$integrationId',
+    path: '/settings/integrations/$integrationId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvWebhooksIncomingWebhookIdRoute =
   OrgProjectEnvWebhooksIncomingWebhookIdRouteImport.update({
     id: '/webhooks/incoming/$webhookId',
@@ -1138,9 +1166,11 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
+  '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/settings/integrations/': typeof OrgSettingsIntegrationsIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -1237,6 +1267,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/ai/conversations/': typeof OrgProjectEnvAiConversationsIndexRoute
   '/$org/$project/$env/ai/evals/': typeof OrgProjectEnvAiEvalsIndexRoute
@@ -1253,6 +1284,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/reports/$reportId/': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/settings/integrations/': typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
@@ -1298,9 +1330,11 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
+  '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
+  '/$org/settings/integrations': typeof OrgSettingsIntegrationsIndexRoute
   '/$org/settings/webhooks': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -1394,6 +1428,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/ai/conversations': typeof OrgProjectEnvAiConversationsIndexRoute
   '/$org/$project/$env/ai/evals': typeof OrgProjectEnvAiEvalsIndexRoute
@@ -1410,6 +1445,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/reports/$reportId': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/settings/integrations': typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
@@ -1461,9 +1497,11 @@ export interface FileRoutesById {
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
+  '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/settings/integrations/': typeof OrgSettingsIntegrationsIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -1560,6 +1598,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/ai/conversations/': typeof OrgProjectEnvAiConversationsIndexRoute
   '/$org/$project/$env/ai/evals/': typeof OrgProjectEnvAiEvalsIndexRoute
@@ -1576,6 +1615,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/reports/$reportId/': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/settings/integrations/': typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
@@ -1628,9 +1668,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
+    | '/$org/settings/integrations/$integrationId'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env/'
+    | '/$org/settings/integrations/'
     | '/$org/settings/webhooks/'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -1727,6 +1769,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
+    | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/ai/conversations/'
     | '/$org/$project/$env/ai/evals/'
@@ -1743,6 +1786,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/reports/$reportId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
+    | '/$org/$project/$env/settings/integrations/'
     | '/$org/$project/$env/ai/evals/datasets/$datasetId'
     | '/$org/$project/$env/ai/evals/runs/$runId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
@@ -1788,9 +1832,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
+    | '/$org/settings/integrations/$integrationId'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env'
+    | '/$org/settings/integrations'
     | '/$org/settings/webhooks'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -1884,6 +1930,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
+    | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/ai/conversations'
     | '/$org/$project/$env/ai/evals'
@@ -1900,6 +1947,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/reports/$reportId'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/environments'
+    | '/$org/$project/$env/settings/integrations'
     | '/$org/$project/$env/ai/evals/datasets/$datasetId'
     | '/$org/$project/$env/ai/evals/runs/$runId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
@@ -1950,9 +1998,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
+    | '/$org/settings/integrations/$integrationId'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env/'
+    | '/$org/settings/integrations/'
     | '/$org/settings/webhooks/'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -2049,6 +2099,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
+    | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/ai/conversations/'
     | '/$org/$project/$env/ai/evals/'
@@ -2065,6 +2116,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/reports/$reportId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
+    | '/$org/$project/$env/settings/integrations/'
     | '/$org/$project/$env/ai/evals/datasets/$datasetId'
     | '/$org/$project/$env/ai/evals/runs/$runId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
@@ -2389,6 +2441,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/$org/$project/$env/user-store'
       preLoaderRoute: typeof OrgProjectEnvUserStoreRouteImport
       parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/settings/integrations/': {
+      id: '/$org/settings/integrations/'
+      path: '/settings/integrations'
+      fullPath: '/$org/settings/integrations/'
+      preLoaderRoute: typeof OrgSettingsIntegrationsIndexRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/integrations/$integrationId': {
+      id: '/$org/settings/integrations/$integrationId'
+      path: '/settings/integrations/$integrationId'
+      fullPath: '/$org/settings/integrations/$integrationId'
+      preLoaderRoute: typeof OrgSettingsIntegrationsIntegrationIdRouteImport
+      parentRoute: typeof OrgRoute
     }
     '/$org/settings/webhooks/': {
       id: '/$org/settings/webhooks/'
@@ -3181,6 +3247,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/settings/integrations/': {
+      id: '/$org/$project/$env/settings/integrations/'
+      path: '/settings/integrations'
+      fullPath: '/$org/$project/$env/settings/integrations/'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/$integrationId': {
+      id: '/$org/$project/$env/settings/integrations/$integrationId'
+      path: '/settings/integrations/$integrationId'
+      fullPath: '/$org/$project/$env/settings/integrations/$integrationId'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/webhooks/incoming/$webhookId': {
       id: '/$org/$project/$env/webhooks/incoming/$webhookId'
       path: '/webhooks/incoming/$webhookId'
@@ -3412,6 +3492,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvEventsDefinitionsNameRoute: typeof OrgProjectEnvEventsDefinitionsNameRoute
   OrgProjectEnvGroupsGroupTypeGroupKeyRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  OrgProjectEnvSettingsIntegrationsIntegrationIdRoute: typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   OrgProjectEnvWebhooksIncomingWebhookIdRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   OrgProjectEnvAiConversationsIndexRoute: typeof OrgProjectEnvAiConversationsIndexRoute
   OrgProjectEnvAiEvalsIndexRoute: typeof OrgProjectEnvAiEvalsIndexRoute
@@ -3425,6 +3506,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvIssuesIssueIdIndexRoute: typeof OrgProjectEnvIssuesIssueIdIndexRoute
   OrgProjectEnvReportsReportIdIndexRoute: typeof OrgProjectEnvReportsReportIdIndexRoute
   OrgProjectEnvSettingsEnvironmentsIndexRoute: typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  OrgProjectEnvSettingsIntegrationsIndexRoute: typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   OrgProjectEnvAiEvalsDatasetsDatasetIdRoute: typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   OrgProjectEnvAiEvalsRunsRunIdRoute: typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
@@ -3540,6 +3622,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvGroupsGroupTypeGroupKeyRoute,
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute:
     OrgProjectEnvSettingsEnvironmentsEnvIdRoute,
+  OrgProjectEnvSettingsIntegrationsIntegrationIdRoute:
+    OrgProjectEnvSettingsIntegrationsIntegrationIdRoute,
   OrgProjectEnvWebhooksIncomingWebhookIdRoute:
     OrgProjectEnvWebhooksIncomingWebhookIdRoute,
   OrgProjectEnvAiConversationsIndexRoute:
@@ -3559,6 +3643,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvReportsReportIdIndexRoute,
   OrgProjectEnvSettingsEnvironmentsIndexRoute:
     OrgProjectEnvSettingsEnvironmentsIndexRoute,
+  OrgProjectEnvSettingsIntegrationsIndexRoute:
+    OrgProjectEnvSettingsIntegrationsIndexRoute,
   OrgProjectEnvAiEvalsDatasetsDatasetIdRoute:
     OrgProjectEnvAiEvalsDatasetsDatasetIdRoute,
   OrgProjectEnvAiEvalsRunsRunIdRoute: OrgProjectEnvAiEvalsRunsRunIdRoute,
@@ -3597,7 +3683,9 @@ interface OrgRouteChildren {
   OrgSettingsMembersRoute: typeof OrgSettingsMembersRoute
   OrgSettingsSharesRoute: typeof OrgSettingsSharesRoute
   OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
+  OrgSettingsIntegrationsIntegrationIdRoute: typeof OrgSettingsIntegrationsIntegrationIdRoute
   OrgSettingsWebhooksWebhookIdRoute: typeof OrgSettingsWebhooksWebhookIdRoute
+  OrgSettingsIntegrationsIndexRoute: typeof OrgSettingsIntegrationsIndexRoute
   OrgSettingsWebhooksIndexRoute: typeof OrgSettingsWebhooksIndexRoute
 }
 
@@ -3612,7 +3700,10 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgSettingsMembersRoute: OrgSettingsMembersRoute,
   OrgSettingsSharesRoute: OrgSettingsSharesRoute,
   OrgSettingsIndexRoute: OrgSettingsIndexRoute,
+  OrgSettingsIntegrationsIntegrationIdRoute:
+    OrgSettingsIntegrationsIntegrationIdRoute,
   OrgSettingsWebhooksWebhookIdRoute: OrgSettingsWebhooksWebhookIdRoute,
+  OrgSettingsIntegrationsIndexRoute: OrgSettingsIntegrationsIndexRoute,
   OrgSettingsWebhooksIndexRoute: OrgSettingsWebhooksIndexRoute,
 }
 

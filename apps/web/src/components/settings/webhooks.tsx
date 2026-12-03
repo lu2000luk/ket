@@ -630,6 +630,13 @@ const incomingFields = (create: boolean): FieldSpec[] => [
   },
   { name: "signature_header", label: t("webhooks.signature_header"), kind: "text", optional: true },
   {
+    name: "timestamp_header",
+    label: t("webhooks.timestamp_header"),
+    kind: "text",
+    optional: true,
+    help: t("webhooks.timestamp_header_help"),
+  },
+  {
     name: "handlers",
     label: t("webhooks.handlers"),
     kind: "lines",
