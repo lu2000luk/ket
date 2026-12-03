@@ -1,7 +1,8 @@
 // The editable Overview (15 §5, owner item 3o) against a mocked API: the view's layout, the read-only fallback,
 // edit mode (remove with undo, add a widget, save for me / for everyone), reset, hidden widgets, "Use as Overview".
-import { configure, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pollDelay, staleRefetch, staleSince } from "@/components/dashboards/view-run";
 import { kpisFromRun } from "@/components/dashboards/widgets";
 import type { Tile } from "@/lib/dashboards";
 import {
@@ -417,6 +418,58 @@ describe("views from one run (15 §5.2, #285)", () => {
     expect(await findByRole("heading", { name: "Top pages" })).toBeTruthy();
     expect(queryByRole("button", { name: "Customize" })).toBeNull();
   });
+
+  it("a stale tile shows its age and the run is asked again until fresh", async () => {
+    const at = new Date(Date.now() - 3 * 3600_000).toISOString();
+    let n = 0;
+    const base = areaOps();
+    const api = mockApi({
+      requests: signedIn(areaMember()),
+      ops: {
+        ...base,
+        "dashboards.run": (input) => {
+          n += 1;
+          const out = base["dashboards.run"](input) as { groups: Record<string, RunGroup> };
+          if (n === 1)
+            for (const g of Object.values(out.groups))
+              Object.assign(g, { stale: true, computed_at: at });
+          return out;
+        },
+      },
+    });
+    const { findAllByText, queryAllByText } = renderRoute(`${BASE}/web`, { api });
+    expect((await findAllByText("Updated 3 hours ago")).length).toBeGreaterThan(0);
+    await waitFor(() => expect(queryAllByText("Updated 3 hours ago")).toEqual([]), {
+      timeout: 6000,
+    });
+    expect(n).toBe(2);
+  }, 10_000);
+
+  it("narrowing below md mid-edit keeps the draft and the save bar, the grid stops editing", async () => {
+    let wide = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      get matches() {
+        return wide;
+      },
+      media: q,
+      addEventListener: (_: string, f: () => void) => listeners.add(f),
+      removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    const api = mockApi({ requests: signedIn(member()), ops: ops({}) });
+    const { findByRole, getByRole, queryByRole, user } = renderRoute(BASE, { api });
+    await user.click(await findByRole("button", { name: "Customize" }));
+    expect(getByRole("button", { name: "Remove Top issues" })).toBeTruthy();
+    act(() => {
+      wide = false;
+      for (const f of listeners) f();
+    });
+    expect(queryByRole("button", { name: "Remove Top issues" })).toBeNull();
+    expect(queryByRole("button", { name: /Add tile/ })).toBeNull();
+    expect(getByRole("button", { name: "Save for me" })).toBeTruthy();
+  });
 });
 
 describe("bands (15 §5.2, #285)", () => {
@@ -522,6 +575,20 @@ describe("dashboards: shared pins and private (15 §5.7, #285)", () => {
     expect(await findByText("Pinned for everyone")).toBeTruthy();
   });
 
+  it("no Make private on another member's shared dashboard without insights:admin", async () => {
+    const api = mockApi({
+      requests: signedIn(member()),
+      ops: ops({
+        "dashboards.get": () => ({ ...d, created_by: "mem_2" }),
+        "insights.list": () => ({ insights: [] }),
+      }),
+    });
+    const { findByRole, queryByRole, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
+    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    expect(await findByRole("menuitem", { name: "Rename" })).toBeTruthy();
+    expect(queryByRole("menuitem", { name: "Make private" })).toBeNull();
+  });
+
   it("a member makes a dashboard private", async () => {
     let update: Record<string, unknown> | undefined;
     const api = mockApi({
@@ -579,6 +646,29 @@ describe("views run lib", () => {
       groupsOf(gs, "events.volume", (i) => i.interval !== "total").map((x) => x.input?.from),
     ).toEqual(["2026-11-25", "2026-12-02"]);
     expect(groupsOf(gs, "nope")).toEqual([]);
+  });
+
+  it("backs off handle polls and stale refetches, and finds a tile's oldest stale group", () => {
+    expect([0, 1, 2, 3, 9].map(pollDelay)).toEqual([1000, 2000, 4000, 5000, 5000]);
+    const run = (stale: boolean) =>
+      ({ groups: { g1: { op: "x", status: "done", stale } } }) as never;
+    expect(staleRefetch(run(false), 1)).toBe(false);
+    expect(staleRefetch(undefined, 1)).toBe(false);
+    expect([1, 2, 3, 4, 5].map((n) => staleRefetch(run(true), n))).toEqual([
+      3000,
+      6000,
+      12000,
+      24000,
+      false,
+    ]);
+    expect(staleSince(undefined)).toBeUndefined();
+    expect(
+      staleSince([
+        { op: "a", status: "done", stale: false, computed_at: "2026-01-01T00:00:00Z" },
+        { op: "b", status: "done", stale: true, computed_at: "2026-12-02T10:00:00Z" },
+        { op: "c", status: "done", stale: true, computed_at: "2026-12-02T08:00:00Z" },
+      ]),
+    ).toBe("2026-12-02T08:00:00Z");
   });
 
   it("splits tile ids into batches of 50", () => {

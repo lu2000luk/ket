@@ -104,7 +104,7 @@ function DashboardPage() {
 }
 
 function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
-  const { org, project, env } = Route.useRouteContext();
+  const { org, project, env, me } = Route.useRouteContext();
   const navigate = useNavigate();
   const search = Route.useSearch();
   const qc = useQueryClient();
@@ -379,8 +379,10 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                         {t(d.sidebar?.pinned ? "views.unpin_everyone" : "views.pin_everyone")}
                       </MenuItem>
                     )}
-                    {/* a pinned dashboard is everyone's: unpin it first */}
-                    {(d.private || !d.sidebar?.pinned) && (
+                    {/* a pinned dashboard is everyone's: unpin it first; hiding another member's needs insights:admin */}
+                    {(d.private ||
+                      (!d.sidebar?.pinned &&
+                        (d.created_by === me.member.id || can(project, "insights:admin")))) && (
                       <MenuItem
                         onClick={() =>
                           share.mutate({ project_id: project.id, id: d.id, private: !d.private })

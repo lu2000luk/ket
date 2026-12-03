@@ -29,7 +29,7 @@ import type { Tile } from "@/lib/dashboards";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { groupsOf, type RunGroup } from "@/lib/views";
-import { type GroupQuery, groupQuery, type TileRun, useTileRun } from "./view-run";
+import { type GroupQuery, groupQuery, staleSince, type TileRun, useTileRun } from "./view-run";
 import {
   is403,
   limitOf,
@@ -340,9 +340,20 @@ export function WidgetBody({
         );
     }
   })();
+  // swr results are older than the cache window and are being refreshed: the tile shows its age (15 §5.8)
+  const since = staleSince(run?.groups);
   return (
-    <div ref={ref} className="h-full">
+    <div ref={ref} className="relative h-full">
       {body}
+      {since && (
+        <time
+          dateTime={since}
+          title={formatDateTime(since)}
+          className="pointer-events-none absolute end-2 bottom-1 text-muted-foreground text-xs"
+        >
+          {t("views.updated_ago", { ago: formatAgo(since) })}
+        </time>
+      )}
     </div>
   );
 }

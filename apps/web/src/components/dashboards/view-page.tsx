@@ -567,6 +567,8 @@ function ViewTiles({
   tiles: Tile[];
 }) {
   const { env, project } = useRouteContext({ from: "/$org/$project/$env" });
+  // a window narrowed below `md` mid-edit keeps the draft and the save bar, but the grid stops editing (15 §5.6)
+  const md = useMedia("(min-width: 768px)");
   const variables = e.view?.variables ?? {};
   const ctx: TileContext = {
     envId: env.id,
@@ -583,7 +585,7 @@ function ViewTiles({
       insights={e.insightMap}
       insightsLoading={e.insights.isPending && e.needsInsights}
       base={href}
-      editing={e.editing}
+      editing={e.editing && md}
       onChange={(next) => e.setDraft((d) => (d ? keepHidden(next, d, e.shown(d)) : d))}
       onRemove={e.removeTile}
       onEditText={(tile) => e.setDialog({ text: tile })}
@@ -643,23 +645,21 @@ export function ViewPage({
           <>
             {!editing && actions}
             <TimeRangePicker fallback={defaultRange} />
-            {editing ? (
-              <AddTileMenu e={e} />
-            ) : (
-              view &&
-              !e.failed &&
-              md && (
-                <Button
-                  ref={customize}
-                  variant="outline"
-                  className="hidden md:inline-flex"
-                  onClick={() => e.setDraft(view.tiles)}
-                >
-                  <LayoutGrid aria-hidden />
-                  {t("views.customize")}
-                </Button>
-              )
-            )}
+            {editing
+              ? md && <AddTileMenu e={e} />
+              : view &&
+                !e.failed &&
+                md && (
+                  <Button
+                    ref={customize}
+                    variant="outline"
+                    className="hidden md:inline-flex"
+                    onClick={() => e.setDraft(view.tiles)}
+                  >
+                    <LayoutGrid aria-hidden />
+                    {t("views.customize")}
+                  </Button>
+                )}
           </>
         }
         overflow={view && !e.failed && !editing ? <ViewMenuItems e={e} range={range} /> : undefined}
@@ -745,29 +745,27 @@ export function ViewBand({ viewKey, label }: { viewKey: ViewKey; label: string }
         </Button>
         {view.source === "personal" && <Badge variant="secondary">{t("views.personal")}</Badge>}
         <div className="ms-auto flex items-center gap-2">
-          {editing ? (
-            <AddTileMenu e={e} />
-          ) : (
-            open && (
-              <>
-                {md && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="hidden md:inline-flex"
-                    aria-label={t("views.customize_band", { name: label })}
-                    onClick={() => e.setDraft(view.tiles)}
-                  >
-                    <LayoutGrid aria-hidden />
-                    {t("views.customize")}
-                  </Button>
-                )}
-                <OverflowMenu size="icon-sm" label={t("views.band_actions", { name: label })}>
-                  <ViewMenuItems e={e} />
-                </OverflowMenu>
-              </>
-            )
-          )}
+          {editing
+            ? md && <AddTileMenu e={e} />
+            : open && (
+                <>
+                  {md && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="hidden md:inline-flex"
+                      aria-label={t("views.customize_band", { name: label })}
+                      onClick={() => e.setDraft(view.tiles)}
+                    >
+                      <LayoutGrid aria-hidden />
+                      {t("views.customize")}
+                    </Button>
+                  )}
+                  <OverflowMenu size="icon-sm" label={t("views.band_actions", { name: label })}>
+                    <ViewMenuItems e={e} />
+                  </OverflowMenu>
+                </>
+              )}
         </div>
       </div>
       {(open || editing) && (

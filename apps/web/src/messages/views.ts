@@ -157,4 +157,5 @@ export const viewsEn = {
   "views.step.scripts": "Add a script",
   "views.step.ai": "Connect an AI provider",
   "views.step_start": "Start",
+  "views.updated_ago": "Updated {ago}",
 } as const;
