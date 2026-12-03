@@ -76,6 +76,7 @@ defmodule Ket.Backups.Format do
     id = opts[:backup_id] || Ket.ID.generate("bkp")
 
     with {:ok, comp} <- write_compression(opts),
+         :ok <- write_chunk_size(opts),
          {:ok, id_bytes} <- id_bytes(id),
          {:ok, enc} <- write_encryption(opts, id, id_bytes) do
       partial = path <> ".partial"
@@ -109,6 +110,12 @@ defmodule Ket.Backups.Format do
         {:throw, {:ketbak, e}} -> {:error, e}
         _ -> :erlang.raise(kind, reason, __STACKTRACE__)
       end
+  end
+
+  defp write_chunk_size(opts) do
+    if Keyword.get(opts, :chunk_size, @chunk) in 1..@max_chunk,
+      do: :ok,
+      else: {:error, Ket.Error.new(:invalid_input, "chunk_size: 1 to #{@max_chunk} bytes")}
   end
 
   defp write_compression(opts) do

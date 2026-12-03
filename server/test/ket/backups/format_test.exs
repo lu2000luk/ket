@@ -1,7 +1,7 @@
 defmodule Ket.Backups.FormatTest do
   use ExUnit.Case, async: true
 
-  alias Ket.Backups.{Crypto, Format}
+  alias Ket.Backups.{Crypto, Format, Frames}
   alias Ket.Test.BackupFixtures, as: F
 
   @moduletag :tmp_dir
@@ -136,6 +136,10 @@ defmodule Ket.Backups.FormatTest do
       assert {:error, %{code: :invalid_input}} = Format.write(path, [], compression: {:zstd, 22})
       assert {:error, %{code: :invalid_input}} = Format.write(path, [], compression: {:gzip, 0})
       assert {:error, %{code: :invalid_id}} = Format.write(path, [], backup_id: "prj_x")
+      assert {:error, %{code: :invalid_input}} = Format.write(path, [], chunk_size: 0)
+
+      assert {:error, %{code: :invalid_input}} =
+               Format.write(path, [], chunk_size: 16 * 1_048_576 + 1)
 
       assert {:error, %{code: :invalid_input}} =
                Format.write(path, [], recipients: [{:passphrase, "pw"}], kdf: %{"m" => 3000})
@@ -229,6 +233,20 @@ defmodule Ket.Backups.FormatTest do
       assert open.(Enum.drop(chunks, -1)) == :failed
       assert open.(chunks ++ [hd(chunks)]) == :failed
       assert open.([Enum.at(chunks, 1), hd(chunks) | Enum.drop(chunks, 2)]) == :failed
+    end
+  end
+
+  describe "frames" do
+    test "a DATA frame with compressed ETF is refused before it is decoded" do
+      begin = IO.iodata_to_binary(Frames.frame(1, Jason.encode!(%{path: "t", codec: "etf"})))
+      bomb = :erlang.term_to_binary({:rows, [List.duplicate(0, 100_000)]}, [:compressed])
+      assert <<131, 80, _::binary>> = bomb
+      data = IO.iodata_to_binary(Frames.frame(2, bomb))
+
+      assert {:frames, msg} =
+               catch_throw(Frames.feed(Frames.parser(), begin <> data, nil, fn _, a -> a end))
+
+      assert msg =~ "compressed ETF"
     end
   end
 

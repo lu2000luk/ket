@@ -229,6 +229,10 @@ defmodule Ket.Backups.Frames do
     if e.meta["codec"] == "etf", do: Map.put(base, "rows", e.rows), else: base
   end
 
+  # Ket never writes compressed ETF (tag 80); refused so a 1 MiB frame cannot inflate to GiBs of terms
+  defp rows!(<<131, 80, _::binary>>, meta),
+    do: fail("entry #{meta["path"]}: a DATA frame holds compressed ETF")
+
   # `[:safe]`: no new atoms or external funs; the shape is checked before use
   # sobelow_skip ["Misc.BinToTerm"]
   defp rows!(data, meta) do
