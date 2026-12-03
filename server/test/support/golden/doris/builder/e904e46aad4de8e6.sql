@@ -107,7 +107,7 @@ ORDER BY v ASC
 
 -- next statement
 -- dateDiff('day', timestamp, toDate('2026-03-10'))
-SELECT timestampdiff(DAY, timestamp, to_date('2026-03-10')) AS v
+SELECT datediff(to_date(to_date('2026-03-10')), to_date(timestamp)) AS v
 FROM events
 WHERE event = 'purchase'
 ORDER BY v ASC

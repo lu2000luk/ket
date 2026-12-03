@@ -1075,6 +1075,8 @@ defmodule Ket.Analytics.Doris.Compat do
       "lpad(cast(abs(#{o}) % 60 AS STRING), 2, '0'))"
   end
 
+  defp trunc_to(x, part), do: "date_trunc(#{x}, '#{String.downcase(part)}')"
+
   defp date_part(arg) do
     case str_value(arg) do
       nil -> "DAY"
@@ -1330,8 +1332,19 @@ defmodule Ket.Analytics.Doris.Compat do
   def fun("toDayOfWeek", [x | rest], nil), do: "(weekday(#{local(x, Enum.at(rest, 1))}) + 1)"
   def fun("toDayOfMonth", [x | tz], nil), do: "day(#{local(x, List.first(tz))})"
 
-  def fun(dd, [u, a, b | _], nil) when dd in ["dateDiff", "date_diff", "DATE_DIFF"],
-    do: "timestampdiff(#{date_part(u)}, #{a}, #{b})"
+  # ClickHouse counts unit boundaries crossed, timestampdiff whole elapsed units: truncate both ends first
+  def fun(dd, [u, a, b | _], nil) when dd in ["dateDiff", "date_diff", "DATE_DIFF"] do
+    case date_part(u) do
+      "DAY" ->
+        "datediff(to_date(#{b}), to_date(#{a}))"
+
+      p when p in ~w(SECOND MINUTE HOUR WEEK MONTH QUARTER YEAR) ->
+        "timestampdiff(#{p}, #{trunc_to(a, p)}, #{trunc_to(b, p)})"
+
+      p ->
+        "timestampdiff(#{p}, #{a}, #{b})"
+    end
+  end
 
   def fun("formatDateTime", [t, fmt | tz], nil), do: format_datetime(t, fmt, List.first(tz))
 

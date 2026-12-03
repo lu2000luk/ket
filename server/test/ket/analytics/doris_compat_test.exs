@@ -65,6 +65,17 @@ defmodule Ket.Analytics.DorisCompatTest do
              "SELECT now_ts + INTERVAL 1 MILLISECOND FROM t"
   end
 
+  test "dateDiff counts unit boundaries crossed, as on ClickHouse" do
+    assert rw("SELECT dateDiff('day', a, b) FROM t") ==
+             "SELECT datediff(to_date(b), to_date(a)) FROM t"
+
+    assert rw("SELECT dateDiff('hour', a, b) FROM t") ==
+             "SELECT timestampdiff(HOUR, date_trunc(a, 'hour'), date_trunc(b, 'hour')) FROM t"
+
+    assert rw("SELECT dateDiff('millisecond', a, b) FROM t") ==
+             "SELECT timestampdiff(MILLISECOND, a, b) FROM t"
+  end
+
   test "a zoned value steps its zone's calendar, a tz-less call reads its zone's clock" do
     # east of UTC, month step: local Mar 1 + 1 month is local Apr 1, not UTC Feb 28 23:00 + 1 month
     assert rw("SELECT toTimeZone(x, {tz:String}) + INTERVAL 1 MONTH FROM t") ==

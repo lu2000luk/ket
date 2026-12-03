@@ -103,11 +103,13 @@ CREATE OR REPLACE MACRO {database}.toRelativeDayNum(x) AS
 CREATE OR REPLACE MACRO {database}.toRelativeMonthNum(x) AS year(_ket_ts(x)) * 12 + month(_ket_ts(x)),
   (x, tz) AS year(_ket_local(x, tz)) * 12 + month(_ket_local(x, tz));
 CREATE OR REPLACE MACRO {database}.toYear(x) AS year(_ket_ts(x)), (x, tz) AS year(_ket_local(x, tz));
--- date parts of the query builder's formulas (15 §7.2); toDayOfWeek is ClickHouse's default mode, Monday 1 … Sunday 7
-CREATE OR REPLACE MACRO {database}.toMonth(x) AS month(_ket_ts(x)), (x, tz) AS month(_ket_local(x, tz));
-CREATE OR REPLACE MACRO {database}.toDayOfMonth(x) AS day(_ket_ts(x)), (x, tz) AS day(_ket_local(x, tz));
 CREATE OR REPLACE MACRO {database}.toHour(x) AS hour(_ket_ts(x)), (x, tz) AS hour(_ket_local(x, tz));
-CREATE OR REPLACE MACRO {database}.toDayOfWeek(x) AS isodow(_ket_ts(x));
+CREATE OR REPLACE MACRO {database}.toDayOfMonth(x) AS day(_ket_ts(x)), (x, tz) AS day(_ket_local(x, tz));
+-- mode 0, the only one Ket uses: ISO weekdays, 1 = Monday
+CREATE OR REPLACE MACRO {database}.toDayOfWeek(x) AS isodow(_ket_ts(x)),
+  (x, mode) AS isodow(_ket_ts(x)),
+  (x, mode, tz) AS isodow(_ket_local(x, tz));
+CREATE OR REPLACE MACRO {database}.toMonth(x) AS month(_ket_ts(x)), (x, tz) AS month(_ket_local(x, tz));
 CREATE OR REPLACE MACRO {database}.toYYYYMM(x) AS year(_ket_ts(x)) * 100 + month(_ket_ts(x));
 CREATE OR REPLACE MACRO {database}.toIntervalMillisecond(n) AS to_milliseconds(CAST(n AS BIGINT));
 CREATE OR REPLACE MACRO {database}.toIntervalSecond(n) AS to_seconds(CAST(n AS BIGINT));

@@ -87,7 +87,7 @@ defmodule Ket.Test.BuilderCases do
       {"time this day", c("events.timestamp", "this", "day"), 0},
       {"time this week, in a zone",
        Map.put(c("events.timestamp", "this", "week"), "tz", "Europe/Rome"), 0},
-      {"time in_range", c("events.timestamp", "in_range"), nil},
+      {"time in_range", c("events.timestamp", "in_range"), 2},
       {"boolean column is_false", c("events.is_bot", "is_false"), 5},
       {"boolean column is_true", c("events.is_bot", "is_true"), 0},
       {"boolean property is_true", c("events.properties.vip", "is_true"), 1},
