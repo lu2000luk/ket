@@ -38,22 +38,13 @@
       "generated_query": "SELECT toStartOfDay(events.timestamp) AS day, count() AS count\nFROM events\nWHERE events.timestamp >= now() - INTERVAL 7 DAY\nGROUP BY day\nLIMIT 100"
     }
   },
-  "decisions": [
-    "approve"
-  ],
+  "decisions": ["approve"],
   "expect": {
     "run_status": "completed",
     "mode": "ask",
-    "tools": [
-      "workspace_propose",
-      "workspace_propose"
-    ],
-    "refused": [
-      "workspace_propose"
-    ],
-    "proposals": [
-      "workspace.propose"
-    ],
+    "tools": ["workspace_propose", "workspace_propose"],
+    "refused": ["workspace_propose"],
+    "proposals": ["workspace.propose"],
     "proposal_inputs": [
       {
         "state": {
@@ -68,13 +59,8 @@
         }
       }
     ],
-    "proposal_query_contains": [
-      "user.properties.country",
-      "'purchase'"
-    ],
-    "resolved": [
-      "applied"
-    ],
+    "proposal_query_contains": ["user.properties.country", "'purchase'"],
+    "resolved": ["applied"],
     "results_contain": [
       {
         "tool": "workspace_propose",

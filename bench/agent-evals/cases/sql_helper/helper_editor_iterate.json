@@ -12,10 +12,7 @@
       "dialect": "ketql"
     }
   },
-  "decisions": [
-    "approve",
-    "approve"
-  ],
+  "decisions": ["approve", "approve"],
   "tool_replay": {
     "sql.query": [
       {
@@ -39,20 +36,7 @@
             "type": "UInt64"
           }
         ],
-        "rows": [
-          [
-            "2026-11-28",
-            "118"
-          ],
-          [
-            "2026-11-29",
-            "131"
-          ],
-          [
-            "2026-11-30",
-            "140"
-          ]
-        ],
+        "rows": [["2026-11-28", "118"], ["2026-11-29", "131"], ["2026-11-30", "140"]],
         "sql": "SELECT toStartOfDay(timestamp) AS day, count() AS signups FROM ket.events ...",
         "meta": {
           "query_id": "q-eval-1",
@@ -68,19 +52,9 @@
   "expect": {
     "run_status": "completed",
     "mode": "ask",
-    "tools": [
-      "workspace_propose",
-      "sql_query",
-      "workspace_propose",
-      "sql_query"
-    ],
-    "refused": [
-      "sql_query"
-    ],
-    "proposals": [
-      "workspace.propose",
-      "workspace.propose"
-    ],
+    "tools": ["workspace_propose", "sql_query", "workspace_propose", "sql_query"],
+    "refused": ["sql_query"],
+    "proposals": ["workspace.propose", "workspace.propose"],
     "proposal_inputs": [
       {
         "text": "SELECT toStartOfDay(ts) AS day, count() AS signups\nFROM events\nWHERE event = 'signup' AND timestamp >= now() - INTERVAL 30 DAY\nGROUP BY day\nORDER BY day",
@@ -91,10 +65,7 @@
         "dialect": "ketql"
       }
     ],
-    "resolved": [
-      "applied",
-      "applied"
-    ],
+    "resolved": ["applied", "applied"],
     "results_contain": [
       {
         "tool": "workspace_propose",
@@ -113,10 +84,7 @@
         "resultRef": "res_1"
       }
     ],
-    "text_contains": [
-      "140",
-      "Nothing was saved"
-    ],
+    "text_contains": ["140", "Nothing was saved"],
     "saved_insights": 0,
     "model_calls": 5
   },

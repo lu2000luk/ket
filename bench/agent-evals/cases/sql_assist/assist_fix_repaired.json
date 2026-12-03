@@ -17,9 +17,7 @@
       "params": {
         "env": "0195a8e0-4a7b-7c3d-8e9f-0a1b2c3d4e5f"
       },
-      "referenced_views": [
-        "events"
-      ]
+      "referenced_views": ["events"]
     },
     "sql.estimate": [
       {

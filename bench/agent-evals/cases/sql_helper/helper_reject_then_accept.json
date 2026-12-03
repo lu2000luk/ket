@@ -11,10 +11,7 @@
       "query": "SELECT event, count() AS n\nFROM events\nWHERE timestamp >= now() - INTERVAL 7 DAY\nGROUP BY event\nORDER BY n DESC",
       "dialect": "ketql",
       "last_result_meta": {
-        "columns": [
-          "event",
-          "n"
-        ],
+        "columns": ["event", "n"],
         "rows": 12,
         "truncated": false
       }
@@ -30,17 +27,9 @@
   "expect": {
     "run_status": "completed",
     "mode": "propose",
-    "tools": [
-      "workspace_propose",
-      "workspace_propose"
-    ],
-    "refused": [
-      "workspace_propose"
-    ],
-    "proposals": [
-      "workspace.propose",
-      "workspace.propose"
-    ],
+    "tools": ["workspace_propose", "workspace_propose"],
+    "refused": ["workspace_propose"],
+    "proposals": ["workspace.propose", "workspace.propose"],
     "proposal_inputs": [
       {
         "text": "SELECT event, count() AS n\nFROM events\nGROUP BY event\nORDER BY n DESC\nLIMIT 5"
@@ -49,10 +38,7 @@
         "text": "SELECT event, count() AS n\nFROM events\nWHERE timestamp >= now() - INTERVAL 7 DAY\nGROUP BY event\nORDER BY n DESC\nLIMIT 5"
       }
     ],
-    "resolved": [
-      "rejected",
-      "applied"
-    ],
+    "resolved": ["rejected", "applied"],
     "results_contain": [
       {
         "tool": "workspace_propose",
