@@ -326,9 +326,11 @@ permission check and PII masking. The response lists each tile's group ids and a
 only those statements run); every web call of one run with the same range, interval and filters merges into one
 (sections joined, the largest `limit` capped at 25, `compare` when a web KPI asks for it). The KPI `active_users`
 reads web visitors (there is no all-events series yet). Groups run in tile order at most the env's
-`max_env_concurrency` at once in a task that outlives the request; those not done in `wait_ms` are open
-`insights.query_result` handles (`Ket.Insights.Async.open/2`). The run cache is `Ket.Insights.TileCache` (per node,
-fresh 60 s, kept 24 h for `swr`, at most 20 000 entries, one background refresher per key); its key leaves the
+`max_env_concurrency` at once in a task that outlives the request; only those not done in `wait_ms` open
+`insights.query_result` handles (`Ket.Insights.Async.open/2`, so the per-node cap of 200 counts only slow groups). The run cache is `Ket.Insights.TileCache` (per node,
+fresh 60 s, kept 24 h for `swr`, at most 256 MiB and 20 000 entries, a result over 8 MiB is not kept, past a bound the oldest entries go, one
+background refresher per key). A cached `sql.query`/`insights.run` group still writes the caller's `read:` audit row
+(outcome `cached`, 06 §5.9); its key leaves the
 clock out (relative ranges stay relative), so a stale entry is found after the minute moves. Warm-up: a view open
 (`dashboards.run` by anyone but the system) is recorded in `dashboard_view_opens` (one row per env and view, at most
 one write per 2 minutes and node); the cron `Ket.Ops.Dashboards.Jobs.WarmViews` (every 15 min) queues one
