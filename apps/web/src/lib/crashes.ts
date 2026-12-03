@@ -446,6 +446,7 @@ export const ACTION_TYPES = [
   "pagerduty",
   "msteams",
   "script",
+  "integration",
 ] as const;
 
 export interface ReportFilter {

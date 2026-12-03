@@ -25,7 +25,8 @@ defmodule Ket.Backups.Tables do
           | {:via, String.t(), String.t(), String.t()}
           | {:excluded, String.t()}
 
-  @env ~w(action_proposals adhoc_exports agent_runs ai_alias_env_mappings ai_batches ai_budgets ai_conversations
+  @env ~w(action_proposals adhoc_exports agent_runs alert_incidents alert_rules alert_settings backup_plans
+    integration_env_overrides integrations ai_alias_env_mappings ai_batches ai_budgets ai_conversations
     ai_direct_models ai_eval_runs ai_files ai_guardrails ai_jobs ai_online_evals ai_preset_labels
     ai_prompt_labels ai_provider_disables ai_providers ai_rate_limits ai_routing_rules ai_virtual_key_settings
     api_keys approval_requests audit_entries behavior_space_models behavior_space_states cohort_materializations
@@ -43,7 +44,7 @@ defmodule Ket.Backups.Tables do
     flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights metrics
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     surveys)
-  @org ~w(audit_checkpoints audit_sinks memberships oauth_codes oauth_grants)
+  @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants)
 
   @special %{
     "orgs" => {:self, :org},
@@ -58,6 +59,7 @@ defmodule Ket.Backups.Tables do
     "experiment_results" => {:via, "experiment_id", "experiments", "id"},
     "git_ref_log" => {:via, "repo_id", "git_repos", "id"},
     "git_refs" => {:via, "repo_id", "git_repos", "id"},
+    "integration_runs" => {:via, "integration_id", "integrations", "id"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
     "policy_models" => {:via, "policy_id", "policies", "id"},
     "revenue_subscriptions" => {:via, "source_id", "revenue_sources", "id"},

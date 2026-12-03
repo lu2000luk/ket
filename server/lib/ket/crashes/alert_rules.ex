@@ -17,7 +17,8 @@ defmodule Ket.Crashes.AlertRules do
     * `actions` (1..10): `discord {url | url_secret, mention?, attach?}`, `slack {url | url_secret}` or
       `slack {token_secret, channel}`, `email {to}`, `webhook {url | url_secret, secret?}` (signing secret),
       `pagerduty {routing_key_secret, severity?}`, `msteams {url | url_secret}`, `script {script, job}` (runs the
-      deployed script's `jobs.run:<job>` handler with the alert as the job args, 12 §4.3 `script_job`);
+      deployed script's `jobs.run:<job>` handler with the alert as the job args, 12 §4.3 `script_job`),
+      `integration {integration}` (or `{integration}` alone: a `notification_channel` integration by name, 12 §4.1);
       `*_secret` fields name project secrets (`Ket.Secrets`), resolved when the alert is sent;
     * `action_interval_s` (60..604800, default 1800): each (rule, issue, action) fires at most once per interval;
     * `digest` (`hour | day | week` or null): the rule's email actions send one digest of the new issues per
@@ -40,6 +41,7 @@ defmodule Ket.Crashes.AlertRules do
   @digests ~w(hour day week)
   @severities ~w(critical error warning info)
   @secret ~r/\A[A-Za-z_][A-Za-z0-9_-]{0,63}\z/
+  @integration ~r/\A[A-Za-z0-9][A-Za-z0-9_\-]{0,62}\z/
   @script ~r/\A[a-z0-9][a-z0-9_-]{0,62}\z/
   @job ~r/\A[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}\z/
   @max_rules 200
@@ -312,8 +314,21 @@ defmodule Ket.Crashes.AlertRules do
     end
   end
 
+  # 12 §4.1: a notification_channel integration of the org, project or env, by name
+  defp action(%{"type" => "integration"} = a, _p) do
+    if is_binary(a["integration"]) and Regex.match?(@integration, a["integration"]),
+      do: {:ok, %{"type" => "integration", "integration" => a["integration"]}},
+      else: invalid("integration must name an integration")
+  end
+
+  defp action(%{"integration" => _} = a, p) when not is_map_key(a, "type"),
+    do: action(Map.put(a, "type", "integration"), p)
+
   defp action(_a, _p),
-    do: invalid("type must be one of discord, slack, email, webhook, pagerduty, msteams, script")
+    do:
+      invalid(
+        "type must be one of discord, slack, email, webhook, pagerduty, msteams, script, integration"
+      )
 
   # a webhook-like target: a plain http(s) url or the name of a secret holding it
   defp target(%{"url_secret" => s}, p) when is_binary(s) do

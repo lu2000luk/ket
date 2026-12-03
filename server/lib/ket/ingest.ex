@@ -142,6 +142,10 @@ defmodule Ket.Ingest do
   @spec batcher_health(pos_integer()) :: :ok | {:stuck, [atom()]}
   def batcher_health(stuck_ms \\ 120_000), do: Batcher.health(stuck_ms)
 
+  @doc "Milliseconds the oldest pending analytics batch of this node has waited (0 when none; alert metric `ingest.flush_lag`)."
+  @spec flush_lag_ms() :: non_neg_integer()
+  def flush_lag_ms, do: Batcher.lag_ms()
+
   @doc "The compressed request body limit (bytes) the router reads."
   def max_body, do: @max_body
 

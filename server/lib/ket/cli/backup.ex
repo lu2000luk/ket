@@ -7,26 +7,30 @@ defmodule Ket.CLI.Backup do
       entry, the manifest and `rawHash`. Keys: the keyring/KMS of the boot config (`KET_ENCRYPTION_KEYS`,
       `KET_KMS_URI`), the passphrase from `KET_BACKUP_PASSPHRASE` (env or `KET_SECRETS_DIR`) or a hidden prompt.
 
-  Sources: a path or a `file://` URL. Flags: `--json`, `--allow-dev-format` (reserved-range development files).
+  Sources: a path, a `file://` URL or (#252) a destination URL `s3://`, `r2://`, `hf://buckets/…`
+  (`Ket.Backups.URL`, credentials `KET_BACKUP_ACCESS_KEY_ID` / `KET_BACKUP_SECRET_ACCESS_KEY`): `inspect` reads the
+  header region with one ranged GET, `verify` streams the file to a temporary copy first.
+  Flags: `--json`, `--allow-dev-format` (reserved-range development files).
   Exit codes: 0 ok, 2 usage or missing input, 3 verification mismatch, 4 key failure, 5 version refused.
   """
 
-  alias Ket.Backups.Format
+  alias Ket.Backups.{Format, URL}
   alias Ket.CLI.Prompt
 
   @switches [deep: :boolean, json: :boolean, allow_dev_format: :boolean]
 
   @doc "The usage line."
   @spec usage() :: String.t()
-  def usage, do: "inspect <file> [--json] | verify <file> [--deep] [--json] [--allow-dev-format]"
+  def usage,
+    do: "inspect <file|url> [--json] | verify <file|url> [--deep] [--json] [--allow-dev-format]"
 
   @doc "Runs a `backup` subcommand with the env (secrets dir applied by the caller); returns the exit code."
   @spec run([String.t()], map, keyword) :: non_neg_integer
   def run([sub | args], env, opts) when sub in ["inspect", "verify"] do
     case OptionParser.parse(args, strict: @switches) do
       {flags, [src], []} ->
-        case path(src) do
-          {:ok, path} -> command(sub, path, flags, env, opts)
+        case source(src, env) do
+          {:ok, source} -> command(sub, source, flags, env, opts)
           {:error, message} -> usage_error(message, opts)
         end
 
@@ -37,12 +41,44 @@ defmodule Ket.CLI.Backup do
 
   def run(_args, _env, opts), do: usage_error("usage: ket backup " <> usage(), opts)
 
+  defp source(src, env) do
+    if URL.remote?(src) do
+      with {:ok, s3, key} <- URL.parse(src, env), do: {:ok, {:remote, s3, key}}
+    else
+      path(src)
+    end
+  end
+
   defp path("file://" <> rest), do: {:ok, URI.decode(rest)}
 
   defp path(src) do
     if src =~ ~r/\A[a-z][a-z0-9+.-]*:\/\//,
-      do: {:error, "#{src}: only local files and file:// URLs can be read here"},
+      do:
+        {:error,
+         "#{src}: local files, file://, s3://, r2:// and hf://buckets/ URLs can be read here"},
       else: {:ok, src}
+  end
+
+  defp command("inspect", {:remote, s3, key}, flags, env, opts) do
+    case URL.region(s3, key) do
+      {:ok, region} -> command("inspect", {:binary, region}, flags, env, opts)
+      {:error, e} -> failed(e, opts)
+    end
+  end
+
+  # a temp file named by the CLI itself
+  # sobelow_skip ["Traversal.FileModule"]
+  defp command("verify", {:remote, s3, key}, flags, env, opts) do
+    tmp = Path.join(System.tmp_dir!(), "ket-verify-#{System.unique_integer([:positive])}.ketbak")
+
+    try do
+      case URL.download(s3, key, tmp) do
+        {:ok, _} -> command("verify", tmp, flags, env, opts)
+        {:error, e} -> failed(e, opts)
+      end
+    after
+      File.rm(tmp)
+    end
   end
 
   defp command("inspect", path, flags, _env, opts) do

@@ -96,8 +96,13 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 
 | Type | Subscribable | Description |
 |---|---|---|
+| `backup.failed` | yes | A backup run or its upload failed; `error` says why. Retention never runs after one. |
+| `backup.succeeded` | yes | A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); `name` is its plan's name (the backup id without a plan). |
+| `backup.verify_failed` | yes | A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode. |
 | `environment.created` | yes | An environment was created in one of the org's projects. |
 | `environment.deleted` | yes | Not sent yet (no Op emits it in this version). An environment was deleted with its data (shredded). |
+| `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
+| `integration.recovered` | yes | A failing integration passed its health check again. |
 | `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
 | `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
@@ -154,6 +159,66 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "op": "flags.update",
   "requested_by": "mem_01h455vb4pex5vsknk084sn02q",
   "subject": "new-checkout"
+}
+```
+
+### `backup.failed`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": null,
+  "error": "object store: HTTP 403",
+  "location": null,
+  "name": "Nightly instance backup",
+  "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "processed_bytes": 18204113,
+  "project_id": null,
+  "raw_bytes": 96112933,
+  "scope": "instance",
+  "status": "failed",
+  "verify_level": "header",
+  "verify_status": "ok"
+}
+```
+
+### `backup.succeeded`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": null,
+  "error": null,
+  "location": "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+  "name": "Nightly instance backup",
+  "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "processed_bytes": 18204113,
+  "project_id": null,
+  "raw_bytes": 96112933,
+  "scope": "instance",
+  "status": "ok",
+  "verify_level": "header",
+  "verify_status": "ok"
+}
+```
+
+### `backup.verify_failed`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": null,
+  "error": "verification (deep): rawHash does not match the payload",
+  "location": "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+  "name": "Nightly instance backup",
+  "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "processed_bytes": 18204113,
+  "project_id": null,
+  "raw_bytes": 96112933,
+  "scope": "instance",
+  "status": "ok",
+  "verify_level": "deep",
+  "verify_status": "failed"
 }
 ```
 
@@ -601,6 +666,36 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "remote_id": "rmt_01h455vb4pex5vsknk084sn02q",
   "status": "ok",
   "url": "https://github.com/acme/app.git"
+}
+```
+
+### `integration.failing`
+
+```json
+{
+  "env_id": null,
+  "error": "HTTP 404",
+  "failures": 3,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "kind": "slack",
+  "name": "ops-slack",
+  "project_id": null,
+  "status": "failing"
+}
+```
+
+### `integration.recovered`
+
+```json
+{
+  "env_id": null,
+  "error": null,
+  "failures": 0,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "kind": "slack",
+  "name": "ops-slack",
+  "project_id": null,
+  "status": "ok"
 }
 ```
 

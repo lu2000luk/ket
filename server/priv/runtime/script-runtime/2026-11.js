@@ -851,6 +851,15 @@ var utils = {
   webhook: (url, body, o = {}) => hook2result(
     netFetch(url, { method: o.method ?? "POST", headers: o.headers, json: body, sign: o.sign })
   ),
+  // 12 §2.5: sends through a notification_channel integration; the bridge refuses it on the request path
+  notify: (integration, m) => cur().call("notify.send", {
+    integration,
+    title: m.title,
+    text: m.text,
+    severity: m.severity,
+    url: m.url,
+    dedup_key: m.dedupKey
+  }),
   file: (name, content, contentType = "application/octet-stream") => ({
     name,
     contentType,

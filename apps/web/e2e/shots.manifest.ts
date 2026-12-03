@@ -11,11 +11,13 @@ import { AI_OBS_SHOTS } from "./ai-obs.fixtures";
 import { FLAG_SHOTS } from "./flags.fixtures";
 import { liveStream, peopleOps } from "./people.fixtures";
 import { AI_CONFIG_SHOTS } from "./shots.ai-config";
+import { ALERT_SHOTS } from "./shots.alerts";
 import { CRASH_SHOTS } from "./shots.crash";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
 import { insightShots } from "./shots.insights";
+import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { reportShots } from "./shots.reports";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
@@ -719,6 +721,8 @@ export const SHOTS: Shot[] = [
   ...SETTINGS_SHOTS,
   ...SETTINGS_SHOTS_2,
   ...SETTINGS_SHOTS_3,
+  ...INTEGRATION_SHOTS,
+  ...ALERT_SHOTS,
   ...WIDGET_SHOTS,
   ...viewShots([...CRASH_SHOTS, ...FLAG_SHOTS]),
   ...shareShots,

@@ -14,6 +14,7 @@ import {
   Braces,
   Brain,
   Bug,
+  Cable,
   CalendarClock,
   ChartLine,
   ClipboardCheck,
@@ -60,6 +61,7 @@ import {
   ShieldCheck,
   ShieldHalf,
   Sigma,
+  Siren,
   SlidersHorizontal,
   SlidersVertical,
   Smile,
@@ -222,6 +224,7 @@ const ALL_NAV: NavSection[] = [
     items: [
       { to: "/issues", label: "nav.issues", icon: Bug, perm: "issues:read", key: "x" },
       { to: "/crashes", label: "nav.crashes", icon: ListTree, perm: "crashes:read" },
+      { to: "/alerts", label: "nav.ops_alerts", icon: Siren, perm: "alerts:read" },
       { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
       {
         to: "/debug-artifacts",
@@ -338,6 +341,12 @@ const ALL_NAV: NavSection[] = [
         label: "nav.automation_settings",
         icon: Workflow,
         perm: "scripts:read",
+      },
+      {
+        to: "/settings/integrations",
+        label: "nav.integrations",
+        icon: Cable,
+        perm: "integrations:read",
       },
       {
         to: "/settings/revenue",

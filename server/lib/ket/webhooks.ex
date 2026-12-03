@@ -78,7 +78,8 @@ defmodule Ket.Webhooks do
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
-                      environment.created environment.deleted sso.connection_changed)
+                      environment.created environment.deleted sso.connection_changed integration.failing
+                      integration.recovered backup.succeeded backup.failed backup.verify_failed)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -108,7 +109,71 @@ defmodule Ket.Webhooks do
   @unsent_org_events ~w(member.added member.removed member.role_changed project.created project.deleted
                         environment.deleted sso.connection_changed)
 
+  @integration_example %{
+    integration_id: "int_01h455vb4pex5vsknk084sn02q",
+    name: "ops-slack",
+    kind: "slack",
+    project_id: nil,
+    env_id: nil,
+    status: "failing",
+    failures: 3,
+    error: "HTTP 404"
+  }
+
+  @backup_example %{
+    backup_id: "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    plan_id: "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    name: "Nightly instance backup",
+    scope: "instance",
+    project_id: nil,
+    env_id: nil,
+    status: "ok",
+    location: "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+    processed_bytes: 18_204_113,
+    raw_bytes: 96_112_933,
+    verify_level: "header",
+    verify_status: "ok",
+    error: nil
+  }
+
   @org_catalog %{
+    "backup.succeeded" => %{
+      description:
+        "A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); " <>
+          "`name` is its plan's name (the backup id without a plan).",
+      example: @backup_example
+    },
+    "backup.failed" => %{
+      description:
+        "A backup run or its upload failed; `error` says why. Retention never runs after one.",
+      example: %{
+        @backup_example
+        | status: "failed",
+          location: nil,
+          error: "object store: HTTP 403"
+      }
+    },
+    "backup.verify_failed" => %{
+      description:
+        "A backup failed its verification (after upload, the weekly deep check or backups.verify): the " <>
+          "stored file does not match what was written or does not decode.",
+      example: %{
+        @backup_example
+        | verify_level: "deep",
+          verify_status: "failed",
+          error: "verification (deep): rawHash does not match the payload"
+      }
+    },
+    "integration.failing" => %{
+      description:
+        "An integration failed 3 health checks in a row; `error` is the last failure, " <>
+          "`project_id`/`env_id` its scope (null for an org integration).",
+      example: @integration_example
+    },
+    "integration.recovered" => %{
+      description: "A failing integration passed its health check again.",
+      example: %{@integration_example | status: "ok", failures: 0, error: nil}
+    },
     "member.added" => %{
       description:
         "A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is " <>
@@ -1532,6 +1597,13 @@ defmodule Ket.Webhooks do
         {:error, Error.new(:not_found, "no received delivery #{delivery_id} for this endpoint")}
     end
   end
+
+  # an org or project integration's endpoint has no environment (`Ket.Integrations`): found by its org
+  defp live_incoming(%{org_id: org_id, env_id: nil}),
+    do:
+      from(e in Incoming,
+        where: e.org_id == ^org_id and is_nil(e.env_id) and is_nil(e.deleted_at)
+      )
 
   defp live_incoming(%{env_id: env_id}),
     do: from(e in Incoming, where: e.env_id == ^env_id and is_nil(e.deleted_at))

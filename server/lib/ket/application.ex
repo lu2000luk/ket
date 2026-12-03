@@ -10,6 +10,7 @@ defmodule Ket.Application do
     deps: [
       Ket.AI,
       Ket.Accounts,
+      Ket.AlertRules,
       Ket.Agent,
       Ket.Analytics,
       Ket.Audit,
@@ -30,6 +31,7 @@ defmodule Ket.Application do
       Ket.Idempotency,
       Ket.Ingest,
       Ket.Insights,
+      Ket.Integrations,
       Ket.Jobs,
       Ket.Keys,
       Ket.Ops,
@@ -121,6 +123,7 @@ defmodule Ket.Application do
   # every role authenticates keys, so the cache is per node, not per role subtree; it loads after migrations
   defp keys(boot) do
     # agent runs live on the node that started them (07 §5.1)
+    # alert node metrics: every node publishes and keeps every node's (12 §4.2)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
@@ -155,7 +158,8 @@ defmodule Ket.Application do
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
         Ket.Ingest.Tail
       ] ++
-      Ket.Agent.child_specs()
+      Ket.Agent.child_specs() ++
+      Ket.AlertRules.child_specs()
   end
 
   @doc false
@@ -184,7 +188,9 @@ defmodule Ket.Application do
       Ket.Agent.jobs(),
       ReportsRunner.jobs(),
       Ket.Analytics.jobs(),
-      Ket.Backups.jobs()
+      Ket.Backups.jobs(),
+      Ket.Integrations.jobs(),
+      Ket.AlertRules.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
