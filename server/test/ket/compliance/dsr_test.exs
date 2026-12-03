@@ -131,6 +131,9 @@ defmodule Ket.Compliance.DSRTest do
   # user_platforms_mv only keeps events with an OS or SDK
   defp column_value("events", "lib", _type, _ids, _c), do: "'web'"
 
+  # arrays (request_traces ids) keep their empty default
+  defp column_value(_table, _name, "Array(" <> _, _ids, _c), do: nil
+
   defp column_value(table, name, type, ids, _c) do
     cond do
       @key_cols[table] == name -> "'#{ids.key}'"

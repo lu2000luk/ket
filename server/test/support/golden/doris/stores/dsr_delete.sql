@@ -86,6 +86,12 @@ SELECT count(*) FROM release_sessions WHERE env_id = '00000000-0000-0000-0000-00
 
 DELETE FROM release_sessions WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
 
+SELECT count(*) FROM request_traces WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id));
+
+SELECT DISTINCT `env_id`, `user_id`, `distinct_id`, `ts` FROM request_traces WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id)) LIMIT 10000;
+
+DELETE FROM request_traces WHERE `env_id` = 'v_env_id' AND `user_id` = 'v_user_id' AND `distinct_id` = 'v_distinct_id' AND `ts` IN ('v_ts');
+
 SELECT count(*) FROM revenue_events WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id));
 
 DELETE FROM revenue_events WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id));
