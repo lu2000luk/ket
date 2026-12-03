@@ -117,4 +117,17 @@ defmodule Ket.Scripts.RenderE2ETest do
     assert {:error, %Ket.Error{code: :render_failed}} =
              Render.render(%{source: :nope, result: %{}})
   end
+
+  test "while the sandbox process restarts a render is script_unavailable, never runs on the default pool" do
+    sql = %{columns: [%{name: "n", type: "UInt64"}], rows: [["1"]], sql: "", meta: %{}}
+    # the watchdog killed the only sandbox process: its row stays, not :ready, until it is back up
+    :ets.update_element(:ket_wd_procs, {:sandbox, 0}, {5, :starting})
+
+    assert {:error, %Ket.Error{code: :script_unavailable}} =
+             Render.render(%{source: :sql, result: sql, want: [:table]})
+
+    assert [{_, _, _, _, :ready, 0}] = :ets.lookup(:ket_wd_procs, {:default, 0})
+    :ets.update_element(:ket_wd_procs, {:sandbox, 0}, {5, :ready})
+    assert {:ok, %{"table" => _}} = Render.render(%{source: :sql, result: sql, want: [:table]})
+  end
 end

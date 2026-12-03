@@ -49,7 +49,8 @@ defmodule Ket.Scripts.Render do
   Renders `input` (see `t:input/0`; `theme` is `"light"`, `"dark"` or a `{background, accent, contrast}` triple of
   OKLCH lists). Returns `{:ok, %{"table" => %{"columns", "rows"}, "svg" => svg | nil}}` (the parts `want` asks for,
   default both) or a `%Ket.Error{}`: `render_busy`, `invalid_input` (input over 16 MiB, rejected by the worker),
-  `render_failed` (the worker threw) or the runtime's `script_*` codes. `opts`: `:deadline_ms` (default 20 s),
+  `render_failed` (the worker threw) or the runtime's `script_*` codes (`script_unavailable` while the sandbox
+  process restarts: retry). `opts`: `:deadline_ms` (default 20 s),
   `:queue_ms` (default 10 s), `:max_concurrency` (default `KET_RENDER_MAX_CONCURRENCY`).
   """
   @spec render(input(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -80,7 +81,8 @@ defmodule Ket.Scripts.Render do
         "modules" => %{"render.js" => @bundle}
       })
 
-      pool = if Router.ranked(:sandbox, @key) == [], do: :default, else: :sandbox
+      # a restarting sandbox process means script_unavailable, never a render beside production hooks
+      pool = if Router.configured?(:sandbox), do: :sandbox, else: :default
 
       @key
       |> Runtime.invoke("render", %{input: input},
