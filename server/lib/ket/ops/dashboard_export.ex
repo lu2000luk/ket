@@ -35,7 +35,10 @@ defmodule Ket.Ops.Dashboards.Export do
   @max_px 16_384
   @width 1200
   @inline_max 8 * 1024 * 1024
-  @max_rows 100_000
+  # rows kept per tile, so a 50-tile file stays bounded in memory (insights.export alone keeps 100 000); an image
+  # draws at most 16 384 / 18 px lines of a table
+  @max_rows 10_000
+  @svg_rows 1_000
 
   defmodule Input do
     @moduledoc false
@@ -196,7 +199,8 @@ defmodule Ket.Ops.Dashboards.Export do
            Pipelines.create_adhoc(t, actor, %{
              source: spec,
              format: input.format,
-             filename: filename(spec["options"]["title"])
+             filename: filename(spec["options"]["title"]),
+             queue: input.wait != true
            }) do
       out = %{
         status: "running",
@@ -272,7 +276,8 @@ defmodule Ket.Ops.Dashboards.Export do
 
   defp fits(_format, _shown, _hidden), do: :ok
 
-  # `wait`: the job's work now, in this process (the queued job then finds the row done and stops)
+  # `wait`: the job's work now, in this process; no job was queued, so nothing else writes (and deletes) the file.
+  # shortcut: one attempt, a failure is final; a node crash mid-write leaves the row running (queue a job if it bites)
   defp wait(t, x, out, inline?) do
     _ = Pipelines.perform_adhoc(x.id, 1, 1)
 
@@ -399,6 +404,8 @@ defmodule Ket.Ops.Dashboards.Export do
          ispec = insight_spec(src, spec, size),
          {:ok, result} <- InsightExport.result(actor, ispec, opts),
          {:ok, {cols, rows, truncated}} <- InsightExport.rows(ispec, result) do
+      {rows, more} = Enum.split(rows, if(format == "svg", do: @svg_rows, else: @max_rows))
+
       chart =
         with "svg" <- format,
              {:ok, svg} <- InsightExport.chart(ispec, result) do
@@ -407,7 +414,7 @@ defmodule Ket.Ops.Dashboards.Export do
           _ -> nil
         end
 
-      {{:table, cols, rows, truncated}, chart}
+      {{:table, cols, rows, truncated or more != []}, chart}
     else
       {:ok, []} -> {nil, nil}
       {:error, %Error{message: m}} -> {{:error, m}, nil}
@@ -490,7 +497,7 @@ defmodule Ket.Ops.Dashboards.Export do
   # an Op result as a table: its first list of maps (the result itself, or the first such value of a map, in key
   # order; else the map as one row), columns from the scalar keys of the first 100 rows
   def table(result) do
-    rows = result |> json() |> rows_of() |> Enum.take(@max_rows)
+    {rows, more} = result |> json() |> rows_of() |> Enum.split(@max_rows)
     keys = rows |> Enum.take(100) |> Enum.flat_map(&scalar_keys/1) |> Enum.uniq()
 
     cols =
@@ -499,7 +506,7 @@ defmodule Ket.Ops.Dashboards.Export do
         %{"name" => k, "type" => if(num?, do: "number", else: "text")}
       end)
 
-    {:table, cols, Enum.map(rows, fn r -> Enum.map(keys, &cell(r[&1])) end), false}
+    {:table, cols, Enum.map(rows, fn r -> Enum.map(keys, &cell(r[&1])) end), more != []}
   end
 
   defp rows_of(%{} = m), do: with([] <- find_rows(m), do: [m])

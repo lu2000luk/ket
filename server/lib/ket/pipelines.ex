@@ -836,7 +836,8 @@ defmodule Ket.Pipelines do
   @doc """
   Queues an ad-hoc export of the target environment. `attrs`: `source` (`%{kind: "sql", query, dialect,
   params, variables}` or `%{kind: "insight", query: <insight query>}`), `format`, `filename` (optional, without
-  extension). `actor` is recorded as the creator.
+  extension), `queue` (default true; false when the caller runs `perform_adhoc/3` itself, so no job races it).
+  `actor` is recorded as the creator.
   """
   @spec create_adhoc(target(), Actor.t(), map()) :: {:ok, AdhocExport.t()} | {:error, Error.t()}
   def create_adhoc(target, %Actor{} = actor, attrs) do
@@ -858,7 +859,7 @@ defmodule Ket.Pipelines do
           created_by: actor.id
         })
 
-      {:ok, _} = Oban.insert(Jobs.Adhoc.new(%{id: x.id}))
+      if attrs[:queue] != false, do: {:ok, _} = Oban.insert(Jobs.Adhoc.new(%{id: x.id}))
       {:ok, x}
     end
   end

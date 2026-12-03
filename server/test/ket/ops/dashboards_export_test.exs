@@ -249,6 +249,12 @@ defmodule Ket.Ops.DashboardsExportTest do
     assert svg =~ ">op_event<"
     assert svg =~ "30d"
     assert svg =~ "#0c0a09"
+
+    # written in the call, no job queued: a racing job would delete the file the row points at
+    assert adhoc_jobs(out.export_id) == []
+
+    assert {:ok, %{url: _}} =
+             Ops.run("exports.download", c.member, %{env_id: c.env.id, id: out.export_id})
   end
 
   test "always in the background: queued, then written by the ad-hoc job", c do
@@ -258,6 +264,7 @@ defmodule Ket.Ops.DashboardsExportTest do
     assert {:ok, %{status: :pending}} =
              Ops.run("exports.get_adhoc", c.member, %{env_id: c.env.id, id: id})
 
+    assert [_] = adhoc_jobs(id)
     Ket.Pipelines.perform_adhoc(id, 1, 1)
 
     assert {:ok, %{status: :succeeded, format: :xlsx}} =
@@ -316,5 +323,12 @@ defmodule Ket.Ops.DashboardsExportTest do
 
     assert {:table, [%{"name" => "id"}, %{"name" => "name"}], [["prj_1", "App"]], false} =
              Export.table(%{"id" => "prj_1", "name" => "App", "settings" => %{}})
+
+    # a dashboard file keeps at most 10 000 rows per tile (memory bound over up to 50 tiles)
+    assert {:table, _, rows, true} = Export.table(for(i <- 1..10_001, do: %{"n" => i}))
+    assert length(rows) == 10_000
   end
+
+  defp adhoc_jobs(id),
+    do: Enum.filter(Ket.Repo.all(Oban.Job), &(&1.worker =~ "Jobs.Adhoc" and &1.args["id"] == id))
 end

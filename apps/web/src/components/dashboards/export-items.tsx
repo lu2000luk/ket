@@ -35,10 +35,10 @@ export async function exportLink(
       if (d.url) return d.url;
     }
     if (x.status === "failed" || x.status === "cancelled")
-      throw new Error(x.error ?? t("export.failed"));
+      throw new Error(x.error ?? t("dash_export.failed"));
     await wait(POLL_MS);
   }
-  throw new Error(t("export.slow"));
+  throw new Error(t("dash_export.slow"));
 }
 
 /** Starts an export of dashboard or view `id` and follows it in a toast. */
@@ -46,7 +46,7 @@ export async function startExport(
   api: Api,
   input: { envId: string; id: string; format: Format; variables?: Record<string, unknown> },
 ) {
-  const toast = toastManager.add({ type: "loading", title: t("export.running"), timeout: 0 });
+  const toast = toastManager.add({ type: "loading", title: t("dash_export.running"), timeout: 0 });
   try {
     const q = await api.op<Queued>("dashboards.export", {
       env_id: input.envId,
@@ -57,7 +57,7 @@ export async function startExport(
     const url = await exportLink(api, input.envId, q.export_id);
     toastManager.update(toast, {
       type: "success",
-      title: t("export.ready"),
+      title: t("dash_export.ready"),
       description: q.name,
       timeout: 15_000,
       actionProps: {
@@ -94,11 +94,11 @@ export function ExportItems({
     <>
       <MenuItem onClick={() => run("xlsx")}>
         <FileSpreadsheet aria-hidden />
-        {t("export.xlsx")}
+        {t("dash_export.xlsx")}
       </MenuItem>
       <MenuItem onClick={() => run("svg")}>
         <FileImage aria-hidden />
-        {t("export.image")}
+        {t("dash_export.image")}
       </MenuItem>
     </>
   );
