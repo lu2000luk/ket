@@ -54,6 +54,11 @@ describe("time heatmap builder", () => {
       "$any",
     );
     expect(r.getByRole("button", { name: "Bots" })).toBeTruthy();
+    // `$any` is offered first, under its name
+    const picker = r.getByRole("combobox", { name: "Series A event" });
+    await r.user.clear(picker);
+    await r.user.type(picker, "a");
+    expect((await r.findAllByRole("option"))[0].textContent).toBe("Any event");
   });
 
   it("options edit the AST; the viewer's zone is sent, not saved in the URL", async () => {
@@ -165,5 +170,19 @@ describe("time heatmap tiles", () => {
     expect(
       queries(api).every((c) => (c.input as { interval?: string }).interval === undefined),
     ).toBe(true);
+  });
+
+  it("a stat tile reads its own ?seg.<tile>= segment", async () => {
+    const api = apiWith({
+      "insights.list": () => ({ insights: [heatInsight] }),
+      "dashboards.get": () => dashboard,
+    });
+    const r = renderRoute(`${BASE}/dashboards/dsh_1?seg.t_peak=bots`, { api });
+    await r.findByRole("grid", { name: "Time heatmap chart" });
+    // the chart stays on All traffic; the stat shows the Bots summary
+    expect(r.getByRole("button", { name: "All traffic" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(r.getAllByText(/^Spread evenly across the week/).length).toBeGreaterThan(0);
   });
 });
