@@ -45,6 +45,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Flags.Snapshot
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
   alias Ket.Scripts.FlagHook
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @max_body 262_144
@@ -540,7 +541,7 @@ defmodule KetWeb.Edge.Flags do
       user_agent: header(conn, "user-agent")
     }
 
-  defp region(conn), do: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, client_ip(conn))
+  defp region(conn), do: ClientIP.region(conn)
 
   # --- plumbing ---
 
@@ -575,7 +576,7 @@ defmodule KetWeb.Edge.Flags do
 
   defp invalid(msg), do: Error.new(:invalid_input, msg)
 
-  defp client_ip(conn), do: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+  defp client_ip(conn), do: ClientIP.ip(conn)
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 

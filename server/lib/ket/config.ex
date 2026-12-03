@@ -69,6 +69,18 @@ defmodule Ket.Config do
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
     ingest_trusted_proxies: [type: {:list, :string}, default: []],
+    trusted_proxies: [type: {:list, :string}, default: []],
+    client_ip_headers: [type: {:list, :string}, default: ["auto"]],
+    geo_headers: [
+      type: {:in, [:auto, :off, :cloudflare, :vercel, :cloudfront, :fastly, :custom]},
+      default: :auto
+    ],
+    geo_source: [
+      type: {:in, [:headers_then_geoip, :geoip, :headers]},
+      default: :headers_then_geoip
+    ],
+    geo_custom_headers: [type: {:list, :string}, default: []],
+    proxy_ranges_auto_update: [type: :boolean, default: true],
     ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000],
     ingest_sync_hook_max_ms: [type: :pos_integer, default: 1_000],
     ingest_region_header: [type: {:or, [:string, nil]}],
@@ -173,7 +185,16 @@ defmodule Ket.Config do
     {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},
     {:ingest_max_inflight, "KET_INGEST_MAX_INFLIGHT", :pos_int, false},
+    # deprecated alias of KET_TRUSTED_PROXIES (12 §3.2): still honoured, with a boot warning (Ket.Proxy.load/0)
     {:ingest_trusted_proxies, "KET_INGEST_TRUSTED_PROXIES", :cidrs, false},
+    # reverse proxy / CDN trust for the whole public listener (12 §3, Ket.Proxy): CIDRs and presets, the client IP
+    # header order, the CDN geo header mapping and precedence, and the daily preset range refresh
+    {:trusted_proxies, "KET_TRUSTED_PROXIES", :proxies, false},
+    {:client_ip_headers, "KET_CLIENT_IP_HEADERS", :ip_headers, false},
+    {:geo_headers, "KET_GEO_HEADERS", :geo_headers, false},
+    {:geo_source, "KET_GEO_SOURCE", :geo_source, false},
+    {:geo_custom_headers, "KET_GEO_CUSTOM_HEADERS", :geo_custom_headers, false},
+    {:proxy_ranges_auto_update, "KET_PROXY_RANGES_AUTO_UPDATE", :bool, false},
     {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false},
     # how long the edge waits for sync event hooks before the 200 (02 §6.9)
     {:ingest_sync_hook_max_ms, "KET_INGEST_SYNC_HOOK_MAX_MS", :pos_int, false},
@@ -251,6 +272,12 @@ defmodule Ket.Config do
     mcp_public_docs: :live,
     mcp_profile: :live,
     ingest_trusted_proxies: :live,
+    trusted_proxies: :live,
+    client_ip_headers: :live,
+    geo_headers: :live,
+    geo_source: :live,
+    geo_custom_headers: :live,
+    proxy_ranges_auto_update: :live,
     ingest_region_header: :live,
     ingest_region_subdivision_header: :live,
     ingest_sync_hook_max_ms: :live,
@@ -260,6 +287,12 @@ defmodule Ket.Config do
     crash_spool_max_bytes: :live,
     connectors_allow_local_files: :live
   ]
+
+  # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)
+  @proxy_presets ~w(cloudflare fastly cloudfront vercel akamai private)
+  @geo_header_modes ~w(auto off cloudflare vercel cloudfront fastly custom)
+  @geo_sources ~w(headers_then_geoip geoip headers)
+  @geo_fields ~w(country_code region_code region city continent latitude longitude postal_code timezone metro_code)
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
   @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys]
@@ -895,6 +928,63 @@ defmodule Ket.Config do
       else: {:error, "a comma list of IPs or CIDRs like 10.0.0.0/8,::1"}
   end
 
+  defp parse(:proxies, raw) do
+    items =
+      for i <- String.split(raw, ",", trim: true), i = String.trim(i), i != "" do
+        if String.downcase(i) in @proxy_presets, do: String.downcase(i), else: i
+      end
+
+    if items != [] and Enum.all?(items, &(&1 in @proxy_presets or cidr?(&1))),
+      do: {:ok, Enum.uniq(items)},
+      else:
+        {:error,
+         "a comma list of IPs, CIDRs and presets (#{Enum.join(@proxy_presets, ", ")}) like cloudflare,10.0.0.0/8"}
+  end
+
+  defp parse(:ip_headers, raw) do
+    items = for i <- String.split(raw, ",", trim: true), i = lower(i), i != "", do: i
+
+    cond do
+      items == ["auto"] ->
+        {:ok, items}
+
+      items != [] and Enum.all?(items, &(header_name?(&1) and &1 != "auto")) ->
+        {:ok, Enum.uniq(items)}
+
+      true ->
+        {:error,
+         "auto or a comma list of header names like cf-connecting-ip,forwarded,x-forwarded-for"}
+    end
+  end
+
+  defp parse(:geo_headers, raw) do
+    if lower(raw) in @geo_header_modes,
+      do: {:ok, String.to_existing_atom(lower(raw))},
+      else: {:error, Enum.join(@geo_header_modes, ", ")}
+  end
+
+  defp parse(:geo_source, raw) do
+    if lower(raw) in @geo_sources,
+      do: {:ok, String.to_existing_atom(lower(raw))},
+      else: {:error, Enum.join(@geo_sources, ", ")}
+  end
+
+  defp parse(:geo_custom_headers, raw) do
+    items =
+      for i <- String.split(raw, ",", trim: true), String.trim(i) != "" do
+        case String.split(i, "=", parts: 2) do
+          [f, h] -> {lower(f), lower(h)}
+          _ -> :bad
+        end
+      end
+
+    if items != [] and Enum.all?(items, &match?({f, _h} when f in @geo_fields, &1)) and
+         Enum.all?(items, fn {_, h} -> header_name?(h) end),
+       do: {:ok, Enum.map(items, fn {f, h} -> "#{f}=#{h}" end)},
+       else:
+         {:error, "a comma list of field=header like country_code=x-geo-country,city=x-geo-city"}
+  end
+
   defp parse(:storage_url, "file:///" <> _ = raw), do: {:ok, raw}
 
   defp parse(:storage_url, "s3://" <> _),
@@ -919,6 +1009,10 @@ defmodule Ket.Config do
       _ -> false
     end
   end
+
+  defp lower(v), do: v |> String.trim() |> String.downcase()
+
+  defp header_name?(h), do: h =~ ~r/\A[a-z0-9][a-z0-9-]{0,63}\z/
 
   defp placeholder?(raw), do: String.starts_with?(raw, "change-me")
 

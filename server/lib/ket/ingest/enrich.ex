@@ -24,8 +24,9 @@ defmodule Ket.Ingest.Enrich do
       property `missing_builtin_property`; ids: a `$device_id` that is not a non-empty string of at most 200 bytes
       is dropped with `invalid_device_id`, a `session_id` that is not a UUIDv7 or whose start is more than 1 h after
       the event or 25 h before it warns `invalid_session_id` (kept);
-    * geo from a trusted proxy's country header (`Ket.Ingest.Region`, publishable keys only): it wins over the IP
-      database; a different database country drops that database's region and city. An explicit `$geo_country` /
+    * geo from a trusted proxy's CDN geo headers (`Ket.Proxy`, 12 §3.4, publishable keys only): per field a header
+      wins over the IP database, which fills the missing fields only for the same country (`KET_GEO_SOURCE`
+      `geoip` ignores the headers, `headers` never reads the database). An explicit `$geo_country` /
       `$geoip_country_code` property (two letters, any case) fills the country only when neither gives one (no
       database, no address, or `$geoip_disable`), so an end user cannot override the trusted sources;
     * governance (step 8, §13, `Ket.Ingest.EnvConfig`), here on both formats (the KPK path hands decoded JSON text,
@@ -114,7 +115,8 @@ defmodule Ket.Ingest.Enrich do
           optional(:ip) => String.t() | nil,
           optional(:user_agent) => String.t() | nil,
           optional(:ts_offset_ms) => integer(),
-          optional(:region) => String.t() | nil
+          optional(:region) => String.t() | nil,
+          optional(:geo) => map() | nil
         }
 
   @doc """
@@ -177,8 +179,9 @@ defmodule Ket.Ingest.Enrich do
     %{
       env_id: meta.env_id,
       sk?: meta.key_kind == :sk,
-      # a trusted proxy's country (publishable keys: the request is the end user's)
-      header_country: if(meta.key_kind == :pk, do: country(meta[:region])),
+      # a trusted proxy's geo headers (publishable keys: the request is the end user's)
+      header_geo: if(meta.key_kind == :pk, do: header_geo(meta)),
+      geoip?: Ket.Proxy.geo_source() != :headers,
       env: env,
       ip: parse_ip(meta[:ip]),
       # a server key's request UA is its SDK's, not the end user's
@@ -368,8 +371,9 @@ defmodule Ket.Ingest.Enrich do
     Bots.code(if flagged? and reason in [nil, "datacenter"], do: "automation", else: reason)
   end
 
-  # a trusted proxy's country, then the IP database (an answer for another country keeps none of its region and
-  # city); an explicit country property (client-controlled) only fills a missing country, also under `$geoip_disable`
+  # a trusted proxy's geo headers, then the IP database: per field a header wins, the database fills the missing
+  # fields only when it names the same country (a VPN exit and a CDN country must not mix into a wrong city, 12 §3.4);
+  # an explicit country property (client-controlled) only fills a missing country, also under `$geoip_disable`
   defp geo(props, ip, req) do
     case located(props, ip, req) do
       %{country_code: c} = g when is_binary(c) ->
@@ -385,13 +389,28 @@ defmodule Ket.Ingest.Enrich do
 
   defp located(%{"$geoip_disable" => true}, _ip, _req), do: %{}
 
-  defp located(props, ip, %{header_country: c, geo_db: db}) when is_binary(c),
-    do: same_country(geo_columns(props, ip, db), c)
+  defp located(props, ip, %{header_geo: %{country_code: c} = h} = req) when is_binary(c),
+    do: same_country(geo_columns(props, ip, req), h)
 
-  defp located(props, ip, req), do: geo_columns(props, ip, req.geo_db)
+  defp located(props, ip, req), do: geo_columns(props, ip, req)
 
-  defp same_country(%{country_code: c} = g, c), do: g
-  defp same_country(_g, c), do: %{country_code: c}
+  defp same_country(%{country_code: c} = g, %{country_code: c} = h), do: Map.merge(g, h)
+  defp same_country(_g, h), do: h
+
+  # the CDN fields events keep (lat/long, postal code, timezone and continent are dropped, 06 §5.4)
+  defp header_geo(%{geo: %{} = geo}) do
+    case country(geo[:country_code]) do
+      nil -> nil
+      c -> geo |> Map.take(@geo_fields) |> Map.put(:country_code, c)
+    end
+  end
+
+  defp header_geo(meta) do
+    case country(meta[:region]) do
+      nil -> nil
+      c -> %{country_code: c}
+    end
+  end
 
   defp explicit_country(props) do
     Enum.find_value(@country_keys, fn k ->
@@ -409,10 +428,12 @@ defmodule Ket.Ingest.Enrich do
   defp country(<<c::binary-2, "-", _::binary>>) when c not in ["XX", "T1"], do: c
   defp country(_), do: nil
 
-  defp geo_columns(%{"$geoip_disable" => true}, _ip, _db), do: %{}
-  defp geo_columns(_props, nil, _db), do: %{}
-  defp geo_columns(_props, ip, nil), do: ip |> Geo.lookup() |> Map.take(@geo_fields)
-  defp geo_columns(_props, ip, db), do: ip |> Geo.lookup(db) |> Map.take(@geo_fields)
+  defp geo_columns(%{"$geoip_disable" => true}, _ip, _req), do: %{}
+  defp geo_columns(_props, nil, _req), do: %{}
+  # KET_GEO_SOURCE=headers: the GeoIP file is never read
+  defp geo_columns(_props, _ip, %{geoip?: false}), do: %{}
+  defp geo_columns(_props, ip, %{geo_db: nil}), do: ip |> Geo.lookup() |> Map.take(@geo_fields)
+  defp geo_columns(_props, ip, %{geo_db: db}), do: ip |> Geo.lookup(db) |> Map.take(@geo_fields)
 
   defp ua_columns(%{"$os" => _}, _ua), do: %{}
   defp ua_columns(_props, nil), do: %{}

@@ -23,9 +23,10 @@ defmodule KetWeb.Git do
 
   require Logger
 
-  alias Ket.{Error, Git, Ingest, Ops}
+  alias Ket.{Error, Git, Ops}
   alias Ket.Git.{Auth, Object, PktLine, ReceivePack, UploadPack}
   alias Ket.Scripts.GitDeploy
+  alias KetWeb.Plugs.ClientIP
 
   @defaults [
     max_pack_bytes: 50 * 1024 * 1024,
@@ -119,8 +120,7 @@ defmodule KetWeb.Git do
   defp allowed?(_service, actor, project), do: Git.can_read?(actor, project)
 
   defp ip(conn),
-    do:
-      Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
+    do: ClientIP.ip(conn)
 
   defp request_id(conn), do: conn |> get_req_header("x-request-id") |> List.first()
 

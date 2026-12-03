@@ -27,6 +27,7 @@ defmodule KetWeb.Edge.Computed do
   alias Ket.Computed.Auth
   alias Ket.Ingest.{Inflight, RateLimit}
   alias KetWeb.Edge.{Compute, ComputedSocket, ComputedStream, ScriptRoute}
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @max_keys 100
@@ -381,7 +382,7 @@ defmodule KetWeb.Edge.Computed do
 
   defp invalid(msg), do: Error.new(:invalid_input, msg)
 
-  defp client_ip(conn), do: Ket.Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+  defp client_ip(conn), do: ClientIP.ip(conn)
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 

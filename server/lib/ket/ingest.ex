@@ -35,6 +35,7 @@ defmodule Ket.Ingest do
   use Boundary,
     deps: [
       Ket.Keys,
+      Ket.Proxy,
       Ket.Wire,
       Ket.Error,
       Ket.ID,
@@ -114,7 +115,7 @@ defmodule Ket.Ingest do
   @typedoc """
   `endpoint`: `:batch | :event | :import | :posthog | {:segment, type}`. `token` is the key from the
   `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`). `user_token` is the optional
-  `ket-user-token` header. `auth`, when present, is `early_auth/2` of `token` already done by the caller. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`). `sent_at`: a send time (unix ms) from outside the body, posthog-js's `?_=`.
+  `ket-user-token` header. `auth`, when present, is `early_auth/2` of `token` already done by the caller. Optional consent facts: `region` (`Ket.Ingest.Region`), `geo` (the CDN geo fields of `Ket.Proxy`, enrichment), `user_agent`, `gpc` (`Sec-GPC: 1`). `sent_at`: a send time (unix ms) from outside the body, posthog-js's `?_=`.
   """
   @type request :: %{
           required(:endpoint) => atom() | {:segment, String.t()},
@@ -126,6 +127,7 @@ defmodule Ket.Ingest do
           optional(:auth) => map() | nil,
           optional(:user_token) => String.t() | nil,
           optional(:region) => String.t() | nil,
+          optional(:geo) => map() | nil,
           optional(:user_agent) => String.t() | nil,
           optional(:gpc) => boolean(),
           optional(:origin) => String.t() | nil,
@@ -281,6 +283,7 @@ defmodule Ket.Ingest do
       ip: req[:ip],
       user_agent: req[:user_agent],
       region: req[:region],
+      geo: req[:geo],
       received_at: received_at,
       ts_offset_ms: offset
     })
@@ -763,70 +766,17 @@ defmodule Ket.Ingest do
   defp wire_error(code) when is_atom(code), do: Error.new(code, "invalid request: #{code}")
 
   @doc """
-  The client address: the socket peer, or, when the peer is a trusted proxy (IP or CIDR), the rightmost
-  `X-Forwarded-For` entry that is not itself a trusted proxy (so CDN -> LB chains work). Entries left of it are
-  client-supplied and never used. Behind an ingress set `KET_INGEST_TRUSTED_PROXIES`, or every client shares the
-  ingress address's per-IP rate bucket.
+  The client address of a socket peer and its `X-Forwarded-For` value (`Ket.Proxy.resolve/2`: the rightmost entry
+  that is not a trusted proxy, read only when the peer itself is trusted). The public listener resolves every
+  request once in `KetWeb.Plugs.ClientIP` (all forwarding headers and presets); this is the XFF-only form.
   """
   @spec client_ip(:inet.ip_address(), String.t() | nil) :: String.t()
   def client_ip(remote_ip, forwarded_for) do
-    peer = remote_ip |> :inet.ntoa() |> to_string()
-
-    if forwarded_for not in [nil, ""] and trusted_peer?(remote_ip),
-      do: forwarded_for |> String.split(",") |> Enum.map(&String.trim/1) |> untrusted(peer),
-      else: peer
+    headers = if forwarded_for in [nil, ""], do: [], else: [{"x-forwarded-for", forwarded_for}]
+    Ket.Proxy.ntoa(Ket.Proxy.resolve(remote_ip, headers).client)
   end
 
-  # walks right to left past trusted hops; all trusted: the leftmost is the best known
-  defp untrusted(hops, peer) do
-    hops
-    |> Enum.reverse()
-    |> Enum.reduce_while(peer, fn hop, _ ->
-      if trusted_hop?(hop), do: {:cont, hop}, else: {:halt, hop}
-    end)
-  end
-
-  defp trusted_hop?(hop) do
-    case :inet.parse_address(to_charlist(hop)) do
-      {:ok, ip} -> trusted_peer?(ip)
-      _ -> false
-    end
-  end
-
-  @doc "Whether the socket peer is in `config :ket, :ingest, trusted_proxies` (IPs or CIDRs)."
+  @doc "Whether the socket peer is a trusted proxy (`Ket.Proxy.trusted?/1`)."
   @spec trusted_peer?(:inet.ip_address()) :: boolean()
-  def trusted_peer?(remote_ip) do
-    trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
-    Enum.any?(trusted, &in_cidr?(remote_ip, &1))
-  end
-
-  defp in_cidr?(ip, cidr) do
-    {addr, len} =
-      case String.split(cidr, "/") do
-        [a] -> {a, nil}
-        [a, l] -> {a, Integer.parse(l)}
-      end
-
-    with {:ok, net} <- :inet.parse_address(to_charlist(addr)),
-         true <- tuple_size(net) == tuple_size(ip) do
-      bits = tuple_size(ip) * if(tuple_size(ip) == 4, do: 8, else: 16)
-
-      len =
-        case len do
-          nil -> bits
-          {n, ""} when n in 0..128 -> n
-          _ -> -1
-        end
-
-      len in 0..bits//1 and prefix(ip, bits, len) == prefix(net, bits, len)
-    else
-      _ -> false
-    end
-  end
-
-  defp prefix(ip, bits, len) do
-    w = div(bits, tuple_size(ip))
-    n = ip |> Tuple.to_list() |> Enum.reduce(0, &(Bitwise.bsl(&2, w) + &1))
-    Bitwise.bsr(n, bits - len)
-  end
+  def trusted_peer?(remote_ip), do: Ket.Proxy.trusted?(remote_ip)
 end

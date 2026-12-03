@@ -82,9 +82,9 @@ defmodule Ket.Ops.Admin.SettingsGet do
     summary: "The instance settings and where each value comes from",
     description: """
     The boot settings an instance admin can also store in the instance (worker counts, private-network egress,
-    WAL and spool caps, ingest proxy headers, MCP, public URL, ...): each with its KET_* variable, type and unit,
-    effective value, default, source (env: the variable is set and wins, read-only; instance: stored; default) and
-    restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.
+    WAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,
+    type and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:
+    stored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.
     Needs instance admin.
     """,
     permission: "instance:admin",
@@ -130,6 +130,27 @@ defmodule Ket.Ops.Admin.SettingsUpdate do
                     pos_int: %Schema{type: :integer, minimum: 1, nullable: true},
                     non_neg_int: %Schema{type: :integer, minimum: 0, nullable: true},
                     cidrs: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},
+                    proxies: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},
+                    ip_headers: %Schema{
+                      type: :array,
+                      items: %Schema{type: :string},
+                      nullable: true
+                    },
+                    geo_custom_headers: %Schema{
+                      type: :array,
+                      items: %Schema{type: :string},
+                      nullable: true
+                    },
+                    geo_headers: %Schema{
+                      type: :string,
+                      enum: ~w(auto off cloudflare vercel cloudfront fastly custom),
+                      nullable: true
+                    },
+                    geo_source: %Schema{
+                      type: :string,
+                      enum: ~w(headers_then_geoip geoip headers),
+                      nullable: true
+                    },
                     mcp_profile: %Schema{
                       type: :string,
                       enum: ["full", "docs-only"],
@@ -162,8 +183,8 @@ defmodule Ket.Ops.Admin.SettingsUpdate do
     description: """
     Stores instance settings (see instance_settings.get for the keys) in the app DB; null clears one back to its
     default. Values take the same form and checks as their KET_* variable (mcp_profile full | docs-only,
-    ingest_trusted_proxies a list of IPs/CIDRs); a setting whose variable is set is refused (the environment wins).
-    Applied on every node at once: settings with restart true take effect after instance.restart. Needs instance
+    trusted_proxies a list of IPs/CIDRs and presets); a setting whose variable is set is refused (the environment
+    wins). Applied on every node at once: settings with restart true take effect after instance.restart. Needs instance
     admin; audited.
     """,
     permission: "instance:admin",

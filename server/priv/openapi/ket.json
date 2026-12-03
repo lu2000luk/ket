@@ -24397,6 +24397,300 @@
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.Override.Output",
         "x-validate": null
       },
+      "ProxySettingsOutput": {
+        "properties": {
+          "auto_update": {
+            "description": "daily range refresh (KET_PROXY_RANGES_AUTO_UPDATE)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "client_ip_headers": {
+            "description": "effective order; the first header that yields an address wins",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deprecated_alias": {
+            "description": "KET_INGEST_TRUSTED_PROXIES is set",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "geo_headers": {
+            "description": "geo header mapping mode",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "geo_source": {
+            "enum": [
+              "headers_then_geoip",
+              "geoip",
+              "headers"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "presets": {
+            "items": {
+              "properties": {
+                "active": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "description": "the last refresh failure",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "fetched_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "geo": {
+                  "description": "its geo header mapping",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "headers": {
+                  "description": "client IP headers it owns",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ranges": {
+                  "description": "CIDRs the preset trusts",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "fetched/bundled: published lists; listed: the listed CIDRs; fixed: private ranges",
+                  "enum": [
+                    "fetched",
+                    "bundled",
+                    "listed",
+                    "fixed"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "request": {
+            "description": "how the calling request reached Ket (the /_ket/whoami answer); null outside HTTP",
+            "nullable": true,
+            "properties": {
+              "client_ip": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "geo": {
+                "additionalProperties": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "CDN geo fields read from the headers",
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "header": {
+                "description": "the header that gave the client address (null: the peer is the client)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "peer": {
+                "description": "the socket peer",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "preset": {
+                "description": "the first preset whose ranges hold the peer",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "presets": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "scheme": {
+                "enum": [
+                  "http",
+                  "https",
+                  null
+                ],
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "trusted": {
+                "description": "the peer is a trusted proxy",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "settings": {
+            "items": {
+              "properties": {
+                "default": {
+                  "nullable": true,
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_var": {
+                  "description": "the KET_* variable that overrides it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "min": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "options": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restart": {
+                  "description": "read when a process starts: a change applies after a restart",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "enum": [
+                    "env",
+                    "instance",
+                    "default"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "bool",
+                    "integer",
+                    "string",
+                    "list",
+                    "enum"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unit": {
+                  "enum": [
+                    "bytes",
+                    "s",
+                    "ms",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "effective value",
+                  "nullable": true,
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trusted_cidrs": {
+            "description": "listed IPs/CIDRs (KET_TRUSTED_PROXIES, the instance value and the deprecated alias)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProxySettingsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.ProxySettings",
+        "x-validate": null
+      },
       "Policy": {
         "properties": {
           "assigned_at": {
@@ -58145,6 +58439,168 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/network/refresh": {
+      "post": {
+        "callbacks": {},
+        "description": "Fetches the published IP ranges of the cloudflare, fastly and cloudfront presets now (the daily job does the\r\nsame): a provider that fails keeps its last good list and reports the error on its preset. Applied on every\r\nnode at once. Fails when no list could be fetched, and is unavailable when KET_PROXY_RANGES_AUTO_UPDATE is\r\nfalse (air-gapped installs use the bundled snapshot). Needs instance admin; audited.\r\n",
+        "operationId": "proxy_settings.refresh_ranges",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "after adding the cloudflare preset",
+                    "value": {
+                      "auto_update": true,
+                      "client_ip_headers": [
+                        "cf-connecting-ipv6",
+                        "cf-connecting-ip",
+                        "true-client-ip",
+                        "forwarded",
+                        "x-forwarded-for"
+                      ],
+                      "deprecated_alias": false,
+                      "geo_headers": "auto",
+                      "geo_source": "headers_then_geoip",
+                      "presets": [
+                        {
+                          "active": true,
+                          "error": null,
+                          "fetched_at": "2026-12-03T04:29:00Z",
+                          "geo": "cloudflare",
+                          "headers": [
+                            "cf-connecting-ipv6",
+                            "cf-connecting-ip",
+                            "true-client-ip"
+                          ],
+                          "name": "cloudflare",
+                          "ranges": 22,
+                          "source": "fetched"
+                        },
+                        {
+                          "active": false,
+                          "error": null,
+                          "fetched_at": null,
+                          "geo": null,
+                          "headers": [],
+                          "name": "private",
+                          "ranges": 7,
+                          "source": "fixed"
+                        }
+                      ],
+                      "request": {
+                        "client_ip": "203.0.113.7",
+                        "geo": {
+                          "city": "Berlin",
+                          "country_code": "DE",
+                          "region_code": "BE"
+                        },
+                        "header": "cf-connecting-ip",
+                        "peer": "172.70.1.9",
+                        "preset": "cloudflare",
+                        "presets": [
+                          "cloudflare"
+                        ],
+                        "scheme": "https",
+                        "trusted": true
+                      },
+                      "settings": [
+                        {
+                          "default": [],
+                          "env_var": "KET_TRUSTED_PROXIES",
+                          "key": "trusted_proxies",
+                          "restart": false,
+                          "source": "instance",
+                          "type": "list",
+                          "value": [
+                            "cloudflare",
+                            "10.0.0.0/8"
+                          ]
+                        },
+                        {
+                          "default": "headers_then_geoip",
+                          "env_var": "KET_GEO_SOURCE",
+                          "key": "geo_source",
+                          "options": [
+                            "headers_then_geoip",
+                            "geoip",
+                            "headers"
+                          ],
+                          "restart": false,
+                          "source": "default",
+                          "type": "enum",
+                          "value": "headers_then_geoip"
+                        }
+                      ],
+                      "trusted_cidrs": [
+                        "10.0.0.0/8"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProxySettingsOutput"
+                }
+              }
+            },
+            "description": "Fetch the CDN preset IP ranges now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Fetch the CDN preset IP ranges now",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "after adding the cloudflare preset"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/projects": {
       "get": {
         "callbacks": {},
@@ -60808,7 +61264,7 @@
     "/api/v1/orgs/{org_id}/admin/settings": {
       "get": {
         "callbacks": {},
-        "description": "The boot settings an instance admin can also store in the instance (worker counts, private-network egress,\nWAL and spool caps, ingest proxy headers, MCP, public URL, ...): each with its KET_* variable, type and unit,\neffective value, default, source (env: the variable is set and wins, read-only; instance: stored; default) and\nrestart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\nNeeds instance admin.\n",
+        "description": "The boot settings an instance admin can also store in the instance (worker counts, private-network egress,\r\nWAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,\r\ntype and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:\r\nstored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.\r\nNeeds instance admin.\r\n",
         "operationId": "instance_settings.get",
         "parameters": [
           {
@@ -60903,7 +61359,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Stores instance settings (see instance_settings.get for the keys) in the app DB; null clears one back to its\ndefault. Values take the same form and checks as their KET_* variable (mcp_profile full | docs-only,\ningest_trusted_proxies a list of IPs/CIDRs); a setting whose variable is set is refused (the environment wins).\nApplied on every node at once: settings with restart true take effect after instance.restart. Needs instance\nadmin; audited.\n",
+        "description": "Stores instance settings (see instance_settings.get for the keys) in the app DB; null clears one back to its\r\ndefault. Values take the same form and checks as their KET_* variable (mcp_profile full | docs-only,\r\ntrusted_proxies a list of IPs/CIDRs and presets); a setting whose variable is set is refused (the environment\r\nwins). Applied on every node at once: settings with restart true take effect after instance.restart. Needs instance\r\nadmin; audited.\r\n",
         "operationId": "instance_settings.update",
         "parameters": [
           {
@@ -60925,6 +61381,18 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "client_ip_headers": {
+                    "description": "KET_CLIENT_IP_HEADERS; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "connectors_allow_local_files": {
                     "description": "KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default",
                     "nullable": true,
@@ -60959,6 +61427,46 @@
                     "description": "KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default",
                     "nullable": true,
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_custom_headers": {
+                    "description": "KET_GEO_CUSTOM_HEADERS; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_headers": {
+                    "description": "KET_GEO_HEADERS; null clears back to the default",
+                    "enum": [
+                      "auto",
+                      "off",
+                      "cloudflare",
+                      "vercel",
+                      "cloudfront",
+                      "fastly",
+                      "custom"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_source": {
+                    "description": "KET_GEO_SOURCE; null clears back to the default",
+                    "enum": [
+                      "headers_then_geoip",
+                      "geoip",
+                      "headers"
+                    ],
+                    "nullable": true,
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -61029,6 +61537,13 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "proxy_ranges_auto_update": {
+                    "description": "KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "public_url": {
                     "description": "KET_PUBLIC_URL; null clears back to the default",
                     "nullable": true,
@@ -61080,6 +61595,18 @@
                     "minimum": 1,
                     "nullable": true,
                     "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trusted_proxies": {
+                    "description": "KET_TRUSTED_PROXIES; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -77761,6 +78288,440 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/network": {
+      "get": {
+        "callbacks": {},
+        "description": "Reverse proxy and CDN setup of the public listener: the proxy settings (trusted_proxies with CIDRs and presets\r\ncloudflare, fastly, cloudfront, vercel, akamai, private; client_ip_headers; geo_headers; geo_source;\r\ngeo_custom_headers; proxy_ranges_auto_update; the deprecated ingest_* forms) with their KET_* variable and\r\nsource, each preset's ranges (count, fetched or bundled, last refresh, error), the effective client IP header\r\norder and geo mapping, and request: how the calling request reached Ket (peer, trusted, preset, header,\r\nclient IP, scheme, CDN geo fields; the /_ket/whoami answer). Needs instance admin.\r\n",
+        "operationId": "proxy_settings.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "behind Cloudflare",
+                    "value": {
+                      "auto_update": true,
+                      "client_ip_headers": [
+                        "cf-connecting-ipv6",
+                        "cf-connecting-ip",
+                        "true-client-ip",
+                        "forwarded",
+                        "x-forwarded-for"
+                      ],
+                      "deprecated_alias": false,
+                      "geo_headers": "auto",
+                      "geo_source": "headers_then_geoip",
+                      "presets": [
+                        {
+                          "active": true,
+                          "error": null,
+                          "fetched_at": "2026-12-03T04:29:00Z",
+                          "geo": "cloudflare",
+                          "headers": [
+                            "cf-connecting-ipv6",
+                            "cf-connecting-ip",
+                            "true-client-ip"
+                          ],
+                          "name": "cloudflare",
+                          "ranges": 22,
+                          "source": "fetched"
+                        },
+                        {
+                          "active": false,
+                          "error": null,
+                          "fetched_at": null,
+                          "geo": null,
+                          "headers": [],
+                          "name": "private",
+                          "ranges": 7,
+                          "source": "fixed"
+                        }
+                      ],
+                      "request": {
+                        "client_ip": "203.0.113.7",
+                        "geo": {
+                          "city": "Berlin",
+                          "country_code": "DE",
+                          "region_code": "BE"
+                        },
+                        "header": "cf-connecting-ip",
+                        "peer": "172.70.1.9",
+                        "preset": "cloudflare",
+                        "presets": [
+                          "cloudflare"
+                        ],
+                        "scheme": "https",
+                        "trusted": true
+                      },
+                      "settings": [
+                        {
+                          "default": [],
+                          "env_var": "KET_TRUSTED_PROXIES",
+                          "key": "trusted_proxies",
+                          "restart": false,
+                          "source": "instance",
+                          "type": "list",
+                          "value": [
+                            "cloudflare",
+                            "10.0.0.0/8"
+                          ]
+                        },
+                        {
+                          "default": "headers_then_geoip",
+                          "env_var": "KET_GEO_SOURCE",
+                          "key": "geo_source",
+                          "options": [
+                            "headers_then_geoip",
+                            "geoip",
+                            "headers"
+                          ],
+                          "restart": false,
+                          "source": "default",
+                          "type": "enum",
+                          "value": "headers_then_geoip"
+                        }
+                      ],
+                      "trusted_cidrs": [
+                        "10.0.0.0/8"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProxySettingsOutput"
+                }
+              }
+            },
+            "description": "Trusted proxies, CDN presets and how this request reached Ket"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Trusted proxies, CDN presets and how this request reached Ket",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "behind Cloudflare"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Stores reverse proxy and CDN settings in the app DB, in the form of their KET_* variable: trusted_proxies (IPs,\r\nCIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, private), client_ip_headers ([\"auto\"] or an\r\nordered header list), geo_headers (auto, off, cloudflare, vercel, cloudfront, fastly, custom), geo_source\r\n(headers_then_geoip, geoip, headers), geo_custom_headers (field=header pairs for custom), proxy_ranges_auto_update.\r\nnull clears one back to its default; a setting whose variable is set is refused. Validated, then applied on every\r\nnode at once without a restart. Needs instance admin; audited.\r\n",
+        "operationId": "proxy_settings.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "client_ip_headers": {
+                    "description": "KET_CLIENT_IP_HEADERS; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_custom_headers": {
+                    "description": "KET_GEO_CUSTOM_HEADERS; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_headers": {
+                    "description": "KET_GEO_HEADERS; null clears back to the default",
+                    "enum": [
+                      "auto",
+                      "off",
+                      "cloudflare",
+                      "vercel",
+                      "cloudfront",
+                      "fastly",
+                      "custom"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_source": {
+                    "description": "KET_GEO_SOURCE; null clears back to the default",
+                    "enum": [
+                      "headers_then_geoip",
+                      "geoip",
+                      "headers"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_region_header": {
+                    "description": "KET_INGEST_REGION_HEADER; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_region_subdivision_header": {
+                    "description": "KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_trusted_proxies": {
+                    "description": "KET_INGEST_TRUSTED_PROXIES; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "proxy_ranges_auto_update": {
+                    "description": "KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trusted_proxies": {
+                    "description": "KET_TRUSTED_PROXIES; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Admin.ProxyUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "trust Cloudflare and the private load balancer",
+                    "value": {
+                      "auto_update": true,
+                      "client_ip_headers": [
+                        "cf-connecting-ipv6",
+                        "cf-connecting-ip",
+                        "true-client-ip",
+                        "forwarded",
+                        "x-forwarded-for"
+                      ],
+                      "deprecated_alias": false,
+                      "geo_headers": "auto",
+                      "geo_source": "headers_then_geoip",
+                      "presets": [
+                        {
+                          "active": true,
+                          "error": null,
+                          "fetched_at": "2026-12-03T04:29:00Z",
+                          "geo": "cloudflare",
+                          "headers": [
+                            "cf-connecting-ipv6",
+                            "cf-connecting-ip",
+                            "true-client-ip"
+                          ],
+                          "name": "cloudflare",
+                          "ranges": 22,
+                          "source": "fetched"
+                        },
+                        {
+                          "active": false,
+                          "error": null,
+                          "fetched_at": null,
+                          "geo": null,
+                          "headers": [],
+                          "name": "private",
+                          "ranges": 7,
+                          "source": "fixed"
+                        }
+                      ],
+                      "request": {
+                        "client_ip": "203.0.113.7",
+                        "geo": {
+                          "city": "Berlin",
+                          "country_code": "DE",
+                          "region_code": "BE"
+                        },
+                        "header": "cf-connecting-ip",
+                        "peer": "172.70.1.9",
+                        "preset": "cloudflare",
+                        "presets": [
+                          "cloudflare"
+                        ],
+                        "scheme": "https",
+                        "trusted": true
+                      },
+                      "settings": [
+                        {
+                          "default": [],
+                          "env_var": "KET_TRUSTED_PROXIES",
+                          "key": "trusted_proxies",
+                          "restart": false,
+                          "source": "instance",
+                          "type": "list",
+                          "value": [
+                            "cloudflare",
+                            "10.0.0.0/8"
+                          ]
+                        },
+                        {
+                          "default": "headers_then_geoip",
+                          "env_var": "KET_GEO_SOURCE",
+                          "key": "geo_source",
+                          "options": [
+                            "headers_then_geoip",
+                            "geoip",
+                            "headers"
+                          ],
+                          "restart": false,
+                          "source": "default",
+                          "type": "enum",
+                          "value": "headers_then_geoip"
+                        }
+                      ],
+                      "trusted_cidrs": [
+                        "10.0.0.0/8"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProxySettingsOutput"
+                }
+              }
+            },
+            "description": "Change trusted proxies and CDN headers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change trusted proxies and CDN headers",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "trusted_proxies": [
+                "cloudflare",
+                "10.0.0.0/8"
+              ]
+            },
+            "note": "trust Cloudflare and the private load balancer"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/test": {
       "post": {
         "callbacks": {},
@@ -88080,7 +89041,7 @@
     "/api/v1/orgs/{org_id}/admin/restart": {
       "post": {
         "callbacks": {},
-        "description": "Restarts every node of the instance about a second after answering: the BEAM reboots in place, so env vars and\nstored instance settings are read again (settings with restart true take effect). Requests in flight fail and\nthe dashboard is away until the nodes are back. Unavailable unless KET_ALLOW_DASHBOARD_RESTART (default: the\nvalue of KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS) is true. Needs instance admin; audited.\n",
+        "description": "Restarts every node of the instance about a second after answering: the BEAM reboots in place, so env vars and\r\nstored instance settings are read again (settings with restart true take effect). Requests in flight fail and\r\nthe dashboard is away until the nodes are back. Unavailable unless KET_ALLOW_DASHBOARD_RESTART (default: the\r\nvalue of KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS) is true. Needs instance admin; audited.\r\n",
         "operationId": "instance.restart",
         "parameters": [
           {

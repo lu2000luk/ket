@@ -20,6 +20,7 @@ defmodule KetWeb.Edge.Envelope do
   alias Ket.Error
   alias Ket.Ingest
   alias Ket.Ingest.Inflight
+  alias KetWeb.Plugs.ClientIP
 
   @max_body 25 * 1024 * 1024
   @read_opts [length: 1_048_576, read_length: 262_144, read_timeout: 5_000]
@@ -29,7 +30,7 @@ defmodule KetWeb.Edge.Envelope do
   def call(conn, kind) do
     conn = fetch_query_params(conn)
 
-    ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+    ip = ClientIP.ip(conn)
 
     with {:ok, auth} <- Ingest.early_auth(token(conn), :envelope, ip),
          :ok <- length_ok(conn),
@@ -55,7 +56,7 @@ defmodule KetWeb.Edge.Envelope do
   end
 
   defp run(conn, kind, auth) do
-    ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+    ip = ClientIP.ip(conn)
 
     req = %{
       kind: kind,
@@ -63,7 +64,7 @@ defmodule KetWeb.Edge.Envelope do
       ip: ip,
       encoding: conn |> header("content-encoding") |> downcase(),
       user_token: header(conn, "ket-user-token"),
-      region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
+      region: ClientIP.region(conn),
       user_agent: header(conn, "user-agent"),
       gpc: header(conn, "sec-gpc") == "1"
     }

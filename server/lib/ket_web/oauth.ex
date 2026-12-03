@@ -23,6 +23,7 @@ defmodule KetWeb.OAuth do
 
   alias Ket.{Error, OAuth}
   alias Ket.Ingest.RateLimit
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.{Problem, Session}
 
   @max_body 16_384
@@ -267,9 +268,5 @@ defmodule KetWeb.OAuth do
       conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
 
   defp client_ip(conn),
-    do:
-      Ket.Ingest.client_ip(
-        conn.remote_ip,
-        conn |> get_req_header("x-forwarded-for") |> List.first()
-      )
+    do: ClientIP.ip(conn)
 end
