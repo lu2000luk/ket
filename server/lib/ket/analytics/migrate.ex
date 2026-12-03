@@ -797,6 +797,74 @@ defmodule Ket.Analytics.Migrate do
     {"#{quote_ident(s, "env_id")} IN (#{Enum.join(terms, ", ")})", params}
   end
 
+  # ---- restore writes (13 §8.3, §8.5, #253) ------------------------------------------------------------------------
+
+  @doc """
+  A target side over connections that are already open (a restore into the node's own pools, `conn: :write`, or a
+  fixture's connection in tests); nothing started or stopped.
+  """
+  @spec target(atom, term, keyword) :: side
+  def target(kind, conn, boot \ []), do: %{side(kind, conn, boot) | role: :target}
+
+  @doc """
+  Writes `rows` of base table `table` (logical insert form, `columns` a subset of `Schema.columns/1` in row order)
+  through the target backend's bulk path with `token`, so a batch written again after an interruption is a no-op.
+  The target's write path rebuilds the rollups.
+  """
+  @spec write_rows(side, String.t(), [String.t()], [list], String.t()) :: :ok
+  def write_rows(%__MODULE__{} = to, table, columns, rows, token) do
+    types = Map.new(Enum.zip(Schema.columns(table), Schema.types(table)))
+    plan = %{table: table, cols: columns, types: Enum.map(columns, &types[&1])}
+    write(to, plan, rows, token)
+  end
+
+  @doc """
+  Merges finalized rollup rows (the `final_pages/3` form a backup holds) into a DuckDB target, as `reseed/4` does
+  from a live source: per key, what the rebuilt rollup lacks. Returns the keys merged; other targets keep the
+  rollups rebuilt from the restored base rows (0).
+  """
+  @spec merge_finals(side, String.t(), [list], String.t()) :: non_neg_integer
+  def merge_finals(%__MODULE__{kind: :duckdb} = to, target, [_ | _] = finals, token) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+    nk = length(plan.keys)
+    first = Enum.take(hd(finals), nk)
+    last = Enum.take(List.last(finals), nk)
+
+    have =
+      Map.new(finals(to, plan, between_keys(to, plan, first, last), ""), fn row ->
+        {key_norm(Enum.take(row, nk)), row}
+      end)
+
+    seeds =
+      finals
+      |> Enum.map(&delta(plan, &1, Map.get(have, key_norm(Enum.take(&1, nk)))))
+      |> Enum.reject(&is_nil/1)
+
+    if seeds != [], do: write_seeds(to, plan, seeds, token)
+    length(seeds)
+  end
+
+  def merge_finals(_to, _target, _finals, _token), do: 0
+
+  @doc """
+  Deletes the rows of `env_ids` (raw 16-byte ids) from every table of `tables` that has `env_id`, waited for (the
+  scoped delete of a `replace` restore, 13 §8.3).
+  """
+  @spec delete_envs(side, [String.t()], [binary]) :: :ok
+  def delete_envs(%__MODULE__{} = s, tables, env_ids) do
+    {pred, params} = env_filter(s, env_ids)
+
+    for t <- tables, "env_id" in Schema.columns(t) do
+      case s.backend.delete(t, {pred, params}, conn: s.conn, timeout: @timeout) do
+        :ok -> :ok
+        {:error, e} when is_exception(e) -> raise e
+        {:error, e} -> raise RuntimeError, "delete from #{t} failed: #{inspect(e)}"
+      end
+    end
+
+    :ok
+  end
+
   # ---- rollup reseed (DuckDB targets) -----------------------------------------------------------------------------
 
   @doc "True when `ket migrate` carries the rollups' full history between these kinds (`reseed/4`)."

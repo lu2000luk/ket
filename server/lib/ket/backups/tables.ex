@@ -80,6 +80,7 @@ defmodule Ket.Backups.Tables do
     "oban_peers" => {:excluded, "job leadership, per node"},
     "schema_migrations" => {:excluded, "the header records the schema version"},
     "backups" => {:excluded, "the backup catalog of other runs"},
+    "restore_runs" => {:excluded, "the restore runs of the target (13 §8.3: kept by a restore)"},
     "storage_gc_holds" => {:excluded, "the object GC hold of a running backup"},
     "storage_deferred_deletes" => {:excluded, "object deletes deferred by a running backup"},
     "repo_fixtures" => {:excluded, "test-only table (test/support/migrations)"}

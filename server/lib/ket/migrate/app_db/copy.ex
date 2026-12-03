@@ -157,7 +157,12 @@ defmodule Ket.Migrate.AppDB.Copy do
   # sobelow_skip ["Misc.BinToTerm"]
   defp decode_key(text), do: text |> Base.decode64!() |> :erlang.binary_to_term([:safe])
 
-  defp checkpoint(dst, run, table, key, rows_done, done) do
+  @doc """
+  Upserts `table`'s checkpoint of `run` in `ket_migrate_runs`: the last key (any term), rows done and the done flag.
+  Restores (13 §8.5) checkpoint the same table under `run_id = rst_…`.
+  """
+  @spec checkpoint(Conn.t(), String.t(), String.t(), term, non_neg_integer, boolean) :: map
+  def checkpoint(dst, run, table, key, rows_done, done) do
     now = System.system_time(:millisecond)
     ps = Enum.map_join(1..7, ", ", &Conn.ph(dst, &1))
 
@@ -320,8 +325,15 @@ defmodule Ket.Migrate.AppDB.Copy do
     end)
   end
 
-  defp insert(dst, spec, rows) do
+  @doc """
+  Inserts `rows` (target params in `spec.columns` order) into `spec.name` in multi-row statements; a NULL into a
+  column of `spec.defaults` takes its default. `on_conflict: :ignore` skips rows whose key exists (a restore
+  keeps the target's audit rows and shared members, 13 §8.3, §8.7).
+  """
+  @spec insert(Conn.t(), map, [list], keyword) :: :ok
+  def insert(dst, spec, rows, opts \ []) do
     cols = Enum.map(spec.columns, &elem(&1, 0))
+    tail = if opts[:on_conflict] == :ignore, do: " ON CONFLICT DO NOTHING", else: ""
     per = max(1, min(500, div(30_000, length(cols))))
 
     for chunk <- Enum.chunk_every(rows, per) do
@@ -333,10 +345,12 @@ defmodule Ket.Migrate.AppDB.Copy do
 
       Conn.query!(
         dst,
-        "INSERT INTO #{q(spec.name)} (#{Enum.map_join(cols, ", ", &q/1)}) VALUES #{Enum.join(values, ", ")}",
+        "INSERT INTO #{q(spec.name)} (#{Enum.map_join(cols, ", ", &q/1)}) VALUES #{Enum.join(values, ", ")}#{tail}",
         Enum.concat(chunk)
       )
     end
+
+    :ok
   end
 
   defp value_sql(dst, spec, {col, i}) do
