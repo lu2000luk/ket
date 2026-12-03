@@ -17,8 +17,8 @@ defmodule Ket.Traces do
   cached settings entry on its change message.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.Flags, Ket.Repo, Ket.Tenancy, Ket.Trace],
-    exports: [Decide, Settings, Vars]
+    deps: [Ket.Authz, Ket.Error, Ket.Flags, Ket.Repo, Ket.Tenancy, Ket.Trace],
+    exports: [Decide, Links, Settings, Vars]
 
   use GenServer
 
@@ -39,7 +39,16 @@ defmodule Ket.Traces do
           ])
 
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Settings.topic())
+    attach_db()
     {:ok, %{}}
+  end
+
+  # 13 §15.2: app-DB queries of a recording request become `db.query` spans (both repos, `Ket.Repo`)
+  @db_events [[:ket, :repo, :pg, :query], [:ket, :repo, :lite, :query]]
+
+  defp attach_db do
+    :telemetry.detach("ket-trace-db")
+    :telemetry.attach_many("ket-trace-db", @db_events, &Ket.Trace.handle_query/4, nil)
   end
 
   @impl true
@@ -69,6 +78,7 @@ defmodule Ket.Traces do
   def head(env_id, vars) do
     s = Settings.compiled(env_id)
     Ket.Trace.vars(env_vars(s), put_new: true)
+    if is_map(s.capture), do: Ket.Trace.capture(s.capture)
 
     cond do
       not s.enabled -> :off
