@@ -35,6 +35,14 @@ export interface HelperSuggestion {
   mode?: RunMode;
 }
 
+/**
+ * Whether approving `p` can take effect here: a `workspace.propose` card lands only in a page workspace that
+ * accepts it (the SQL editor or builder); elsewhere the member can only reject it, so the agent is never told
+ * a change reached an editor that is not open.
+ */
+export const canApprove = (w: AgentWorkspace | null, p: ProposalView) =>
+  p.op !== "workspace.propose" || (!!w?.accept && (w.kind === "sql" || w.kind === "query_builder"));
+
 const WorkspaceContext = createContext<AgentWorkspace | null>(null);
 
 export const WorkspaceProvider = WorkspaceContext.Provider;

@@ -42,7 +42,7 @@ import {
   untrustedValue,
   WORKSPACE_PROPOSE,
 } from "./parts";
-import { useWorkspace } from "./workspace";
+import { canApprove, useWorkspace } from "./workspace";
 
 export interface ThreadActions {
   /** whether this member may decide and undo (the run's own member, not working) */
@@ -247,7 +247,9 @@ export function ProposalCard({
   const [undoing, setUndoing] = useState(false);
   const [undoTyped, setUndoTyped] = useState("");
   const id = useId();
-  const approveLabel = useWorkspace()?.approveLabel?.(proposal) ?? t("agent.approve");
+  const workspace = useWorkspace();
+  const approveLabel = workspace?.approveLabel?.(proposal) ?? t("agent.approve");
+  const approvable = canApprove(workspace, proposal);
   const risky = RISKY.has(proposal.risk);
   const undoCall = proposal.undoCall;
   const undoNeedsTyping = undoCall?.risk === "destructive" || undoCall?.risk === "irreversible";
@@ -258,7 +260,7 @@ export function ProposalCard({
   const canDecide = pending && actions.canAct && !busy;
 
   const approve = () => {
-    if (canDecide && typedOk)
+    if (canDecide && typedOk && approvable)
       actions.onDecide(proposal.id, "approve", needsTyping ? { confirm: typed } : undefined);
   };
   const reject = () => {
@@ -401,16 +403,22 @@ export function ProposalCard({
                 <CircleX aria-hidden className="size-4" />
                 {t("agent.reject")}
               </Button>
-              <Button
-                size="sm"
-                variant={actions.several ? "outline" : "default"}
-                onClick={approve}
-                disabled={!canDecide || !typedOk}
-                loading={busy}
-              >
-                <Check aria-hidden className="size-4" />
-                {approveLabel}
-              </Button>
+              {approvable ? (
+                <Button
+                  size="sm"
+                  variant={actions.several ? "outline" : "default"}
+                  onClick={approve}
+                  disabled={!canDecide || !typedOk}
+                  loading={busy}
+                >
+                  <Check aria-hidden className="size-4" />
+                  {approveLabel}
+                </Button>
+              ) : (
+                <span className="self-center text-micro text-muted-foreground">
+                  {t("agent.workspace_elsewhere")}
+                </span>
+              )}
             </div>
           )}
         </div>

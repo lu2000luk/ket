@@ -228,6 +228,35 @@ describe("run in the panel's wide view", () => {
     await waitFor(() => expect(decided).toHaveLength(3));
   });
 
+  // #295 review: a workspace_propose card applies only in the SQL page's editor; elsewhere it can only be rejected
+  it("a workspace card without the SQL page cannot be approved, nor by approve all", async () => {
+    const events = [
+      ...WAITING.slice(0, 4),
+      ev(5, "tool.start", { call_id: "c3", tool: "workspace_propose", turn: 1, risk: "read" }),
+      ev(6, "proposal.created", {
+        proposal: card("wsp_1", "c3", "workspace.propose", {
+          kind: "workspace",
+          input: { text: "SELECT 1", dialect: "ketql" },
+          risk: "read",
+          undo: "none",
+        }),
+      }),
+      ...WAITING.slice(4, 7).map((e) => ({ ...e, seq: e.seq + 2 })),
+    ];
+    const { api, decided } = agentApi(events);
+    const { findAllByRole, findByRole, user } = renderRoute("/acme/app/staging/agent/agr_1", {
+      api,
+    });
+    const cards = await findAllByRole("article");
+    const ws = cards.find((c) => c.dataset.proposalId === "wsp_1") as HTMLElement;
+    expect(within(ws).queryByRole("button", { name: /Approve|Accept/ })).toBeNull();
+    expect(within(ws).getByText("Open the SQL page to accept")).toBeTruthy();
+    ws.focus();
+    fireEvent.keyDown(ws, { key: "a" });
+    await user.click(await findByRole("button", { name: /Approve all/ }));
+    await waitFor(() => expect(decided.map((d) => d.proposal_id)).toEqual(["prp_a", "prp_b"]));
+  });
+
   it("an irreversible card needs the env slug typed", async () => {
     const events = [
       ev(1, "tool.start", {

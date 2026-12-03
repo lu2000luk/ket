@@ -158,6 +158,8 @@ const SqlEditor = lazy(() => import("@/components/sql/sql-editor"));
 
 /** Async run knobs: the first answer waits `waitMs` server side, then the handle is polled every `pollMs`. */
 export const sqlTiming = { waitMs: 2000, pollMs: 500 };
+// agent.runs_create / messages_send cap `query` and `generated_query` at 256 KiB (Ket.Ops.Agent.Schemas)
+const SNAPSHOT_MAX = 262_144;
 
 const INTERVALS = ["minute", "hour", "day", "week", "month", "year"] as const;
 const intervalLabel = (i: (typeof INTERVALS)[number]) => t(`sql.interval_${i}`);
@@ -1007,7 +1009,7 @@ function SqlWorkspace() {
               return {
                 kind: "query_builder",
                 state: bstate,
-                ...(builtNow ? { generated_query: builtNow.query } : {}),
+                ...(builtNow ? { generated_query: builtNow.query.slice(0, SNAPSHOT_MAX) } : {}),
                 ...(buildError
                   ? { error: { message: buildError.slice(0, 4000) } }
                   : runError
@@ -1017,7 +1019,7 @@ function SqlWorkspace() {
             const selection = editor.current?.selection?.()?.slice(0, 65_536);
             return {
               kind: "sql",
-              query,
+              query: query.slice(0, SNAPSHOT_MAX),
               dialect,
               ...(selection?.trim() ? { selection } : {}),
               ...(runError ? { error: runError } : {}),
