@@ -11,7 +11,9 @@ defmodule Ket.Insights.Shares do
     filters are added to `locked_filters`.
   - `locked_filters` (AST filters) are ANDed into every query the share runs, server side.
   - Unknown, expired and revoked tokens are all `not_found` (no oracle).
-  - `last_viewed_at` is written at most once per minute; at most 4 queries of one share run at once (`slot/2`).
+  - `last_viewed_at` is written at most once per minute; at most 4 queries of one share run at once (`slot/3`).
+  - `allow_export` (default off) lets viewers download files of the shared target in `export_formats` (any of
+    `csv xlsx png pdf`, default `csv png`; 15 §6.9): `shares.export`, always masked, 4 renders at once per share.
   """
   use Ket.ID.Schema, prefix: "shl"
 
@@ -29,6 +31,7 @@ defmodule Ket.Insights.Shares do
   @max_exp_secs 24 * 3600
   @max_concurrent 4
   @max_filters 20
+  @export_formats ~w(csv xlsx png pdf)
   # CSP source syntax: `*`, or http(s)://host[:port] with an optional leading `*.`; no char that breaks the header
   @origin ~r/\A(?:\*|https?:\/\/(?:(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?)\z/i
   @ranges %{"1h" => 1, "24h" => 24, "7d" => 168, "30d" => 720, "90d" => 2160}
@@ -51,8 +54,13 @@ defmodule Ket.Insights.Shares do
     field :revoked_at, :utc_datetime_usec
     field :created_by, :string
     field :last_viewed_at, :utc_datetime_usec
+    field :allow_export, :boolean, default: false
+    field :export_formats, Ket.Types.JSON, default: ["csv", "png"]
     timestamps(updated_at: false)
   end
+
+  @doc "The file formats a share may allow (`export_formats`)."
+  def export_formats, do: @export_formats
 
   @doc "The range presets a viewer can pick (hours each)."
   def ranges, do: @ranges
@@ -70,7 +78,8 @@ defmodule Ket.Insights.Shares do
   @doc """
   Creates a share of `target_type` `target_id` in the environment `target` (`%{org_id, project_id, env_id}`).
   `attrs`: `mode`, `expires_in_days` (1..365, default 30), `allowed_origins`, `locked_filters`, `max_range_days`,
-  `label`, `signed`. Returns the share, the token and (signed embeds) the HMAC key: both are never shown again.
+  `label`, `signed`, `allow_export`, `export_formats`. Returns the share, the token and (signed embeds) the HMAC
+  key: both are never shown again.
   """
   @spec create(map, map, String.t()) ::
           {:ok, t, String.t(), String.t() | nil} | {:error, Error.t()}
@@ -82,6 +91,7 @@ defmodule Ket.Insights.Shares do
     with :ok <- shareable(target.project_id, attrs.target_type, attrs.target_id),
          {:ok, origins} <- origins(mode, attrs[:allowed_origins] || []),
          {:ok, filters} <- filters(attrs[:locked_filters] || []),
+         {:ok, formats} <- formats(attrs[:export_formats]),
          {:ok, enc} <- seal(secret, token),
          {:ok, s} <-
            Repo.insert(%__MODULE__{
@@ -98,6 +108,8 @@ defmodule Ket.Insights.Shares do
              locked_filters: filters,
              max_range_days: attrs[:max_range_days] || 90,
              label: attrs[:label],
+             allow_export: attrs[:allow_export] == true,
+             export_formats: formats,
              expires_at: expiry(attrs[:expires_in_days]),
              created_by: created_by
            }) do
@@ -124,6 +136,21 @@ defmodule Ket.Insights.Shares do
       e ->
         e
     end
+  end
+
+  defp formats(nil), do: {:ok, ["csv", "png"]}
+
+  defp formats(list) when is_list(list) do
+    list = Enum.uniq(list)
+
+    if list != [] and Enum.all?(list, &(&1 in @export_formats)),
+      do: {:ok, Enum.filter(@export_formats, &(&1 in list))},
+      else:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "export_formats: one or more of #{Enum.join(@export_formats, ", ")}"
+         )}
   end
 
   defp origins("link", []), do: {:ok, []}
@@ -426,19 +453,23 @@ defmodule Ket.Insights.Shares do
   defp compare(%{"kind" => "trends"} = q, true), do: Map.put(q, "compare", "previous_period")
   defp compare(q, _), do: q
 
-  @doc "Runs `fun` in one of the share's #{@max_concurrent} query slots; `rate_limited` when all are busy."
-  @spec slot(String.t(), (-> result)) :: result | {:error, Error.t()} when result: term
-  def slot(share_id, fun) do
-    {:ok, _} = Registry.register(Ket.Insights.Slots, {:share, share_id}, nil)
+  @doc """
+  Runs `fun` in one of the share's #{@max_concurrent} slots of `kind` (`:share` for views, `:share_export` for
+  file renders, counted apart); `rate_limited` when all are busy.
+  """
+  @spec slot(String.t(), atom, (-> result)) :: result | {:error, Error.t()} when result: term
+  def slot(share_id, kind \\ :share, fun) do
+    key = {kind, share_id}
+    {:ok, _} = Registry.register(Ket.Insights.Slots, key, nil)
 
     try do
-      if Registry.count_match(Ket.Insights.Slots, {:share, share_id}, :_) <= @max_concurrent,
+      if Registry.count_match(Ket.Insights.Slots, key, :_) <= @max_concurrent,
         do: fun.(),
         else:
           {:error,
-           Error.new(:rate_limited, "too many queries of this share at once", %{retry_after: 1})}
+           Error.new(:rate_limited, "too many requests of this share at once", %{retry_after: 1})}
     after
-      Registry.unregister(Ket.Insights.Slots, {:share, share_id})
+      Registry.unregister(Ket.Insights.Slots, key)
     end
   end
 

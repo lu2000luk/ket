@@ -2668,6 +2668,12 @@
       },
       "Share": {
         "properties": {
+          "allow_export": {
+            "description": "viewers may download files (shares.export)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "allowed_origins": {
             "items": {
               "type": "string",
@@ -2697,6 +2703,22 @@
           "expires_at": {
             "format": "date-time",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_formats": {
+            "items": {
+              "enum": [
+                "csv",
+                "xlsx",
+                "png",
+                "pdf"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -3977,6 +3999,17 @@
               "expires_at": {
                 "format": "date-time",
                 "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "export_formats": {
+                "description": "what shares.export may download here; empty when the link allows no export",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -40574,6 +40607,214 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/shares/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Public: the share token is the credential. Exports the shared insight, or one dashboard tile (`tile_id`), as\ncsv, xlsx or svg (the chart; png and pdf need the server's image step) under the range, the dashboard's\nfilters and the link's locked (and signed) filters. Only links created with allow_export, in their\nexport_formats (svg counts as png); others are not_found. PII values are always masked. At most 10 exports per\nminute and 4 at once per link. Returns a signed 24 h `url` (`inline: true`: also `content_base64`).\n",
+        "operationId": "shares.export",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "set by the server from the token",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "exp": {
+                    "description": "signed embeds: expiry, unix seconds",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "signed embeds: base64url JSON filters",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "csv",
+                      "xlsx",
+                      "svg",
+                      "png",
+                      "pdf"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "height": {
+                    "description": "px, default 540",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "description": "also return the file as content_base64",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "range": {
+                    "description": "default: the saved one",
+                    "enum": [
+                      "1h",
+                      "24h",
+                      "30d",
+                      "7d",
+                      "90d"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "wide",
+                      "long"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sig": {
+                    "description": "signed embeds: base64url HMAC-SHA256",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "enum": [
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tile_id": {
+                    "description": "the dashboard tile to export (`insight` for an insight share, the default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "the share token `ket_shr_…`",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "width": {
+                    "description": "px, default 960",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "token",
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Shares.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one tile of a shared dashboard as CSV",
+                    "value": {
+                      "bytes": 1240,
+                      "content_type": "text/csv",
+                      "expires_at": "2026-03-02T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "name": "Signups.csv",
+                      "rows": 30,
+                      "status": "done",
+                      "truncated": false,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsExportOutput"
+                }
+              }
+            },
+            "description": "Download a file of a public link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "security": [],
+        "summary": "Download a file of a public link",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "format": "csv",
+              "tile_id": "t1a2b3c4d",
+              "token": "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa"
+            },
+            "note": "one tile of a shared dashboard as CSV"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/scripts/runtime": {
       "get": {
         "callbacks": {},
@@ -40656,7 +40897,7 @@
     "/api/v1/environments/{env_id}/shares": {
       "post": {
         "callbacks": {},
-        "description": "Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`\nis a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the\ntarget's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token\n(and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),\n`filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url\nHMAC-SHA256(key, \"<token>.<exp>.<filters>\"). Expires after `expires_in_days` (default 30, max 365).\n",
+        "description": "Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`\r\nis a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the\r\ntarget's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token\r\n(and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),\r\n`filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url\r\nHMAC-SHA256(key, \"<token>.<exp>.<filters>\"). Expires after `expires_in_days` (default 30, max 365).\r\n`allow_export` lets viewers download masked files in `export_formats` (csv, xlsx, png, pdf; default csv, png).\r\n",
         "operationId": "shares.create",
         "parameters": [
           {
@@ -40678,6 +40919,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "allow_export": {
+                    "description": "viewers may download files with shares.export (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "allowed_origins": {
                     "description": "embed only: origins allowed to frame it (https://app.example.com, https://*.example.com, *)",
                     "items": {
@@ -40695,6 +40942,25 @@
                     "maximum": 365,
                     "minimum": 1,
                     "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "export_formats": {
+                    "description": "with allow_export: the formats viewers may download (default csv, png)",
+                    "items": {
+                      "enum": [
+                        "csv",
+                        "xlsx",
+                        "png",
+                        "pdf"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 4,
+                    "minItems": 1,
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -40779,6 +41045,7 @@
                     "value": {
                       "embed_secret": "Zx8…",
                       "share": {
+                        "allow_export": false,
                         "allowed_origins": [
                           "https://admin.example.com"
                         ],
@@ -40786,6 +41053,10 @@
                         "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                         "env_id": "env_01h455vb4pex5vsknk084sn02q",
                         "expires_at": "2026-04-01T10:00:00.000Z",
+                        "export_formats": [
+                          "csv",
+                          "png"
+                        ],
                         "id": "shl_01h455vb4pex5vsknk084sn02q",
                         "label": "Customer admin panel",
                         "last_viewed_at": null,
@@ -84742,7 +85013,7 @@
     "/api/v1/orgs/{org_id}/shares": {
       "get": {
         "callbacks": {},
-        "description": "The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),\nlast view (updated at most once a minute) and who created it. Narrow by project, environment, target, mode or\nstatus; revoked shares only with include_revoked (or status revoked). `q` searches label and target name,\n`total` counts the matches. Tokens and embed keys are never listed.\n",
+        "description": "The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),\r\nlast view (updated at most once a minute) and who created it. Narrow by project, environment, target, mode or\r\nstatus; revoked shares only with include_revoked (or status revoked). `q` searches label and target name,\r\n`total` counts the matches. Tokens and embed keys are never listed.\r\n",
         "operationId": "shares.list",
         "parameters": [
           {
@@ -84889,6 +85160,7 @@
                       "next": null,
                       "shares": [
                         {
+                          "allow_export": false,
                           "allowed_origins": [
                             "https://admin.example.com"
                           ],
@@ -84896,6 +85168,10 @@
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
                           "expires_at": "2026-04-01T10:00:00.000Z",
+                          "export_formats": [
+                            "csv",
+                            "png"
+                          ],
                           "id": "shl_01h455vb4pex5vsknk084sn02q",
                           "label": "Customer admin panel",
                           "last_viewed_at": null,
@@ -91518,7 +91794,7 @@
     "/api/v1/environments/{env_id}/shares/{id}/revoke": {
       "post": {
         "callbacks": {},
-        "description": "Revokes a public link or embed at once on every node: its page and embeds answer not_found from the next\nrequest. Cannot be undone; create a new share instead. Revoking a revoked share changes nothing.\n",
+        "description": "Revokes a public link or embed at once on every node: its page and embeds answer not_found from the next\r\nrequest. Cannot be undone; create a new share instead. Revoking a revoked share changes nothing.\r\n",
         "operationId": "shares.revoke",
         "parameters": [
           {
@@ -91554,6 +91830,7 @@
                   "example1": {
                     "summary": "revoke",
                     "value": {
+                      "allow_export": false,
                       "allowed_origins": [
                         "https://admin.example.com"
                       ],
@@ -91561,6 +91838,10 @@
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "expires_at": "2026-04-01T10:00:00.000Z",
+                      "export_formats": [
+                        "csv",
+                        "png"
+                      ],
                       "id": "shl_01h455vb4pex5vsknk084sn02q",
                       "label": "Customer admin panel",
                       "last_viewed_at": null,
@@ -127386,7 +127667,7 @@
     "/api/v1/environments/{env_id}/insights/export": {
       "post": {
         "callbacks": {},
-        "description": "Exports a saved insight (`insight_id`), an insight AST (`ast`, as insights.query takes it) or a SQL query\n(`sql`; also needs sql:read and pii:read) as `format` csv (the table as \"View as table\" shows it, ISO times,\nformula-looking text defused), xlsx (Data and Query sheets, typed cells), json ({columns, rows}) or svg (the\nchart; `theme`, `width` × `height`, `locale`, `timezone`, `segment`). `variables` override date_from, date_to\nand interval; `shape: long` gives one row per (bucket, series). At most 100000 rows (`truncated`). Without\npii:read, breakdown values of PII-tagged properties are masked. Returns a signed 24 h `url` (`inline: true`:\nalso `content_base64`, ≤ 8 MiB); `async: true` returns {status: running, export_id}: poll exports.get_adhoc\n(export.succeeded webhook). png and pdf are not available on this server yet.\n",
+        "description": "Exports a saved insight (`insight_id`), an insight AST (`ast`, as insights.query takes it) or a SQL query\r\n(`sql`; also needs sql:read and pii:read) as `format` csv (the table as \"View as table\" shows it, ISO times,\r\nformula-looking text defused), xlsx (Data and Query sheets, typed cells), json ({columns, rows}) or svg (the\r\nchart; `theme`, `width` × `height`, `locale`, `timezone`, `segment`). `variables` override date_from, date_to\r\nand interval; `shape: long` gives one row per (bucket, series). At most 100000 rows (`truncated`). Without\r\npii:read, breakdown values of PII-tagged properties are masked. Returns a signed 24 h `url` (`inline: true`:\r\nalso `content_base64`, ≤ 8 MiB); `async: true` returns {status: running, export_id}: poll exports.get_adhoc\r\n(export.succeeded webhook). png and pdf are not available on this server yet.\r\n",
         "operationId": "insights.export",
         "parameters": [
           {
@@ -132133,7 +132414,7 @@
     "/api/v1/shares/view": {
       "post": {
         "callbacks": {},
-        "description": "Public: the share token is the credential (no API key or session). Without tile_id returns the shared\ndashboard's or insight's layout (names, tile sizes, text tiles, chart options; never query definitions),\nthe range in effect and the ranges the share allows. With tile_id runs that tile's stored insight under the\nrange, the dashboard's filters and the share's locked (and signed) filters. SQL tiles are not available in\nshared views. Signed embeds need exp, filters and sig. Unknown, expired and revoked tokens are not_found.\n",
+        "description": "Public: the share token is the credential (no API key or session). Without tile_id returns the shared\r\ndashboard's or insight's layout (names, tile sizes, text tiles, chart options; never query definitions),\r\nthe range in effect and the ranges the share allows. With tile_id runs that tile's stored insight under the\r\nrange, the dashboard's filters and the share's locked (and signed) filters. SQL tiles are not available in\r\nshared views. Signed embeds need exp, filters and sig. Unknown, expired and revoked tokens are not_found.\r\n",
         "operationId": "shares.view",
         "parameters": [],
         "requestBody": {
@@ -132227,6 +132508,7 @@
                       "result": null,
                       "share": {
                         "expires_at": "2026-04-01T10:00:00.000Z",
+                        "export_formats": [],
                         "max_range_days": 90,
                         "mode": "link",
                         "timezone": "UTC"

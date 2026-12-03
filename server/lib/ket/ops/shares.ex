@@ -30,6 +30,14 @@ defmodule Ket.Ops.Shares.Share do
         items: %Schema{type: :object, additionalProperties: true}
       },
       max_range_days: %Schema{type: :integer},
+      allow_export: %Schema{
+        type: :boolean,
+        description: "viewers may download files (shares.export)"
+      },
+      export_formats: %Schema{
+        type: :array,
+        items: %Schema{type: :string, enum: ["csv", "xlsx", "png", "pdf"]}
+      },
       status: %Schema{type: :string, enum: ["active", "expired", "revoked"]},
       expires_at: %Schema{type: :string, format: :"date-time"},
       revoked_at: %Schema{type: :string, format: :"date-time", nullable: true},
@@ -40,7 +48,7 @@ defmodule Ket.Ops.Shares.Share do
   })
 
   @fields ~w(id org_id project_id env_id target_type target_id mode label token_hint allowed_origins
-    locked_filters max_range_days expires_at revoked_at last_viewed_at created_by)a
+    locked_filters max_range_days allow_export export_formats expires_at revoked_at last_viewed_at created_by)a
 
   @doc false
   def render(s, name \\ :lookup),
@@ -82,6 +90,8 @@ defmodule Ket.Ops.Shares.Share do
           allowed_origins: ["https://admin.example.com"],
           locked_filters: [],
           max_range_days: 90,
+          allow_export: false,
+          export_formats: ["csv", "png"],
           status: "active",
           expires_at: "2026-04-01T10:00:00.000Z",
           revoked_at: nil,
@@ -148,6 +158,17 @@ defmodule Ket.Ops.Shares.Create do
         signed: %Schema{
           type: :boolean,
           description: "embed only: issue an embed key; URLs must then be signed"
+        },
+        allow_export: %Schema{
+          type: :boolean,
+          description: "viewers may download files with shares.export (default false)"
+        },
+        export_formats: %Schema{
+          type: :array,
+          minItems: 1,
+          maxItems: 4,
+          items: %Schema{type: :string, enum: ["csv", "xlsx", "png", "pdf"]},
+          description: "with allow_export: the formats viewers may download (default csv, png)"
         }
       },
       required: [:env_id, :target_type, :target_id],
@@ -185,6 +206,7 @@ defmodule Ket.Ops.Shares.Create do
     (and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),
     `filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url
     HMAC-SHA256(key, "<token>.<exp>.<filters>"). Expires after `expires_in_days` (default 30, max 365).
+    `allow_export` lets viewers download masked files in `export_formats` (csv, xlsx, png, pdf; default csv, png).
     """,
     permission: "dashboards:share",
     scope: :environment,
@@ -230,6 +252,7 @@ defmodule Ket.Ops.Shares.Create do
          target_type: [nil, s.target_type],
          target_id: [nil, s.target_id],
          mode: [nil, s.mode],
+         allow_export: [nil, s.allow_export],
          expires_at: [nil, s.expires_at]
        }}
     end
@@ -463,7 +486,13 @@ defmodule Ket.Ops.Shares.View do
             mode: %Schema{type: :string},
             expires_at: %Schema{type: :string, format: :"date-time"},
             max_range_days: %Schema{type: :integer},
-            timezone: %Schema{type: :string}
+            timezone: %Schema{type: :string},
+            export_formats: %Schema{
+              type: :array,
+              items: %Schema{type: :string},
+              description:
+                "what shares.export may download here; empty when the link allows no export"
+            }
           }
         },
         target: %Schema{
@@ -511,7 +540,8 @@ defmodule Ket.Ops.Shares.View do
             mode: "link",
             expires_at: "2026-04-01T10:00:00.000Z",
             max_range_days: 90,
-            timezone: "UTC"
+            timezone: "UTC",
+            export_formats: []
           },
           target: %{
             type: "dashboard",
@@ -551,7 +581,8 @@ defmodule Ket.Ops.Shares.View do
           mode: s.mode,
           expires_at: s.expires_at,
           max_range_days: s.max_range_days,
-          timezone: Ket.Tenancy.get_project(s.project_id).timezone
+          timezone: Ket.Tenancy.get_project(s.project_id).timezone,
+          export_formats: if(s.allow_export, do: s.export_formats, else: [])
         },
         target: target.public,
         range: range,
@@ -584,14 +615,17 @@ defmodule Ket.Ops.Shares.View do
     with {:ok, r} <- run_tile(run, id), do: {:ok, %{out | result: r}}
   end
 
-  defp share(token, target) do
+  @doc false
+  def share(token, target) do
     case Shares.authenticate(token) do
       {:ok, %{env_id: env_id} = s} when env_id == target.env_id -> {:ok, s}
       _ -> {:error, Error.new(:not_found, "share not found")}
     end
   end
 
-  defp load(%{target_type: "dashboard"} = s) do
+  @doc false
+  # the shared target: its saved range, interval and filters, `{tile, insight | nil}` pairs and the public layout
+  def load(%{target_type: "dashboard"} = s) do
     with {:ok, d} <- found(Dashboards.get(s.project_id, s.target_id)) do
       ids = d.tiles |> Enum.map(& &1["insight_id"]) |> Enum.reject(&is_nil/1) |> MapSet.new()
       insights = for i <- Saved.list(s.project_id), i.id in ids, into: %{}, do: {i.id, i}
@@ -616,7 +650,7 @@ defmodule Ket.Ops.Shares.View do
     end
   end
 
-  defp load(s) do
+  def load(s) do
     with {:ok, i} <- found(Saved.get(s.project_id, s.target_id)) do
       tile = %{"id" => "insight", "type" => "insight", "w" => 12, "h" => 4}
 
@@ -686,10 +720,19 @@ defmodule Ket.Ops.Shares.View do
   defp runnable?(tile, i), do: tile["type"] in ["insight", "stat"] and i.query["kind"] != "sql"
 
   defp run_tile(run, id) do
-    case Enum.find(run.target.tiles, fn {tile, _} -> tile["id"] == id end) do
+    with {:ok, tile, i} <- tile(run.target, id) do
+      q = query(run, tile, i)
+      Shares.slot(run.share.id, fn -> Run.run_ast(run.actor, q, run.input.refresh, run.opts) end)
+    end
+  end
+
+  @doc false
+  # the runnable `{tile, insight}` named `id` in a loaded target
+  def tile(target, id) do
+    case Enum.find(target.tiles, fn {tile, _} -> tile["id"] == id end) do
       {tile, %{} = i} ->
         if runnable?(tile, i),
-          do: run_insight(run, tile, i),
+          do: {:ok, tile, i},
           else: {:error, Error.new(:invalid_input, "this tile is not available in shared views")}
 
       {_tile, nil} ->
@@ -700,15 +743,187 @@ defmodule Ket.Ops.Shares.View do
     end
   end
 
-  defp run_insight(%{share: s, target: target} = run, tile, i) do
-    q =
+  @doc false
+  # the AST a tile runs: `run` carries the share, the loaded target, the range and the signed filters (`extra`)
+  def query(%{share: s, target: target} = run, tile, i),
+    do:
       Shares.query_for(i.query, %{
         range: run.range,
         interval: target.interval,
         filters: target.filters ++ s.locked_filters ++ run.extra,
         compare: tile["type"] == "stat"
       })
+end
 
-    Shares.slot(s.id, fn -> Run.run_ast(run.actor, q, run.input.refresh, run.opts) end)
+defmodule Ket.Ops.Shares.Export do
+  @moduledoc """
+  Op `shares.export` (15 §6.9): a public link's viewer downloads a file of the shared insight or of one dashboard
+  tile. Public like `shares.view` (the token in the body is the credential; `KetWeb.OpsRouter` also takes from
+  the token's export bucket, 10 per minute). A link without `allow_export` answers `not_found` (no oracle); the
+  format must be in its `export_formats` (`svg` counts as `png`: the chart the viewer rasterizes while the server
+  has no PNG step). The file is built by `insights.export`'s pipeline as the share actor, whose PII values are
+  always masked (a share never holds `pii:read`), in at most 4 renders at once per link; the `exr_` row and the
+  `read:shares.export` audit row name the link (`shl_`) as the actor.
+  """
+
+  alias Ket.{Error, Op}
+  alias Ket.Insights.Shares
+  alias Ket.Ops.Insights.Export, as: InsightExport
+  alias Ket.Ops.Shares.View
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SharesExportInput",
+      type: :object,
+      properties: %{
+        token: %Schema{type: :string, description: "the share token `ket_shr_…`"},
+        env_id: %Schema{type: :string, description: "set by the server from the token"},
+        tile_id: %Schema{
+          type: :string,
+          description:
+            "the dashboard tile to export (`insight` for an insight share, the default)"
+        },
+        format: %Schema{type: :string, enum: ["csv", "xlsx", "svg", "png", "pdf"]},
+        range: %Schema{
+          type: :string,
+          enum: Map.keys(Shares.ranges()),
+          description: "default: the saved one"
+        },
+        theme: %Schema{type: :string, enum: ["light", "dark"]},
+        width: %Schema{type: :integer, minimum: 16, maximum: 4096, description: "px, default 960"},
+        height: %Schema{
+          type: :integer,
+          minimum: 16,
+          maximum: 4096,
+          description: "px, default 540"
+        },
+        locale: %Schema{type: :string, maxLength: 35},
+        timezone: %Schema{type: :string, maxLength: 64, description: "IANA zone"},
+        shape: %Schema{type: :string, enum: ["wide", "long"]},
+        inline: %Schema{type: :boolean, description: "also return the file as content_base64"},
+        exp: %Schema{type: :integer, description: "signed embeds: expiry, unix seconds"},
+        filters: %Schema{type: :string, description: "signed embeds: base64url JSON filters"},
+        sig: %Schema{type: :string, description: "signed embeds: base64url HMAC-SHA256"}
+      },
+      required: [:token, :format],
+      additionalProperties: false
+    })
   end
+
+  use Ket.Op,
+    name: "shares.export",
+    summary: "Download a file of a public link",
+    description: """
+    Public: the share token is the credential. Exports the shared insight, or one dashboard tile (`tile_id`), as
+    csv, xlsx or svg (the chart; png and pdf need the server's image step) under the range, the dashboard's
+    filters and the link's locked (and signed) filters. Only links created with allow_export, in their
+    export_formats (svg counts as png); others are not_found. PII values are always masked. At most 10 exports per
+    minute and 4 at once per link. Returns a signed 24 h `url` (`inline: true`: also `content_base64`).
+    """,
+    permission: "insights:read",
+    scope: :environment,
+    input: Input,
+    output: InsightExport.Output,
+    http: {:post, "/api/v1/shares/export"},
+    risk: :read,
+    toolset: :insights,
+    exposure: [:rest],
+    sensitive_inputs: [:token, :sig],
+    audit_read: true,
+    pii_output: true,
+    long_running: true,
+    examples: [
+      %{
+        input: %{
+          token: "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa",
+          tile_id: "t1a2b3c4d",
+          format: "csv"
+        },
+        output: %{
+          status: "done",
+          export_id: "exr_01h455vb4pex5vsknk084sn02r",
+          name: "Signups.csv",
+          content_type: "text/csv",
+          bytes: 1240,
+          rows: 30,
+          truncated: false,
+          url: "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln",
+          expires_at: "2026-03-02T10:00:05.000Z"
+        },
+        note: "one tile of a shared dashboard as CSV"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, s} <- View.share(input.token, t),
+         {:ok, extra} <- Shares.verify(s, input.token, Op.params(input)),
+         :ok <- exportable(s, input.format),
+         {:ok, target} <- View.load(s),
+         {:ok, range} <- Shares.range(s, input.range, target.saved_range),
+         {:ok, tile, i} <- View.tile(target, input.tile_id || "insight"),
+         run = %{share: s, target: target, range: range, extra: extra},
+         # a share actor never holds pii:read, so Ket.Ops always hands a mask set
+         {:ok, spec} <-
+           InsightExport.spec(params(input), source(run, tile, i, input), opts[:mask_pii]) do
+      Shares.slot(s.id, :share_export, fn ->
+        InsightExport.sync(actor, spec, %{inline: input.inline}, opts)
+      end)
+    end
+  end
+
+  # no oracle: a link that allows no export looks like no link (as 08 §2.14)
+  defp exportable(%{allow_export: false}, _format),
+    do: {:error, Error.new(:not_found, "share not found")}
+
+  defp exportable(s, format) do
+    if if(format == "svg", do: "png", else: format) in s.export_formats,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "this link exports #{Enum.join(s.export_formats, ", ")}",
+           %{export_formats: s.export_formats}
+         )}
+  end
+
+  defp source(run, tile, i, input) do
+    q = View.query(run, tile, i)
+
+    q =
+      if input.timezone,
+        do: put_in(q, ["date_range", "timezone"], input.timezone),
+        else: q
+
+    %{
+      "type" => "ast",
+      "query" => q,
+      "viz" => tile["viz"] || i.query["viz"],
+      "insight_id" => i.id,
+      "name" => tile["title"] || i.name
+    }
+  end
+
+  defp params(input),
+    do: %{
+      format: input.format,
+      theme: input.theme,
+      scale: nil,
+      width: input.width,
+      height: input.height,
+      locale: input.locale,
+      timezone: input.timezone,
+      segment: nil,
+      title: nil,
+      shape: input.shape,
+      viz: nil,
+      include: nil
+    }
 end

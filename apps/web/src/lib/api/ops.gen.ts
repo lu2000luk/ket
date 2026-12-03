@@ -660,6 +660,7 @@ export const OPS = {
   "secrets.reveal": ["POST", "/projects/{project_id}/secrets/{name}/reveal", "Reveal a secret's value"],
   "secrets.rotate": ["POST", "/projects/{project_id}/secrets/{name}/rotate", "Set a new value of a secret in an environment"],
   "shares.create": ["POST", "/environments/{env_id}/shares", "Create a public link or embed"],
+  "shares.export": ["POST", "/shares/export", "Download a file of a public link"],
   "shares.list": ["GET", "/orgs/{org_id}/shares", "List public links and embeds"],
   "shares.revoke": ["POST", "/environments/{env_id}/shares/{id}/revoke", "Revoke a public link or embed"],
   "shares.view": ["POST", "/shares/view", "View a public link or embed"],

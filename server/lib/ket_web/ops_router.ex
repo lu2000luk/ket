@@ -149,9 +149,9 @@ defmodule KetWeb.OpsRouter do
           do: sse_route(conn, rid, name, params),
           else: op_route(conn, rid, name, params)
 
-      # 08 §2.14: the only public Op, its token is the credential
-      {:ok, "shares.view", _} ->
-        share_view(conn, rid)
+      # 08 §2.14, 15 §6.9: the public share Ops, the token is the credential
+      {:ok, name, _} when name in ["shares.view", "shares.export"] ->
+        share_route(conn, rid, name)
 
       # 08 §2.14: a share link carries its own credential (the token)
       {:ok, "report_runs.view" = name, path_params} ->
@@ -171,16 +171,18 @@ defmodule KetWeb.OpsRouter do
   # public links and embeds (08 §2.14): the body's share token authenticates a `:share` actor of the share's
   # environment. The per-IP bucket (5/s, burst 200) is charged first, so unknown tokens are throttled too; then
   # 10/s, burst 200 per token (a page load is 1 + one call per tile, and an embed has many viewers). Bodies are
-  # small (16 KiB). Unknown, expired and revoked tokens are all 404
+  # small (16 KiB). Unknown, expired and revoked tokens are all 404. File exports (`shares.export`, 15 §6.9)
+  # also take from the token's export bucket (10 per minute)
   @share_rate {10, 200}
   @share_ip_rate {5, 200}
   @share_max_body 16 * 1024
 
-  defp share_view(conn, rid) do
+  defp share_route(conn, rid, name) do
     with {:ok, conn} <- share_limit(conn, {:share_ip, client_ip(conn)}, @share_ip_rate),
          {:ok, body, _raw, conn} <- read_json(conn, @share_max_body),
          {:ok, share} <- share_auth(body["token"]),
-         {:ok, conn} <- share_limit(conn, {:share, share.id}, @share_rate) do
+         {:ok, conn} <- share_limit(conn, {:share, share.id}, @share_rate),
+         {:ok, conn} <- export_limit(conn, name, share.id) do
       actor = %Ket.Actor{
         kind: :share,
         id: share.id,
@@ -192,7 +194,7 @@ defmodule KetWeb.OpsRouter do
       }
 
       result =
-        Ops.run("shares.view", actor, Map.put(body, "env_id", share.env_id), audit_opts(conn))
+        Ops.run(name, actor, Map.put(body, "env_id", share.env_id), audit_opts(conn))
 
       conn |> put_resp_header("cache-control", "no-store") |> answer(result)
     else
@@ -227,6 +229,19 @@ defmodule KetWeb.OpsRouter do
          put_resp_header(conn, "retry-after", to_string(secs))}
     end
   end
+
+  defp export_limit(conn, "shares.export", id) do
+    case Ingest.RateLimit.check_share_export(id) do
+      :ok ->
+        {:ok, conn}
+
+      {:error, secs} ->
+        {:error, Error.new(:rate_limited, "too many exports of this link", %{retry_after: secs}),
+         put_resp_header(conn, "retry-after", to_string(secs))}
+    end
+  end
+
+  defp export_limit(conn, _name, _id), do: {:ok, conn}
 
   defp share_bucket(key, rate) do
     case Ingest.RateLimit.check_api(key, 1, rate) do
@@ -717,8 +732,9 @@ defmodule KetWeb.OpsRouter do
     do: failed(Error.new(:invalid_input, "events.tail streams: call it on its own route"), rid)
 
   # the share token authenticates only on its own route
-  defp batch_item(%{"name" => "shares.view"}, _conn, _actor, rid),
-    do: failed(Error.new(:invalid_input, "shares.view: call it on its own route"), rid)
+  defp batch_item(%{"name" => name}, _conn, _actor, rid)
+       when name in ["shares.view", "shares.export"],
+       do: failed(Error.new(:invalid_input, "#{name}: call it on its own route"), rid)
 
   defp batch_item(%{"name" => name} = call, conn, actor, rid) when is_binary(name) do
     case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do

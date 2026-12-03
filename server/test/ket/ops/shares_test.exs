@@ -392,6 +392,183 @@ defmodule Ket.Ops.SharesTest do
     assert {:error, %Error{code: :rate_limited}} = nest.(nest, 5)
   end
 
+  defp export(c, token, extra, opts \\ []) do
+    {:ok, s} = Shares.authenticate(token)
+    params = Map.merge(%{"token" => token, "env_id" => c.env.id}, extra)
+    Ops.run("shares.export", share_actor(s), params, opts)
+  end
+
+  test "downloads are off by default; allowed formats are stored and checked", c do
+    {:ok, %{share: share}} = create(c, %{"target_type" => "insight", "target_id" => c.trend})
+    assert %{allow_export: false, export_formats: ["csv", "png"]} = share
+
+    assert {:ok, %{share: %{allow_export: true, export_formats: ["csv", "xlsx"]}}} =
+             create(c, %{
+               "target_type" => "insight",
+               "target_id" => c.trend,
+               "allow_export" => true,
+               "export_formats" => ["xlsx", "csv", "xlsx"]
+             })
+
+    assert {:error, %Error{code: :invalid_input}} =
+             create(c, %{
+               "target_type" => "insight",
+               "target_id" => c.trend,
+               "allow_export" => true,
+               "export_formats" => ["json"]
+             })
+  end
+
+  test "a link without allow_export cannot export (not_found); formats outside the list are refused",
+       c do
+    {:ok, %{token: off}} = create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+    assert {:error, %Error{code: :not_found}} =
+             export(c, off, %{"tile_id" => "chart", "format" => "csv"})
+
+    # the view tells the page there is nothing to download
+    assert {:ok, %{share: %{export_formats: []}}} = view(c, off)
+
+    {:ok, %{token: on}} =
+      create(c, %{
+        "target_type" => "dashboard",
+        "target_id" => c.dash,
+        "allow_export" => true,
+        "export_formats" => ["csv"]
+      })
+
+    assert {:ok, %{share: %{export_formats: ["csv"]}}} = view(c, on)
+
+    for f <- ["xlsx", "svg", "png"] do
+      assert {:error, %Error{code: :invalid_input, message: "this link exports csv"}} =
+               export(c, on, %{"tile_id" => "chart", "format" => f})
+    end
+
+    # SQL and text tiles stay unavailable, unknown tiles are not found
+    assert {:error, %Error{code: :invalid_input}} =
+             export(c, on, %{"tile_id" => "orders", "format" => "csv"})
+
+    assert {:error, %Error{code: :not_found}} =
+             export(c, on, %{"tile_id" => "nope", "format" => "csv"})
+  end
+
+  test "a share token runs shares.export, but a signed embed needs its signature there too", c do
+    {:ok, %{token: token}} =
+      create(c, %{
+        "target_type" => "dashboard",
+        "target_id" => c.dash,
+        "mode" => "embed",
+        "allowed_origins" => ["https://a.example.com"],
+        "signed" => true,
+        "allow_export" => true
+      })
+
+    assert {:error, %Error{code: :not_found}} =
+             export(c, token, %{"tile_id" => "chart", "format" => "csv"})
+  end
+
+  test "export renders take their own 4 slots per share" do
+    id = "shl_slot_x#{System.unique_integer([:positive])}"
+
+    nest = fn f, n ->
+      Shares.slot(id, :share_export, fn -> if n == 1, do: :ran, else: f.(f, n - 1) end)
+    end
+
+    # a view slot does not count against the export slots
+    assert Shares.slot(id, fn -> nest.(nest, 4) end) == :ran
+    assert {:error, %Error{code: :rate_limited}} = nest.(nest, 5)
+  end
+
+  describe "an allowed link exports" do
+    @describetag :workerd
+    @describetag :tmp_dir
+
+    setup %{tmp_dir: tmp} do
+      boot = Application.get_env(:ket, :boot, [])
+
+      Application.put_env(
+        :ket,
+        :boot,
+        Keyword.put(boot, :secret_key_base, String.duplicate("k", 64))
+      )
+
+      Application.put_env(:ket, Ket.Storage, root: tmp)
+
+      on_exit(fn ->
+        Application.put_env(:ket, :boot, boot)
+        Application.delete_env(:ket, Ket.Storage)
+      end)
+
+      start_runtime()
+    end
+
+    # the render worker (tables and charts) runs on the scripts runtime: one default and one sandbox process
+    defp start_runtime do
+      dir = Path.join(System.tmp_dir!(), "ket-share-export-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      File.chmod!(dir, 0o700)
+      on_exit(fn -> File.rm_rf(dir) end)
+
+      env =
+        Map.merge(
+          %{
+            "KET_WORKERD_PROCS" => "1",
+            "KET_SCRIPTS_SANDBOX_PROCS" => "1",
+            "KET_WORKERD_MODE" => "nocgroup"
+          },
+          Map.take(System.get_env(), ["KET_WORKERD_BIN"])
+        )
+
+      me = self()
+      id = make_ref()
+
+      :telemetry.attach(
+        id,
+        [:ket, :scripts, :proc, :ready],
+        fn _, _, _, _ -> send(me, :proc_ready) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(id) end)
+      {:ok, boot} = Ket.Config.from_env(env)
+      start_supervised!({Ket.Scripts.Runtime, Keyword.put(boot, :runtime_dir, dir)})
+      for _ <- 1..2, do: assert_receive(:proc_ready, 10_000)
+      :ok
+    end
+
+    test "a masked CSV, recorded and audited with the link as the actor", c do
+      {:ok, _, _} = Ket.Events.update_property(c.p.id, "email", %{pii: "hash"})
+
+      {:ok, %{token: token, share: %{id: id}}} =
+        create(c, %{
+          "target_type" => "insight",
+          "target_id" => c.trend,
+          "allow_export" => true,
+          "locked_filters" => [
+            %{"scope" => "event", "prop" => "tenant", "op" => "eq", "value" => "t-42"}
+          ]
+        })
+
+      assert {:ok, %{status: "done", content_type: "text/csv", url: url} = out} =
+               export(c, token, %{"format" => "csv", "inline" => true}, executor: exec(self()))
+
+      assert is_binary(Base.decode64!(out.content_base64))
+      assert url =~ "/api/v1/objects/"
+      # the stored query: the locked filters ran
+      assert sent() =~ "t-42"
+
+      assert %{created_by: ^id, source: %{"mask" => ["email"]}} =
+               Repo.get!(Ket.Pipelines.AdhocExport, out.export_id)
+
+      assert [%{actor_kind: "share", actor_id: ^id, changes: %{"format" => [nil, "csv"]}}] =
+               Repo.all(
+                 from(a in Ket.Audit.Entry,
+                   where: a.op == "read:shares.export" and a.env_id == ^c.env.id
+                 )
+               )
+    end
+  end
+
   test "members without dashboards:share cannot create or list", c do
     m = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
     Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: m.id, role: "developer"})
@@ -440,6 +617,33 @@ defmodule Ket.Ops.SharesTest do
       peer = ip |> :inet.ntoa() |> to_string()
       {:ok, _, _} = RateLimit.check_api({:share_ip, peer}, 200, {5, 200})
       assert post(%{"token" => "ket_shr_" <> String.duplicate("b", 43)}, ip).status == 429
+    end
+
+    defp post_export(body, ip) do
+      conn = Plug.Test.conn(:post, "/api/v1/shares/export", Jason.encode!(body))
+
+      %{conn | remote_ip: ip}
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+    end
+
+    test "POST /api/v1/shares/export: 404 without allow_export, 10 per minute per token", c do
+      {:ok, %{token: off}} = create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+      conn = post_export(%{"token" => off, "tile_id" => "chart", "format" => "csv"}, fresh_ip())
+      assert conn.status == 404, conn.resp_body
+
+      {:ok, %{token: on, share: %{id: id}}} =
+        create(c, %{"target_type" => "dashboard", "target_id" => c.dash, "allow_export" => true})
+
+      # a format the link does not allow: refused by the Op, after the limits
+      conn = post_export(%{"token" => on, "tile_id" => "chart", "format" => "pdf"}, fresh_ip())
+      assert conn.status == 400, conn.resp_body
+
+      # the bucket holds 10; that call took one
+      for _ <- 1..9, do: assert(:ok = RateLimit.check_share_export(id))
+      conn = post_export(%{"token" => on, "tile_id" => "chart", "format" => "csv"}, fresh_ip())
+      assert conn.status == 429
+      assert [_] = Plug.Conn.get_resp_header(conn, "retry-after")
     end
 
     test "bodies over 16 KiB are refused", c do

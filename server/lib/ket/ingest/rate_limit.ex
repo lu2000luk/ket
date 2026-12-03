@@ -111,6 +111,18 @@ defmodule Ket.Ingest.RateLimit do
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
   end
 
+  @doc """
+  Takes one file export of public share link `share_id` (15 §6.9): 10 per minute, burst 10, per token and node.
+  `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_share_export(String.t()) :: :ok | {:error, pos_integer()}
+  def check_share_export(share_id) do
+    take({:share_export, share_id}, 1, 10 / 60, 10)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
   @doc "Takes one request from incoming webhook endpoint `id`'s bucket. `{:error, seconds}` is the `Retry-After`."
   @spec check_webhook(String.t()) :: :ok | {:error, pos_integer()}
   def check_webhook(id) do
