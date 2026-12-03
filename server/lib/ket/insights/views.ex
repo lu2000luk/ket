@@ -7,11 +7,28 @@ defmodule Ket.Insights.Views do
   not see (`visible?` false) are put back at their previous positions, so nobody deletes what they cannot see.
   Saving the shared row also drops the saver's own personal row, so they see what they saved for everyone.
   Resetting removes a row: the layout falls back to the next one down. Permissions are the caller's (Ops) concern.
+  A `band` view (`Defaults` `shape`) holds at most two rows of tiles.
   """
 
-  alias Ket.Error
-  alias Ket.Insights.Dashboards
+  import Ecto.Query, only: [from: 2]
+
+  alias Ket.{Error, Repo}
+  alias Ket.Insights.{Dashboards, TileCache}
   alias Ket.Insights.Views.Defaults
+
+  defmodule Open do
+    @moduledoc false
+    # when a view was last opened in an env (15 §5.8 warm-up)
+    use Ecto.Schema
+
+    @primary_key false
+    schema "dashboard_view_opens" do
+      field :env_id, Ket.ID.Type, prefix: "env", primary_key: true
+      field :view_key, :string, primary_key: true
+      field :project_id, Ket.ID.Type, prefix: "prj"
+      field :opened_at, :utc_datetime_usec
+    end
+  end
 
   @type layout :: %{
           key: String.t(),
@@ -43,6 +60,35 @@ defmodule Ket.Insights.Views do
     end
   end
 
+  @doc """
+  Records that view `key` was opened in `env_id` now (the warm-up refreshes views opened in the last 7 days). At
+  most one write per env, view and node every 2 minutes.
+  """
+  @spec opened(String.t(), String.t(), String.t()) :: :ok
+  def opened(project_id, env_id, key) do
+    if TileCache.claim({:opened, env_id, key}) do
+      Repo.insert_all(
+        Open,
+        [%{env_id: env_id, view_key: key, project_id: project_id, opened_at: DateTime.utc_now()}],
+        on_conflict: {:replace, [:opened_at]},
+        conflict_target: [:env_id, :view_key]
+      )
+    end
+
+    :ok
+  end
+
+  @doc "`{project_id, env_id, view_key}` of every view opened since `since`, by env and key."
+  @spec opened_since(DateTime.t()) :: [{String.t(), String.t(), String.t()}]
+  def opened_since(since),
+    do:
+      Repo.all(
+        from o in Open,
+          where: o.opened_at >= ^since,
+          order_by: [o.env_id, o.view_key],
+          select: {o.project_id, o.env_id, o.view_key}
+      )
+
   @doc "The tiles and variables a layout shows."
   @spec content(layout) :: %{tiles: [map], variables: map}
   def content(%{row: nil, default: d}), do: %{tiles: d.tiles, variables: d.variables}
@@ -71,6 +117,7 @@ defmodule Ket.Insights.Views do
       owner = if scope == :personal, do: member_id
 
       with {:ok, row} <- Dashboards.put_view(project_id, key, owner, attrs, member_id),
+           :ok <- fits(layout.default, row.tiles),
            {:ok, _} <- drop_own(scope, project_id, key, member_id),
            do: {:ok, row, before.tiles}
     end
@@ -97,6 +144,26 @@ defmodule Ket.Insights.Views do
     |> Enum.with_index()
     |> Enum.reject(fn {t, _} -> visible?.(t) or MapSet.member?(ids, t["id"]) end)
     |> Enum.reduce(tiles, fn {t, i}, acc -> List.insert_at(acc, min(i, length(acc)), t) end)
+  end
+
+  # a band is at most two rows of the 12-column flow (15 §5.2); the caller's write transaction rolls the row back
+  defp fits(%{shape: "band"}, tiles) do
+    if rows(tiles) <= 2,
+      do: :ok,
+      else: {:error, Error.new(:invalid_input, "a band view holds at most 2 rows of tiles")}
+  end
+
+  defp fits(_default, _tiles), do: :ok
+
+  @doc "How many rows `tiles` take in the 12-column flow: a tile that does not fit the current row starts one."
+  @spec rows([map]) :: non_neg_integer()
+  def rows(tiles) do
+    {n, _} =
+      Enum.reduce(tiles, {0, 12}, fn %{"w" => w}, {n, used} ->
+        if used + w > 12, do: {n + 1, w}, else: {n, used + w}
+      end)
+
+    n
   end
 
   defp drop_own(:project, project_id, key, member_id) when is_binary(member_id),

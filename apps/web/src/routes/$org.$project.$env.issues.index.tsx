@@ -15,6 +15,7 @@ import {
   StatusActions,
 } from "@/components/crashes/issue-parts";
 import { levelTone } from "@/components/crashes/occurrence-view";
+import { ViewBand } from "@/components/dashboards/view-page";
 import { Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, SelectionBar } from "@/components/detail";
@@ -103,6 +104,7 @@ function IssuesPage() {
           )
         }
       />
+      <ViewBand viewKey="reliability" label={t("views.band.reliability")} />
       <Tabs
         value={search.status ?? "unresolved"}
         onValueChange={(v) =>

@@ -2870,7 +2870,11 @@ export interface Schemas {
     /** `dsh_` id */
     id?: string;
     name?: string;
+    /** only its owner (the creator) lists and opens it */
+    private?: boolean;
     project_id?: string;
+    /** {pinned, position}: pinned in everyone's sidebar */
+    sidebar?: { [key: string]: unknown } | null;
     tiles?: Array<{ [key: string]: unknown }>;
     updated_at?: string;
     variables?: { [key: string]: unknown };
@@ -2887,6 +2891,8 @@ export interface Schemas {
     name?: string;
     /** the project has a shared layout (a reset to default removes it) */
     project_customized?: boolean;
+    /** page: the whole page; band: at most 2 rows of tiles above an area's list */
+    shape?: "page" | "band";
     /** whose layout this is: the caller's own, the project's shared one, or Ket's default */
     source?: "personal" | "project" | "default";
     tiles?: Array<{ [key: string]: unknown }>;
@@ -2896,7 +2902,7 @@ export interface Schemas {
     variables?: { [key: string]: unknown };
     /** the version of Ket's default layout */
     version?: number;
-    /** the view (`overview`) */
+    /** the view (`overview`, `web`, `ai`, ...) */
     view_key?: string;
   };
   DashboardsListOutput: {
@@ -2918,10 +2924,24 @@ export interface Schemas {
     script: string;
     status: "ok" | "error";
   };
+  DashboardsRunOutput: {
+    /** by group id: {op, status: done (result, stale, cached, computed_at) | failed (error) | running (query_id: poll insights.query_result)} */
+    groups: { [key: string]: unknown };
+    /** tiles left out because the caller may not read their data */
+    hidden_tiles: number;
+    /** the `dsh_` row (null for a default view) */
+    id?: string | null;
+    /** each tile's id and the groups holding its data; error when it cannot run */
+    tiles: Array<{ [key: string]: unknown }>;
+    /** the variables applied */
+    variables?: { [key: string]: unknown };
+    view_key?: string | null;
+  };
   DashboardsViewsOutput: {
     views?: Array<{
       name?: string;
       project_customized?: boolean;
+      shape?: "page" | "band";
       source?: "personal" | "project" | "default";
       update_available?: boolean;
       updated_at?: string | null;
@@ -10578,7 +10598,7 @@ export interface Ops {
       index?: number;
       /** Project id (`prj_...`) */
       project_id: string;
-      /** a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query (query), "widget"?: a dashboards.widgets key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...}} */
+      /** a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...}} */
       tile: { [key: string]: unknown };
     };
     output: Schemas["Dashboard"];
@@ -10595,8 +10615,16 @@ export interface Ops {
         value?: string;
       } | null;
       name: string;
+      /** true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) */
+      private?: boolean;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins */
+      sidebar?: {
+        pinned?: boolean;
+        /** order in the group */
+        position?: number;
+      } | null;
       tiles?: Array<{ [key: string]: unknown }>;
       /** dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name) */
       variables?: { [key: string]: unknown };
@@ -10646,6 +10674,8 @@ export interface Ops {
       after?: string;
       /** page size (default 50) */
       limit?: number;
+      /** true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored) */
+      pinned?: boolean;
       /** Project id (`prj_...`) */
       project_id: string;
       /** search: case-insensitive substring of the name or description */
@@ -10664,6 +10694,26 @@ export interface Ops {
       tile_id: string;
     };
     output: Schemas["Dashboard"];
+  };
+  /** Run a dashboard's tiles */
+  "dashboards.run": {
+    input: {
+      /** Environment id (`env_...`): where the tiles run */
+      env_id: string;
+      /** a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...) */
+      id: string;
+      /** skip every cache */
+      refresh?: boolean;
+      /** return an expired cached result at once (stale: true) and refresh it; default true for views */
+      swr?: boolean;
+      /** only these tiles (the ones in view first); default every tile */
+      tile_ids?: Array<string>;
+      /** over the saved variables: range ("7d"), date_from/date_to, interval, filters, params */
+      variables?: { [key: string]: unknown };
+      /** how long to wait for results before returning handles (default 1500) */
+      wait_ms?: number;
+    };
+    output: Schemas["DashboardsRunOutput"];
   };
   /** Run a dashboard action */
   "dashboards.run_action": {
@@ -10695,8 +10745,16 @@ export interface Ops {
       /** `dsh_` id */
       id: string;
       name?: string;
+      /** true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) */
+      private?: boolean;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins */
+      sidebar?: {
+        pinned?: boolean;
+        /** order in the group */
+        position?: number;
+      } | null;
       tiles?: Array<{ [key: string]: unknown }>;
       /** dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name) */
       variables?: { [key: string]: unknown };
@@ -10722,7 +10780,7 @@ export interface Ops {
       include_default?: boolean;
       /** Project id (`prj_...`) */
       project_id: string;
-      /** the view: `overview` */
+      /** the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands) */
       view_key: string;
     };
     output: Schemas["DashboardView"];
@@ -10734,7 +10792,7 @@ export interface Ops {
       project_id: string;
       /** personal: drop the caller's own layout; project: drop the shared layout (insights:admin) */
       scope: "personal" | "project";
-      /** the view: `overview` */
+      /** the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands) */
       view_key: string;
     };
     output: Schemas["DashboardView"];
@@ -10757,7 +10815,7 @@ export interface Ops {
       tiles?: Array<{ [key: string]: unknown }>;
       /** dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name) */
       variables?: { [key: string]: unknown };
-      /** the view: `overview` */
+      /** the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands) */
       view_key: string;
     };
     output: Schemas["DashboardView"];
@@ -14015,6 +14073,8 @@ export interface Ops {
       path_prefix?: string | null;
       /** Skip the result cache read and store the new result (default false) */
       refresh?: boolean | null;
+      /** only these parts (default all): a dashboard tile asks for what it draws */
+      sections?: Array<"overview" | "series" | "pages" | "tables" | "vitals" | "engagement" | "outbound" | "not_found" | "goals"> | null;
     };
     output: Schemas["InsightsWebOutput"];
   };
@@ -17596,8 +17656,9 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "dashboards.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/dashboards/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"destructive","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "dashboards.get": {"method":"GET","path":"/api/v1/projects/{project_id}/dashboards/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "dashboards.layout_update": {"method":"PUT","path":"/api/v1/projects/{project_id}/dashboards/{id}/layout","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
-  "dashboards.list": {"method":"GET","path":"/api/v1/projects/{project_id}/dashboards","pathParams":["project_id"],"query":{"after":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"dashboards","permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "dashboards.list": {"method":"GET","path":"/api/v1/projects/{project_id}/dashboards","pathParams":["project_id"],"query":{"after":"string","limit":"number","pinned":"boolean","q":"string"},"body":false,"stream":false,"page":"dashboards","permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "dashboards.remove_tile": {"method":"DELETE","path":"/api/v1/projects/{project_id}/dashboards/{id}/tiles/{tile_id}","pathParams":["project_id","id","tile_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "dashboards.run": {"method":"POST","path":"/api/v1/environments/{env_id}/dashboards/{id}/run","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "dashboards.run_action": {"method":"POST","path":"/api/v1/environments/{env_id}/dashboards/{id}/tiles/{tile_id}/run","pathParams":["env_id","id","tile_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"jobs:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "dashboards.update": {"method":"PATCH","path":"/api/v1/projects/{project_id}/dashboards/{id}","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "dashboards.variables_update": {"method":"PUT","path":"/api/v1/projects/{project_id}/dashboards/{id}/variables","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},

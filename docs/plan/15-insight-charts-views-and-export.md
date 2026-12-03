@@ -317,6 +317,78 @@ default" with Undo, "Review new default" when `update_available` (new tiles and 
 dashboard's ⋯ menu. Not yet: the other area views and bands, `dashboards.run`, filters chips and "Save as default"
 variables on views, the inline-query builder sheet.
 
+**As built (#283, views backend).** Migration `20261231162830` adds `sidebar` (JSON, `jsonb` on Postgres). Shared
+pins: `sidebar` `{"pinned", "position" 1..999}` on `dashboards.create/update` (a change needs `insights:admin`, null
+unpins) and `dashboards.list` `pinned: true` (every pinned shared dashboard by position, one page); pins are for
+normal dashboards only (views already have their nav entries), and a row with an `owner_id` cannot be pinned.
+Private dashboards: `private: true` on create/update sets `owner_id` to the calling member (keys and scripts have
+none: `invalid_input`); other members get `not_found` from every `dashboards.*` Op, `dashboards.run_action`,
+`dashboards.view_save` `from_dashboard_id`, `shares.create` and `reports.create/update` with a dashboard source,
+and `dashboards.list` leaves them out of the page and `total`; making someone else's shared dashboard private needs
+`insights:admin`. Output gains `private` and `sidebar`. `Ket.Insights.Views.Defaults` ships every view of §5.2 at
+version 1 with a `shape` (`page` or `band`, returned by `dashboards.view(s)`); a band save over two rows of the
+12-column flow is `invalid_input`. Not in the defaults until #280: the time heatmap tiles (Overview, `web`, `ai`);
+the Overview stays at v1 (KPI strip of events, AI requests, AI spend). `Ket.Insights.Widgets` holds the whole v1
+catalog of §5.1 with configs (`limit`, `by` for `web.sources/devices/locations/entry_exit` and `ai.spend_by`),
+plus KPIs `regressions`, `experiments_running`, `experiments_significant`, `guardrail_breaches` for the bands;
+web and revenue widgets and KPIs need `insights:read`, crash-free KPIs and `releases.health` `releases:read`,
+`onboarding.checklist` `projects:read`. Inline SQL `query` tiles (`{"kind": "sql", ...}`, checked as a saved SQL
+insight) are accepted now; a report freezes them through `sql.query`. SQL tiles (inline or a saved SQL insight)
+are hidden without `sql:read` and `pii:read` (scripts pass on `sql:read`).
+
+**As built (#284, batched runs and warm views).** `dashboards.run` is one Op on one route,
+`POST /api/v1/environments/:env_id/dashboards/:id/run`, where `id` is a `dsh_` id or a view key (no separate
+`…/views/:view_key/run`). `Ket.Ops.Dashboards.Runner` plans each visible tile as the Op calls the dashboard makes
+for it (saved AST insights through `insights.query` with the variables applied, saved SQL insights through
+`insights.run`, inline queries through `insights.query`/`sql.query`, catalog widgets through their Ops:
+`events.volume`, `ai_spend.query`/`ai_spend.current`, `issues.list`, `release_health.get`, `audit.list`,
+`feedback.list`, `experiments.list`, `flags.list`/`flags.stale_report`, `revenue.query`, `projects.get`,
+`insights.web_live`, `insights.web`); every call runs as the caller through `Ket.Ops.run/4`, so each keeps its own
+permission check and PII masking. The response lists each tile's group ids and a `groups` map (`{op, status: done
+| failed | running, result | error | query_id, stale, cached, computed_at}`), so a shared call is sent once.
+`insights.web` gains `sections` (overview, series, pages, tables, vitals, engagement, outbound, not_found, goals;
+only those statements run); every web call of one run with the same range, interval and filters merges into one
+(sections joined, the largest `limit` capped at 25, `compare` when a web KPI asks for it). The KPI `active_users`
+reads web visitors (there is no all-events series yet). Groups run in tile order at most the env's
+`max_env_concurrency` at once in a task that outlives the request; those not done in `wait_ms` are open
+`insights.query_result` handles (`Ket.Insights.Async.open/2`). The run cache is `Ket.Insights.TileCache` (per node,
+fresh 60 s, kept 24 h for `swr`, at most 20 000 entries, one background refresher per key); its key leaves the
+clock out (relative ranges stay relative), so a stale entry is found after the minute moves. Warm-up: a view open
+(`dashboards.run` by anyone but the system) is recorded in `dashboard_view_opens` (one row per env and view, at most
+one write per 2 minutes and node); the cron `Ket.Ops.Dashboards.Jobs.WarmViews` (every 15 min) queues one
+`WarmView` per view opened in the last 7 days, staggered over the 15 minutes on `rollups`, which runs the shared
+layout with its default variables as the system (whose permission fingerprint is a full-access member's). The
+jobs live in the Ops layer (they call Ops), not in `Ket.Insights.Jobs.RefreshDashboard`; the caches being per node,
+a warm-up warms the node that runs it. The client still calls the widget Ops itself until #285 switches the views to
+`dashboards.run` (viewport-first `tile_ids`); the UP16 harness is `apps/web/bench/view.spec.ts`
+(`pnpm --filter web bench:view`).
+
+**As built (#285, views UI).** Every view of §5.2 is drawn by one shell (`components/dashboards/view-page.tsx`):
+`ViewPage` for the Overview, `/web`, `/ai` (new, "AI overview" in the AI nav), `/ai/spend` and `/revenue`, and
+`ViewBand` above the lists of `/issues` (reliability), `/releases`, `/feedback`, `/experiments` and `/flags`
+(collapsible, the state per member in local storage; no band without `insights:read`, or when the view fails).
+The former pages stay whole as explorers at `/web/explore`, `/ai/spend/explore` and `/revenue/explore`, which the
+views link as "Explore". Widget tiles of a view or a dashboard read `dashboards.run` through `RunProvider`
+(`components/dashboards/view-run.tsx`): tiles are asked as they come within 400 px of the viewport (all at once
+without `IntersectionObserver`), in batches of at most 50 `tile_ids`, and running groups are polled through
+`insights.query_result`; when the run fails, the Overview's widgets (events and AI KPIs, top events and issues,
+activity) fall back to their own Op calls. Insight, query and text tiles still
+fetch themselves. Each group of the `dashboards.run` response also carries the call's `input`, which the client
+needs to tell this period's call from the previous one and one `issues.list` from another. The catalog widgets are
+in `widgets.tsx` (KPIs, top events and issues, activity) and `widgets-area.tsx` (web tables with a breakdown switch,
+vitals, goals, live, spend by and spend windows, provider health, release health, feedback, experiments, flags,
+MRR movements, onboarding). Data gaps in #284's plan, as built: `ai.errors_by_provider` runs `ai_status.get` and is
+drawn as provider health; `flags.recent_changes` reads a page of 100 `flags.list` rows and sorts them by
+`updated_at` on the client; the KPI `ai_cache_hit` runs `ai_spend.cache` for both periods. `ai.latency` and the
+KPIs `ai_latency_p95`, `ai_error_rate`, `experiments_significant` and `guardrail_breaches` have no data source yet
+(`ai_spend.query` has no latency or errors; significance needs the analysis), so they are left out like hidden
+tiles; `web.goals` shows its empty state until goals have a project config. Edit mode keeps the native drag and
+keyboard moves of 3o (no `@dnd-kit`); "Add tile" adds an insight, a KetQL query (`sql:read`), text, a KPI or any
+catalog widget; a band save is refused past two rows. "Customize" is not rendered below `md`; a band there shows its
+first two tiles and "Show all". Dashboards gain "Pin for everyone" (`insights:admin`, `sidebar.pinned`; listed under
+"Dashboards" in every member's sidebar) and "Make private" / "Share with the project", with their badges. The time
+heatmap defaults of §5.2 wait for a layout version bump.
+
 ## 6. Export
 
 ### 6.1 Formats

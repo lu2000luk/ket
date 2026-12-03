@@ -6,6 +6,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ViewBand } from "@/components/dashboards/view-page";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
 import { OptionMenu } from "@/components/filter-bar";
@@ -98,6 +99,7 @@ function ReleasesPage() {
           )
         }
       />
+      <ViewBand viewKey="releases" label={t("views.band.releases")} />
       <ReleaseTable search={search} />
       <CreateRelease open={creating} onOpenChange={setCreating} />
     </Page>

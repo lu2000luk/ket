@@ -128,6 +128,10 @@ defmodule Ket.Insights.Saved do
     end
   end
 
+  @doc "Checks an insight query (an AST or a SQL insight, as `query` of a saved insight); the normalised query."
+  @spec check_query(term) :: {:ok, map} | {:error, Error.t()}
+  def check_query(q), do: query(q)
+
   defp query(q) when is_map(q) do
     q = q |> Jason.encode!() |> Jason.decode!()
 

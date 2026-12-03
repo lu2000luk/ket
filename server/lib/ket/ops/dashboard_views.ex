@@ -2,7 +2,7 @@ defmodule Ket.Ops.Dashboards.ViewShape do
   @moduledoc false
   # the effective layout of a view (15 §5.3) and the helpers the `dashboards.view*` Ops share
   require OpenApiSpex
-  alias Ket.Insights.{Views, Widgets}
+  alias Ket.Insights.{Saved, Views, Widgets}
   alias Ket.Ops.Dashboards.Dashboard
   alias OpenApiSpex.Schema
 
@@ -10,8 +10,13 @@ defmodule Ket.Ops.Dashboards.ViewShape do
     title: "DashboardView",
     type: :object,
     properties: %{
-      view_key: %Schema{type: :string, description: "the view (`overview`)"},
+      view_key: %Schema{type: :string, description: "the view (`overview`, `web`, `ai`, ...)"},
       name: %Schema{type: :string},
+      shape: %Schema{
+        type: :string,
+        enum: ["page", "band"],
+        description: "page: the whole page; band: at most 2 rows of tiles above an area's list"
+      },
       source: %Schema{
         type: :string,
         enum: ["personal", "project", "default"],
@@ -54,7 +59,12 @@ defmodule Ket.Ops.Dashboards.ViewShape do
   })
 
   @doc false
-  def view_key_schema, do: %Schema{type: :string, description: "the view: `overview`"}
+  def view_key_schema,
+    do: %Schema{
+      type: :string,
+      description:
+        "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)"
+    }
 
   @doc false
   def scope_schema(desc),
@@ -83,17 +93,31 @@ defmodule Ket.Ops.Dashboards.ViewShape do
   end
 
   @doc false
-  # `visible?(tile)`: a widget tile needs one of its widget's permissions; every other tile is an insight read,
-  # which the Op already checked
+  # `visible?(tile)`: a widget tile needs one of its widget's permissions; a SQL tile (an inline SQL query or a
+  # saved SQL insight) sql:read and pii:read (raw rows, OD-26); every other tile is an insight read, which the Op
+  # already checked (15 §5.3)
   def visibility(actor, target) do
     perms = Widgets.all() |> Enum.flat_map(& &1.permissions) |> Enum.uniq()
-    missing = Ket.Authz.missing(actor, perms, target)
+    missing = Ket.Authz.missing(actor, ["sql:read", "pii:read" | perms], target)
+    sql_hidden? = sql_hidden(actor, missing, target)
 
     fn t ->
       case perms(t) do
-        [] -> t["type"] != "widget"
+        [] -> t["type"] != "widget" and not sql_hidden?.(t)
         ps -> Enum.any?(ps, &(&1 not in missing))
       end
+    end
+  end
+
+  # scripts pass on their granted sql:read (they never hold specials, `Ket.Ops.Sql.Schemas.rows_allowed/2`)
+  defp sql_hidden(actor, missing, target) do
+    if "sql:read" not in missing and (actor.kind == :script or "pii:read" not in missing) do
+      fn _ -> false end
+    else
+      ids = target.project_id |> Saved.list("sql") |> MapSet.new(& &1.id)
+
+      &(match?(%{"type" => "query", "query" => %{"kind" => "sql"}}, &1) or
+          MapSet.member?(ids, &1["insight_id"]))
     end
   end
 
@@ -112,6 +136,7 @@ defmodule Ket.Ops.Dashboards.ViewShape do
     out = %{
       view_key: layout.key,
       name: d.name,
+      shape: d.shape,
       source: to_string(layout.source),
       id: row && row.id,
       tiles: shown,
@@ -141,6 +166,7 @@ defmodule Ket.Ops.Dashboards.ViewShape do
         %{
           view_key: "overview",
           name: "Overview",
+          shape: "page",
           source: "project",
           id: "dsh_01h455vb4pex5vsknk084sn02q",
           tiles: [
@@ -214,6 +240,7 @@ defmodule Ket.Ops.Dashboards.Views do
             properties: %{
               view_key: %Schema{type: :string},
               name: %Schema{type: :string},
+              shape: %Schema{type: :string, enum: ["page", "band"]},
               source: %Schema{type: :string, enum: ["personal", "project", "default"]},
               version: %Schema{type: :integer},
               update_available: %Schema{type: :boolean},
@@ -230,9 +257,10 @@ defmodule Ket.Ops.Dashboards.Views do
     name: "dashboards.views",
     summary: "List the views",
     description: """
-    Lists the project's views (built-in pages whose layout is a dashboard, such as the Overview) with whose layout
-    the caller sees (`source`: personal, project or default) and whether Ket ships a newer default layout. Read one
-    with dashboards.view.
+    Lists the project's views (built-in pages whose layout is a dashboard: the Overview, web analytics, AI, AI
+    spend and revenue pages, and the bands above the issues, releases, feedback, experiments and flags lists) with
+    their `shape` (page or band), whose layout the caller sees (`source`: personal, project or default) and
+    whether Ket ships a newer default layout. Read one with dashboards.view.
     """,
     permission: "insights:read",
     scope: :project,
@@ -249,6 +277,7 @@ defmodule Ket.Ops.Dashboards.Views do
             %{
               view_key: "overview",
               name: "Overview",
+              shape: "page",
               source: "default",
               version: 1,
               update_available: false,
@@ -271,7 +300,15 @@ defmodule Ket.Ops.Dashboards.Views do
 
         layout
         |> ViewShape.render(actor, t)
-        |> Map.take([:view_key, :name, :source, :version, :update_available, :project_customized])
+        |> Map.take([
+          :view_key,
+          :name,
+          :shape,
+          :source,
+          :version,
+          :update_available,
+          :project_customized
+        ])
         |> Map.put(:updated_at, layout.row && layout.row.updated_at)
       end
 
@@ -314,7 +351,8 @@ defmodule Ket.Ops.Dashboards.View do
     Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else
     the project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a
     built-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller
-    may not read are left out and counted in `hidden_tiles`. Change it with dashboards.view_save.
+    may not read are left out and counted in `hidden_tiles`. A `band` view (shape) holds at most 2 rows of tiles.
+    Change it with dashboards.view_save.
     """,
     permission: "insights:read",
     scope: :project,
@@ -435,7 +473,7 @@ defmodule Ket.Ops.Dashboards.ViewSave do
     owner = if scope == :personal, do: member
 
     with :ok <- ViewShape.may_write(actor, scope, t),
-         {:ok, attrs} <- attrs(t.project_id, input, owner),
+         {:ok, attrs} <- attrs(t.project_id, input, owner, member),
          visible? = visibility(input, actor, t),
          {:ok, row, before} <-
            Views.save(t.project_id, input.view_key, scope, member, attrs, visible?),
@@ -452,13 +490,13 @@ defmodule Ket.Ops.Dashboards.ViewSave do
   defp visibility(%{restore_id: id}, _actor, _target) when is_binary(id), do: fn _ -> true end
   defp visibility(_input, actor, target), do: ViewShape.visibility(actor, target)
 
-  defp attrs(project_id, input, owner) do
+  defp attrs(project_id, input, owner, member) do
     case Enum.filter([:tiles, :from_dashboard_id, :restore_id], &Map.get(input, &1)) do
       [:tiles] ->
         {:ok, own(input)}
 
       [:from_dashboard_id] ->
-        copy(project_id, input)
+        copy(project_id, input, member)
 
       [:restore_id] ->
         restore(project_id, input, owner)
@@ -468,8 +506,8 @@ defmodule Ket.Ops.Dashboards.ViewSave do
     end
   end
 
-  defp copy(project_id, input) do
-    with {:ok, d} <- Dashboards.get(project_id, input.from_dashboard_id),
+  defp copy(project_id, input, member) do
+    with {:ok, d} <- Dashboards.get(project_id, input.from_dashboard_id, member),
          do: {:ok, Map.merge(own(input), %{tiles: d.tiles, variables: d.variables})}
   end
 

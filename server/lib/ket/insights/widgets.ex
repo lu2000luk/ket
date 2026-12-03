@@ -5,14 +5,44 @@ defmodule Ket.Insights.Widgets do
   them) and a `config` schema. The dashboard draws each widget from the Ops its permissions guard; a tile whose
   permissions the viewer lacks is left out of the view they get (`Ket.Insights.Views`).
 
-  As built (owner item 3o): the Overview's widgets. The other areas' widgets of 15 §5.1 join with their views.
+  As built (#283): the v1 catalog of 15 §5.1, plus KPIs `regressions`, `experiments_running`,
+  `experiments_significant` and `guardrail_breaches` for the area bands. The dashboard draws the widgets it knows
+  (#285) and leaves the rest out of its add-tile list.
   """
 
   alias Ket.Error
 
-  # KPI metric → the permission its data needs
-  @kpis %{"events" => "events:read", "ai_requests" => "ai:read", "ai_spend" => "ai:read"}
+  # KPI metric → the permission its data needs (web and revenue figures come from insights:read Ops)
+  @kpis %{
+    "events" => "events:read",
+    "active_users" => "insights:read",
+    "pageviews" => "insights:read",
+    "visitors" => "insights:read",
+    "sessions" => "insights:read",
+    "bounce_rate" => "insights:read",
+    "session_duration" => "insights:read",
+    "ai_requests" => "ai:read",
+    "ai_spend" => "ai:read",
+    "ai_tokens" => "ai:read",
+    "ai_cache_hit" => "ai:read",
+    "ai_latency_p95" => "ai:read",
+    "ai_error_rate" => "ai:read",
+    "crash_free_users" => "releases:read",
+    "crash_free_sessions" => "releases:read",
+    "open_issues" => "issues:read",
+    "new_issues" => "issues:read",
+    "regressions" => "issues:read",
+    "feedback_score" => "feedback:read",
+    "feedback_count" => "feedback:read",
+    "experiments_running" => "experiments:read",
+    "experiments_significant" => "experiments:read",
+    "guardrail_breaches" => "experiments:read",
+    "mrr" => "insights:read",
+    "arr" => "insights:read",
+    "churn" => "insights:read"
+  }
   @kpi_keys @kpis |> Map.keys() |> Enum.sort()
+  @limit {:int, 1, 50}
 
   @widgets [
     %{
@@ -31,12 +61,20 @@ defmodule Ket.Insights.Widgets do
       required: ["metric"]
     },
     %{
+      key: "onboarding.checklist",
+      area: "overview",
+      w: 12,
+      h: 3,
+      permissions: ["projects:read"],
+      config: %{}
+    },
+    %{
       key: "events.top",
       area: "events",
       w: 6,
       h: 4,
       permissions: ["events:read"],
-      config: %{"limit" => {:int, 1, 50}}
+      config: %{"limit" => @limit}
     },
     %{
       key: "issues.top_unresolved",
@@ -47,15 +85,129 @@ defmodule Ket.Insights.Widgets do
       config: %{"limit" => {:int, 1, 20}}
     },
     %{
+      key: "releases.health",
+      area: "releases",
+      w: 12,
+      h: 3,
+      permissions: ["releases:read"],
+      config: %{"limit" => {:int, 1, 20}}
+    },
+    %{
       key: "audit.recent",
       area: "activity",
       w: 12,
       h: 4,
       permissions: ["audit:read"],
-      config: %{"limit" => {:int, 1, 50}}
-    }
+      config: %{"limit" => @limit}
+    },
+    %{key: "web.pages", area: "web", w: 6, h: 4, config: %{"limit" => @limit}},
+    %{
+      key: "web.entry_exit",
+      area: "web",
+      w: 6,
+      h: 4,
+      config: %{"by" => {:enum, ~w(entry exit)}, "limit" => @limit}
+    },
+    %{
+      key: "web.sources",
+      area: "web",
+      w: 6,
+      h: 4,
+      config: %{"by" => {:enum, ~w(referrers channels utm)}, "limit" => @limit}
+    },
+    %{
+      key: "web.devices",
+      area: "web",
+      w: 6,
+      h: 4,
+      config: %{"by" => {:enum, ~w(device browser os)}, "limit" => @limit}
+    },
+    %{
+      key: "web.locations",
+      area: "web",
+      w: 6,
+      h: 4,
+      config: %{"by" => {:enum, ~w(country region city)}, "limit" => @limit}
+    },
+    %{key: "web.vitals", area: "web", w: 6, h: 4, config: %{}},
+    %{key: "web.goals", area: "web", w: 12, h: 3, config: %{"limit" => @limit}},
+    %{key: "web.live", area: "web", w: 12, h: 2, config: %{}},
+    %{
+      key: "ai.spend_by",
+      area: "ai",
+      w: 6,
+      h: 4,
+      permissions: ["ai:read"],
+      config: %{"by" => {:enum, ~w(alias model provider key user app)}, "limit" => @limit},
+      required: ["by"]
+    },
+    %{key: "ai.spend_windows", area: "ai", w: 12, h: 2, permissions: ["ai:read"], config: %{}},
+    %{
+      key: "ai.errors_by_provider",
+      area: "ai",
+      w: 6,
+      h: 4,
+      permissions: ["ai:read"],
+      config: %{"limit" => @limit}
+    },
+    %{key: "ai.latency", area: "ai", w: 6, h: 4, permissions: ["ai:read"], config: %{}},
+    %{
+      key: "ai.top_models",
+      area: "ai",
+      w: 6,
+      h: 4,
+      permissions: ["ai:read"],
+      config: %{"limit" => @limit}
+    },
+    %{
+      key: "feedback.sentiment",
+      area: "feedback",
+      w: 6,
+      h: 2,
+      permissions: ["feedback:read"],
+      config: %{}
+    },
+    %{
+      key: "feedback.recent",
+      area: "feedback",
+      w: 6,
+      h: 4,
+      permissions: ["feedback:read"],
+      config: %{"limit" => {:int, 1, 20}}
+    },
+    %{
+      key: "experiments.running",
+      area: "experiments",
+      w: 6,
+      h: 2,
+      permissions: ["experiments:read"],
+      config: %{"limit" => {:int, 1, 20}}
+    },
+    %{
+      key: "flags.recent_changes",
+      area: "flags",
+      w: 6,
+      h: 2,
+      permissions: ["flags:read"],
+      config: %{"limit" => {:int, 1, 20}}
+    },
+    %{
+      key: "flags.stale",
+      area: "flags",
+      w: 6,
+      h: 2,
+      permissions: ["flags:read"],
+      config: %{"limit" => {:int, 1, 20}}
+    },
+    %{key: "revenue.movements", area: "revenue", w: 12, h: 4, config: %{"limit" => @limit}}
   ]
+  # web and revenue widgets read insights:read Ops (insights.web, revenue.query)
+  @widgets Enum.map(@widgets, &Map.put_new(&1, :permissions, ["insights:read"]))
   @by_key Map.new(@widgets, &{&1.key, &1})
+
+  @doc "Every KPI metric key."
+  @spec kpis() :: [String.t()]
+  def kpis, do: @kpi_keys
 
   @doc "Every widget with its config as a JSON schema and the permissions it needs (any one of them)."
   @spec all() :: [map]

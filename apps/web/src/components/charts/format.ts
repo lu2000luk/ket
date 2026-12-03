@@ -26,6 +26,20 @@ export function fmtMicros(micros: number | null | undefined, currency = "USD"): 
   }
 }
 
+/** Money in micros, compact for narrow columns and axes ($19.8K). */
+export function fmtMicrosCompact(micros: number, currency = "USD"): string {
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency,
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(micros / 1e6);
+  } catch {
+    return `${fmtCompact(micros / 1e6)} ${currency}`;
+  }
+}
+
 /** The axis/tooltip formatter of a chart's value format (SQL chart options). percent: a 0..1 ratio; duration:
  * seconds; currency: whole units of `currency`. */
 export function valueFormat(

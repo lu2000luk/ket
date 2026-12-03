@@ -1,4 +1,4 @@
-// `/revenue` (01 §1 revenue analytics, 02 §7.8): `revenue.query` metrics — MRR and its movements, cash revenue,
+// `/revenue/explore` (#285 made `/revenue` a view, this is its "Explore"; 01 §1 revenue analytics, 02 §7.8): `revenue.query` metrics — MRR and its movements, cash revenue,
 // trial conversion, LTV cohorts, revenue per Ket cohort and the combined dashboard — with a measure picker, a
 // breakdown, user/cohort filters and amounts in the env's reporting currency (`revenue_settings.get`).
 
@@ -26,7 +26,7 @@ import type { DateRange, InsightFilter, QueryMeta } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 
-export const Route = createFileRoute("/$org/$project/$env/revenue")({ component: Revenue });
+export const Route = createFileRoute("/$org/$project/$env/revenue/explore")({ component: Revenue });
 
 const METRICS = [
   "dashboard",
@@ -278,7 +278,7 @@ function Movements({
 }
 
 function Revenue() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const vocab = useVocab(project, env);
   const [metric, setMetric] = useState<Metric>("dashboard");
   const [range, setRange] = useState<DateRange>({ from: "-12M" });
@@ -355,7 +355,14 @@ function Revenue() {
 
   return (
     <Page>
-      <PageHeader title={t("revenue.title")} description={t("revenue.in_currency", { currency })} />
+      <PageHeader
+        breadcrumb={[
+          { label: t("revenue.title"), href: `/${org.slug}/${project.slug}/${env.slug}/revenue` },
+          { label: t("views.explore") },
+        ]}
+        title={t("views.explore")}
+        description={t("revenue.in_currency", { currency })}
+      />
 
       <section className="flex flex-col gap-3" aria-label={t("web.controls")}>
         <div className="flex flex-wrap items-end gap-3">

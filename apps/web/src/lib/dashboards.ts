@@ -82,6 +82,10 @@ export interface Dashboard {
   variables: DashboardVariables;
   /** owner item 3n */
   icon?: IconSpec | null;
+  /** visible to its creator only (15 §5.1) */
+  private?: boolean;
+  /** pinned in everyone's sidebar (15 §5.7) */
+  sidebar?: { pinned?: boolean; position?: number } | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

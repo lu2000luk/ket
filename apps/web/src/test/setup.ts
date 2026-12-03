@@ -14,3 +14,6 @@ afterEach(() => {
   localStorage.clear();
   document.documentElement.className = "";
 });
+
+// happy-dom's IntersectionObserver never reports an entry: without one, lazy views ask for every tile at once
+delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;

@@ -3,6 +3,7 @@ defmodule Ket.Ops.Reports.Report do
   # the scheduled report (`rpt_`), its runs (`rpr_`) and the shared schemas of `reports.*` (02 §10.9, §15)
   require OpenApiSpex
   alias Ket.Insights.{ReportRun, Reports}
+  alias Ket.Ops.Dashboards.Dashboard
   alias Ket.Ops.Reports.Runner
   alias Ket.Tenancy
   alias OpenApiSpex.Schema
@@ -222,6 +223,27 @@ defmodule Ket.Ops.Reports.Report do
       )
 
   @doc false
+  # a report of another member's private dashboard would mail it out (15 §5.1)
+  def dashboard_reachable(actor, t, %{source: %{} = source}) do
+    case source["dashboard"] || source[:dashboard] do
+      id when is_binary(id) ->
+        case Dashboard.fetch(actor, t.project_id, id) do
+          {:ok, _} ->
+            :ok
+
+          _ ->
+            {:error,
+             Ket.Error.new(:invalid_input, "dashboard #{id} is not a dashboard of this project")}
+        end
+
+      _ ->
+        :ok
+    end
+  end
+
+  def dashboard_reachable(_actor, _t, _attrs), do: :ok
+
+  @doc false
   # the schedule check and the next occurrence, in the project's timezone by default
   def scheduled(attrs, target, now \\ DateTime.utc_now()) do
     case attrs do
@@ -361,7 +383,8 @@ defmodule Ket.Ops.Reports.Create do
     t = opts[:target]
     attrs = input |> Ket.Op.params() |> Map.delete(:env_id)
 
-    with {:ok, attrs} <- Report.scheduled(attrs, t),
+    with :ok <- Report.dashboard_reachable(actor, t, attrs),
+         {:ok, attrs} <- Report.scheduled(attrs, t),
          {:ok, r} <- Reports.create(t.project_id, t.env_id, attrs, actor.id) do
       {:ok, Report.render(r), %{name: [nil, r.name]}}
     end
@@ -433,7 +456,7 @@ defmodule Ket.Ops.Reports.Update do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     t = opts[:target]
 
     attrs =
@@ -442,7 +465,8 @@ defmodule Ket.Ops.Reports.Update do
       |> Map.drop([:env_id, :id])
       |> Map.merge(Ket.Op.nulls(opts, [:description]))
 
-    with {:ok, old} <- Reports.get(t.env_id, input.id),
+    with :ok <- Report.dashboard_reachable(actor, t, attrs),
+         {:ok, old} <- Reports.get(t.env_id, input.id),
          {:ok, attrs} <- Report.scheduled(attrs, t),
          attrs = resumed(attrs, old),
          {:ok, r} <- Reports.update(t.env_id, input.id, attrs) do

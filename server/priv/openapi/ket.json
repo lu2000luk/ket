@@ -13935,6 +13935,16 @@
             "x-struct": null,
             "x-validate": null
           },
+          "shape": {
+            "description": "page: the whole page; band: at most 2 rows of tiles above an area's list",
+            "enum": [
+              "page",
+              "band"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "source": {
             "description": "whose layout this is: the caller's own, the project's shared one, or Ket's default",
             "enum": [
@@ -13983,7 +13993,7 @@
             "x-validate": null
           },
           "view_key": {
-            "description": "the view (`overview`)",
+            "description": "the view (`overview`, `web`, `ai`, ...)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -15080,8 +15090,22 @@
             "x-struct": null,
             "x-validate": null
           },
+          "private": {
+            "description": "only its owner (the creator) lists and opens it",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "project_id": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sidebar": {
+            "additionalProperties": true,
+            "description": "{pinned, position}: pinned in everyone's sidebar",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -22145,6 +22169,15 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "shape": {
+                  "enum": [
+                    "page",
+                    "band"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "source": {
                   "enum": [
                     "personal",
@@ -24460,6 +24493,64 @@
         "title": "AiAlias",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Alias",
+        "x-validate": null
+      },
+      "DashboardsRunOutput": {
+        "properties": {
+          "groups": {
+            "additionalProperties": true,
+            "description": "by group id: {op, input (the call's input), status: done (result, stale, cached, computed_at) | failed (error) | running (query_id: poll insights.query_result)}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden_tiles": {
+            "description": "tiles left out because the caller may not read their data",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the `dsh_` row (null for a default view)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "description": "each tile's id and the groups holding its data; error when it cannot run",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variables": {
+            "additionalProperties": true,
+            "description": "the variables applied",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "view_key": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "tiles",
+          "groups",
+          "hidden_tiles"
+        ],
+        "title": "DashboardsRunOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Run.Output",
         "x-validate": null
       },
       "AiSatisfactionEvaluateOutput": {
@@ -36246,7 +36337,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -38125,7 +38218,7 @@
                   },
                   "tile": {
                     "additionalProperties": true,
-                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -38156,7 +38249,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -39320,7 +39415,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -50405,7 +50502,7 @@
     "/api/v1/environments/{env_id}/web": {
       "post": {
         "callbacks": {},
-        "description": "Web analytics of one environment over `date_range` (as in `insights.query`): `overview` (visitors,\npageviews, sessions, bounce rate, avg session duration s), `series` per `interval`, `tables` of the top\n`limit` (default 10): pages, outbound links, 404 pages (title has 404 / not found) and per session entry\nand exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen\nsize, country, region, city, language, hostname; `vitals` (LCP INP CLS FCP TTFB p50-p99, ratings, per\npage) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight\nfilters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path\nglob) add conversions to the overview and session tables. `bots`: exclude/include/only.\n`compare: \"previous_period\"` repeats every tile for the previous period. `refresh` skips the cache.\n",
+        "description": "Web analytics of one environment over `date_range` (as in `insights.query`): `overview` (visitors,\npageviews, sessions, bounce rate, avg session duration s), `series` per `interval`, `tables` of the top\n`limit` (default 10): pages, outbound links, 404 pages (title has 404 / not found) and per session entry\nand exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen\nsize, country, region, city, language, hostname; `vitals` (LCP INP CLS FCP TTFB p50-p99, ratings, per\npage) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight\nfilters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path\nglob) add conversions to the overview and session tables. `bots`: exclude/include/only.\n`compare: \"previous_period\"` repeats every tile for the previous period. `sections` computes only those\nparts. `refresh` skips the cache.\n",
         "operationId": "insights.web",
         "parameters": [
           {
@@ -50646,6 +50743,31 @@
                     "description": "Skip the result cache read and store the new result (default false)",
                     "nullable": true,
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sections": {
+                    "description": "only these parts (default all): a dashboard tile asks for what it draws",
+                    "items": {
+                      "enum": [
+                        "overview",
+                        "series",
+                        "pages",
+                        "tables",
+                        "vitals",
+                        "engagement",
+                        "outbound",
+                        "not_found",
+                        "goals"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "nullable": true,
+                    "type": "array",
+                    "uniqueItems": true,
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -53386,7 +53508,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -71508,6 +71632,202 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/dashboards/{id}/run": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the tiles of a dashboard (`id`: dsh_ id) or a view (`id`: a view key such as overview or web) in this\nenvironment in one request and returns their data: each tile names the groups holding its data, and each\ngroup is one Op call (identical calls are shared; every web widget is one insights.web call) with its\nresult. Groups not done within wait_ms come back running with a query_id for insights.query_result. With\nswr (default for views) an expired cached result returns at once as stale: true and refreshes in the\nbackground. `tile_ids` runs only those tiles; `variables` override the saved ones. Tiles the caller may not\nread are left out (hidden_tiles).\n",
+        "operationId": "dashboards.run",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): where the tiles run",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): where the tiles run",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "refresh": {
+                    "description": "skip every cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "swr": {
+                    "description": "return an expired cached result at once (stale: true) and refresh it; default true for views",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tile_ids": {
+                    "description": "only these tiles (the ones in view first); default every tile",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "over the saved variables: range (\"7d\"), date_from/date_to, interval, filters, params",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wait_ms": {
+                    "description": "how long to wait for results before returning handles (default 1500)",
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.Run.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the Overview: one group done from cache, one still running, one failed",
+                    "value": {
+                      "groups": {
+                        "g1": {
+                          "cached": true,
+                          "computed_at": "2026-03-01T10:00:00.000Z",
+                          "op": "events.volume",
+                          "result": {
+                            "rows": [
+                              {
+                                "count": 42,
+                                "event": "signup",
+                                "users": 30
+                              }
+                            ]
+                          },
+                          "stale": false,
+                          "status": "done"
+                        },
+                        "g2": {
+                          "op": "ai_spend.query",
+                          "query_id": "qry_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                          "status": "running"
+                        },
+                        "g3": {
+                          "error": {
+                            "code": "forbidden",
+                            "message": "missing permission issues:read"
+                          },
+                          "op": "issues.list",
+                          "status": "failed"
+                        }
+                      },
+                      "hidden_tiles": 1,
+                      "id": null,
+                      "tiles": [
+                        {
+                          "groups": [
+                            "g1",
+                            "g2"
+                          ],
+                          "id": "kpis"
+                        },
+                        {
+                          "groups": [
+                            "g3"
+                          ],
+                          "id": "top_issues"
+                        }
+                      ],
+                      "variables": {
+                        "range": "7d"
+                      },
+                      "view_key": "overview"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsRunOutput"
+                }
+              }
+            },
+            "description": "Run a dashboard's tiles"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a dashboard's tiles",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "overview"
+            },
+            "note": "the Overview: one group done from cache, one still running, one failed"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/handlers": {
       "get": {
         "callbacks": {},
@@ -80820,12 +81140,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -80861,6 +81181,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -80945,7 +81266,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else\nthe project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a\nbuilt-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller\nmay not read are left out and counted in `hidden_tiles`. Change it with dashboards.view_save.\n",
+        "description": "Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else\nthe project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a\nbuilt-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller\nmay not read are left out and counted in `hidden_tiles`. A `band` view (shape) holds at most 2 rows of tiles.\nChange it with dashboards.view_save.\n",
         "operationId": "dashboards.view",
         "parameters": [
           {
@@ -80961,12 +81282,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -80998,6 +81319,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -81094,12 +81416,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -81151,7 +81473,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -81193,6 +81515,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -92769,7 +93092,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -92884,7 +93209,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -92955,7 +93282,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or\nvariables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n",
+        "description": "Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or\nvariables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n`private` (true: only the caller sees it) and `sidebar` (pin for everyone, insights:admin; null unpins).\n",
         "operationId": "dashboards.update",
         "parameters": [
           {
@@ -93066,10 +93393,39 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sidebar": {
+                    "additionalProperties": false,
+                    "description": "pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins",
+                    "nullable": true,
+                    "properties": {
+                      "pinned": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "description": "order in the group",
+                        "maximum": 999,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -93109,7 +93465,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -116141,7 +116499,7 @@
     "/api/v1/projects/{project_id}/dashboards": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. `q` searches name and description; `total` counts the matches.\n",
+        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. `q` searches name and description; `total` counts the matches. The caller's\nprivate dashboards are listed, other members' are not. `pinned: true` returns the sidebar's pinned dashboards.\n",
         "operationId": "dashboards.list",
         "parameters": [
           {
@@ -116183,6 +116541,18 @@
             }
           },
           {
+            "description": "true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored)",
+            "in": "query",
+            "name": "pinned",
+            "required": false,
+            "schema": {
+              "description": "true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "search: case-insensitive substring of the name or description",
             "in": "query",
             "name": "q",
@@ -116212,7 +116582,9 @@
                           "hidden_tiles": 0,
                           "id": "dsh_01h455vb4pex5vsknk084sn02q",
                           "name": "Growth",
+                          "private": false,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "sidebar": null,
                           "tiles": [
                             {
                               "h": 3,
@@ -116290,7 +116662,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n",
+        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n`private: true` keeps it to the caller; `sidebar: {\"pinned\": true}` pins it for everyone (insights:admin).\n",
         "operationId": "dashboards.create",
         "parameters": [
           {
@@ -116382,10 +116754,39 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sidebar": {
+                    "additionalProperties": false,
+                    "description": "pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins",
+                    "nullable": true,
+                    "properties": {
+                      "pinned": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "description": "order in the group",
+                        "maximum": 999,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -116428,7 +116829,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -136887,7 +137290,7 @@
     "/api/v1/projects/{project_id}/views": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's views (built-in pages whose layout is a dashboard, such as the Overview) with whose layout\nthe caller sees (`source`: personal, project or default) and whether Ket ships a newer default layout. Read one\nwith dashboards.view.\n",
+        "description": "Lists the project's views (built-in pages whose layout is a dashboard: the Overview, web analytics, AI, AI\nspend and revenue pages, and the bands above the issues, releases, feedback, experiments and flags lists) with\ntheir `shape` (page or band), whose layout the caller sees (`source`: personal, project or default) and\nwhether Ket ships a newer default layout. Read one with dashboards.view.\n",
         "operationId": "dashboards.views",
         "parameters": [
           {
@@ -136915,6 +137318,7 @@
                         {
                           "name": "Overview",
                           "project_customized": false,
+                          "shape": "page",
                           "source": "default",
                           "update_available": false,
                           "updated_at": null,

@@ -11,7 +11,11 @@ import {
   Ellipsis,
   House,
   ListFilter,
+  Lock,
+  LockOpen,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   RefreshCw,
   Save,
@@ -25,6 +29,7 @@ import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
+import { RunProvider } from "@/components/dashboards/view-run";
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { insightHref } from "@/components/insights/area";
@@ -194,6 +199,25 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     },
     onError: (e) => toast.error(e),
   });
+  // 15 §5.7: shared pins (everyone's sidebar, insights:admin) and private dashboards (the caller only)
+  const share = useOpMutation<Dashboard>("dashboards.update", {
+    onSuccess: (saved, input) => {
+      onSaved(saved);
+      void qc.invalidateQueries({ queryKey: ["dashboards.list"] });
+      toast.success(
+        t(
+          "sidebar" in input
+            ? input.sidebar
+              ? "views.pinned_everyone"
+              : "views.unpinned_everyone"
+            : input.private
+              ? "views.made_private"
+              : "views.made_shared",
+        ),
+      );
+    },
+    onError: (e) => toast.error(e),
+  });
   const del = useOpMutation("dashboards.delete", {
     onSuccess: () => {
       toast.success(t("dash.deleted"));
@@ -264,6 +288,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         description={d.description ?? undefined}
         meta={
           <>
+            {d.private && <Badge variant="secondary">{t("views.private")}</Badge>}
+            {d.sidebar?.pinned && <Badge variant="secondary">{t("views.pinned")}</Badge>}
             <span>{t("dash.n_tiles", { n: d.tiles.length })}</span>
             <time dateTime={d.updated_at} title={formatDateTime(d.updated_at)}>
               {t("dash.updated_ago", { ago: formatAgo(d.updated_at) })}
@@ -339,6 +365,31 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                       <Pencil aria-hidden />
                       {t("dash.rename")}
                     </MenuItem>
+                    {can(project, "insights:admin") && !d.private && (
+                      <MenuItem
+                        onClick={() =>
+                          share.mutate({
+                            project_id: project.id,
+                            id: d.id,
+                            sidebar: d.sidebar?.pinned ? null : { pinned: true },
+                          })
+                        }
+                      >
+                        {d.sidebar?.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+                        {t(d.sidebar?.pinned ? "views.unpin_everyone" : "views.pin_everyone")}
+                      </MenuItem>
+                    )}
+                    {/* a pinned dashboard is everyone's: unpin it first */}
+                    {(d.private || !d.sidebar?.pinned) && (
+                      <MenuItem
+                        onClick={() =>
+                          share.mutate({ project_id: project.id, id: d.id, private: !d.private })
+                        }
+                      >
+                        {d.private ? <LockOpen aria-hidden /> : <Lock aria-hidden />}
+                        {t(d.private ? "views.make_shared" : "views.make_private")}
+                      </MenuItem>
+                    )}
                     {can(project, "insights:admin") && (
                       <MenuItem
                         onClick={() =>
@@ -389,51 +440,58 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
           />
         </div>
       ) : (
-        <section
-          aria-label={t("dash.tiles")}
-          className="grid grid-cols-12 lg:auto-rows-(--row)"
-          style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
+        <RunProvider
+          envId={env.id}
+          id={d.id}
+          tileIds={d.tiles.filter((x) => x.type === "widget").map((x) => x.id)}
+          variables={{ range, ...(interval ? { interval } : {}), filters }}
         >
-          {d.tiles.map((tile, i) => {
-            const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
-            return (
-              <DashboardTile
-                key={tile.id}
-                tile={tile}
-                insight={ins}
-                insightsLoading={insights.isPending}
-                href={ins ? insightHref(base, ins) : undefined}
-                ctx={ctx}
-                actions={{
-                  canWrite,
-                  first: i === 0,
-                  last: i === d.tiles.length - 1,
-                  onResize: (size) =>
-                    relayout(
-                      d.tiles.map((x) =>
-                        x.id === tile.id
-                          ? {
-                              ...x,
-                              ...(x.type === "stat"
-                                ? { w: SIZES[size].w, h: Math.min(SIZES[size].h, 2) }
-                                : SIZES[size]),
-                            }
-                          : x,
+          <section
+            aria-label={t("dash.tiles")}
+            className="grid grid-cols-12 lg:auto-rows-(--row)"
+            style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
+          >
+            {d.tiles.map((tile, i) => {
+              const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
+              return (
+                <DashboardTile
+                  key={tile.id}
+                  tile={tile}
+                  insight={ins}
+                  insightsLoading={insights.isPending}
+                  href={ins ? insightHref(base, ins) : undefined}
+                  ctx={ctx}
+                  actions={{
+                    canWrite,
+                    first: i === 0,
+                    last: i === d.tiles.length - 1,
+                    onResize: (size) =>
+                      relayout(
+                        d.tiles.map((x) =>
+                          x.id === tile.id
+                            ? {
+                                ...x,
+                                ...(x.type === "stat"
+                                  ? { w: SIZES[size].w, h: Math.min(SIZES[size].h, 2) }
+                                  : SIZES[size]),
+                              }
+                            : x,
+                        ),
                       ),
-                    ),
-                  onMove: (by) => relayout(move(d.tiles, i, by)),
-                  onRemove: () => remove(tile, i),
-                  onEditText: () => setDialog({ text: tile }),
-                  onEditAction: () => setDialog({ action: tile }),
-                  onEditChart:
-                    canWrite && tile.type === "insight" && ins?.query.kind === "sql"
-                      ? () => setDialog({ chart: tile })
-                      : undefined,
-                }}
-              />
-            );
-          })}
-        </section>
+                    onMove: (by) => relayout(move(d.tiles, i, by)),
+                    onRemove: () => remove(tile, i),
+                    onEditText: () => setDialog({ text: tile }),
+                    onEditAction: () => setDialog({ action: tile }),
+                    onEditChart:
+                      canWrite && tile.type === "insight" && ins?.query.kind === "sql"
+                        ? () => setDialog({ chart: tile })
+                        : undefined,
+                  }}
+                />
+              );
+            })}
+          </section>
+        </RunProvider>
       )}
 
       <InsightPickerDialog

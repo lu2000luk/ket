@@ -10,6 +10,7 @@ defmodule Ket.Ops.Dashboards.RunAction do
   alias Ket.Error
   alias Ket.Insights.Dashboards
   alias Ket.Insights.Dashboards.Action
+  alias Ket.Ops.Dashboards.Dashboard
   alias Ket.Scripts.Dispatch
 
   defmodule Input do
@@ -110,7 +111,7 @@ defmodule Ket.Ops.Dashboards.RunAction do
     t = opts[:target]
 
     with :ok <- readable(actor, t),
-         {:ok, d} <- Dashboards.get(t.project_id, input.id),
+         {:ok, d} <- Dashboard.fetch(actor, t.project_id, input.id),
          {:ok, action} <- action(d, input.tile_id),
          {:ok, args} <- Action.args(action, stringify(input.params || %{})) do
       {:ok, Keyword.put(opts, :result, run_job(t.env_id, d, input.tile_id, action, args))}
