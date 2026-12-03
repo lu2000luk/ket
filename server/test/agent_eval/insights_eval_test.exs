@@ -16,6 +16,13 @@ defmodule Ket.AgentEval.InsightsTest do
   # `sql.estimate` answer from the case's `tool_replay` (a list one call at a time, `$error` an error), builder state
   # is cast and printed for real. Graded: status, the query (and that it parses as KetQL), dialect, validated,
   # repaired, estimates, builder state, explanation ranges, escalation and the hand-off text.
+  #
+  # #295 (15 §8.2, §8.3): bench/agent-evals/cases/sql_helper, a helper run (`agent.runs_create` with a `sql` or
+  # `query_builder` workspace) whose turns replay from the cassette and whose `sql.query` calls replay from
+  # `tool_replay`; the harness answers each `workspace_propose` card with the case's `decisions` in turn
+  # (`agent.proposals_decide`). Graded: run status and mode, tools, refusals, proposal inputs (and the KetQL a builder
+  # state builds), how each card was resolved, what given calls returned to the model, blocks, the answer text and
+  # that nothing was saved.
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
@@ -29,7 +36,8 @@ defmodule Ket.AgentEval.InsightsTest do
   @cases Path.expand("../../../bench/agent-evals/cases/insights", __DIR__)
   @sql_cases Path.expand("../../../bench/agent-evals/cases/insights_sql", __DIR__)
   @assist_cases Path.expand("../../../bench/agent-evals/cases/sql_assist", __DIR__)
-  @case_files for dir <- [@cases, @sql_cases, @assist_cases],
+  @helper_cases Path.expand("../../../bench/agent-evals/cases/sql_helper", __DIR__)
+  @case_files for dir <- [@cases, @sql_cases, @assist_cases, @helper_cases],
                   f <- dir |> Path.join("*.json") |> Path.wildcard() |> Enum.sort(),
                   do: f
   for f <- @case_files, do: @external_resource(f)
@@ -156,16 +164,23 @@ defmodule Ket.AgentEval.InsightsTest do
 
   @stopped [:completed, :awaiting_approval, :awaiting_input, :failed, :stopped_limit, :cancelled]
 
-  # the escalated run, once it stops working (07 §5.10 SQL and transform path)
-  defp grade_run(c, actor, %{"run_id" => run_id}, expect) do
-    run = await(run_id, @stopped)
+  # the escalated run (07 §5.10 SQL and transform path) or the helper run (15 §8.2), once it stops working and the
+  # case's decisions are made
+  defp grade_run(c, actor, out, kase) do
+    expect = kase["expect"]
+
+    run =
+      decide_all(c, actor, await(out["run_id"] || out["id"], @stopped), kase["decisions"] || [])
+
     assert to_string(run.status) == expect["run_status"], inspect(run.error)
+    run_id = run.id
     if m = expect["mode"], do: assert(to_string(run.mode) == m)
 
     evs = Store.events(run_id, 0, 1_000)
     grade_tools(evs, expect)
     grade_blocks(c, actor, run_id, evs, expect)
     grade_proposals(evs, expect)
+    grade_resolved(evs, expect)
 
     text = evs |> payloads("text.done") |> Enum.map_join("\n", & &1["text"])
     for s <- expect["text_contains"] || [], do: assert(text =~ s, text)
@@ -213,6 +228,44 @@ defmodule Ket.AgentEval.InsightsTest do
 
     if pi = expect["proposal_inputs"],
       do: assert(subset?(pi, Enum.map(proposals, & &1["input"])), inspect(proposals))
+  end
+
+  # the member's answers to the run's cards, in turn: each decides the first pending one
+  defp decide_all(_c, _actor, run, []), do: run
+
+  defp decide_all(c, actor, %{status: :awaiting_approval} = run, [d | rest]) do
+    [id | _] = for %{"status" => "pending"} = p <- run.pending["calls"], do: p["proposal_id"]
+    d = if is_binary(d), do: %{"decision" => d}, else: d
+
+    assert {:ok, _} =
+             Ops.run(
+               "agent.proposals_decide",
+               actor,
+               Map.merge(d, %{"env_id" => c.env.id, "run_id" => run.id, "proposal_id" => id})
+             )
+
+    decide_all(c, actor, await(run.id, @stopped), rest)
+  end
+
+  defp decide_all(_c, _actor, run, left),
+    do: flunk("run #{run.status} with #{length(left)} decision(s) left: #{inspect(run.error)}")
+
+  defp grade_resolved(evs, expect) do
+    if r = expect["resolved"],
+      do: assert(Enum.map(payloads(evs, "proposal.resolved"), & &1["status"]) == r)
+
+    inputs = for %{"proposal" => p} <- payloads(evs, "proposal.created"), do: p["input"]
+
+    for s <- expect["proposal_query_contains"] || [],
+        do: assert(Enum.any?(inputs, &(is_binary(&1["query"]) and &1["query"] =~ s)), s)
+
+    tool_of = Map.new(payloads(evs, "tool.start"), &{&1["call_id"], &1["tool"]})
+
+    for %{"tool" => tool, "nth" => n, "contains" => s} <- expect["results_contain"] || [] do
+      results = for p <- payloads(evs, "tool.result"), tool_of[p["call_id"]] == tool, do: p
+      assert %{"content" => content} = Enum.at(results, n), "#{tool} result #{n}"
+      assert content =~ s, content
+    end
   end
 
   # subscribe, then read: events are persisted before they are broadcast, so nothing is missed
@@ -297,9 +350,10 @@ defmodule Ket.AgentEval.InsightsTest do
         "insights.ask" -> grade_ask(out, kase["expect"])
         "insights.summarize" -> grade_summarize(out, kase["expect"])
         "sql.assist" -> grade_assist(out, kase["expect"])
+        "agent.runs_create" -> :ok
       end
 
-      if kase["expect"]["run_status"], do: grade_run(c, actor, out, kase["expect"])
+      if kase["expect"]["run_status"], do: grade_run(c, actor, out, kase)
 
       if n = kase["expect"]["model_calls"], do: assert(model_calls() == n)
     end
