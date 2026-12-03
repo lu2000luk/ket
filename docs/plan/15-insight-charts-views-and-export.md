@@ -177,9 +177,22 @@ Built in SVG (≤ 2 208 cells), inside `ChartFrame` like every chart.
 - **Narrow**: below 480 px of tile width the grid transposes (hours as rows, days as columns) and the marginals swap; below 300 px marginals hide. Reduced motion changes nothing (no motion is used).
 - **Tiles**: an `insight`/`query` tile draws the chart at its size; a `stat` tile of this kind shows the summary line and the peak cell's value.
 
+**As built (#281).** `components/charts/time-heatmap.tsx` draws the grid; the display model is pure in `lib/insights/time-heatmap.ts` (week info, rotation, labels, colour level, cell text, summary phrasing), fixtures for every summary rule and grid in `time-heatmap.fixtures.ts` (Vitest and the screenshot harness). Differences from the text above:
+
+- Three stacked SVGs (column bars, the grid with row labels and totals, hour ticks) inside one sideways scroll pane; the grid part scrolls vertically above 31 rows, so the ticks stay in view (the "sticky" ticks). The tooltip sits outside the scroll panes.
+- Colours mix in OKLab (`color-mix(in oklab, …)`), as `HeatGrid` does: `--muted` is achromatic, and an OKLCH mix with a hue of 0 detours through red.
+- Locale: UI text stays English (`t()`, R-12); the week's first day, weekend and the hour cycle come from `navigator.language` (`Intl.Locale#getWeekInfo`, fallback Monday and Sat/Sun). The client sends that weekend as `time_heatmap.weekend` when it is not Sat/Sun, and the viewer zone as `date_range.timezone`, both at send time only (`withViewer`), never into the saved AST or `?q=`.
+- Calendars are re-bucketed into the display week (a Sunday-first locale gets Sunday columns from the server's ISO weeks); the table view reads weeks × weekdays.
+- Transposition below 480 px applies to `weekday_hour`, `monthday_hour` and `calendar`, and only once the columns would drop under the 10 px cell (a 470 px punch card keeps its 24 columns); `date_hour` is already dates × hours (tall, narrow). In a tile the cells also shrink (to 10 px) to fit the tile's height; rows that still do not fit scroll inside the grid, and tick labels that would overlap are skipped.
+- Tooltip units: "events", "users" or "sessions" for the counting maths, the number alone for property maths and SQL values. Keyboard: arrows, Home/End (Ctrl for the grid's corners), PageUp/PageDown (first/last row), Escape hides the tooltip; the focused cell gets a 2 px ring stroke.
+- The SQL editor's browser-bucketed `time_heatmap` viz (`x` timestamp, optional `y`) draws through the same component, with peak facts computed in the browser (`peakFacts`: sparse, else peak and band); a saved SQL insight's server shape (`insights.run` `time_heatmap`) is drawn as is.
+- Dashboards keep a tile's segment in `?seg.<tileId>=` (the dashboard route keeps `seg.*` keys); other pages keep it in the tile's state. A `stat` tile shows the first segment's peak cell value with the summary line as its footer.
+
 ### 3.10 Builder
 
 A "Time heatmap" kind tab: one series row (`Any event` first in the event picker, measure), axes, aggregate (Total / Average per occurrence), time zone (Project / Viewer / pick), week start (Locale / Monday / Sunday / Saturday), colour scale, segments (name + filters + bots, "Add bots segment" preset, ≤ 6, drag to reorder), marginals and summary switches. The AST stays in `?q=` as for every kind.
+
+**As built (#281).** The kind is an entry of the builder's kind menu (`KINDS`), its options in `components/insights/time-heatmap-options.tsx`. The series editor offers `$any` first and only the maths of §3.2; `interval` is never sent. A picked zone is free text with the `Intl.supportedValuesOf("timeZone")` suggestions. Segments reorder by drag handle or arrow keys (`useReorder`); "Add bots segment" adds "All traffic" first when the list is empty and hides once a bots-only segment exists. The builder flags a `date_hour` range over 92 days and a `calendar` over 3 years before running.
 
 ## 4. Other chart types
 

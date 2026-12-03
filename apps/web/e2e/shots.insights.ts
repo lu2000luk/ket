@@ -1,5 +1,6 @@
 // Screenshot fixtures of the insights area (insights list, builder, dashboards, SQL editor): a project with saved
 // trends, funnel, retention and SQL insights and a growth dashboard. Deterministic (no randomness).
+import * as HEAT from "../src/components/charts/time-heatmap.fixtures";
 import type { Fixture, Shot } from "./shots.manifest";
 
 const DAY = 86_400;
@@ -183,6 +184,24 @@ const QUERIES: Record<string, Record<string, unknown>> = {
     series: [{ event: "signup_completed" }, { event: "$pageview" }],
     date_range: { from: "-90d" },
   },
+  ins_heat: {
+    kind: "time_heatmap",
+    series: [{ event: "$any", math: "total" }],
+    date_range: { from: "-28d" },
+    time_heatmap: {
+      axes: "weekday_hour",
+      segments: [
+        { key: "all", label: "All traffic" },
+        { key: "bots", label: "Bots", bots: "only" },
+      ],
+    },
+  },
+  ins_cal: {
+    kind: "time_heatmap",
+    series: [{ event: "signup_completed", math: "total" }],
+    date_range: { from: "-180d" },
+    time_heatmap: { axes: "calendar" },
+  },
   ins_plans: {
     kind: "sql",
     dialect: "ketql",
@@ -208,6 +227,8 @@ const NAMES: Record<string, [string, string | null, number]> = {
   ins_share_gauge: ["Pageviews vs target", null, 340],
   ins_funnel: ["Pricing → purchase funnel", "Where visitors drop off on the way to paying", 1440],
   ins_retention: ["Week-1 retention", "Users who come back after signing up", 4300],
+  ins_heat: ["When traffic arrives", null, 300],
+  ins_cal: ["Signups per day", null, 700],
   ins_plans: ["Purchases by plan", "KetQL over the events view", 9000],
   ins_revenue: ["Revenue (30 days)", null, 20_000],
 };
@@ -225,8 +246,17 @@ export const insightRows = Object.entries(QUERIES).map(([id, query]) => ({
 }));
 const insight = (id: string) => insightRows.find((i) => i.id === id);
 
+const HEAT_BY_AXES: Record<string, unknown> = {
+  weekday_hour: HEAT.punchCard,
+  monthday_hour: HEAT.monthday,
+  date_hour: HEAT.dateHour,
+  calendar: HEAT.calendar,
+};
+
 function query(input: Record<string, unknown>) {
   if (input.kind === "funnel") return funnel();
+  if (input.kind === "time_heatmap")
+    return HEAT_BY_AXES[String((input.time_heatmap as { axes?: string })?.axes)] ?? HEAT.punchCard;
   return trends(input);
 }
 
@@ -281,6 +311,14 @@ const shareTiles: typeof tiles = [
   { id: "t_bar_list", type: "insight", insight_id: "ins_share_bar_list", w: 6, h: 3 },
 ];
 
+const heatTiles: typeof tiles = [
+  { id: "t_peak", type: "stat", insight_id: "ins_heat", title: "Busiest hour", w: 3, h: 1 },
+  { id: "t_dau_n", type: "stat", insight_id: "ins_dau", title: "Daily active users", w: 3, h: 1 },
+  { id: "t_heat", type: "insight", insight_id: "ins_heat", w: 8, h: 3 },
+  { id: "t_heat_narrow", type: "insight", insight_id: "ins_heat", title: "Narrow", w: 4, h: 3 },
+  { id: "t_cal", type: "insight", insight_id: "ins_cal", w: 12, h: 3 },
+];
+
 export const dashboardRows = [
   {
     id: "dsh_growth",
@@ -325,6 +363,17 @@ export const dashboardRows = [
     created_by: "mem_1",
     created_at: ago(9_000),
     updated_at: ago(120),
+  },
+  {
+    id: "dsh_traffic",
+    project_id: "prj_app",
+    name: "Traffic",
+    description: null,
+    tiles: heatTiles,
+    variables: { range: "30d" },
+    created_by: "mem_1",
+    created_at: ago(30_000),
+    updated_at: ago(30),
   },
 ];
 
@@ -537,6 +586,30 @@ export const insightShots = (me: unknown): Shot[] => [
     area: "insights",
     name: "saved-funnel",
     route: `${BASE}/insights/ins_funnel`,
+    ops: insightsOps,
+  },
+  {
+    area: "insights",
+    name: "builder-time-heatmap",
+    route: `${BASE}/insights/new?kind=time_heatmap`,
+    ops: insightsOps,
+  },
+  {
+    area: "insights",
+    name: "saved-time-heatmap",
+    route: `${BASE}/insights/ins_heat`,
+    ops: insightsOps,
+    play: async (page) => {
+      // the tooltip of a busy cell (Monday afternoon)
+      const cell = page.getByRole("gridcell", { name: /^Mon (3:00\sPM|15:00)/ });
+      await cell.hover();
+      await page.waitForTimeout(200);
+    },
+  },
+  {
+    area: "insights",
+    name: "dashboard-time-heatmap",
+    route: `${BASE}/dashboards/dsh_traffic`,
     ops: insightsOps,
   },
   {

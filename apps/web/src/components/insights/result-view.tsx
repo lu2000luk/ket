@@ -18,6 +18,7 @@ import { Funnel } from "@/components/charts/funnel";
 import type { GaugeBand } from "@/components/charts/options";
 import { RetentionGrid } from "@/components/charts/retention-grid";
 import { edgeRows, Sankey } from "@/components/charts/sankey";
+import { TimeHeatmap } from "@/components/charts/time-heatmap";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,13 @@ interface Props {
   timeZone?: string;
   onCohort?: (choices: CohortChoice[]) => void;
   onExclude?: (row: CorrelationRow) => void;
+  /** time heatmaps: the series math ("4 events" in tooltips), the colour scale and the selected segment */
+  math?: string | null;
+  scale?: "sqrt" | "linear" | "log";
+  segment?: string;
+  onSegment?: (key: string) => void;
+  /** a tile's body height (time heatmaps fit their cells to it) */
+  height?: number;
 }
 
 const named = (s: { label: string; breakdown: string | null }) =>
@@ -88,6 +96,18 @@ export function ResultView(props: Props) {
       return <PathsView result={r} />;
     case "funnel_correlation":
       return <CorrelationView result={r} onExclude={props.onExclude} />;
+    case "time_heatmap":
+      return (
+        <TimeHeatmap
+          result={r}
+          label={t("insights.chart", { kind: t("kind.time_heatmap") })}
+          math={props.math}
+          scale={props.scale}
+          segment={props.segment}
+          onSegment={props.onSegment}
+          height={props.height}
+        />
+      );
     default:
       return null;
   }

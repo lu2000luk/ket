@@ -3,7 +3,7 @@
 // (until transforms run: its untransformed table), markdown text, or an action button that runs a script's job. Each tile loads, fails and retries on its own
 // (DESIGN.md "States": per-widget errors), and its menu opens, refreshes, resizes, moves and removes it.
 
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -56,6 +56,7 @@ import {
   withVariables,
 } from "@/lib/dashboards";
 import { type MessageKey, t } from "@/lib/i18n";
+import { hourCycle, summaryText, viewerLocale, viewerZone } from "@/lib/insights/time-heatmap";
 import type {
   FunnelResult,
   InsightQuery,
@@ -457,6 +458,7 @@ function AstTileBody({
   }, [insight.id, insight.updated_at, ctx.range, ctx.variables.interval, filtersKey, stat]);
   const result = useInsightQuery(ctx.envId, sent);
   useTick(tick, result.refresh);
+  const [segment, setSegment] = useTileSegment(tile.id);
 
   if (result.isError)
     return <QueryError error={result.error} retry={() => void result.refetch()} className="m-4" />;
@@ -476,8 +478,27 @@ function AstTileBody({
       timeZone={ctx.timeZone}
       fetching={result.isFetching}
       asTable={asTable}
+      math={(ast as InsightQuery).series?.[0]?.math}
+      segment={segment}
+      onSegment={setSegment}
     />
   );
+}
+
+/** A time heatmap tile's segment, kept in `?seg.<tileId>=` (15 §3.9) where the page keeps it. */
+function useTileSegment(id: string) {
+  const navigate = useNavigate();
+  const key = `seg.${id}`;
+  const value = useRouterState({
+    select: (s) => (s.location.search as Record<string, unknown>)[key],
+  });
+  const set = (seg: string) =>
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, [key]: seg }),
+      replace: true,
+    } as never);
+  return [typeof value === "string" ? value : undefined, set] as const;
 }
 
 /** An AST insight's result drawn in a tile (also the shared view's tiles, `/s/$token`). */
@@ -490,6 +511,9 @@ export function AstResult({
   timeZone,
   fetching,
   asTable,
+  math,
+  segment,
+  onSegment,
 }: {
   result: InsightResult;
   viz: Viz;
@@ -500,6 +524,10 @@ export function AstResult({
   fetching?: boolean;
   /** "View as table" from the tile menu */
   asTable?: boolean;
+  /** time heatmaps: the series math, and the segment shown (`?seg.<tileId>=` on dashboards) */
+  math?: string | null;
+  segment?: string;
+  onSegment?: (key: string) => void;
 }) {
   if (stat) return <AstStat label={label} result={r} />;
   const share = r.kind === "trends" && isShareViz(viz.type);
@@ -524,6 +552,10 @@ export function AstResult({
           result={r}
           viz={viz}
           timeZone={(r as { timezone?: string }).timezone ?? timeZone}
+          math={math}
+          segment={segment}
+          onSegment={onSegment}
+          height={height}
         />
       )}
     </div>
@@ -614,6 +646,18 @@ export function AstStat({ label, result: r }: { label: string; result: InsightRe
       />
     );
   }
+  if (r.kind === "time_heatmap") {
+    // the summary line and the peak cell's value (15 §3.9)
+    const seg = r.segments[0];
+    const peak = seg?.cells.reduce((m, c) => Math.max(m, c[2]), 0) ?? 0;
+    const line = summaryText(r, seg?.summary, {
+      cycle: hourCycle(viewerLocale()),
+      viewerZone: viewerZone(),
+    });
+    return (
+      <StatValue label={label} value={seg ? peak : null} hint={line ?? undefined} delta={false} />
+    );
+  }
   return <StatValue label={label} value={null} hint={t("dash.stat_unsupported")} />;
 }
 
@@ -626,6 +670,7 @@ export function StatValue({
   exact = fmtNumber,
   loading,
   hint,
+  delta,
 }: {
   label: string;
   value?: number | null;
@@ -635,6 +680,8 @@ export function StatValue({
   exact?: (n: number) => string;
   loading?: boolean;
   hint?: string;
+  /** false: no delta line (a value without a previous period) */
+  delta?: boolean;
 }) {
   return (
     <KpiCard
@@ -645,7 +692,14 @@ export function StatValue({
       format={format}
       exact={exact}
       loading={loading}
-      footer={hint && <span className="text-meta text-muted-foreground">{hint}</span>}
+      delta={delta}
+      footer={
+        hint && (
+          <span className="truncate text-meta text-muted-foreground" title={hint}>
+            {hint}
+          </span>
+        )
+      }
     />
   );
 }
