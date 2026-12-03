@@ -305,6 +305,8 @@ Evaluation: `Ket.Alerts.Jobs.Evaluate` (Oban cron, every minute, jobs role, one 
 
 Defaults shipped (seeded per instance, enabled, with no route until the owner picks a channel, so they show on `/admin/alerts` but notify nobody): the 01/08 §8.3 Prometheus alert set mirrored as Ket rules (WAL filling, analytics insert failing, Oban backlog, workerd restarts, disk low, backup stale) plus `script.error_rate > 10 %`, `ai.error_rate > 5 %`, `integration.failing`. Operators with Prometheus keep `deploy/prometheus/ket-rules.yaml` (#125); both can run.
 
+As built (#232): the rules engine is its own context `Ket.AlertRules` (rules `alr_`, incidents `inc_`, deliveries `ald_`, settings `als_`; `Ket.Alerts` keeps the senders) with `Ket.AlertRules.Jobs.Evaluate` (one global cron job) running **one analytics statement per rule** (ClickHouse SQL rewritten for DuckDB and Doris, goldens per dialect; `HAVING count() > 0` makes an empty window no data on every backend), not one per table and env. Catalog built: `script.{duration,errors,error_rate,timeouts,circuit_open}`, `ai.{error_rate,latency,spend}`, `ingest.warnings` (analytics); `ingest.{wal_fill,flush_lag}`, `disk.free_ratio`, `health.unready`, `analytics.errors`, `scripts.restarts`, `vm.memory` (node snapshots, `Ket.AlertRules.NodeMetrics`); `jobs.{backlog,oldest_age}`, `appdb.size`, `integration.failing`; event metrics from webhook events and telemetry (`export.failed`, `connector.failing`, `git_remote.failing`, `integration.failing`, `dsr.failed`, `script.quarantined`, `script.canary_rolled_back`, `flag.*`, `experiment.guardrail_breached`, `policy.halted`, `ai.budget.threshold`), resolved by their recovery event where one exists. Not built (their sources do not exist yet): `ingest.rejected`, `analytics.size`, `import.lag`, `otel.rejected`, `connector_query`, `backup.age`, `deploy.*`/`backup.*`/`budget.exceeded` events. Incidents use `org_id`/`project_id`/`env_id` (not `scope_*`), add `firing_at`, `last_eval_at`, `ok_count` and `transitions` (the flapping window) and are unique per open `(org_id, dedup_key)`. Defaults are seeded per org (not per instance) at the first evaluation.
+
 ### 4.3 Channels
 
 Existing senders unchanged in behaviour; new senders follow the same contract (`:ok | {:error, short}`, never the URL or token in errors, `Ket.Egress` guard, 10 s timeout):
@@ -329,6 +331,8 @@ Grafana OnCall OSS was put in maintenance mode on 2025-03-11 and archived on 202
 
 Per-integration rate limiting: one delivery at a time per integration (Oban partition by `integration_id`), backoff on 429 with `Retry-After`, the 08 §3.3 retry schedule capped at 1 h for alerts (an alert older than that is stale; the incident page shows the failed delivery).
 
+As built (#232): ntfy publishes JSON to the server root (`{topic, title, message, priority, tags, click, markdown}`) instead of headers; `script_job` enqueues the env's `jobs.run:<job>` like the crash `script` action. Retry-After is read as seconds (Discord: `X-RateLimit-Reset-After`); the Notify job snoozes for it. Oban (not Pro) has no partitions, so deliveries to one integration may overlap instead of running one at a time. Crash rule actions accept `{integration}` (or `{type: "integration", integration}`) and crash notifications open and resolve `crash_rule` incidents.
+
 ### 4.4 Routing, cooldown, dedup, resolve, quiet hours
 
 - **Routes.** A rule's `routes`, else the scope's default route list (`alert_settings` per org/project/env: `default_routes`, `quiet_hours`), else nothing (dashboard only). Each route: `integration`, `min_severity` (default `warning`), `notify_resolved` (default true for ops rules, false for crash rules, keeping 06 behaviour), optional `quiet_hours` override.
@@ -336,13 +340,19 @@ Per-integration rate limiting: one delivery at a time per integration (Oban part
 - **Cooldown.** `repeat_interval_s` re-notifies a still-firing incident (default 4 h; 0 never). A rule that resolves and fires again within 5 min reopens the same incident instead of creating a new one.
 - **Quiet hours.** `{tz, days: ["mon"…], from: "22:00", to: "07:00", mode: "suppress" | "defer", except_severity: ["critical"]}`. `defer` sends one summary per route at the end of the window (incidents that fired and their current state); `suppress` drops notifications (the incident still records them as suppressed). Mute: `alert_rules.mute {until}` and per-incident ack (stops repeats, not resolve notices).
 
+As built (#232): quiet hours are validated per route and per settings row (zone, days, HH:MM, `from ≠ to`); a `defer` route's summary goes out on the first evaluation after the window. `alert_rules.mute {minutes}` (0 unmutes) instead of `{until}`.
+
 ### 4.5 Ops
 
 `alert_rules.{list,get,create,update,delete,enable,disable,mute,test,metrics}` (`alerts:read/write`; instance rules `instance:admin`); `alert_rules.test` evaluates a rule now without saving and returns the value per group and the would-be state; `alert_incidents.{list,get,ack,resolve,notify_test}`; `alert_settings.{get,update}` (default routes and quiet hours per scope). Crash rule Ops (06 §2.13) accept `{integration}` actions. All are generated into REST, MCP and the agent (R-3).
 
+As built (#232): no `enable`/`disable` Ops (`update {enabled}` does it); `alert_settings.update` takes `clear_quiet_hours: true` to remove them. Every Op is org-scoped (`/api/v1/orgs/:org_id/alert-rules…`, `project_id`/`env_id` pick the level). The script bridge `utils.notify` (`notify.send`, capability `notify`) has the REST/MCP twin `integrations.notify`.
+
 ### 4.6 Dashboard
 
 `/alerts` keeps insight alerts and gains tabs **Rules** (ops rules of the env and project, a metric picker with a live preview chart from `alert_rules.test`, routes editor with channel pickers from integrations), **Incidents** (all sources: Ket rules, crash rules, Grafana, Alertmanager, Uptime Kuma, Sentry; filters state/severity/source; ack/resolve) and **Settings** (default routes, quiet hours). Instance rules live at `/admin/alerts` with the same components.
+
+As built (#232): `/alerts` is a new env page (no insight alerts there yet) in the reliability group, and `/admin/alerts` an admin page; both use `components/alerts/ops-alerts.tsx`. The preview runs on demand (12 windows). The crash rule editor gained an "Integration" action.
 
 ### 4.7 Incoming alerts (Grafana, Alertmanager, Uptime Kuma, Sentry)
 

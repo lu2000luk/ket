@@ -28,9 +28,19 @@ what it can provide. Ket ships these today:
 | `email` | notifications | Recipients; mail goes through the instance SMTP server (`KET_SMTP_URL`) |
 | `webhook` | notifications, alert sink | URL, signing secret (Standard Webhooks headers) |
 | `pagerduty` | notifications, alert sink | Integration key (credential), severity override |
+| `ntfy` | notifications | Server URL, topic, access token or username/password (credentials) |
+| `gotify` | notifications | Server URL, application token (credential) |
+| `matrix` | notifications | Homeserver URL, room ID, access token (credential); posts `m.notice` messages |
+| `mattermost` | notifications | Incoming webhook URL (credential), channel and username overrides |
+| `telegram` | notifications | Bot token (credential), chat ID, topic ID; info alerts arrive silently |
+| `grafana_irm` | notifications, alert sink | Formatted-webhook URL (credential), optional service-account token; resolves natively |
+| `alertmanager` | notifications, alert sink | Alertmanager URL, optional bearer token, extra labels; resolves natively |
+| `script_job` | notifications | A deployed script and job: the alert runs its `jobs.run:<job>` handler |
 
-More kinds (Grafana, Alertmanager, OTLP, analytics and crash imports, forges, form platforms) arrive with their
-own features; they use the same pages and Ops.
+Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
+before the next attempt. Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
+actions) and scripts (`utils.notify`) send through these installs by name. More kinds (OTLP, analytics and crash
+imports, forges, form platforms) arrive with their own features; they use the same pages and Ops.
 
 ## Credentials
 
