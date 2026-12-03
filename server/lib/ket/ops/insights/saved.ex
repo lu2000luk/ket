@@ -46,8 +46,9 @@ defmodule Ket.Ops.Insights.Insight do
       description: """
       an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect":
       "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform":
-      {"name"}}. An AST's optional "viz": {"type": line|area|bar|stacked|number|table, or for trends the share
-      vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, "limit" top N, rest as "Other")
+      {"name"}, "builder": {...}} (builder: the sql.build state the query came from; kept while it prints the
+      query, else re-derived with sql.unbuild or dropped). An AST's optional "viz": {"type":
+      line|area|bar|stacked|number|table, or for trends the share vizzes pie|donut|treemap|bar_list (each series and breakdown value's total, "limit" top N, rest as "Other")
       and gauge (the first total; "min", "max", "target", "bands": [{"to", "tone": good|warn|bad}])}
       """
     }

@@ -48,6 +48,64 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.List.Output",
         "x-validate": null
       },
+      "SqlUnbuildOutput": {
+        "properties": {
+          "fits": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reasons": {
+            "description": "why it does not fit, first part first",
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "line": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "position": {
+                  "description": "byte offset",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "the builder state when it fits",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "fits",
+          "reasons"
+        ],
+        "title": "SqlUnbuildOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SQL.Unbuild.Output",
+        "x-validate": null
+      },
       "CrashAlertRulesTestOutput": {
         "properties": {
           "results": {
@@ -22275,6 +22333,67 @@
         "title": "Group",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Groups.Get.Output",
+        "x-validate": null
+      },
+      "SqlBuildOutput": {
+        "properties": {
+          "params": {
+            "description": "bound parameter values, by name",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "query": {
+            "description": "canonical KetQL (sql.query with dialect ketql)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "referenced_views": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "relations": {
+            "description": "joins offered on the source: [{id, name, label, kind, to, key}]",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sql": {
+            "description": "the SQL the active analytics backend runs",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "the state as checked and normalized",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "query",
+          "state",
+          "sql",
+          "params",
+          "referenced_views",
+          "relations"
+        ],
+        "title": "SqlBuildOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SQL.Build.Output",
         "x-validate": null
       },
       "AgentRunsListOutput": {
@@ -52906,7 +53025,7 @@
                     "x-validate": null
                   },
                   "query": {
-                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}}\n",
+                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -85579,7 +85698,7 @@
                     "x-validate": null
                   },
                   "query": {
-                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}}\n",
+                    "description": "an insight AST (as insights.query takes it, without env_id) or a SQL insight {\"kind\": \"sql\", \"dialect\":\n\"ketql\"|\"clickhouse\", \"query\": \"SELECT …\", \"params\": {name: {type, default}}, \"viz\": {...}, \"transform\":\n{\"name\"}, \"builder\": {...}} (builder: the sql.build state the query came from; kept while it prints the\nquery, else re-derived with sql.unbuild or dropped)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -101559,6 +101678,279 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/sql/build": {
+      "post": {
+        "callbacks": {},
+        "description": "Prints the visual query builder's state as canonical KetQL (one clause per line) and returns the SQL the active\nanalytics backend would run, without running it. State: `source` (a ket_sql view), `joins` (relations by id:\n`events.user`, `events.session`, `events.group` with `type`, aggregated `users.events` with measures and\n`within`), `columns` (`{ref, as}` or `{formula, as}`), `filters` (`{all|any: [...]}` of `{ref, op, value}`,\nnested 3 deep; ops by type: text eq neq contains starts_with ends_with regex in nin is_set, number gt gte lt lte\nbetween, time in_last before after on this in_range, boolean is_true is_false, arrays has has_any, user\nin_cohort), `summarize` (`measures` count count_if uniq sum avg min max median p75 p90 p95 p99, `group_by`,\n`bucket` {ref, unit, tz}, `having`), `sort`, `limit` (≤ 10000). Refs: `events.timestamp`,\n`events.properties.plan`, `user.properties.country`, output names. Errors name the failing path.\n",
+        "operationId": "sql.build",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "additionalProperties": true,
+                    "description": "the builder state: source, joins, columns, filters, summarize, sort, limit, viz (15 §7.2)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": false,
+                    "description": "dashboard variables for KetQL `{date_from}`, `{date_to}`, `{interval}`, `{filters}`",
+                    "properties": {
+                      "date_from": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "date_to": {
+                        "description": "ISO 8601 date or datetime",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "filters": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "group_type": {
+                              "description": "scope group: the group type name; `prop` is then a property of that group",
+                              "maxLength": 64,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "op": {
+                              "enum": [
+                                "eq",
+                                "neq",
+                                "in",
+                                "nin",
+                                "contains",
+                                "not_contains",
+                                "regex",
+                                "gt",
+                                "gte",
+                                "lt",
+                                "lte",
+                                "is_set",
+                                "is_not_set",
+                                "between",
+                                "before",
+                                "after"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "prop": {
+                              "maxLength": 200,
+                              "nullable": true,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "scope": {
+                              "enum": [
+                                "event",
+                                "user",
+                                "session",
+                                "group",
+                                "cohort",
+                                "kv"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "value": {
+                              "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                              "nullable": true,
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "scope",
+                            "op"
+                          ],
+                          "title": "InsightFilter",
+                          "type": "object",
+                          "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                          "x-validate": null
+                        },
+                        "maxItems": 20,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "interval": {
+                        "enum": [
+                          "minute",
+                          "hour",
+                          "day",
+                          "week",
+                          "month",
+                          "year"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SQL.Build.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "purchases per day",
+                    "value": {
+                      "params": {},
+                      "query": "SELECT toStartOfDay(events.timestamp) AS day, count() AS count\nFROM events\nWHERE events.event = 'purchase'\nGROUP BY toStartOfDay(events.timestamp)\nLIMIT 100",
+                      "referenced_views": [
+                        "events"
+                      ],
+                      "relations": [
+                        {
+                          "id": "events.user",
+                          "kind": "sugar",
+                          "label": "their user",
+                          "name": "user",
+                          "to": "users"
+                        }
+                      ],
+                      "sql": "SELECT toStartOfDay(events.timestamp) AS day, count() AS count FROM events ...",
+                      "state": {
+                        "filters": {
+                          "all": [
+                            {
+                              "op": "eq",
+                              "ref": "events.event",
+                              "value": "purchase"
+                            }
+                          ]
+                        },
+                        "limit": 100,
+                        "source": "events",
+                        "summarize": {
+                          "bucket": {
+                            "ref": "events.timestamp",
+                            "unit": "day"
+                          },
+                          "measures": [
+                            {
+                              "fn": "count"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SqlBuildOutput"
+                }
+              }
+            },
+            "description": "Build KetQL from a query builder state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Build KetQL from a query builder state",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "state": {
+                "filters": {
+                  "all": [
+                    {
+                      "op": "eq",
+                      "ref": "events.event",
+                      "value": "purchase"
+                    }
+                  ]
+                },
+                "limit": 100,
+                "source": "events",
+                "summarize": {
+                  "bucket": {
+                    "ref": "events.timestamp",
+                    "unit": "day"
+                  },
+                  "measures": [
+                    {
+                      "fn": "count"
+                    }
+                  ]
+                }
+              }
+            },
+            "note": "purchases per day"
+          }
+        ],
+        "x-ket-permission": "sql:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/feedback-clusters/{id}/issue": {
       "post": {
         "callbacks": {},
@@ -106249,6 +106641,158 @@
         "x-ket-permission": "config:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/sql/unbuild": {
+      "post": {
+        "callbacks": {},
+        "description": "Maps a KetQL query onto the visual query builder's state (the SQL tab switching back to the Builder tab),\nwithout running it. It fits when it reads one ket_sql view, joins only the builder's relations, and its\nfilters, measures (count, countIf, uniqExact, sum, avg, min, max, quantile), group keys, time bucket, HAVING,\nORDER BY and LIMIT have builder forms; computed columns must use the formula functions. Otherwise `fits` is\nfalse and `reasons` holds the first part that does not fit with its line and column (\"Uses a window\nfunction\"). Raw backend dialects never fit. `sql.build` of the returned state prints the same query for any\nquery `sql.build` printed.\n",
+        "operationId": "sql.unbuild",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dialect": {
+                    "description": "raw backend dialects never fit the builder",
+                    "enum": [
+                      "ketql",
+                      "clickhouse",
+                      "duckdb",
+                      "doris"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "maxLength": 65536,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SQL.Unbuild.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "fits",
+                    "value": {
+                      "fits": true,
+                      "reasons": [],
+                      "state": {
+                        "source": "events",
+                        "summarize": {
+                          "group_by": [
+                            {
+                              "ref": "events.event"
+                            }
+                          ],
+                          "measures": [
+                            {
+                              "fn": "count"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "example2": {
+                    "summary": "does not fit",
+                    "value": {
+                      "fits": false,
+                      "reasons": [
+                        {
+                          "column": 28,
+                          "line": 1,
+                          "message": "Uses a window function",
+                          "position": 27
+                        }
+                      ],
+                      "state": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SqlUnbuildOutput"
+                }
+              }
+            },
+            "description": "Read a KetQL query back as a query builder state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a KetQL query back as a query builder state",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": "SELECT event, count() AS count FROM events GROUP BY event"
+            },
+            "note": "fits"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": "SELECT event, row_number() OVER () FROM events"
+            },
+            "note": "does not fit"
+          }
+        ],
+        "x-ket-permission": "sql:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/routing-rules": {

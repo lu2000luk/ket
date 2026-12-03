@@ -103,9 +103,10 @@ CREATE OR REPLACE MACRO {database}.toRelativeDayNum(x) AS
 CREATE OR REPLACE MACRO {database}.toRelativeMonthNum(x) AS year(_ket_ts(x)) * 12 + month(_ket_ts(x)),
   (x, tz) AS year(_ket_local(x, tz)) * 12 + month(_ket_local(x, tz));
 CREATE OR REPLACE MACRO {database}.toYear(x) AS year(_ket_ts(x)), (x, tz) AS year(_ket_local(x, tz));
+-- date parts of the query builder's formulas (15 §7.2); toDayOfWeek is ClickHouse's default mode, Monday 1 … Sunday 7
+CREATE OR REPLACE MACRO {database}.toMonth(x) AS month(_ket_ts(x)), (x, tz) AS month(_ket_local(x, tz));
 CREATE OR REPLACE MACRO {database}.toHour(x) AS hour(_ket_ts(x)), (x, tz) AS hour(_ket_local(x, tz));
 CREATE OR REPLACE MACRO {database}.toDayOfMonth(x) AS day(_ket_ts(x)), (x, tz) AS day(_ket_local(x, tz));
--- mode 0, the only one Ket uses: ISO weekdays, 1 = Monday
 CREATE OR REPLACE MACRO {database}.toDayOfWeek(x) AS isodow(_ket_ts(x)),
   (x, mode) AS isodow(_ket_ts(x)),
   (x, mode, tz) AS isodow(_ket_local(x, tz));
@@ -141,6 +142,9 @@ CREATE OR REPLACE MACRO {database}.subtractWeeks(x, n) AS _ket_shift(x, _ket_tz(
 CREATE OR REPLACE MACRO {database}.subtractMonths(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'MONTH');
 CREATE OR REPLACE MACRO {database}.subtractYears(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'YEAR');
 CREATE OR REPLACE MACRO {database}.match(s, re) AS regexp_matches(s, re);
+CREATE OR REPLACE MACRO {database}.regexpExtract(s, re, i) AS regexp_extract(s, re, i);
+CREATE OR REPLACE MACRO {database}.hasAny(a, b) AS list_has_any(a, b);
+CREATE OR REPLACE MACRO {database}.lengthUTF8(s) AS length(s);
 CREATE OR REPLACE MACRO {database}.UUIDv7ToDateTime(u) AS
   epoch_ms(CAST(('0x' || left(replace(CAST(u AS VARCHAR), '-', ''), 12)) AS BIGINT));
 -- ClickHouse formats `%i` as minutes and `%z` as +hhmm; the offset is the zone's at that instant (a lambda binds
@@ -282,6 +286,10 @@ CREATE OR REPLACE MACRO {database}.JSONAllPathsWithTypes(j) AS
 CREATE OR REPLACE MACRO {database}.JSONExtractString(j, k) AS
   CASE WHEN json_valid(j) THEN coalesce(json_extract_string(j, '$."' || k || '"'), '') ELSE '' END,
   (j) AS coalesce(CASE WHEN json_valid(j) THEN CASE WHEN json_type(j) = 'VARCHAR' THEN json_extract_string(j, '$') END END, '');
+-- KetQL's user.properties and groups sugar: the JSON value as text, strings unquoted, NULL when unset. shortcut: the
+-- ClickHouse type argument is ignored (builder refs read it through toString/toFloat64OrNull), type it if raw KetQL
+-- needs typed user properties on DuckDB
+CREATE OR REPLACE MACRO {database}.JSONExtract(j, t) AS CASE WHEN json_valid(j) THEN json_extract_string(j, '$') END;
 -- (key, value) tuples of the top-level keys; the type argument is ClickHouse's and is read as text
 CREATE OR REPLACE MACRO {database}.JSONExtractKeysAndValues(j, t) AS
   list_transform(coalesce(CASE WHEN json_valid(j) THEN json_keys(j) END, []),
