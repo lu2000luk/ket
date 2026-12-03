@@ -10,9 +10,25 @@ defmodule Ket.Insights.Views do
   A `band` view (`Defaults` `shape`) holds at most two rows of tiles.
   """
 
-  alias Ket.Error
-  alias Ket.Insights.Dashboards
+  import Ecto.Query, only: [from: 2]
+
+  alias Ket.{Error, Repo}
+  alias Ket.Insights.{Dashboards, TileCache}
   alias Ket.Insights.Views.Defaults
+
+  defmodule Open do
+    @moduledoc false
+    # when a view was last opened in an env (15 §5.8 warm-up)
+    use Ecto.Schema
+
+    @primary_key false
+    schema "dashboard_view_opens" do
+      field :env_id, Ket.ID.Type, prefix: "env", primary_key: true
+      field :view_key, :string, primary_key: true
+      field :project_id, Ket.ID.Type, prefix: "prj"
+      field :opened_at, :utc_datetime_usec
+    end
+  end
 
   @type layout :: %{
           key: String.t(),
@@ -43,6 +59,35 @@ defmodule Ket.Insights.Views do
       {:ok, %{key: key, source: source, row: row, project_row: project, default: default}}
     end
   end
+
+  @doc """
+  Records that view `key` was opened in `env_id` now (the warm-up refreshes views opened in the last 7 days). At
+  most one write per env, view and node every 2 minutes.
+  """
+  @spec opened(String.t(), String.t(), String.t()) :: :ok
+  def opened(project_id, env_id, key) do
+    if TileCache.claim({:opened, env_id, key}) do
+      Repo.insert_all(
+        Open,
+        [%{env_id: env_id, view_key: key, project_id: project_id, opened_at: DateTime.utc_now()}],
+        on_conflict: {:replace, [:opened_at]},
+        conflict_target: [:env_id, :view_key]
+      )
+    end
+
+    :ok
+  end
+
+  @doc "`{project_id, env_id, view_key}` of every view opened since `since`, by env and key."
+  @spec opened_since(DateTime.t()) :: [{String.t(), String.t(), String.t()}]
+  def opened_since(since),
+    do:
+      Repo.all(
+        from o in Open,
+          where: o.opened_at >= ^since,
+          order_by: [o.env_id, o.view_key],
+          select: {o.project_id, o.env_id, o.view_key}
+      )
 
   @doc "The tiles and variables a layout shows."
   @spec content(layout) :: %{tiles: [map], variables: map}

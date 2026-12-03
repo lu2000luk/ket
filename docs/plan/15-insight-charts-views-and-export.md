@@ -338,6 +338,33 @@ web and revenue widgets and KPIs need `insights:read`, crash-free KPIs and `rele
 insight) are accepted now; a report freezes them through `sql.query`. SQL tiles (inline or a saved SQL insight)
 are hidden without `sql:read` and `pii:read` (scripts pass on `sql:read`).
 
+**As built (#284, batched runs and warm views).** `dashboards.run` is one Op on one route,
+`POST /api/v1/environments/:env_id/dashboards/:id/run`, where `id` is a `dsh_` id or a view key (no separate
+`…/views/:view_key/run`). `Ket.Ops.Dashboards.Runner` plans each visible tile as the Op calls the dashboard makes
+for it (saved AST insights through `insights.query` with the variables applied, saved SQL insights through
+`insights.run`, inline queries through `insights.query`/`sql.query`, catalog widgets through their Ops:
+`events.volume`, `ai_spend.query`/`ai_spend.current`, `issues.list`, `release_health.get`, `audit.list`,
+`feedback.list`, `experiments.list`, `flags.list`/`flags.stale_report`, `revenue.query`, `projects.get`,
+`insights.web_live`, `insights.web`); every call runs as the caller through `Ket.Ops.run/4`, so each keeps its own
+permission check and PII masking. The response lists each tile's group ids and a `groups` map (`{op, status: done
+| failed | running, result | error | query_id, stale, cached, computed_at}`), so a shared call is sent once.
+`insights.web` gains `sections` (overview, series, pages, tables, vitals, engagement, outbound, not_found, goals;
+only those statements run); every web call of one run with the same range, interval and filters merges into one
+(sections joined, the largest `limit` capped at 25, `compare` when a web KPI asks for it). The KPI `active_users`
+reads web visitors (there is no all-events series yet). Groups run in tile order at most the env's
+`max_env_concurrency` at once in a task that outlives the request; those not done in `wait_ms` are open
+`insights.query_result` handles (`Ket.Insights.Async.open/2`). The run cache is `Ket.Insights.TileCache` (per node,
+fresh 60 s, kept 24 h for `swr`, at most 20 000 entries, one background refresher per key); its key leaves the
+clock out (relative ranges stay relative), so a stale entry is found after the minute moves. Warm-up: a view open
+(`dashboards.run` by anyone but the system) is recorded in `dashboard_view_opens` (one row per env and view, at most
+one write per 2 minutes and node); the cron `Ket.Ops.Dashboards.Jobs.WarmViews` (every 15 min) queues one
+`WarmView` per view opened in the last 7 days, staggered over the 15 minutes on `rollups`, which runs the shared
+layout with its default variables as the system (whose permission fingerprint is a full-access member's). The
+jobs live in the Ops layer (they call Ops), not in `Ket.Insights.Jobs.RefreshDashboard`; the caches being per node,
+a warm-up warms the node that runs it. The client still calls the widget Ops itself until #285 switches the views to
+`dashboards.run` (viewport-first `tile_ids`); the UP16 harness is `apps/web/bench/view.spec.ts`
+(`pnpm --filter web bench:view`).
+
 ## 6. Export
 
 ### 6.1 Formats

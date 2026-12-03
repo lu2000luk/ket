@@ -205,6 +205,10 @@ defmodule Ket.Insights.Widgets do
   @widgets Enum.map(@widgets, &Map.put_new(&1, :permissions, ["insights:read"]))
   @by_key Map.new(@widgets, &{&1.key, &1})
 
+  @doc "Every KPI metric key."
+  @spec kpis() :: [String.t()]
+  def kpis, do: @kpi_keys
+
   @doc "Every widget with its config as a JSON schema and the permissions it needs (any one of them)."
   @spec all() :: [map]
   def all,

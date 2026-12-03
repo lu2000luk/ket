@@ -46,6 +46,7 @@ defmodule Ket.Insights do
       SQL,
       SQL.History,
       TimeHeatmap,
+      TileCache,
       Views,
       Widgets
     ]
@@ -326,11 +327,11 @@ defmodule Ket.Insights do
 
   @doc false
   # the concurrency slots (02 §10.5): one registry entry per running statement, gone when its process dies;
-  # and the result cache (`Ket.Insights.Cache`)
+  # the result cache (`Ket.Insights.Cache`), the async handles and the dashboard run cache (`TileCache`)
   def child_spec(_) do
     children =
       [Registry.child_spec(keys: :duplicate, name: @slots) | Cache.child_specs()] ++
-        Async.child_specs()
+        Async.child_specs() ++ [Ket.Insights.TileCache]
 
     %{
       id: __MODULE__,

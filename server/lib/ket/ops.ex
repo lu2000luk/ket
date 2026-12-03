@@ -357,6 +357,7 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.LayoutUpdate,
     Ket.Ops.Dashboards.List,
     Ket.Ops.Dashboards.RemoveTile,
+    Ket.Ops.Dashboards.Run,
     Ket.Ops.Dashboards.RunAction,
     Ket.Ops.Dashboards.Update,
     Ket.Ops.Dashboards.VariablesUpdate,

@@ -73,7 +73,8 @@ defmodule Ket.Ops.Insights.Web do
     page) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight
     filters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path
     glob) add conversions to the overview and session tables. `bots`: exclude/include/only.
-    `compare: "previous_period"` repeats every tile for the previous period. `refresh` skips the cache.
+    `compare: "previous_period"` repeats every tile for the previous period. `sections` computes only those
+    parts. `refresh` skips the cache.
     """,
     permission: "insights:read",
     scope: :environment,
