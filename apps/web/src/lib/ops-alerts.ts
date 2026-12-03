@@ -59,11 +59,12 @@ export function windowLabel(s: number): string {
   return t("oa.window_n", { n: Math.round(s / 60) });
 }
 
-/** A value in the metric's unit ("8.3 %", "1,200 ms", "0.08"). */
+/** A value in the metric's unit ("8.3 %", "1,200 ms", a 0.08 ratio as "8 %"). */
 export function formatValue(v: number | null | undefined, unit?: string | null): string {
   if (v == null) return "—";
+  if (unit === "ratio") return `${formatNumber(Math.round(v * 10_000) / 100)} %`;
   const n = formatNumber(Math.round(v * 100) / 100);
-  if (!unit || unit === "count" || unit === "ratio") return n;
+  if (!unit || unit === "count") return n;
   return unit === "%" ? `${n} %` : `${n} ${unit}`;
 }
 

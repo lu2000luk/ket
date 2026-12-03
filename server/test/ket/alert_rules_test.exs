@@ -11,7 +11,7 @@ defmodule Ket.AlertRulesTest do
 
   alias Ket.{AlertRules, Integrations, Ops}
   alias Ket.AlertRules.{Delivery, Incident, NodeMetrics, Rule}
-  alias Ket.AlertRules.Jobs.Notify
+  alias Ket.AlertRules.Jobs.{Evaluate, Notify}
   alias Ket.Scripts.Bridge
   alias Ket.Scripts.Capabilities
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
@@ -682,6 +682,19 @@ defmodule Ket.AlertRulesTest do
         )
 
       assert length(incidents(q)) == 1
+    end
+  end
+
+  describe "evaluate job" do
+    test "a tick orphaned in executing (dead node) does not block the next one" do
+      {:ok, a} = Oban.insert(Evaluate.new(%{}))
+      {:ok, dup} = Oban.insert(Evaluate.new(%{}))
+      assert dup.conflict? and dup.id == a.id
+
+      Repo.update_all(from(j in Oban.Job, where: j.id == ^a.id), set: [state: "executing"])
+      {:ok, b} = Oban.insert(Evaluate.new(%{}))
+      refute b.conflict?
+      assert Evaluate.timeout(b) == :timer.seconds(55)
     end
   end
 

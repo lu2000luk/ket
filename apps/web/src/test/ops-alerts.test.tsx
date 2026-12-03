@@ -110,6 +110,7 @@ describe("ops alert helpers", () => {
       "on each export.failed",
     );
     expect(formatValue(null)).toBe("—");
+    expect(formatValue(0.8, "ratio")).toBe("80 %");
   });
 
   it("splits comma filters into lists and drops empty routes", () => {
@@ -154,6 +155,21 @@ describe("/alerts", () => {
     await user.click(within(table).getByRole("switch", { name: "Enable Checkout errors" }));
     await waitFor(() =>
       expect(calls(a, "alert_rules.update")[0]).toEqual({ ...SCOPE, id: "alr_1", enabled: false }),
+    );
+  });
+
+  it("deletes a rule from the row's actions menu", async () => {
+    const a = api({ "alert_rules.delete": () => ({}) });
+    const { findByRole, user } = renderRoute(BASE, { api: a });
+    const table = await findByRole("table", { name: "Alert rules" });
+    await user.click(
+      await within(table).findByRole("button", { name: "Actions for Checkout errors" }),
+    );
+    await user.click(await findByRole("menuitem", { name: "Delete" }));
+    const confirm = await findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(calls(a, "alert_rules.delete")[0]).toEqual({ ...SCOPE, id: "alr_1" }),
     );
   });
 

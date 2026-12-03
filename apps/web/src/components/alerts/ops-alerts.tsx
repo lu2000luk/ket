@@ -3,7 +3,7 @@
 // `alert_rules.metrics`, condition, filters, group-by, routes, a live preview from `alert_rules.test`). Incidents:
 // `alert_incidents.list` with state / severity / source filters and the incident sheet (`?incident=`: labels,
 // notifications, ack, resolve, test send). Settings: the scope's default routes and quiet hours.
-import { BellOff, BellRing, ChartLine, Pencil, Plus, Siren, Trash2, X } from "lucide-react";
+import { BellOff, BellRing, ChartLine, Ellipsis, Pencil, Plus, Siren, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { TimeSeries } from "@/components/charts/time-series";
@@ -175,7 +175,7 @@ function Rules({
       id: "severity",
       header: t("oa.severity"),
       cell: (r) => (
-        <StatusBadge tone={severityTone(r.severity)} label={severityLabel(r.severity)} />
+        <StatusBadge plain tone={severityTone(r.severity)} label={severityLabel(r.severity)} />
       ),
     },
     {
@@ -214,18 +214,27 @@ function Rules({
       cell: (r) =>
         writable && (
           <span className="flex justify-end gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("oa.edit_named", { name: r.name ?? "" })}
+              title={t("oa.edit")}
+              onClick={() => onEdit(r)}
+            >
+              <Pencil aria-hidden />
+            </Button>
             <Menu>
               <MenuTrigger
                 render={
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t("oa.mute_named", { name: r.name ?? "" })}
-                    title={t("oa.mute")}
+                    aria-label={t("oa.actions_named", { name: r.name ?? "" })}
+                    title={t("oa.row_actions")}
                   />
                 }
               >
-                <BellOff aria-hidden />
+                <Ellipsis aria-hidden />
               </MenuTrigger>
               <MenuPopup align="end">
                 {MUTES.map((m) => (
@@ -237,33 +246,16 @@ function Rules({
                   </MenuItem>
                 ))}
                 {muted(r) && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem onClick={() => mute.mutate({ ...scope, id: r.id ?? "", minutes: 0 })}>
-                      {t("oa.unmute")}
-                    </MenuItem>
-                  </>
+                  <MenuItem onClick={() => mute.mutate({ ...scope, id: r.id ?? "", minutes: 0 })}>
+                    {t("oa.unmute")}
+                  </MenuItem>
                 )}
+                <MenuSeparator />
+                <MenuItem variant="destructive" onClick={() => setDeleting(r)}>
+                  {t("oa.delete")}
+                </MenuItem>
               </MenuPopup>
             </Menu>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("oa.edit_named", { name: r.name ?? "" })}
-              title={t("oa.edit")}
-              onClick={() => onEdit(r)}
-            >
-              <Pencil aria-hidden />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("oa.delete_named", { name: r.name ?? "" })}
-              title={t("oa.delete")}
-              onClick={() => setDeleting(r)}
-            >
-              <Trash2 aria-hidden />
-            </Button>
           </span>
         ),
     },
@@ -288,7 +280,6 @@ function Rules({
             firstRun
             icon={<BellRing aria-hidden />}
             title={t("oa.empty")}
-            description={t("oa.empty_body")}
             action={
               writable && (
                 <Button size="sm" onClick={() => onEdit("new")}>
@@ -536,8 +527,11 @@ function RuleForm({
             <Field className="w-36">
               <FieldLabel>
                 {t("oa.threshold")}
-                {m?.unit && !["count", "ratio"].includes(m.unit) && (
-                  <span className="font-normal text-muted-foreground"> ({m.unit})</span>
+                {m?.unit && m.unit !== "count" && (
+                  <span className="font-normal text-muted-foreground">
+                    {" "}
+                    ({m.unit === "ratio" ? "0–1" : m.unit})
+                  </span>
                 )}
               </FieldLabel>
               <Input
@@ -811,6 +805,11 @@ function RulePreview({
               height={160}
               label={t("oa.preview_label", { metric: metric?.title ?? draft.metric })}
               format={(n) => formatValue(n, metric?.unit)}
+              threshold={
+                draft.kind === "threshold" && draft.threshold.trim() !== ""
+                  ? Number(draft.threshold)
+                  : undefined
+              }
             />
             <ul className="flex flex-col gap-1">
               {(out.groups ?? []).map((g) => (
@@ -977,6 +976,20 @@ const browserZone = () => {
   }
 };
 
+let zoneList: string[] | null = null;
+/** The IANA zones the browser knows (plus the saved one, so an older value still shows). */
+function zoneOptions(current?: string | null): PickerOption[] {
+  if (!zoneList) {
+    try {
+      zoneList = ["Etc/UTC", ...Intl.supportedValuesOf("timeZone").filter((z) => z !== "Etc/UTC")];
+    } catch {
+      zoneList = ["Etc/UTC"];
+    }
+  }
+  const zs = current && !zoneList.includes(current) ? [current, ...zoneList] : zoneList;
+  return zs.map((z) => ({ value: z, label: z }));
+}
+
 const defaultQuiet = (): QuietHours => ({
   from: "22:00",
   to: "07:00",
@@ -1023,10 +1036,12 @@ function QuietHoursEditor({
         </Field>
         <Field className="min-w-40 flex-1">
           <FieldLabel>{t("oa.qh_tz")}</FieldLabel>
-          <Input
+          <Picker
+            label={t("oa.qh_tz")}
+            className="w-full"
+            options={zoneOptions(value.tz)}
             value={value.tz ?? "Etc/UTC"}
-            maxLength={64}
-            onChange={(e) => set("tz", e.target.value)}
+            onChange={(v) => v && set("tz", v)}
           />
         </Field>
         {removable && (
@@ -1209,7 +1224,7 @@ function Incidents({ scope, writable }: { scope: AlertScope; writable: boolean }
       id: "severity",
       header: t("oa.severity"),
       cell: (i) => (
-        <StatusBadge tone={severityTone(i.severity)} label={severityLabel(i.severity)} />
+        <StatusBadge plain tone={severityTone(i.severity)} label={severityLabel(i.severity)} />
       ),
     },
     {
@@ -1266,13 +1281,7 @@ function Incidents({ scope, writable }: { scope: AlertScope; writable: boolean }
           lines={2}
           onOpen={(i) => setOpen(i.id)}
           paging={q}
-          empty={
-            <EmptyState
-              icon={<Siren aria-hidden />}
-              title={t("oa.no_incidents")}
-              description={t("oa.no_incidents_body")}
-            />
-          }
+          empty={<EmptyState icon={<Siren aria-hidden />} title={t("oa.no_incidents")} />}
         />
       )}
       <IncidentSheet
@@ -1296,7 +1305,7 @@ function IncidentState({ i }: { i: OpsIncident }) {
             : t(`oa.state_${i.state}` as MessageKey)
         }
       />
-      {i.flapping && <StatusBadge tone="warning" label={t("oa.flapping")} />}
+      {i.flapping && <span className="text-meta text-muted-foreground">{t("oa.flapping")}</span>}
     </span>
   );
 }
@@ -1314,7 +1323,13 @@ function IncidentSheet({
 }) {
   return (
     <Sheet open={id != null} onOpenChange={onOpenChange}>
-      <SheetPopup size="lg">
+      <SheetPopup
+        size="lg"
+        // focus the sheet itself: a focused close button shows its tooltip over the title
+        initialFocus={() =>
+          document.querySelector<HTMLElement>('[data-slot="sheet-popup"]') ?? true
+        }
+      >
         {id && <IncidentDetail scope={scope} id={id} writable={writable} />}
       </SheetPopup>
     </Sheet>
@@ -1347,13 +1362,20 @@ function IncidentDetail({
     onError: (e) => toast.error(e),
   });
   const i = q.data;
+  // the value's unit comes from the rule's metric (the incident only carries the number)
+  const rule = useOpQuery<OpsRule>(
+    "alert_rules.get",
+    { ...scope, id: i?.rule_id },
+    { enabled: !!i?.rule_id },
+  );
+  const unit = useMetrics(scope.org_id).get(rule.data?.metric ?? "")?.unit;
   if (q.isError && !i) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (!i) return null;
   const open = i.state !== "resolved";
   const facts: [string, ReactNode][] = [
     [t("oa.state"), <IncidentState key="s" i={i} />],
     [t("oa.severity"), severityLabel(i.severity)],
-    [t("oa.value"), i.value == null ? "—" : formatValue(i.value)],
+    [t("oa.value"), formatValue(i.value, unit)],
     [t("oa.source"), t(`oa.source_${i.source}` as MessageKey)],
     [t("oa.started"), <Ago key="a" iso={i.started_at} />],
   ];
