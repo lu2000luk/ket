@@ -52,7 +52,8 @@ defmodule Ket.Ops.IncomingWebhooks.Endpoint do
       timestamp_header: %Schema{
         type: :string,
         nullable: true,
-        description: "grafana: the timestamp header; when set the HMAC covers `<timestamp>:<body>` (±5 min)"
+        description:
+          "grafana: the timestamp header; when set the HMAC covers `<timestamp>:<body>` (±5 min)"
       },
       description: %Schema{type: :string, nullable: true},
       enabled: %Schema{type: :boolean},

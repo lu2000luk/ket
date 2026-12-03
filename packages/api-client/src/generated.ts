@@ -4552,8 +4552,10 @@ export interface Schemas {
     scheme?: "standard_webhooks" | "stripe" | "github" | "gitlab" | "gitea" | "slack" | "shopify" | "twilio" | "jwt" | "basic" | "hmac" | "none" | "bearer" | "grafana" | "cap";
     /** signing secret; only in the create result */
     secret?: string;
-    /** hmac: header with the hex signature (default x-signature) */
+    /** hmac: header with the hex signature (default x-signature); grafana: default x-grafana-alerting-signature */
     signature_header?: string | null;
+    /** grafana: the timestamp header; when set the HMAC covers `<timestamp>:<body>` (±5 min) */
+    timestamp_header?: string | null;
     updated_at?: string;
     /** where the third party POSTs */
     url?: string;
@@ -13776,6 +13778,7 @@ export interface Ops {
       /** standard_webhooks: whsec_<base64>; stripe, slack, shopify, twilio: required; basic: user:password; generated when absent */
       secret?: string;
       signature_header?: string;
+      timestamp_header?: string;
     };
     output: Schemas["IncomingWebhook"];
   };
@@ -13850,6 +13853,7 @@ export interface Ops {
       /** a new secret; the old one stays valid for 24 h */
       secret?: string;
       signature_header?: string;
+      timestamp_header?: string;
     };
     output: Schemas["IncomingWebhook"];
   };

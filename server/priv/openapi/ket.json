@@ -14551,7 +14551,14 @@
             "x-validate": null
           },
           "signature_header": {
-            "description": "hmac: header with the hex signature (default x-signature)",
+            "description": "hmac: header with the hex signature (default x-signature); grafana: default x-grafana-alerting-signature",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timestamp_header": {
+            "description": "grafana: the timestamp header; when set the HMAC covers `<timestamp>:<body>` (±5 min)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -91603,7 +91610,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes an incoming endpoint's name, description, enabled flag or signature_header; fields not passed are\nkept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h more. The\nscheme cannot change. A disabled endpoint answers 401 like an unknown one.\n",
+        "description": "Changes an incoming endpoint's name, description, enabled flag, signature_header or timestamp_header; fields\nnot passed are kept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h\nmore. The scheme cannot change. A disabled endpoint answers 401 like an unknown one.\n",
         "operationId": "incoming_webhooks.update",
         "parameters": [
           {
@@ -91687,6 +91694,12 @@
                     "x-validate": null
                   },
                   "signature_header": {
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timestamp_header": {
                     "maxLength": 100,
                     "type": "string",
                     "x-struct": null,
@@ -116680,7 +116693,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nor none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
+        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
         "operationId": "incoming_webhooks.create",
         "parameters": [
           {
@@ -116769,6 +116782,12 @@
                     "x-validate": null
                   },
                   "signature_header": {
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timestamp_header": {
                     "maxLength": 100,
                     "type": "string",
                     "x-struct": null,

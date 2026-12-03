@@ -1,0 +1,100 @@
+# Integrations
+
+An integration connects Ket to another tool: a chat app that receives alerts, an incident tool, and later
+observability, analytics and form platforms. Each one is an *install* of a *kind* (`discord`, `slack`, `webhook`,
+...), with a name that scripts, alert rules and reports use.
+
+Where they live:
+
+- **Organization** installs (`/:org/settings/integrations`) are usable by every project. Creating, changing or
+  deleting one needs `integrations:admin` on the organization (owners and admins).
+- **Project** installs (`/settings/integrations` of any environment) are usable by every environment of the
+  project.
+- **Environment** installs exist in one environment only (pick "Only <env>" when adding one).
+
+Names resolve to the narrowest install: in an environment, an environment install wins over a project install of
+the same name, which wins over an organization install. The list marks the replaced one.
+
+## Kinds
+
+`integrations.kinds` (and the "Add integration" catalog) lists every kind with its settings as a JSON Schema and
+what it can provide. Ket ships these today:
+
+| Kind | Provides | Settings |
+|---|---|---|
+| `discord` | notifications | Webhook URL (credential), mention `here` / `everyone` |
+| `slack` | notifications | Incoming webhook URL or bot token (credentials), channel ID |
+| `msteams` | notifications | Workflows webhook URL (credential) |
+| `email` | notifications | Recipients; mail goes through the instance SMTP server (`KET_SMTP_URL`) |
+| `webhook` | notifications, alert sink | URL, signing secret (Standard Webhooks headers) |
+| `pagerduty` | notifications, alert sink | Integration key (credential), severity override |
+
+More kinds (Grafana, Alertmanager, OTLP, analytics and crash imports, forges, form platforms) arrive with their
+own features; they use the same pages and Ops.
+
+## Credentials
+
+Settings marked as credentials (`writeOnly` in the schema) go in `credentials`, never in `config`; Ket refuses a
+credential sent in `config`. They are encrypted with the instance keyring and never returned: the API shows only
+which keys are set (`credential_keys`). On update, credentials merge into the stored ones: a key you leave out
+stays, a key set to `null` is removed.
+
+A credential can be a secret reference instead of a value: `https://ket-secret.invalid/<NAME>`. Ket reads it
+from the project's secrets in the environment where the install is used (an organization install reads the
+organization's secrets), so a project install with a reference works only inside an environment: testing it from
+the project alone fails with `unavailable`. Writing a reference needs `secrets:reveal`.
+
+## Environment overrides
+
+A project install can differ per environment: open it from an environment's settings and use "Override in
+<env>". Only the values you set there replace the install's own; "Off in <env>" turns it off in that
+environment. "Remove override" goes back to the install's settings.
+
+An organization install cannot be edited from a project, but the project can turn it off for all its
+environments ("Off in this project").
+
+## Testing and health
+
+"Send test" (notification kinds) or "Test connection" runs `integrations.test`: a test notification, a request
+to the service's API, or one page of an import. The result is shown at once and kept as a `test` run. You can
+also test settings before saving them (`integrations.test` with `kind`, `config` and `credentials`).
+
+Every five minutes Ket checks each enabled install whose kind has a cheap health check. Three failed checks in a
+row mark it `failing` and send the organization webhook event `integration.failing`; the next success marks it
+`ok` and sends `integration.recovered`. Notification kinds have no free check (a check would post a message), so
+a check only records its time and their status stays `unknown`; use "Send test" to try one. Health runs are kept
+2 days, other runs 30 days.
+
+## Inbound endpoints
+
+Kinds that receive requests (alert sources, form webhooks) get an inbound endpoint when installed:
+`/i/v1/hooks/<whk_id>`, verified like any incoming webhook. The signing secret is shown once, when the install
+is created; "Rotate secret" makes a new one and keeps the old one valid for 24 hours. The detail page lists the
+last requests and why any was rejected.
+
+Incoming webhook schemes added for integrations, also usable for plain incoming webhooks:
+
+| Scheme | Check |
+|---|---|
+| `bearer` | `Authorization: Bearer <secret>`, compared in constant time |
+| `grafana` | hex HMAC-SHA256 of the body in `X-Grafana-Alerting-Signature` (or your `signature_header`); with `timestamp_header` set, the HMAC covers `<timestamp>:<body>` and the time must be within 5 minutes |
+| `cap` | `Cap-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, within 5 minutes, replays refused |
+
+## Imports and runs
+
+Kinds that import data have "Sync now" (`integrations.sync_now`) and `integrations.backfill` (`from`, `to`). One
+import runs at a time per install; `integrations.cancel_run` stops a running one. `integration_runs.list` shows
+every run with its stats and error.
+
+## API
+
+Everything on these pages is an Op, so it is also in the REST API, MCP and scripts:
+
+`integrations.kinds`, `integrations.list`, `integrations.get`, `integrations.create`, `integrations.update`,
+`integrations.delete`, `integrations.test`, `integrations.health`, `integrations.check_now`,
+`integrations.sync_now`, `integrations.backfill`, `integrations.cancel_run`, `integration_runs.list`,
+`integrations.query`, `integrations.rotate_inbound_secret`.
+
+They live under `/api/v1/orgs/:org_id/integrations`; pass `project_id` (and `env_id`) to work on a project or
+environment. Permissions: `integrations:read`, `integrations:write` and `integrations:delete` (developers and up
+on the project), `integrations:admin` for organization installs.
