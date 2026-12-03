@@ -259,7 +259,9 @@ defmodule Ket.Ops.Insights.Export do
   defp source(_input, _t),
     do: invalid("give exactly one of insight_id, ast or sql")
 
-  defp saved(%{query: %{"kind" => "sql"} = q} = i, input) do
+  @doc false
+  # a saved insight as an export source (`dashboards.export` too); `input` carries `params` and `variables`
+  def saved(%{query: %{"kind" => "sql"} = q} = i, input) do
     defaults = for {k, %{} = p} <- q["params"] || %{}, into: %{}, do: {k, p["default"]}
 
     {:ok,
@@ -277,7 +279,7 @@ defmodule Ket.Ops.Insights.Export do
      }}
   end
 
-  defp saved(%{query: q} = i, input),
+  def saved(%{query: q} = i, input),
     do: ast(Map.delete(q, "viz"), q["viz"], input, %{"insight_id" => i.id, "name" => i.name})
 
   # dashboard-style variables over an AST: date_from/date_to/interval; `timezone` is the range's zone
@@ -495,9 +497,14 @@ defmodule Ket.Ops.Insights.Export do
   @doc false
   # the file of `spec` as `%{body, rows, truncated}`, querying as `actor` (opts carry the target and test pools)
   def build(actor, spec, opts) do
-    with {:ok, result} <- query(actor, spec["source"], spec["options"], opts) do
-      encode(spec, mask(result, spec), opts[:target])
-    end
+    with {:ok, result} <- result(actor, spec, opts), do: encode(spec, result, opts[:target])
+  end
+
+  @doc false
+  # the (masked) query result of `spec` as `actor`
+  def result(actor, spec, opts) do
+    with {:ok, result} <- query(actor, spec["source"], spec["options"], opts),
+         do: {:ok, mask(result, spec)}
   end
 
   defp query(actor, %{"type" => "ast", "query" => q}, _o, opts),
@@ -561,6 +568,27 @@ defmodule Ket.Ops.Insights.Export do
   end
 
   defp encode(%{"format" => "svg"} = spec, result, _t) do
+    with {:ok, svg} <- chart(spec, result), do: {:ok, %{body: svg, rows: nil, truncated: false}}
+  end
+
+  defp encode(spec, result, t) do
+    with {:ok, {cols, rows, truncated}} <- rows(spec, result) do
+      zone = spec["options"]["timezone"] || result[:timezone] || project_zone(t)
+
+      body =
+        case spec["format"] do
+          "csv" -> {:ok, Csv.encode(cols, rows, zone)}
+          "json" -> {:ok, Jason.encode!(%{columns: cols, rows: rows, truncated: truncated})}
+          "xlsx" -> xlsx(spec, result, t, {cols, rows, truncated}, zone)
+        end
+
+      with {:ok, body} <- body, do: {:ok, %{body: body, rows: length(rows), truncated: truncated}}
+    end
+  end
+
+  @doc false
+  # the chart of a result as SVG (the render worker; `options` width, height, theme, locale, timezone, segment)
+  def chart(spec, result) do
     o = spec["options"]
     src = spec["source"]
 
@@ -579,7 +607,7 @@ defmodule Ket.Ops.Insights.Export do
 
     case Render.render(drop_nil(input)) do
       {:ok, %{"svg" => svg}} when is_binary(svg) ->
-        {:ok, %{body: svg, rows: nil, truncated: false}}
+        {:ok, svg}
 
       {:ok, _} ->
         invalid("this viz draws no chart (a table or number): export csv, xlsx or json")
@@ -589,22 +617,13 @@ defmodule Ket.Ops.Insights.Export do
     end
   end
 
-  defp encode(spec, result, t) do
+  @doc false
+  # the shaped table of a result, cut at the row limit: `{columns, rows, truncated}`
+  def rows(spec, result) do
     with {:ok, table} <- table(spec, result) do
-      max = max_rows()
-      {rows, more} = Enum.split(table["rows"], max)
+      {rows, more} = Enum.split(table["rows"], max_rows())
       truncated = more != [] or match?(%{meta: %{truncated: true}}, result)
-      cols = table["columns"]
-      zone = spec["options"]["timezone"] || result[:timezone] || project_zone(t)
-
-      body =
-        case spec["format"] do
-          "csv" -> {:ok, Csv.encode(cols, rows, zone)}
-          "json" -> {:ok, Jason.encode!(%{columns: cols, rows: rows, truncated: truncated})}
-          "xlsx" -> xlsx(spec, result, t, {cols, rows, truncated}, zone)
-        end
-
-      with {:ok, body} <- body, do: {:ok, %{body: body, rows: length(rows), truncated: truncated}}
+      {:ok, {table["columns"], rows, truncated}}
     end
   end
 

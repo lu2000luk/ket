@@ -712,6 +712,38 @@ export const insightShots = (me: unknown): Shot[] => [
     ops: insightsOps,
   },
   {
+    area: "export",
+    name: "dashboard-menu",
+    route: `${BASE}/dashboards/dsh_growth`,
+    ops: insightsOps,
+    clicks: ["More dashboard actions"],
+    widths: [1280],
+  },
+  {
+    area: "export",
+    name: "dashboard-export-toast",
+    route: `${BASE}/dashboards/dsh_growth`,
+    ops: {
+      ...insightsOps,
+      "dashboards.export": {
+        status: "running",
+        export_id: "exr_1",
+        name: "Growth.xlsx",
+        content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        tiles: 6,
+        hidden: [],
+      },
+      "exports.get_adhoc": { id: "exr_1", status: "succeeded" },
+      "exports.download": { url: "https://ket.example.com/api/v1/objects/x" },
+    },
+    clicks: ["More dashboard actions"],
+    widths: [1280],
+    play: async (page) => {
+      await page.getByRole("menuitem", { name: "Export XLSX" }).click();
+      await page.getByText("Export ready").waitFor();
+    },
+  },
+  {
     area: "insights",
     name: "dashboard-empty",
     route: `${BASE}/dashboards/dsh_empty`,

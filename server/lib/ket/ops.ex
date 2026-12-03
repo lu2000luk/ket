@@ -354,6 +354,7 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.AddTile,
     Ket.Ops.Dashboards.Create,
     Ket.Ops.Dashboards.Delete,
+    Ket.Ops.Dashboards.Export,
     Ket.Ops.Dashboards.Get,
     Ket.Ops.Dashboards.LayoutUpdate,
     Ket.Ops.Dashboards.List,

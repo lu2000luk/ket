@@ -9,6 +9,9 @@ on the reference hardware (4 vCPU / 8 GB / NVMe, one ClickHouse node; OD-38, OD-
 - `run.exs`: runs the insight ASTs (trends DAU over 30 d, rollup-served trend, funnel 3 steps, retention 8 weeks,
   stickiness and lifecycle over 30 d by day, paths top-50 edges over 7 days with automatic sampling)
   through `Ket.Insights.run/2` N times and prints p50 and p95 against the plan budgets.
+- `export.exs`: UP17 (08 §2.12, 15 §6): one worker chart, a 20-tile dashboard image and workbook (no queries).
+  `cd server && MIX_ENV=test mix run bench/insights/export.exs` (Windows: `MIX_ENV=test scripts/dmix run
+  bench/insights/export.exs`); the chart jobs need workerd.
 
 ## Prerequisites
 

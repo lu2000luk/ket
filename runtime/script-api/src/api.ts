@@ -1245,7 +1245,29 @@ export const insights = {
     };
   },
   async export(target: { insight?: string; dashboard?: string }, o: Obj = {}) {
-    if (target.dashboard) return cur().call("dashboards.export", { id: target.dashboard, ...o });
+    if (target.dashboard) {
+      // a dashboard export runs in the background; wait writes it within the bridge call
+      const r = await cur().call<ExportAnswer & { status: string; error?: string }>(
+        "dashboards.export",
+        {
+          id: target.dashboard,
+          format: o.format,
+          theme: o.theme,
+          locale: o.locale,
+          timezone: o.timezone,
+          variables: insightOpts(o).variables,
+          wait: true,
+          inline: true,
+        },
+      );
+      if (r.status !== "done") throw new KetError("export_failed", r.error ?? `${r.name} failed`);
+      if (!r.content_base64)
+        throw new KetError(
+          "invalid_input",
+          `${r.name} is over 8 MiB: export it with the API instead`,
+        );
+      return { name: r.name, contentType: r.content_type, data: unb64(r.content_base64) };
+    }
     const include =
       o.table === undefined && o.chart === undefined
         ? undefined

@@ -28,6 +28,7 @@ import { type CSSProperties, useRef, useState } from "react";
 import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
+import { ExportItems } from "@/components/dashboards/export-items";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { RunProvider } from "@/components/dashboards/view-run";
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
@@ -349,18 +350,18 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                 {t("share.share")}
               </Button>
             )}
-            {canWrite && (
-              <>
-                <AddTileMenu onPick={setDialog} />
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button variant="ghost" size="icon" aria-label={t("dash.more_actions")} />
-                    }
-                  >
-                    <Ellipsis aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
+            {canWrite && <AddTileMenu onPick={setDialog} />}
+            <Menu>
+              <MenuTrigger
+                render={<Button variant="ghost" size="icon" aria-label={t("dash.more_actions")} />}
+              >
+                <Ellipsis aria-hidden />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <ExportItems envId={env.id} id={d.id} variables={{ range, interval, filters }} />
+                {canWrite && (
+                  <>
+                    <MenuSeparator />
                     <MenuItem onClick={() => setDialog("rename")}>
                       <Pencil aria-hidden />
                       {t("dash.rename")}
@@ -412,10 +413,10 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                       <Trash2 aria-hidden />
                       {t("dash.delete")}
                     </MenuItem>
-                  </MenuPopup>
-                </Menu>
-              </>
-            )}
+                  </>
+                )}
+              </MenuPopup>
+            </Menu>
           </>
         }
       />

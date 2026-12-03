@@ -20052,6 +20052,95 @@
         "x-struct": "Elixir.Ket.Ops.Issues.List.Output",
         "x-validate": null
       },
+      "DashboardsExportOutput": {
+        "properties": {
+          "bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_base64": {
+            "description": "the file, with wait and inline (≤ 8 MiB)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "why a waited export failed",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_id": {
+            "description": "`exr_` id (exports.get_adhoc, exports.download)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden": {
+            "description": "titles of the tiles left out because the caller may not read them",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "description": "tiles in the file",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "with wait: signed download link, 24 h",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "export_id",
+          "name",
+          "content_type",
+          "tiles",
+          "hidden"
+        ],
+        "title": "DashboardsExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Export.Output",
+        "x-validate": null
+      },
       "ScriptsDevBridgeOutput": {
         "properties": {
           "data": {
@@ -31944,7 +32033,8 @@
             "enum": [
               "sql",
               "insight",
-              "insight_file"
+              "insight_file",
+              "dashboard_file"
             ],
             "type": "string",
             "x-struct": null,
@@ -98611,6 +98701,231 @@
           }
         ],
         "x-ket-permission": "feedback:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/dashboards/{id}/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Exports a dashboard (`id`: dsh_ id) or a view (`id`: a view key such as overview or web) in this environment\nas `format` xlsx (a sheet per tile with data, named by its title, plus a Query sheet) or svg (the whole grid\nas one image under a header, at most 16384 px tall). pdf and png are not available on this server yet.\n`variables` override the saved ones; tiles the caller may not read are left out and named in `hidden`.\nAlways runs in the background: returns {status: running, export_id}; poll exports.get_adhoc or wait for the\nexport.succeeded webhook, then exports.download. `wait: true` writes the file within the call and returns\nits signed `url` (`inline: true`: also `content_base64`, ≤ 8 MiB).\n",
+        "operationId": "dashboards.export",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): where the tiles run",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): where the tiles run",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "appendix": {
+                    "description": "PDF: a table of every tile after the grid",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "pdf",
+                      "png",
+                      "xlsx",
+                      "svg"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "description": "with wait: also return the file as content_base64 (≤ 8 MiB)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "orientation": {
+                    "enum": [
+                      "portrait",
+                      "landscape"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paper": {
+                    "enum": [
+                      "a4",
+                      "letter"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "enum": [
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "over the saved variables: range (\"7d\"), date_from/date_to, interval, filters, params",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wait": {
+                    "description": "write the file within this call (returns status done)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a dashboard as XLSX in the background; one tile needs a permission the caller lacks",
+                    "value": {
+                      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "hidden": [
+                        "AI spend"
+                      ],
+                      "name": "Growth.xlsx",
+                      "status": "running",
+                      "tiles": 12
+                    }
+                  },
+                  "example2": {
+                    "summary": "the Overview over the last 30 days as one image, written within the call",
+                    "value": {
+                      "bytes": 48210,
+                      "content_type": "image/svg+xml",
+                      "expires_at": "2026-03-02T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "hidden": [],
+                      "name": "Overview.svg",
+                      "status": "done",
+                      "tiles": 9,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsExportOutput"
+                }
+              }
+            },
+            "description": "Export a dashboard as a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export a dashboard as a file",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "xlsx",
+              "id": "dsh_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a dashboard as XLSX in the background; one tile needs a permission the caller lacks"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "svg",
+              "id": "overview",
+              "variables": {
+                "range": "30d"
+              },
+              "wait": true
+            },
+            "note": "the Overview over the last 30 days as one image, written within the call"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }

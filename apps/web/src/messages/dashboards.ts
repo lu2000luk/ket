@@ -146,4 +146,10 @@ export const dashboardsEn = {
   "action.type_user": "User",
   "action.user_placeholder": "User id or distinct id",
   "action.view_invocation": "View invocation",
+  "export.failed": "The export failed",
+  "export.image": "Export image",
+  "export.ready": "Export ready",
+  "export.running": "Exporting…",
+  "export.slow": "Still exporting: the file will be on the exports page",
+  "export.xlsx": "Export XLSX",
 } as const;

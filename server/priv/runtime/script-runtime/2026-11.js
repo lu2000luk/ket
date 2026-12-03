@@ -1279,7 +1279,28 @@ var insights = {
     };
   },
   async export(target, o = {}) {
-    if (target.dashboard) return cur().call("dashboards.export", { id: target.dashboard, ...o });
+    if (target.dashboard) {
+      const r2 = await cur().call(
+        "dashboards.export",
+        {
+          id: target.dashboard,
+          format: o.format,
+          theme: o.theme,
+          locale: o.locale,
+          timezone: o.timezone,
+          variables: insightOpts(o).variables,
+          wait: true,
+          inline: true
+        }
+      );
+      if (r2.status !== "done") throw new KetError("export_failed", r2.error ?? `${r2.name} failed`);
+      if (!r2.content_base64)
+        throw new KetError(
+          "invalid_input",
+          `${r2.name} is over 8 MiB: export it with the API instead`
+        );
+      return { name: r2.name, contentType: r2.content_type, data: unb64(r2.content_base64) };
+    }
     const include = o.table === void 0 && o.chart === void 0 ? void 0 : { table: o.table, chart: o.chart };
     const r = await exportFile({
       insight_id: target.insight,
