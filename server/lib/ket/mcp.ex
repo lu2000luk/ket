@@ -357,25 +357,35 @@ defmodule Ket.MCP do
   end
 
   defp call_tool(op, args, params, ctx) do
-    case Confirm.call(op, args, params, ctx) do
+    case Confirm.call(op, image_inline(op, args), params, ctx) do
       {:result, result} -> {:ok, tool_result(result)}
       {:input_required, result} -> {:ok, result}
       {:rpc_error, code, message} -> {:error, code, message, nil}
     end
   end
 
-  defp tool_result({:ok, out}) do
+  # 15 §6.7: an `insights_export` PNG comes back inline, so the model can look at the chart
+  defp image_inline(%{name: "insights.export"}, %{"format" => "png"} = args),
+    do: Map.put(args, "inline", true)
+
+  defp image_inline(_op, args), do: args
+
+  @doc false
+  # an Op result as a tools/call result; a PNG file (`content_type` image/png with `content_base64`, ≤ 1 MiB) is an
+  # image content block instead of base64 text
+  def tool_result({:ok, out}) do
     data = Catalog.json(out)
+    {data, image} = image_block(data)
 
     base = %{
-      "content" => [%{"type" => "text", "text" => Jason.encode!(data)}],
+      "content" => [%{"type" => "text", "text" => Jason.encode!(data)} | image],
       "isError" => false
     }
 
     if is_map(data), do: Map.put(base, "structuredContent", data), else: base
   end
 
-  defp tool_result({:error, %Error{} = e}) do
+  def tool_result({:error, %Error{} = e}) do
     data =
       Map.merge(Catalog.json(e.details), %{"code" => to_string(e.code), "message" => e.message})
 
@@ -387,6 +397,16 @@ defmodule Ket.MCP do
       "isError" => true
     }
   end
+
+  @image_max 1_048_576
+
+  defp image_block(%{"content_type" => "image/png", "content_base64" => b64} = data)
+       when is_binary(b64) and byte_size(b64) <= div(@image_max * 4, 3) + 4,
+       do:
+         {Map.delete(data, "content_base64"),
+          [%{"type" => "image", "data" => b64, "mimeType" => "image/png"}]}
+
+  defp image_block(data), do: {data, []}
 
   @doc false
   # a `%Ket.Error{}` as a JSON-RPC error (resources, prompts): not found / invalid input are -32602
