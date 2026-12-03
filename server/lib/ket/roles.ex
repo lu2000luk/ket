@@ -11,6 +11,7 @@ defmodule Ket.Roles do
       Ket.Shard,
       Ket.Scripts,
       Ket.Ingest,
+      Ket.Otel,
       Ket.UserKV
     ],
     exports: []
@@ -93,7 +94,8 @@ defmodule Ket.Roles do
           Ket.Flags.StreamHub,
           Ket.Crashes.Janitor,
           Ket.Crashes.Alerts,
-          Ket.Crashes.IssueWriter
+          Ket.Crashes.IssueWriter,
+          Ket.Otel.Series
           | WAL.children(
               WalConsumer.budgeted(Application.get_env(:ket, :boot, [])),
               %{crash_occurrences: [prepare: &Pipeline.prepare/2]}

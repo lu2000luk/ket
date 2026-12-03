@@ -28,7 +28,8 @@ defmodule Ket.Ingest.Warnings do
   `missing_distinct_id`, `string_truncated` (plan `value_truncated`), `properties_truncated` (plan
   `too_many_properties`), `depth_exceeded`, `key_too_long`, `invalid_session_id`, `invalid_event`,
   `invalid_timestamp`, `event_too_large`, `non_finite_float`, `timestamp_out_of_range`; batchers (direct rows)
-  `batch_rejected`, `encode_failed`, `wal_corrupt`. The plan's names are aliases (`aliases/0`): a `code` filter of
+  `batch_rejected`, `encode_failed`, `wal_corrupt`; the OTLP receiver (`Ket.Otel`) `otel_series_limit` (event = the
+  metric) and `otel_<reason>` (`otel_invalid_id`, `otel_too_many_items`, ...; event = the signal). The plan's names are aliases (`aliases/0`): a `code` filter of
   `ingest.list_warnings` with `value_truncated` also matches `string_truncated`; the stored names stay the ones
   the SDKs report.
 
