@@ -6,6 +6,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Settings2, Sparkles } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ViewBand } from "@/components/dashboards/view-page";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, SearchTabs, SelectionBar } from "@/components/detail";
@@ -126,6 +127,7 @@ function FeedbackInbox() {
           </>
         }
       />
+      <ViewBand viewKey="feedback" label={t("views.band.feedback")} />
       <SearchTabs
         label={t("fb.status")}
         tabs={tabs.map((s) => ({

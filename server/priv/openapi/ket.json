@@ -24801,6 +24801,64 @@
         "x-struct": "Elixir.Ket.Ops.AI.Alias",
         "x-validate": null
       },
+      "DashboardsRunOutput": {
+        "properties": {
+          "groups": {
+            "additionalProperties": true,
+            "description": "by group id: {op, input (the call's input), status: done (result, stale, cached, computed_at) | failed (error) | running (query_id: poll insights.query_result)}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden_tiles": {
+            "description": "tiles left out because the caller may not read their data",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the `dsh_` row (null for a default view)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "description": "each tile's id and the groups holding its data; error when it cannot run",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variables": {
+            "additionalProperties": true,
+            "description": "the variables applied",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "view_key": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "tiles",
+          "groups",
+          "hidden_tiles"
+        ],
+        "title": "DashboardsRunOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Run.Output",
+        "x-validate": null
+      },
       "AiSatisfactionEvaluateOutput": {
         "properties": {
           "metrics": {
@@ -50671,7 +50729,7 @@
     "/api/v1/environments/{env_id}/web": {
       "post": {
         "callbacks": {},
-        "description": "Web analytics of one environment over `date_range` (as in `insights.query`): `overview` (visitors,\npageviews, sessions, bounce rate, avg session duration s), `series` per `interval`, `tables` of the top\n`limit` (default 10): pages, outbound links, 404 pages (title has 404 / not found) and per session entry\nand exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen\nsize, country, region, city, language, hostname; `vitals` (LCP INP CLS FCP TTFB p50-p99, ratings, per\npage) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight\nfilters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path\nglob) add conversions to the overview and session tables. `bots`: exclude/include/only.\n`compare: \"previous_period\"` repeats every tile for the previous period. `refresh` skips the cache.\n",
+        "description": "Web analytics of one environment over `date_range` (as in `insights.query`): `overview` (visitors,\npageviews, sessions, bounce rate, avg session duration s), `series` per `interval`, `tables` of the top\n`limit` (default 10): pages, outbound links, 404 pages (title has 404 / not found) and per session entry\nand exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen\nsize, country, region, city, language, hostname; `vitals` (LCP INP CLS FCP TTFB p50-p99, ratings, per\npage) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight\nfilters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path\nglob) add conversions to the overview and session tables. `bots`: exclude/include/only.\n`compare: \"previous_period\"` repeats every tile for the previous period. `sections` computes only those\nparts. `refresh` skips the cache.\n",
         "operationId": "insights.web",
         "parameters": [
           {
@@ -50912,6 +50970,31 @@
                     "description": "Skip the result cache read and store the new result (default false)",
                     "nullable": true,
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sections": {
+                    "description": "only these parts (default all): a dashboard tile asks for what it draws",
+                    "items": {
+                      "enum": [
+                        "overview",
+                        "series",
+                        "pages",
+                        "tables",
+                        "vitals",
+                        "engagement",
+                        "outbound",
+                        "not_found",
+                        "goals"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "nullable": true,
+                    "type": "array",
+                    "uniqueItems": true,
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -71773,6 +71856,202 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "users:write",
         "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/dashboards/{id}/run": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the tiles of a dashboard (`id`: dsh_ id) or a view (`id`: a view key such as overview or web) in this\nenvironment in one request and returns their data: each tile names the groups holding its data, and each\ngroup is one Op call (identical calls are shared; every web widget is one insights.web call) with its\nresult. Groups not done within wait_ms come back running with a query_id for insights.query_result. With\nswr (default for views) an expired cached result returns at once as stale: true and refreshes in the\nbackground. `tile_ids` runs only those tiles; `variables` override the saved ones. Tiles the caller may not\nread are left out (hidden_tiles).\n",
+        "operationId": "dashboards.run",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): where the tiles run",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): where the tiles run",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "a `dsh_` dashboard id, or a view key (`overview`, `web`, `ai`, ...)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "refresh": {
+                    "description": "skip every cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "swr": {
+                    "description": "return an expired cached result at once (stale: true) and refresh it; default true for views",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tile_ids": {
+                    "description": "only these tiles (the ones in view first); default every tile",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "over the saved variables: range (\"7d\"), date_from/date_to, interval, filters, params",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wait_ms": {
+                    "description": "how long to wait for results before returning handles (default 1500)",
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.Run.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the Overview: one group done from cache, one still running, one failed",
+                    "value": {
+                      "groups": {
+                        "g1": {
+                          "cached": true,
+                          "computed_at": "2026-03-01T10:00:00.000Z",
+                          "op": "events.volume",
+                          "result": {
+                            "rows": [
+                              {
+                                "count": 42,
+                                "event": "signup",
+                                "users": 30
+                              }
+                            ]
+                          },
+                          "stale": false,
+                          "status": "done"
+                        },
+                        "g2": {
+                          "op": "ai_spend.query",
+                          "query_id": "qry_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+                          "status": "running"
+                        },
+                        "g3": {
+                          "error": {
+                            "code": "forbidden",
+                            "message": "missing permission issues:read"
+                          },
+                          "op": "issues.list",
+                          "status": "failed"
+                        }
+                      },
+                      "hidden_tiles": 1,
+                      "id": null,
+                      "tiles": [
+                        {
+                          "groups": [
+                            "g1",
+                            "g2"
+                          ],
+                          "id": "kpis"
+                        },
+                        {
+                          "groups": [
+                            "g3"
+                          ],
+                          "id": "top_issues"
+                        }
+                      ],
+                      "variables": {
+                        "range": "7d"
+                      },
+                      "view_key": "overview"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsRunOutput"
+                }
+              }
+            },
+            "description": "Run a dashboard's tiles"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a dashboard's tiles",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "overview"
+            },
+            "note": "the Overview: one group done from cache, one still running, one failed"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },

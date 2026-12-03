@@ -221,3 +221,62 @@ export function TextTileDialog({
     </Dialog>
   );
 }
+
+/** A new inline query tile (15 §5.1): a KetQL query drawn as a SQL insight, without saving one. */
+export function QueryTileDialog({
+  open,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSave: (v: { title: string; query: string }) => void;
+}) {
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    onSave({
+      title: String(f.get("title") ?? "").trim(),
+      query: String(f.get("query") ?? "").trim(),
+    });
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogPopup className="max-w-xl">
+        <form onSubmit={submit}>
+          <DialogHeader>
+            <DialogTitle>{t("views.add_query")}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel>
+                {t("dash.tile_title")}{" "}
+                <span className="font-normal text-muted-foreground">{t("dash.optional")}</span>
+              </FieldLabel>
+              <Input name="title" maxLength={200} />
+            </Field>
+            <Field>
+              <FieldLabel>{t("views.query_ketql")}</FieldLabel>
+              <Textarea
+                name="query"
+                rows={8}
+                required
+                maxLength={20_000}
+                placeholder="SELECT event, count() AS n FROM events GROUP BY event ORDER BY n DESC LIMIT 10"
+                className="font-mono"
+                autoFocus
+              />
+              <FieldDescription>{t("views.query_help")}</FieldDescription>
+            </Field>
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
+            <Button type="submit">{t("views.add_tile_button")}</Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
+  );
+}

@@ -605,7 +605,7 @@ describe("web analytics and revenue", () => {
         meta: {},
       }),
     });
-    const { findByText, findByRole } = renderRoute(`${BASE}/web`, { api });
+    const { findByText, findByRole } = renderRoute(`${BASE}/web/explore`, { api });
     expect(await findByText("310")).toBeTruthy();
     expect(await findByText(/Previous: 155 \(▲ 100%\)/)).toBeTruthy();
     expect(await findByText("7 pageviews · top /pricing")).toBeTruthy();
@@ -644,7 +644,7 @@ describe("web analytics and revenue", () => {
         meta,
       }),
     });
-    const { findAllByText, findByText } = renderRoute(`${BASE}/revenue`, { api });
+    const { findAllByText, findByText } = renderRoute(`${BASE}/revenue/explore`, { api });
     expect((await findAllByText("€120.00")).length).toBeGreaterThan(0);
     expect(await findByText(/in EUR/)).toBeTruthy();
   });

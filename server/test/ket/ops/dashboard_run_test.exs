@@ -125,6 +125,8 @@ defmodule Ket.Ops.DashboardRunTest do
         do: assert(web_gid in by_id[id])
 
     assert web_gid in by_id["kpis"]
+    # each group carries its call's input (the dashboard tells this period from the previous one)
+    assert out.groups[web_gid].input["sections"] == w["sections"]
     assert by_id["note"] == []
     assert out.view_key == "web" and out.variables == %{"range" => "7d"}
 
@@ -135,6 +137,52 @@ defmodule Ket.Ops.DashboardRunTest do
              )
 
     assert [{"issues.list", %{"status" => "unresolved", "limit" => 5}}] = calls()
+  end
+
+  test "cache hit KPIs read ai_spend.cache, provider errors ai_status.get, recent flag changes a page",
+       c do
+    t = target(c)
+
+    {_tiles, groups} =
+      Runner.plan(
+        [
+          %{
+            "id" => "hit",
+            "type" => "widget",
+            "widget" => "kpi",
+            "config" => %{"metric" => "ai_cache_hit"},
+            "w" => 3,
+            "h" => 2
+          },
+          %{
+            "id" => "errs",
+            "type" => "widget",
+            "widget" => "ai.errors_by_provider",
+            "w" => 6,
+            "h" => 4
+          },
+          %{
+            "id" => "flags",
+            "type" => "widget",
+            "widget" => "flags.recent_changes",
+            "config" => %{"limit" => 3},
+            "w" => 6,
+            "h" => 2
+          }
+        ],
+        %{"range" => "7d"},
+        t,
+        DateTime.utc_now()
+      )
+
+    assert [
+             %{op: "ai_spend.cache", input: cur},
+             %{op: "ai_spend.cache", input: prev},
+             %{op: "ai_status.get"},
+             %{op: "flags.list", input: %{"limit" => 100}}
+           ] = groups
+
+    assert prev["to"] == cur["from"]
   end
 
   test "variables, locks and saved insights become each Op's input", c do

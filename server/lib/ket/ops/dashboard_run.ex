@@ -385,7 +385,10 @@ defmodule Ket.Ops.Dashboards.Runner do
   def widget_calls("ai.spend_windows", _c, _w, {_, t}),
     do: [{"ai_spend.current", %{"env_id" => t.env_id}}]
 
-  def widget_calls("ai.errors_by_provider", _c, w, ctx), do: [spend(w, ctx, "provider")]
+  # provider health (errors against uptime per target); ai_spend has no error or latency figures
+  def widget_calls("ai.errors_by_provider", _c, _w, {_, t}),
+    do: [{"ai_status.get", %{"env_id" => t.env_id}}]
+
   def widget_calls("ai.latency", _c, w, ctx), do: [spend(w, ctx, nil)]
   def widget_calls("ai.top_models", _c, w, ctx), do: [spend(w, ctx, "model")]
 
@@ -401,8 +404,9 @@ defmodule Ket.Ops.Dashboards.Runner do
        %{"env_id" => t.env_id, "status" => "running", "limit" => c["limit"] || 5}}
     ]
 
-  def widget_calls("flags.recent_changes", c, _w, {_, t}),
-    do: [{"flags.list", %{"env_id" => t.env_id, "limit" => c["limit"] || 5}}]
+  # flags.list sorts by key: a page of 100 the dashboard orders by updated_at and cuts to the tile's limit
+  def widget_calls("flags.recent_changes", _c, _w, {_, t}),
+    do: [{"flags.list", %{"env_id" => t.env_id, "limit" => 100}}]
 
   def widget_calls("flags.stale", _c, _w, {_, t}),
     do: [{"flags.stale_report", %{"project_id" => t.project_id, "status" => "stale"}}]
@@ -422,6 +426,14 @@ defmodule Ket.Ops.Dashboards.Runner do
              "limit" => 10_000
            }}
   end
+
+  # the cache hit rate: requests that read the prompt cache, this period and the previous one
+  defp kpi_calls("ai_cache_hit", w, {_, t}),
+    do:
+      for(
+        {from, to} <- [{w.from, w.to}, {w.prev_from, w.prev_to}],
+        do: {"ai_spend.cache", %{"env_id" => t.env_id, "from" => from, "to" => to}}
+      )
 
   defp kpi_calls(m, w, ctx) when m in @kpi_ai,
     do: [spend(w, ctx, nil), spend(%{w | from: w.prev_from, to: w.prev_to}, ctx, nil)]
@@ -817,8 +829,8 @@ defmodule Ket.Ops.Dashboards.Run do
           type: :object,
           additionalProperties: true,
           description:
-            "by group id: {op, status: done (result, stale, cached, computed_at) | failed (error) | running " <>
-              "(query_id: poll insights.query_result)}"
+            "by group id: {op, input (the call's input), status: done (result, stale, cached, computed_at) | " <>
+              "failed (error) | running (query_id: poll insights.query_result)}"
         },
         hidden_tiles: %Schema{
           type: :integer,
@@ -915,10 +927,17 @@ defmodule Ket.Ops.Dashboards.Run do
          view_key: src.view_key,
          variables: vars,
          tiles: tiles,
-         groups: results,
+         groups: with_inputs(results, groups),
          hidden_tiles: length(hidden)
        }}
     end
+  end
+
+  # each group's call input, so a tile with several calls of one Op (this period and the previous one, one
+  # issues.list per KPI) tells them apart
+  defp with_inputs(results, groups) do
+    inputs = Map.new(groups, &{&1.id, &1.input})
+    Map.new(results, fn {gid, r} -> {gid, Map.put(r, :input, inputs[gid])} end)
   end
 
   defp source(actor, "dsh_" <> _ = id, t) do
