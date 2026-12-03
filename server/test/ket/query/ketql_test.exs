@@ -179,6 +179,10 @@ defmodule Ket.Query.KetQLTest do
 
     assert {:error, %Error{message: "{tz} must be an IANA time zone name" <> _}} =
              KetQL.translate(q, variables: %{"tz" => "x'); DROP TABLE t; --"})
+
+    # a typed `{tz:String}` is still the user's own parameter (saved SQL from before `{tz}`)
+    assert {:ok, %{sql: "SELECT {tz:String}", params: %{"tz" => "Europe/Paris"}}} =
+             KetQL.translate("SELECT {tz:String}", params: %{"tz" => "Europe/Paris"})
   end
 
   test "referenced views and the source map" do

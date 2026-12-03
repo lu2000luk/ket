@@ -240,7 +240,8 @@ defmodule Ket.Query.KetQL do
     values = Map.new(st.opts[:params] || %{}, fn {k, v} -> {to_string(k), v} end)
 
     cond do
-      name in @vars or Regex.match?(~r/\Ap\d+\z/, name) ->
+      # a typed `{tz:String}` stays the user's own parameter (saved SQL from before `{tz}` existed)
+      (name in @vars and name != "tz") or Regex.match?(~r/\Ap\d+\z/, name) ->
         fail("parameter name #{name} is reserved", p)
 
       not Map.has_key?(values, name) ->

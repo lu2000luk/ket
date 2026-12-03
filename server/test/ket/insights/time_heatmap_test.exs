@@ -125,6 +125,11 @@ defmodule Ket.Insights.TimeHeatmapTest do
     # per Monday 16:00 one user each, not the two distinct users of both Mondays
     u = run!(fx, week(%{"aggregate" => "average"}, %{"math" => "unique_users"})) |> seg()
     assert [1, 16, 1.0] in u.cells
+
+    # totals are distinct users per day: one on each Monday (not 16:00 + 17:00 on 03-02), three user-days in 14
+    assert u.row_totals == [[1, 1.0], [2, 0.5]]
+    assert u.col_totals == [[9, 1 / 14], [16, 2 / 14], [17, 1 / 14]]
+    assert u.total == 3 / 14
   end
 
   test "DST in Europe/Rome: no 02:00 on 2026-03-29, two on 2026-10-25", fx do

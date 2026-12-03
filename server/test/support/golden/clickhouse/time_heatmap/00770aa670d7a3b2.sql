@@ -41,19 +41,36 @@ WITH fromUnixTimestamp64Milli({now:Int64}, 'UTC') AS now_ts,
      least(now_ts + toIntervalMillisecond(1), now_ts + toIntervalMillisecond(1)) AS to_ts,
      toTimeZone(toDateTime(toStartOfInterval(from_ts, INTERVAL 1 HOUR, 'UTC')), {tz:String}) AS from_fill,
      toDateTime(to_ts + toIntervalMillisecond(999), {tz:String}) AS to_fill
-SELECT r, c, toFloat64(sum(v0)) AS s0
+SELECT r, c, s0
 FROM (
-  SELECT o, r, c, if(countIf(k0) = 0, 0, toFloat64(uniqIf(u, k0))) AS v0
+  SELECT r, c, toFloat64(sum(v0)) AS s0
   FROM (
-  SELECT toRelativeDayNum(ts, {tz:String}) AS r, toHour(ts, {tz:String}) AS c, intDiv(toUnixTimestamp(ts), 3600) AS o, ket_canon(user_id) AS u, (1 = 1) AS k0
+    SELECT o, r, c, if(countIf(k0) = 0, 0, toFloat64(uniqIf(u, k0))) AS v0
+    FROM (
+  SELECT toRelativeDayNum(ts, {tz:String}) AS r, toHour(ts, {tz:String}) AS c, intDiv(toUnixTimestamp(ts), 3600) AS o, toRelativeDayNum(ts, {tz:String}) AS dd, ket_canon(user_id) AS u, (1 = 1) AS k0
   FROM ket.events
   WHERE env_id = {env:UUID}
         AND is_bot = 0
         AND event = {p0:String}
         AND ts >= from_ts
         AND ts < to_ts
-  ) GROUP BY o, r, c
-) GROUP BY CUBE(r, c)
+    ) GROUP BY o, r, c
+  ) GROUP BY ROLLUP(c, r) HAVING c IS NOT NULL
+  UNION ALL
+  SELECT r, NULL AS c, toFloat64(sum(v0)) AS s0
+  FROM (
+    SELECT dd, r, if(countIf(k0) = 0, 0, toFloat64(uniqIf(u, k0))) AS v0
+    FROM (
+  SELECT toRelativeDayNum(ts, {tz:String}) AS r, toHour(ts, {tz:String}) AS c, intDiv(toUnixTimestamp(ts), 3600) AS o, toRelativeDayNum(ts, {tz:String}) AS dd, ket_canon(user_id) AS u, (1 = 1) AS k0
+  FROM ket.events
+  WHERE env_id = {env:UUID}
+        AND is_bot = 0
+        AND event = {p0:String}
+        AND ts >= from_ts
+        AND ts < to_ts
+    ) GROUP BY dd, r
+  ) GROUP BY ROLLUP(r)
+)
 
 -- env = "00000000-0000-0000-0000-0000000000e1"
 -- now = 1775822400000
@@ -79,19 +96,36 @@ WITH fromUnixTimestamp64Milli({now:Int64}, 'UTC') AS now_ts,
      least(now_ts + toIntervalMillisecond(1), now_ts + toIntervalMillisecond(1)) AS to_ts,
      toTimeZone(toDateTime(toStartOfInterval(from_ts, INTERVAL 1 HOUR, 'UTC')), {tz:String}) AS from_fill,
      toDateTime(to_ts + toIntervalMillisecond(999), {tz:String}) AS to_fill
-SELECT r, c, toFloat64(sum(v0)) AS s0
+SELECT r, c, s0
 FROM (
-  SELECT o, r, c, if(countIf(k0) = 0, 0, toFloat64(uniqIf(u, k0 AND u != toUUID('00000000-0000-0000-0000-000000000000')))) AS v0
+  SELECT r, c, toFloat64(sum(v0)) AS s0
   FROM (
-  SELECT toRelativeDayNum(ts, {tz:String}) AS r, toHour(ts, {tz:String}) AS c, intDiv(toUnixTimestamp(ts), 3600) AS o, session_id AS u, (1 = 1) AS k0
+    SELECT o, r, c, if(countIf(k0) = 0, 0, toFloat64(uniqIf(u, k0 AND u != toUUID('00000000-0000-0000-0000-000000000000')))) AS v0
+    FROM (
+  SELECT toRelativeDayNum(ts, {tz:String}) AS r, toHour(ts, {tz:String}) AS c, intDiv(toUnixTimestamp(ts), 3600) AS o, toRelativeDayNum(ts, {tz:String}) AS dd, session_id AS u, (1 = 1) AS k0
   FROM ket.events
   WHERE env_id = {env:UUID}
         AND is_bot = 0
         AND event = {p0:String}
         AND ts >= from_ts
         AND ts < to_ts
-  ) GROUP BY o, r, c
-) GROUP BY CUBE(r, c)
+    ) GROUP BY o, r, c
+  ) GROUP BY ROLLUP(c, r) HAVING c IS NOT NULL
+  UNION ALL
+  SELECT r, NULL AS c, toFloat64(sum(v0)) AS s0
+  FROM (
+    SELECT dd, r, if(countIf(k0) = 0, 0, toFloat64(uniqIf(u, k0 AND u != toUUID('00000000-0000-0000-0000-000000000000')))) AS v0
+    FROM (
+  SELECT toRelativeDayNum(ts, {tz:String}) AS r, toHour(ts, {tz:String}) AS c, intDiv(toUnixTimestamp(ts), 3600) AS o, toRelativeDayNum(ts, {tz:String}) AS dd, session_id AS u, (1 = 1) AS k0
+  FROM ket.events
+  WHERE env_id = {env:UUID}
+        AND is_bot = 0
+        AND event = {p0:String}
+        AND ts >= from_ts
+        AND ts < to_ts
+    ) GROUP BY dd, r
+  ) GROUP BY ROLLUP(r)
+)
 
 -- env = "00000000-0000-0000-0000-0000000000e1"
 -- now = 1775822400000

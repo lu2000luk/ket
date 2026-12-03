@@ -11,6 +11,7 @@ defmodule Ket.Query.TimeHeatmap do
       sum:    SELECT r, c, <agg over k0> AS s0, … FROM (inner) GROUP BY CUBE(r, c)
       average: the same over `SELECT o, r, c, <agg over k0> AS v0, … FROM (inner) GROUP BY o, r, c` (one row per
                local hour, per day for `calendar`), summed; `Ket.Insights.TimeHeatmap` divides by the occurrences.
+               Uniques of the hour axes take rows and the grand total from a second branch per local day (`dd`).
 
   Keys are integers on every backend: ISO weekday 1..7, hour 0..23, day of month 1..31, the local date as days
   since 1970-01-01 (`date_hour` rows) and the ISO week as `(day number + 3) div 7` (`calendar` columns; week `w`
@@ -181,7 +182,7 @@ defmodule Ket.Query.TimeHeatmap do
 
     sql = """
     WITH #{with_sql}
-    #{outer(o.aggregate, inner, aggs)}
+    #{outer(o.aggregate, inner, aggs, per_day?(s, o))}
     """
 
     comment = Jason.encode!(%{env_id: ctx.env_id, op: ctx.op, request_id: ctx.request_id})
@@ -199,7 +200,7 @@ defmodule Ket.Query.TimeHeatmap do
      }}
   end
 
-  defp outer("sum", inner, aggs) do
+  defp outer("sum", inner, aggs, _per_day?) do
     """
     SELECT r, c, #{Enum.map_join(Enum.with_index(aggs), ", ", fn {a, i} -> "#{a} AS s#{i}" end)}
     FROM (
@@ -207,8 +208,36 @@ defmodule Ket.Query.TimeHeatmap do
     """
   end
 
+  # uniques of the hour axes: cells and columns per local hour, rows and the grand total per local day (`dd`), so
+  # a Monday total is the distinct users of each Monday, not a sum of hourly distinct counts; ROLLUP(c, r) without
+  # its () set, as Doris reads a `(r, c)` grouping set as a struct
+  defp outer("average", inner, aggs, true) do
+    per = Enum.map_join(Enum.with_index(aggs), ", ", fn {a, i} -> "#{a} AS v#{i}" end)
+    sums = Enum.map_join(0..(length(aggs) - 1), ", ", &"toFloat64(sum(v#{&1})) AS s#{&1}")
+    cols = Enum.map_join(0..(length(aggs) - 1), ", ", &"s#{&1}")
+
+    """
+    SELECT r, c, #{cols}
+    FROM (
+      SELECT r, c, #{sums}
+      FROM (
+        SELECT o, r, c, #{per}
+        FROM (
+    #{inner}    ) GROUP BY o, r, c
+      ) GROUP BY ROLLUP(c, r) HAVING c IS NOT NULL
+      UNION ALL
+      SELECT r, NULL AS c, #{sums}
+      FROM (
+        SELECT dd, r, #{per}
+        FROM (
+    #{inner}    ) GROUP BY dd, r
+      ) GROUP BY ROLLUP(r)
+    )\
+    """
+  end
+
   # per occurrence first (an occurrence without a matching event of a segment is 0, not NULL or NaN), then summed
-  defp outer("average", inner, aggs) do
+  defp outer("average", inner, aggs, false) do
     per = Enum.map_join(Enum.with_index(aggs), ", ", fn {a, i} -> "#{a} AS v#{i}" end)
     sums = Enum.map_join(0..(length(aggs) - 1), ", ", &"toFloat64(sum(v#{&1})) AS s#{&1}")
 
@@ -221,6 +250,12 @@ defmodule Ket.Query.TimeHeatmap do
     ) GROUP BY CUBE(r, c)\
     """
   end
+
+  # `calendar` occurrences are already days; the rollup serves only `total`
+  defp per_day?(s, o),
+    do:
+      o.aggregate == "average" and o.axes != "calendar" and
+        s.math in ~w(unique_users unique_sessions)
 
   @doc false
   # :rollup (event_hourly) or :raw
@@ -273,7 +308,7 @@ defmodule Ket.Query.TimeHeatmap do
     w = Enum.join([where | evs ++ ["ts >= from_ts", "ts < to_ts" | preds]], "\n        AND ")
 
     sql = """
-      SELECT #{r} AS r, #{c} AS c#{occurrence(o, "ts", prep)}#{value_col(s, ctx)}#{ks}
+      SELECT #{r} AS r, #{c} AS c#{occurrence(o, "ts", prep)}#{day_col(s, o)}#{value_col(s, ctx)}#{ks}
       FROM #{Trends.sample_tbl(ctx, ast)}
       WHERE #{w}
     """
@@ -332,6 +367,9 @@ defmodule Ket.Query.TimeHeatmap do
       _ -> 0
     end
   end
+
+  defp day_col(s, o),
+    do: if(per_day?(s, o), do: ", toRelativeDayNum(ts, {tz:String}) AS dd", else: "")
 
   defp value_col(%{math: "total"}, _ctx), do: ""
   defp value_col(%{math: "unique_users"}, ctx), do: ", #{Groups.actor(ctx)} AS u"

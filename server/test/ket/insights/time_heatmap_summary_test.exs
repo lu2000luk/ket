@@ -119,4 +119,21 @@ defmodule Ket.Insights.TimeHeatmapSummaryTest do
 
     assert %{error: _} = TimeHeatmap.from_sql(res, Map.put(viz, "value", "missing"))
   end
+
+  test "from_sql: at most 6 segments, non-number values left out, text hours get no summary" do
+    cols = Enum.map(~w(dow hour n kind), &%{name: &1})
+    rows = for i <- 1..8, do: [1, 16, 1, "s#{i}"]
+    viz = %{"row" => "dow", "col" => "hour", "value" => "n", "segment" => "kind"}
+
+    h = TimeHeatmap.from_sql(%{columns: cols, rows: rows ++ [[1, 17, [1, 2], "s1"]]}, viz)
+    assert Enum.map(h.segments, & &1.key) == ~w(s1 s2 s3 s4 s5 s6)
+    assert hd(h.segments).cells == [[1, 16, 1]]
+
+    text = for d <- 1..7, h <- 9..12, do: [d, "#{h}:00", 10]
+
+    t =
+      TimeHeatmap.from_sql(%{columns: Enum.take(cols, 3), rows: text}, Map.delete(viz, "segment"))
+
+    assert [%{summary: nil, total: 280}] = t.segments
+  end
 end
