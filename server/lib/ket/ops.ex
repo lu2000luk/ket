@@ -6,7 +6,8 @@ defmodule Ket.Ops do
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
   2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
      `:org` Op whose input also has `env_id` (or `project_id`) set targets that environment (or project) of the org
-     instead
+     instead; while the instance or that environment is in maintenance mode (`Ket.Maintenance`, 13 §8.6) the call
+     answers `maintenance` (503) unless the Op is `maintenance_ok`
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited); an Op's `resource_key` adds the name a key grant's `match`
      is checked against (R-19); a member actor without `org_id` and `key_id` (a dashboard session) acts in the
      target's org
@@ -72,6 +73,7 @@ defmodule Ket.Ops do
       Ket.Insights,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Maintenance,
       Ket.OAuth,
       Ket.Op,
       Ket.Pipelines,
@@ -998,6 +1000,7 @@ defmodule Ket.Ops do
 
   defp call(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
+         :ok <- maintenance(op, target),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target, input, opts),
@@ -1007,6 +1010,10 @@ defmodule Ket.Ops do
       {:ok, result}
     end
   end
+
+  # 13 §8.6: an Op whose instance or target environment is in maintenance answers 503, unless it is maintenance_ok
+  defp maintenance(%{maintenance_ok: true}, _target), do: :ok
+  defp maintenance(_op, target), do: Ket.Maintenance.check([target.env_id])
 
   # a dashboard session (a member actor with no org and no key, `KetWeb.OpsRouter`) acts in the target's org; its
   # roles there decide (`Ket.Authz` reads them per call)

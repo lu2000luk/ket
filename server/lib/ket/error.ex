@@ -99,7 +99,11 @@ defmodule Ket.Error do
     backup_critical_unknown: 422,
     backup_schema_too_new: 422,
     backup_key_failed: 422,
-    backup_hash_mismatch: 422
+    backup_hash_mismatch: 422,
+    # restore (13 §8.5): the restored rows do not match the backup's manifest (nothing is rolled back)
+    restore_mismatch: 422,
+    # maintenance mode (13 §8.6): `details.retry_after` becomes the `Retry-After` header
+    maintenance: 503
   }
 
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."
