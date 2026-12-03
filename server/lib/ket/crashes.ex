@@ -44,6 +44,7 @@ defmodule Ket.Crashes do
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
+      Ket.Otel,
       Ket.Repo,
       Ket.Scripts,
       Ket.Secrets,

@@ -9,6 +9,7 @@ defmodule Ket.AI.Observe do
        consent header). `none` stops here; `metadata` emits the `ai_requests` row; `full` also hands the raw request
        and the captured response to `Ket.AI.Observe.Writer`, which checks the user's opt-out properties, replaces
        media, redacts (`Ket.AI.Redact`), compresses and stores them. Below `full` the capture is discarded here.
+       The writer also hands each row, with its redacted bodies, to the env's OTLP exports (`Ket.Otel.Export`).
     3. The row is published on the live tail stream `ai_requests` (`Ket.Ingest.Tail`, nothing without a viewer),
        then telemetry `[:ket, :ai, :observe, :recorded]` (`%{cost_micros}`, `%{env_id, request_id, log_level,
        log_level_source}`).

@@ -30,6 +30,7 @@ defmodule Ket.AI.Observe.Writer do
   alias Ket.AI.Redact
   alias Ket.Analytics.Error, as: AnalyticsError
   alias Ket.Analytics.Freeze
+  alias Ket.Otel.Export
 
   @zero <<0::128>>
   @inline_max 65_536
@@ -233,6 +234,10 @@ defmodule Ket.AI.Observe.Writer do
         # a body that could not be prepared in time is not stored; the row still is
         {_, {row, _}} -> {row, nil}
       end)
+
+    # after opt-out and redaction: only what Ket stores may leave it (12 §6.3); bodies kept out of line are not sent
+    for {row, body} <- prepared,
+        do: Export.ai(row, body && %{request: body.request, response: body.response})
 
     reqs =
       Enum.reduce(prepared, st.reqs, fn {row, _}, acc ->

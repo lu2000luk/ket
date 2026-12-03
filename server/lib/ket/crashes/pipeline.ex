@@ -34,6 +34,7 @@ defmodule Ket.Crashes.Pipeline do
 
   alias Ket.Crashes.{Alerts, Attachments, Context, Grouping, IssueWriter}
   alias Ket.Crashes.Grouping.Rules
+  alias Ket.Otel.Export
 
   @known :ket_crash_known
   @storm :ket_crash_storm
@@ -102,11 +103,32 @@ defmodule Ket.Crashes.Pipeline do
         if(Alerts.wanted?(env_id), do: Alerts.report(env_id, issue_id, payload, cols, priority))
     })
 
+    export(env_id, issue_id, title, g.culprit, cols)
+
     %{
       rec
       | columns: %{cols | issue_id: issue_bin, fingerprint: fp, priority: priority},
         payload: IO.iodata_to_binary(:zstd.compress(Jason.encode!(payload)))
     }
+  end
+
+  # 12 §6.3: the occurrence as an OTLP log record, for exports that turned on `crash_logs`
+  defp export(env_id, issue_id, title, culprit, cols) do
+    if Export.wanted?(env_id),
+      do:
+        Export.crash(env_id, %{
+          ts: cols.ts,
+          trace_id: Map.get(cols, :trace_id, ""),
+          issue_id: issue_id,
+          crash_id: Ket.ID.encode("crs", cols.uuid),
+          title: title,
+          culprit: culprit,
+          exception_type: cols.exception_type,
+          level: cols.level,
+          platform: cols.platform,
+          release: cols.release,
+          handled: cols.handled == 1
+        })
   end
 
   defp attachments(event, _env_id, []), do: event

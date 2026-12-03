@@ -283,6 +283,7 @@ export function kindIcon(value: string): ReactNode {
     hmac: Fingerprint,
     bearer: KeyRound,
     grafana: Activity,
+    otlp: Activity,
     cap: ShieldCheck,
   };
   // no verification: a warning tone, it accepts anything
