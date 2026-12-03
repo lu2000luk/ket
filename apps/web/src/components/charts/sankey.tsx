@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import type { PathNode, PathsResult } from "@/lib/insights/types";
 import { canvasSupported, DataTable } from "./chart-frame";
 import { fmtNumber } from "./format";
+import { sankeyOption } from "./options";
 import { useChartColors } from "./palette";
 
 export const nodeName = (n: PathNode) => n.name;
-const key = (level: number, n: PathNode) => `${level} ${n.type}:${n.name}`;
 
 export function edgeRows(r: PathsResult) {
   return r.edges.map((e) => [e.level, nodeName(e.source), nodeName(e.target), fmtNumber(e.count)]);
@@ -47,36 +47,16 @@ export function Sankey({
         if (disposed) return;
         core.use([charts.SankeyChart, components.TooltipComponent, renderers.CanvasRenderer]);
         const c = core.init(host, undefined, { renderer: "canvas" });
-        const names = new Map<string, { level: number; node: PathNode }>();
-        for (const n of result.nodes)
-          names.set(key(n.level, n.node), { level: n.level, node: n.node });
-        for (const e of result.edges) {
-          names.set(key(e.level, e.source), { level: e.level, node: e.source });
-          names.set(key(e.level + 1, e.target), { level: e.level + 1, node: e.target });
-        }
-        c.setOption({
-          animation: false,
-          color: colors,
-          tooltip: { trigger: "item" },
-          series: [
-            {
-              type: "sankey",
-              emphasis: { focus: "adjacency" },
-              nodeAlign: "left",
-              data: [...names.entries()].map(([name, v]) => ({
-                name,
-                depth: v.level - 1,
-                label: { formatter: nodeName(v.node) },
-              })),
-              links: result.edges.map((e) => ({
-                source: key(e.level, e.source),
-                target: key(e.level + 1, e.target),
-                value: e.count,
-              })),
-              lineStyle: { color: "gradient", opacity: 0.35 },
-            },
-          ],
-        });
+        // the theme's ink from the host (canvas cannot read CSS variables); the builder is shared with the server
+        const ink = getComputedStyle(host).color || "#62626b";
+        c.setOption(
+          sankeyOption(result, {
+            colors,
+            ink,
+            grid: ink,
+            tip: { bg: "#fff", fg: "#111", border: "#ddd" },
+          }),
+        );
         chart = c;
         if (typeof ResizeObserver !== "undefined") {
           ro = new ResizeObserver(() => c.resize());

@@ -100,6 +100,7 @@ defmodule Ket.Scripts do
       Observe.Settings,
       Observe.Writer,
       Runtime.Cgroup,
+      Render,
       Replay,
       Runtime,
       Schedules,
@@ -119,6 +120,8 @@ defmodule Ket.Scripts do
     do:
       Build.child_specs() ++
         [
+          # export render slots per node (15 §6.3, KET_RENDER_MAX_CONCURRENCY)
+          Registry.child_spec(keys: :duplicate, name: Ket.Scripts.Render.Slots),
           # flags.evaluate:<key> decisions, 60 s (03 §6.2)
           Ket.Scripts.FlagHook,
           # scratch runs (03 §22): started on the node that invokes them, their build-and-invoke tasks

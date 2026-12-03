@@ -32,7 +32,12 @@ export const insightsEn = {
   "chart.summary_empty": "{label}: no data",
   "chart.summary_more": "and {n} more series",
   "chart.summary_series": "{label}: total {total}, min {min}, max {max}, last {last}",
+  "chart.column": "Column",
+  "chart.row": "Row",
+  "chart.segment": "Segment",
+  "chart.series": "Series",
   "chart.table": "Chart data",
+  "chart.value": "Value",
   "chart.view_table": "View as table",
   "cohort.body":
     "A static cohort of these users, with the insight's clock frozen; it is materialized in this environment only.",
