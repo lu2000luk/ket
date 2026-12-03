@@ -183,7 +183,7 @@ describe("AI pages", () => {
   });
 
   it("shows live spend windows", async () => {
-    const { screen } = renderRoute(`${BASE}/spend`, { api: api() });
+    const { screen } = renderRoute(`${BASE}/spend/explore`, { api: api() });
     const strip = await screen.findByRole("group", { name: t("aio.spend_now") });
     await waitFor(() => expect(within(strip).getByText("$118.40")).toBeTruthy());
     expect(within(strip).getByText(t("aio.this_week"))).toBeTruthy();
@@ -249,7 +249,7 @@ describe("AI pages", () => {
   });
 
   it("adds prompt-cache hits and savings to the provider breakdown", async () => {
-    const { screen, api: a } = renderRoute(`${BASE}/spend?group=provider`, { api: api() });
+    const { screen, api: a } = renderRoute(`${BASE}/spend/explore?group=provider`, { api: api() });
     const grid = await screen.findByRole("table", {
       name: t("aio.breakdown", { group: t("aio.group_provider") }),
     });
@@ -632,7 +632,7 @@ describe("AI pages", () => {
       group: "u1",
       cost_micros: 1,
     }));
-    const { screen } = renderRoute(`${BASE}/spend?group=user`, {
+    const { screen } = renderRoute(`${BASE}/spend/explore?group=user`, {
       api: api({ "ai_spend.query": () => ({ rows }) }),
     });
     expect(await screen.findByText(t("aio.spend_partial"))).toBeTruthy();
