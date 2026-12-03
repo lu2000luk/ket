@@ -39,6 +39,11 @@ defmodule Ket.Repo.Migrations.CreateBackups do
 
     create index(:backups, [:org_id, :started_at])
     create index(:backups, [:status])
+    # one backup at a time (13 §4), also across nodes and two concurrent creates
+    create unique_index(:backups, [:status],
+             where: "status = 'running'",
+             name: :backups_one_running
+           )
 
     create table(:storage_gc_holds, primary_key: false) do
       add :holder, :text, primary_key: true
