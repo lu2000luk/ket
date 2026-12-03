@@ -35,6 +35,7 @@ import { AgentChangeLine } from "@/components/agent/change-line";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { Choice } from "@/components/data/parts";
+import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
@@ -53,6 +54,7 @@ import {
 } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
 import { ApiError, useOpMutation } from "@/lib/api";
+import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import {
   autoInterval,
@@ -63,7 +65,7 @@ import {
   takesInterval,
 } from "@/lib/insights/ast";
 import type { CorrelationRow, InsightKind, InsightQuery, SavedInsight } from "@/lib/insights/types";
-import { useInsightQuery } from "@/lib/insights/use-insight-query";
+import { insightQueryKey, useInsightQuery } from "@/lib/insights/use-insight-query";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 import { CacheInfo, CacheMenu } from "./cache";
@@ -136,6 +138,7 @@ export function InsightEditor({
   const [adding, setAdding] = useState(false);
   const [sharing, setSharing] = useState(false);
   const main = useRef<HTMLElement>(null);
+  const chart = useRef<HTMLDivElement>(null);
   const canWrite = can(project, "insights:write");
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
 
@@ -155,6 +158,18 @@ export function InsightEditor({
     return { ...run, interval: autoInterval(run.date_range, main.current?.clientWidth || 800) };
   }, [run]);
   const result = useInsightQuery(env.id, sent, { enabled: issues.length === 0 });
+
+  // Export takes the query as it ran (unsaved edits included), under the saved name
+  const exportTarget: ExportTarget | null =
+    issues.length === 0
+      ? {
+          envId: env.id,
+          source: { ast: withoutEnv(insightQueryKey(env.id, sent)[1]) },
+          title: saved?.name ?? kindLabel(q.kind),
+          ...(viz.type ? { viz } : {}),
+          chart: () => chart.current,
+        }
+      : null;
 
   const set = (patch: Partial<InsightQuery>) => setQ((cur) => ({ ...cur, ...patch }));
   const query = () => ({ ...normalize(q), ...(viz.type ? { viz } : {}) });
@@ -257,6 +272,7 @@ export function InsightEditor({
         actions={
           <>
             {saved && <OpenInScratchpad kind="insight" id={saved.id} />}
+            <ExportMenu target={exportTarget} />
             {saved && canWrite && (
               <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
                 <LayoutDashboard aria-hidden />
@@ -460,7 +476,7 @@ export function InsightEditor({
               )}
 
               {result.data && (
-                <div className={result.isFetching ? "opacity-60" : undefined}>
+                <div ref={chart} className={result.isFetching ? "opacity-60" : undefined}>
                   <ResultView
                     result={result.data}
                     viz={viz}

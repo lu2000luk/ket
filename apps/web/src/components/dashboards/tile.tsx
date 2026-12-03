@@ -22,6 +22,7 @@ import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import { ActionTileBody } from "@/components/dashboards/action-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
+import { type ExportActions, ExportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
 import { renderMarkdown } from "@/components/git/highlight";
 import { EntityIcon } from "@/components/icons/entity-icon";
@@ -55,6 +56,7 @@ import {
   type Tile,
   withVariables,
 } from "@/lib/dashboards";
+import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { type MessageKey, t } from "@/lib/i18n";
 import { hourCycle, summaryText, viewerLocale, viewerZone } from "@/lib/insights/time-heatmap";
 import type {
@@ -64,7 +66,7 @@ import type {
   SavedInsight,
   TrendsResult,
 } from "@/lib/insights/types";
-import { useInsightQuery } from "@/lib/insights/use-insight-query";
+import { insightQueryKey, useInsightQuery } from "@/lib/insights/use-insight-query";
 import {
   cellText,
   defaultViz,
@@ -192,6 +194,11 @@ export function DashboardTile({
           insight && (tile.type === "insight" || tile.type === "query") ? asTable : undefined
         }
         onAsTable={setAsTable}
+        exportTarget={
+          insight && tile.type !== "text" && tile.type !== "action" && tile.type !== "widget"
+            ? tileExport(tile, insight, ctx, title)
+            : null
+        }
       />
     ) : null;
   const tick = ctx.refresh + refreshing;
@@ -267,7 +274,9 @@ export function DashboardTile({
         style={style}
         data-tile={tile.id}
       >
-        <div className="absolute end-2 top-2 z-10">{menu}</div>
+        <div className="absolute end-2 top-2 z-10" data-export-skip>
+          {menu}
+        </div>
         {tile.type === "text" || tile.type === "action" ? (
           <div className="min-h-0 flex-1 overflow-auto p-4 pe-12">{body}</div>
         ) : (
@@ -301,11 +310,47 @@ export function DashboardTile({
         {insight && tile.w >= 4 && (
           <KindLabel kind={insight.query.kind} className="shrink-0 text-meta" />
         )}
-        <div className="ms-auto shrink-0">{menu}</div>
+        <div className="ms-auto shrink-0" data-export-skip>
+          {menu}
+        </div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">{body}</div>
     </Panel>
   );
+}
+
+/** What a tile's Export exports: its insight under the dashboard's range, interval and filters, as drawn. */
+function tileExport(
+  tile: Tile,
+  insight: SavedInsight,
+  ctx: TileContext,
+  title: string,
+): ExportTarget {
+  const chart = () => document.querySelector<HTMLElement>(`[data-tile=${JSON.stringify(tile.id)}]`);
+  if (insight.query.kind === "sql")
+    return {
+      envId: ctx.envId,
+      source: { insight_id: insight.id },
+      title,
+      variables: ctx.sqlVariables,
+      ...(ctx.variables.params ? { params: ctx.variables.params } : {}),
+      viz: { ...(insight.query as { viz?: SqlViz }).viz, ...(tile.viz as SqlViz | undefined) },
+      chart,
+    };
+  const { viz, ...ast } = insight.query as InsightQuery & { viz?: Viz };
+  const q = withVariables(
+    ast as InsightQuery,
+    ctx.range,
+    ctx.variables.interval,
+    ctx.variables.filters,
+  );
+  return {
+    envId: ctx.envId,
+    source: { ast: withoutEnv(insightQueryKey(ctx.envId, q)[1]) },
+    title,
+    viz: { ...viz, ...(tile.viz as Viz | undefined) },
+    chart,
+  };
 }
 
 function TileMenu({
@@ -315,6 +360,7 @@ function TileMenu({
   onRefresh,
   asTable,
   onAsTable,
+  exportTarget,
 }: {
   tile: Tile;
   href?: string;
@@ -323,6 +369,41 @@ function TileMenu({
   /** the "View as table" state of a chart tile; undefined hides the item */
   asTable?: boolean;
   onAsTable?: (on: boolean) => void;
+  exportTarget: ExportTarget | null;
+}) {
+  const exp = useExport(exportTarget);
+  return (
+    <>
+      <TileMenuBody
+        tile={tile}
+        href={href}
+        actions={actions}
+        onRefresh={onRefresh}
+        asTable={asTable}
+        onAsTable={onAsTable}
+        exp={exp}
+      />
+      {exp.dialog}
+    </>
+  );
+}
+
+function TileMenuBody({
+  tile,
+  href,
+  actions,
+  onRefresh,
+  asTable,
+  onAsTable,
+  exp,
+}: {
+  tile: Tile;
+  href?: string;
+  actions: TileActions;
+  onRefresh?: () => void;
+  asTable?: boolean;
+  onAsTable?: (on: boolean) => void;
+  exp: ExportActions;
 }) {
   const name = tile.title || t("dash.tile");
   return (
@@ -357,6 +438,7 @@ function TileMenu({
             {t("chart.view_table")}
           </MenuCheckboxItem>
         )}
+        {exp.ready && <ExportSubmenu exp={exp} />}
         {actions.canWrite && (
           <>
             {tile.type === "text" && (

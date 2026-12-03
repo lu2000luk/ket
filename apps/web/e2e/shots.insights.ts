@@ -727,4 +727,52 @@ export const insightShots = (me: unknown): Shot[] => [
   },
   ...sqlChartShots(me),
   ...sqlAssistShots(me),
+  ...exportShots(me),
 ];
+
+/** The Export menu, its options dialog per format and the tile submenu (15 §6.10). */
+const exportShots = (me: unknown): Shot[] => {
+  const options = (format?: string) => async (page: import("@playwright/test").Page) => {
+    await page.getByRole("button", { name: "Export", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: /Export options/ }).click();
+    const dialog = page.getByRole("dialog");
+    if (format) await dialog.getByRole("button", { name: format, exact: true }).click();
+    await page.waitForTimeout(300);
+  };
+  const shot = (name: string, route: string, play: Shot["play"], extra: Partial<Shot> = {}) => ({
+    area: "export",
+    name,
+    route,
+    ops: insightsOps,
+    widths: [1280, 768],
+    play,
+    ...extra,
+  });
+  return [
+    shot("menu", `${BASE}/insights/ins_signups`, async (page) => {
+      await page.getByRole("button", { name: "Export", exact: true }).first().click();
+      await page.getByRole("menu").waitFor();
+    }),
+    shot("dialog-csv", `${BASE}/insights/ins_signups`, options("CSV")),
+    shot("dialog-png", `${BASE}/insights/ins_signups`, options("PNG")),
+    shot("dialog-pdf", `${BASE}/insights/ins_signups`, options("PDF")),
+    shot("dialog-xlsx", `${BASE}/insights/ins_funnel`, options("XLSX")),
+    shot("tile-submenu", `${BASE}/dashboards/dsh_growth`, async (page) => {
+      await page
+        .getByRole("button", { name: /^Actions for/ })
+        .first()
+        .click();
+      await page.getByRole("menuitem", { name: "Export" }).hover();
+      await page.waitForTimeout(400);
+    }),
+    shot(
+      "sql",
+      `${BASE}/sql?insight=ins_plans`,
+      async (page) => {
+        await page.getByRole("button", { name: "Export", exact: true }).first().click();
+        await page.getByRole("menu").waitFor();
+      },
+      { ops: sqlOps, me: withPii(me) },
+    ),
+  ];
+};
