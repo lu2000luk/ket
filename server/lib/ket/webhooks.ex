@@ -78,7 +78,8 @@ defmodule Ket.Webhooks do
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
-                      environment.created environment.deleted sso.connection_changed)
+                      environment.created environment.deleted sso.connection_changed integration.failing
+                      integration.recovered)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -108,7 +109,28 @@ defmodule Ket.Webhooks do
   @unsent_org_events ~w(member.added member.removed member.role_changed project.created project.deleted
                         environment.deleted sso.connection_changed)
 
+  @integration_example %{
+    integration_id: "int_01h455vb4pex5vsknk084sn02q",
+    name: "ops-slack",
+    kind: "slack",
+    project_id: nil,
+    env_id: nil,
+    status: "failing",
+    failures: 3,
+    error: "HTTP 404"
+  }
+
   @org_catalog %{
+    "integration.failing" => %{
+      description:
+        "An integration failed 3 health checks in a row; `error` is the last failure, " <>
+          "`project_id`/`env_id` its scope (null for an org integration).",
+      example: @integration_example
+    },
+    "integration.recovered" => %{
+      description: "A failing integration passed its health check again.",
+      example: %{@integration_example | status: "ok", failures: 0, error: nil}
+    },
     "member.added" => %{
       description:
         "A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is " <>
@@ -1532,6 +1554,13 @@ defmodule Ket.Webhooks do
         {:error, Error.new(:not_found, "no received delivery #{delivery_id} for this endpoint")}
     end
   end
+
+  # an org or project integration's endpoint has no environment (`Ket.Integrations`): found by its org
+  defp live_incoming(%{org_id: org_id, env_id: nil}),
+    do:
+      from(e in Incoming,
+        where: e.org_id == ^org_id and is_nil(e.env_id) and is_nil(e.deleted_at)
+      )
 
   defp live_incoming(%{env_id: env_id}),
     do: from(e in Incoming, where: e.env_id == ^env_id and is_nil(e.deleted_at))
