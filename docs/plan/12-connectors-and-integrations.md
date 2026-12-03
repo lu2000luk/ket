@@ -482,6 +482,14 @@ Ket encodes with the §6.2 modules and posts with Finch (the global Erlang SDK s
 
 `/traces` (list from `otel_traces`: service, root name, duration, errors, user; duration histogram; filters in the URL), `/traces/$traceId` (waterfall from `otel_spans` with Ket's own spans for linked AI requests and script invocations, crash and AI request chips, span detail drawer), `/logs` (search: time range, severity, service, body text, attribute filters, trace link; 5 s live mode), metrics as an insight source `otel_metric` in the builder (metric name, aggregation, attribute breakdown), a Traces tab on the user page. Ops: `otel.traces.list`, `otel.traces.get`, `otel.logs.search`, `otel.metrics.names`, `otel.metrics.query` (also used by insights), `otel_settings.get` / `otel_settings.update`; permission `analytics:read` for reads, `analytics:write` for settings.
 
+As built (Milestone F, #237):
+
+- **Op names** are `otel_traces.list`, `otel_traces.get`, `otel_logs.search`, `otel_metrics.names` and `otel_metrics.query`: Op names have two segments (`Ket.Op` checks `area.action`), so `otel.traces.list` cannot register. All five need `analytics:read`, sit in the `events` MCP toolset and are risk `read`; REST under `/api/v1/environments/:env_id/otel/…`.
+- **`otel_metric` insights** store `{kind, name, aggregation, group_by, filters, interval, range, viz}`. insights.create / update check the spec with `Ket.Otel.Metrics.check/1` (the Op layer: `Ket.Otel` depends on `Ket.Compliance`, which reaches `Ket.Insights`, so `Ket.Insights` cannot call it); insights.run, dashboard tiles (`dashboards.run`, the dashboard page) and report tiles run them through `otel_metrics.query`. The result is the trends shape (at most 10 series, by absolute sum), so the existing charts draw it. Aggregations: avg, sum, min, max, count, last, p50/p90/p99 (quantiles of gauge and sum points; histograms use sum / count), increase (cumulative sums: per-series max − min in the window). An interval too fine for the window is coarsened (≤ 1500 buckets). Shared views (`/s/$token`) and exports of a metric insight are not wired.
+- **Trace page**: AI request and crash links come from `ai_requests.trace_id` and `crash_occurrences.trace_id` (filtered by `ai:read` / `crashes:read`; crash messages masked without `pii:read`); the AI request's span gets a chip in the waterfall. Ket's own script-invocation spans are not merged in: `script_invocations` has no trace id. At most 5000 spans per trace (`truncated`).
+- The duration histogram is power-of-two buckets over the filtered traces (first page only). `crashes.get` occurrences now carry `trace_id`, linked from the crash page; the AI request page links its trace id.
+- `sql_exposed` stays `false` on the four tables: SQL-editor views need the ClickHouse row policies, the DuckDB and Doris editors and their goldens (a later item).
+
 ## 7. Grafana
 
 ### 7.1 Ket as a Grafana data source
