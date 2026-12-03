@@ -19,7 +19,16 @@ defmodule Ket.Otel do
   dependency of #125): `#{inspect(Ket.Otel.Decode)}` names them.
   """
   use Boundary,
-    deps: [Ket.Compliance, Ket.Error, Ket.ID, Ket.Ingest, Ket.Integrations, Ket.Keys, Ket.Tenancy],
+    deps: [
+      Ket.Compliance,
+      Ket.Error,
+      Ket.ID,
+      Ket.Ingest,
+      Ket.Integrations,
+      Ket.Keys,
+      Ket.Tenancy,
+      Ket.Trace
+    ],
     exports: [Decode, Export, Normalize, Series, Settings]
 
   alias Ket.Error

@@ -8,6 +8,9 @@ defmodule Ket.Otel.Export.Build do
   - an AI proxy request (`Ket.AI.Observe` row) → span `<gen_ai.operation.name> <model>` (kind client) with the GenAI
     semantic-convention attributes of `@semconv`, plus Ket's (alias, route, cache reads, cost); prompt and
     completion content only for requests stored with bodies and installs with `ai_content`;
+  - a kept request trace (`Ket.Traces.Store`, 13 §14) → its spans as recorded (the request's trace id, Ket's span
+    ids and parents), the `ket.link.*` attributes plus `ket.link.url` (the dashboard URL of the linked record) and
+    the OTel span links to the linked records' own spans (`span_ref/3`);
   - a crash occurrence → an `ERROR` (or `FATAL`) log record with `exception.*` attributes, on the crash's trace.
 
   Ids: a span joins the caller's trace when Ket knows it (the ambient `traceparent` of the invocation, the AI
@@ -15,6 +18,8 @@ defmodule Ket.Otel.Export.Build do
   record's id, so an invocation's spans and its late logs share a trace. Every item is `%{env_id, trace_id, error,
   json}`: `trace_id` (16 bytes) drives ratio sampling, `error` keeps it regardless.
   """
+
+  alias Ket.Trace.Links
 
   # the GenAI conventions are still in development: the schema version Ket's attribute names follow
   @semconv "https://opentelemetry.io/schemas/1.37.0"
@@ -254,6 +259,70 @@ defmodule Ket.Otel.Export.Build do
     do: request |> IO.iodata_to_binary() |> input_messages()
 
   defp input_messages(_), do: nil
+
+  @doc """
+  The spans of a kept request trace (`Ket.Traces.Store` span maps: raw ids, absolute unix ns, `attrs`, `events`,
+  `links`); `error?` keeps every one of them through sampling. `dashboard` is the env's dashboard URL (or nil):
+  a span with `ket.link.kind` / `ket.link.id` gets `ket.link.url` (`Ket.Trace.Links`).
+  """
+  @spec request_spans(String.t(), [map()], boolean(), String.t() | nil) :: [map()]
+  def request_spans(env_id, spans, error?, dashboard) do
+    for s <- spans do
+      json = %{
+        "traceId" => hex(s.trace_id),
+        "spanId" => hex(s.span_id),
+        "parentSpanId" => if(s.parent, do: hex(s.parent), else: ""),
+        "traceState" => s.trace_state,
+        "name" => s.name,
+        "kind" => s.kind,
+        "startTimeUnixNano" => Integer.to_string(s.start_ns),
+        "endTimeUnixNano" => Integer.to_string(s.end_ns),
+        "attributes" => attrs(Enum.sort(Map.to_list(link_url(s.attrs, dashboard)))),
+        "events" =>
+          Enum.map(s.events, fn e ->
+            %{
+              "timeUnixNano" => Integer.to_string(e["time_ns"]),
+              "name" => e["name"],
+              "attributes" => attrs(Enum.sort(Map.to_list(e["attributes"] || %{})))
+            }
+          end),
+        "links" =>
+          Enum.map(s.links, fn l ->
+            %{
+              "traceId" => l["trace_id"],
+              "spanId" => l["span_id"],
+              "attributes" => attrs(Enum.sort(Map.to_list(l["attributes"] || %{})))
+            }
+          end),
+        "status" => status(s.status == 2, s.message)
+      }
+
+      %{env_id: env_id, trace_id: s.trace_id, error: error?, json: json}
+    end
+  end
+
+  defp link_url(%{"ket.link.kind" => kind, "ket.link.id" => id} = attrs, base)
+       when is_binary(base) and is_binary(id) do
+    case Links.href(kind, id, attrs["ket.link.parent"]) do
+      nil -> attrs
+      href -> Map.put(attrs, "ket.link.url", base <> href)
+    end
+  end
+
+  defp link_url(attrs, _base), do: attrs
+
+  @doc """
+  `{trace_id, span_id}` of the exported span of a linked record (13 §15.5): `script_invocation` (`inv_` id; its
+  span as `script_spans/4` names it outside an ambient trace) or `ai_request` (`air_` id; `inbound_trace` is the
+  request's adopted `traceparent` trace, which the AI span joins, else its own derived trace).
+  """
+  @spec span_ref(String.t(), String.t(), binary() | nil) :: {binary(), binary()}
+  # shortcut: an invocation exported inside an ambient #125 span sits in that trace; the link then names the derived
+  # one (its span id is right). Upgrade when invocations carry the request trace id itself.
+  def span_ref("script_invocation", id, _inbound), do: {id16("inv:" <> id), id8("inv:" <> id)}
+
+  def span_ref("ai_request", id, <<_::128>> = inbound), do: {inbound, id8("ai:" <> id)}
+  def span_ref("ai_request", id, _inbound), do: {id16("ai:" <> id), id8("ai:" <> id)}
 
   @doc """
   The log record of a crash occurrence: `crash` holds `ts`, `trace_id` (hex or ""), `issue_id`, `crash_id`, `title`,
