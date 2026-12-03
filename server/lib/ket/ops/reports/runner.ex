@@ -378,21 +378,35 @@ defmodule Ket.Ops.Reports.Runner do
 
   @doc false
   # the default tile runner: the Ops a member would call, with the frozen window
+  def run_tile(%{query: %{"kind" => "sql"} = q} = ins, _tile, ctx) when is_nil(ins.id) do
+    # an inline SQL query tile (15 §5.1): sql.query with the declared params' defaults
+    defaults = for {k, %{} = spec} <- q["params"] || %{}, into: %{}, do: {k, spec["default"]}
+
+    input = %{
+      "env_id" => ctx.env.id,
+      "query" => q["query"],
+      "dialect" => q["dialect"] || "ketql",
+      "params" => Map.merge(defaults, ctx.vars["params"] || %{}),
+      "variables" => sql_variables(ctx)
+    }
+
+    Ops.run("sql.query", ctx.actor, input)
+  end
+
   def run_tile(%{query: %{"kind" => "sql"}} = ins, _tile, ctx) do
-    w = ctx.window
-
-    variables =
-      %{"date_from" => iso(w.from), "date_to" => iso(w.to), "interval" => w.interval}
-      |> put_if("filters", ctx.vars["filters"])
-
     input =
-      %{"env_id" => ctx.env.id, "id" => ins.id, "variables" => variables}
+      %{"env_id" => ctx.env.id, "id" => ins.id, "variables" => sql_variables(ctx)}
       |> put_if("params", ctx.vars["params"])
 
     Ops.run("insights.run", ctx.actor, input)
   end
 
   def run_tile(ins, _tile, ctx), do: Ops.run("insights.query", ctx.actor, ast(ins.query, ctx))
+
+  defp sql_variables(%{window: w} = ctx),
+    do:
+      %{"date_from" => iso(w.from), "date_to" => iso(w.to), "interval" => w.interval}
+      |> put_if("filters", ctx.vars["filters"])
 
   @doc false
   # the saved AST with the frozen window, the interval, the report filters and the previous period of trends

@@ -22,7 +22,8 @@ defmodule Ket.Ops.Dashboards.Dashboard do
       type: :object,
       description: """
       a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget", "insight_id"?: "ins_…" (insight,
-      stat, view), "text"?: markdown (text), "query"?: an insight query (query), "widget"?: a dashboards.widgets
+      stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql",
+      "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets
       key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the
       width), "h"?: 1..8 (rows), "viz"?: {...}}
       """,
@@ -44,6 +45,78 @@ defmodule Ket.Ops.Dashboards.Dashboard do
   def id_schema, do: %Schema{type: :string, description: "`dsh_` id"}
 
   @doc false
+  def private_schema,
+    do: %Schema{
+      type: :boolean,
+      description:
+        "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)"
+    }
+
+  @doc false
+  def sidebar_schema,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      additionalProperties: false,
+      description:
+        "pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins",
+      properties: %{
+        pinned: %Schema{type: :boolean},
+        position: %Schema{
+          type: :integer,
+          minimum: 1,
+          maximum: 999,
+          description: "order in the group"
+        }
+      }
+    }
+
+  @doc false
+  # the dashboard as the caller may open it: another member's private dashboard is not found (15 §5.1)
+  def fetch(actor, project_id, id), do: Dashboards.get(project_id, id, ViewShape.member_id(actor))
+
+  @doc false
+  # `private` → `owner_id`; making a shared dashboard private hides it from the others, so it takes its creator or
+  # insights:admin; a pin (sidebar) shows it to everyone and needs insights:admin (15 §5.3, §5.7)
+  def ownership(attrs, old, actor, target) do
+    {private, attrs} = Map.pop(attrs, :private)
+    member = ViewShape.member_id(actor)
+
+    with :ok <- may_pin(actor, attrs, old, target),
+         :ok <- may_hide(private, old, member, actor, target) do
+      case private do
+        nil -> {:ok, attrs}
+        false -> {:ok, Map.put(attrs, :owner_id, nil)}
+        true -> {:ok, Map.put(attrs, :owner_id, member)}
+      end
+    end
+  end
+
+  defp may_hide(true, _old, nil, _actor, _target),
+    do: {:error, Ket.Error.new(:invalid_input, "a private dashboard belongs to a member")}
+
+  defp may_hide(true, %{owner_id: nil, created_by: by}, member, actor, target) when by != member,
+    do: admin(actor, target, "making another member's dashboard private")
+
+  defp may_hide(_private, _old, _member, _actor, _target), do: :ok
+
+  defp may_pin(actor, %{sidebar: s}, old, target) do
+    if json(s) == json(old && old.sidebar),
+      do: :ok,
+      else: admin(actor, target, "pinning a dashboard for everyone")
+  end
+
+  defp may_pin(_actor, _attrs, _old, _target), do: :ok
+
+  defp admin(actor, target, what) do
+    if Ket.Authz.can?(actor, "insights:admin", target),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "#{what} needs insights:admin")}
+  end
+
+  defp json(v), do: v |> Jason.encode!() |> Jason.decode!()
+
+  @doc false
   def project_schema, do: %Schema{type: :string, description: "Project id (`prj_...`)"}
 
   OpenApiSpex.schema(%{
@@ -61,13 +134,33 @@ defmodule Ket.Ops.Dashboards.Dashboard do
       },
       variables: %Schema{type: :object, additionalProperties: true},
       icon: Icon.schema(),
+      private: %Schema{
+        type: :boolean,
+        description: "only its owner (the creator) lists and opens it"
+      },
+      sidebar: %Schema{
+        type: :object,
+        nullable: true,
+        additionalProperties: true,
+        description: "{pinned, position}: pinned in everyone's sidebar"
+      },
       created_by: %Schema{type: :string, nullable: true},
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
   })
 
-  @fields [:id, :project_id, :name, :description, :tiles, :variables, :icon, :created_by]
+  @fields [
+    :id,
+    :project_id,
+    :name,
+    :description,
+    :tiles,
+    :variables,
+    :icon,
+    :sidebar,
+    :created_by
+  ]
 
   @doc false
   # tiles whose data the caller may not read are left out and counted (15 §5.3)
@@ -82,6 +175,7 @@ defmodule Ket.Ops.Dashboards.Dashboard do
     |> Map.merge(%{
       tiles: shown,
       hidden_tiles: length(hidden),
+      private: d.owner_id != nil,
       created_at: d.inserted_at,
       updated_at: d.updated_at
     })
@@ -118,6 +212,8 @@ defmodule Ket.Ops.Dashboards.Dashboard do
           ],
           hidden_tiles: 0,
           variables: %{"range" => "30d", "interval" => "day"},
+          private: false,
+          sidebar: nil,
           created_by: "mem_01h455vb4pex5vsknk084sn02q",
           created_at: "2026-03-01T10:00:00.000Z",
           updated_at: "2026-03-01T10:00:00.000Z"
@@ -167,7 +263,9 @@ defmodule Ket.Ops.Dashboards.Create do
         description: %Schema{type: :string, maxLength: 1000},
         tiles: %Schema{type: :array, maxItems: 50, items: Dashboard.tile_schema()},
         variables: Dashboard.variables_schema(),
-        icon: Icon.input()
+        icon: Icon.input(),
+        private: Dashboard.private_schema(),
+        sidebar: Dashboard.sidebar_schema()
       },
       required: [:project_id, :name],
       additionalProperties: false
@@ -181,6 +279,7 @@ defmodule Ket.Ops.Dashboards.Create do
     Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved
     insight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level
     variables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.
+    `private: true` keeps it to the caller; `sidebar: {"pinned": true}` pins it for everyone (insights:admin).
     """,
     permission: "insights:write",
     resource_key: {:dashboard, :name},
@@ -214,6 +313,7 @@ defmodule Ket.Ops.Dashboards.Create do
 
     with {:ok, icon} <- Icon.attrs(input, opts),
          attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :icon]) |> Map.merge(icon),
+         {:ok, attrs} <- Dashboard.ownership(attrs, nil, actor, opts[:target]),
          {:ok, d} <- Dashboards.create(project_id, attrs, actor.id) do
       {:ok, Dashboard.render(d, actor, opts[:target]), %{name: [nil, d.name]}}
     end
@@ -244,6 +344,8 @@ defmodule Ket.Ops.Dashboards.Update do
         tiles: %Schema{type: :array, maxItems: 50, items: Dashboard.tile_schema()},
         variables: Dashboard.variables_schema(),
         icon: Icon.input(),
+        private: Dashboard.private_schema(),
+        sidebar: Dashboard.sidebar_schema(),
         expected_updated_at: %Schema{
           type: :string,
           format: :"date-time",
@@ -262,6 +364,7 @@ defmodule Ket.Ops.Dashboards.Update do
     Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or
     variables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.
     `expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.
+    `private` (true: only the caller sees it) and `sidebar` (pin for everyone, insights:admin; null unpins).
     """,
     permission: "insights:write",
     resource_key: {:dashboard, {Ket.Ops.Dashboards.Dashboard, :name_of}},
@@ -290,9 +393,14 @@ defmodule Ket.Ops.Dashboards.Update do
 
     with {:ok, icon} <- Icon.attrs(input, opts),
          attrs =
-           input |> Ket.Op.params() |> Map.drop([:project_id, :id, :icon]) |> Map.merge(icon),
-         {:ok, old} <- Dashboards.get(project_id, input.id),
+           input
+           |> Ket.Op.params()
+           |> Map.drop([:project_id, :id, :icon])
+           |> Map.merge(icon)
+           |> Map.merge(Ket.Op.nulls(opts, [:sidebar])),
+         {:ok, old} <- Dashboard.fetch(actor, project_id, input.id),
          :ok <- renamable(actor, input.name, opts[:target]),
+         {:ok, attrs} <- Dashboard.ownership(attrs, old, actor, opts[:target]),
          attrs = with_hidden(attrs, old, actor, opts[:target]),
          {:ok, d} <- Dashboards.update(project_id, input.id, attrs) do
       {:ok, Dashboard.render(d, actor, opts[:target]),
@@ -348,7 +456,8 @@ defmodule Ket.Ops.Dashboards.Delete do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, d} <- Dashboards.delete(opts[:target].project_id, input.id),
+    with {:ok, _} <- Dashboard.fetch(actor, opts[:target].project_id, input.id),
+         {:ok, d} <- Dashboards.delete(opts[:target].project_id, input.id),
          do: {:ok, Dashboard.render(d, actor, opts[:target]), %{deleted_at: [nil, d.deleted_at]}}
   end
 end
@@ -356,7 +465,6 @@ end
 defmodule Ket.Ops.Dashboards.Get do
   @moduledoc "Op `dashboards.get` (02 §15)."
 
-  alias Ket.Insights.Dashboards
   alias Ket.Ops.Dashboards.{Dashboard, IdInput}
 
   use Ket.Op,
@@ -387,7 +495,7 @@ defmodule Ket.Ops.Dashboards.Get do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, d} <- Dashboards.get(opts[:target].project_id, input.id),
+    with {:ok, d} <- Dashboard.fetch(actor, opts[:target].project_id, input.id),
          do: {:ok, Dashboard.render(d, actor, opts[:target])}
   end
 end
@@ -410,7 +518,13 @@ defmodule Ket.Ops.Dashboards.List do
       title: "DashboardsListInput",
       type: :object,
       properties:
-        Map.put(Page.search_input("name or description"), :project_id, Dashboard.project_schema()),
+        Page.search_input("name or description")
+        |> Map.put(:project_id, Dashboard.project_schema())
+        |> Map.put(:pinned, %Schema{
+          type: :boolean,
+          description:
+            "true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored)"
+        }),
       required: [:project_id],
       additionalProperties: false
     })
@@ -438,7 +552,8 @@ defmodule Ket.Ops.Dashboards.List do
     summary: "List dashboards",
     description: """
     Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as
-    `after` for the following page. `q` searches name and description; `total` counts the matches.
+    `after` for the following page. `q` searches name and description; `total` counts the matches. The caller's
+    private dashboards are listed, other members' are not. `pinned: true` returns the sidebar's pinned dashboards.
     """,
     permission: "insights:read",
     resource_key: {:dashboard, :list},
@@ -460,7 +575,7 @@ defmodule Ket.Ops.Dashboards.List do
   def run(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, {rows, next, total}} <- Dashboards.page(t.project_id, Page.opts(input)) do
+    with {:ok, {rows, next, total}} <- page(actor, t, input) do
       # R-19: a key whose grants match dashboard names sees only those
       rows = Ket.Authz.filter_keys(actor, "insights:read", t, "dashboard", rows, & &1.name)
       visible? = ViewShape.visibility(actor, t)
@@ -473,6 +588,18 @@ defmodule Ket.Ops.Dashboards.List do
        }}
     end
   end
+
+  defp page(_actor, t, %{pinned: true}) do
+    rows = Dashboards.pinned(t.project_id)
+    {:ok, {rows, nil, length(rows)}}
+  end
+
+  defp page(actor, t, input),
+    do:
+      Dashboards.page(
+        t.project_id,
+        Keyword.put(Page.opts(input), :viewer, ViewShape.member_id(actor))
+      )
 end
 
 defmodule Ket.Ops.Dashboards.AddTile do
@@ -534,7 +661,8 @@ defmodule Ket.Ops.Dashboards.AddTile do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, d, tile} <-
+    with {:ok, _} <- Dashboard.fetch(actor, opts[:target].project_id, input.id),
+         {:ok, d, tile} <-
            Dashboards.add_tile(opts[:target].project_id, input.id, input.tile, input.index),
          do: {:ok, Dashboard.render(d, actor, opts[:target]), %{tile: [nil, tile]}}
   end
@@ -594,7 +722,7 @@ defmodule Ket.Ops.Dashboards.RemoveTile do
   def run(actor, input, opts) do
     project_id = opts[:target].project_id
 
-    with {:ok, old} <- Dashboards.get(project_id, input.id),
+    with {:ok, old} <- Dashboard.fetch(actor, project_id, input.id),
          {:ok, d} <- Dashboards.remove_tile(project_id, input.id, input.tile_id) do
       {:ok, Dashboard.render(d, actor, opts[:target]),
        %{tile: [Enum.find(old.tiles, &(&1["id"] == input.tile_id)), nil]}}
@@ -673,7 +801,7 @@ defmodule Ket.Ops.Dashboards.LayoutUpdate do
   def run(actor, input, opts) do
     project_id = opts[:target].project_id
 
-    with {:ok, old} <- Dashboards.get(project_id, input.id),
+    with {:ok, old} <- Dashboard.fetch(actor, project_id, input.id),
          layout =
            input.layout
            |> Dashboard.keep_hidden(old.tiles, actor, opts[:target])
@@ -741,7 +869,7 @@ defmodule Ket.Ops.Dashboards.VariablesUpdate do
   def run(actor, input, opts) do
     project_id = opts[:target].project_id
 
-    with {:ok, old} <- Dashboards.get(project_id, input.id),
+    with {:ok, old} <- Dashboard.fetch(actor, project_id, input.id),
          {:ok, d} <- Dashboards.variables(project_id, input.id, input.variables) do
       {:ok, Dashboard.render(d, actor, opts[:target]), Dashboard.diff(old, d, [:variables])}
     end

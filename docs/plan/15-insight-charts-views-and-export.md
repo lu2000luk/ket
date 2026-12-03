@@ -306,6 +306,25 @@ default" with Undo, "Review new default" when `update_available` (new tiles and 
 dashboard's ⋯ menu. Not yet: the other area views and bands, `dashboards.run`, filters chips and "Save as default"
 variables on views, the inline-query builder sheet.
 
+**As built (#283, views backend).** Migration `20261231162830` adds `sidebar` (JSON, `jsonb` on Postgres). Shared
+pins: `sidebar` `{"pinned", "position" 1..999}` on `dashboards.create/update` (a change needs `insights:admin`, null
+unpins) and `dashboards.list` `pinned: true` (every pinned shared dashboard by position, one page); pins are for
+normal dashboards only (views already have their nav entries), and a row with an `owner_id` cannot be pinned.
+Private dashboards: `private: true` on create/update sets `owner_id` to the calling member (keys and scripts have
+none: `invalid_input`); other members get `not_found` from every `dashboards.*` Op, `dashboards.run_action`,
+`dashboards.view_save` `from_dashboard_id`, `shares.create` and `reports.create/update` with a dashboard source,
+and `dashboards.list` leaves them out of the page and `total`; making someone else's shared dashboard private needs
+`insights:admin`. Output gains `private` and `sidebar`. `Ket.Insights.Views.Defaults` ships every view of §5.2 at
+version 1 with a `shape` (`page` or `band`, returned by `dashboards.view(s)`); a band save over two rows of the
+12-column flow is `invalid_input`. Not in the defaults until #280: the time heatmap tiles (Overview, `web`, `ai`);
+the Overview stays at v1 (KPI strip of events, AI requests, AI spend). `Ket.Insights.Widgets` holds the whole v1
+catalog of §5.1 with configs (`limit`, `by` for `web.sources/devices/locations/entry_exit` and `ai.spend_by`),
+plus KPIs `regressions`, `experiments_running`, `experiments_significant`, `guardrail_breaches` for the bands;
+web and revenue widgets and KPIs need `insights:read`, crash-free KPIs and `releases.health` `releases:read`,
+`onboarding.checklist` `projects:read`. Inline SQL `query` tiles (`{"kind": "sql", ...}`, checked as a saved SQL
+insight) are accepted now; a report freezes them through `sql.query`. SQL tiles (inline or a saved SQL insight)
+are hidden without `sql:read` and `pii:read` (scripts pass on `sql:read`).
+
 ## 6. Export
 
 ### 6.1 Formats

@@ -13935,6 +13935,16 @@
             "x-struct": null,
             "x-validate": null
           },
+          "shape": {
+            "description": "page: the whole page; band: at most 2 rows of tiles above an area's list",
+            "enum": [
+              "page",
+              "band"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "source": {
             "description": "whose layout this is: the caller's own, the project's shared one, or Ket's default",
             "enum": [
@@ -13983,7 +13993,7 @@
             "x-validate": null
           },
           "view_key": {
-            "description": "the view (`overview`)",
+            "description": "the view (`overview`, `web`, `ai`, ...)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -15080,8 +15090,22 @@
             "x-struct": null,
             "x-validate": null
           },
+          "private": {
+            "description": "only its owner (the creator) lists and opens it",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "project_id": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sidebar": {
+            "additionalProperties": true,
+            "description": "{pinned, position}: pinned in everyone's sidebar",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -22142,6 +22166,15 @@
                 },
                 "project_customized": {
                   "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "shape": {
+                  "enum": [
+                    "page",
+                    "band"
+                  ],
+                  "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
@@ -36167,7 +36200,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -38046,7 +38081,7 @@
                   },
                   "tile": {
                     "additionalProperties": true,
-                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -38077,7 +38112,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -39241,7 +39278,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -53307,7 +53346,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -80741,12 +80782,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -80782,6 +80823,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -80866,7 +80908,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else\nthe project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a\nbuilt-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller\nmay not read are left out and counted in `hidden_tiles`. Change it with dashboards.view_save.\n",
+        "description": "Returns the layout the caller sees for a view such as the Overview (`overview`): their personal layout, else\nthe project's shared one, else Ket's default (`source`). Tiles are dashboard tiles (`widget` tiles draw a\nbuilt-in block from dashboards.widgets, `query` tiles an inline insight query); tiles whose data the caller\nmay not read are left out and counted in `hidden_tiles`. A `band` view (shape) holds at most 2 rows of tiles.\nChange it with dashboards.view_save.\n",
         "operationId": "dashboards.view",
         "parameters": [
           {
@@ -80882,12 +80924,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -80919,6 +80961,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -81015,12 +81058,12 @@
             }
           },
           {
-            "description": "the view: `overview`",
+            "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
             "in": "path",
             "name": "view_key",
             "required": true,
             "schema": {
-              "description": "the view: `overview`",
+              "description": "the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -81072,7 +81115,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -81114,6 +81157,7 @@
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Overview",
                       "project_customized": true,
+                      "shape": "page",
                       "source": "project",
                       "tiles": [
                         {
@@ -92690,7 +92734,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -92805,7 +92851,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -92876,7 +92924,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or\nvariables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n",
+        "description": "Changes a dashboard's name, description, icon (null removes it), tiles (the whole list, in layout order) or\nvariables; fields not passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n`private` (true: only the caller sees it) and `sidebar` (pin for everyone, insights:admin; null unpins).\n",
         "operationId": "dashboards.update",
         "parameters": [
           {
@@ -92987,10 +93035,39 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sidebar": {
+                    "additionalProperties": false,
+                    "description": "pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins",
+                    "nullable": true,
+                    "properties": {
+                      "pinned": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "description": "order in the group",
+                        "maximum": 999,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -93030,7 +93107,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -116062,7 +116141,7 @@
     "/api/v1/projects/{project_id}/dashboards": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. `q` searches name and description; `total` counts the matches.\n",
+        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. `q` searches name and description; `total` counts the matches. The caller's\nprivate dashboards are listed, other members' are not. `pinned: true` returns the sidebar's pinned dashboards.\n",
         "operationId": "dashboards.list",
         "parameters": [
           {
@@ -116104,6 +116183,18 @@
             }
           },
           {
+            "description": "true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored)",
+            "in": "query",
+            "name": "pinned",
+            "required": false,
+            "schema": {
+              "description": "true: every dashboard pinned in the sidebar, in pin order (one page; limit, after and q ignored)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "search: case-insensitive substring of the name or description",
             "in": "query",
             "name": "q",
@@ -116133,7 +116224,9 @@
                           "hidden_tiles": 0,
                           "id": "dsh_01h455vb4pex5vsknk084sn02q",
                           "name": "Growth",
+                          "private": false,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "sidebar": null,
                           "tiles": [
                             {
                               "h": 3,
@@ -116211,7 +116304,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n",
+        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n`private: true` keeps it to the caller; `sidebar: {\"pinned\": true}` pins it for everyone (insights:admin).\n",
         "operationId": "dashboards.create",
         "parameters": [
           {
@@ -116303,10 +116396,39 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sidebar": {
+                    "additionalProperties": false,
+                    "description": "pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins",
+                    "nullable": true,
+                    "properties": {
+                      "pinned": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "description": "order in the group",
+                        "maximum": 999,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query (query), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -116349,7 +116471,9 @@
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
                       "name": "Growth",
+                      "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
                       "tiles": [
                         {
                           "h": 3,
@@ -136485,7 +136609,7 @@
     "/api/v1/projects/{project_id}/views": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's views (built-in pages whose layout is a dashboard, such as the Overview) with whose layout\nthe caller sees (`source`: personal, project or default) and whether Ket ships a newer default layout. Read one\nwith dashboards.view.\n",
+        "description": "Lists the project's views (built-in pages whose layout is a dashboard: the Overview, web analytics, AI, AI\nspend and revenue pages, and the bands above the issues, releases, feedback, experiments and flags lists) with\ntheir `shape` (page or band), whose layout the caller sees (`source`: personal, project or default) and\nwhether Ket ships a newer default layout. Read one with dashboards.view.\n",
         "operationId": "dashboards.views",
         "parameters": [
           {
@@ -136513,6 +136637,7 @@
                         {
                           "name": "Overview",
                           "project_customized": false,
+                          "shape": "page",
                           "source": "default",
                           "update_available": false,
                           "updated_at": null,

@@ -7,6 +7,7 @@ defmodule Ket.Insights.Views do
   not see (`visible?` false) are put back at their previous positions, so nobody deletes what they cannot see.
   Saving the shared row also drops the saver's own personal row, so they see what they saved for everyone.
   Resetting removes a row: the layout falls back to the next one down. Permissions are the caller's (Ops) concern.
+  A `band` view (`Defaults` `shape`) holds at most two rows of tiles.
   """
 
   alias Ket.Error
@@ -71,6 +72,7 @@ defmodule Ket.Insights.Views do
       owner = if scope == :personal, do: member_id
 
       with {:ok, row} <- Dashboards.put_view(project_id, key, owner, attrs, member_id),
+           :ok <- fits(layout.default, row.tiles),
            {:ok, _} <- drop_own(scope, project_id, key, member_id),
            do: {:ok, row, before.tiles}
     end
@@ -97,6 +99,26 @@ defmodule Ket.Insights.Views do
     |> Enum.with_index()
     |> Enum.reject(fn {t, _} -> visible?.(t) or MapSet.member?(ids, t["id"]) end)
     |> Enum.reduce(tiles, fn {t, i}, acc -> List.insert_at(acc, min(i, length(acc)), t) end)
+  end
+
+  # a band is at most two rows of the 12-column flow (15 §5.2); the caller's write transaction rolls the row back
+  defp fits(%{shape: "band"}, tiles) do
+    if rows(tiles) <= 2,
+      do: :ok,
+      else: {:error, Error.new(:invalid_input, "a band view holds at most 2 rows of tiles")}
+  end
+
+  defp fits(_default, _tiles), do: :ok
+
+  @doc "How many rows `tiles` take in the 12-column flow: a tile that does not fit the current row starts one."
+  @spec rows([map]) :: non_neg_integer()
+  def rows(tiles) do
+    {n, _} =
+      Enum.reduce(tiles, {0, 12}, fn %{"w" => w}, {n, used} ->
+        if used + w > 12, do: {n + 1, w}, else: {n, used + w}
+      end)
+
+    n
   end
 
   defp drop_own(:project, project_id, key, member_id) when is_binary(member_id),
