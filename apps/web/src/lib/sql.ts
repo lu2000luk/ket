@@ -3,6 +3,7 @@
 import type { SqlColumn, SqlResult, Viz } from "@ket/chart-render/sql";
 import type { IconSpec } from "@/components/icons/entity-icon";
 import type { InsightFilter } from "@/lib/insights/types";
+import type { BuilderState } from "@/lib/query-builder";
 
 // the result viz model lives in @ket/chart-render (the server render draws the same charts)
 export * from "@ket/chart-render/sql";
@@ -224,6 +225,8 @@ export interface SqlInsightQuery {
   params?: Record<string, { type: string; default?: string }>;
   viz?: Viz;
   transform?: { name: string };
+  /** the query builder state the query was built from (15 §7.4) */
+  builder?: BuilderState;
 }
 
 export interface Insight {
