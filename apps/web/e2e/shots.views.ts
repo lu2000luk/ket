@@ -29,6 +29,15 @@ export function viewShots(lists: Shot[]): Shot[] {
     },
     { area: "viewpages", name: "revenue", route: `${BASE}/revenue`, ops, waitFor: "MRR movements" },
     {
+      area: "export",
+      name: "view-menu",
+      route: `${BASE}/web`,
+      ops,
+      waitFor: "Top pages",
+      clicks: ["More actions"],
+      widths: [1280],
+    },
+    {
       area: "viewpages",
       name: "web-edit",
       route: `${BASE}/web`,
