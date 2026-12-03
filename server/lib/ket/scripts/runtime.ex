@@ -167,7 +167,8 @@ defmodule Ket.Scripts.Runtime do
   (`result`, `effects`, `logs`, ... or `error` when the handler threw) or a `%Ket.Error{}` with code
   `script_quarantined`, `script_unavailable` (no ready process), `script_rejected` (every candidate at max
   in-flight), `script_killed` (watchdog), `script_crashed` (the process died mid-call), `script_timeout`,
-  `script_load_error` (422), `script_overloaded` (503), `script_host_error` or `invalid_input` (body over 256 KB).
+  `script_load_error` (422), `script_overloaded` (503), `script_host_error` or `invalid_input` (body over 256 KB, or
+  `:max_body` bytes: the render worker sends results up to 16 MiB).
   """
   @spec invoke(String.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def invoke(version_key, hook, body, opts) do
@@ -186,7 +187,11 @@ defmodule Ket.Scripts.Runtime do
     with :ok <- not_quarantined(key),
          {:ok, id, sock, boot} <-
            Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})),
-         {:ok, json} <- picked(encode(with_config(body, id, boot, opts[:config])), id) do
+         {:ok, json} <-
+           picked(
+             encode(with_config(body, id, boot, opts[:config]), opts[:max_body] || @max_body),
+             id
+           ) do
       inv = opts[:inv] || Ket.ID.generate("inv")
 
       headers =
@@ -304,10 +309,10 @@ defmodule Ket.Scripts.Runtime do
       else: :ok
   end
 
-  defp encode(body) do
+  defp encode(body, max) do
     case Jason.encode(body) do
-      {:ok, json} when byte_size(json) <= @max_body -> {:ok, json}
-      {:ok, _} -> {:error, Error.new(:invalid_input, "invoke body is over 256 KB")}
+      {:ok, json} when byte_size(json) <= max -> {:ok, json}
+      {:ok, _} -> {:error, Error.new(:invalid_input, "invoke body is over #{div(max, 1024)} KB")}
       {:error, _} -> {:error, Error.new(:invalid_input, "invoke body is not JSON-encodable")}
     end
   end

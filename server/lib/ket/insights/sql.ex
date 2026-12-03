@@ -31,6 +31,7 @@ defmodule Ket.Insights.SQL do
 
   alias Ket.Analytics.Dialect
   alias Ket.Error
+  alias Ket.Exports.Csv
   alias Ket.Insights
   alias Ket.Insights.{Async, Cache}
   alias Ket.Insights.SQL.History
@@ -116,11 +117,12 @@ defmodule Ket.Insights.SQL do
 
   @doc """
   The whole result (up to #{@download_limit} rows and 16 MiB of result data) as `format` `"csv"` (header row,
-  RFC 4180) or `"json"` (`{columns, rows}`): `%{format, content_type, content, rows, truncated, sql}`. Same input and
-  options as `run/2`; not cached.
+  RFC 4180) or `"json"` (`{columns, rows}`): `%{format, content_type, content, rows, truncated, sql}`; `"rows"`
+  returns the `run/2` result shape instead (`insights.export` encodes it). Same input and options as `run/2`; not
+  cached.
   """
   @spec download(map, keyword, String.t()) :: {:ok, map} | {:error, Error.t()}
-  def download(input, opts, format) when format in ["csv", "json"] do
+  def download(input, opts, format) when format in ["csv", "json", "rows"] do
     t0 = System.monotonic_time(:millisecond)
 
     res =
@@ -182,6 +184,8 @@ defmodule Ket.Insights.SQL do
     end
   end
 
+  defp encode("rows", r), do: r
+
   defp encode("json", r) do
     body = Jason.encode!(%{columns: r.columns, rows: r.rows})
 
@@ -196,36 +200,14 @@ defmodule Ket.Insights.SQL do
   end
 
   defp encode("csv", r) do
-    lines = [
-      Enum.map(r.columns, & &1.name) | Enum.map(r.rows, fn row -> Enum.map(row, &cell/1) end)
-    ]
-
     %{
       format: "csv",
       content_type: "text/csv",
-      content: Enum.map_join(lines, "", &(Enum.map_join(&1, ",", fn c -> esc(c) end) <> "\r\n")),
+      content: Csv.encode(Enum.map(r.columns, & &1.name), r.rows),
       rows: length(r.rows),
       truncated: r.meta.truncated,
       sql: r.sql
     }
-  end
-
-  defp cell(nil), do: ""
-  defp cell(v) when is_binary(v), do: defuse(v)
-  defp cell(v) when is_number(v) or is_boolean(v), do: to_string(v)
-  defp cell(v), do: Jason.encode!(v)
-
-  # end-user text a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection); numbers stay
-  defp defuse(v) do
-    if v =~ ~r/\A[=+\-@\t\r]/ and not (v =~ ~r/\A[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\z/),
-      do: "'" <> v,
-      else: v
-  end
-
-  defp esc(v) do
-    if String.contains?(v, [",", "\"", "\n", "\r"]),
-      do: "\"" <> String.replace(v, "\"", "\"\"") <> "\"",
-      else: v
   end
 
   defp query_id(opts),
@@ -711,7 +693,7 @@ defmodule Ket.Insights.SQL do
       database: creds[:database],
       params: input[:params] || %{},
       variables: input[:variables] || %{}
-    ] ++ Keyword.take(opts, [:prop_types, :group_types, :cohorts])
+    ] ++ Keyword.take(opts, [:prop_types, :group_types, :cohorts, :timezone])
   end
 
   defp shape({:ok, res}, t, id, _src, opts) do

@@ -6,7 +6,11 @@
 // `{name:Type}` params and KetQL variables, table or chart, and saved SQL insights / views (insights.*).
 // `?insight=ins_…` opens a saved one, so the insights list can link here. The dialect toggle offers KetQL and the
 // active backend's raw dialect only (`sql.schema` → `dialect`); a saved raw query of another backend (after
-// `ket migrate`) opens as KetQL under a `needs_rewrite` banner.
+// `ket migrate`) opens as KetQL under a `needs_rewrite` banner. "Builder | SQL" tabs (15 §7.4–§7.7): the Builder tab
+// edits a query builder state (`components/sql/query-builder.tsx`), each change builds it (`sql.build`, debounced) and
+// previews it (≤ 100 rows, cancelled by the next change); switching to SQL opens the built KetQL, switching back
+// reads the SQL with `sql.unbuild` (kept as is when unchanged) or shows it read-only with the first reason it does
+// not fit. A saved SQL insight made in the builder keeps its `builder` state and opens on the Builder tab.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -30,6 +34,7 @@ import {
 import {
   lazy,
   type ReactNode,
+  type RefObject,
   Suspense,
   useCallback,
   useEffect,
@@ -44,21 +49,24 @@ import {
   AddToDashboardDialog,
   type DashboardCandidate,
 } from "@/components/dashboards/add-to-dashboard";
+import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
 import { useVocab } from "@/components/insights/vocab";
 import { kindOptions } from "@/components/kind-label";
-import { Page, PageHeader, Panel } from "@/components/page";
+import { BuilderLayout, Page, PageHeader, Panel } from "@/components/page";
 import { isMac } from "@/components/shell/hotkeys";
 import {
   type AssistDialect,
   AssistMenu,
   type AssistTask,
+  BuilderAskBar,
   EditorAssistPanel,
   useSqlAssist,
 } from "@/components/sql/assist";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
+import { BuilderConfig } from "@/components/sql/query-builder";
 import { ResultsTable } from "@/components/sql/results-table";
 import { SaveDialog, type SaveValues } from "@/components/sql/save-dialog";
 import { ChartControls, SqlChart, vizLabel } from "@/components/sql/sql-chart";
@@ -96,8 +104,22 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
-import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { type ExportTarget, withoutEnv } from "@/lib/exports";
+import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
+import { usePageActions } from "@/lib/page-actions";
+import {
+  type BuilderState,
+  type Built,
+  builderTiming,
+  defaultState,
+  HEAVY_ROWS,
+  previewQuery,
+  type Relation,
+  readyState,
+  stubVariables,
+  type Unbuilt,
+} from "@/lib/query-builder";
 import { can } from "@/lib/session";
 import {
   activeDialect,
@@ -148,7 +170,13 @@ export const Route = createFileRoute("/$org/$project/$env/sql")({
 
 type RunState =
   | { status: "idle" }
-  | { status: "running"; queryId?: string; progress?: QueryHandle["progress"] }
+  | {
+      status: "running";
+      queryId?: string;
+      progress?: QueryHandle["progress"];
+      /** a builder preview keeps the last result on screen while the next one runs */
+      prev?: SqlResult;
+    }
   | { status: "done"; result: SqlResult }
   | { status: "error"; error: unknown }
   | { status: "cancelled" };
@@ -156,11 +184,15 @@ type RunState =
 type Estimate = { rows: number; marks: number; parts: number };
 type Translated = { sql: string; params: Record<string, unknown>; referenced_views: string[] };
 
+type Mode = "sql" | "builder";
+
 interface Draft {
   query: string;
   dialect: Dialect;
   /** the chart picked by hand, so it survives leaving the page */
   viz?: Viz;
+  mode?: Mode;
+  builder?: BuilderState;
 }
 
 const draftKey = (envId: string) => `ket:sql:draft:${envId}`;
@@ -172,6 +204,11 @@ function readDraft(envId: string): Draft | null {
           query: d.query,
           dialect: asDialect(d.dialect),
           viz: knownViz(d.viz),
+          mode: d.mode === "builder" ? "builder" : "sql",
+          builder:
+            d.builder && typeof d.builder === "object" && typeof d.builder.source === "string"
+              ? (d.builder as BuilderState)
+              : undefined,
         }
       : null;
   } catch {
@@ -242,7 +279,34 @@ function SqlWorkspace() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [adding, setAdding] = useState<{ candidate: DashboardCandidate; viz?: Viz } | null>(null);
   const [tab, setTab] = useState<string>("schema");
-  const [resultTab, setResultTab] = useState<string>("table");
+  // the builder opens on the chart of a summary (the automatic chart for its shape)
+  const [resultTab, setResultTab] = useState<string>(
+    initial?.mode === "builder" && initial.builder?.summarize ? "chart" : "table",
+  );
+  const chartRef = useRef<HTMLDivElement>(null);
+
+  // the Builder tab (15 §7)
+  const [mode, setMode] = useState<Mode>(initial?.mode ?? "sql");
+  const [bstate, setBstate] = useState<BuilderState>(() => initial?.builder ?? defaultState());
+  const [built, setBuilt] = useState<(Built & { key: string }) | null>(null);
+  const [buildError, setBuildError] = useState<string | null>(null);
+  const [relations, setRelations] = useState<{ source: string; list: Relation[] }>({
+    source: "",
+    list: [],
+  });
+  const [notFit, setNotFit] = useState<{
+    query: string;
+    reason?: Unbuilt["reasons"][number];
+  } | null>(null);
+  const [unbuilding, setUnbuilding] = useState(false);
+  const [heavy, setHeavy] = useState<number | null>(null);
+  const [announce, setAnnounce] = useState("");
+  const [qbMenu, setQbMenu] = useState<string | null>(null);
+  // the SQL text the builder last wrote or read: switching back to the builder with it unchanged keeps the state
+  const synced = useRef<string | null>(null);
+  const readyKey = useMemo(() => JSON.stringify(readyState(bstate)), [bstate]);
+  const builtNow = built?.key === readyKey ? built : null;
+  const builder = mode === "builder";
 
   const editor = useRef<EditorHandle | null>(null);
   // inline query help (15 §8.1): proposals open as a diff above the editor; applying one only changes the text
@@ -263,9 +327,12 @@ function SqlWorkspace() {
   useEffect(() => stopRun, [stopRun]);
 
   useEffect(() => {
-    const id = setTimeout(() => writeDraft(envId, { query, dialect: stored, viz }), 500);
+    const id = setTimeout(
+      () => writeDraft(envId, { query, dialect: stored, viz, mode, builder: bstate }),
+      500,
+    );
     return () => clearTimeout(id);
-  }, [envId, query, stored, viz]);
+  }, [envId, query, stored, viz, mode, bstate]);
 
   /** Outside edits (saved query, history, new) go to the editor imperatively; typing only flows out. */
   const setText = useCallback((q: string) => {
@@ -312,12 +379,19 @@ function SqlWorkspace() {
     setCurrent(loaded);
     setText(q.query);
     setDialect(asDialect(q.dialect));
+    // made in the builder: open there with its state
+    if (q.builder) {
+      setBstate(q.builder);
+      setNotFit(null);
+      synced.current = q.query;
+      setMode("builder");
+    }
     setParams(
       Object.fromEntries(Object.entries(q.params ?? {}).map(([k, v]) => [k, v.default ?? ""])),
     );
     const v = knownViz(q.viz);
     setViz(v);
-    setResultTab(v.type === "table" ? "table" : "chart");
+    setResultTab(v.type !== "table" || q.builder?.summarize ? "chart" : "table");
   }, [loaded, search.insight, setText, navigate, org.slug, project.slug, env.slug]);
 
   const paramDefs = useMemo(() => queryParams(query), [query]);
@@ -366,17 +440,33 @@ function SqlWorkspace() {
     });
   }
 
-  async function runQuery(refresh = false) {
-    if (!query.trim()) return;
+  /** The sql.* input of a built KetQL query: dashboard variables it reads default to the last 7 days. */
+  const builderInput = (text: string) =>
+    sqlInput(envId, { query: text, dialect: "ketql", params: {}, variables: stubVariables(text) });
+
+  /**
+   * Runs the editor's query, or (`over`) a query the builder built: a preview keeps the last result on screen while
+   * it runs and the builder's live region announces the row count after each run.
+   */
+  async function runQuery(refresh = false, over?: { text: string; preview?: boolean }) {
+    if (!(over?.text ?? query).trim()) return;
     stopRun();
     const ctl = new AbortController();
     runCtl.current = ctl;
     const { signal } = ctl;
-    setRun({ status: "running" });
+    const keep = (r: RunState) =>
+      !over?.preview
+        ? undefined
+        : r.status === "done"
+          ? r.result
+          : r.status === "running"
+            ? r.prev
+            : undefined;
+    setRun((r) => ({ status: "running", prev: keep(r) }));
     try {
       // not aborted with the run: a run cancelled during the first wait still learns its query_id to kill it
       let res = await api.op<SqlResult | QueryHandle>("sql.query", {
-        ...input(),
+        ...(over ? builderInput(over.text) : input()),
         async: true,
         wait_ms: sqlTiming.waitMs,
         ...(refresh ? { refresh: true } : {}),
@@ -410,7 +500,12 @@ function SqlWorkspace() {
         }
         if (signal.aborted) return;
         runId.current = h.query_id;
-        setRun({ status: "running", queryId: h.query_id, progress: h.progress });
+        setRun((r) => ({
+          status: "running",
+          queryId: h.query_id,
+          progress: h.progress,
+          prev: r.status === "running" ? r.prev : undefined,
+        }));
         await wait(sqlTiming.pollMs, signal);
         res = await api.op<QueryHandle>(
           "sql.query_result",
@@ -420,6 +515,12 @@ function SqlWorkspace() {
       }
       if (signal.aborted) return;
       setRun({ status: "done", result });
+      if (over)
+        setAnnounce(
+          t(over.preview ? "qb.preview_rows" : "qb.full_rows", {
+            n: formatNumber(result.rows.length),
+          }),
+        );
       if (viz.type !== "table" && !vizFits(viz, result.columns)) setViz({ type: "table" });
     } catch (e) {
       if (signal.aborted) return;
@@ -445,6 +546,114 @@ function SqlWorkspace() {
         toast.error(e);
       }
     }
+  }
+
+  // every builder change: cancel the preview in flight, then (debounced) build and preview the new state
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the ready state; runQuery reads the latest render
+  useEffect(() => {
+    if (!builder || notFit || unbuilding) return;
+    let live = true;
+    stopRun();
+    const id = setTimeout(async () => {
+      try {
+        const b = await api.op<Built>("sql.build", { env_id: envId, state: JSON.parse(readyKey) });
+        if (!live) return;
+        setBuilt({ ...b, key: readyKey });
+        setRelations({ source: b.state.source, list: b.relations });
+        setBuildError(null);
+        setHeavy(null);
+        const text = previewQuery(b.query);
+        // a preview that would read more than a billion rows waits for "Run anyway"
+        const est = await api.op<Estimate>("sql.estimate", builderInput(text)).catch(() => null);
+        if (!live) return;
+        if (est && est.rows > HEAVY_ROWS) {
+          setHeavy(est.rows);
+          setRun((r) =>
+            r.status === "running" && r.prev ? { status: "done", result: r.prev } : r,
+          );
+          return;
+        }
+        void runQuery(false, { text, preview: true });
+      } catch (e) {
+        if (!live) return;
+        setBuildError(errorMessage(e));
+        setRun((r) =>
+          r.status === "running"
+            ? r.prev
+              ? { status: "done", result: r.prev }
+              : { status: "idle" }
+            : r,
+        );
+      }
+    }, builderTiming.debounceMs);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [builder, notFit, unbuilding, readyKey, envId, api]);
+
+  /** The builder's state as KetQL now (the debounced build may not have answered yet). */
+  async function buildNow(): Promise<Built | null> {
+    if (builtNow) return builtNow;
+    try {
+      const b = await api.op<Built>("sql.build", { env_id: envId, state: JSON.parse(readyKey) });
+      setBuilt({ ...b, key: readyKey });
+      return b;
+    } catch (e) {
+      toast.error(e);
+      return null;
+    }
+  }
+
+  /** Builder → SQL: always; the SQL tab opens on the built KetQL. A query that did not fit stays as it was. */
+  async function toSql() {
+    if (!builder) return;
+    if (!notFit) {
+      const b = await buildNow();
+      if (!b) return;
+      setText(b.query);
+      setDialect("ketql");
+      synced.current = b.query;
+    }
+    setNotFit(null);
+    setMode("sql");
+  }
+
+  /** SQL → builder: the SQL is read back with `sql.unbuild`, unless it is still what the builder wrote. */
+  async function toBuilder() {
+    if (builder) return;
+    // the editor unmounts; text set while it is away seeds it when it comes back
+    editor.current = null;
+    setMode("builder");
+    setResultTab(readyState(bstate).summarize ? "chart" : "table");
+    if (!query.trim() || query === synced.current) return;
+    setUnbuilding(true);
+    try {
+      const u = await api.op<Unbuilt>("sql.unbuild", { env_id: envId, query, dialect });
+      if (u.fits && u.state) {
+        setBstate(u.state);
+        setNotFit(null);
+        synced.current = query;
+        setResultTab(u.state.summarize ? "chart" : "table");
+      } else {
+        setNotFit({ query, reason: u.reasons[0] });
+        setResultTab("table");
+      }
+    } catch (e) {
+      toast.error(e);
+      setNotFit({ query });
+    } finally {
+      setUnbuilding(false);
+    }
+  }
+
+  function startOver() {
+    setBstate(defaultState("events", schemaQ.data));
+    setNotFit(null);
+  }
+
+  function runFull() {
+    void buildNow().then((b) => b && runQuery(false, { text: b.query }));
   }
 
   async function aside<T>(kind: "estimate" | "translate" | "download", f: () => Promise<T>) {
@@ -567,6 +776,9 @@ function SqlWorkspace() {
   );
 
   function savedQuery(): SqlInsightQuery {
+    // made in the builder: the built KetQL plus the state it came from (the server keeps it while it prints the text)
+    if (builder && builtNow)
+      return { kind: "sql", dialect: "ketql", query: builtNow.query, viz, builder: builtNow.state };
     const types = Object.fromEntries(paramDefs.map((p) => [p.name, p.type]));
     return {
       kind: "sql",
@@ -595,7 +807,7 @@ function SqlWorkspace() {
       name: v.name,
       description: v.description,
       query: savedQuery(),
-      view_name: dialect === "ketql" ? v.view_name : "",
+      view_name: builder || dialect === "ketql" ? v.view_name : "",
     };
     const done = (i: Insight) => {
       setSaveOpen(false);
@@ -641,6 +853,11 @@ function SqlWorkspace() {
     setViz({ type: "table" });
     setRun({ status: "idle" });
     void navigate({ search: {} });
+    if (builder) {
+      setBstate(defaultState("events", schemaQ.data));
+      setNotFit(null);
+      synced.current = null;
+    }
     editor.current?.focus();
   }
 
@@ -654,85 +871,204 @@ function SqlWorkspace() {
   const translated = translatedAt?.key === inputKey ? translatedAt : null;
   const canWrite = can(project, "insights:write");
   const running = run.status === "running";
-  const result = run.status === "done" ? run.result : null;
+  const result =
+    run.status === "done" ? run.result : run.status === "running" ? (run.prev ?? null) : null;
+  const canSave = builder ? !!builtNow && !notFit : !!query.trim();
 
   const hasInputs = paramDefs.length > 0 || usedVars.length > 0;
+  // Export runs the editor's query as it stands, with the chart as drawn (a visible chart only)
+  const exportText = builder ? (notFit ? null : builtNow?.query) : query.trim() ? query : null;
+  const exportTarget: ExportTarget | null = exportText
+    ? {
+        envId,
+        source: { sql: withoutEnv(builder ? builderInput(exportText) : input()) },
+        title: current?.name ?? t("sql.title"),
+        ...(viz.type !== "table" ? { viz } : {}),
+        chart: () => (chartRef.current?.clientWidth ? chartRef.current : null),
+      }
+    : null;
   const iconAction = "text-muted-foreground";
+
+  const resultPanel = (
+    <Panel className="flex flex-col">
+      <Tabs value={resultTab} onValueChange={(v) => setResultTab(String(v))}>
+        <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-b ps-2 pe-4">
+          <TabsList variant="underline">
+            <TabsTab value="table">{t("sql.tab_table")}</TabsTab>
+            <TabsTab value="chart">{t("sql.tab_chart")}</TabsTab>
+            <TabsTab value="sql">{t("sql.tab_sql", { dialect: rawLabel })}</TabsTab>
+          </TabsList>
+          <div className="ms-auto min-w-0">
+            <RunStatus run={run} />
+          </div>
+        </div>
+        <TabsPanel value="table" className="h-[28rem] p-3">
+          {run.status === "error" ? (
+            <RunError
+              error={run.error}
+              rawLabel={rawLabel}
+              onFix={canAssist && query.trim() ? () => pickAssist("fix") : undefined}
+            />
+          ) : result ? (
+            result.columns.length === 0 ? (
+              <ResultNote text={t("sql.no_columns")} />
+            ) : result.rows.length === 0 ? (
+              <ResultNote text={t("sql.no_rows")} />
+            ) : (
+              <ResultsTable result={result} label={t("sql.results")} />
+            )
+          ) : (
+            <ResultNote text={running ? t("sql.running") : t("sql.run_hint")} />
+          )}
+        </TabsPanel>
+        <TabsPanel value="chart" className="p-3">
+          {result ? (
+            <ChartPanel
+              result={result}
+              viz={viz}
+              setViz={setViz}
+              actions={canWrite ? chartActions : undefined}
+              chartRef={chartRef}
+            />
+          ) : (
+            <ResultNote text={t("sql.run_hint")} />
+          )}
+        </TabsPanel>
+        <TabsPanel value="sql" className="p-3">
+          {translated ? (
+            <div className="flex flex-col gap-2">
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
+                {translated.sql}
+              </pre>
+              <p className="text-meta text-muted-foreground">
+                {t("sql.referenced_views", {
+                  views: translated.referenced_views.join(", ") || "—",
+                })}
+              </p>
+              {Object.keys(translated.params).length > 0 && (
+                <JsonInspector value={translated.params} label={t("sql.params")} />
+              )}
+            </div>
+          ) : result?.sql ? (
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
+              {result.sql}
+            </pre>
+          ) : (
+            <ResultNote text={t("sql.translate_hint", { dialect: rawLabel })} />
+          )}
+        </TabsPanel>
+      </Tabs>
+    </Panel>
+  );
+
+  // ⌘K lists the builder's actions while the Builder tab is open (15 §7.7)
+  const sections = [
+    ["filter:", "filter"],
+    ...(readyState(bstate).summarize ? [] : [["columns", "columns"]]),
+    ["measures", "summarize"],
+    ["sort", "sort"],
+  ];
+  usePageActions(
+    builder && !notFit
+      ? [
+          ...sections.map(([id, s]) => ({
+            id: `qb:add:${id}`,
+            label: t("qb.action_add", { section: t(`qb.${s}` as MessageKey) }),
+            run: () => setQbMenu(id),
+          })),
+          { id: "qb:run", label: t("qb.action_run"), hint: shortcutText("run"), run: runFull },
+          { id: "qb:sql", label: t("qb.action_to_sql"), run: () => void toSql() },
+        ]
+      : [],
+  );
 
   return (
     <Page>
-      <PageHeader
-        icon={
-          current && (
-            <EntityIconButton
-              icon={current.icon}
-              kind="insight"
-              disabled={!canWrite}
-              onChange={(icon) =>
-                setIcon.mutateAsync({ project_id: project.id, id: current.id, icon }).then((i) => {
-                  setCurrent((c) => (c && c.id === i.id ? { ...c, icon: i.icon } : c));
-                  return i;
-                })
-              }
-            />
-          )
-        }
-        title={current ? current.name : t("sql.title")}
-        description={current?.description || (current ? undefined : t("sql.subtitle"))}
-        meta={
-          current && (
+      <div className="flex flex-col gap-4">
+        <PageHeader
+          icon={
+            current && (
+              <EntityIconButton
+                icon={current.icon}
+                kind="insight"
+                disabled={!canWrite}
+                onChange={(icon) =>
+                  setIcon
+                    .mutateAsync({ project_id: project.id, id: current.id, icon })
+                    .then((i) => {
+                      setCurrent((c) => (c && c.id === i.id ? { ...c, icon: i.icon } : c));
+                      return i;
+                    })
+                }
+              />
+            )
+          }
+          title={current ? current.name : t("sql.title")}
+          description={current?.description || undefined}
+          meta={
+            current && (
+              <>
+                <KindLabel kind="sql" />
+                {current.view_name && (
+                  <Badge variant="outline" className="font-mono">
+                    {t("sql.view_badge", { name: current.view_name })}
+                  </Badge>
+                )}
+                <time dateTime={current.updated_at} title={formatDateTime(current.updated_at)}>
+                  {t("dash.updated_ago", { ago: formatAgo(current.updated_at) })}
+                </time>
+              </>
+            )
+          }
+          actions={
             <>
-              <KindLabel kind="sql" />
-              {current.view_name && (
-                <Badge variant="outline" className="font-mono">
-                  {t("sql.view_badge", { name: current.view_name })}
-                </Badge>
-              )}
-              <time dateTime={current.updated_at} title={formatDateTime(current.updated_at)}>
-                {t("dash.updated_ago", { ago: formatAgo(current.updated_at) })}
-              </time>
-            </>
-          )
-        }
-        actions={
-          <>
-            <Button variant="ghost" onClick={newQuery}>
-              <FilePlus2 aria-hidden />
-              {t("sql.new")}
-            </Button>
-            {canWrite && (
-              <Button variant="outline" onClick={() => setSaveOpen(true)} disabled={!query.trim()}>
-                <Save aria-hidden />
-                {current ? t("sql.save") : t("sql.save_ellipsis")}
+              <ExportMenu target={exportTarget} size="default" />
+              <Button variant="ghost" onClick={newQuery}>
+                <FilePlus2 aria-hidden />
+                {t("sql.new")}
               </Button>
-            )}
-            {canWrite && current && (
-              <Menu>
-                <MenuTrigger
-                  render={<Button variant="ghost" size="icon" aria-label={t("sql.more_actions")} />}
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem
-                    onClick={() =>
-                      setAdding({ candidate: current as unknown as DashboardCandidate })
+              {canWrite && (
+                <Button variant="outline" onClick={() => setSaveOpen(true)} disabled={!canSave}>
+                  <Save aria-hidden />
+                  {current ? t("sql.save") : t("sql.save_ellipsis")}
+                </Button>
+              )}
+              {canWrite && current && (
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button variant="ghost" size="icon" aria-label={t("sql.more_actions")} />
                     }
                   >
-                    <LayoutDashboard aria-hidden />
-                    {t("dash.add_to_ellipsis")}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
-                    <Trash2 aria-hidden />
-                    {t("sql.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
-          </>
-        }
-      />
+                    <Ellipsis aria-hidden />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem
+                      onClick={() =>
+                        setAdding({ candidate: current as unknown as DashboardCandidate })
+                      }
+                    >
+                      <LayoutDashboard aria-hidden />
+                      {t("dash.add_to_ellipsis")}
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
+                      <Trash2 aria-hidden />
+                      {t("sql.delete")}
+                    </MenuItem>
+                  </MenuPopup>
+                </Menu>
+              )}
+            </>
+          }
+        />
+        <Tabs value={mode} onValueChange={(v) => void (v === "builder" ? toBuilder() : toSql())}>
+          <TabsList variant="underline" aria-label={t("qb.mode")} className="w-full border-b">
+            <TabsTab value="builder">{t("qb.tab_builder")}</TabsTab>
+            <TabsTab value="sql">{t("qb.tab_sql")}</TabsTab>
+          </TabsList>
+        </Tabs>
+      </div>
       {search.insight && insightQ.isError && (
         <Alert variant="error">
           <CircleAlert aria-hidden />
@@ -760,368 +1096,380 @@ function SqlWorkspace() {
       )}
       {loaded && search.insight === loaded.id && <AgentChangeLine type="insights" id={loaded.id} />}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <aside aria-label={t("sql.side")} className="min-w-0 lg:sticky lg:top-0">
-          <Panel className="flex flex-col">
-            <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-              <TabsList variant="underline" className="w-full border-b px-2">
-                <TabsTab value="schema">{t("sql.schema")}</TabsTab>
-                <TabsTab value="saved">{t("sql.saved")}</TabsTab>
-                <TabsTab value="history">{t("sql.history")}</TabsTab>
-              </TabsList>
-              <TabsPanel value="schema" className="p-3">
-                <SchemaBrowser
-                  schema={schemaQ.data}
-                  error={schemaQ.error ?? undefined}
-                  retry={() => schemaQ.refetch()}
-                  envId={envId}
-                  onInsert={(text) => editor.current?.insert(text)}
-                />
-              </TabsPanel>
-              <TabsPanel value="saved" className="p-3">
-                {can(project, "insights:read") ? (
-                  <SavedList
-                    projectId={project.id}
-                    current={current?.id}
-                    active={active}
-                    onOpen={openSaved}
-                  />
-                ) : (
-                  <NoAccess />
-                )}
-              </TabsPanel>
-              <TabsPanel value="history" className="p-3">
-                <HistoryList envId={envId} onOpen={openRun} />
-              </TabsPanel>
-            </Tabs>
-          </Panel>
-        </aside>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <Panel className="flex flex-col overflow-hidden">
-            <div
-              className="flex min-h-12 flex-wrap items-center gap-2 border-b px-3 py-2"
-              role="toolbar"
-              aria-label={t("sql.actions")}
-            >
-              <Select
-                items={dialects}
-                value={dialect}
-                onValueChange={(v) => setDialect(asDialect(v))}
-              >
-                <SelectTrigger size="sm" aria-label={t("sql.dialect")} className="w-36">
-                  <SelectIconValue items={dialects} />
-                </SelectTrigger>
-                <SelectPopup>
-                  {dialects.map((d) => (
-                    <SelectItem
-                      key={d.value}
-                      value={d.value}
-                      icon={d.icon}
-                      disabled={d.value !== "ketql" && !rawRunnable(active)}
-                    >
-                      {d.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              <div className="ms-auto flex flex-wrap items-center gap-1">
-                <CreateWithAgent target={agentTarget} prompt={t("agent.prompt_sql")} />
+      {builder ? (
+        <BuilderLayout
+          config={
+            notFit ? (
+              <NotFit notFit={notFit} onEdit={() => void toSql()} onStartOver={startOver} />
+            ) : unbuilding ? (
+              <Skeleton className="h-72 w-full rounded-xl" />
+            ) : (
+              <div className="flex min-w-0 flex-col gap-4">
                 {canAssist && (
-                  <AssistMenu
-                    dialect={dialect}
-                    hasQuery={!!query.trim()}
-                    canFix={run.status === "error" && !!query.trim()}
-                    onPick={pickAssist}
+                  <BuilderAskBar
+                    envId={envId}
+                    state={bstate as unknown as Record<string, unknown>}
+                    onApply={(s) => setBstate(s as unknown as BuilderState)}
                   />
                 )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={iconAction}
-                  onClick={doEstimate}
-                  disabled={!query.trim()}
-                  loading={aux.busy === "estimate"}
-                >
-                  <Gauge aria-hidden />
-                  {t("sql.estimate")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={iconAction}
-                  onClick={doTranslate}
-                  disabled={!query.trim()}
-                  loading={aux.busy === "translate"}
-                >
-                  <Code aria-hidden />
-                  {t("sql.translate", { dialect: rawLabel })}
-                </Button>
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className={iconAction}
-                        disabled={!query.trim()}
-                        loading={aux.busy === "download"}
-                      />
-                    }
-                  >
-                    <Download aria-hidden />
-                    {t("sql.download")}
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuItem onClick={() => doDownload("csv")}>{t("sql.download_csv")}</MenuItem>
-                    <MenuItem onClick={() => doDownload("json")}>{t("sql.download_json")}</MenuItem>
-                  </MenuPopup>
-                </Menu>
+                <BuilderConfig
+                  state={bstate}
+                  onChange={setBstate}
+                  schema={schemaQ.data}
+                  relations={relations.source === bstate.source ? relations.list : []}
+                  error={buildError}
+                  onRun={runFull}
+                  menu={qbMenu}
+                  onMenu={setQbMenu}
+                />
+              </div>
+            )
+          }
+          result={
+            <>
+              {/* one persistent live region: the row count after each preview or run */}
+              <p className="sr-only" role="status" aria-live="polite">
+                {announce}
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 {running ? (
                   <Button variant="destructive" size="sm" onClick={() => void cancel()}>
                     <Square aria-hidden />
                     {t("sql.cancel")}
                   </Button>
                 ) : (
-                  <Button size="sm" onClick={() => void runQuery()} disabled={!query.trim()}>
+                  <Button size="sm" onClick={runFull} disabled={!!notFit}>
                     <Play aria-hidden />
-                    {t("sql.run")}
+                    {t("qb.run_full")}
                     <Kbd className="ms-1">{shortcutText("run")}</Kbd>
                   </Button>
                 )}
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label={t("sql.run_options")}
-                        disabled={running || !query.trim()}
-                      />
-                    }
-                  >
-                    <ChevronDown aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuItem onClick={() => void runQuery(true)}>
-                      <RefreshCw aria-hidden />
-                      {t("sql.run_fresh")}
-                    </MenuItem>
-                  </MenuPopup>
-                </Menu>
               </div>
-            </div>
-
-            {canAssist && (
-              <EditorAssistPanel
-                assist={assist}
-                current={query}
-                writing={writing}
-                onCloseWrite={() => setWriting(false)}
-                onWrite={(prompt) => {
-                  setWriting(false);
-                  void assist.ask({
-                    task: "write",
-                    prompt,
-                    dialect,
-                    ...(query.trim() ? { query } : {}),
-                  });
-                }}
-                onApply={(q, d) => {
-                  setText(q);
-                  setDialect(asDialect(d));
-                }}
-              />
-            )}
-
-            <div className="group/editor relative h-80">
-              {/* shown only while the editor has focus, over its corner so nothing moves; announced via describedBy */}
-              <span className="pointer-events-none absolute end-3 bottom-2 z-10">
-                <span
-                  id={tabHintId}
-                  className="sr-only rounded-md bg-background/90 px-1.5 py-0.5 text-meta text-muted-foreground group-focus-within/editor:not-sr-only"
-                >
-                  {tabHint}
-                </span>
-              </span>
-              <Suspense fallback={<Skeleton className="h-full w-full rounded-none" />}>
-                <SqlEditor
-                  value={query}
-                  onChange={setQuery}
-                  // a second Ctrl/Cmd+Enter while running is a no-op, not a second ClickHouse query
-                  onRun={() => {
-                    if (!running) void runQuery();
-                  }}
-                  schema={schemaQ.data}
-                  dialect={dialect}
-                  active={active}
-                  error={marker}
-                  label={t("sql.editor")}
-                  describedBy={tabHintId}
-                  onReady={(h) => {
-                    editor.current = h;
-                  }}
-                />
-              </Suspense>
-            </div>
-
-            {hasInputs && (
-              <fieldset className="flex flex-wrap items-end gap-3 border-t bg-muted/40 px-3 py-3">
-                <legend className="sr-only">{t("sql.inputs")}</legend>
-                {paramDefs.map((p) => (
-                  <Field key={p.name} className="w-48 min-w-0">
-                    <FieldLabel className="min-w-0 flex-wrap">
-                      <span className="break-all font-mono">{p.name}</span>
-                      <span className="break-all text-muted-foreground text-xs">{p.type}</span>
-                    </FieldLabel>
-                    <Input
+              {heavy != null && (
+                <Alert variant="warning">
+                  <TriangleAlert aria-hidden />
+                  <AlertTitle>{t("qb.heavy", { n: formatNumber(heavy) })}</AlertTitle>
+                  <AlertDescription>
+                    <Button
+                      variant="outline"
                       size="sm"
-                      value={params[p.name] ?? ""}
-                      onChange={(e) => setParams((s) => ({ ...s, [p.name]: e.target.value }))}
-                    />
-                  </Field>
-                ))}
-                {usedVars.includes("date_from") && (
-                  <Field className="w-44">
-                    <FieldLabel>{t("sql.date_from")}</FieldLabel>
-                    <Input
-                      size="sm"
-                      type="date"
-                      value={variables.date_from ?? ""}
-                      onChange={(e) => setVariables((s) => ({ ...s, date_from: e.target.value }))}
-                    />
-                  </Field>
-                )}
-                {usedVars.includes("date_to") && (
-                  <Field className="w-44">
-                    <FieldLabel>{t("sql.date_to")}</FieldLabel>
-                    <Input
-                      size="sm"
-                      type="date"
-                      value={variables.date_to ?? ""}
-                      onChange={(e) => setVariables((s) => ({ ...s, date_to: e.target.value }))}
-                    />
-                  </Field>
-                )}
-                {usedVars.includes("interval") && (
-                  <Field className="w-36">
-                    <FieldLabel>{t("sql.interval")}</FieldLabel>
-                    <Select
-                      items={INTERVALS.map((i) => ({ value: i, label: intervalLabel(i) }))}
-                      value={variables.interval ?? "day"}
-                      onValueChange={(v) => setVariables((s) => ({ ...s, interval: String(v) }))}
+                      onClick={() => {
+                        setHeavy(null);
+                        if (builtNow)
+                          void runQuery(false, {
+                            text: previewQuery(builtNow.query),
+                            preview: true,
+                          });
+                      }}
                     >
-                      <SelectTrigger size="sm" aria-label={t("sql.interval")}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectPopup>
-                        {INTERVALS.map((i) => (
-                          <SelectItem key={i} value={i}>
-                            {intervalLabel(i)}
-                          </SelectItem>
-                        ))}
-                      </SelectPopup>
-                    </Select>
-                  </Field>
-                )}
-                {usedVars.includes("filters") && (
-                  <SqlFilters
-                    value={variables.filters}
-                    onChange={(filters) => setVariables((s) => ({ ...s, filters }))}
-                  />
-                )}
-              </fieldset>
-            )}
-            {(estimate || aux.error != null) && (
-              <div className="flex flex-wrap items-center gap-3 border-t px-3 py-2 text-meta">
-                {estimate && (
-                  <span className="text-muted-foreground tabular-nums" role="status">
-                    {t("sql.estimate_result", {
-                      rows: formatNumber(estimate.rows),
-                      marks: formatNumber(estimate.marks),
-                      parts: formatNumber(estimate.parts),
-                    })}
-                  </span>
-                )}
-                {aux.error != null && (
-                  <p role="alert" className="text-destructive-foreground">
-                    {errorMessage(aux.error)}
-                  </p>
-                )}
-              </div>
-            )}
-          </Panel>
-
-          <Panel className="flex flex-col">
-            <Tabs value={resultTab} onValueChange={(v) => setResultTab(String(v))}>
-              <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-b ps-2 pe-4">
-                <TabsList variant="underline">
-                  <TabsTab value="table">{t("sql.tab_table")}</TabsTab>
-                  <TabsTab value="chart">{t("sql.tab_chart")}</TabsTab>
-                  <TabsTab value="sql">{t("sql.tab_sql", { dialect: rawLabel })}</TabsTab>
+                      {t("qb.run_anyway")}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+              {resultPanel}
+            </>
+          }
+        />
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+          <aside aria-label={t("sql.side")} className="min-w-0 lg:sticky lg:top-0">
+            <Panel className="flex flex-col">
+              <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
+                <TabsList variant="underline" className="w-full border-b px-2">
+                  <TabsTab value="schema">{t("sql.schema")}</TabsTab>
+                  <TabsTab value="saved">{t("sql.saved")}</TabsTab>
+                  <TabsTab value="history">{t("sql.history")}</TabsTab>
                 </TabsList>
-                <div className="ms-auto min-w-0">
-                  <RunStatus run={run} />
+                <TabsPanel value="schema" className="p-3">
+                  <SchemaBrowser
+                    schema={schemaQ.data}
+                    error={schemaQ.error ?? undefined}
+                    retry={() => schemaQ.refetch()}
+                    envId={envId}
+                    onInsert={(text) => editor.current?.insert(text)}
+                  />
+                </TabsPanel>
+                <TabsPanel value="saved" className="p-3">
+                  {can(project, "insights:read") ? (
+                    <SavedList
+                      projectId={project.id}
+                      current={current?.id}
+                      active={active}
+                      onOpen={openSaved}
+                    />
+                  ) : (
+                    <NoAccess />
+                  )}
+                </TabsPanel>
+                <TabsPanel value="history" className="p-3">
+                  <HistoryList envId={envId} onOpen={openRun} />
+                </TabsPanel>
+              </Tabs>
+            </Panel>
+          </aside>
+
+          <div className="flex min-w-0 flex-col gap-4">
+            <Panel className="flex flex-col overflow-hidden">
+              <div
+                className="flex min-h-12 flex-wrap items-center gap-2 border-b px-3 py-2"
+                role="toolbar"
+                aria-label={t("sql.actions")}
+              >
+                <Select
+                  items={dialects}
+                  value={dialect}
+                  onValueChange={(v) => setDialect(asDialect(v))}
+                >
+                  <SelectTrigger size="sm" aria-label={t("sql.dialect")} className="w-36">
+                    <SelectIconValue items={dialects} />
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {dialects.map((d) => (
+                      <SelectItem
+                        key={d.value}
+                        value={d.value}
+                        icon={d.icon}
+                        disabled={d.value !== "ketql" && !rawRunnable(active)}
+                      >
+                        {d.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+                <div className="ms-auto flex flex-wrap items-center gap-1">
+                  <CreateWithAgent target={agentTarget} prompt={t("agent.prompt_sql")} />
+                  {canAssist && (
+                    <AssistMenu
+                      dialect={dialect}
+                      hasQuery={!!query.trim()}
+                      canFix={run.status === "error" && !!query.trim()}
+                      onPick={pickAssist}
+                    />
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={iconAction}
+                    onClick={doEstimate}
+                    disabled={!query.trim()}
+                    loading={aux.busy === "estimate"}
+                  >
+                    <Gauge aria-hidden />
+                    {t("sql.estimate")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={iconAction}
+                    onClick={doTranslate}
+                    disabled={!query.trim()}
+                    loading={aux.busy === "translate"}
+                  >
+                    <Code aria-hidden />
+                    {t("sql.translate", { dialect: rawLabel })}
+                  </Button>
+                  <Menu>
+                    <MenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={iconAction}
+                          disabled={!query.trim()}
+                          loading={aux.busy === "download"}
+                        />
+                      }
+                    >
+                      <Download aria-hidden />
+                      {t("sql.download")}
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                      <MenuItem onClick={() => doDownload("csv")}>{t("sql.download_csv")}</MenuItem>
+                      <MenuItem onClick={() => doDownload("json")}>
+                        {t("sql.download_json")}
+                      </MenuItem>
+                    </MenuPopup>
+                  </Menu>
+                  {running ? (
+                    <Button variant="destructive" size="sm" onClick={() => void cancel()}>
+                      <Square aria-hidden />
+                      {t("sql.cancel")}
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={() => void runQuery()} disabled={!query.trim()}>
+                      <Play aria-hidden />
+                      {t("sql.run")}
+                      <Kbd className="ms-1">{shortcutText("run")}</Kbd>
+                    </Button>
+                  )}
+                  <Menu>
+                    <MenuTrigger
+                      render={
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label={t("sql.run_options")}
+                          disabled={running || !query.trim()}
+                        />
+                      }
+                    >
+                      <ChevronDown aria-hidden />
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                      <MenuItem onClick={() => void runQuery(true)}>
+                        <RefreshCw aria-hidden />
+                        {t("sql.run_fresh")}
+                      </MenuItem>
+                    </MenuPopup>
+                  </Menu>
                 </div>
               </div>
-              <TabsPanel value="table" className="h-[28rem] p-3">
-                {run.status === "error" ? (
-                  <RunError
-                    error={run.error}
-                    rawLabel={rawLabel}
-                    onFix={canAssist && query.trim() ? () => pickAssist("fix") : undefined}
+
+              {canAssist && (
+                <EditorAssistPanel
+                  assist={assist}
+                  current={query}
+                  writing={writing}
+                  onCloseWrite={() => setWriting(false)}
+                  onWrite={(prompt) => {
+                    setWriting(false);
+                    void assist.ask({
+                      task: "write",
+                      prompt,
+                      dialect,
+                      ...(query.trim() ? { query } : {}),
+                    });
+                  }}
+                  onApply={(q, d) => {
+                    setText(q);
+                    setDialect(asDialect(d));
+                  }}
+                />
+              )}
+
+              <div className="group/editor relative h-80">
+                {/* shown only while the editor has focus, over its corner so nothing moves; announced via describedBy */}
+                <span className="pointer-events-none absolute end-3 bottom-2 z-10">
+                  <span
+                    id={tabHintId}
+                    className="sr-only rounded-md bg-background/90 px-1.5 py-0.5 text-meta text-muted-foreground group-focus-within/editor:not-sr-only"
+                  >
+                    {tabHint}
+                  </span>
+                </span>
+                <Suspense fallback={<Skeleton className="h-full w-full rounded-none" />}>
+                  <SqlEditor
+                    value={query}
+                    onChange={setQuery}
+                    // a second Ctrl/Cmd+Enter while running is a no-op, not a second ClickHouse query
+                    onRun={() => {
+                      if (!running) void runQuery();
+                    }}
+                    schema={schemaQ.data}
+                    dialect={dialect}
+                    active={active}
+                    error={marker}
+                    label={t("sql.editor")}
+                    describedBy={tabHintId}
+                    onReady={(h) => {
+                      editor.current = h;
+                    }}
                   />
-                ) : result ? (
-                  result.columns.length === 0 ? (
-                    <ResultNote text={t("sql.no_columns")} />
-                  ) : result.rows.length === 0 ? (
-                    <ResultNote text={t("sql.no_rows")} />
-                  ) : (
-                    <ResultsTable result={result} label={t("sql.results")} />
-                  )
-                ) : (
-                  <ResultNote text={running ? t("sql.running") : t("sql.run_hint")} />
-                )}
-              </TabsPanel>
-              <TabsPanel value="chart" className="p-3">
-                {result ? (
-                  <ChartPanel
-                    result={result}
-                    viz={viz}
-                    setViz={setViz}
-                    actions={canWrite ? chartActions : undefined}
-                  />
-                ) : (
-                  <ResultNote text={t("sql.run_hint")} />
-                )}
-              </TabsPanel>
-              <TabsPanel value="sql" className="p-3">
-                {translated ? (
-                  <div className="flex flex-col gap-2">
-                    <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-                      {translated.sql}
-                    </pre>
-                    <p className="text-meta text-muted-foreground">
-                      {t("sql.referenced_views", {
-                        views: translated.referenced_views.join(", ") || "—",
+                </Suspense>
+              </div>
+
+              {hasInputs && (
+                <fieldset className="flex flex-wrap items-end gap-3 border-t bg-muted/40 px-3 py-3">
+                  <legend className="sr-only">{t("sql.inputs")}</legend>
+                  {paramDefs.map((p) => (
+                    <Field key={p.name} className="w-48 min-w-0">
+                      <FieldLabel className="min-w-0 flex-wrap">
+                        <span className="break-all font-mono">{p.name}</span>
+                        <span className="break-all text-muted-foreground text-xs">{p.type}</span>
+                      </FieldLabel>
+                      <Input
+                        size="sm"
+                        value={params[p.name] ?? ""}
+                        onChange={(e) => setParams((s) => ({ ...s, [p.name]: e.target.value }))}
+                      />
+                    </Field>
+                  ))}
+                  {usedVars.includes("date_from") && (
+                    <Field className="w-44">
+                      <FieldLabel>{t("sql.date_from")}</FieldLabel>
+                      <Input
+                        size="sm"
+                        type="date"
+                        value={variables.date_from ?? ""}
+                        onChange={(e) => setVariables((s) => ({ ...s, date_from: e.target.value }))}
+                      />
+                    </Field>
+                  )}
+                  {usedVars.includes("date_to") && (
+                    <Field className="w-44">
+                      <FieldLabel>{t("sql.date_to")}</FieldLabel>
+                      <Input
+                        size="sm"
+                        type="date"
+                        value={variables.date_to ?? ""}
+                        onChange={(e) => setVariables((s) => ({ ...s, date_to: e.target.value }))}
+                      />
+                    </Field>
+                  )}
+                  {usedVars.includes("interval") && (
+                    <Field className="w-36">
+                      <FieldLabel>{t("sql.interval")}</FieldLabel>
+                      <Select
+                        items={INTERVALS.map((i) => ({ value: i, label: intervalLabel(i) }))}
+                        value={variables.interval ?? "day"}
+                        onValueChange={(v) => setVariables((s) => ({ ...s, interval: String(v) }))}
+                      >
+                        <SelectTrigger size="sm" aria-label={t("sql.interval")}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectPopup>
+                          {INTERVALS.map((i) => (
+                            <SelectItem key={i} value={i}>
+                              {intervalLabel(i)}
+                            </SelectItem>
+                          ))}
+                        </SelectPopup>
+                      </Select>
+                    </Field>
+                  )}
+                  {usedVars.includes("filters") && (
+                    <SqlFilters
+                      value={variables.filters}
+                      onChange={(filters) => setVariables((s) => ({ ...s, filters }))}
+                    />
+                  )}
+                </fieldset>
+              )}
+              {(estimate || aux.error != null) && (
+                <div className="flex flex-wrap items-center gap-3 border-t px-3 py-2 text-meta">
+                  {estimate && (
+                    <span className="text-muted-foreground tabular-nums" role="status">
+                      {t("sql.estimate_result", {
+                        rows: formatNumber(estimate.rows),
+                        marks: formatNumber(estimate.marks),
+                        parts: formatNumber(estimate.parts),
                       })}
+                    </span>
+                  )}
+                  {aux.error != null && (
+                    <p role="alert" className="text-destructive-foreground">
+                      {errorMessage(aux.error)}
                     </p>
-                    {Object.keys(translated.params).length > 0 && (
-                      <JsonInspector value={translated.params} label={t("sql.params")} />
-                    )}
-                  </div>
-                ) : result?.sql ? (
-                  <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-                    {result.sql}
-                  </pre>
-                ) : (
-                  <ResultNote text={t("sql.translate_hint", { dialect: rawLabel })} />
-                )}
-              </TabsPanel>
-            </Tabs>
-          </Panel>
+                  )}
+                </div>
+              )}
+            </Panel>
+
+            {resultPanel}
+          </div>
         </div>
-      </div>
+      )}
 
       <SaveDialog
         open={saveOpen}
@@ -1184,6 +1532,46 @@ function SqlFilters({
     <div className="flex w-full flex-col gap-1">
       <span className="font-medium text-sm">{t("sql.filters")}</span>
       <FilterList label={t("sql.filters")} filters={value} vocab={vocab} onChange={onChange} />
+    </div>
+  );
+}
+
+/** The Builder tab for SQL it cannot show: the query read-only, the first reason, and the ways out. */
+function NotFit({
+  notFit,
+  onEdit,
+  onStartOver,
+}: {
+  notFit: { query: string; reason?: Unbuilt["reasons"][number] };
+  onEdit: () => void;
+  onStartOver: () => void;
+}) {
+  const r = notFit.reason;
+  return (
+    <div className="flex flex-col gap-3">
+      <Alert variant="warning">
+        <TriangleAlert aria-hidden />
+        <AlertTitle>{t("qb.not_fit_title")}</AlertTitle>
+        {r && (
+          <AlertDescription>
+            {r.line != null
+              ? t("qb.not_fit_at", { line: r.line, column: r.column ?? 1, message: r.message })
+              : r.message}
+          </AlertDescription>
+        )}
+      </Alert>
+      <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
+        {notFit.query}
+      </pre>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={onEdit}>
+          <Code aria-hidden />
+          {t("qb.edit_in_sql")}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onStartOver}>
+          {t("qb.start_over")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -1289,10 +1677,12 @@ function ChartPanel({
   viz,
   setViz,
   actions,
+  chartRef,
 }: {
   result: SqlResult;
   viz: Viz;
   setViz(v: Viz): void;
+  chartRef?: RefObject<HTMLDivElement | null>;
   /** the row's buttons for the chart as drawn */
   actions?: (active: Viz) => ReactNode;
 }) {
@@ -1311,7 +1701,9 @@ function ChartPanel({
         actions={actions?.(active)}
       />
       {vizReady(active) ? (
-        <SqlChart result={result} viz={active} label={vizLabel(active)} />
+        <div ref={chartRef}>
+          <SqlChart result={result} viz={active} label={vizLabel(active)} />
+        </div>
       ) : (
         <ResultNote text={t("sql.chart_hint")} />
       )}

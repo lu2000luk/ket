@@ -163,3 +163,22 @@ export async function captureScreenshot(o: ScreenshotOptions = {}): Promise<Blob
   if (!blob) throw new Error("screenshot over the size limit");
   return blob;
 }
+
+/**
+ * One element as a PNG, exactly as it is on screen (the dashboard's "as shown" chart export and Copy image): canvases
+ * included, nothing redacted (the member already sees it), `[data-export-skip]` children left out, at
+ * `scale` × devicePixelRatio.
+ */
+export async function captureElement(
+  el: HTMLElement,
+  o: { scale?: number; backgroundColor?: string } = {},
+): Promise<Blob> {
+  const { domToBlob } = await import("modern-screenshot");
+  return domToBlob(el, {
+    type: "image/png",
+    backgroundColor: o.backgroundColor,
+    scale: (o.scale ?? 1) * (window.devicePixelRatio || 1),
+    filter: (n) => !(n instanceof Element && n.hasAttribute("data-export-skip")),
+    timeout: 10_000,
+  });
+}

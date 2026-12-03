@@ -56,6 +56,7 @@ defmodule Ket.Config do
     workerd_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
     scripts_max_inflight: [type: :pos_integer, default: 256],
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
+    render_max_concurrency: [type: :pos_integer, default: 2],
     scripts_wal_hook_max_bytes: [type: :pos_integer, default: 2 * 1024 * 1024 * 1024],
     scripts_wal_hook_max_lag_s: [type: :pos_integer, default: 3600],
     plugins_enabled: [type: :boolean, default: true],
@@ -154,6 +155,8 @@ defmodule Ket.Config do
     {:workerd_mode, "KET_WORKERD_MODE", :workerd_mode, false},
     {:scripts_max_inflight, "KET_SCRIPTS_MAX_INFLIGHT", :pos_int, false},
     {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
+    # export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s
+    {:render_max_concurrency, "KET_RENDER_MAX_CONCURRENCY", :pos_int, false},
     # hook WAL consumer budget (03 §10.1): past it, durable event hook invocations spill to Oban
     {:scripts_wal_hook_max_bytes, "KET_SCRIPTS_WAL_HOOK_MAX_BYTES", :pos_int, false},
     {:scripts_wal_hook_max_lag_s, "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S", :pos_int, false},

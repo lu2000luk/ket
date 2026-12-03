@@ -209,9 +209,12 @@ describe("<SqlChart>", () => {
       ),
       { type: "time_heatmap", x: "t" },
     );
-    expect(screen.getByRole("cell", { name: "Mon · 16: 2" })).toBeTruthy();
-    expect(screen.getByRole("cell", { name: "Tue · 2: 1" })).toBeTruthy();
-    expect(screen.getByText("Busiest on Mon around 16:00")).toBeTruthy();
+    // the SVG <TimeHeatmap> (15 §3.9); happy-dom's en-US locale gives the 12-hour cycle
+    expect(
+      screen.getByRole("gridcell", { name: /^Mon 4:00\sPM–5:00\sPM · 2 · 100% of Monday/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("gridcell", { name: /^Tue 2:00\sAM–3:00\sAM · 1 ·/ })).toBeTruthy();
+    expect(screen.getAllByText("Not enough data yet").length).toBeGreaterThan(0);
   });
 
   it("says so when nothing is numeric", () => {

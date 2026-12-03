@@ -95,8 +95,6 @@ export const dashboardsEn = {
   "sql.filters": "Filters",
   "sql.run_options": "More run options",
   "sql.more_actions": "More query actions",
-  "sql.subtitle":
-    "Query the environment's events, users and sessions in KetQL or ClickHouse SQL, then save the query as an insight.",
   "dash.add_action_ellipsis": "Action…",
   "dash.edit_action": "Edit action",
   "dash.edit_chart_ellipsis": "Edit chart…",

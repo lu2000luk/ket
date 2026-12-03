@@ -2,8 +2,10 @@ defmodule Ket.Pipelines.AdhocExport do
   @moduledoc """
   One ad-hoc export (`adhoc_exports`, 02 §12.2): a SQL editor query or an insight, written once as a file in
   `Ket.Storage` (kind `exports`) and downloaded through a presigned link. `source` is
-  `%{"kind" => "sql", "query", "dialect", "params", "variables"}` or `%{"kind" => "insight", "query" => <insight
-  query>}`; `format` `csv` | `jsonl` | `parquet` (SQL) or `csv` | `json` (insight).
+  `%{"kind" => "sql", "query", "dialect", "params", "variables"}`, `%{"kind" => "insight", "query" => <insight
+  query>}` or `%{"kind" => "insight_file", "source", "options", ...}` (an `insights.export` file, 15 §6.5); `format`
+  `csv` | `jsonl` | `parquet` (SQL), `csv` | `json` (insight) or `csv` | `json` | `xlsx` | `svg` | `png` | `pdf`
+  (insight file).
   """
   use Ket.ID.Schema, prefix: "exr"
 
@@ -19,7 +21,7 @@ defmodule Ket.Pipelines.AdhocExport do
       default: :pending
 
     field :source, Ket.Types.JSON
-    field :format, Ecto.Enum, values: [:csv, :jsonl, :parquet, :json]
+    field :format, Ecto.Enum, values: [:csv, :jsonl, :parquet, :json, :xlsx, :svg, :png, :pdf]
     field :filename, :string
     field :rows, :integer
     field :bytes, :integer

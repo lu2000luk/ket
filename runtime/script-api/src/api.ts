@@ -1207,3 +1207,59 @@ export const http = { route: (spec: string) => defs({}, { handle: `http.route:${
 export const webhooks = {
   incoming: (name: string) => defs({}, { receive: `webhooks.receive:${name}` }),
 };
+
+// 15 §10: saved insights as tables and files (capability insights: "read"; both run the insights.export Op as the
+// script, so PII-tagged breakdowns are masked unless the script holds pii: true)
+interface ExportAnswer {
+  name: string;
+  content_type: string;
+  rows: number | null;
+  truncated: boolean;
+  export_id: string;
+  content_base64?: string;
+}
+const insightOpts = (o: Obj) => {
+  const v: Obj = {};
+  if (typeof o.range === "string") v.date_from = `-${o.range}`;
+  if (o.dateFrom) v.date_from = o.dateFrom;
+  if (o.dateTo) v.date_to = o.dateTo;
+  if (o.interval) v.interval = o.interval;
+  if (o.filters) v.filters = o.filters;
+  return { variables: v, params: o.params, timezone: o.timezone };
+};
+async function exportFile(args: Obj): Promise<ExportAnswer & { data: Uint8Array }> {
+  const r = await cur().call<ExportAnswer>("insights.export", { ...args, inline: true });
+  if (!r.content_base64)
+    throw new KetError("invalid_input", `${r.name} is over 8 MiB: export it with the API instead`);
+  return { ...r, data: unb64(r.content_base64) };
+}
+export const insights = {
+  async run(id: string, o: Obj = {}) {
+    const r = await exportFile({ insight_id: id, format: "json", ...insightOpts(o) });
+    const t = JSON.parse(new TextDecoder().decode(r.data)) as { columns: Json[]; rows: Json[][] };
+    return {
+      columns: t.columns,
+      data: t.rows,
+      meta: { name: r.name, rows: r.rows, truncated: r.truncated, exportId: r.export_id },
+    };
+  },
+  async export(target: { insight?: string; dashboard?: string }, o: Obj = {}) {
+    if (target.dashboard) return cur().call("dashboards.export", { id: target.dashboard, ...o });
+    const include =
+      o.table === undefined && o.chart === undefined
+        ? undefined
+        : { table: o.table, chart: o.chart };
+    const r = await exportFile({
+      insight_id: target.insight,
+      format: o.format,
+      theme: o.theme,
+      scale: o.scale,
+      width: o.width,
+      height: o.height,
+      locale: o.locale,
+      include,
+      ...insightOpts(o),
+    });
+    return { name: r.name, contentType: r.content_type, data: r.data };
+  },
+};

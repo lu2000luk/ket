@@ -1,5 +1,6 @@
 // Screenshot fixtures of the insights area (insights list, builder, dashboards, SQL editor): a project with saved
 // trends, funnel, retention and SQL insights and a growth dashboard. Deterministic (no randomness).
+import * as HEAT from "../src/components/charts/time-heatmap.fixtures";
 import type { Fixture, Shot } from "./shots.manifest";
 
 const DAY = 86_400;
@@ -116,6 +117,24 @@ const QUERIES: Record<string, Record<string, unknown>> = {
     series: [{ event: "signup_completed" }, { event: "$pageview" }],
     date_range: { from: "-90d" },
   },
+  ins_heat: {
+    kind: "time_heatmap",
+    series: [{ event: "$any", math: "total" }],
+    date_range: { from: "-28d" },
+    time_heatmap: {
+      axes: "weekday_hour",
+      segments: [
+        { key: "all", label: "All traffic" },
+        { key: "bots", label: "Bots", bots: "only" },
+      ],
+    },
+  },
+  ins_cal: {
+    kind: "time_heatmap",
+    series: [{ event: "signup_completed", math: "total" }],
+    date_range: { from: "-180d" },
+    time_heatmap: { axes: "calendar" },
+  },
   ins_plans: {
     kind: "sql",
     dialect: "ketql",
@@ -136,6 +155,8 @@ const NAMES: Record<string, [string, string | null, number]> = {
   ins_signups: ["Signups and purchases", null, 180],
   ins_funnel: ["Pricing → purchase funnel", "Where visitors drop off on the way to paying", 1440],
   ins_retention: ["Week-1 retention", "Users who come back after signing up", 4300],
+  ins_heat: ["When traffic arrives", null, 300],
+  ins_cal: ["Signups per day", null, 700],
   ins_plans: ["Purchases by plan", "KetQL over the events view", 9000],
   ins_revenue: ["Revenue (30 days)", null, 20_000],
 };
@@ -153,8 +174,17 @@ export const insightRows = Object.entries(QUERIES).map(([id, query]) => ({
 }));
 const insight = (id: string) => insightRows.find((i) => i.id === id);
 
+const HEAT_BY_AXES: Record<string, unknown> = {
+  weekday_hour: HEAT.punchCard,
+  monthday_hour: HEAT.monthday,
+  date_hour: HEAT.dateHour,
+  calendar: HEAT.calendar,
+};
+
 function query(input: Record<string, unknown>) {
   if (input.kind === "funnel") return funnel();
+  if (input.kind === "time_heatmap")
+    return HEAT_BY_AXES[String((input.time_heatmap as { axes?: string })?.axes)] ?? HEAT.punchCard;
   return trends(input);
 }
 
@@ -201,6 +231,14 @@ const tiles = [
   { id: "t_sig", type: "insight", insight_id: "ins_signups", w: 12, h: 3 },
 ];
 
+const heatTiles: typeof tiles = [
+  { id: "t_peak", type: "stat", insight_id: "ins_heat", title: "Busiest hour", w: 3, h: 1 },
+  { id: "t_dau_n", type: "stat", insight_id: "ins_dau", title: "Daily active users", w: 3, h: 1 },
+  { id: "t_heat", type: "insight", insight_id: "ins_heat", w: 8, h: 3 },
+  { id: "t_heat_narrow", type: "insight", insight_id: "ins_heat", title: "Narrow", w: 4, h: 3 },
+  { id: "t_cal", type: "insight", insight_id: "ins_cal", w: 12, h: 3 },
+];
+
 export const dashboardRows = [
   {
     id: "dsh_growth",
@@ -234,6 +272,17 @@ export const dashboardRows = [
     created_by: "mem_1",
     created_at: ago(200),
     updated_at: ago(200),
+  },
+  {
+    id: "dsh_traffic",
+    project_id: "prj_app",
+    name: "Traffic",
+    description: null,
+    tiles: heatTiles,
+    variables: { range: "30d" },
+    created_by: "mem_1",
+    created_at: ago(30_000),
+    updated_at: ago(30),
   },
 ];
 
@@ -523,6 +572,30 @@ export const insightShots = (me: unknown): Shot[] => [
   },
   {
     area: "insights",
+    name: "builder-time-heatmap",
+    route: `${BASE}/insights/new?kind=time_heatmap`,
+    ops: insightsOps,
+  },
+  {
+    area: "insights",
+    name: "saved-time-heatmap",
+    route: `${BASE}/insights/ins_heat`,
+    ops: insightsOps,
+    play: async (page) => {
+      // the tooltip of a busy cell (Monday afternoon)
+      const cell = page.getByRole("gridcell", { name: /^Mon (3:00\sPM|15:00)/ });
+      await cell.hover();
+      await page.waitForTimeout(200);
+    },
+  },
+  {
+    area: "insights",
+    name: "dashboard-time-heatmap",
+    route: `${BASE}/dashboards/dsh_traffic`,
+    ops: insightsOps,
+  },
+  {
+    area: "insights",
     name: "saved-trends",
     route: `${BASE}/insights/ins_signups`,
     ops: insightsOps,
@@ -551,4 +624,203 @@ export const insightShots = (me: unknown): Shot[] => [
   },
   ...sqlChartShots(me),
   ...sqlAssistShots(me),
+  ...builderShots(me),
+  ...exportShots(me),
 ];
+
+// The Builder tab on /sql (15 §7.7): the default state, a busier one with a nested group, a chip editor open, and a
+// query that does not fit
+const perDay = sqlResult(
+  [col("day", "DateTime"), col("count", "UInt64")],
+  Array.from({ length: 7 }, (_, d) => [
+    new Date((now() - (6 - d) * DAY) * 1000).toISOString().slice(0, 10),
+    wave(d, 900, 160),
+  ]),
+);
+const byCountry = sqlResult(
+  [col("country", "String"), col("count", "UInt64"), col("Buyers", "UInt64")],
+  COUNTRIES.map((c, i) => [c, 1200 - i * 170, 410 - i * 55]),
+);
+const builderOps = (result: unknown): Record<string, Fixture> => ({
+  ...sqlOps,
+  "sql.schema": {
+    ...(sqlOps["sql.schema"] as object),
+    cohorts: [{ id: "coh_01jdcpowerusers0000000000", name: "Power users" }],
+  },
+  "sql.build": (input: Record<string, unknown>) => ({
+    query: "SELECT toStartOfDay(events.timestamp) AS day, count() AS count\nFROM events\nLIMIT 100",
+    state: input.state,
+    sql: "SELECT …",
+    params: {},
+    referenced_views: ["events"],
+    relations: [
+      {
+        id: "events.user",
+        name: "user",
+        label: "their user",
+        kind: "sugar",
+        to: "users",
+        key: null,
+      },
+      {
+        id: "events.session",
+        name: "session",
+        label: "their session",
+        kind: "sugar",
+        to: "sessions",
+        key: null,
+      },
+    ],
+  }),
+  "sql.estimate": { rows: 1200, marks: 4, parts: 2 },
+  "sql.query": result,
+  "sql.unbuild": {
+    fits: false,
+    state: null,
+    reasons: [{ message: "Uses a window function", line: 1, column: 15, position: 14 }],
+  },
+});
+const draft = (builder: unknown) => ({
+  "ket:sql:draft:env_production": JSON.stringify({
+    query: "",
+    dialect: "ketql",
+    mode: "builder",
+    builder,
+  }),
+});
+const busy = {
+  source: "events",
+  joins: [{ relation: "events.user" }],
+  filters: {
+    all: [
+      { ref: "events.timestamp", op: "in_last", value: { n: 30, unit: "day" } },
+      { ref: "events.event", op: "eq", value: "purchase" },
+      {
+        any: [
+          { ref: "user", op: "in_cohort", value: "coh_01jdcpowerusers0000000000" },
+          { ref: "user.properties.plan", op: "in", value: ["pro", "team"] },
+        ],
+      },
+    ],
+  },
+  summarize: {
+    measures: [{ fn: "count" }, { fn: "uniq", ref: "events.user_id", as: "Buyers" }],
+    group_by: [{ ref: "user.properties.country" }],
+    having: [{ ref: "Buyers", op: "gt", value: 10 }],
+  },
+  sort: [{ ref: "Buyers", dir: "desc" }],
+  limit: 100,
+};
+const fresh = {
+  source: "events",
+  filters: { all: [{ ref: "events.timestamp", op: "in_last", value: { n: 7, unit: "day" } }] },
+  summarize: { measures: [{ fn: "count" }], bucket: { ref: "events.timestamp", unit: "day" } },
+  sort: [{ ref: "day", dir: "asc" }],
+  limit: 100,
+};
+const builderShots = (me: unknown): Shot[] => [
+  {
+    area: "insights",
+    name: "sql-builder",
+    route: `${BASE}/sql`,
+    ops: builderOps(perDay),
+    me: withPii(me),
+    storage: draft(fresh),
+    play: async (page) => {
+      await page.getByText("Preview: 7 rows").waitFor({ state: "attached" });
+      await page.waitForTimeout(600);
+    },
+  },
+  {
+    area: "insights",
+    name: "sql-builder-busy",
+    route: `${BASE}/sql`,
+    ops: builderOps(byCountry),
+    me: withPii(me),
+    storage: draft(busy),
+    play: async (page) => {
+      await page.getByText("Preview: 6 rows").waitFor({ state: "attached" });
+      await page.waitForTimeout(600);
+    },
+  },
+  {
+    area: "insights",
+    name: "sql-builder-chip",
+    route: `${BASE}/sql`,
+    ops: builderOps(byCountry),
+    me: withPii(me),
+    storage: draft(busy),
+    widths: [1280],
+    play: async (page) => {
+      await page
+        .getByRole("button", { name: "user.plan is one of pro, team", exact: true })
+        .click();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    area: "insights",
+    name: "sql-builder-not-fit",
+    route: `${BASE}/sql`,
+    ops: builderOps(byCountry),
+    me: withPii(me),
+    widths: [1280],
+    storage: {
+      "ket:sql:draft:env_production": JSON.stringify({
+        query: "SELECT event, row_number() OVER (ORDER BY timestamp) AS n\nFROM events",
+        dialect: "ketql",
+      }),
+    },
+    play: async (page) => {
+      await page.getByRole("tab", { name: "Builder", exact: true }).click();
+      await page.getByText("This query can't be shown in the builder").waitFor();
+    },
+  },
+];
+
+/** The Export menu, its options dialog per format and the tile submenu (15 §6.10). */
+const exportShots = (me: unknown): Shot[] => {
+  const options = (format?: string) => async (page: import("@playwright/test").Page) => {
+    await page.getByRole("button", { name: "Export", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: /Export options/ }).click();
+    const dialog = page.getByRole("dialog");
+    if (format) await dialog.getByRole("button", { name: format, exact: true }).click();
+    await page.waitForTimeout(300);
+  };
+  const shot = (name: string, route: string, play: Shot["play"], extra: Partial<Shot> = {}) => ({
+    area: "export",
+    name,
+    route,
+    ops: insightsOps,
+    widths: [1280, 768],
+    play,
+    ...extra,
+  });
+  return [
+    shot("menu", `${BASE}/insights/ins_signups`, async (page) => {
+      await page.getByRole("button", { name: "Export", exact: true }).first().click();
+      await page.getByRole("menu").waitFor();
+    }),
+    shot("dialog-csv", `${BASE}/insights/ins_signups`, options("CSV")),
+    shot("dialog-png", `${BASE}/insights/ins_signups`, options("PNG")),
+    shot("dialog-pdf", `${BASE}/insights/ins_signups`, options("PDF")),
+    shot("dialog-xlsx", `${BASE}/insights/ins_funnel`, options("XLSX")),
+    shot("tile-submenu", `${BASE}/dashboards/dsh_growth`, async (page) => {
+      await page
+        .getByRole("button", { name: /^Actions for/ })
+        .first()
+        .click();
+      await page.getByRole("menuitem", { name: "Export" }).hover();
+      await page.waitForTimeout(400);
+    }),
+    shot(
+      "sql",
+      `${BASE}/sql?insight=ins_plans`,
+      async (page) => {
+        await page.getByRole("button", { name: "Export", exact: true }).first().click();
+        await page.getByRole("menu").waitFor();
+      },
+      { ops: sqlOps, me: withPii(me) },
+    ),
+  ];
+};

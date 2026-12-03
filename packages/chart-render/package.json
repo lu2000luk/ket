@@ -1,0 +1,23 @@
+{
+  "name": "@ket/chart-render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Chart and table shaping without a DOM (15 §6.3): the result table shaper, ECharts option builders for every insight kind and viz, the theme derivation; used by apps/web and runtime/render",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "biome check ."
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

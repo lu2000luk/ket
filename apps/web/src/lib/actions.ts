@@ -29,6 +29,11 @@ export const ACTIONS: Action[] = [
   // bound by the focused row of a JSON inspector (components/ui/json-inspector.tsx)
   { id: "json:copy", label: "json.copy_value", keys: ["C"], local: true },
   { id: "json:path", label: "json.copy_path", keys: ["P"], local: true },
+  // bound by the page header's Export menu (components/exports/export-menu.tsx): opens Export options
+  { id: "export", label: "export.options", keys: ["E"], local: true },
+  // bound by the query builder's sections and chips (components/sql/query-builder.tsx)
+  { id: "builder:add", label: "qb.shortcut_add", keys: ["+"], local: true },
+  { id: "builder:remove", label: "qb.shortcut_remove", keys: ["Backspace"], local: true },
   { id: "go:/", label: "nav.overview", keys: ["G", "H"] },
   ...NAV_ITEMS.filter((i) => i.key).map((i) => ({
     id: `go:${i.to}`,
