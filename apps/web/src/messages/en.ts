@@ -8,6 +8,7 @@ import { dashboardsEn } from "./dashboards";
 import { dsEn } from "./ds";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
+import { exportUiEn } from "./export-ui";
 import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
 import { gitBrowser } from "./git";
@@ -29,6 +30,7 @@ import { widgetsEn } from "./widgets";
 export const en = {
   ...widgetsEn,
   ...timeHeatmapEn,
+  ...exportUiEn,
   ...iconsEn,
   ...viewsEn,
   ...aiConfigEn,

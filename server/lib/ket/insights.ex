@@ -27,6 +27,7 @@ defmodule Ket.Insights do
       Ket.Analytics,
       Ket.Query,
       Ket.Error,
+      Ket.Exports,
       Ket.ID,
       Ket.Repo,
       Ket.Types.Icon,

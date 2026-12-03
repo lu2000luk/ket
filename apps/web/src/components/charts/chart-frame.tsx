@@ -1,6 +1,7 @@
 // Every chart's frame (08 §2.11, DESIGN.md "Charts"): title top-left, "View as table" and CSV, the timezone
 // stated, a text summary the chart points to with aria-describedby, and optional actions. Canvas charts fall back
 // to the table where canvas is unavailable.
+import { formatCell, formats, type Table as Shaped } from "@ket/chart-render";
 import { Download } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { t } from "@/lib/i18n";
+import { locale, type MessageKey, t } from "@/lib/i18n";
 
 export function ChartFrame({
   label,
@@ -53,7 +54,8 @@ export function ChartFrame({
         ) : (
           <span />
         )}
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        {/* the toolbar stays out of "as shown" PNGs (15 §6.2) */}
+        <div className="flex flex-wrap items-center justify-end gap-3" data-export-skip>
           {actions}
           {csv && (
             <Button
@@ -153,6 +155,32 @@ export function DataTable({
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+const fmts = formats(locale);
+
+/** The table shaper's labels in the dashboard's message catalogue. */
+export const shapeLabel = (key: string, vars?: Record<string, string | number>) =>
+  t(key as MessageKey, vars);
+
+/** A shaped result table (@ket/chart-render, the same table every export writes) formatted for the screen. */
+export function ShapedTable({
+  caption = t("chart.table"),
+  table,
+  timeZone,
+}: {
+  caption?: string;
+  table: Shaped;
+  timeZone?: string;
+}) {
+  return (
+    <DataTable
+      caption={caption}
+      columns={table.columns.map((c) => c.name)}
+      rows={table.rows.map((r) => r.map((v, i) => formatCell(table.columns[i], v, fmts, timeZone)))}
+      numeric={(i) => table.columns[i]?.type !== "text" && table.columns[i]?.type !== "time"}
+    />
   );
 }
 

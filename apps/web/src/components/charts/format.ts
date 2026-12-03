@@ -1,35 +1,20 @@
 // Number, percent, duration, money and bucket formats for charts (08 §2.11: Intl with the member's locale; timezone =
 // the project's unless the member picks local time).
+import { fmtDuration, formats } from "@ket/chart-render/format";
 import { fmtBytes } from "@/lib/ai-obs";
 import { locale } from "@/lib/i18n";
 
-const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
-const plain = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-const pct = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
-
-export const fmtNumber = (n: number | null | undefined) => (n == null ? "–" : plain.format(n));
-export const fmtCompact = (n: number | null | undefined) =>
-  n == null ? "–" : Math.abs(n) >= 10_000 ? compact.format(n) : plain.format(n);
+const f = formats(locale);
+// the shared formats (@ket/chart-render: the server render formats exports the same way)
+export const fmtNumber = f.number;
+export const fmtCompact = f.compact;
 /** a 0..1 ratio */
-export const fmtRatio = (n: number | null | undefined) => (n == null ? "–" : pct.format(n));
+export const fmtRatio = f.ratio;
 /** a 0..100 percentage */
-export const fmtPct = (n: number | null | undefined) => (n == null ? "–" : pct.format(n / 100));
+export const fmtPct = f.pct;
+export { fmtDuration };
 
-/** Seconds as `1h 5m`, `3m 20s`, `45s`, `120ms`. */
-export function fmtDuration(s: number | null | undefined): string {
-  if (s == null) return "–";
-  if (s < 1) return `${Math.round(s * 1000)}ms`;
-  // round once, so 119.6 s is "2m 0s", not "1m 60s"
-  s = Math.round(s);
-  const d = Math.floor(s / 86_400);
-  const h = Math.floor((s % 86_400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  if (d) return `${d}d ${h}h`;
-  if (h) return `${h}h ${m}m`;
-  if (m) return `${m}m ${sec}s`;
-  return `${sec}s`;
-}
+const plain = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
 
 /** Micros of `currency` (revenue amounts, 02 §7.8). */
 export function fmtMicros(micros: number | null | undefined, currency = "USD"): string {
@@ -87,23 +72,8 @@ export function valueFormat(
   }
 }
 
-const withTime = new Set(["minute", "hour"]);
-
 /** A bucket start (epoch seconds) for `interval` in `timeZone` (undefined = the browser's). */
-export function fmtBucket(ts: number, interval?: string | null, timeZone?: string): string {
-  const opts: Intl.DateTimeFormatOptions = withTime.has(interval ?? "")
-    ? { dateStyle: "medium", timeStyle: "short" }
-    : interval === "month"
-      ? { year: "numeric", month: "long" }
-      : interval === "year"
-        ? { year: "numeric" }
-        : { dateStyle: "medium" };
-  try {
-    return new Intl.DateTimeFormat(locale, { ...opts, timeZone }).format(new Date(ts * 1000));
-  } catch {
-    return new Intl.DateTimeFormat(locale, opts).format(new Date(ts * 1000));
-  }
-}
+export const fmtBucket = f.bucket;
 
 /** `tz` when Intl knows it, else undefined (a half-typed name must not reach uPlot, which throws on it). */
 export function safeTimeZone(tz: string | null | undefined): string | undefined {

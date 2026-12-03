@@ -47,6 +47,9 @@ defmodule Ket.Error do
     unsupported_dict: 415,
     misdirected_request: 421,
     rate_limited: 429,
+    # the export render worker (15 §6.3): every render slot of the node is busy, or the worker threw
+    render_busy: 429,
+    render_failed: 422,
     # app-DB connectors (03 §12): the customer's database failed or ran out of time
     connector_error: 502,
     deadline_exceeded: 504,

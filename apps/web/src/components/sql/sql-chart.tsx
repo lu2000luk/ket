@@ -36,7 +36,6 @@ import {
   gaugeOption,
   pieOption,
   scatterOption,
-  type TreeNode,
   treemapOption,
 } from "@/components/charts/options";
 import { TimeHeatmap as TimeHeatmapChart } from "@/components/charts/time-heatmap";
@@ -63,21 +62,20 @@ import {
   colIndex,
   epochMs,
   guessInterval,
+  headline,
   isNumericType,
   isTimeType,
-  NONE_LABEL,
   normalizeViz,
   retarget,
   SINGLE_MEASURE,
   type SqlResult,
+  scatterSpec,
+  treeNodes,
   VIZ_TYPES,
   type Viz,
   type VizType,
 } from "@/lib/sql";
 import { cn } from "@/lib/utils";
-
-/** Points drawn per scatter (15 §4: server-sampled ≤ 20k). */
-const MAX_POINTS = 20_000;
 
 /** The accessible name of a chart: "Chart of n by event". */
 export function vizLabel(v: Viz): string {
@@ -159,7 +157,7 @@ export function SqlChart({
             th,
           );
         case "scatter":
-          return scatterOption(scatterSpec(result, viz, fmt), th);
+          return scatterOption(scatterSpec(result, viz, fmt, fmtCompact), th);
         default:
           return cartesianOption(
             {
@@ -273,85 +271,8 @@ export function SqlChart({
   return <EChart option={option} label={label} height={height} fallback={table} />;
 }
 
-/** The value a number/gauge shows: the latest bucket (a time x, with the one before as the comparison and the
- * series as a sparkline), else the first value with the second measure as the comparison. */
-function headline(data: ReturnType<typeof chartData>): {
-  value: number | null;
-  previous?: number | null;
-  series?: (number | null)[];
-} {
-  const s = data.ys[0] ?? [];
-  if (data.time) {
-    const idx = s.flatMap((v, i) => (v == null ? [] : [i]));
-    const last = idx.at(-1);
-    const prev = idx.at(-2);
-    return {
-      value: last == null ? null : s[last],
-      previous: prev == null ? undefined : s[prev],
-      series: s.length > 1 ? s : undefined,
-    };
-  }
-  return {
-    value: s[0] ?? null,
-    previous: data.ys.length > 1 ? (data.ys[1][0] ?? null) : undefined,
-  };
-}
-
-function treeNodes(data: ReturnType<typeof chartData>, split: boolean): TreeNode[] {
-  return data.labels.map((name, i) => {
-    const children = split
-      ? data.names
-          .map((n, k) => ({ name: n, value: data.ys[k][i] ?? 0 }))
-          .filter((c) => c.value > 0)
-      : undefined;
-    return {
-      name,
-      value: children ? children.reduce((a, c) => a + c.value, 0) : (data.ys[0]?.[i] ?? 0),
-      ...(children ? { children } : {}),
-    };
-  });
-}
-
-/** Scatter points from the raw rows: x/y numeric, an optional size column and colour groups. */
-export function scatterSpec(result: SqlResult, viz: Viz, fmt: (n: number) => string) {
-  const xi = colIndex(result, viz.x);
-  const yi = colIndex(result, viz.y?.[0]);
-  const zi = colIndex(result, viz.size);
-  const gi = colIndex(result, viz.split);
-  const groups = new Map<string, [number, number, number?][]>();
-  let lo = Number.POSITIVE_INFINITY;
-  let hi = Number.NEGATIVE_INFINITY;
-  let n = 0;
-  for (const r of result.rows) {
-    if (n >= MAX_POINTS) break;
-    const x = cellNumber(r[xi]);
-    const y = cellNumber(r[yi]);
-    if (x == null || y == null) continue;
-    const z = zi >= 0 ? (cellNumber(r[zi]) ?? undefined) : undefined;
-    if (z != null) {
-      lo = Math.min(lo, z);
-      hi = Math.max(hi, z);
-    }
-    const g = gi >= 0 ? cellText(r[gi]) || NONE_LABEL : (viz.y?.[0] ?? "");
-    const pts = groups.get(g) ?? [];
-    pts.push(z == null ? [x, y] : [x, y, z]);
-    groups.set(g, pts);
-    n++;
-  }
-  return {
-    groups: [...groups].map(([name, points]) => ({ name, points })),
-    xName: viz.x ?? "",
-    yName: viz.y?.[0] ?? "",
-    sizeRange: zi >= 0 && hi >= lo ? ([lo, hi] as [number, number]) : undefined,
-    log: viz.log,
-    legend: viz.legend ?? true,
-    format: fmt,
-    formatX: fmtCompact,
-  };
-}
-
 function ScatterTable({ result, viz, label }: { result: SqlResult; viz: Viz; label: string }) {
-  const spec = scatterSpec(result, viz, fmtNumber);
+  const spec = scatterSpec(result, viz, fmtNumber, fmtCompact);
   const many = spec.groups.length > 1;
   return (
     <DataTable

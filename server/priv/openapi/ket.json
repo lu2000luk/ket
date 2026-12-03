@@ -29048,6 +29048,80 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.SourcesList.Output",
         "x-validate": null
       },
+      "InsightsExportOutput": {
+        "properties": {
+          "bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_base64": {
+            "description": "the file, with inline: true (≤ 8 MiB)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_id": {
+            "description": "`exr_` id (exports.get_adhoc, exports.download)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "done",
+              "running"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "signed download link, 24 h",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "export_id",
+          "name",
+          "content_type"
+        ],
+        "title": "InsightsExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Insights.Export.Output",
+        "x-validate": null
+      },
       "ScriptsScratchRun": {
         "properties": {
           "capabilities": {
@@ -31538,7 +31612,11 @@
               "csv",
               "jsonl",
               "parquet",
-              "json"
+              "json",
+              "xlsx",
+              "svg",
+              "png",
+              "pdf"
             ],
             "type": "string",
             "x-struct": null,
@@ -31559,7 +31637,8 @@
           "source_kind": {
             "enum": [
               "sql",
-              "insight"
+              "insight",
+              "insight_file"
             ],
             "type": "string",
             "x-struct": null,
@@ -34785,7 +34864,7 @@
     "/api/v1/environments/{env_id}/adhoc_exports/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one ad-hoc export (exports.create): status, format, rows, bytes, the error, and when its file expires.",
+        "description": "Reads one ad-hoc export (exports.create, or insights.export: its creator needs only insights:read): status, format, rows, bytes, the error, and when its file expires.",
         "operationId": "exports.get_adhoc",
         "parameters": [
           {
@@ -126652,6 +126731,329 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/insights/export": {
+      "post": {
+        "callbacks": {},
+        "description": "Exports a saved insight (`insight_id`), an insight AST (`ast`, as insights.query takes it) or a SQL query\n(`sql`; also needs sql:read and pii:read) as `format` csv (the table as \"View as table\" shows it, ISO times,\nformula-looking text defused), xlsx (Data and Query sheets, typed cells), json ({columns, rows}) or svg (the\nchart; `theme`, `width` × `height`, `locale`, `timezone`, `segment`). `variables` override date_from, date_to\nand interval; `shape: long` gives one row per (bucket, series). At most 100000 rows (`truncated`). Without\npii:read, breakdown values of PII-tagged properties are masked. Returns a signed 24 h `url` (`inline: true`:\nalso `content_base64`, ≤ 8 MiB); `async: true` returns {status: running, export_id}: poll exports.get_adhoc\n(export.succeeded webhook). png and pdf are not available on this server yet.\n",
+        "operationId": "insights.export",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ast": {
+                    "additionalProperties": true,
+                    "description": "an insights.query input without env_id",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "csv",
+                      "xlsx",
+                      "json",
+                      "svg",
+                      "png",
+                      "pdf"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "height": {
+                    "description": "px, default 540",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "chart": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "metadata": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "table": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "inline": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "insight_id": {
+                    "description": "a saved insight (`ins_`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "orientation": {
+                    "enum": [
+                      "portrait",
+                      "landscape"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paper": {
+                    "enum": [
+                      "a4",
+                      "letter"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale": {
+                    "maximum": 3,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "segment": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "wide",
+                      "long"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sql": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "params": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "maxLength": 65536,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "variables": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "theme": {
+                    "description": "light (default), dark or a {background, accent, contrast} theme triple",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "date_from, date_to, interval (and a SQL insight's other variables)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "viz": {
+                    "additionalProperties": true,
+                    "description": "chart options (default the saved insight's)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "width": {
+                    "description": "px, default 960",
+                    "maximum": 4096,
+                    "minimum": 16,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Insights.Export.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a saved insight as CSV",
+                    "value": {
+                      "bytes": 1240,
+                      "content_type": "text/csv",
+                      "expires_at": "2026-03-02T10:00:05.000Z",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "name": "Signups.csv",
+                      "rows": 30,
+                      "status": "done",
+                      "truncated": false,
+                      "url": "https://ket.example.com/api/v1/objects/eyJrIjoi.c2ln"
+                    }
+                  },
+                  "example2": {
+                    "summary": "a SQL query as XLSX in the background",
+                    "value": {
+                      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                      "export_id": "exr_01h455vb4pex5vsknk084sn02r",
+                      "name": "query.xlsx",
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsExportOutput"
+                }
+              }
+            },
+            "description": "Export an insight as a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export an insight as a file",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "csv",
+              "insight_id": "ins_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a saved insight as CSV"
+          },
+          {
+            "input": {
+              "async": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "xlsx",
+              "sql": {
+                "query": "SELECT event, count() AS n FROM events GROUP BY event"
+              }
+            },
+            "note": "a SQL query as XLSX in the background"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/artifacts/{artifact_id}": {
       "delete": {
         "callbacks": {},
@@ -130299,7 +130701,7 @@
     "/api/v1/environments/{env_id}/adhoc_exports/{id}/download": {
       "get": {
         "callbacks": {},
-        "description": "Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a\nsucceeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days).\n",
+        "description": "Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a\nsucceeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days). The creator of an\ninsights.export file needs only insights:read.\n",
         "operationId": "exports.download",
         "parameters": [
           {

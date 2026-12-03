@@ -29,6 +29,7 @@ import {
 import {
   lazy,
   type ReactNode,
+  type RefObject,
   Suspense,
   useCallback,
   useEffect,
@@ -43,6 +44,7 @@ import {
   AddToDashboardDialog,
   type DashboardCandidate,
 } from "@/components/dashboards/add-to-dashboard";
+import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
@@ -88,6 +90,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
 import { can } from "@/lib/session";
@@ -235,6 +238,7 @@ function SqlWorkspace() {
   const [adding, setAdding] = useState<{ candidate: DashboardCandidate; viz?: Viz } | null>(null);
   const [tab, setTab] = useState<string>("schema");
   const [resultTab, setResultTab] = useState<string>("table");
+  const chartRef = useRef<HTMLDivElement>(null);
 
   const editor = useRef<EditorHandle | null>(null);
   const tabHintId = useId();
@@ -620,6 +624,16 @@ function SqlWorkspace() {
   const result = run.status === "done" ? run.result : null;
 
   const hasInputs = paramDefs.length > 0 || usedVars.length > 0;
+  // Export runs the editor's query as it stands, with the chart as drawn (a visible chart only)
+  const exportTarget: ExportTarget | null = query.trim()
+    ? {
+        envId,
+        source: { sql: withoutEnv(input()) },
+        title: current?.name ?? t("sql.title"),
+        ...(viz.type !== "table" ? { viz } : {}),
+        chart: () => (chartRef.current?.clientWidth ? chartRef.current : null),
+      }
+    : null;
   const iconAction = "text-muted-foreground";
 
   return (
@@ -659,6 +673,7 @@ function SqlWorkspace() {
         }
         actions={
           <>
+            <ExportMenu target={exportTarget} size="default" />
             <Button variant="ghost" onClick={newQuery}>
               <FilePlus2 aria-hidden />
               {t("sql.new")}
@@ -1019,6 +1034,7 @@ function SqlWorkspace() {
                     viz={viz}
                     setViz={setViz}
                     actions={canWrite ? chartActions : undefined}
+                    chartRef={chartRef}
                   />
                 ) : (
                   <ResultNote text={t("sql.run_hint")} />
@@ -1203,10 +1219,12 @@ function ChartPanel({
   viz,
   setViz,
   actions,
+  chartRef,
 }: {
   result: SqlResult;
   viz: Viz;
   setViz(v: Viz): void;
+  chartRef?: RefObject<HTMLDivElement | null>;
   /** the row's buttons for the chart as drawn */
   actions?: (active: Viz) => ReactNode;
 }) {
@@ -1225,7 +1243,9 @@ function ChartPanel({
         actions={actions?.(active)}
       />
       {vizReady(active) ? (
-        <SqlChart result={result} viz={active} label={vizLabel(active)} />
+        <div ref={chartRef}>
+          <SqlChart result={result} viz={active} label={vizLabel(active)} />
+        </div>
       ) : (
         <ResultNote text={t("sql.chart_hint")} />
       )}

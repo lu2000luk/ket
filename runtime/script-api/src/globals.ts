@@ -10,6 +10,7 @@ Object.assign(globalThis, {
       "users",
       "sessions",
       "cohorts",
+      "insights",
       "crash",
       "feedback",
       "ai",
