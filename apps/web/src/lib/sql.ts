@@ -1,5 +1,6 @@
 // SQL editor helpers (02 §10.7, §10.9): the Op shapes the editor reads and the pure bits the page and tests share.
 
+import type { GaugeBand } from "@/components/charts/options";
 import type { IconSpec } from "@/components/icons/entity-icon";
 import type { InsightFilter } from "@/lib/insights/types";
 
@@ -276,6 +277,10 @@ export interface Viz {
   /** gauge range */
   min?: number;
   max?: number;
+  /** gauge: the value to reach, drawn as a tick on the arc */
+  target?: number;
+  /** gauge: coloured ranges of the arc, each up to its `to` */
+  bands?: GaugeBand[];
 }
 
 export interface SqlInsightQuery {

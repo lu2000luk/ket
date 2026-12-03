@@ -15,6 +15,7 @@ import {
   fmtRatio,
 } from "@/components/charts/format";
 import { Funnel } from "@/components/charts/funnel";
+import type { GaugeBand } from "@/components/charts/options";
 import { RetentionGrid } from "@/components/charts/retention-grid";
 import { edgeRows, Sankey } from "@/components/charts/sankey";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
@@ -36,10 +37,19 @@ import type {
   TrendSeries,
   TrendsResult,
 } from "@/lib/insights/types";
+import { isShareViz, ShareChart, ShareTable, type ShareVizType } from "./share-viz";
 
-/** Display options stored with a saved insight (`query.viz`). */
+/** Display options stored with a saved insight (`query.viz`); the share vizzes and the gauge options are 15 §4. */
 export interface Viz {
-  type?: "line" | "area" | "bar" | "stacked" | "number" | "table";
+  type?: "line" | "area" | "bar" | "stacked" | "number" | "table" | ShareVizType;
+  /** pie, donut, treemap, bar list: top N slices, the rest summed into "Other" (pie and donut default 12) */
+  limit?: number;
+  legend?: boolean;
+  /** gauge */
+  min?: number;
+  max?: number;
+  target?: number;
+  bands?: GaugeBand[];
 }
 
 /** What the "save as cohort" dialog offers: the choices of users at the selected point. */
@@ -139,6 +149,18 @@ function TrendsView({ result: r, viz, timeZone, onCohort }: Props & { result: Tr
       })),
     );
   const summary = summarize(cols, fmtNumber);
+  if (isShareViz(type)) {
+    const label = t("insights.chart", { kind: t(`viz.${type}`) });
+    return (
+      <ChartFrame
+        label={label}
+        summary={summary}
+        table={() => <ShareTable result={r} caption={label} />}
+      >
+        {() => <ShareChart result={r} viz={viz ?? {}} label={label} />}
+      </ChartFrame>
+    );
+  }
   if (type === "number")
     return (
       <section

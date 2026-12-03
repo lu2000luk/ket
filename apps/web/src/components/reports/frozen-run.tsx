@@ -18,6 +18,7 @@ import {
 } from "@/components/dashboards/tile";
 import { KindLabel } from "@/components/insights/kinds";
 import { ResultView, type Viz } from "@/components/insights/result-view";
+import { isShareViz, ShareChart } from "@/components/insights/share-viz";
 import { Panel } from "@/components/page";
 import { SqlChart } from "@/components/sql/sql-chart";
 import { StatusBadge } from "@/components/status-badge";
@@ -185,6 +186,8 @@ function FrozenBody({
   const ast = r as unknown as InsightResult;
   if (tile.type === "stat") return <AstStat label={title} result={ast} />;
   const viz = { ...(tile.insight_viz as Viz | undefined), ...(tile.viz as Viz | undefined) };
+  if (ast.kind === "trends" && isShareViz(viz.type))
+    return <ShareChart result={ast} viz={viz} label={title} height={height - 36} />;
   if (ast.kind === "trends" && viz.type !== "number" && viz.type !== "table")
     return (
       <TrendsChart

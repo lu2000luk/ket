@@ -30,7 +30,51 @@ const rangeDays = (input: Record<string, unknown>) => {
   return m[2] === "h" ? 1 : Math.min(Number(m[1]), 90);
 };
 
+// a breakdown by country: 14 values, so pies and donuts show 12 slices and "Other"
+const SHARE_COUNTRIES = [
+  "US",
+  "DE",
+  "IT",
+  "GB",
+  "FR",
+  "IN",
+  "BR",
+  "ES",
+  "NL",
+  "CA",
+  "PL",
+  "SE",
+  "JP",
+  "AU",
+];
+
+function breakdownTrends(input: Record<string, unknown>) {
+  const days = rangeDays(input);
+  const event = (input.series as { event?: string }[] | undefined)?.[0]?.event ?? "$pageview";
+  return {
+    kind: "trends",
+    interval: "day",
+    timezone: "Europe/Rome",
+    series: SHARE_COUNTRIES.map((c, k) => {
+      const data = points(days, Math.round(2400 / (k + 1.4)), 40, k);
+      return {
+        series: 0,
+        label: event,
+        event,
+        math: "total",
+        breakdown: c,
+        total: data.reduce((a, p) => a + p.value, 0),
+        data,
+      };
+    }),
+    formula: null,
+    compare: null,
+    meta,
+  };
+}
+
 function trends(input: Record<string, unknown>) {
+  if (input.breakdown) return breakdownTrends(input);
   const days = rangeDays(input);
   const series = (input.series as { event?: string }[] | undefined) ?? [{ event: "$pageview" }];
   const base: Record<string, number> = { $pageview: 6200, signup_completed: 420, purchase: 118 };
@@ -106,6 +150,29 @@ const QUERIES: Record<string, Record<string, unknown>> = {
     date_range: { from: "-30d" },
     viz: { type: "bar" },
   },
+  ...Object.fromEntries(
+    (["pie", "donut", "treemap", "bar_list", "gauge"] as const).map((type) => [
+      `ins_share_${type}`,
+      {
+        kind: "trends",
+        series: [{ event: "$pageview" }],
+        date_range: { from: "-30d" },
+        breakdown: { type: "event", prop: "$geoip_country_code" },
+        viz:
+          type === "gauge"
+            ? {
+                type,
+                target: 60_000,
+                bands: [
+                  { to: 20_000, tone: "bad" },
+                  { to: 45_000, tone: "warn" },
+                  { to: 100_000, tone: "good" },
+                ],
+              }
+            : { type },
+      },
+    ]),
+  ),
   ins_funnel: {
     kind: "funnel",
     series: funnelSteps.map(([event, label]) => ({ event, label })),
@@ -134,6 +201,11 @@ const QUERIES: Record<string, Record<string, unknown>> = {
 const NAMES: Record<string, [string, string | null, number]> = {
   ins_dau: ["Daily active users", "Unique users with a pageview per day", 42],
   ins_signups: ["Signups and purchases", null, 180],
+  ins_share_pie: ["Pageviews by country", null, 300],
+  ins_share_donut: ["Pageviews by country (donut)", null, 310],
+  ins_share_treemap: ["Pageviews by country (treemap)", null, 320],
+  ins_share_bar_list: ["Top countries", null, 330],
+  ins_share_gauge: ["Pageviews vs target", null, 340],
   ins_funnel: ["Pricing → purchase funnel", "Where visitors drop off on the way to paying", 1440],
   ins_retention: ["Week-1 retention", "Users who come back after signing up", 4300],
   ins_plans: ["Purchases by plan", "KetQL over the events view", 9000],
@@ -201,6 +273,14 @@ const tiles = [
   { id: "t_sig", type: "insight", insight_id: "ins_signups", w: 12, h: 3 },
 ];
 
+const shareTiles: typeof tiles = [
+  { id: "t_pie", type: "insight", insight_id: "ins_share_pie", w: 4, h: 3 },
+  { id: "t_donut", type: "insight", insight_id: "ins_share_donut", w: 4, h: 3 },
+  { id: "t_gauge", type: "insight", insight_id: "ins_share_gauge", w: 4, h: 3 },
+  { id: "t_treemap", type: "insight", insight_id: "ins_share_treemap", w: 6, h: 3 },
+  { id: "t_bar_list", type: "insight", insight_id: "ins_share_bar_list", w: 6, h: 3 },
+];
+
 export const dashboardRows = [
   {
     id: "dsh_growth",
@@ -234,6 +314,17 @@ export const dashboardRows = [
     created_by: "mem_1",
     created_at: ago(200),
     updated_at: ago(200),
+  },
+  {
+    id: "dsh_shares",
+    project_id: "prj_app",
+    name: "Traffic mix",
+    description: null,
+    tiles: shareTiles,
+    variables: { range: "30d" },
+    created_by: "mem_1",
+    created_at: ago(9_000),
+    updated_at: ago(120),
   },
 ];
 
@@ -452,6 +543,18 @@ export const insightShots = (me: unknown): Shot[] => [
     area: "insights",
     name: "saved-trends",
     route: `${BASE}/insights/ins_signups`,
+    ops: insightsOps,
+  },
+  ...(["pie", "donut", "treemap", "bar_list", "gauge"] as const).map((type) => ({
+    area: "insights",
+    name: `share-${type}`,
+    route: `${BASE}/insights/ins_share_${type}`,
+    ops: insightsOps,
+  })),
+  {
+    area: "insights",
+    name: "dashboard-shares",
+    route: `${BASE}/dashboards/dsh_shares`,
     ops: insightsOps,
   },
   { area: "insights", name: "dashboards", route: `${BASE}/dashboards`, ops: insightsOps },
