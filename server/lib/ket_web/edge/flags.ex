@@ -196,6 +196,25 @@ defmodule KetWeb.Edge.Flags do
   `Ket.Scripts.FlagHook`). Shared with `KetWeb.Edge.OFREP`.
   """
   def run(conn, a, ctx, keys, client_only \\ false) do
+    # 13 §15.2: `flags.snapshot` (the env's compiled flags, always a cache read) and one `flags.evaluate` for the
+    # request's flags, linked to each flag's explain view (13 §15.5)
+    Ket.Trace.span("flags.snapshot", fn -> Ket.Trace.cache_hit("flags_snapshot") end)
+
+    Ket.Trace.span("flags.evaluate", fn ->
+      result = evaluate(conn, a, ctx, keys, client_only)
+      trace_flags(result)
+      result
+    end)
+  end
+
+  defp trace_flags({:ok, _v, results}) when is_map(results) do
+    Ket.Trace.set(%{"ket.aggregate.count" => map_size(results)})
+    Ket.Trace.link_ids("flag_explain", Map.keys(results))
+  end
+
+  defp trace_flags(_), do: :ok
+
+  defp evaluate(conn, a, ctx, keys, client_only) do
     Snapshot.evaluate_all(a.env_id, ctx,
       client_only: a.kind == :pk or client_only,
       trusted: a.kind == :sk,

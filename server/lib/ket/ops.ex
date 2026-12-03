@@ -969,16 +969,26 @@ defmodule Ket.Ops do
     end
   end
 
+  # 13 §15.2: `ops.authz` (target, permission, confirmation), `ops.run <op>` (app-DB queries inside as `db.query`)
+  # and `audit.write`
   defp call(op, actor, input, opts) do
+    with {:ok, target, actor} <-
+           Ket.Trace.span("ops.authz", fn -> authz(op, actor, input, opts) end),
+         opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
+         {:ok, result, changes} <-
+           Ket.Trace.span("ops.run " <> op.name, fn -> run_op(op, actor, input, opts) end),
+         :ok <-
+           Ket.Trace.span("audit.write", fn -> audit(op, actor, target, result, changes, opts) end) do
+      {:ok, result}
+    end
+  end
+
+  defp authz(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target, input, opts),
-         opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
-         {:ok, result, changes} <- run_op(op, actor, input, opts),
-         :ok <- audit(op, actor, target, result, changes, opts) do
-      {:ok, result}
-    end
+         do: {:ok, target, actor}
   end
 
   # a dashboard session (a member actor with no org and no key, `KetWeb.OpsRouter`) acts in the target's org; its

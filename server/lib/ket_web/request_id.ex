@@ -60,6 +60,9 @@ defmodule KetWeb.RequestId do
           "request.listener" => "public"
         }
       )
+
+      # 13 §15.5 `customer_trace`: the caller's own distributed trace, where Ket's spans show next to theirs
+      if parent, do: Ket.Trace.link("customer_trace", Base.encode16(trace_id, case: :lower))
     end
 
     Logger.metadata(request_id: rid)

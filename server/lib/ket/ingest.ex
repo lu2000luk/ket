@@ -47,7 +47,8 @@ defmodule Ket.Ingest do
       Ket.Egress,
       Ket.Groups,
       Ket.Events,
-      Ket.Repo
+      Ket.Repo,
+      Ket.Trace
     ],
     exports: [
       WAL,
@@ -155,9 +156,13 @@ defmodule Ket.Ingest do
   def ingest(req) do
     received_at = System.os_time(:millisecond)
 
-    with {:ok, early} <- early_auth(req),
-         {:ok, p} <- req |> parse(early) |> Warnings.malformed(early && early.env_id),
-         {:ok, auth} <- late_auth(early, p, req),
+    # 13 §15.2: `ingest.auth`, `ingest.decode` (the batch header; the events are decoded lazily in `run/4`)
+    with {:ok, early} <- Ket.Trace.span("ingest.auth", fn -> early_auth(req) end),
+         {:ok, p} <-
+           Ket.Trace.span("ingest.decode", fn ->
+             req |> parse(early) |> Warnings.malformed(early && early.env_id)
+           end),
+         {:ok, auth} <- Ket.Trace.span("ingest.auth", fn -> late_auth(early, p, req) end),
          {:ok, cfg} <- EnvConfig.fetch(auth.env_id),
          :ok <- origin(auth, cfg, req),
          :ok <- rate(key_rate(auth, cfg), req, p.count) do
@@ -230,7 +235,10 @@ defmodule Ket.Ingest do
     offset = skew(auth, p, req, received_at)
 
     with {:ok, cfg} <- EnvConfig.fetch(auth.env_id),
-         {:ok, d} <- p.decode.() |> Warnings.malformed(auth.env_id),
+         {:ok, d} <-
+           Ket.Trace.span("ingest.decode", %{"ket.stage" => "events"}, fn ->
+             p.decode.() |> Warnings.malformed(auth.env_id)
+           end),
          {events, rejected, warnings, per_event, old} =
            check(
              d.slots,
@@ -238,13 +246,17 @@ defmodule Ket.Ingest do
              {received_at, offset, cfg.retention_days, req.endpoint == :import}
            ),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
-         {events, dropped} = consent(auth, req, events),
+         {events, dropped} =
+           Ket.Trace.span("ingest.consent", fn -> consent(auth, req, events) end),
          # too-old events sample only what consent keeps (its counts are already `too_old`)
          {old, _} = consent(auth, req, old),
          old = Enum.map(old, &Enrich.redact(&1, cfg)),
          {grouped, group_ws} = Ket.Groups.enrich(auth.env_id, events),
-         {rows, enriched} = enrich(grouped, cfg, auth, req, {received_at, offset}),
-         :ok <- append(auth.env_id, rows) do
+         {rows, enriched} =
+           Ket.Trace.aggregate_time("ingest.enrich", length(grouped), fn ->
+             enrich(grouped, cfg, auth, req, {received_at, offset})
+           end),
+         :ok <- traced_append(auth.env_id, rows) do
       Dedup.put(auth.env_id, p.batch_id)
       {counts, per_event, gone} = enrich_warnings(enriched, per_event)
       sum = fn _, a, b -> a + b end
@@ -293,7 +305,10 @@ defmodule Ket.Ingest do
   # WAL form `{event, columns}`: hooks and identity get the events, the tail the rows (promoted columns included)
   defp respond(ctx, rows, rejected, warnings, cfg_version) do
     events = Enum.map(rows, &elem(&1, 0))
-    hooks = if events != [] and not ctx.import?, do: FanOut.sync(ctx, rows)
+
+    hooks =
+      if events != [] and not ctx.import?,
+        do: Ket.Trace.span("ingest.hooks", fn -> FanOut.sync(ctx, rows) end)
 
     response =
       %{accepted: length(events), rejected: rejected, duplicate: false, cfg_version: cfg_version}
@@ -436,6 +451,32 @@ defmodule Ket.Ingest do
       {:ok, %{accepted: body[:accepted] || 0, rejected: body[:rejected] || []}}
     end
   end
+
+  # 13 §15.2 `ingest.wal_append` (a producer span), linked to the batch (13 §15.5 `event_batch`): the explorer finds
+  # the batch's events by the uuids stored here
+  defp traced_append(env_id, rows) do
+    span = Ket.Trace.start_span("ingest.wal_append", %{"ket.events" => length(rows)}, :producer)
+
+    rid = span && Ket.Trace.request_id()
+
+    if rid do
+      Ket.Trace.link("event_batch", rid)
+      Ket.Trace.set(%{"ket.event.uuids" => Enum.flat_map(Enum.take(rows, 64), &row_uuid/1)})
+    end
+
+    result = append(env_id, rows)
+    Ket.Trace.end_span(span, if(result == :ok, do: [], else: [error: "wal unavailable"]))
+    result
+  end
+
+  defp row_uuid({ev, _cols}) when is_tuple(ev) and tuple_size(ev) > 7 do
+    case Ecto.UUID.load(elem(ev, 7)) do
+      {:ok, u} -> [u]
+      _ -> []
+    end
+  end
+
+  defp row_uuid(_), do: []
 
   defp append(_env_id, []), do: :ok
 
