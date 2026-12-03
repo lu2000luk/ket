@@ -6,6 +6,10 @@
 allow server/lib/ket/connectors/clickhouse.ex the clickhouse connector talks to a customer's ClickHouse (03 §12)
 allow server/lib/ket/query/ast.ex OpenAPI description prose ("sampled reads SAMPLE 0.1"), not SQL
 allow server/lib/ket/ops/sql/query.ex OpenAPI description prose about the editor's SETTINGS rule, not SQL
+allow server/lib/ket/query/builder.ex prints KetQL (ClickHouse-flavoured, 15 §7), which Ket.Query translates per backend
+allow server/lib/ket/query/builder/unbuild.ex parses KetQL bucket functions back into builder state (15 §7)
+allow server/lib/ket/ops/sql/build.ex OpenAPI example of the KetQL the builder prints, not SQL
+allow server/lib/ket/agent/sql_assist.ex system prompt prose explaining the KetQL SETTINGS rule to the model (15 §8)
 server/lib/ket/agent/anomalies.ex 3 #194 #197 query dialect
 server/lib/ket/agent/digests.ex 5 #194 #197 query dialect
 server/lib/ket/agent/run.ex 1 #194 #197 query dialect
