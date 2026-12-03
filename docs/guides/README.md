@@ -2,6 +2,7 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 
 - [Self-hosting Ket](self-hosting/README.md): backends, ket-setup, binaries, `ket migrate`
 - [Operating Ket](operations.md)
+- [Running behind a reverse proxy or CDN](reverse-proxy.md): trusted proxies, CDN presets, geo headers, `whoami`
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
 - [Connecting app databases](connectors.md)
 - [AI satisfaction estimation](ai-satisfaction.md)
