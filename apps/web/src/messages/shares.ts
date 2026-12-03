@@ -33,7 +33,7 @@ export const sharesEn = {
   "share.signed_short": "signed",
   "share.allow_export": "Allow downloads",
   "share.allow_export_help":
-    "Viewers can download the data and charts. Personal data stays masked.",
+    "Viewers can download the data and charts. Breakdowns by personal-data properties are masked.",
   "share.formats": "Formats",
   "share.formats_required": "Pick at least one format.",
   "share.format_csv": "CSV",

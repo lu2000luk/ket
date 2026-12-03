@@ -906,8 +906,9 @@ defmodule Ket.Pipelines do
 
   @doc """
   Records a file an `insights.export` call already wrote synchronously (15 §6.5) as a succeeded ad-hoc export, so
-  it is listed, kept 7 days and downloaded like the async ones. `attrs`: `source` (`%{kind: "insight_file", ...}`),
-  `format`, `filename` (without extension), `body`, `rows`. Returns the row; no webhook (the caller has the file).
+  it is listed, kept 7 days (or `keep_s` seconds) and downloaded like the async ones. `attrs`: `source`
+  (`%{kind: "insight_file", ...}`), `format`, `filename` (without extension), `body`, `rows`, optional `keep_s`.
+  Returns the row; no webhook (the caller has the file).
   """
   @spec record_adhoc(target(), Actor.t(), map()) :: {:ok, AdhocExport.t()} | {:error, Error.t()}
   def record_adhoc(target, %Actor{} = actor, attrs) do
@@ -937,7 +938,7 @@ defmodule Ket.Pipelines do
              storage_key: key,
              created_by: actor.id,
              finished_at: now,
-             expires_at: DateTime.add(now, @keep_s)
+             expires_at: DateTime.add(now, min(attrs[:keep_s] || @keep_s, @keep_s))
            })}
 
         {:error, _} ->
@@ -995,9 +996,13 @@ defmodule Ket.Pipelines do
     end
   end
 
+  # the link never outlives the file (share exports keep theirs an hour)
   defp link(x) do
-    case Storage.presign_get(x.storage_key, @link_s, filename: x.filename) do
-      {:ok, url} -> {:ok, %{url: url, expires_at: DateTime.add(DateTime.utc_now(), @link_s)}}
+    now = DateTime.utc_now()
+    s = if x.expires_at, do: max(min(@link_s, DateTime.diff(x.expires_at, now)), 1), else: @link_s
+
+    case Storage.presign_get(x.storage_key, s, filename: x.filename) do
+      {:ok, url} -> {:ok, %{url: url, expires_at: DateTime.add(now, s)}}
       {:error, _} -> {:error, Error.new(:internal, "could not sign the download link")}
     end
   end

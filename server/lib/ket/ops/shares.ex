@@ -864,7 +864,8 @@ defmodule Ket.Ops.Shares.Export do
          {:ok, spec} <-
            InsightExport.spec(params(input), source(run, tile, i, input), opts[:mask_pii]) do
       Shares.slot(s.id, :share_export, fn ->
-        InsightExport.sync(actor, spec, %{inline: input.inline}, opts)
+        # untrusted viewers download at will: their files go after an hour, not the usual 7 days
+        InsightExport.sync(actor, spec, %{inline: input.inline, keep_s: 3600}, opts)
       end)
     end
   end

@@ -81,6 +81,21 @@ defmodule Ket.Ops.SharesTest do
     end
   end
 
+  # one trends row per email: [series, breakdown, ts, bucket, value]
+  defp emails(test) do
+    ts = DateTime.utc_now() |> DateTime.to_date() |> DateTime.new!(~T[00:00:00])
+    bucket = Calendar.strftime(ts, "%Y-%m-%dT%H:%M:%S+0000")
+
+    fn compiled, _opts ->
+      send(test, {:sql, compiled})
+
+      rows =
+        for {e, n} <- [{"a@x.io", 2}, {"b@x.io", 1}], do: [0, e, DateTime.to_unix(ts), bucket, n]
+
+      {:ok, %Result{rows: rows, meta: %{}}}
+    end
+  end
+
   # every statement the stubbed executor got, as text
   defp sent(acc \\ "") do
     receive do
@@ -539,10 +554,22 @@ defmodule Ket.Ops.SharesTest do
     test "a masked CSV, recorded and audited with the link as the actor", c do
       {:ok, _, _} = Ket.Events.update_property(c.p.id, "email", %{pii: "hash"})
 
+      {:ok, by_email} =
+        Ops.run("insights.create", c.actor, %{
+          "project_id" => c.p.id,
+          "name" => "By email",
+          "query" => %{
+            "kind" => "trends",
+            "date_range" => %{"from" => "-30d"},
+            "series" => [%{"event" => "signup", "math" => "total"}],
+            "breakdown" => %{"scope" => "event", "prop" => "email"}
+          }
+        })
+
       {:ok, %{token: token, share: %{id: id}}} =
         create(c, %{
           "target_type" => "insight",
-          "target_id" => c.trend,
+          "target_id" => by_email.id,
           "allow_export" => true,
           "locked_filters" => [
             %{"scope" => "event", "prop" => "tenant", "op" => "eq", "value" => "t-42"}
@@ -550,15 +577,21 @@ defmodule Ket.Ops.SharesTest do
         })
 
       assert {:ok, %{status: "done", content_type: "text/csv", url: url} = out} =
-               export(c, token, %{"format" => "csv", "inline" => true}, executor: exec(self()))
+               export(c, token, %{"format" => "csv", "inline" => true}, executor: emails(self()))
 
-      assert is_binary(Base.decode64!(out.content_base64))
+      csv = Base.decode64!(out.content_base64)
+      refute csv =~ "@x.io"
+      assert csv =~ "[pii 1]" and csv =~ "[pii 2]"
       assert url =~ "/api/v1/objects/"
+      # untrusted viewers: the file and its link last an hour, not 7 days
+      assert DateTime.diff(out.expires_at, DateTime.utc_now()) in 3500..3600
       # the stored query: the locked filters ran
       assert sent() =~ "t-42"
 
-      assert %{created_by: ^id, source: %{"mask" => ["email"]}} =
+      assert %{created_by: ^id, source: %{"mask" => ["email"]}, expires_at: exp} =
                Repo.get!(Ket.Pipelines.AdhocExport, out.export_id)
+
+      assert DateTime.diff(exp, DateTime.utc_now()) in 3500..3600
 
       assert [%{actor_kind: "share", actor_id: ^id, changes: %{"format" => [nil, "csv"]}}] =
                Repo.all(
