@@ -72,7 +72,7 @@ export function ReportExportMenu({
         </MenuItem>
         <MenuItem onClick={() => run("svg")}>
           <FileImage aria-hidden />
-          {t("export.image")}
+          {t("reports.export_image")}
         </MenuItem>
       </MenuPopup>
     </Menu>

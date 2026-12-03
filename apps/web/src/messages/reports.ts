@@ -200,5 +200,6 @@ export const reportsEn = {
   "reports.f_csv_hint": "A zip with one CSV per tile",
   "reports.export": "Export",
   "reports.export_csv": "Export CSV",
+  "reports.export_image": "Export image",
   "reports.export_latest": "Export latest run",
 } as const;
