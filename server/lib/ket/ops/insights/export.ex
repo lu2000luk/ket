@@ -376,7 +376,8 @@ defmodule Ket.Ops.Insights.Export do
              format: String.to_existing_atom(spec["format"]),
              filename: filename(spec),
              body: file.body,
-             rows: file.rows
+             rows: file.rows,
+             keep_s: Map.get(input, :keep_s)
            }),
          {:ok, link} <- Pipelines.adhoc_download(t, x.id) do
       out = %{
