@@ -583,7 +583,8 @@ defmodule KetWeb.OpsRouter do
     conn |> put_resp_content_type(type) |> send_resp(status, body)
   end
 
-  defp request_id(conn), do: conn |> get_resp_header("x-request-id") |> List.first()
+  defp request_id(conn),
+    do: RequestId.id(conn) || conn |> get_resp_header("x-request-id") |> List.first()
 
   # --- one Op ---------------------------------------------------------------------------------------------------
 

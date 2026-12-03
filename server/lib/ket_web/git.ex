@@ -122,7 +122,8 @@ defmodule KetWeb.Git do
   defp ip(conn),
     do: ClientIP.ip(conn)
 
-  defp request_id(conn), do: conn |> get_req_header("x-request-id") |> List.first()
+  defp request_id(conn),
+    do: KetWeb.RequestId.id(conn) || conn |> get_req_header("x-request-id") |> List.first()
 
   defp v2?(conn),
     do: Enum.any?(get_req_header(conn, "git-protocol"), &String.contains?(&1, "version=2"))

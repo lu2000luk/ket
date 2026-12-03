@@ -36,6 +36,8 @@ defmodule KetWeb do
       Ket.Storage,
       Ket.Tenancy,
       Ket.Telemetry,
+      Ket.Trace,
+      Ket.Traces,
       Ket.UserKV,
       Ket.Webhooks
     ],

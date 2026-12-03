@@ -1,7 +1,13 @@
 defmodule KetWeb.PathDispatch do
   @moduledoc """
   The public listener's first plug (01 §2.3, OD-86): resolves the client address (`KetWeb.Plugs.ClientIP`, 12 §3.2),
-  then routes by path prefix before any session, CSRF or parser plug.
+  gives the request its `req_` id, response id headers and trace (`KetWeb.RequestId`, 13 §12), then routes by path
+  prefix before any session, CSRF or parser plug; after the answer the trace is decided (13 §16).
+
+  A handler that raises a server error (status ≥ 500 by `Plug.Exception`) before its response started gets a `500
+  internal` problem with the request id headers instead of the listener's bare 500 (logged, the trace kept as an
+  error); after the response started, and for client errors (a body read that timed out, a bad request), the
+  exception goes on to Bandit as before.
 
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
@@ -16,6 +22,8 @@ defmodule KetWeb.PathDispatch do
   """
   @behaviour Plug
 
+  require Logger
+
   alias Ket.Error
 
   alias KetWeb.{
@@ -28,6 +36,7 @@ defmodule KetWeb.PathDispatch do
     OpsRouter,
     Plugs.ClientIP,
     Problem,
+    RequestId,
     Session,
     Uploads,
     Whoami
@@ -71,9 +80,44 @@ defmodule KetWeb.PathDispatch do
   @impl true
   def init(opts), do: Keyword.get(opts, :roles) || @roles
 
-  # the client address, scheme and CDN geo of every path (12 §3.2), before any routing
+  # the client address, scheme and CDN geo of every path (12 §3.2), then the request id and trace, before any routing
   @impl true
-  def call(conn, roles), do: conn |> ClientIP.call([]) |> route(roles)
+  def call(conn, roles) do
+    conn = conn |> ClientIP.call([]) |> RequestId.start()
+
+    conn =
+      try do
+        route(conn, roles)
+      catch
+        kind, reason -> crashed(conn, kind, reason, __STACKTRACE__)
+      end
+
+    RequestId.finish(conn)
+  end
+
+  defp crashed(conn, kind, reason, stack) do
+    status = if kind == :error, do: Plug.Exception.status(unwrap(reason))
+
+    if kind == :error and status >= 500 and not RequestId.response_started?() do
+      Logger.error(
+        "request #{RequestId.id(conn)} crashed: " <>
+          Exception.format(kind, unwrap(reason), unwrap_stack(reason, stack))
+      )
+
+      Ket.Trace.error(Exception.format_banner(kind, unwrap(reason)))
+      Problem.send(conn, Error.new(:internal, "internal error"))
+    else
+      # the trace still ends with this request (Bandit reuses the process), as the error it is
+      RequestId.finish(%{conn | status: status || conn.status})
+      :erlang.raise(kind, reason, stack)
+    end
+  end
+
+  defp unwrap(%Plug.Conn.WrapperError{reason: r}), do: r
+  defp unwrap(r), do: r
+
+  defp unwrap_stack(%Plug.Conn.WrapperError{stack: s}, _), do: s
+  defp unwrap_stack(_, s), do: s
 
   # the proxy/CDN debug answer (12 §3.4): any member session or API key, on whichever role serves the API
   defp route(%{method: "GET", path_info: ["_ket", "whoami"]} = conn, roles),

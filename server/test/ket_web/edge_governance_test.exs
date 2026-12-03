@@ -382,7 +382,7 @@ defmodule KetWeb.EdgeGovernanceTest do
     test "request ids are echoed or made; capabilities lists limits and endpoints" do
       r = KetWeb.PathDispatch.call(conn(:get, "/i/v1/capabilities"), KetWeb.PathDispatch.init([]))
       assert [id] = get_resp_header(r, "x-request-id")
-      assert byte_size(id) == 20
+      assert "req_" <> _ = id
 
       caps = Jason.decode!(r.resp_body)
       assert caps["limits"]["properties"] == 512
