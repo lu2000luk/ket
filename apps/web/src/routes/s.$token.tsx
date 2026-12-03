@@ -2,10 +2,12 @@
 // embed frames. A stripped read-only shell: no navigation, agent or command palette. The token is the only
 // credential (`shares.view`); viewers pick a range the share allows and refresh, nothing else. Signed embed URLs
 // carry `exp`, `filters` and `sig`, passed through as they came; `?theme=light|dark` pins the theme for embeds.
+// A link created with downloads on offers an Export menu (`shares.export`, 15 §6.9): CSV/XLSX files from the
+// server, PNG drawn here from the server's SVG chart (both masked, rate limited and audited server side).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Check, ChevronDown, Lock, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Download, Lock, RefreshCw } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import {
   AstResult,
@@ -28,7 +30,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, useApi, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import type { InsightResult } from "@/lib/insights/types";
-import { limiter, type SharedTile, type SharedView, type SignedParams } from "@/lib/shares";
+import {
+  base64Blob,
+  EXPORT_FORMATS,
+  limiter,
+  type SharedTile,
+  type SharedView,
+  type ShareExportFile,
+  type ShareExportFormat,
+  type SignedParams,
+  saveBlob,
+  svgToPng,
+} from "@/lib/shares";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 interface Search extends SignedParams {
@@ -104,6 +118,8 @@ function SharedPage() {
 
   const v = view.data;
   const embed = v.share.mode === "embed";
+  const formats = EXPORT_FORMATS.filter((f) => v.share.export_formats?.includes(f));
+  const tileInput = { token, ...signed, range: v.range };
   const setRange = (r: Range) =>
     void navigate({
       to: ".",
@@ -146,6 +162,9 @@ function SharedPage() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <RangeMenu range={v.range} ranges={v.ranges} onPick={setRange} />
+          {v.target.type === "insight" && formats.length > 0 && v.target.tiles[0]?.available && (
+            <ExportMenu input={tileInput} tileId="insight" formats={formats} />
+          )}
           <Button
             variant="outline"
             size="icon-sm"
@@ -173,9 +192,10 @@ function SharedPage() {
               <SharedTileView
                 key={tile.id}
                 tile={tile}
-                input={{ token, ...signed, range: v.range }}
+                input={tileInput}
                 timeZone={v.share.timezone}
                 bare={v.target.type === "insight"}
+                formats={formats}
               />
             ))}
           </section>
@@ -236,6 +256,82 @@ function RangeMenu({
   );
 }
 
+/** The Export menu of the shared insight (page header) or of one dashboard tile (its header). */
+function ExportMenu({
+  input,
+  tileId,
+  formats,
+  label,
+}: {
+  input: Record<string, unknown>;
+  tileId: string;
+  formats: ShareExportFormat[];
+  /** a tile's title: the menu is then an icon button named after it */
+  label?: string;
+}) {
+  const api = useApi();
+  const [busy, setBusy] = useState(false);
+  const download = async (format: ShareExportFormat) => {
+    setBusy(true);
+    try {
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+      const base = { ...input, tile_id: tileId, inline: true, ...(timezone ? { timezone } : {}) };
+      if (format === "png") {
+        const f = await api.op<ShareExportFile>("shares.export", {
+          ...base,
+          format: "svg",
+          theme,
+          width: 960,
+          height: 540,
+        });
+        if (!f.content_base64) throw new Error(t("share.export_failed"));
+        const png = await svgToPng(base64Blob(f.content_base64, "image/svg+xml"), 960, 540);
+        saveBlob(png, f.name.replace(/\.svg$/, ".png"));
+      } else {
+        const f = await api.op<ShareExportFile>("shares.export", { ...base, format });
+        if (f.content_base64) saveBlob(base64Blob(f.content_base64, f.content_type), f.name);
+        else window.location.assign(f.url);
+      }
+    } catch (e) {
+      toast.error(e, t("share.export_failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          label ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              loading={busy}
+              aria-label={t("share.export_named", { name: label })}
+              title={t("share.export")}
+            />
+          ) : (
+            <Button variant="outline" size="sm" loading={busy} />
+          )
+        }
+      >
+        <Download aria-hidden />
+        {!label && t("share.export")}
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuGroup>
+          {formats.map((f) => (
+            <MenuItem key={f} onClick={() => void download(f)}>
+              {t(`share.download_${f}` as MessageKey)}
+            </MenuItem>
+          ))}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 function span(tile: SharedTile) {
   return cn(
     tile.type === "stat" ? "col-span-6" : "col-span-12",
@@ -249,12 +345,15 @@ function SharedTileView({
   input,
   timeZone,
   bare,
+  formats,
 }: {
   tile: SharedTile;
   input: Record<string, unknown>;
   timeZone: string;
   /** a shared insight: its one tile carries no title (the page's is the insight's) */
   bare?: boolean;
+  /** what the link lets viewers download (the menu of a dashboard tile) */
+  formats: ShareExportFormat[];
 }) {
   const style = { "--w": tile.w, "--h": tile.h } as CSSProperties;
   const title = bare ? "" : tile.title || tile.insight?.name || "";
@@ -290,6 +389,11 @@ function SharedTileView({
           </h2>
           {tile.insight && tile.w >= 4 && (
             <KindLabel kind={tile.insight.kind} className="shrink-0 text-meta" />
+          )}
+          {tile.available && tile.type !== "text" && formats.length > 0 && (
+            <div className="ml-auto shrink-0">
+              <ExportMenu input={input} tileId={tile.id} formats={formats} label={title} />
+            </div>
           )}
         </header>
       )}
