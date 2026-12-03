@@ -66,6 +66,9 @@ defmodule Ket.Storage.FS do
   end
 
   @impl true
+  # `:all`: every key under the root (instance backups, 13 §3.2)
+  def list(root, :all, opts), do: {:ok, keys(root, root, Keyword.get(opts, :limit, 1000))}
+
   def list(root, prefix, opts) do
     with {:ok, base} <- contained(root, prefix),
          do: {:ok, keys(root, base, Keyword.get(opts, :limit, 1000))}
@@ -79,7 +82,7 @@ defmodule Ket.Storage.FS do
     |> Enum.map(&Path.relative_to(&1, root))
     |> Enum.uniq()
     |> Enum.sort()
-    |> Enum.take(limit)
+    |> then(&if limit == :infinity, do: &1, else: Enum.take(&1, limit))
   end
 
   @impl true

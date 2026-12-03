@@ -25,13 +25,13 @@ defmodule Ket.Storage do
   """
   use Boundary, deps: [Ket.ID, Ket.Repo, Ket.Vault], exports: []
 
-  alias Ket.Storage.{DataKeys, Encrypted}
+  alias Ket.Storage.{DataKeys, Encrypted, GC}
 
   @callback put(root :: String.t(), key :: String.t(), data :: iodata() | Enumerable.t()) ::
               {:ok, non_neg_integer()} | {:error, term()}
   @callback get(root :: String.t(), key :: String.t()) :: {:ok, binary()} | {:error, term()}
   @callback delete(root :: String.t(), key :: String.t()) :: :ok | {:error, term()}
-  @callback list(root :: String.t(), prefix :: String.t(), opts :: keyword()) ::
+  @callback list(root :: String.t(), prefix :: String.t() | :all, opts :: keyword()) ::
               {:ok, [String.t()]} | {:error, term()}
   @callback local_path(root :: String.t(), key :: String.t()) ::
               {:ok, String.t()} | {:error, term()}
@@ -120,13 +120,61 @@ defmodule Ket.Storage do
     end
   end
 
-  @doc "Deletes `key`; a missing key is `:ok`."
+  @doc """
+  Deletes `key`; a missing key is `:ok`. While a backup holds object garbage collection (`hold_gc/1`, 13 §4) the
+  delete is deferred: recorded, answered `:ok`, and done when the last hold is released.
+  """
   @spec delete(String.t()) :: :ok | {:error, term()}
-  def delete(key), do: with_key(key, &backend().delete(root(), &1))
+  def delete(key) do
+    with_key(key, fn key ->
+      if GC.held?(), do: GC.defer(key), else: backend().delete(root(), key)
+    end)
+  end
 
-  @doc "Keys under `prefix` (whole segments), sorted. Opts: `limit` (default 1000)."
+  @doc "Keys under `prefix` (whole segments), sorted. Opts: `limit` (default 1000, `:infinity` for all)."
   @spec list(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def list(prefix, opts \\ []), do: with_key(prefix, &backend().list(root(), &1, opts))
+
+  @doc "Every key of the store, sorted (instance backups, 13 §3.2)."
+  @spec list_all() :: {:ok, [String.t()]} | {:error, term()}
+  def list_all, do: backend().list(root(), :all, limit: :infinity)
+
+  @doc """
+  The object at `key` exactly as stored, as a lazy stream of `chunk`-byte binaries: a sealed object stays sealed
+  (backups copy objects as stored, 13 §3.2). `{:error, :enoent}` when it is missing.
+  """
+  @spec stream_raw(String.t(), pos_integer()) :: {:ok, Enumerable.t()} | {:error, term()}
+  def stream_raw(key, chunk \\ 1_048_576) do
+    with_key(key, fn key ->
+      with {:ok, path} <- backend().local_path(root(), key), do: {:ok, raw_file(path, chunk)}
+    end)
+  end
+
+  # path is the backend's contained file of a validated key
+  # sobelow_skip ["Traversal.FileModule"]
+  defp raw_file(path, chunk), do: File.stream!(path, chunk)
+
+  @doc """
+  Holds object garbage collection and retention deletes for `holder` (a `bkp_` id) on every node: `delete/1`
+  defers until the last hold is released. A hold older than a day no longer counts (a run that crashed).
+  """
+  @spec hold_gc(String.t()) :: :ok
+  defdelegate hold_gc(holder), to: GC, as: :hold
+
+  @doc "Releases `holder`'s hold; once none remains, the deferred deletes run. Returns how many ran."
+  @spec release_gc(String.t()) :: non_neg_integer()
+  def release_gc(holder), do: GC.release(holder, &backend().delete(root(), &1), &mtime_ms/1)
+
+  # a key put again after its delete was deferred keeps the new object
+  # sobelow_skip ["Traversal.FileModule"]
+  defp mtime_ms(key) do
+    with {:ok, path} <- backend().local_path(root(), key),
+         {:ok, %{mtime: mtime}} <- File.stat(path, time: :posix) do
+      mtime * 1000
+    else
+      _ -> nil
+    end
+  end
 
   @doc false
   # the file of `key` on this node, for `KetWeb.Objects` (FS backend)
