@@ -208,6 +208,13 @@ defmodule Ket.ProxyTest do
                {"cf-connecting-ipv6", "2001:db8::9"},
                {"cf-connecting-ip", "1.1.1.1"}
              ]) ==
+               "1.1.1.1"
+
+      # CF-Connecting-IPv6 counts only when CF-Connecting-IP is a Pseudo IPv4 address (240.0.0.0/4)
+      assert client(@cf_peer, [
+               {"cf-connecting-ipv6", "2001:db8::9"},
+               {"cf-connecting-ip", "240.1.2.3"}
+             ]) ==
                "2001:db8::9"
 
       # a dedicated header wins over XFF; without it XFF is walked
@@ -486,6 +493,10 @@ defmodule Ket.ProxyTest do
       assert Ranges.parse("cloudflare", "<html>") == {:error, :invalid_json}
       assert Ranges.parse("fastly", ~s({"addresses":["nope"]})) == {:error, :invalid_cidr}
       assert Ranges.parse("fastly", ~s({"addresses":[]})) == {:error, :no_ranges}
+      assert Ranges.parse("fastly", ~s({"addresses":["0.0.0.0/0"]})) == {:error, :range_too_broad}
+
+      assert Ranges.parse("fastly", ~s({"ipv6_addresses":["2000::/3"]})) ==
+               {:error, :range_too_broad}
     end
 
     test "refresh: fetched lists apply and are stored; a failing provider keeps its last good list" do
