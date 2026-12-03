@@ -31,6 +31,7 @@ defmodule Ket.Insights.SQL do
 
   alias Ket.Analytics.Dialect
   alias Ket.Error
+  alias Ket.Exports.Csv
   alias Ket.Insights
   alias Ket.Insights.{Async, Cache}
   alias Ket.Insights.SQL.History
@@ -196,36 +197,14 @@ defmodule Ket.Insights.SQL do
   end
 
   defp encode("csv", r) do
-    lines = [
-      Enum.map(r.columns, & &1.name) | Enum.map(r.rows, fn row -> Enum.map(row, &cell/1) end)
-    ]
-
     %{
       format: "csv",
       content_type: "text/csv",
-      content: Enum.map_join(lines, "", &(Enum.map_join(&1, ",", fn c -> esc(c) end) <> "\r\n")),
+      content: Csv.encode(Enum.map(r.columns, & &1.name), r.rows),
       rows: length(r.rows),
       truncated: r.meta.truncated,
       sql: r.sql
     }
-  end
-
-  defp cell(nil), do: ""
-  defp cell(v) when is_binary(v), do: defuse(v)
-  defp cell(v) when is_number(v) or is_boolean(v), do: to_string(v)
-  defp cell(v), do: Jason.encode!(v)
-
-  # end-user text a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection); numbers stay
-  defp defuse(v) do
-    if v =~ ~r/\A[=+\-@\t\r]/ and not (v =~ ~r/\A[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\z/),
-      do: "'" <> v,
-      else: v
-  end
-
-  defp esc(v) do
-    if String.contains?(v, [",", "\"", "\n", "\r"]),
-      do: "\"" <> String.replace(v, "\"", "\"\"") <> "\"",
-      else: v
   end
 
   defp query_id(opts),
