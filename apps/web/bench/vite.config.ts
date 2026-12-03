@@ -14,7 +14,7 @@ const lib = (id: string) =>
 export default defineConfig({
   root: __dirname,
   // points1m imports the app's chart data contract (src/components/charts/data.ts)
-  resolve: { alias: { "@": `${__dirname}/../src` } },
+  resolve: { tsconfigPaths: true, alias: { "@": `${__dirname}/../src` } },
   build: {
     outDir: "dist",
     emptyOutDir: true,

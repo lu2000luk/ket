@@ -67,9 +67,15 @@ import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/dashboards/$dashboardId")({
-  validateSearch: (s: Record<string, unknown>): { range?: Range; interval?: Interval } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { range?: Range; interval?: Interval } & Record<`seg.${string}`, string> => ({
     ...(isRange(s.range) ? { range: s.range } : {}),
     ...(INTERVALS.includes(s.interval as Interval) ? { interval: s.interval as Interval } : {}),
+    // time heatmap tiles' segment toggles (15 §3.9)
+    ...Object.fromEntries(
+      Object.entries(s).filter(([k, v]) => k.startsWith("seg.") && typeof v === "string"),
+    ),
   }),
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(

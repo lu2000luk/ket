@@ -11,6 +11,7 @@
       "!packages/script-types/index.d.ts",
       "!runtime/host/host.js",
       "!server/priv/runtime/script-runtime",
+      "!server/priv/runtime/render",
       "!packages/wire/vectors",
       "!packages/flag-vectors/*.json",
       "!packages/script-types/hooks.json",

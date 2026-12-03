@@ -12,6 +12,7 @@ export { type Annotator, annotate, type Shape, type Tool } from "./annotate.ts";
 export { BUNDLES, kindLabel, type Strings, strings } from "./i18n.ts";
 export {
   BLOCK,
+  captureElement,
   captureScreenshot,
   MASK,
   MAX_BYTES,

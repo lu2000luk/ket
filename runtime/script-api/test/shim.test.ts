@@ -1150,3 +1150,105 @@ describe("scratch runs (03 §22)", () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe("insights (15 §10)", () => {
+  // a 1×1 PNG, as insights.export answers it inline
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+
+  test("the plan's weekly schedule posts the exported PNG to a Discord webhook", async () => {
+    const { env, seen } = fake((op) => {
+      if (op === "insights.export")
+        return {
+          ok: true,
+          data: {
+            status: "done",
+            name: "Weekly traffic.png",
+            content_type: "image/png",
+            rows: null,
+            truncated: false,
+            export_id: "exr_1",
+            content_base64: png.toString("base64"),
+          },
+        };
+      return { ok: true, data: { status: 204, headers: {} } };
+    });
+    g.capabilities({ insights: "read" });
+    g.schedules.cron("weekly-traffic", "0 8 * * 1").run = async () => {
+      const file = await g.insights.export(
+        { insight: "ins_01jdcweeklytraffic00000000" },
+        { format: "png", theme: "dark", scale: 2, range: "28d" },
+      );
+      return g.utils.discordWebhook(g.secrets.ref("opsDiscord"), {
+        content: "Traffic, last 4 weeks",
+        files: [file],
+      });
+    };
+    const out = (await entry(env).e.invoke(call("schedules.cron:weekly-traffic"))) as G;
+    expect(out.result).toMatchObject({ ok: true, status: 204 });
+    const ex = seen.find((s) => s.op === "insights.export")?.args as G;
+    expect(ex).toMatchObject({
+      insight_id: "ins_01jdcweeklytraffic00000000",
+      format: "png",
+      theme: "dark",
+      scale: 2,
+      inline: true,
+      variables: { date_from: "-28d" },
+    });
+    const f = seen.find((s) => s.op === "net.fetch")?.args as G;
+    expect(f.url_ref).toBe("https://ket-secret.invalid/opsDiscord");
+    expect(f.headers["content-type"]).toMatch(/^multipart\/form-data; boundary=/);
+    const body = Buffer.from(f.body_b64, "base64");
+    expect(body.includes(png)).toBe(true);
+    expect(body.toString("latin1")).toContain('filename="Weekly traffic.png"');
+    expect(body.toString("latin1")).toContain("Traffic, last 4 weeks");
+  });
+
+  test("insights.run reads the json table; a dashboard export is the dashboards.export bridge op", async () => {
+    const table = { columns: [{ name: "Time", type: "time" }], rows: [[1767225600]] };
+    const { env, seen } = fake((op) =>
+      op === "insights.export"
+        ? {
+            ok: true,
+            data: {
+              name: "x.json",
+              content_type: "application/json",
+              rows: 1,
+              truncated: false,
+              export_id: "exr_2",
+              content_base64: Buffer.from(JSON.stringify(table)).toString("base64"),
+            },
+          }
+        : {
+            ok: false,
+            error: { code: "unavailable", message: "not available yet: dashboard export" },
+          },
+    );
+    g.crash.report = async () => {
+      const t = await g.insights.run("ins_1", { dateFrom: "2026-01-01" });
+      let code = null;
+      try {
+        await g.insights.export({ dashboard: "dsh_1" }, { format: "pdf" });
+      } catch (e) {
+        code = (e as G).code;
+      }
+      return { t, code };
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      t: {
+        columns: table.columns,
+        data: table.rows,
+        meta: { name: "x.json", rows: 1, truncated: false, exportId: "exr_2" },
+      },
+      code: "unavailable",
+    });
+    expect(seen.find((s) => s.op === "insights.export")?.args).toMatchObject({
+      insight_id: "ins_1",
+      format: "json",
+      variables: { date_from: "2026-01-01" },
+    });
+  });
+});

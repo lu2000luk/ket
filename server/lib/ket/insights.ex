@@ -27,6 +27,7 @@ defmodule Ket.Insights do
       Ket.Analytics,
       Ket.Query,
       Ket.Error,
+      Ket.Exports,
       Ket.ID,
       Ket.Repo,
       Ket.Types.Icon,
@@ -45,6 +46,7 @@ defmodule Ket.Insights do
       Shares,
       SQL,
       SQL.History,
+      TimeHeatmap,
       Views,
       Widgets
     ]
@@ -61,6 +63,7 @@ defmodule Ket.Insights do
     Paths,
     Retention,
     Stickiness,
+    TimeHeatmap,
     Trends
   }
 
@@ -497,6 +500,7 @@ defmodule Ket.Insights do
   defp shape(%{kind: "stickiness"} = ast, prep, pairs), do: Stickiness.shape(ast, prep, pairs)
   defp shape(%{kind: "lifecycle"} = ast, prep, pairs), do: Lifecycle.shape(ast, prep, pairs)
   defp shape(%{kind: "paths"} = ast, prep, pairs), do: Paths.shape(ast, prep, pairs)
+  defp shape(%{kind: "time_heatmap"} = ast, prep, pairs), do: TimeHeatmap.shape(ast, prep, pairs)
 
   defp shape(%{kind: "retention"} = ast, prep, pairs),
     do: Retention.shape(ast, prep, pairs, &meta/3)

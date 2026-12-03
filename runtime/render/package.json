@@ -1,0 +1,24 @@
+{
+  "name": "@ket/render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Server render worker (15 §6.3): insight and SQL results to shaped tables and ECharts SSR SVG, run on the sandbox workerd pool. `pnpm build` writes server/priv/runtime/render/render.js, which Ket.Exports.Render serves",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@ket/chart-render": "workspace:*",
+    "echarts": "6.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

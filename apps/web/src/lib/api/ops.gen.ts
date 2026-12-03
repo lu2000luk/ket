@@ -473,6 +473,7 @@ export const OPS = {
   "insights.cache_stats": ["GET", "/environments/{env_id}/query_cache", "Inspect an environment's query cache"],
   "insights.create": ["POST", "/projects/{project_id}/insights", "Save an insight"],
   "insights.delete": ["DELETE", "/projects/{project_id}/insights/{id}", "Delete a saved insight"],
+  "insights.export": ["POST", "/environments/{env_id}/insights/export", "Export an insight as a file"],
   "insights.get": ["GET", "/projects/{project_id}/insights/{id}", "Get a saved insight"],
   "insights.list": ["GET", "/projects/{project_id}/insights", "List saved insights"],
   "insights.query": ["POST", "/environments/{env_id}/query", "Run an insight query"],
