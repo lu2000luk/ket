@@ -4,7 +4,9 @@ defmodule Ket.Ops.Reports.Files do
   (`Ket.Ops.Reports.Runner`) and `reports.export` use them.
 
     * `mask/2`: the PII rule of a run: PII-tagged breakdown labels of insight tiles become `[pii n]` (as
-      `insights.export` masks), and so do the cells of SQL tile columns named like a PII-tagged property.
+      `insights.export` masks); SQL tiles carry no property tags, so their rows are left out (the tile becomes a
+      `pii_hidden` error, as shares hide SQL tiles, OD-26), and other column results mask the cells of columns named
+      like a PII-tagged property.
     * `charts/2`: each tile's chart as SVG (the render worker, as `insights.export` draws it), at most 20.
     * `file/3`: `xlsx` (a sheet per tile with data plus Query), `zip` (one CSV per tile) or `svg` (the whole run as
       one image on the dashboard grid, at most 16 384 px tall).
@@ -46,6 +48,12 @@ defmodule Ket.Ops.Reports.Files do
     doc
     |> Map.update("tiles", [], fn tiles -> Enum.map(tiles, &mask_tile(&1, keys)) end)
     |> Map.put("masked", true)
+  end
+
+  defp mask_tile(%{"kind" => "sql", "result" => _} = t, _keys) do
+    t
+    |> Map.delete("result")
+    |> Map.put("error", %{"code" => "pii_hidden", "message" => "SQL rows cannot be PII-masked"})
   end
 
   defp mask_tile(%{"result" => %{"columns" => cols, "rows" => rows} = r} = t, keys)

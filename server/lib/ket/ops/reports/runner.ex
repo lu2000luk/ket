@@ -162,9 +162,8 @@ defmodule Ket.Ops.Reports.Runner do
 
   defp complete(run, report, project, env, ctx, tiles, opts) do
     window = ctx.window
-    facts = Narrative.facts(tiles)
-    {narrative, n_status} = narrative(report, facts, window, project, opts)
 
+    # masked first: the facts, the narrative and its prompt only ever see the masked tiles
     doc =
       Files.mask(
         %{
@@ -178,11 +177,14 @@ defmodule Ket.Ops.Reports.Runner do
           "timezone" => window.tz,
           "window" => window_json(window),
           "tiles" => tiles,
-          "facts" => facts,
           "masked" => false
         },
         mask_keys(report, project, env)
       )
+
+    facts = Narrative.facts(doc["tiles"])
+    doc = Map.put(doc, "facts", facts)
+    {narrative, n_status} = narrative(report, facts, window, project, opts)
 
     key =
       Storage.key(
@@ -575,6 +577,10 @@ defmodule Ket.Ops.Reports.Runner do
       |> Map.put("summary", t |> tile_lines() |> Enum.join("\n"))
 
   defp tile_lines(%{"type" => "text"}), do: []
+
+  defp tile_lines(%{"error" => %{"code" => "pii_hidden", "message" => m}} = t),
+    do: ["• #{t["title"]}: hidden (#{m})"]
+
   defp tile_lines(%{"error" => %{"message" => m}} = t), do: ["• #{t["title"]}: failed (#{m})"]
 
   defp tile_lines(%{"result" => %{"kind" => "trends", "series" => [s | _]} = r} = t) do

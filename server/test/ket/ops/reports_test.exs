@@ -638,8 +638,13 @@ defmodule Ket.Ops.ReportsTest do
       assert text =~ "|chart-1.svg>"
       refute text =~ "a@x.com"
 
-      assert {:ok, %{frozen: %{"masked" => true, "tiles" => [t1, t2]}}} =
+      assert {:ok, %{frozen: %{"masked" => true, "tiles" => [t1, t2], "facts" => facts} = frozen}} =
                op(c, "report_runs.get", %{"id" => slack.id, "run_id" => run.id})
+
+      # the facts (and so the narrative) come from the masked tiles; the SQL rows are left out
+      assert Enum.any?(facts, &(&1["label"] =~ "pii 1"))
+      refute Jason.encode!(frozen) =~ "@x.com"
+      assert text =~ "Emails: hidden (SQL rows cannot be PII-masked)"
 
       assert %{
                "result" => %{
@@ -647,7 +652,8 @@ defmodule Ket.Ops.ReportsTest do
                }
              } = t1
 
-      assert %{"result" => %{"rows" => [["[pii 1]", 1], ["[pii 2]", 2], ["[pii 1]", 3]]}} = t2
+      assert %{"error" => %{"code" => "pii_hidden"}} = t2
+      refute Map.has_key?(t2, "result")
 
       # the owner and an owner recipient hold pii:read: frozen as is (the SMTP target is down: the run fails,
       # the results are stored)
@@ -666,7 +672,8 @@ defmodule Ket.Ops.ReportsTest do
       Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: viewer.id, role: "viewer"})
       va = %Actor{kind: :member, id: viewer.id, org_id: c.org.id, request_id: "req-2"}
 
-      assert {:ok, %{masked: true} = vout} =
+      # masked for the viewer, the SQL tile loses its rows: no table is left (the trends tile needs the render worker)
+      assert {:error, %Error{code: :invalid_input}} =
                Ops.run("reports.export", va, %{
                  "env_id" => c.env.id,
                  "id" => mail.id,
@@ -674,9 +681,6 @@ defmodule Ket.Ops.ReportsTest do
                  "format" => "csv",
                  "inline" => true
                })
-
-      refute csv_of(vout) =~ "a@x.com"
-      assert csv_of(vout) =~ "[pii 1]"
 
       assert {:ok, %{content_type: "application/vnd.openxmlformats" <> _, tiles: 2}} =
                op(c, "reports.export", %{"id" => mail.id, "format" => "xlsx"})
