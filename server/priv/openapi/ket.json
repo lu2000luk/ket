@@ -29541,7 +29541,6 @@
         },
         "required": [
           "status",
-          "export_id",
           "name",
           "content_type"
         ],
@@ -41105,7 +41104,7 @@
     "/api/v1/environments/{env_id}/shares": {
       "post": {
         "callbacks": {},
-        "description": "Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`\r\nis a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the\r\ntarget's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token\r\n(and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),\r\n`filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url\r\nHMAC-SHA256(key, \"<token>.<exp>.<filters>\"). Expires after `expires_in_days` (default 30, max 365).\r\n`allow_export` lets viewers download masked files in `export_formats` (csv, xlsx, png, pdf; default csv, png).\r\n",
+        "description": "Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`\nis a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the\ntarget's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token\n(and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),\n`filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url\nHMAC-SHA256(key, \"<token>.<exp>.<filters>\"). Expires after `expires_in_days` (default 30, max 365).\n`allow_export` lets viewers download masked files in `export_formats` (csv, xlsx, png, pdf; default csv, png).\n",
         "operationId": "shares.create",
         "parameters": [
           {
@@ -84982,7 +84981,7 @@
     "/api/v1/orgs/{org_id}/shares": {
       "get": {
         "callbacks": {},
-        "description": "The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),\r\nlast view (updated at most once a minute) and who created it. Narrow by project, environment, target, mode or\r\nstatus; revoked shares only with include_revoked (or status revoked). `q` searches label and target name,\r\n`total` counts the matches. Tokens and embed keys are never listed.\r\n",
+        "description": "The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),\nlast view (updated at most once a minute) and who created it. Narrow by project, environment, target, mode or\nstatus; revoked shares only with include_revoked (or status revoked). `q` searches label and target name,\n`total` counts the matches. Tokens and embed keys are never listed.\n",
         "operationId": "shares.list",
         "parameters": [
           {
@@ -92124,7 +92123,7 @@
     "/api/v1/environments/{env_id}/shares/{id}/revoke": {
       "post": {
         "callbacks": {},
-        "description": "Revokes a public link or embed at once on every node: its page and embeds answer not_found from the next\r\nrequest. Cannot be undone; create a new share instead. Revoking a revoked share changes nothing.\r\n",
+        "description": "Revokes a public link or embed at once on every node: its page and embeds answer not_found from the next\nrequest. Cannot be undone; create a new share instead. Revoking a revoked share changes nothing.\n",
         "operationId": "shares.revoke",
         "parameters": [
           {
@@ -128422,7 +128421,7 @@
     "/api/v1/environments/{env_id}/insights/export": {
       "post": {
         "callbacks": {},
-        "description": "Exports a saved insight (`insight_id`), an insight AST (`ast`, as insights.query takes it) or a SQL query\r\n(`sql`; also needs sql:read and pii:read) as `format` csv (the table as \"View as table\" shows it, ISO times,\r\nformula-looking text defused), xlsx (Data and Query sheets, typed cells), json ({columns, rows}) or svg (the\r\nchart; `theme`, `width` × `height`, `locale`, `timezone`, `segment`). `variables` override date_from, date_to\r\nand interval; `shape: long` gives one row per (bucket, series). At most 100000 rows (`truncated`). Without\r\npii:read, breakdown values of PII-tagged properties are masked. Returns a signed 24 h `url` (`inline: true`:\r\nalso `content_base64`, ≤ 8 MiB); `async: true` returns {status: running, export_id}: poll exports.get_adhoc\r\n(export.succeeded webhook). png and pdf are not available on this server yet.\r\n",
+        "description": "Exports a saved insight (`insight_id`), an insight AST (`ast`, as insights.query takes it) or a SQL query\n(`sql`; also needs sql:read and pii:read) as `format` csv (the table as \"View as table\" shows it, ISO times,\nformula-looking text defused), xlsx (Data and Query sheets, typed cells), json ({columns, rows}) or svg (the\nchart; `theme`, `width` × `height`, `locale`, `timezone`, `segment`). `variables` override date_from, date_to\nand interval; `shape: long` gives one row per (bucket, series). At most 100000 rows (`truncated`). Without\npii:read, values of PII-tagged properties (breakdowns, correlated properties) are masked. Returns a signed 24 h `url` (`inline: true`:\nalso `content_base64`, ≤ 8 MiB; with `store: false` only that, no file or link); `async: true` returns {status: running, export_id}: poll exports.get_adhoc\n(export.succeeded webhook). png and pdf are not available on this server yet.\n",
         "operationId": "insights.export",
         "parameters": [
           {
@@ -128570,7 +128569,8 @@
                         "enum": [
                           "ketql",
                           "clickhouse",
-                          "duckdb"
+                          "duckdb",
+                          "doris"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -128599,6 +128599,12 @@
                       "query"
                     ],
                     "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store": {
+                    "description": "false (with inline): only content_base64, no stored file, exr_ row or url",
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -132389,7 +132395,7 @@
     "/api/v1/environments/{env_id}/adhoc_exports/{id}/download": {
       "get": {
         "callbacks": {},
-        "description": "Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a\nsucceeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days). The creator of an\ninsights.export file needs only insights:read.\n",
+        "description": "Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a\nsucceeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days). The creator of an\ninsights.export file needs only insights:read; an unmasked one (made with pii:read) needs pii:read.\n",
         "operationId": "exports.download",
         "parameters": [
           {
@@ -133169,7 +133175,7 @@
     "/api/v1/shares/view": {
       "post": {
         "callbacks": {},
-        "description": "Public: the share token is the credential (no API key or session). Without tile_id returns the shared\r\ndashboard's or insight's layout (names, tile sizes, text tiles, chart options; never query definitions),\r\nthe range in effect and the ranges the share allows. With tile_id runs that tile's stored insight under the\r\nrange, the dashboard's filters and the share's locked (and signed) filters. SQL tiles are not available in\r\nshared views. Signed embeds need exp, filters and sig. Unknown, expired and revoked tokens are not_found.\r\n",
+        "description": "Public: the share token is the credential (no API key or session). Without tile_id returns the shared\ndashboard's or insight's layout (names, tile sizes, text tiles, chart options; never query definitions),\nthe range in effect and the ranges the share allows. With tile_id runs that tile's stored insight under the\nrange, the dashboard's filters and the share's locked (and signed) filters. SQL tiles are not available in\nshared views. Signed embeds need exp, filters and sig. Unknown, expired and revoked tokens are not_found.\n",
         "operationId": "shares.view",
         "parameters": [],
         "requestBody": {

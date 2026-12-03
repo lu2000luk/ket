@@ -1270,12 +1270,12 @@ async function exportFile(args) {
 }
 var insights = {
   async run(id, o = {}) {
-    const r = await exportFile({ insight_id: id, format: "json", ...insightOpts(o) });
+    const r = await exportFile({ insight_id: id, format: "json", store: false, ...insightOpts(o) });
     const t = JSON.parse(new TextDecoder().decode(r.data));
     return {
       columns: t.columns,
       data: t.rows,
-      meta: { name: r.name, rows: r.rows, truncated: r.truncated, exportId: r.export_id }
+      meta: { name: r.name, rows: r.rows, truncated: r.truncated }
     };
   },
   async export(target, o = {}) {
