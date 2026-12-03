@@ -12,6 +12,7 @@ import { insightHref } from "@/components/insights/area";
 import { ConfirmDialog } from "@/components/insights/dialogs";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { Ago, RunStatus } from "@/components/reports/bits";
+import { ReportExportMenu } from "@/components/reports/export-menu";
 import { KIND_ICON, ReportEditor } from "@/components/reports/report-editor";
 import { EmptyState, NoAccess, NotFound, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -207,45 +208,50 @@ function ReportPage() {
           </>
         }
         actions={
-          canWrite && (
-            <>
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                <Pencil aria-hidden />
-                {t("reports.edit")}
-              </Button>
-              <Button
-                loading={runNow.isPending}
-                onClick={() => runNow.mutate({ env_id: env.id, id: r.id })}
-              >
-                <Zap aria-hidden />
-                {t("reports.run_now")}
-              </Button>
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t("reports.actions_for", { name: r.name })}
-                    />
-                  }
+          <>
+            {r.last_run && r.last_run.status !== "running" && (
+              <ReportExportMenu envId={env.id} reportId={r.id} />
+            )}
+            {canWrite && (
+              <>
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  <Pencil aria-hidden />
+                  {t("reports.edit")}
+                </Button>
+                <Button
+                  loading={runNow.isPending}
+                  onClick={() => runNow.mutate({ env_id: env.id, id: r.id })}
                 >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={toggle}>
-                    {r.enabled ? <Pause aria-hidden /> : <Play aria-hidden />}
-                    {r.enabled ? t("reports.pause") : t("reports.resume")}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                    <Trash2 aria-hidden />
-                    {t("reports.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            </>
-          )
+                  <Zap aria-hidden />
+                  {t("reports.run_now")}
+                </Button>
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("reports.actions_for", { name: r.name })}
+                      />
+                    }
+                  >
+                    <Ellipsis aria-hidden />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem onClick={toggle}>
+                      {r.enabled ? <Pause aria-hidden /> : <Play aria-hidden />}
+                      {r.enabled ? t("reports.pause") : t("reports.resume")}
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
+                      <Trash2 aria-hidden />
+                      {t("reports.delete")}
+                    </MenuItem>
+                  </MenuPopup>
+                </Menu>
+              </>
+            )}
+          </>
         }
       />
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
