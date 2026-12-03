@@ -385,7 +385,7 @@ defmodule Ket.ObjectStore.S3 do
     %File.Stat{size: size} = File.stat!(path)
     cfg = if opts[:part_size], do: %{cfg | part_size: opts[:part_size]}, else: cfg
 
-    if size <= @put_max and not opts[:multipart] do
+    if size <= @put_max and opts[:multipart] != true do
       with {:ok, r} <-
              request(cfg, "PUT", url(cfg, key),
                body: fn -> file_range(path, 0, size) end,
@@ -505,12 +505,13 @@ defmodule Ket.ObjectStore.S3 do
     extra = opts[:headers] || []
     length = if opts[:body], do: [{"content-length", to_string(opts[:size] || 0)}], else: []
     signed = Sign.sigv4(method, url, creds(cfg), unsigned: true, headers: sign_headers(extra))
-    headers = signed ++ extra ++ length
+    headers = signed ++ length
     body = if f = opts[:body], do: body(f.()), else: nil
     send_request(cfg, method, url, headers, body, opts, true)
   end
 
-  # Range is signed like any header; content-length never is (proxies may rewrite it)
+  # sigv4/4 returns the extra headers (Range, storage class) it signed; content-length is never signed (proxies may
+  # rewrite it)
   defp sign_headers(extra), do: for({k, v} <- extra, do: {String.downcase(k), v})
 
   defp body(data) when is_binary(data) or is_list(data), do: data
@@ -556,13 +557,10 @@ defmodule Ket.ObjectStore.S3 do
     r = %{status: st.status, headers: st.headers, body: st.body}
 
     cond do
-      st.status in 200..299 and opts[:sink] != nil ->
-        {:ok, st.acc, %{status: st.status, headers: st.headers}}
-
       st.status in 200..299 ->
-        {:ok, r}
+        success(st, r, opts[:sink])
 
-      st.status in [301, 302, 303, 307, 308] and method in ["GET", "HEAD"] and follow? ->
+      redirect?(st.status, method, follow?) ->
         redirect(cfg, method, url, r, opts)
 
       st.status == 429 or st.status >= 500 ->
@@ -572,6 +570,12 @@ defmodule Ket.ObjectStore.S3 do
         {:error, s3_error(r)}
     end
   end
+
+  defp success(_st, r, nil), do: {:ok, r}
+  defp success(st, _r, _sink), do: {:ok, st.acc, %{status: st.status, headers: st.headers}}
+
+  defp redirect?(status, method, follow?),
+    do: follow? and status in [301, 302, 303, 307, 308] and method in ["GET", "HEAD"]
 
   # the HF gateway sends GETs to its CDN: another host gets no Authorization and no x-amz-* headers
   defp redirect(cfg, method, url, r, opts) do
@@ -588,7 +592,7 @@ defmodule Ket.ObjectStore.S3 do
           signed =
             Sign.sigv4(method, target, creds(cfg), unsigned: true, headers: sign_headers(extra))
 
-          send_request(cfg, method, target, signed ++ extra, nil, opts, false)
+          send_request(cfg, method, target, signed, nil, opts, false)
         else
           send_request(cfg, method, target, opts[:headers] || [], nil, opts, false)
         end

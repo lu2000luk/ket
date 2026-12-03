@@ -3,7 +3,7 @@ defmodule Ket.Ops.BackupPlans.Schemas do
   # shared schemas of the backup plan Ops (13 §7, §10)
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.Backups.{Backup, Plan}
+  alias Ket.Backups.{Backup, Plan, Plans}
   alias Ket.Ops.Backups.Schemas, as: B
   alias OpenApiSpex.Schema
 
@@ -222,7 +222,7 @@ defmodule Ket.Ops.BackupPlans.Schemas do
 
   @doc false
   def get(actor, target, id) do
-    with {:ok, plan} <- Ket.Backups.Plans.get(target.org_id, id),
+    with {:ok, plan} <- Plans.get(target.org_id, id),
          :ok <- B.admin(actor, target, plan.scope, plan.destination),
          do: {:ok, plan}
   end
@@ -230,8 +230,9 @@ end
 
 defmodule Ket.Ops.BackupPlans.List do
   @moduledoc "Op `backup_plans.list` (13 §7, §10)."
-  alias Ket.Ops.Backups.Schemas, as: B
+  alias Ket.Backups.Plans
   alias Ket.Ops.BackupPlans.Schemas
+  alias Ket.Ops.Backups.Schemas, as: B
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
@@ -298,7 +299,7 @@ defmodule Ket.Ops.BackupPlans.List do
     filters = %{scope: input.scope, project_id: input.for_project_id, env_id: input.for_env_id}
 
     with {:ok, {rows, next}} <-
-           Ket.Backups.Plans.list(opts[:target].org_id, filters, input.limit, input.after) do
+           Plans.list(opts[:target].org_id, filters, input.limit, input.after) do
       {:ok, %{plans: Enum.map(rows, &Schemas.render/1), next: next}}
     end
   end
@@ -306,8 +307,8 @@ end
 
 defmodule Ket.Ops.BackupPlans.Get do
   @moduledoc "Op `backup_plans.get` (13 §7, §10)."
-  alias Ket.Ops.Backups.Schemas, as: B
   alias Ket.Ops.BackupPlans.Schemas
+  alias Ket.Ops.Backups.Schemas, as: B
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -362,15 +363,16 @@ end
 
 defmodule Ket.Ops.BackupPlans.Create do
   @moduledoc "Op `backup_plans.create` (13 §7, §10)."
-  alias Ket.Ops.Backups.Schemas, as: B
+  alias Ket.Backups.Plans
   alias Ket.Ops.BackupPlans.Schemas
+  alias Ket.Ops.Backups.Schemas, as: B
   alias OpenApiSpex.Schema
 
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    alias Ket.Ops.Backups.Schemas, as: B
     alias Ket.Ops.BackupPlans.Schemas
+    alias Ket.Ops.Backups.Schemas, as: B
 
     OpenApiSpex.schema(%{
       title: "BackupPlansCreateInput",
@@ -429,7 +431,7 @@ defmodule Ket.Ops.BackupPlans.Create do
 
     with {:ok, scope} <- B.scope(input, target),
          :ok <- B.admin(actor, target, scope.kind, attrs["destination"]),
-         {:ok, plan} <- Ket.Backups.Plans.create(scope, attrs, B.actor(actor)) do
+         {:ok, plan} <- Plans.create(scope, attrs, B.actor(actor)) do
       {:ok, Schemas.render(plan), %{"plan_id" => [nil, plan.id], "name" => [nil, plan.name]}}
     end
   end
@@ -437,15 +439,16 @@ end
 
 defmodule Ket.Ops.BackupPlans.Update do
   @moduledoc "Op `backup_plans.update` (13 §7, §10)."
-  alias Ket.Ops.Backups.Schemas, as: B
+  alias Ket.Backups.Plans
   alias Ket.Ops.BackupPlans.Schemas
+  alias Ket.Ops.Backups.Schemas, as: B
   alias OpenApiSpex.Schema
 
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    alias Ket.Ops.Backups.Schemas, as: B
     alias Ket.Ops.BackupPlans.Schemas
+    alias Ket.Ops.Backups.Schemas, as: B
 
     OpenApiSpex.schema(%{
       title: "BackupPlansUpdateInput",
@@ -503,7 +506,7 @@ defmodule Ket.Ops.BackupPlans.Update do
 
     with {:ok, plan} <- Schemas.get(actor, target, input.plan_id),
          :ok <- B.admin(actor, target, plan.scope, attrs["destination"]),
-         {:ok, updated} <- Ket.Backups.Plans.update(plan, attrs) do
+         {:ok, updated} <- Plans.update(plan, attrs) do
       {:ok, Schemas.render(updated), %{"plan_id" => [plan.id, plan.id]}}
     end
   end
@@ -511,8 +514,9 @@ end
 
 defmodule Ket.Ops.BackupPlans.Delete do
   @moduledoc "Op `backup_plans.delete` (13 §7, §10)."
-  alias Ket.Ops.Backups.Schemas, as: B
+  alias Ket.Backups.Plans
   alias Ket.Ops.BackupPlans.Schemas
+  alias Ket.Ops.Backups.Schemas, as: B
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -554,7 +558,7 @@ defmodule Ket.Ops.BackupPlans.Delete do
   @impl true
   def run(actor, input, opts) do
     with {:ok, plan} <- Schemas.get(actor, opts[:target], input.plan_id),
-         {:ok, deleted} <- Ket.Backups.Plans.delete(plan) do
+         {:ok, deleted} <- Plans.delete(plan) do
       {:ok, Schemas.render(deleted), %{"plan_id" => [plan.id, nil]}}
     end
   end
@@ -562,8 +566,8 @@ end
 
 defmodule Ket.Ops.BackupPlans.RunNow do
   @moduledoc "Op `backup_plans.run_now` (13 §7, §10)."
-  alias Ket.Ops.Backups.Schemas, as: B
   alias Ket.Ops.BackupPlans.Schemas
+  alias Ket.Ops.Backups.Schemas, as: B
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -629,8 +633,9 @@ end
 
 defmodule Ket.Ops.BackupPlans.Rescan do
   @moduledoc "Op `backup_plans.rescan` (13 §7.1, §10)."
-  alias Ket.Ops.Backups.Schemas, as: B
+  alias Ket.Backups.Lifecycle
   alias Ket.Ops.BackupPlans.Schemas
+  alias Ket.Ops.Backups.Schemas, as: B
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -691,7 +696,7 @@ defmodule Ket.Ops.BackupPlans.Rescan do
   @impl true
   def run(actor, input, opts) do
     with {:ok, plan} <- Schemas.get(actor, opts[:target], input.plan_id),
-         {:ok, r} <- Ket.Backups.Lifecycle.rescan(plan, B.actor(actor)) do
+         {:ok, r} <- Lifecycle.rescan(plan, B.actor(actor)) do
       {:ok, r, %{"plan_id" => [nil, plan.id], "added" => [nil, r.added]}}
     end
   end

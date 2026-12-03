@@ -7,10 +7,10 @@ defmodule Ket.Backups.PlansTest do
 
   alias Ket.{Actor, AlertRules, Ops, Tenancy}
   alias Ket.AlertRules.{Incident, NodeMetrics, Rule}
-  alias Ket.Backups.{Backup, Lifecycle, Plan, Plans, Retention}
+  alias Ket.Backups.{Backup, Format, Lifecycle, Plan, Plans, Retention}
   alias Ket.Backups.Jobs.{Create, Tick}
   alias Ket.Ops.Catalog
-  alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Tenancy.{Member, Membership, ProjectGrant}
   alias Ket.Test.{BackupFixtures, FakeS3}
   alias Ket.Webhooks.Dispatch
 
@@ -24,12 +24,22 @@ defmodule Ket.Backups.PlansTest do
     prev = {Application.get_env(:ket, Ket.Backups), Application.get_env(:ket, Ket.ObjectStore)}
     staging = BackupFixtures.staging()
     Application.put_env(:ket, Ket.Backups, staging_dir: staging)
-    Application.put_env(:ket, Ket.ObjectStore, allow_hosts: ["localhost", "127.0.0.1"], retry_base_ms: 1)
+
+    Application.put_env(:ket, Ket.ObjectStore,
+      allow_hosts: ["localhost", "127.0.0.1"],
+      retry_base_ms: 1
+    )
 
     on_exit(fn ->
       {b, o} = prev
-      if b, do: Application.put_env(:ket, Ket.Backups, b), else: Application.delete_env(:ket, Ket.Backups)
-      if o, do: Application.put_env(:ket, Ket.ObjectStore, o), else: Application.delete_env(:ket, Ket.ObjectStore)
+
+      if b,
+        do: Application.put_env(:ket, Ket.Backups, b),
+        else: Application.delete_env(:ket, Ket.Backups)
+
+      if o,
+        do: Application.put_env(:ket, Ket.ObjectStore, o),
+        else: Application.delete_env(:ket, Ket.ObjectStore)
     end)
 
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -51,9 +61,14 @@ defmodule Ket.Backups.PlansTest do
     f
   end
 
-  defp config("s3", f, bucket), do: %{"bucket" => bucket, "endpoint" => f.endpoint, "path_style" => true}
-  defp config("r2", f, bucket), do: %{"bucket" => bucket, "account_id" => "acc", "endpoint" => f.endpoint}
-  defp config("hf_bucket", f, bucket), do: %{"bucket" => bucket, "namespace" => "ns", "endpoint" => f.endpoint}
+  defp config("s3", f, bucket),
+    do: %{"bucket" => bucket, "endpoint" => f.endpoint, "path_style" => true}
+
+  defp config("r2", f, bucket),
+    do: %{"bucket" => bucket, "account_id" => "acc", "endpoint" => f.endpoint}
+
+  defp config("hf_bucket", f, bucket),
+    do: %{"bucket" => bucket, "namespace" => "ns", "endpoint" => f.endpoint}
 
   defp creds, do: %{"access_key_id" => "AKTEST", "secret_access_key" => "fake-secret"}
 
@@ -65,16 +80,25 @@ defmodule Ket.Backups.PlansTest do
 
   describe "integration kinds" do
     for {kind, mode} <- [{"s3", :plain}, {"r2", :r2}, {"hf_bucket", :hf}] do
-      test "integrations.test probes #{kind}: write, read, delete, multipart, abort; a missing bucket", c do
+      test "integrations.test probes #{kind}: write, read, delete, multipart, abort; a missing bucket",
+           c do
         f = fake(unquote(mode))
         kind = unquote(kind)
 
         assert {:ok, %{ok: true, details: %{"multipart" => true}}} =
-                 run(c, "integrations.test", %{"kind" => kind, "config" => config(kind, f, "ket"), "credentials" => creds()})
+                 run(c, "integrations.test", %{
+                   "kind" => kind,
+                   "config" => config(kind, f, "ket"),
+                   "credentials" => creds()
+                 })
 
         assert FakeS3.objects(f) == %{} and FakeS3.uploads(f) == %{}
         ops = f |> FakeS3.log() |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
-        assert Enum.all?(~w(put_object get_object delete create upload_part complete abort)a, &(&1 in ops))
+
+        assert Enum.all?(
+                 ~w(put_object get_object delete create upload_part complete abort)a,
+                 &(&1 in ops)
+               )
 
         assert {:ok, %{ok: false, error: "the bucket does not exist: create it first (private)"}} =
                  run(c, "integrations.test", %{
@@ -86,7 +110,9 @@ defmodule Ket.Backups.PlansTest do
     end
 
     test "the kinds are listed under backups with the backup_target capability", c do
-      assert {:ok, %{kinds: kinds}} = run(c, "integrations.kinds", %{"capability" => "backup_target"})
+      assert {:ok, %{kinds: kinds}} =
+               run(c, "integrations.kinds", %{"capability" => "backup_target"})
+
       assert kinds |> Enum.map(& &1.kind) |> Enum.sort() == ~w(hf_bucket r2 s3)
     end
   end
@@ -107,7 +133,11 @@ defmodule Ket.Backups.PlansTest do
         run(c, "backup_plans.create", %{
           "scope" => "org",
           "name" => "nightly",
-          "destination" => %{"kind" => "integration", "integration_id" => "hf-backups", "prefix" => "ket-backups"},
+          "destination" => %{
+            "kind" => "integration",
+            "integration_id" => "hf-backups",
+            "prefix" => "ket-backups"
+          },
           "include" => %{"analytics" => "skip"},
           "encryption" => "none",
           "schedule" => "0 2 * * *",
@@ -129,14 +159,17 @@ defmodule Ket.Backups.PlansTest do
 
       assert {:ok, got} = run(c, "backups.get", %{"backup_id" => id})
       assert %{status: "ok", verify_level: "full", verify_status: "ok", location: location} = got
-      assert location =~ ~r{\Aket-backups/acme/\d{4}/\d{2}/#{id}\.ketbak\z}
+      assert location =~ ~r"\Aket-backups/acme/\d{4}/\d{2}/#{id}\.ketbak\z"
       data = FakeS3.objects(c.fake)["ket/" <> location]
-      assert byte_size(data) == got.processed_bytes + Ket.Backups.Format.region_size()
+      assert byte_size(data) == got.processed_bytes + Format.region_size()
       refute File.exists?(Path.join(c.staging, id <> ".ketbak"))
-      assert [%{"object" => %{"backup_id" => ^id, "name" => "nightly"}}] = events("backup.succeeded")
+
+      assert [%{"object" => %{"backup_id" => ^id, "name" => "nightly"}}] =
+               events("backup.succeeded")
 
       # the plan shows its last run
-      assert {:ok, %{last_backup: %{id: ^id, status: "ok"}}} = run(c, "backup_plans.get", %{"plan_id" => c.plan.id})
+      assert {:ok, %{last_backup: %{id: ^id, status: "ok"}}} =
+               run(c, "backup_plans.get", %{"plan_id" => c.plan.id})
 
       # a presigned download streamed from the bucket, resumed with Range
       assert {:ok, %{url: url, size: size}} = run(c, "backups.download", %{"backup_id" => id})
@@ -152,13 +185,16 @@ defmodule Ket.Backups.PlansTest do
       assert {:ok, %{verify_status: "ok", verify_level: "header"}} =
                run(c, "backups.verify", %{"backup_id" => id, "level" => "header"})
 
-      assert {:ok, %{header: %{"contents" => _}}} = run(c, "backups.inspect", %{"backup_id" => id})
+      assert {:ok, %{header: %{"contents" => _}}} =
+               run(c, "backups.inspect", %{"backup_id" => id})
 
       # a copy the catalog does not know is discovered
       FakeS3.put(c.fake, "ket", "ket-backups/copied/old.ketbak", data)
       FakeS3.put(c.fake, "ket", "ket-backups/notes.txt", "not a backup")
 
-      assert {:ok, %{files: 2, added: 1}} = run(c, "backup_plans.rescan", %{"plan_id" => c.plan.id})
+      assert {:ok, %{files: 2, added: 1}} =
+               run(c, "backup_plans.rescan", %{"plan_id" => c.plan.id})
+
       assert {:ok, %{added: 0}} = run(c, "backup_plans.rescan", %{"plan_id" => c.plan.id})
 
       found = Repo.one!(from(b in Backup, where: b.source == "discovered"))
@@ -186,14 +222,21 @@ defmodule Ket.Backups.PlansTest do
                run(c, "backup_plans.update", %{"plan_id" => c.plan.id, "schedule" => ""})
 
       assert {:error, %Ket.Error{code: :invalid_input}} =
-               run(c, "backup_plans.update", %{"plan_id" => c.plan.id, "retention" => %{"keep_last" => 0, "daily" => 0, "weekly" => 0, "monthly" => 0}})
+               run(c, "backup_plans.update", %{
+                 "plan_id" => c.plan.id,
+                 "retention" => %{"keep_last" => 0, "daily" => 0, "weekly" => 0, "monthly" => 0}
+               })
 
       assert {:error, %Ket.Error{code: :invalid_input}} =
                run(c, "backup_plans.update", %{"plan_id" => c.plan.id, "schedule" => "every day"})
 
-      assert {:ok, %{enabled: false}} = run(c, "backup_plans.update", %{"plan_id" => c.plan.id, "enabled" => false})
+      assert {:ok, %{enabled: false}} =
+               run(c, "backup_plans.update", %{"plan_id" => c.plan.id, "enabled" => false})
+
       assert {:ok, _} = run(c, "backup_plans.delete", %{"plan_id" => c.plan.id})
-      assert {:error, %Ket.Error{code: :not_found}} = run(c, "backup_plans.get", %{"plan_id" => c.plan.id})
+
+      assert {:error, %Ket.Error{code: :not_found}} =
+               run(c, "backup_plans.get", %{"plan_id" => c.plan.id})
     end
   end
 
@@ -209,17 +252,36 @@ defmodule Ket.Backups.PlansTest do
     @kept ~w(2026-12-31 2026-12-30 2026-12-29 2026-12-28 2026-12-27 2026-12-26 2026-12-25 2026-12-20 2026-12-13
              2026-11-30 2026-10-31 2026-09-30 2026-08-31 2026-07-31)
 
-    defp year, do: for(d <- Date.range(~D[2026-01-01], ~D[2026-12-31]), do: DateTime.new!(d, ~T[02:00:00], "Etc/UTC"))
+    defp year,
+      do:
+        for(
+          d <- Date.range(~D[2026-01-01], ~D[2026-12-31]),
+          do: DateTime.new!(d, ~T[02:00:00.000000], "Etc/UTC")
+        )
 
     test "keep/3 over a simulated year" do
       backups = for at <- year(), do: %{id: Date.to_iso8601(DateTime.to_date(at)), at: at}
       assert backups |> Retention.keep(Retention.defaults()) |> Enum.sort(:desc) == @kept
 
-      yearly = Retention.keep(backups, %{"keep_last" => 1, "daily" => 0, "weekly" => 0, "monthly" => 0, "yearly" => 3})
+      yearly =
+        Retention.keep(backups, %{
+          "keep_last" => 1,
+          "daily" => 0,
+          "weekly" => 0,
+          "monthly" => 0,
+          "yearly" => 3
+        })
+
       assert MapSet.to_list(yearly) == ["2026-12-31"]
 
       # days count in the plan's zone: 02:00 UTC is still the previous day in New York
-      ny = Retention.keep(backups, %{"keep_last" => 0, "daily" => 1, "weekly" => 0, "monthly" => 0}, "America/New_York")
+      ny =
+        Retention.keep(
+          backups,
+          %{"keep_last" => 0, "daily" => 1, "weekly" => 0, "monthly" => 0},
+          "America/New_York"
+        )
+
       assert MapSet.to_list(ny) == ["2026-12-31"]
     end
 
@@ -227,7 +289,12 @@ defmodule Ket.Backups.PlansTest do
       {:ok, plan} =
         Plans.create(
           %{kind: :org, org_id: c.org},
-          %{"name" => "daily", "destination" => %{"kind" => "staging"}, "encryption" => "none", "schedule" => "0 2 * * *"},
+          %{
+            "name" => "daily",
+            "destination" => %{"kind" => "staging"},
+            "encryption" => "none",
+            "schedule" => "0 2 * * *"
+          },
           "test"
         )
 
@@ -248,7 +315,9 @@ defmodule Ket.Backups.PlansTest do
         end
 
       Repo.insert_all(Backup, rows)
-      manual = Repo.insert!(struct(Backup, %{hd(rows) | id: Ket.ID.generate("bkp"), source: "manual"}))
+
+      manual =
+        Repo.insert!(struct(Backup, %{hd(rows) | id: Ket.ID.generate("bkp"), source: "manual"}))
 
       failed =
         Repo.insert!(%Backup{
@@ -271,7 +340,12 @@ defmodule Ket.Backups.PlansTest do
       assert length(expired) == 365 - 14
 
       kept =
-        Repo.all(from(b in Backup, where: b.status == "ok" and b.source == "schedule", select: b.finished_at))
+        Repo.all(
+          from(b in Backup,
+            where: b.status == "ok" and b.source == "schedule",
+            select: b.finished_at
+          )
+        )
         |> Enum.map(&Date.to_iso8601(DateTime.to_date(&1)))
         |> Enum.sort(:desc)
 
@@ -284,7 +358,12 @@ defmodule Ket.Backups.PlansTest do
   describe "the minute tick" do
     test "seeds the default plan once and starts due plans once", c do
       assert %{runs: []} = Tick.tick(DateTime.utc_now())
-      assert [%Plan{scope: "instance", enabled: false, destination: %{"kind" => "download"}} = seeded] = Repo.all(Plan)
+
+      assert [
+               %Plan{scope: "instance", enabled: false, destination: %{"kind" => "download"}} =
+                 seeded
+             ] = Repo.all(Plan)
+
       assert seeded.org_id == c.org and seeded.next_run_at == nil
       Tick.tick(DateTime.utc_now())
       assert [_] = Repo.all(Plan)
@@ -308,7 +387,10 @@ defmodule Ket.Backups.PlansTest do
       assert pid == plan.id
 
       assert :ok = Create.perform(%Oban.Job{args: job_args(id)})
-      assert %Backup{status: "ok", destination: %{"kind" => "download", "expires_at" => exp}} = Repo.get!(Backup, id)
+
+      assert %Backup{status: "ok", destination: %{"kind" => "download", "expires_at" => exp}} =
+               Repo.get!(Backup, id)
+
       {:ok, exp, _} = DateTime.from_iso8601(exp)
       assert Lifecycle.expire_downloads(DateTime.add(exp, 1)) == 1
       assert %Backup{status: "expired"} = Repo.get!(Backup, id)
@@ -319,7 +401,11 @@ defmodule Ket.Backups.PlansTest do
   describe "alert metrics" do
     setup c do
       :ok = AlertRules.seed(c.org)
-      Repo.update_all(from(r in Rule, where: r.seeded and r.metric != "backup.age"), set: [enabled: false])
+
+      Repo.update_all(from(r in Rule, where: r.seeded and r.metric != "backup.age"),
+        set: [enabled: false]
+      )
+
       :ok
     end
 
@@ -327,7 +413,12 @@ defmodule Ket.Backups.PlansTest do
       {:ok, plan} =
         Plans.create(
           %{kind: :org, org_id: c.org},
-          %{"name" => "nightly", "destination" => %{"kind" => "staging"}, "encryption" => "none", "schedule" => "0 2 * * *"},
+          %{
+            "name" => "nightly",
+            "destination" => %{"kind" => "staging"},
+            "encryption" => "none",
+            "schedule" => "0 2 * * *"
+          },
           "test"
         )
 
@@ -352,13 +443,20 @@ defmodule Ket.Backups.PlansTest do
       rule = Repo.one!(from(r in Rule, where: r.metric == "backup.age"))
       assert rule.enabled
       AlertRules.evaluate_rule(rule, now, nodes: @nodes)
-      assert [%Incident{labels: %{"plan" => "nightly"}, value: v}] = Repo.all(from(i in Incident, where: i.rule_id == ^rule.id))
+
+      assert [%Incident{labels: %{"plan" => "nightly"}, value: v}] =
+               Repo.all(from(i in Incident, where: i.rule_id == ^rule.id))
+
       assert_in_delta v, 30.0, 0.01
     end
 
     test "backup.failed opens an incident per plan; backup.succeeded resolves it", c do
       {:ok, r} =
-        run(c, "alert_rules.create", %{"name" => "backup failed", "kind" => "event", "metric" => "backup.failed"})
+        run(c, "alert_rules.create", %{
+          "name" => "backup failed",
+          "kind" => "event",
+          "metric" => "backup.failed"
+        })
 
       row = %Backup{id: "bkp_x", org_id: c.org, scope: "org", plan_id: nil, status: "failed"}
       plan = %Plan{name: "nightly"}
@@ -369,10 +467,15 @@ defmodule Ket.Backups.PlansTest do
         _ = Dispatch.perform(%Oban.Job{args: args})
 
         if type == "backup.failed",
-          do: assert([%Incident{state: :firing, labels: %{"subject" => "nightly"}}] = Repo.all(from(i in Incident, where: i.rule_id == ^r.id)))
+          do:
+            assert(
+              [%Incident{state: :firing, labels: %{"subject" => "nightly"}}] =
+                Repo.all(from(i in Incident, where: i.rule_id == ^r.id))
+            )
       end
 
-      assert [%Incident{state: :resolved}] = Repo.all(from(i in Incident, where: i.rule_id == ^r.id))
+      assert [%Incident{state: :resolved}] =
+               Repo.all(from(i in Incident, where: i.rule_id == ^r.id))
     end
   end
 
@@ -404,10 +507,16 @@ defmodule Ket.Backups.PlansTest do
     test "instance scope and local destinations need instance admin", c do
       {:ok, p} = Tenancy.create_project(%{org_id: c.org, slug: "p", name: "P"})
       m = Repo.insert!(%Member{email: "pa@b.c"})
-      Repo.insert!(%Membership{org_id: c.org, member_id: m.id, role: "admin"})
+      Repo.insert!(%Membership{org_id: c.org, member_id: m.id, role: "member"})
+      Repo.insert!(%ProjectGrant{project_id: p.id, member_id: m.id, role: "project_admin"})
       admin = %Actor{kind: :member, id: m.id, org_id: c.org}
 
-      base = %{"org_id" => c.org, "name" => "x", "destination" => %{"kind" => "staging"}, "encryption" => "none"}
+      base = %{
+        "org_id" => c.org,
+        "name" => "x",
+        "destination" => %{"kind" => "staging"},
+        "encryption" => "none"
+      }
 
       assert {:error, %Ket.Error{code: :forbidden}} =
                Ops.run("backup_plans.create", admin, Map.put(base, "scope", "instance"))
@@ -416,17 +525,34 @@ defmodule Ket.Backups.PlansTest do
                Ops.run(
                  "backup_plans.create",
                  admin,
-                 Map.merge(base, %{"scope" => "project", "project_id" => p.id, "destination" => %{"kind" => "local", "path" => "/mnt/b"}})
+                 Map.merge(base, %{
+                   "scope" => "project",
+                   "project_id" => p.id,
+                   "destination" => %{"kind" => "local", "path" => "/mnt/b"}
+                 })
                )
 
-      assert {:error, %Ket.Error{code: :forbidden}} = Ops.run("backups.upload_url", admin, %{"org_id" => c.org})
+      assert {:error, %Ket.Error{code: :forbidden}} =
+               Ops.run("backups.upload_url", admin, %{"org_id" => c.org})
 
       assert {:ok, %{scope: "project"}} =
-               Ops.run("backup_plans.create", admin, Map.merge(base, %{"scope" => "project", "project_id" => p.id}))
+               Ops.run(
+                 "backup_plans.create",
+                 admin,
+                 Map.merge(base, %{"scope" => "project", "project_id" => p.id})
+               )
 
       # a scheduled passphrase plan needs its passphrase
       assert {:error, %Ket.Error{code: :invalid_input}} =
-               run(c, "backup_plans.create", Map.merge(base, %{"scope" => "org", "encryption" => "passphrase", "schedule" => "0 2 * * *"}))
+               run(
+                 c,
+                 "backup_plans.create",
+                 Map.merge(base, %{
+                   "scope" => "org",
+                   "encryption" => "passphrase",
+                   "schedule" => "0 2 * * *"
+                 })
+               )
     end
   end
 end

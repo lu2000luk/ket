@@ -185,21 +185,22 @@ defmodule Ket.Backups.Destination do
 
     with {:ok, s3} <- store(target, dest),
          {:ok, objects} <- S3.list(s3, if(s3.prefix == "", do: "", else: s3.prefix <> "/")) do
-      read =
-        for o <- objects, String.ends_with?(o.key, ".ketbak") do
-          with {:ok, region} <- S3.get_object(s3, o.key, range: {0, n - 1}, max: n),
-               {:ok, info} <- Format.read_header({:binary, region}) do
-            %{key: o.key, size: o.size, header: Format.public_header(info.header)}
-          else
-            _ -> :skipped
-          end
-        end
+      read = for o <- objects, String.ends_with?(o.key, ".ketbak"), do: listed(s3, o, n)
 
       {:ok,
        %{
          files: Enum.reject(read, &(&1 == :skipped)),
          skipped: Enum.count(read, &(&1 == :skipped))
        }}
+    end
+  end
+
+  defp listed(s3, o, n) do
+    with {:ok, region} <- S3.get_object(s3, o.key, range: {0, n - 1}, max: n),
+         {:ok, info} <- Format.read_header({:binary, region}) do
+      %{key: o.key, size: o.size, header: Format.public_header(info.header)}
+    else
+      _ -> :skipped
     end
   end
 end

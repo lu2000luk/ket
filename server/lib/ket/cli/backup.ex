@@ -66,6 +66,8 @@ defmodule Ket.CLI.Backup do
     end
   end
 
+  # a temp file named by the CLI itself
+  # sobelow_skip ["Traversal.FileModule"]
   defp command("verify", {:remote, s3, key}, flags, env, opts) do
     tmp = Path.join(System.tmp_dir!(), "ket-verify-#{System.unique_integer([:positive])}.ketbak")
 

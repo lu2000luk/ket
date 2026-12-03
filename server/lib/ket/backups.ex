@@ -247,29 +247,25 @@ defmodule Ket.Backups do
        ) do
     row = Ket.Repo.get!(Backup, id)
 
-    with {:ok, s3} <- Destination.store(%{org_id: row.org_id, project_id: nil, env_id: nil}, d) do
-      if s3.profile == :hf do
-        {:error,
-         Ket.Error.new(
-           :invalid_input,
-           "native analytics backups are not offered for Hugging Face buckets"
-         )}
-      else
-        url = S3.base_url(s3) <> if(s3.prefix == "", do: "", else: "/" <> s3.prefix)
-
-        target = %{
-          url: url,
-          access_key_id: s3.key,
-          secret_access_key: s3.secret,
-          region: s3.region
-        }
-
-        {:ok, Keyword.put_new(opts, :native_target, target)}
-      end
-    end
+    with {:ok, s3} <- Destination.store(%{org_id: row.org_id, project_id: nil, env_id: nil}, d),
+         {:ok, target} <- native_s3(s3),
+         do: {:ok, Keyword.put_new(opts, :native_target, target)}
   end
 
   defp native_target(_id, _spec, opts), do: {:ok, opts}
+
+  defp native_s3(%{profile: :hf}),
+    do:
+      {:error,
+       Ket.Error.new(
+         :invalid_input,
+         "native analytics backups are not offered for Hugging Face buckets"
+       )}
+
+  defp native_s3(s3) do
+    url = S3.base_url(s3) <> if(s3.prefix == "", do: "", else: "/" <> s3.prefix)
+    {:ok, %{url: url, access_key_id: s3.key, secret_access_key: s3.secret, region: s3.region}}
+  end
 
   @doc "Starts a run of `plan` now (Op `backup_plans.run_now`, the scheduler): a catalog row and its job."
   @spec run_plan(Ket.Backups.Plan.t(), String.t(), keyword) ::

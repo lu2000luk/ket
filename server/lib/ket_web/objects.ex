@@ -46,34 +46,38 @@ defmodule KetWeb.Objects do
   # sobelow_skip ["Traversal.SendFile", "Traversal.FileModule"]
   defp backup(conn, method, key, name, token) do
     case Transfer.source(key) do
-      {:file, path} ->
-        case File.stat(path) do
-          {:ok, %File.Stat{size: size}} ->
-            SensitiveRead.download(key, token, ip(conn), user_agent(conn))
+      {:file, path} -> backup_file(conn, method, path, {key, name, token})
+      {:remote, s3, location} -> backup_remote(conn, method, s3, location, {key, name, token})
+      {:error, _} -> Problem.send(conn, Error.new(:not_found, "no such object"))
+    end
+  end
 
-            ranged(conn, size, name, fn conn, status, first, len ->
-              local(conn, method, status, path, first, len)
-            end)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp backup_file(conn, method, path, {key, name, token}) do
+    case File.stat(path) do
+      {:ok, %File.Stat{size: size}} ->
+        SensitiveRead.download(key, token, ip(conn), user_agent(conn))
 
-          _ ->
-            Problem.send(conn, Error.new(:gone, "the backup file is no longer on the node"))
-        end
+        ranged(conn, size, name, fn conn, status, first, len ->
+          local(conn, method, status, path, first, len)
+        end)
 
-      {:remote, s3, location} ->
-        case Transfer.remote_size(s3, location) do
-          {:ok, size} ->
-            SensitiveRead.download(key, token, ip(conn), user_agent(conn))
+      _ ->
+        Problem.send(conn, Error.new(:gone, "the backup file is no longer on the node"))
+    end
+  end
 
-            ranged(conn, size, name, fn conn, status, first, len ->
-              remote(conn, method, status, s3, location, first, len)
-            end)
+  defp backup_remote(conn, method, s3, location, {key, name, token}) do
+    case Transfer.remote_size(s3, location) do
+      {:ok, size} ->
+        SensitiveRead.download(key, token, ip(conn), user_agent(conn))
 
-          {:error, e} ->
-            Problem.send(conn, e)
-        end
+        ranged(conn, size, name, fn conn, status, first, len ->
+          remote(conn, method, status, s3, location, first, len)
+        end)
 
-      {:error, _} ->
-        Problem.send(conn, Error.new(:not_found, "no such object"))
+      {:error, e} ->
+        Problem.send(conn, e)
     end
   end
 
@@ -124,6 +128,8 @@ defmodule KetWeb.Objects do
   defp local(conn, "HEAD", status, _path, _first, len),
     do: conn |> put_resp_header("content-length", to_string(len)) |> send_resp(status, "")
 
+  # sobelow_skip ["Traversal.SendFile"]
+  # the path comes from the catalog row the signed token names, never from the request
   defp local(conn, _method, status, path, first, len),
     do: send_file(conn, status, path, first, len)
 

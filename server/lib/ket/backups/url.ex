@@ -9,6 +9,7 @@ defmodule Ket.Backups.URL do
   Credentials come from `KET_BACKUP_ACCESS_KEY_ID` and `KET_BACKUP_SECRET_ACCESS_KEY` (env or `KET_SECRETS_DIR`),
   never the URL or argv.
   """
+  alias Ket.Backups.Format
   alias Ket.ObjectStore.S3
 
   @schemes ~w(s3 r2 hf)
@@ -79,7 +80,7 @@ defmodule Ket.Backups.URL do
   @doc "The header region of a remote file (`ket backup inspect`)."
   @spec region(S3.t(), String.t()) :: {:ok, binary()} | {:error, Ket.Error.t()}
   def region(s3, key) do
-    n = Ket.Backups.Format.region_size()
+    n = Format.region_size()
     S3.get_object(s3, key, range: {0, n - 1}, max: n)
   end
 

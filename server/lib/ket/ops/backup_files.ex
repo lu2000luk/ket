@@ -1,5 +1,6 @@
 defmodule Ket.Ops.Backups.Download do
   @moduledoc "Op `backups.download` (13 §6.6, §10): a presigned download URL of a backup file."
+  alias Ket.Backups.Transfer
   alias Ket.Ops.Backups.Schemas
   alias OpenApiSpex.Schema
 
@@ -72,7 +73,7 @@ defmodule Ket.Ops.Backups.Download do
 
     with :ok <- Schemas.export(actor, target),
          {:ok, row} <- Schemas.row(actor, target, input.backup_id),
-         {:ok, link} <- Ket.Backups.Transfer.download_url(row) do
+         {:ok, link} <- Transfer.download_url(row) do
       {:ok, %{link | expires_at: DateTime.to_iso8601(link.expires_at)},
        %{"backup_id" => [nil, row.id]}}
     end
@@ -81,6 +82,7 @@ end
 
 defmodule Ket.Ops.Backups.UploadUrl do
   @moduledoc "Op `backups.upload_url` (13 §6.6, §10): a presigned chunked upload URL for a backup file."
+  alias Ket.Backups.Transfer
   alias Ket.Ops.Backups.Schemas
   alias OpenApiSpex.Schema
 
@@ -151,7 +153,7 @@ defmodule Ket.Ops.Backups.UploadUrl do
 
     with :ok <- Schemas.export(actor, target),
          :ok <- Schemas.admin(actor, target, :instance, nil),
-         {:ok, link} <- Ket.Backups.Transfer.upload_url(target.org_id, Schemas.actor(actor)) do
+         {:ok, link} <- Transfer.upload_url(target.org_id, Schemas.actor(actor)) do
       {:ok, %{link | expires_at: DateTime.to_iso8601(link.expires_at)},
        %{"upload_id" => [nil, link.upload_id]}}
     end
@@ -160,6 +162,7 @@ end
 
 defmodule Ket.Ops.Backups.Verify do
   @moduledoc "Op `backups.verify` (13 §7.4, §10)."
+  alias Ket.Backups.Lifecycle
   alias Ket.Ops.Backups.Schemas
   alias OpenApiSpex.Schema
 
@@ -222,7 +225,7 @@ defmodule Ket.Ops.Backups.Verify do
     with {:ok, row} <- Schemas.row(actor, opts[:target], input.backup_id) do
       result =
         if level == "header",
-          do: Ket.Backups.Lifecycle.verify(row, "header", passphrase: input.passphrase),
+          do: Lifecycle.verify(row, "header", passphrase: input.passphrase),
           else: queue(row, level)
 
       with {:ok, row} <- result,

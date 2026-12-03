@@ -27,6 +27,7 @@ defmodule Ket.AlertRules.Metrics do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.AlertRules.{NodeMetrics, Rule}
+  alias Ket.Backups.Lifecycle
   alias Ket.Repo
 
   @error_statuses "('error', 'timeout', 'killed', 'effect_rejected')"
@@ -796,7 +797,7 @@ defmodule Ket.AlertRules.Metrics do
     filters = rule.filters || %{}
 
     rows =
-      for a <- Ket.Backups.Lifecycle.ages(rule.org_id, now),
+      for a <- Lifecycle.ages(rule.org_id, now),
           in_scope?(a, rule),
           matches?(%{"plan" => a.name}, filters),
           do: {%{"plan" => a.name}, a.age_h * 1.0}

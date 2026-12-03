@@ -17,8 +17,9 @@ defmodule Ket.Integrations.Kinds.BackupTargets do
 
   @doc false
   defmacro __using__(opts) do
-    quote bind_quoted: [opts: opts] do
+    quote bind_quoted: [opts: opts, targets: __MODULE__] do
       @behaviour Ket.Integrations.Kind
+      @targets targets
       @title Keyword.fetch!(opts, :title)
       @schema Keyword.fetch!(opts, :schema)
       @description Keyword.fetch!(opts, :description)
@@ -39,10 +40,10 @@ defmodule Ket.Integrations.Kinds.BackupTargets do
       def capabilities, do: ["backup_target"]
 
       @impl true
-      def test(install, opts), do: Ket.Integrations.Kinds.BackupTargets.probe(install, opts)
+      def test(install, opts), do: @targets.probe(install, opts)
 
       @impl true
-      def health(install, _opts), do: Ket.Integrations.Kinds.BackupTargets.health(install)
+      def health(install, _opts), do: @targets.health(install)
     end
   end
 
@@ -80,7 +81,9 @@ defmodule Ket.Integrations.Kinds.BackupTargets do
     end
   end
 
-  # two 5 MiB parts that complete (then deleted) and an upload that aborts cleanly (13 §6.3)
+  # two 5 MiB parts that complete (then deleted) and an upload that aborts cleanly (13 §6.3); the probe file is a
+  # random name in the system temp directory
+  # sobelow_skip ["Traversal.FileModule"]
   defp multipart(s3, key) do
     path =
       Path.join(System.tmp_dir!(), "ket-probe-" <> Base.encode16(:crypto.strong_rand_bytes(6)))
@@ -94,9 +97,9 @@ defmodule Ket.Integrations.Kinds.BackupTargets do
                S3.upload_file(s3, key <> ".mp", path, multipart: true, part_size: @probe_part)
              ),
            :ok <- step("multipart delete", S3.delete(s3, key <> ".mp")),
-           {:ok, id} <- step_value("multipart abort", S3.create_multipart(s3, key <> ".abort")),
-           :ok <- step("multipart abort", S3.abort_multipart(s3, key <> ".abort", id)),
-           do: :ok
+           {:ok, id} <- step_value("multipart abort", S3.create_multipart(s3, key <> ".abort")) do
+        step("multipart abort", S3.abort_multipart(s3, key <> ".abort", id))
+      end
     after
       File.rm(path)
     end

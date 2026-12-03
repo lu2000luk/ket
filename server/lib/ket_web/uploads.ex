@@ -126,24 +126,25 @@ defmodule KetWeb.Uploads do
         with {:ok, t} <- int(total), do: {:ok, {:status, t}}
 
       [value] ->
-        case Regex.run(~r/\Abytes (\d+)-(\d+)\/(\d+)\z/, value) do
-          [_, f, l, t] ->
-            {f, l, t} = {String.to_integer(f), String.to_integer(l), String.to_integer(t)}
-
-            cond do
-              l < f or l >= t -> {:error, "content-range: first <= last < total"}
-              l - f + 1 > Transfer.max_chunk() -> {:error, "a chunk carries at most 64 MiB"}
-              true -> {:ok, {f, l, t}}
-            end
-
-          _ ->
-            {:error, "content-range: bytes <first>-<last>/<total> or bytes */<total>"}
-        end
+        chunk_range(Regex.run(~r/\Abytes (\d+)-(\d+)\/(\d+)\z/, value))
 
       _ ->
         {:error, "one content-range"}
     end
   end
+
+  defp chunk_range([_, f, l, t]) do
+    {f, l, t} = {String.to_integer(f), String.to_integer(l), String.to_integer(t)}
+
+    cond do
+      l < f or l >= t -> {:error, "content-range: first <= last < total"}
+      l - f + 1 > Transfer.max_chunk() -> {:error, "a chunk carries at most 64 MiB"}
+      true -> {:ok, {f, l, t}}
+    end
+  end
+
+  defp chunk_range(_),
+    do: {:error, "content-range: bytes <first>-<last>/<total> or bytes */<total>"}
 
   defp int(s) do
     case Integer.parse(s) do
@@ -174,7 +175,8 @@ defmodule KetWeb.Uploads do
     end
   end
 
-  # the whole upload replaces what arrived so far
+  # the whole upload replaces what arrived so far; the path is the staging file the signed token names
+  # sobelow_skip ["Traversal.FileModule"]
   defp write(conn, state, 0, :infinity) do
     File.write!(state.path, "")
     Transfer.write(%{state | received: 0}, 0, body_stream(conn, :infinity), 1_099_511_627_776)

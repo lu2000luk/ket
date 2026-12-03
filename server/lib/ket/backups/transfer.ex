@@ -12,6 +12,7 @@ defmodule Ket.Backups.Transfer do
       `source: upload` (status ok, staged until deleted).
   """
   alias Ket.Backups.{Backup, Destination, Format}
+  alias Ket.ObjectStore.S3
 
   @ok ~w(ok ok_with_warnings)
   @download_ttl 3_600
@@ -70,15 +71,18 @@ defmodule Ket.Backups.Transfer do
   def source("_backups/" <> name, opts \\ []) do
     with [_, id] <- Regex.run(@backup_file, name),
          %Backup{status: s} = row when s in @ok <- Ket.Repo.get(Backup, id) do
-      if Destination.local?(row.destination) do
-        {:file, Destination.local_path(row, opts)}
-      else
-        case Destination.store(Destination.target(row), row.destination) do
-          {:ok, s3} -> {:remote, s3, row.location}
-          _ -> {:error, :not_found}
-        end
-      end
+      located(row, opts)
     else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp located(row, opts) do
+    with false <- Destination.local?(row.destination),
+         {:ok, s3} <- Destination.store(Destination.target(row), row.destination) do
+      {:remote, s3, row.location}
+    else
+      true -> {:file, Destination.local_path(row, opts)}
       _ -> {:error, :not_found}
     end
   end
@@ -86,7 +90,7 @@ defmodule Ket.Backups.Transfer do
   @doc "The size of a remote backup file (`HeadObject`)."
   @spec remote_size(term(), String.t()) :: {:ok, non_neg_integer()} | {:error, Ket.Error.t()}
   def remote_size(s3, key) do
-    with {:ok, %{size: n}} when is_integer(n) <- Ket.ObjectStore.S3.head(s3, key), do: {:ok, n}
+    with {:ok, %{size: n}} when is_integer(n) <- S3.head(s3, key), do: {:ok, n}
   end
 
   @doc "Streams bytes `first..last` of a remote backup file: `fun.(chunk, acc)` per chunk; `{:ok, acc}`."
@@ -96,7 +100,7 @@ defmodule Ket.Backups.Transfer do
           {:ok, acc} | {:error, Ket.Error.t()}
         when acc: term()
   def stream_remote(s3, key, range, acc, fun) do
-    with {:ok, acc, _} <- Ket.ObjectStore.S3.stream(s3, key, acc, fun, range: range),
+    with {:ok, acc, _} <- S3.stream(s3, key, acc, fun, range: range),
          do: {:ok, acc}
   end
 
@@ -248,7 +252,7 @@ defmodule Ket.Backups.Transfer do
 
   defp time(s) do
     case DateTime.from_iso8601(s) do
-      {:ok, t, _} -> t
+      {:ok, t, _} -> DateTime.add(t, 0, :microsecond)
       _ -> nil
     end
   end

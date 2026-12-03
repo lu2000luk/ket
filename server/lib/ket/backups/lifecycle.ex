@@ -15,6 +15,7 @@ defmodule Ket.Backups.Lifecycle do
   require Logger
 
   alias Ket.Backups.{Backup, Destination, Format, Plan, Plans, Retention}
+  alias Ket.Backups.Jobs.Verify
   alias Ket.ObjectStore.S3
   alias Ket.Repo
 
@@ -57,6 +58,8 @@ defmodule Ket.Backups.Lifecycle do
     {:ok, row}
   end
 
+  # the staged file is the run's own, under the staging directory
+  # sobelow_skip ["Traversal.FileModule"]
   defp deliver(%Backup{destination: %{"kind" => "integration"} = dest} = row, spec, opts) do
     file = Destination.local_path(row, opts)
     final = row.status
@@ -112,6 +115,7 @@ defmodule Ket.Backups.Lifecycle do
   # 13 §7.4 after upload: `header` (size, the header region byte for byte, its MAC), `full` (+ processedHash)
   defp verify_upload(_s3, _row, _file, "none", _pw), do: :ok
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp verify_upload(s3, row, file, level, pw) do
     n = Format.region_size()
     %File.Stat{size: size} = File.stat!(file)
@@ -119,9 +123,9 @@ defmodule Ket.Backups.Lifecycle do
 
     with {:ok, %{size: ^size}} <- head(s3, row.location, size),
          {:ok, ^local} <- region(s3, row.location, local),
-         {:ok, _} <- Format.check_header({:binary, local}, passphrase: pw),
-         :ok <- if(level == "full", do: processed(s3, row.location, local), else: :ok),
-         do: :ok
+         {:ok, _} <- Format.check_header({:binary, local}, passphrase: pw) do
+      if level == "full", do: processed(s3, row.location, local), else: :ok
+    end
   end
 
   defp head(s3, key, size) do
@@ -254,6 +258,7 @@ defmodule Ket.Backups.Lifecycle do
        )}
 
   # a remote file is read through a staging copy for full and deep checks (the reader works on files)
+  # sobelow_skip ["Traversal.FileModule"]
   defp with_file(row, level, opts, fun) do
     cond do
       Destination.local?(row.destination) ->
@@ -304,7 +309,7 @@ defmodule Ket.Backups.Lifecycle do
     if newest,
       do:
         {:ok, _} =
-          Oban.insert(Ket.Backups.Jobs.Verify.new(%{"backup_id" => newest.id, "level" => "deep"}))
+          Oban.insert(Verify.new(%{"backup_id" => newest.id, "level" => "deep"}))
 
     :ok
   end
@@ -430,7 +435,7 @@ defmodule Ket.Backups.Lifecycle do
 
   defp parse_time(s) do
     case DateTime.from_iso8601(s) do
-      {:ok, t, _} -> t
+      {:ok, t, _} -> DateTime.add(t, 0, :microsecond)
       _ -> nil
     end
   end

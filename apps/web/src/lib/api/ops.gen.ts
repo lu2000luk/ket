@@ -219,6 +219,21 @@ export const OPS = {
   "audit.export": ["GET", "/orgs/{org_id}/audit/export", "Export the audit log"],
   "audit.list": ["GET", "/orgs/{org_id}/audit", "List the audit log"],
   "audit.verify": ["GET", "/orgs/{org_id}/audit/verify", "Verify the audit log's integrity"],
+  "backup_plans.create": ["POST", "/orgs/{org_id}/backup-plans", "Create a backup plan"],
+  "backup_plans.delete": ["DELETE", "/orgs/{org_id}/backup-plans/{plan_id}", "Delete a backup plan"],
+  "backup_plans.get": ["GET", "/orgs/{org_id}/backup-plans/{plan_id}", "Get a backup plan"],
+  "backup_plans.list": ["GET", "/orgs/{org_id}/backup-plans", "List backup plans"],
+  "backup_plans.rescan": ["POST", "/orgs/{org_id}/backup-plans/{plan_id}/rescan", "Rescan a plan's destination"],
+  "backup_plans.run_now": ["POST", "/orgs/{org_id}/backup-plans/{plan_id}/run", "Run a backup plan now"],
+  "backup_plans.update": ["PATCH", "/orgs/{org_id}/backup-plans/{plan_id}", "Update a backup plan"],
+  "backups.create": ["POST", "/orgs/{org_id}/backups", "Start a backup of the instance, an org, a project or an environment"],
+  "backups.delete": ["DELETE", "/orgs/{org_id}/backups/{backup_id}", "Delete a backup"],
+  "backups.download": ["POST", "/orgs/{org_id}/backups/{backup_id}/download", "Get a download link for a backup"],
+  "backups.get": ["GET", "/orgs/{org_id}/backups/{backup_id}", "Get a backup"],
+  "backups.inspect": ["GET", "/orgs/{org_id}/backups/{backup_id}/header", "Read a backup's header from its file"],
+  "backups.list": ["GET", "/orgs/{org_id}/backups", "List backups"],
+  "backups.upload_url": ["POST", "/orgs/{org_id}/backups/uploads", "Get an upload link for a backup file"],
+  "backups.verify": ["POST", "/orgs/{org_id}/backups/{backup_id}/verify", "Verify a backup"],
   "behavior_spaces.clusters": ["GET", "/environments/{env_id}/behavior_spaces/{id}/clusters", "Describe a behavior space's clusters"],
   "behavior_spaces.create": ["POST", "/projects/{project_id}/behavior_spaces", "Create a behavior space"],
   "behavior_spaces.delete": ["DELETE", "/projects/{project_id}/behavior_spaces/{id}", "Delete a behavior space"],
@@ -749,4 +764,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;

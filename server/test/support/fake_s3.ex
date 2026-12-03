@@ -75,8 +75,8 @@ defmodule Ket.Test.FakeS3 do
 
   def call(conn, agent) do
     conn = fetch_query_params(conn)
-    {:ok, body} = read_all(conn, [])
-    conn = %{conn | assigns: Map.put(conn.assigns, :body, body)}
+    {:ok, body, conn} = read_all(conn, [])
+    conn = assign(conn, :body, body)
     st = Agent.get(agent, & &1)
 
     case conn.path_info do
@@ -88,7 +88,7 @@ defmodule Ket.Test.FakeS3 do
 
   defp read_all(conn, acc) do
     case read_body(conn, length: 8_000_000) do
-      {:ok, d, _} -> {:ok, IO.iodata_to_binary([acc, d])}
+      {:ok, d, conn} -> {:ok, IO.iodata_to_binary([acc, d]), conn}
       {:more, d, conn} -> read_all(conn, [acc, d])
     end
   end

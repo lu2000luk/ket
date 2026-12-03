@@ -2499,6 +2499,170 @@
         "x-struct": "Elixir.Ket.Ops.Flags.List.Output",
         "x-validate": null
       },
+      "Backup": {
+        "properties": {
+          "consistency": {
+            "description": "strict or fuzzy (13 §4)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cut_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "header": {
+            "additionalProperties": true,
+            "description": "the file's public header (hashes, compression, encryption recipients without keys, contents)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`bkp_…`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "location": {
+            "description": "file name or path of the .ketbak file",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plan_id": {
+            "description": "`bpl_…`, null for ad-hoc backups",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "processed_bytes": {
+            "description": "file body size as stored",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "raw_bytes": {
+            "description": "payload size before compression",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "instance",
+              "org",
+              "project",
+              "env"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "manual, schedule, pre_restore, cli, upload or discovered",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "running, uploading, verifying, ok, ok_with_warnings, failed, cancelled, expired (retention or download TTL) or deleted",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verify_level": {
+            "description": "header, full or deep",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verify_status": {
+            "description": "ok, failed or no_key",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "status",
+          "destination",
+          "started_at",
+          "created_by"
+        ],
+        "title": "Backup",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Backups.Create.Output",
+        "x-validate": null
+      },
       "ExperimentsResultsOutput": {
         "properties": {
           "next": {
@@ -4395,6 +4559,194 @@
         "x-struct": "Elixir.Ket.Ops.Groups.UpdateType.Output",
         "x-validate": null
       },
+      "BackupPlan": {
+        "properties": {
+          "compression": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "download_ttl_h": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "encryption": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`bpl_…`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "include": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_backup": {
+            "description": "the plan's newest backup",
+            "nullable": true,
+            "properties": {
+              "finished_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "processed_bytes": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "started_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_run_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_verify_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "passphrase_set": {
+            "description": "a passphrase is stored (never returned)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "retention": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "instance",
+              "org",
+              "project",
+              "env"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verify": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "destination",
+          "encryption",
+          "enabled",
+          "timezone"
+        ],
+        "title": "BackupPlan",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BackupPlans.Get.Output",
+        "x-validate": null
+      },
       "IncomingWebhooksDeliveriesOutput": {
         "description": "{deliveries: [{id, status, reason, ip, body_bytes, job_id, replay_of, received_at}]}",
         "properties": {},
@@ -5375,6 +5727,193 @@
         "title": "SharesCreateOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Shares.Create.Output",
+        "x-validate": null
+      },
+      "BackupsListOutput": {
+        "properties": {
+          "backups": {
+            "items": {
+              "properties": {
+                "consistency": {
+                  "description": "strict or fuzzy (13 §4)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cut_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "destination": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "finished_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "header": {
+                  "additionalProperties": true,
+                  "description": "the file's public header (hashes, compression, encryption recipients without keys, contents)",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "`bkp_…`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "location": {
+                  "description": "file name or path of the .ketbak file",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "org_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "plan_id": {
+                  "description": "`bpl_…`, null for ad-hoc backups",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "processed_bytes": {
+                  "description": "file body size as stored",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "raw_bytes": {
+                  "description": "payload size before compression",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scope": {
+                  "enum": [
+                    "instance",
+                    "org",
+                    "project",
+                    "env"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "manual, schedule, pre_restore, cli, upload or discovered",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "started_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "running, uploading, verifying, ok, ok_with_warnings, failed, cancelled, expired (retention or download TTL) or deleted",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verified_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verify_level": {
+                  "description": "header, full or deep",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verify_status": {
+                  "description": "ok, failed or no_key",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "id",
+                "scope",
+                "status",
+                "destination",
+                "started_at",
+                "created_by"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "backups",
+          "next"
+        ],
+        "title": "BackupsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Backups.List.Output",
         "x-validate": null
       },
       "ArtifactsListOutput": {
@@ -11447,6 +11986,37 @@
         "title": "IncomingWebhooksReplayOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Replay.Output",
+        "x-validate": null
+      },
+      "BackupPlansRescanOutput": {
+        "properties": {
+          "added": {
+            "description": "files the catalog did not know (source discovered)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "description": ".ketbak files at the destination",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "skipped": {
+            "description": "files whose header could not be read",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "files",
+          "added",
+          "skipped"
+        ],
+        "title": "BackupPlansRescanOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BackupPlans.Rescan.Output",
         "x-validate": null
       },
       "CompliancePrivacyNoticeOutput": {
@@ -20564,6 +21134,217 @@
         "x-struct": "Elixir.Ket.Ops.AI.Files.List.Output",
         "x-validate": null
       },
+      "BackupPlansListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plans": {
+            "items": {
+              "properties": {
+                "compression": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "destination": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "download_ttl_h": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "encryption": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "`bpl_…`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "include": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_backup": {
+                  "description": "the plan's newest backup",
+                  "nullable": true,
+                  "properties": {
+                    "finished_at": {
+                      "format": "date-time",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "id": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "processed_bytes": {
+                      "nullable": true,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "started_at": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "status": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "next_run_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "next_verify_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "org_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "passphrase_set": {
+                  "description": "a passphrase is stored (never returned)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "retention": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "schedule": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scope": {
+                  "enum": [
+                    "instance",
+                    "org",
+                    "project",
+                    "env"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "timezone": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "verify": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "scope",
+                "destination",
+                "encryption",
+                "enabled",
+                "timezone"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "plans",
+          "next"
+        ],
+        "title": "BackupPlansListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BackupPlans.List.Output",
+        "x-validate": null
+      },
       "CrashAlertRule": {
         "properties": {
           "action_interval_s": {
@@ -22271,6 +23052,42 @@
         "x-struct": "Elixir.Ket.Ops.Digests.List.Output",
         "x-validate": null
       },
+      "BackupsUploadUrlOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_chunk_bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upload_id": {
+            "description": "`upl_…`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "url",
+          "upload_id",
+          "max_chunk_bytes",
+          "expires_at"
+        ],
+        "title": "BackupsUploadUrlOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Backups.UploadUrl.Output",
+        "x-validate": null
+      },
       "CrashIssueActivity": {
         "properties": {
           "actor_id": {
@@ -22316,6 +23133,43 @@
         "title": "CrashIssueActivity",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Issues.Activity",
+        "x-validate": null
+      },
+      "BackupsDownloadOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filename": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size": {
+            "description": "bytes",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "GET it (Range resumes a broken download)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "url",
+          "filename",
+          "expires_at"
+        ],
+        "title": "BackupsDownloadOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Backups.Download.Output",
         "x-validate": null
       },
       "ActionProposal": {
@@ -30938,6 +31792,42 @@
         "title": "ScriptsScratchRun",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.ScratchRun.Output",
+        "x-validate": null
+      },
+      "BackupsInspectOutput": {
+        "properties": {
+          "auth": {
+            "description": "verified (MAC checked), unverified (no key at hand) or unauthenticated",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "format_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "header": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "format_version",
+          "header",
+          "auth"
+        ],
+        "title": "BackupsInspectOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Backups.Inspect.Output",
         "x-validate": null
       },
       "ExportRun": {
@@ -39796,6 +40686,155 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/backups/{backup_id}/verify": {
+      "post": {
+        "callbacks": {},
+        "description": "Verifies a finished backup and records the result on its catalog row (verified_at, verify_level,\nverify_status ok, failed or no_key; a failure also sends backup.verify_failed). header (now): the plaintext\nheader and its MAC. full (queued): also processedHash over the stored body, no key needed. deep (queued): also\ndecrypts and decompresses everything and checks rawHash, every entry and the manifest, writing nothing; a\npassphrase-only file needs its plan's stored passphrase. Poll backups.get for queued levels.\n",
+        "operationId": "backups.verify",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bkp_…`",
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "description": "`bkp_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "level": {
+                    "description": "header (default, now), full or deep (queued)",
+                    "enum": [
+                      "header",
+                      "full",
+                      "deep"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "passphrase": {
+                    "description": "header: checks the MAC of a passphrase-only file",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Backups.Verify.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a full read-back check, queued",
+                    "value": {
+                      "consistency": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": null,
+                      "destination": {
+                        "kind": "staging"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "plan_id": null,
+                      "processed_bytes": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "raw_bytes": null,
+                      "scope": "env",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "ok",
+                      "verified_at": null,
+                      "verify_level": null,
+                      "verify_status": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Verify a backup"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Verify a backup",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "level": "deep",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a full read-back check, queued"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/api/v1/environments/{env_id}/export_destinations/{id}": {
       "delete": {
         "callbacks": {},
@@ -44165,6 +45204,586 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/backup-plans": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's backup plans by name, `limit` per page (pass `next` as `after`): scope, destination (staging,\ndownload, local or an s3/r2/hf_bucket integration), contents, compression, encryption (whether a passphrase is\nstored, never the passphrase), cron schedule with the next run and the next deep verification, GFS retention,\nand the newest backup. Filters: scope, for_project_id, for_env_id.\n",
+        "operationId": "backup_plans.list",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only plans of this environment",
+            "in": "query",
+            "name": "for_env_id",
+            "required": false,
+            "schema": {
+              "description": "only plans of this environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only plans of this project",
+            "in": "query",
+            "name": "for_project_id",
+            "required": false,
+            "schema": {
+              "description": "only plans of this project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "instance",
+                "org",
+                "project",
+                "env"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every plan",
+                    "value": {
+                      "next": null,
+                      "plans": [
+                        {
+                          "compression": {
+                            "algo": "zstd",
+                            "level": 3
+                          },
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "destination": {
+                            "integration_id": "backups-r2",
+                            "kind": "integration"
+                          },
+                          "download_ttl_h": 24,
+                          "enabled": true,
+                          "encryption": "keyring",
+                          "env_id": null,
+                          "id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                          "include": {
+                            "analytics": "logical",
+                            "keyring": false,
+                            "objects": true,
+                            "request_traces": false
+                          },
+                          "inserted_at": "2026-12-01T10:00:00.000000Z",
+                          "last_backup": null,
+                          "name": "Nightly instance backup",
+                          "next_run_at": "2026-12-02T02:00:00.000000Z",
+                          "next_verify_at": "2026-12-06T04:00:00.000000Z",
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "passphrase_set": false,
+                          "project_id": null,
+                          "retention": {
+                            "daily": 7,
+                            "include_manual": false,
+                            "keep_last": 3,
+                            "monthly": 6,
+                            "weekly": 4,
+                            "yearly": 0
+                          },
+                          "schedule": "0 2 * * *",
+                          "scope": "instance",
+                          "timezone": "Etc/UTC",
+                          "updated_at": "2026-12-01T10:00:00.000000Z",
+                          "verify": {
+                            "after_upload": "header",
+                            "deep_cron": "0 4 * * 0"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlansListOutput"
+                }
+              }
+            },
+            "description": "List backup plans"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List backup plans",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every plan"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "plans"
+        },
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a backup plan for the instance, an org, a project or an environment: destination (an s3, r2 or\nhf_bucket integration, download, local, staging), contents (analytics logical/native/skip, objects, request\ntraces, keyring), compression (zstd 3 default), encryption (keyring default; a passphrase is stored wrapped by\nthe keyring/KMS and is required for a scheduled passphrase plan), schedule (5-field cron in timezone; omit for\nmanual runs), retention (GFS: keep_last 3, daily 7, weekly 4, monthly 6, yearly 0 by default; never applied\nafter a failed run), verification (after_upload header|full|none, weekly deep_cron) and download_ttl_h.\nInstance scope and local destinations need instance admin. Run it with backup_plans.run_now.\n",
+        "operationId": "backup_plans.create",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "compression": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "algo": {
+                        "enum": [
+                          "zstd",
+                          "gzip",
+                          "none"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "level": {
+                        "description": "zstd 1-19, gzip 1-9",
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "integration_id": {
+                        "description": "integration: the install (`int_…` or name)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "description": "staging (node, kept), download (node, deleted after download_ttl_h), local (a directory on the node, instance admin) or integration (an s3, r2 or hf_bucket install)",
+                        "enum": [
+                          "staging",
+                          "download",
+                          "local",
+                          "integration"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "path": {
+                        "description": "local: an absolute directory on the node",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prefix": {
+                        "description": "integration: a folder under the install's prefix",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "download_ttl_h": {
+                    "maximum": 720,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "encryption": {
+                    "enum": [
+                      "none",
+                      "keyring",
+                      "passphrase",
+                      "keyring+passphrase"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "analytics": {
+                        "enum": [
+                          "logical",
+                          "native",
+                          "skip"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "keyring": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "objects": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "request_traces": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "passphrase": {
+                    "description": "stored wrapped by the keyring/KMS; needed by scheduled passphrase plans",
+                    "minLength": 12,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "retention": {
+                    "additionalProperties": false,
+                    "description": "GFS: newest keep_last, plus the newest per day/ISO week/month/year for that many",
+                    "properties": {
+                      "daily": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "include_manual": {
+                        "description": "manual runs count too (default false)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "keep_last": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "monthly": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "weekly": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "yearly": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "description": "5-field cron in timezone; empty = manual only",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "enum": [
+                      "instance",
+                      "org",
+                      "project",
+                      "env"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA name, default UTC",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "verify": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "after_upload": {
+                        "enum": [
+                          "none",
+                          "header",
+                          "full"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "deep_cron": {
+                        "description": "weekly deep check; empty = off",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "scope",
+                  "name",
+                  "destination"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.BackupPlans.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "nightly to an R2 bucket, keyring-encrypted, default retention",
+                    "value": {
+                      "compression": {
+                        "algo": "zstd",
+                        "level": 3
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "integration_id": "backups-r2",
+                        "kind": "integration"
+                      },
+                      "download_ttl_h": 24,
+                      "enabled": true,
+                      "encryption": "keyring",
+                      "env_id": null,
+                      "id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "include": {
+                        "analytics": "logical",
+                        "keyring": false,
+                        "objects": true,
+                        "request_traces": false
+                      },
+                      "inserted_at": "2026-12-01T10:00:00.000000Z",
+                      "last_backup": null,
+                      "name": "Nightly instance backup",
+                      "next_run_at": "2026-12-02T02:00:00.000000Z",
+                      "next_verify_at": "2026-12-06T04:00:00.000000Z",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "passphrase_set": false,
+                      "project_id": null,
+                      "retention": {
+                        "daily": 7,
+                        "include_manual": false,
+                        "keep_last": 3,
+                        "monthly": 6,
+                        "weekly": 4,
+                        "yearly": 0
+                      },
+                      "schedule": "0 2 * * *",
+                      "scope": "instance",
+                      "timezone": "Etc/UTC",
+                      "updated_at": "2026-12-01T10:00:00.000000Z",
+                      "verify": {
+                        "after_upload": "header",
+                        "deep_cron": "0 4 * * 0"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            },
+            "description": "Create a backup plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a backup plan",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "destination": {
+                "integration_id": "backups-r2",
+                "kind": "integration"
+              },
+              "name": "Nightly instance backup",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "schedule": "0 2 * * *",
+              "scope": "instance"
+            },
+            "note": "nightly to an R2 bucket, keyring-encrypted, default retention"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks/event-types": {
       "get": {
         "callbacks": {},
@@ -44608,6 +46227,638 @@
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/backup-plans/{plan_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a backup plan: it stops running. Its backups stay in the catalog and at their destination (delete them\nwith backups.delete).\n",
+        "operationId": "backup_plans.delete",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bpl_…`",
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "description": "`bpl_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "retire a plan",
+                    "value": {
+                      "compression": {
+                        "algo": "zstd",
+                        "level": 3
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "integration_id": "backups-r2",
+                        "kind": "integration"
+                      },
+                      "download_ttl_h": 24,
+                      "enabled": false,
+                      "encryption": "keyring",
+                      "env_id": null,
+                      "id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "include": {
+                        "analytics": "logical",
+                        "keyring": false,
+                        "objects": true,
+                        "request_traces": false
+                      },
+                      "inserted_at": "2026-12-01T10:00:00.000000Z",
+                      "last_backup": null,
+                      "name": "Nightly instance backup",
+                      "next_run_at": "2026-12-02T02:00:00.000000Z",
+                      "next_verify_at": "2026-12-06T04:00:00.000000Z",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "passphrase_set": false,
+                      "project_id": null,
+                      "retention": {
+                        "daily": 7,
+                        "include_manual": false,
+                        "keep_last": 3,
+                        "monthly": 6,
+                        "weekly": 4,
+                        "yearly": 0
+                      },
+                      "schedule": "0 2 * * *",
+                      "scope": "instance",
+                      "timezone": "Etc/UTC",
+                      "updated_at": "2026-12-01T10:00:00.000000Z",
+                      "verify": {
+                        "after_upload": "header",
+                        "deep_cron": "0 4 * * 0"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            },
+            "description": "Delete a backup plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a backup plan",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab"
+            },
+            "note": "retire a plan"
+          }
+        ],
+        "x-ket-permission": "backups:delete",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One backup plan: scope, destination, contents, compression, encryption (passphrase_set says whether one is\nstored), schedule and time zone with the next run, retention, verification with the next deep check, the\ndownload TTL, enabled, and the newest backup.\n",
+        "operationId": "backup_plans.get",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bpl_…`",
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "description": "`bpl_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a nightly plan to R2",
+                    "value": {
+                      "compression": {
+                        "algo": "zstd",
+                        "level": 3
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "integration_id": "backups-r2",
+                        "kind": "integration"
+                      },
+                      "download_ttl_h": 24,
+                      "enabled": true,
+                      "encryption": "keyring",
+                      "env_id": null,
+                      "id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "include": {
+                        "analytics": "logical",
+                        "keyring": false,
+                        "objects": true,
+                        "request_traces": false
+                      },
+                      "inserted_at": "2026-12-01T10:00:00.000000Z",
+                      "last_backup": null,
+                      "name": "Nightly instance backup",
+                      "next_run_at": "2026-12-02T02:00:00.000000Z",
+                      "next_verify_at": "2026-12-06T04:00:00.000000Z",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "passphrase_set": false,
+                      "project_id": null,
+                      "retention": {
+                        "daily": 7,
+                        "include_manual": false,
+                        "keep_last": 3,
+                        "monthly": 6,
+                        "weekly": 4,
+                        "yearly": 0
+                      },
+                      "schedule": "0 2 * * *",
+                      "scope": "instance",
+                      "timezone": "Etc/UTC",
+                      "updated_at": "2026-12-01T10:00:00.000000Z",
+                      "verify": {
+                        "after_upload": "header",
+                        "deep_cron": "0 4 * * 0"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            },
+            "description": "Get a backup plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a backup plan",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab"
+            },
+            "note": "a nightly plan to R2"
+          }
+        ],
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a backup plan: only the fields given (name, destination, include, compression, encryption, passphrase,\nschedule, timezone, retention, verify, download_ttl_h, enabled). An empty schedule makes it manual only. A new\npassphrase replaces the stored one; switching to an encryption without a passphrase drops it. The next run and\ndeep verification are recomputed. Backups already made are not changed.\n",
+        "operationId": "backup_plans.update",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bpl_…`",
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "description": "`bpl_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "compression": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "algo": {
+                        "enum": [
+                          "zstd",
+                          "gzip",
+                          "none"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "level": {
+                        "description": "zstd 1-19, gzip 1-9",
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "integration_id": {
+                        "description": "integration: the install (`int_…` or name)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "description": "staging (node, kept), download (node, deleted after download_ttl_h), local (a directory on the node, instance admin) or integration (an s3, r2 or hf_bucket install)",
+                        "enum": [
+                          "staging",
+                          "download",
+                          "local",
+                          "integration"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "path": {
+                        "description": "local: an absolute directory on the node",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prefix": {
+                        "description": "integration: a folder under the install's prefix",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "download_ttl_h": {
+                    "maximum": 720,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "encryption": {
+                    "enum": [
+                      "none",
+                      "keyring",
+                      "passphrase",
+                      "keyring+passphrase"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "analytics": {
+                        "enum": [
+                          "logical",
+                          "native",
+                          "skip"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "keyring": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "objects": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "request_traces": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "passphrase": {
+                    "description": "stored wrapped by the keyring/KMS; needed by scheduled passphrase plans",
+                    "minLength": 12,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "retention": {
+                    "additionalProperties": false,
+                    "description": "GFS: newest keep_last, plus the newest per day/ISO week/month/year for that many",
+                    "properties": {
+                      "daily": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "include_manual": {
+                        "description": "manual runs count too (default false)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "keep_last": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "monthly": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "weekly": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "yearly": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "description": "5-field cron in timezone; empty = manual only",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA name, default UTC",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "verify": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "after_upload": {
+                        "enum": [
+                          "none",
+                          "header",
+                          "full"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "deep_cron": {
+                        "description": "weekly deep check; empty = off",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.BackupPlans.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep two weeks of dailies",
+                    "value": {
+                      "compression": {
+                        "algo": "zstd",
+                        "level": 3
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "destination": {
+                        "integration_id": "backups-r2",
+                        "kind": "integration"
+                      },
+                      "download_ttl_h": 24,
+                      "enabled": true,
+                      "encryption": "keyring",
+                      "env_id": null,
+                      "id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "include": {
+                        "analytics": "logical",
+                        "keyring": false,
+                        "objects": true,
+                        "request_traces": false
+                      },
+                      "inserted_at": "2026-12-01T10:00:00.000000Z",
+                      "last_backup": null,
+                      "name": "Nightly instance backup",
+                      "next_run_at": "2026-12-02T02:00:00.000000Z",
+                      "next_verify_at": "2026-12-06T04:00:00.000000Z",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "passphrase_set": false,
+                      "project_id": null,
+                      "retention": {
+                        "daily": 14,
+                        "include_manual": false,
+                        "keep_last": 3,
+                        "monthly": 6,
+                        "weekly": 4,
+                        "yearly": 0
+                      },
+                      "schedule": "0 2 * * *",
+                      "scope": "instance",
+                      "timezone": "Etc/UTC",
+                      "updated_at": "2026-12-01T10:00:00.000000Z",
+                      "verify": {
+                        "after_upload": "header",
+                        "deep_cron": "0 4 * * 0"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            },
+            "description": "Update a backup plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a backup plan",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "retention": {
+                "daily": 14
+              }
+            },
+            "note": "keep two weeks of dailies"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/copy": {
@@ -60537,6 +62788,504 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/backups": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's backup catalog, newest first, `limit` per page (pass `next` as `after`): every backup Ket made of the\ninstance, the org, its projects and environments, with its status (running, ok, ok_with_warnings, failed),\ndestination and file location, sizes raw and as stored, consistency (strict or fuzzy) and cut time, and the\nfile's public header, its plan and verification state. Filters: scope, status, for_env_id, plan_id. Never\nreturns keys or passphrases.\n",
+        "operationId": "backups.list",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only backups of this environment",
+            "in": "query",
+            "name": "for_env_id",
+            "required": false,
+            "schema": {
+              "description": "only backups of this environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only backups of this plan (`bpl_…`)",
+            "in": "query",
+            "name": "plan_id",
+            "required": false,
+            "schema": {
+              "description": "only backups of this plan (`bpl_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "instance",
+                "org",
+                "project",
+                "env"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "e.g. ok, failed, running",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "description": "e.g. ok, failed, running",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "finished backups",
+                    "value": {
+                      "backups": [
+                        {
+                          "consistency": null,
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "cut_at": null,
+                          "destination": {
+                            "kind": "staging"
+                          },
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "error": null,
+                          "finished_at": null,
+                          "header": null,
+                          "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                          "location": null,
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "plan_id": null,
+                          "processed_bytes": null,
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "raw_bytes": null,
+                          "scope": "env",
+                          "source": "manual",
+                          "started_at": "2026-12-01T02:00:00.000000Z",
+                          "status": "ok",
+                          "verified_at": null,
+                          "verify_level": null,
+                          "verify_status": null
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsListOutput"
+                }
+              }
+            },
+            "description": "List backups"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List backups",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "status": "ok"
+            },
+            "note": "finished backups"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "backups"
+        },
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Starts a full backup of a scope into one self-describing .ketbak file and returns its catalog row (status\nrunning; poll backups.get). The file holds the app database read in one snapshot (cutAt), the analytics data\n(logical rows, or a native ClickHouse/Doris snapshot for instance scope), git data, stored objects as stored\n(sealed ones stay sealed), the redacted config (instance scope) and, on request, the keyring. Secrets stay\nwrapped by the keyring or KMS. Compression zstd/gzip/none; encryption keyring, passphrase or both (none is\nallowed). Destination: the node's staging directory, a download file (backups.download), a local directory\n(instance admin) or an s3, r2 or hf_bucket integration. One backup runs at a time (conflict otherwise).\nInstance scope needs instance admin. Plans (backup_plans.*) schedule backups.\n",
+        "operationId": "backups.create",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "compression": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "algo": {
+                        "description": "default zstd",
+                        "enum": [
+                          "zstd",
+                          "gzip",
+                          "none"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "level": {
+                        "description": "zstd 1-19 (default 3), gzip 1-9 (default 6)",
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "integration_id": {
+                        "description": "integration: the install (`int_…` or name)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "description": "staging (node, kept), download (node, deleted after download_ttl_h), local (a directory on the node, instance admin) or integration (an s3, r2 or hf_bucket install)",
+                        "enum": [
+                          "staging",
+                          "download",
+                          "local",
+                          "integration"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "path": {
+                        "description": "local: an absolute directory on the node",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prefix": {
+                        "description": "integration: a folder under the install's prefix",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "encryption": {
+                    "description": "default keyring when a keyring or KMS is configured, else none",
+                    "enum": [
+                      "none",
+                      "keyring",
+                      "passphrase",
+                      "keyring+passphrase"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "analytics": {
+                        "description": "default logical; native: instance scope on ClickHouse/Doris",
+                        "enum": [
+                          "logical",
+                          "native",
+                          "skip"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "keyring": {
+                        "description": "put the encryption keyring inside the file (needs a passphrase recipient)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "objects": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "request_traces": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "passphrase": {
+                    "description": "for a passphrase recipient",
+                    "minLength": 12,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "instance needs instance admin; project needs project_id, env needs env_id",
+                    "enum": [
+                      "instance",
+                      "org",
+                      "project",
+                      "env"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "scope"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Backups.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an environment, keyring-encrypted, zstd 3, into staging",
+                    "value": {
+                      "consistency": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": null,
+                      "destination": {
+                        "kind": "staging"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": null,
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "plan_id": null,
+                      "processed_bytes": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "raw_bytes": null,
+                      "scope": "env",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "running",
+                      "verified_at": null,
+                      "verify_level": null,
+                      "verify_status": null
+                    }
+                  },
+                  "example2": {
+                    "summary": "the whole instance to a mounted volume, openable by the keyring or the passphrase",
+                    "value": {
+                      "consistency": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": null,
+                      "destination": {
+                        "kind": "local",
+                        "path": "/mnt/backups"
+                      },
+                      "env_id": null,
+                      "error": null,
+                      "finished_at": null,
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": null,
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "plan_id": null,
+                      "processed_bytes": null,
+                      "project_id": null,
+                      "raw_bytes": null,
+                      "scope": "instance",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "running",
+                      "verified_at": null,
+                      "verify_level": null,
+                      "verify_status": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Start a backup of the instance, an org, a project or an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start a backup of the instance, an org, a project or an environment",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "scope": "env"
+            },
+            "note": "an environment, keyring-encrypted, zstd 3, into staging"
+          },
+          {
+            "input": {
+              "destination": {
+                "kind": "local",
+                "path": "/mnt/backups"
+              },
+              "encryption": "keyring+passphrase",
+              "include": {
+                "analytics": "logical",
+                "keyring": false
+              },
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "passphrase": "correct horse battery staple",
+              "scope": "instance"
+            },
+            "note": "the whole instance to a mounted volume, openable by the keyring or the passphrase"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/api/v1/projects/{project_id}/ai/search-providers/{slug}": {
       "delete": {
         "callbacks": {},
@@ -63546,6 +66295,99 @@
         ],
         "x-ket-permission": "compliance:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/backup-plans/{plan_id}/rescan": {
+      "post": {
+        "callbacks": {},
+        "description": "Lists the plan's integration destination and adds every .ketbak file the catalog does not know as a backup\nwith source discovered (its header read from the file, no key needed): after a restore into a new instance, or\nfor files copied there by hand. Files whose header cannot be read are counted as skipped.\n",
+        "operationId": "backup_plans.rescan",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bpl_…`",
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "description": "`bpl_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "rebuild the catalog after moving instances",
+                    "value": {
+                      "added": 2,
+                      "files": 14,
+                      "skipped": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlansRescanOutput"
+                }
+              }
+            },
+            "description": "Rescan a plan's destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rescan a plan's destination",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab"
+            },
+            "note": "rebuild the catalog after moving instances"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
     },
@@ -74410,6 +77252,145 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/backup-plans/{plan_id}/run": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts a backup of the plan now (source manual, also when the plan is disabled) and returns its catalog row\n(status running; poll backups.get). It goes to the plan's destination, is verified after upload and counts\nfor retention when the plan's retention includes manual runs. One backup runs at a time (conflict otherwise).\n",
+        "operationId": "backup_plans.run_now",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bpl_…`",
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "description": "`bpl_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "passphrase": {
+                    "description": "for a passphrase plan that stores none",
+                    "minLength": 12,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.BackupPlans.RunNow.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an extra backup before an upgrade",
+                    "value": {
+                      "consistency": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": null,
+                      "destination": {
+                        "integration_id": "backups-r2",
+                        "kind": "integration"
+                      },
+                      "env_id": null,
+                      "error": null,
+                      "finished_at": null,
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": null,
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "plan_id": null,
+                      "processed_bytes": null,
+                      "project_id": null,
+                      "raw_bytes": null,
+                      "scope": "instance",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "running",
+                      "verified_at": null,
+                      "verify_level": null,
+                      "verify_status": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Run a backup plan now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a backup plan now",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab"
+            },
+            "note": "an extra backup before an upgrade"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/events": {
@@ -89909,6 +92890,105 @@
         ],
         "x-ket-permission": "integrations:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/backups/{backup_id}/header": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the plaintext header region of a backup's stored file (the node or a ranged GET from the bucket) without\ndecrypting anything: format version, processedHash, rawHash, compression, encryption recipients (no wrapped\nkeys), scope, schema versions and contents. auth says whether the header MAC was checked with the keyring.\n",
+        "operationId": "backups.inspect",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bkp_…`",
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "description": "`bkp_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "check what a file holds before restoring it",
+                    "value": {
+                      "auth": "verified",
+                      "format_version": 1,
+                      "header": {
+                        "compression": {
+                          "compAlgo": "zstd",
+                          "compLevel": 3,
+                          "compressed": true
+                        },
+                        "encrypted": true,
+                        "formatVersion": 1
+                      },
+                      "reason": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsInspectOutput"
+                }
+              }
+            },
+            "description": "Read a backup's header from its file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a backup's header from its file",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "check what a file holds before restoring it"
+          }
+        ],
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "org"
       }
     },
@@ -105654,6 +108734,89 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/backups/uploads": {
+      "post": {
+        "callbacks": {},
+        "description": "A presigned URL (valid 24 hours) to upload a .ketbak file, e.g. to restore it here. PUT it in chunks of at most\nmax_chunk_bytes with Content-Range: bytes <first>-<last>/<total>, each starting where the previous ended (308\nanswers with Range and received); after an interruption, PUT an empty body with Content-Range: bytes */<total>\nto learn how much arrived and continue from there. The last chunk checks the file (magic, version, header,\nprocessedHash) and answers 201 with the backup_id of its new catalog row (source upload). Needs data:export.\n",
+        "operationId": "backups.upload_url",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "bring a backup file from another instance",
+                    "value": {
+                      "expires_at": "2026-12-02T10:00:00Z",
+                      "max_chunk_bytes": 67108864,
+                      "upload_id": "upl_6f1d0c9a8b7e6d5c4b3a2918",
+                      "url": "https://ket.example.com/api/v1/uploads/eyJr.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsUploadUrlOutput"
+                }
+              }
+            },
+            "description": "Get an upload link for a backup file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an upload link for a backup file",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "bring a backup file from another instance"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/api/v1/orgs/{org_id}/audit": {
       "get": {
         "callbacks": {},
@@ -112023,6 +115186,228 @@
         "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/backups/{backup_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a backup's file from its destination (the node or the bucket) and marks its catalog row deleted. A\nrunning backup cannot be deleted. There is no undo: the file is gone.\n",
+        "operationId": "backups.delete",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bkp_…`",
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "description": "`bkp_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "drop an old manual backup",
+                    "value": {
+                      "consistency": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": null,
+                      "destination": {
+                        "kind": "staging"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "plan_id": null,
+                      "processed_bytes": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "raw_bytes": null,
+                      "scope": "env",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "deleted",
+                      "verified_at": null,
+                      "verify_level": null,
+                      "verify_status": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Delete a backup"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a backup",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "drop an old manual backup"
+          }
+        ],
+        "x-ket-permission": "backups:delete",
+        "x-ket-risk": "irreversible",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One backup of the catalog: scope, status, destination and location, sizes raw and as stored, processedHash and\nrawHash in the header, compression and encryption settings (recipients without their wrapped keys), the counts\nper source (app DB tables and rows, analytics, git, objects with missing ones) and the consistency with its cut\ntime. Poll it after backups.create until the status is no longer running.\n",
+        "operationId": "backups.get",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bkp_…`",
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "description": "`bkp_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a finished environment backup",
+                    "value": {
+                      "consistency": "strict",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": "2026-12-01T02:00:01.204000Z",
+                      "destination": {
+                        "kind": "staging"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": "2026-12-01T02:03:07.312000Z",
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "plan_id": null,
+                      "processed_bytes": 18204113,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "raw_bytes": 96112933,
+                      "scope": "env",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "ok",
+                      "verified_at": null,
+                      "verify_level": null,
+                      "verify_status": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Get a backup"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a backup",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a finished environment backup"
+          }
+        ],
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/ai/providers": {
@@ -140478,6 +143863,102 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/backups/{backup_id}/download": {
+      "post": {
+        "callbacks": {},
+        "description": "A presigned URL (valid 1 hour, ask again for a new one) that downloads a finished backup's .ketbak file: from\nthe node for staging, download and local destinations, streamed from the bucket for s3, r2 and hf_bucket ones.\nThe URL supports Range, so a broken download resumes. The file holds all data of its scope (encrypted when the\nbackup is): needs data:export besides backups:write.\n",
+        "operationId": "backups.download",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bkp_…`",
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "description": "`bkp_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "fetch a backup to keep offline",
+                    "value": {
+                      "expires_at": "2026-12-01T11:00:00Z",
+                      "filename": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+                      "size": 18269649,
+                      "url": "https://ket.example.com/api/v1/objects/eyJr.c2ln"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsDownloadOutput"
+                }
+              }
+            },
+            "description": "Get a download link for a backup"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a download link for a backup",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "fetch a backup to keep offline"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/environments/{env_id}/ai/routing-rules/order": {
