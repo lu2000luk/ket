@@ -32,13 +32,18 @@ export interface LogLine {
   attrs?: unknown;
 }
 
-/** One bridge call as the shim saw it (03 §14.2 traces): offsets from the invocation start, in µs. */
+/** One bridge call as the shim saw it (03 §14.2 traces): offsets from the invocation start, in µs. A script's own
+ * `utils.trace` span (13 §23) has `kind: "user"`, its name in `op`, and optional attributes and events. */
 export interface Span {
   op: string;
   start_offset_us: number;
   dur_us: number;
   status: string;
+  kind?: "user";
+  attrs?: TraceAttrs;
+  events?: { name: string; offset_us: number; attrs?: TraceAttrs }[];
 }
+export type TraceAttrs = Record<string, string | number | boolean>;
 
 export const MAX_BATCH = 32;
 const MAX_SPANS = 256;
@@ -46,6 +51,7 @@ const MAX_EFFECTS = 100;
 const MAX_LOG_LINES = 256;
 const MAX_LOG_BYTES = 64 * 1024;
 const MAX_ERRORS = 32;
+const MAX_SPAN_EVENTS = 16;
 const utf8 = new TextEncoder();
 
 export class KetError extends Error {
@@ -100,6 +106,53 @@ export class Inv {
     this.deadline = deadline;
     this.rid = rid;
     this.idempotencyKey = id;
+  }
+
+  /** `utils.trace` spans still running, innermost last: `event` goes to the last one. */
+  private openSpans: Span[] = [];
+
+  /** Times `fn` as a script span of this invocation (13 §23); its status is `error` when `fn` throws. */
+  async userSpan<T>(name: string, fn: () => T | Promise<T>, attrs?: TraceAttrs): Promise<T> {
+    const t0 = performance.now();
+    const s: Span = {
+      op: name,
+      kind: "user",
+      start_offset_us: Math.round((t0 - this.t0) * 1000),
+      dur_us: 0,
+      status: "ok",
+      ...(attrs ? { attrs } : {}),
+    };
+    if (this.spans.length < MAX_SPANS) this.spans.push(s);
+    this.openSpans.push(s);
+    try {
+      return await fn();
+    } catch (e) {
+      s.status = "error";
+      throw e;
+    } finally {
+      s.dur_us = Math.round((performance.now() - t0) * 1000);
+      this.openSpans.splice(this.openSpans.lastIndexOf(s), 1);
+    }
+  }
+
+  /** An event on the innermost open script span; without one, a zero-length span of its own. */
+  userEvent(name: string, attrs?: TraceAttrs): void {
+    const at = Math.round((performance.now() - this.t0) * 1000);
+    const s = this.openSpans[this.openSpans.length - 1];
+    if (s) {
+      s.events ??= [];
+      if (s.events.length < MAX_SPAN_EVENTS)
+        s.events.push({ name, offset_us: at - s.start_offset_us, ...(attrs ? { attrs } : {}) });
+    } else if (this.spans.length < MAX_SPANS) {
+      this.spans.push({
+        op: name,
+        kind: "user",
+        start_offset_us: at,
+        dur_us: 0,
+        status: "ok",
+        ...(attrs ? { attrs } : {}),
+      });
+    }
   }
 
   /** Queue one bridge op. Ops queued in the same microtask turn go out as one `batch` call (DataLoader pattern). */

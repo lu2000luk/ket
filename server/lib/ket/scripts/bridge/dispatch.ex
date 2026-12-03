@@ -55,7 +55,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
 
     :telemetry.span([:ket, :scripts, :bridge, :call], %{op: label}, fn ->
       t0 = System.monotonic_time(:microsecond)
-      result = execute(call, op, args)
+      result = Ket.Trace.child(call[:trace], fn -> execute(call, op, args) end)
       # 03 §6.4: a hook with deps whose call failed (even if the script caught it) is not cached
       if call[:cached] == true and match?({:error, _, _, _}, result),
         do: Registry.count(call.inv, :failed, 1)

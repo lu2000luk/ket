@@ -729,8 +729,14 @@ defmodule Ket.Scripts.Dispatch do
   # :infinity is bounded: Runtime.invoke gives up at the deadline plus its Finch slack
   defp concurrent(handlers, ctx, s) do
     handlers
-    |> Enum.map(fn h -> Task.async(fn -> {h, call(h, ctx, s)} end) end)
+    |> Enum.map(&async_call(&1, ctx, s))
     |> Task.await_many(:infinity)
+  end
+
+  # the request's trace follows each handler into its task (13 §13.2)
+  defp async_call(h, ctx, s) do
+    trace = Ket.Trace.ctx()
+    Task.async(fn -> Ket.Trace.child(trace, fn -> {h, call(h, ctx, s)} end) end)
   end
 
   defp fold(outs, v) do
@@ -760,7 +766,8 @@ defmodule Ket.Scripts.Dispatch do
       })
 
   defp call(h, ctx, s) do
-    case admit(h, ctx, s) do
+    # 13 §15.1 `script.resolve`: the deployment pick (canary, prefilter, sampling, breaker)
+    case Ket.Trace.span("script.resolve", fn -> admit(h, ctx, s) end) do
       # a canary target carries its own version's cache options (03 §6.4)
       {:ok, t} -> cached(Map.merge(h, t[:cache] || %{}), t, ctx, s)
       {:skip, status, t} -> skip(h, t, s, status)
@@ -830,7 +837,8 @@ defmodule Ket.Scripts.Dispatch do
   defp store(_s, _call, _out, _resp), do: :ok
 
   defp failed?(resp, inv) do
-    spans = List.wrap(resp["spans"])
+    # the script's own `utils.trace` spans (13 §23) are not bridge calls
+    spans = resp["spans"] |> List.wrap() |> Enum.reject(&match?(%{"kind" => "user"}, &1))
 
     # the shim keeps at most 256 spans: a call past them is unseen here
     Bridge.failed?(inv) or
@@ -914,12 +922,20 @@ defmodule Ket.Scripts.Dispatch do
     if status == :filtered, do: :filtered, else: {:error, status}
   end
 
+  # 13 §15.1: one `script <slug> <hook>` span per handler run, linked to its invocation record (13 §15.5)
   defp invoke(h, t, ctx, s) do
-    t0 = System.monotonic_time(:microsecond)
-    remaining = s.deadline - now_ms()
-
     # `:inv_id`: a caller that links to the invocation (a dashboard action) names it; one handler per run there
     inv = s.opts[:inv_id] || Ket.ID.generate("inv")
+
+    Ket.Trace.span("script #{h.script} #{s.hook}", fn ->
+      Ket.Trace.link("script_invocation", inv, parent: h[:script_id])
+      run_invoke(h, t, ctx, s, inv)
+    end)
+  end
+
+  defp run_invoke(h, t, ctx, s, inv) do
+    t0 = System.monotonic_time(:microsecond)
+    remaining = s.deadline - now_ms()
 
     {out, resp} =
       cond do
@@ -991,7 +1007,10 @@ defmodule Ket.Scripts.Dispatch do
         idempotency_key: idem,
         app_user: s.user,
         # 03 §6.4: a hook with deps gets read ops only, so a cache hit never skips a side effect
-        cached: is_list(h[:deps])
+        cached: is_list(h[:deps]),
+        # 13 §15.1: bridge ops record their Elixir-side spans (connector checkout/query/decode) into the request's
+        # trace; they are answered before the invocation returns, so the request does not wait for them
+        trace: Ket.Trace.ctx(wait: false)
       })
 
     if elixir?(t) do
@@ -1001,7 +1020,7 @@ defmodule Ket.Scripts.Dispatch do
                deadline_ms: remaining,
                inv: inv,
                load: t[:archive],
-               request_id: s.opts[:request_id],
+               request_id: request_id(s),
                bridge_ctx: Map.put(bridge, :version_key, t.version_key),
                idempotency_key: idem
              )
@@ -1009,7 +1028,7 @@ defmodule Ket.Scripts.Dispatch do
       Runtime.invoke(t.version_key, s.hook, %{v: 1, env: s.env_id, ctx: ctx},
         deadline_ms: remaining,
         inv: inv,
-        request_id: s.opts[:request_id],
+        request_id: request_id(s),
         bridge_ctx: bridge,
         idempotency_key: idem,
         # ctx.config, sent by reference once the process has it (03 §4.3)
@@ -1040,10 +1059,13 @@ defmodule Ket.Scripts.Dispatch do
   # 03 §4.1: effects of a handler that threw are discarded
   defp outcome({:ok, %{"error" => _}}, _s), do: {:error, :error}
 
-  # rule 7: an invalid result fails the handler before its effects reach the call site
+  # rule 7: an invalid result fails the handler before its effects reach the call site; 13 §15.1 `script.result`
+  # (the result against the hook's schema) and `script.validate` (effects against grants and the hook's allowlist)
   defp outcome({:ok, resp}, s) do
-    if Result.valid?(s.v.result_schema, resp["result"]) do
-      with {:ok, effects} <- Effects.apply(s.allowed, resp["effects"] || [], s.sink),
+    if Ket.Trace.span("script.result", fn -> Result.valid?(s.v.result_schema, resp["result"]) end) do
+      apply = fn -> Effects.apply(s.allowed, resp["effects"] || [], s.sink) end
+
+      with {:ok, effects} <- Ket.Trace.span("script.validate", apply),
            do: {:ok, resp["result"], effects}
     else
       {:error, :invalid_result}
@@ -1067,7 +1089,25 @@ defmodule Ket.Scripts.Dispatch do
     free > div(cap, if(class == :background, do: 4, else: 8))
   end
 
+  # the request a handler runs on: the caller's word, else the trace of this process (13 §17.1 reverse link)
+  defp request_id(s), do: s.opts[:request_id] || Ket.Trace.request_id()
+
+  # the 13 §16.2 `scripts.*` variables of the request's trace
+  defp trace_vars(h, s, status, us) do
+    if Ket.Trace.recording() do
+      ids = List.wrap(h[:script_id])
+      Ket.Trace.var_update("scripts.ids", ids, &Enum.uniq(&1 ++ ids))
+      Ket.Trace.var_update("scripts.hooks", [s.hook], &Enum.uniq(&1 ++ [s.hook]))
+      Ket.Trace.var_update("scripts.count", 1, &(&1 + 1))
+      err = if status in [:ok, :filtered], do: 0, else: 1
+      Ket.Trace.var_update("scripts.errors", err, &(&1 + err))
+      Ket.Trace.var_update("scripts.max_ms", div(us, 1000), &max(&1, div(us, 1000)))
+    end
+  end
+
   defp record(h, t, s, status, us, extra) do
+    trace_vars(h, s, status, us)
+
     # a cache hit's duration says nothing about the script: it stays out of the p50 (rule 6)
     Stats.record(
       s.env_id,
@@ -1096,7 +1136,7 @@ defmodule Ket.Scripts.Dispatch do
         trigger_id: s.trigger,
         runtime: if(elixir?(t), do: :elixir, else: :js),
         user: s.user,
-        request_id: s.opts[:request_id],
+        request_id: request_id(s),
         attempt: s.opts[:attempt],
         cache: s[:cache],
         duration_us: us

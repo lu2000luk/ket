@@ -52,6 +52,7 @@ defmodule Ket.Scripts do
       Ket.Shard,
       Ket.Storage,
       Ket.Tenancy,
+      Ket.Trace,
       Ket.Types.JSON,
       Ket.UserKV,
       Ket.Webhooks

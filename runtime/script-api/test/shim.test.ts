@@ -787,6 +787,56 @@ describe("traces (03 §14.2)", () => {
     expect(out.spans[0].start_offset_us).toBe(out.spans[1].start_offset_us);
     expect(out.spans[2].start_offset_us).toBeGreaterThanOrEqual(out.spans[0].start_offset_us);
   });
+
+  test("utils.trace (13 §23): script spans with attributes and events, errors marked, requestId", async () => {
+    g.crash.report = async (ctx: G) => {
+      const id = g.utils.trace.requestId;
+      g.utils.trace.event("alone", { n: 1 });
+      const v = await g.utils.trace.span(
+        "score",
+        async () => {
+          g.utils.trace.event("half", { at: "mid", bad: { nested: true } });
+          await ctx.user.kv.get("a");
+          return 7;
+        },
+        { model: "m", long: "x".repeat(2000) },
+      );
+      await g.utils.trace
+        .span("boom", () => {
+          throw new Error("no");
+        })
+        .catch(() => {});
+      return { id, v };
+    };
+    const { env } = fake(() => ({ ok: true, data: { values: {} } }));
+    const out = (await entry(env).e.invoke(call("crash.report", { requestId: "req_abc" }))) as G;
+    expect(out.result).toEqual({ id: "req_abc", v: 7 });
+    const user = out.spans.filter((s: G) => s.kind === "user");
+    expect(user.map((s: G) => [s.op, s.status])).toEqual([
+      ["alone", "ok"],
+      ["score", "ok"],
+      ["boom", "error"],
+    ]);
+    const score = user[1];
+    expect(score.attrs.model).toBe("m");
+    expect(score.attrs.long).toHaveLength(1024);
+    expect(score.events).toEqual([
+      { name: "half", offset_us: expect.any(Number), attrs: { at: "mid" } },
+    ]);
+    // the bridge call inside the span is still its own span
+    expect(out.spans.some((s: G) => s.op === "user.kv.get" && s.kind === undefined)).toBe(true);
+  });
+
+  test("utils.trace outside a request: requestId null, span just runs", async () => {
+    g.crash.report = async () => ({
+      id: g.utils.trace.requestId,
+      v: await g.utils.trace.span("x", () => 1),
+    });
+    const { env } = fake(() => ({ ok: true, data: {} }));
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({ id: null, v: 1 });
+    expect(await g.utils.trace.span("y", () => 2)).toBe(2);
+  });
 });
 
 describe("experiments", () => {
