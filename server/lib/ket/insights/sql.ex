@@ -117,11 +117,12 @@ defmodule Ket.Insights.SQL do
 
   @doc """
   The whole result (up to #{@download_limit} rows and 16 MiB of result data) as `format` `"csv"` (header row,
-  RFC 4180) or `"json"` (`{columns, rows}`): `%{format, content_type, content, rows, truncated, sql}`. Same input and
-  options as `run/2`; not cached.
+  RFC 4180) or `"json"` (`{columns, rows}`): `%{format, content_type, content, rows, truncated, sql}`; `"rows"`
+  returns the `run/2` result shape instead (`insights.export` encodes it). Same input and options as `run/2`; not
+  cached.
   """
   @spec download(map, keyword, String.t()) :: {:ok, map} | {:error, Error.t()}
-  def download(input, opts, format) when format in ["csv", "json"] do
+  def download(input, opts, format) when format in ["csv", "json", "rows"] do
     t0 = System.monotonic_time(:millisecond)
 
     res =
@@ -182,6 +183,8 @@ defmodule Ket.Insights.SQL do
        }}
     end
   end
+
+  defp encode("rows", r), do: r
 
   defp encode("json", r) do
     body = Jason.encode!(%{columns: r.columns, rows: r.rows})
