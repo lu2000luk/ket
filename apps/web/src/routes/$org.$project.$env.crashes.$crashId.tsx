@@ -9,6 +9,7 @@ import {
 import { AsideSection, DetailLayout } from "@/components/detail";
 import { FeedbackList } from "@/components/feedback/parts";
 import { Page, PageHeader } from "@/components/page";
+import { RequestTraceLink } from "@/components/requests/parts";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { ApiError, useOpQuery } from "@/lib/api";
@@ -64,6 +65,7 @@ function Crash() {
         meta={<OccurrenceMeta c={c} />}
         actions={
           <>
+            <RequestTraceLink requestId={requestIdTag(c.payload?.tags)} />
             <OpenInScratchpad kind="crash" id={c.id} />
             {session && (
               <OpenInScratchpad
@@ -100,4 +102,11 @@ function Crash() {
       </DetailLayout>
     </Page>
   );
+}
+
+/** The occurrence's `ket.request_id` tag (script errors carry the request they ran on, 13 §15.5). */
+function requestIdTag(tags: unknown): string | null {
+  const v =
+    tags && typeof tags === "object" ? (tags as Record<string, unknown>)["ket.request_id"] : null;
+  return typeof v === "string" ? v : null;
 }

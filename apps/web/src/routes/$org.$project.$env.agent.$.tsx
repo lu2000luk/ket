@@ -1,5 +1,6 @@
 // The agent has no page (owner item 3c): `/agent`, `/agent/$runId` and its `/timeline` and `/audit` tabs are links
-// that open the side panel (a run in its wide view, on that tab) over the environment's overview.
+// that open the side panel (a run in its wide view, on that tab) over the environment's overview; `/agent/runs/$runId`
+// (a request trace's link) does the same.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAgent } from "@/components/agent/panel";
@@ -17,7 +18,10 @@ function OpenAgent() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per URL
   useEffect(() => {
     const at = `/${org.slug}/${project.slug}/${env.slug}`;
-    const [runId, tab] = (_splat ?? "").split("/");
+    const parts = (_splat ?? "").split("/");
+    // `/agent/runs/$runId` is the request trace link registry's form (13 §15.5)
+    if (parts[0] === "runs") parts.shift();
+    const [runId, tab] = parts;
     if (agent && runId)
       agent.openRun(runId, {
         wide: true,

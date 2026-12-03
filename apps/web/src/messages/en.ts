@@ -21,6 +21,7 @@ import { otelEn } from "./otel";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
 import { reportsEn } from "./reports";
+import { requestsEn } from "./requests";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
@@ -58,6 +59,7 @@ export const en = {
   ...mcpEn,
   ...peopleEn,
   ...reportsEn,
+  ...requestsEn,
   ...scripts,
   ...settingsF,
   ...scratchpad,

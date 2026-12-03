@@ -1,0 +1,178 @@
+// Request analysis helpers (13 §19): critical path, self time, the post-response split, the flamegraph layout, link
+// paths and the id box.
+import { describe, expect, it } from "vitest";
+import {
+  criticalPath,
+  flame,
+  idKind,
+  linkHref,
+  normalizeId,
+  type ReqSpan,
+  responseEnd,
+  selfTime,
+  spanLabel,
+  splitPhase,
+} from "./requests";
+
+const span = (
+  id: string,
+  parent: string | null,
+  start: number,
+  end: number,
+  x: Partial<ReqSpan> = {},
+): ReqSpan => ({
+  span_id: id,
+  parent_span_id: parent,
+  name: id,
+  kind: "internal",
+  status: "ok",
+  status_message: null,
+  start_us: start,
+  duration_us: end - start,
+  cached: false,
+  phase: "pre_response",
+  aggregate: null,
+  attributes: {},
+  events: [],
+  links: [],
+  ...x,
+});
+
+describe("criticalPath", () => {
+  it("follows the child that ends last, then the sequential siblings before it", () => {
+    const spans = [
+      span("root", null, 0, 100),
+      span("auth", "root", 0, 10), // sequential, before handle: on the path
+      span("handle", "root", 12, 95),
+      span("cache", "handle", 14, 20), // concurrent with upstream's start? no: before it, on the path
+      span("upstream", "handle", 22, 94),
+      span("log", "handle", 30, 40), // overlaps upstream: not on the path
+      span("side", "root", 5, 30), // overlaps handle and ends before it ends: not on the path
+    ];
+    const p = criticalPath(spans);
+    expect([...p].sort()).toEqual(["auth", "cache", "handle", "root", "upstream"].sort());
+    expect(p.has("log")).toBe(false);
+    expect(p.has("side")).toBe(false);
+  });
+
+  it("counts post-response work after the root's last byte (children ending past their parent)", () => {
+    const spans = [
+      span("root", null, 0, 50),
+      span("handle", "root", 1, 49),
+      span("decide", "root", 52, 60, { phase: "post_response" }),
+    ];
+    const p = criticalPath(spans);
+    expect(p.has("decide")).toBe(true);
+    expect(p.has("handle")).toBe(true);
+  });
+
+  it("treats a span whose parent is missing as a root", () => {
+    expect(criticalPath([span("a", "gone", 0, 5)]).has("a")).toBe(true);
+  });
+});
+
+describe("selfTime", () => {
+  it("subtracts the union of the children, clipped to the span", () => {
+    const spans = [
+      span("p", null, 0, 100),
+      span("a", "p", 10, 40),
+      span("b", "p", 30, 50), // overlaps a: union 10..50
+      span("c", "p", 90, 130), // clipped to 90..100
+    ];
+    expect(selfTime(spans[0], spans)).toBe(100 - 40 - 10);
+    expect(selfTime(spans[1], spans)).toBe(30);
+  });
+});
+
+describe("post-response split", () => {
+  const spans = [
+    span("root", null, 0, 200, {
+      events: [{ name: "response.end", offset_us: 150, attributes: {} }],
+    }),
+    span("handle", "root", 1, 149),
+    span("observe", "root", 151, 180, { phase: "post_response" }),
+    span("write", "root", 181, 199, { phase: "post_response" }),
+  ];
+
+  it("splits spans by phase", () => {
+    const { pre, post } = splitPhase(spans);
+    expect(pre.map((s) => s.span_id)).toEqual(["root", "handle"]);
+    expect(post.map((s) => s.span_id)).toEqual(["observe", "write"]);
+  });
+
+  it("puts the marker at the root's response.end event, else at the summary duration", () => {
+    expect(responseEnd(spans, { duration_us: 999 })).toBe(150);
+    expect(responseEnd([span("r", null, 0, 10)], { duration_us: 8 })).toBe(8);
+  });
+});
+
+describe("flame", () => {
+  const spans = [
+    span("root", null, 0, 100),
+    span("b", "root", 50, 90),
+    span("a", "root", 0, 40),
+    span("a1", "a", 10, 20),
+  ];
+
+  it("lays out boxes by depth in tree order", () => {
+    const boxes = flame(spans, 0, 100);
+    expect(boxes.map((b) => [b.span.span_id, b.depth])).toEqual([
+      ["root", 0],
+      ["a", 1],
+      ["a1", 2],
+      ["b", 1],
+    ]);
+    expect(boxes[3].left).toBe(50);
+    expect(boxes[3].width).toBe(40);
+  });
+
+  it("clips to a zoomed view and drops boxes outside it", () => {
+    const boxes = flame(spans, 40, 60);
+    expect(boxes.map((b) => b.span.span_id)).toEqual(["root", "a", "b"]);
+    const b = boxes.find((x) => x.span.span_id === "b");
+    expect(b?.left).toBe(50);
+    expect(b?.width).toBe(50);
+  });
+
+  it("labels aggregate spans with their count", () => {
+    expect(
+      spanLabel(
+        span("ai.stream", null, 0, 1, { aggregate: { count: 412, total_us: 1, max_us: 1 } }),
+      ),
+    ).toBe("ai.stream ×412");
+  });
+});
+
+describe("links and ids", () => {
+  it("prefixes the API's env-relative href; a flag explain links back with ?from", () => {
+    const base = "/acme/app/production";
+    expect(
+      linkHref(
+        { kind: "ai_request", id: "air_1", parent: null, href: "/ai/requests/air_1" },
+        base,
+        "req_1",
+      ),
+    ).toBe("/acme/app/production/ai/requests/air_1");
+    expect(
+      linkHref(
+        { kind: "flag_explain", id: "beta", parent: null, href: "/flags/beta/explain" },
+        base,
+        "req_1",
+      ),
+    ).toBe("/acme/app/production/flags/beta/explain?from=req_1");
+    expect(linkHref({ kind: "job", id: "1", parent: null, href: null }, base, "req_1")).toBeNull();
+  });
+
+  it("classifies pasted ids", () => {
+    expect(idKind("req_01jf8x2m4kq7w3v9b5n6t0r1yz")).toBe("request");
+    expect(idKind(" air_01jf8x2m4kq7w3v9b5n6t0r1yz ")).toBe("request");
+    expect(idKind("0193A1B2C3D4E5F60718293A4B5C6D7E")).toBe("trace");
+    expect(idKind("checkout-7f3a:2")).toBe("client");
+    expect(idKind("not an id")).toBeNull();
+    expect(idKind("")).toBeNull();
+    expect(normalizeId("0193A1B2C3D4E5F60718293A4B5C6D7E")).toBe(
+      "0193a1b2c3d4e5f60718293a4b5c6d7e",
+    );
+    expect(normalizeId("Checkout-7F")).toBe("Checkout-7F");
+  });
+});
