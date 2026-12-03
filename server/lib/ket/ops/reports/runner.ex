@@ -450,6 +450,21 @@ defmodule Ket.Ops.Reports.Runner do
     Ops.run("insights.run", ctx.actor, input)
   end
 
+  # an OpenTelemetry metric insight (12 §6.4) over the frozen window
+  def run_tile(%{query: %{"kind" => "otel_metric"} = q}, _tile, %{window: w} = ctx) do
+    input =
+      q
+      |> Map.take(~w(name aggregation group_by filters))
+      |> Map.merge(%{
+        "env_id" => ctx.env.id,
+        "from" => iso(w.from),
+        "to" => iso(w.to),
+        "interval" => if(w.interval in ~w(minute hour day), do: w.interval, else: "day")
+      })
+
+    Ops.run("otel_metrics.query", ctx.actor, input)
+  end
+
   def run_tile(ins, _tile, ctx), do: Ops.run("insights.query", ctx.actor, ast(ins.query, ctx))
 
   defp sql_variables(%{window: w} = ctx),
