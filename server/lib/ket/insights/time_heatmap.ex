@@ -24,6 +24,7 @@ defmodule Ket.Insights.TimeHeatmap do
   alias Ket.Query.TimeHeatmap, as: Q
 
   @counting ~w(total unique_users unique_sessions)
+  @max_segments 6
 
   def shape(ast, prep, [{cur, res} | _]) do
     o = ast.time_heatmap
@@ -291,13 +292,18 @@ defmodule Ket.Insights.TimeHeatmap do
         error: "viz row, col and value must name result columns"
       }
     else
+      # values that are not numbers (an Array or Map column) are left out instead of failing the run
       data =
         for row <- rows,
+            v = num(Enum.at(row, vi), false),
+            is_number(v),
             do:
               {si && to_string(Enum.at(row, si)), key_val(Enum.at(row, ri)),
-               key_val(Enum.at(row, ci)), num(Enum.at(row, vi), false)}
+               key_val(Enum.at(row, ci)), v}
 
-      seg_keys = data |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+      # the first @max_segments segment values, in result order (15 §3.1)
+      by_seg = Enum.group_by(data, &elem(&1, 0))
+      seg_keys = data |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Enum.take(@max_segments)
 
       %{
         kind: "time_heatmap",
@@ -305,7 +311,7 @@ defmodule Ket.Insights.TimeHeatmap do
         aggregate: "sum",
         rows: sql_keys(axes, :row, Enum.map(data, &elem(&1, 1))),
         cols: sql_keys(axes, :col, Enum.map(data, &elem(&1, 2))),
-        segments: Enum.map(seg_keys, &sql_segment(&1, data, axes, viz)),
+        segments: Enum.map(seg_keys, &sql_segment(&1, by_seg[&1], axes, viz)),
         meta: %{source: "sql", totals: "sum"}
       }
     end
@@ -342,10 +348,16 @@ defmodule Ket.Insights.TimeHeatmap do
   # SQL date keys are text: `date_hour` gets the hour rules (peak and band), `calendar` (no hour) none
   defp sql_summary("calendar", _cells, _total, _weekend), do: nil
 
-  defp sql_summary("weekday_hour", cells, total, weekend),
+  # the hour rules need integer hours (a text column such as '16:00' has none)
+  defp sql_summary(axes, cells, total, weekend) do
+    if Enum.all?(cells, fn {_, c, _} -> is_integer(c) end),
+      do: sql_hour_summary(axes, cells, total, weekend)
+  end
+
+  defp sql_hour_summary("weekday_hour", cells, total, weekend),
     do: summary("weekday_hour", cells, total, weekend)
 
-  defp sql_summary(_axes, cells, total, weekend),
+  defp sql_hour_summary(_axes, cells, total, weekend),
     do: summary("monthday_hour", cells, total, weekend)
 
   defp key_val(v) when is_binary(v) do

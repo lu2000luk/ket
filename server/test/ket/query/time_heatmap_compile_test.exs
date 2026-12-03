@@ -63,7 +63,10 @@ defmodule Ket.Query.TimeHeatmapCompileTest do
 
       for c <- cs do
         assert c.kind == :time_heatmap and c.plans == [:raw]
-        assert c.sql =~ "GROUP BY CUBE(r, c)"
+        # average uniques of the hour axes: rows and the grand total per local day (`dd`), no CUBE
+        per_day? = c.sql =~ "GROUP BY dd, r"
+        assert per_day? == (agg == "average" and axes != "calendar" and c.sql =~ "AS u,")
+        assert per_day? or c.sql =~ "GROUP BY CUBE(r, c)"
         assert c.sql =~ "env_id = {env:UUID}"
         assert {:group_by_use_nulls, 1} in c.settings
         refute c.sql =~ @env
