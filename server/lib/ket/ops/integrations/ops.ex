@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Integrations.Kinds do
   @moduledoc "Op `integrations.kinds` (12 §2.4)."
   alias Ket.Ops.Integrations.{KindView, Schemas}
+  alias Ket.Repo.Page
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -82,7 +83,7 @@ defmodule Ket.Ops.Integrations.Kinds do
     kinds =
       for k <- Ket.Integrations.kinds(),
           input.capability in [nil | k.capabilities],
-          Ket.Repo.Page.matches?(input.q, [k.kind, k.title]),
+          Page.matches?(input.q, [k.kind, k.title]),
           do: k
 
     {:ok, %{kinds: kinds}}
@@ -580,6 +581,7 @@ end
 defmodule Ket.Ops.Integrations.Health do
   @moduledoc "Op `integrations.health` (12 §2.4)."
   alias Ket.Integrations
+  alias Ket.Integrations.Integration
   alias Ket.Ops.Integrations.Schemas
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -676,7 +678,7 @@ defmodule Ket.Ops.Integrations.Health do
               id: i.id,
               name: i.name,
               kind: i.kind,
-              scope: to_string(Ket.Integrations.Integration.level(i)),
+              scope: to_string(Integration.level(i)),
               status: to_string(i.status),
               failures: i.failures,
               last_check_at: i.last_check_at,

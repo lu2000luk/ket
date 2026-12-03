@@ -95,20 +95,32 @@ defmodule Ket.Integrations.Schema do
   defp string(_s, "https://ket-secret.invalid/" <> _, _p), do: []
 
   defp string(s, v, p) do
-    len = String.length(v)
+    checks = [
+      enum(s["enum"], v),
+      pattern(s["pattern"], v),
+      format(s["format"], v) | lengths(s, String.length(v))
+    ]
 
-    Enum.flat_map(
-      [
-        s["enum"] && v not in s["enum"] && "must be one of #{Enum.join(s["enum"], ", ")}",
-        s["minLength"] && len < s["minLength"] && "at least #{s["minLength"]} characters",
-        s["maxLength"] && len > s["maxLength"] && "at most #{s["maxLength"]} characters",
-        s["pattern"] && not Regex.match?(Regex.compile!(s["pattern"]), v) &&
-          "has the wrong format",
-        format(s["format"], v)
-      ],
-      &if(is_binary(&1), do: [err(p, &1)], else: [])
-    )
+    for m <- checks, is_binary(m), do: err(p, m)
   end
+
+  defp enum(nil, _v), do: nil
+
+  defp enum(values, v),
+    do: if(v in values, do: nil, else: "must be one of #{Enum.join(values, ", ")}")
+
+  defp pattern(nil, _v), do: nil
+
+  # sobelow_skip ["DOS.Regex"]
+  # the pattern comes from a kind's compiled schema (Ket code), not from the request
+  defp pattern(re, v),
+    do: if(Regex.match?(Regex.compile!(re), v), do: nil, else: "has the wrong format")
+
+  defp lengths(s, len),
+    do: [
+      s["minLength"] && len < s["minLength"] && "at least #{s["minLength"]} characters",
+      s["maxLength"] && len > s["maxLength"] && "at most #{s["maxLength"]} characters"
+    ]
 
   defp format("uri", v) do
     case URI.parse(v) do

@@ -9,6 +9,7 @@ defmodule Ket.IntegrationsTest do
   import Plug.Test
 
   alias Ket.{Actor, Integrations, Ops}
+  alias Ket.Ingest.RateLimit
   alias Ket.Integrations.{Integration, Run, Schema}
   alias Ket.Integrations.Jobs.Receive
   alias Ket.Integrations.Jobs.Run, as: RunJob
@@ -37,7 +38,7 @@ defmodule Ket.IntegrationsTest do
     Application.put_env(:ket, Ket.Integrations, kinds: %{"fake" => FakeIntegrationKind})
     :persistent_term.put({FakeIntegrationKind, :pid}, self())
     :persistent_term.put({Sink, :pid}, self())
-    :ets.delete_all_objects(Ket.Ingest.RateLimit.table())
+    :ets.delete_all_objects(RateLimit.table())
 
     on_exit(fn ->
       Application.delete_env(:ket, Ket.Integrations)

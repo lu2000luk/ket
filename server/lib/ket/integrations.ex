@@ -173,36 +173,40 @@ defmodule Ket.Integrations do
   def resolved(%Integration{} = i, env_id) do
     ov = env_id && Repo.get_by(EnvOverride, integration_id: i.id, env_id: env_id)
 
-    cond do
-      not i.enabled ->
-        {:error, Error.new(:unavailable, "the integration is disabled", %{reason: "disabled"})}
-
-      ov && ov.disabled ->
-        {:error,
-         Error.new(:unavailable, "the integration is disabled in this environment", %{
-           reason: "disabled"
-         })}
-
-      true ->
-        with {:ok, creds} <- open(i.credentials_enc, aad(i.id)),
-             {:ok, ov_creds} <- open(ov && ov.credentials_enc, aad(i.id, env_id)),
-             {:ok, creds} <- refs(Map.merge(creds, ov_creds), i, env_id) do
-          {:ok,
-           %{
-             id: i.id,
-             name: i.name,
-             kind: i.kind,
-             org_id: i.org_id,
-             project_id: i.project_id,
-             env_id: env_id || i.env_id,
-             provides: i.provides,
-             config: Map.merge(i.config, (ov && ov.config) || %{}),
-             credentials: creds,
-             cursor: i.cursor
-           }}
-        end
+    with :ok <- usable(i, ov),
+         {:ok, creds} <- open(i.credentials_enc, aad(i.id)),
+         {:ok, ov_creds} <- open(ov && ov.credentials_enc, aad(i.id, env_id)),
+         {:ok, creds} <- refs(Map.merge(creds, ov_creds), i, env_id) do
+      {:ok,
+       %{
+         id: i.id,
+         name: i.name,
+         kind: i.kind,
+         org_id: i.org_id,
+         project_id: i.project_id,
+         env_id: env_id || i.env_id,
+         provides: i.provides,
+         config: Map.merge(i.config, override_config(ov)),
+         credentials: creds,
+         cursor: i.cursor
+       }}
     end
   end
+
+  defp usable(%Integration{enabled: false}, _ov),
+    do: {:error, Error.new(:unavailable, "the integration is disabled", %{reason: "disabled"})}
+
+  defp usable(_i, %EnvOverride{disabled: true}),
+    do:
+      {:error,
+       Error.new(:unavailable, "the integration is disabled in this environment", %{
+         reason: "disabled"
+       })}
+
+  defp usable(_i, _ov), do: :ok
+
+  defp override_config(%EnvOverride{config: config}) when is_map(config), do: config
+  defp override_config(_ov), do: %{}
 
   @doc "The credential keys set on `i` (and its override `ov`), never the values."
   @spec credential_keys(Integration.t() | EnvOverride.t()) :: [String.t()]
@@ -255,15 +259,19 @@ defmodule Ket.Integrations do
           enabled: Map.get(attrs, :enabled, true) != false
         })
 
-      Repo.transact_write(fn ->
-        with {:ok, i} <- Repo.insert(cs),
-             {:ok, i, secret} <- attach_inbound(i, mod),
-             do: {:ok, {i, secret}}
-      end)
-      |> case do
-        {:ok, {i, secret}} -> {:ok, i, secret}
-        error -> error
-      end
+      insert(cs, mod)
+    end
+  end
+
+  defp insert(cs, mod) do
+    Repo.transact_write(fn ->
+      with {:ok, i} <- Repo.insert(cs),
+           {:ok, i, secret} <- attach_inbound(i, mod),
+           do: {:ok, {i, secret}}
+    end)
+    |> case do
+      {:ok, {i, secret}} -> {:ok, i, secret}
+      error -> error
     end
   end
 
@@ -352,14 +360,13 @@ defmodule Ket.Integrations do
     ov = Repo.get_by(EnvOverride, integration_id: i.id, env_id: env_id)
     allowed = [:config, :credentials, :disabled, :reset_override]
 
-    with :ok <- only(attrs, allowed, "an environment override") do
-      if attrs[:reset_override] == true do
-        if ov, do: Repo.delete!(ov)
-        {:ok, i, %{override: [env_id, nil]}}
-      else
-        write_override(i, mod, ov, env_id, attrs)
-      end
-    end
+    with :ok <- only(attrs, allowed, "an environment override"),
+         do: write_override(i, mod, ov, env_id, attrs)
+  end
+
+  defp write_override(i, _mod, ov, env_id, %{reset_override: true}) do
+    if ov, do: Repo.delete!(ov)
+    {:ok, i, %{override: [env_id, nil]}}
   end
 
   defp write_override(i, mod, ov, env_id, attrs) do
@@ -664,18 +671,7 @@ defmodule Ket.Integrations do
          {:ok, inst} <- resolved(i, run.env_id) do
       args = %{kind: run.kind, params: run.params || %{}, cursor: i.cursor}
 
-      case safe(fn -> mod.sync(inst, args, run_id: run.id) end) do
-        {:ok, stats, cursor} when is_map(cursor) ->
-          finish(run, :ok, stats, nil)
-          from(x in Integration, where: x.id == ^i.id) |> Repo.update_all(set: [cursor: cursor])
-
-        {:error, msg} ->
-          finish(run, :error, %{}, mask(msg, inst.credentials))
-
-        _ ->
-          finish(run, :error, %{}, "the import returned an unexpected result")
-      end
-
+      fn -> mod.sync(inst, args, run_id: run.id) end |> safe() |> record_sync(run, i, inst)
       :ok
     else
       {:error, %Error{message: m}} ->
@@ -686,6 +682,18 @@ defmodule Ket.Integrations do
         :ok
     end
   end
+
+  defp record_sync({:ok, stats, cursor}, run, i, _inst) when is_map(cursor) do
+    finish(run, :ok, stats, nil)
+    from(x in Integration, where: x.id == ^i.id) |> Repo.update_all(set: [cursor: cursor])
+  end
+
+  defp record_sync(other, run, _i, inst),
+    do: finish(run, :error, %{}, kind_error(other, inst, "the import"))
+
+  # a kind callback's error, masked, or what it returned instead of a valid result
+  defp kind_error({:error, msg}, inst, _what), do: mask(msg, inst.credentials)
+  defp kind_error(_other, _inst, what), do: "#{what} returned an unexpected result"
 
   # a run cancelled meanwhile keeps `cancelled`
   defp finish(run, status, stats, error) do
@@ -768,18 +776,14 @@ defmodule Ket.Integrations do
          {:ok, mod} <- Kinds.fetch(i.kind),
          :ok <- supports(mod, :query, i.kind),
          {:ok, inst} <- resolved(i, Map.get(target, :env_id)) do
-      case safe(fn -> mod.query(inst, query, []) end) do
-        {:ok, result} when is_map(result) ->
-          {:ok, result}
-
-        {:error, msg} ->
-          {:error, Error.new(:connector_error, mask(msg, inst.credentials))}
-
-        _ ->
-          {:error, Error.new(:connector_error, "the query returned an unexpected result")}
-      end
+      fn -> mod.query(inst, query, []) end |> safe() |> queried(inst)
     end
   end
+
+  defp queried({:ok, result}, _inst) when is_map(result), do: {:ok, result}
+
+  defp queried(other, inst),
+    do: {:error, Error.new(:connector_error, kind_error(other, inst, "the query"))}
 
   @doc "Delivers `msg` through the `notification_channel` install `name` resolved in `target`'s env (12 §2.5)."
   @spec deliver(target(), String.t(), map()) :: :ok | {:error, Error.t()}
@@ -787,13 +791,14 @@ defmodule Ket.Integrations do
     with {:ok, inst} <- resolve(target, name),
          {:ok, mod} <- Kinds.fetch(inst.kind),
          :ok <- supports(mod, :deliver, inst.kind) do
-      case safe(fn -> mod.deliver(inst, msg, []) end) do
-        :ok -> :ok
-        {:error, m} -> {:error, Error.new(:connector_error, mask(m, inst.credentials))}
-        _ -> {:error, Error.new(:connector_error, "the delivery returned an unexpected result")}
-      end
+      fn -> mod.deliver(inst, msg, []) end |> safe() |> delivered(inst)
     end
   end
+
+  defp delivered(:ok, _inst), do: :ok
+
+  defp delivered(other, inst),
+    do: {:error, Error.new(:connector_error, kind_error(other, inst, "the delivery"))}
 
   @doc "The inbound endpoint of `i` (`Ket.Webhooks.Incoming`) or nil."
   @spec inbound(Integration.t()) :: Webhooks.Incoming.t() | nil
@@ -872,15 +877,14 @@ defmodule Ket.Integrations do
         verified: a["verified"]
       }
 
-      case safe(fn -> mod.receive(inst, request, []) end) do
-        {:ok, _} -> :ok
-        {:error, m} -> {:error, mask(m, inst.credentials)}
-        _ -> {:error, "the kind returned an unexpected result"}
-      end
+      fn -> mod.receive(inst, request, []) end |> safe() |> received(inst)
     else
       _ -> :ok
     end
   end
+
+  defp received({:ok, _}, _inst), do: :ok
+  defp received(other, inst), do: {:error, kind_error(other, inst, "the kind")}
 
   # --- helpers ------------------------------------------------------------------------------------------------------
 
