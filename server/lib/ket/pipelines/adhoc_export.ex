@@ -6,7 +6,7 @@ defmodule Ket.Pipelines.AdhocExport do
   query>}` or `%{"kind" => "insight_file", "source", "options", ...}` (an `insights.export` file, 15 §6.5) or `%{"kind" => "dashboard_file", "tiles", ...}` (a `dashboards.export`
   file, 15 §6.1); `format`
   `csv` | `jsonl` | `parquet` (SQL), `csv` | `json` (insight) or `csv` | `json` | `xlsx` | `svg` | `png` | `pdf`
-  (insight file), `xlsx` | `svg` | `png` | `pdf` (dashboard file).
+  (insight file), `xlsx` | `svg` | `png` | `pdf` (dashboard file), `xlsx` | `svg` | `zip` (report file: `reports.export`).
   """
   use Ket.ID.Schema, prefix: "exr"
 
@@ -22,7 +22,10 @@ defmodule Ket.Pipelines.AdhocExport do
       default: :pending
 
     field :source, Ket.Types.JSON
-    field :format, Ecto.Enum, values: [:csv, :jsonl, :parquet, :json, :xlsx, :svg, :png, :pdf]
+
+    field :format, Ecto.Enum,
+      values: [:csv, :jsonl, :parquet, :json, :xlsx, :svg, :png, :pdf, :zip]
+
     field :filename, :string
     field :rows, :integer
     field :bytes, :integer

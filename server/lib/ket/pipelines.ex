@@ -832,6 +832,8 @@ defmodule Ket.Pipelines do
   @file_formats [:csv, :json, :xlsx, :svg, :png, :pdf]
   # `dashboards.export` files (15 §6.1), `Ket.Ops.Dashboards.Export`
   @dashboard_formats [:xlsx, :svg, :png, :pdf]
+  # `reports.export` files (15 §6.8), written synchronously from a run's frozen results (`record_adhoc/3`)
+  @report_formats [:xlsx, :svg, :zip, :png, :pdf]
 
   @doc """
   Queues an ad-hoc export of the target environment. `attrs`: `source` (`%{kind: "sql", query, dialect,
@@ -875,6 +877,11 @@ defmodule Ket.Pipelines do
   defp adhoc_format("dashboard_file", _f),
     do: invalid("a dashboard file is #{Enum.join(@dashboard_formats, ", ")}")
 
+  defp adhoc_format("report_file", f) when f in @report_formats, do: :ok
+
+  defp adhoc_format("report_file", _f),
+    do: invalid("a report file is #{Enum.join(@report_formats, ", ")}")
+
   defp adhoc_format(kind, _f) when kind in ["sql", "insight"],
     do:
       invalid(
@@ -900,6 +907,7 @@ defmodule Ket.Pipelines do
   # built by `insights.export` itself, never by a caller
   defp adhoc_source(%{"kind" => "insight_file", "source" => %{}}), do: :ok
   defp adhoc_source(%{"kind" => "dashboard_file", "tiles" => t}) when is_list(t), do: :ok
+  defp adhoc_source(%{"kind" => "report_file", "run_id" => id}) when is_binary(id), do: :ok
 
   defp filename(nil, format), do: {:ok, "export.#{ext(format)}"}
 

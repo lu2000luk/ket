@@ -2,8 +2,10 @@ defmodule Ket.Alerts.SMTP do
   @moduledoc """
   A minimal SMTP submission client (RFC 5321) for alert email: `KET_SMTP_URL` is
   `smtp://[user:pass@]host[:port][?from=alerts@example.com]` (port 587 by default; STARTTLS when the server offers
-  it) or `smtps://…` (implicit TLS, port 465). `AUTH PLAIN` when the URL has credentials. One plain-text UTF-8
-  message per call, to at most 50 recipients. Header values are stripped of CR/LF (titles carry crash text) and the
+  it) or `smtps://…` (implicit TLS, port 465). `AUTH PLAIN` when the URL has credentials. One UTF-8 message per
+  call, to at most 50 recipients: plain text, or with `parts` (report runs, 15 §6.8) a MIME message: inline images
+  (`multipart/related` under an HTML part that shows each as `cid:<name>`, the text as its plain alternative) and
+  attachments (`multipart/mixed`), base64 encoded. Header values are stripped of CR/LF (titles carry crash text) and the
   subject is RFC 2047 encoded; the body is dot-stuffed. Errors are `{:error, "smtp: <reply code or reason>"}`, never
   the credentials.
   """
@@ -12,12 +14,16 @@ defmodule Ket.Alerts.SMTP do
   @max_rcpt 50
   @addr ~r/\A[^\s<>@,;"\r\n]+@[^\s<>@,;"\r\n]+\z/
 
-  @doc "Sends `text` with `subject` to `to` through the server at `url`."
-  @spec send(String.t(), [String.t()], String.t(), String.t()) :: :ok | {:error, String.t()}
-  def send(url, to, subject, text) do
+  @doc """
+  Sends `text` with `subject` to `to` through the server at `url`. `parts`: `inline` and `attachments`, lists of
+  `%{name, type, data}` (inline ones also `title`).
+  """
+  @spec send(String.t(), [String.t()], String.t(), String.t(), keyword) ::
+          :ok | {:error, String.t()}
+  def send(url, to, subject, text, parts \\ []) do
     with {:ok, cfg} <- parse(url),
          :ok <- recipients(to) do
-      session(cfg, to, message(cfg.from, to, subject, text))
+      session(cfg, to, message(cfg.from, to, subject, text, parts))
     end
   end
 
@@ -192,7 +198,7 @@ defmodule Ket.Alerts.SMTP do
 
   # -- the message
 
-  defp message(from, to, subject, text) do
+  defp message(from, to, subject, text, parts) do
     date = Calendar.strftime(DateTime.utc_now(), "%a, %d %b %Y %H:%M:%S +0000")
     id = Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
     domain = from |> String.split("@") |> List.last()
@@ -203,13 +209,13 @@ defmodule Ket.Alerts.SMTP do
       "Subject: =?UTF-8?B?#{Base.encode64(header(subject))}?=",
       "Date: #{date}",
       "Message-ID: <#{id}@#{domain}>",
-      "MIME-Version: 1.0",
-      "Content-Type: text/plain; charset=utf-8",
-      "Content-Transfer-Encoding: 8bit"
+      "MIME-Version: 1.0"
     ]
 
+    {part_headers, content} = mime(text, parts[:inline] || [], parts[:attachments] || [])
+
     body =
-      text
+      content
       # a lone CR is a line break too: `<CR>.<CRLF>` must not end DATA early (SMTP smuggling)
       |> String.split(~r/\r\n?|\n/)
       |> Enum.map(fn
@@ -217,8 +223,90 @@ defmodule Ket.Alerts.SMTP do
         l -> l
       end)
 
-    Enum.join(headers ++ [""] ++ body, "\r\n")
+    Enum.join(headers ++ part_headers ++ [""] ++ body, "\r\n")
   end
+
+  # a MIME part is `{headers, body}`; plain text alone stays a one-part message
+  defp mime(text, [], []), do: text_part(text)
+
+  defp mime(text, inline, attachments) do
+    main =
+      if inline == [],
+        do: text_part(text),
+        else:
+          multipart("related", [
+            multipart("alternative", [text_part(text), html_part(text, inline)])
+            | Enum.map(inline, &file_part(&1, "inline"))
+          ])
+
+    if attachments == [],
+      do: main,
+      else: multipart("mixed", [main | Enum.map(attachments, &file_part(&1, "attachment"))])
+  end
+
+  defp text_part(text),
+    do: {["Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: 8bit"], text}
+
+  defp html_part(text, inline) do
+    imgs =
+      for f <- inline do
+        t = html(f[:title] || f.name)
+
+        ~s(<p style="font:600 14px sans-serif;margin:16px 0 4px">#{t}</p>) <>
+          ~s(<img src="cid:#{token(f.name)}" alt="#{t}" style="max-width:100%">)
+      end
+
+    body =
+      ~s(<html><body><div style="font:14px sans-serif;white-space:pre-wrap">#{html(text)}</div>) <>
+        Enum.join(imgs, "\n") <> "</body></html>"
+
+    {["Content-Type: text/html; charset=utf-8", "Content-Transfer-Encoding: 8bit"], body}
+  end
+
+  defp file_part(f, disposition) do
+    name = f.name |> to_string() |> String.replace(~r/[^A-Za-z0-9._\- ]/, "_")
+
+    headers =
+      [
+        ~s(Content-Type: #{header(f.type)}; name="#{name}"),
+        "Content-Transfer-Encoding: base64",
+        ~s(Content-Disposition: #{disposition}; filename="#{name}")
+      ] ++ if(disposition == "inline", do: ["Content-ID: <#{token(f.name)}>"], else: [])
+
+    {headers, f.data |> Base.encode64() |> wrap76()}
+  end
+
+  defp multipart(subtype, parts) do
+    b = "=_ket_" <> Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
+
+    body =
+      Enum.map_join(parts, "\r\n", fn {h, content} ->
+        Enum.join(["--" <> b | h] ++ ["", content], "\r\n")
+      end) <> "\r\n--#{b}--"
+
+    {[~s(Content-Type: multipart/#{subtype}; boundary="#{b}")], body}
+  end
+
+  defp wrap76(b64), do: for(<<line::binary-size(76) <- b64>>, do: line) |> tail76(b64)
+
+  defp tail76(lines, b64) do
+    rest = binary_part(b64, 76 * length(lines), byte_size(b64) - 76 * length(lines))
+    Enum.join(if(rest == "", do: lines, else: lines ++ [rest]), "\r\n")
+  end
+
+  # content ids are caller data: letters, digits and ._- only (file names also keep spaces)
+  defp token(name), do: name |> to_string() |> String.replace(~r/[^A-Za-z0-9._\-]/, "_")
+
+  defp html(s),
+    do:
+      s
+      |> to_string()
+      |> String.replace(["&", "<", ">", ~s(")], fn
+        "&" -> "&amp;"
+        "<" -> "&lt;"
+        ">" -> "&gt;"
+        ~s(") -> "&quot;"
+      end)
 
   defp header(s), do: s |> String.replace(["\r", "\n"], " ") |> String.slice(0, 200)
 end

@@ -7,7 +7,9 @@ defmodule Ket.Insights.Reports do
   frozen `params` (`range` 1h..90d or `window` = the previous complete calendar `day | week | month | year` in the
   timezone, R-12; `interval`, `filters`, SQL `params`), a `delivery` list (`email` to members or addresses,
   `slack` through a secret, `webhook` to a `whk_` endpoint or a secret URL) and `narrative` (an AI summary whose
-  numbers pass `Ket.Insights.Narrative.validate/2`).
+  numbers pass `Ket.Insights.Narrative.validate/2`). `attachments` (15 §6.8, #290) picks what a run's deliveries
+  carry beyond the text: `inline_charts` (default on), `xlsx`, `csv` (a zip of per-tile CSVs) and `pdf`; nil is
+  the defaults (`attachments/1`).
 
   The cron and timezone are checked by the caller (`Ket.Ops.Reports.Runner.schedule/2`), which also computes
   `next_run_at`; the per-minute tick runs the reports whose `next_run_at` has passed. Runs are
@@ -31,6 +33,7 @@ defmodule Ket.Insights.Reports do
   @param_keys ~w(range window interval filters params)
   @email ~r/\A[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+\z/
   @secret_name ~r/\A[A-Za-z_][A-Za-z0-9_]{0,63}\z/
+  @attachments %{"inline_charts" => true, "xlsx" => false, "csv" => false, "pdf" => false}
 
   schema "reports" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -42,6 +45,7 @@ defmodule Ket.Insights.Reports do
     field :params, Ket.Types.JSON, default: %{}
     field :delivery, Ket.Types.JSON, default: []
     field :narrative, :boolean, default: false
+    field :attachments, Ket.Types.JSON
     field :enabled, :boolean, default: true
     field :created_by, :string
     field :next_run_at, :utc_datetime_usec
@@ -54,6 +58,10 @@ defmodule Ket.Insights.Reports do
   def ranges, do: @ranges
   def windows, do: @windows
 
+  @doc "What a run of `r` delivers beyond the text (15 §6.8): its `attachments` over the defaults."
+  @spec attachments(t) :: map
+  def attachments(%__MODULE__{attachments: a}), do: Map.merge(@attachments, a || %{})
+
   @doc false
   def changeset(r, attrs) do
     r
@@ -65,6 +73,7 @@ defmodule Ket.Insights.Reports do
       :params,
       :delivery,
       :narrative,
+      :attachments,
       :enabled,
       :next_run_at
     ])
@@ -207,6 +216,7 @@ defmodule Ket.Insights.Reports do
     with :ok <- source(project_id, attrs[:source]),
          :ok <- params(attrs[:params]),
          :ok <- deliveries(attrs[:delivery]),
+         :ok <- attachments_check(attrs[:attachments]),
          do: {:ok, attrs}
   end
 
@@ -279,6 +289,31 @@ defmodule Ket.Insights.Reports do
         :ok
     end
   end
+
+  defp attachments_check(nil), do: :ok
+
+  defp attachments_check(%{} = a) do
+    cond do
+      map_size(Map.drop(a, Map.keys(@attachments))) > 0 ->
+        bad("attachments are #{Enum.join(Map.keys(@attachments), ", ")}")
+
+      not Enum.all?(Map.values(a), &is_boolean/1) ->
+        bad("attachments are booleans")
+
+      # shortcut: no PDF until the render worker has its PDF step (plan 15 §6.3 as built); then drop this
+      a["pdf"] == true ->
+        {:error,
+         Error.new(
+           :unavailable,
+           "pdf attachments need the render worker's PDF step, which this server does not have yet: use xlsx or csv"
+         )}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp attachments_check(_a), do: bad("attachments is an object")
 
   defp deliveries(nil), do: :ok
 

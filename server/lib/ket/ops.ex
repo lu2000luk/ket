@@ -370,6 +370,7 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.Widgets,
     Ket.Ops.Reports.Create,
     Ket.Ops.Reports.Delete,
+    Ket.Ops.Reports.Export,
     Ket.Ops.Reports.Get,
     Ket.Ops.Reports.List,
     Ket.Ops.Reports.RunNow,
