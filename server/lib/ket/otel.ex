@@ -32,9 +32,11 @@ defmodule Ket.Otel do
   @pk_max_bytes 1024 * 1024
   @retry_after_wal 5
   @retry_after_pressure 30
-  # decode + normalize of ≤ 10 MiB: a deep or wide request is killed, not grown without bound
-  # shortcut: one cap for every request; size it per body if 10 MiB requests of tiny items ever hit it
+  # decode + normalize: a deep or wide request is killed, not grown without bound. 512 MiB for a secret key's
+  # ≤ 10 MiB body, 64 MiB (64× its 1 MiB body) for a browser-reachable publishable key, so concurrent pk posts
+  # cannot each grow to 512 MiB
   @max_heap_words 64_000_000
+  @pk_max_heap_words 8_000_000
 
   @type signal :: :traces | :logs | :metrics
 
@@ -92,7 +94,8 @@ defmodule Ket.Otel do
          :ok <- enabled(settings, auth),
          :ok <- origin(auth, cfg, req[:origin]),
          {:ok, data} <- decompress(req, max_bytes(auth)),
-         {:ok, result} <- decode(signal, format, data, ctx(auth, cfg, settings, format)),
+         {:ok, result} <-
+           decode(signal, format, data, ctx(auth, cfg, settings, format), heap(auth)),
          :ok <- rate(auth, req.ip, result.items),
          result = series(auth.env_id, result, settings),
          :ok <- append(auth.env_id, result.entries) do
@@ -177,13 +180,16 @@ defmodule Ket.Otel do
     end
   end
 
+  defp heap(%{kind: :pk}), do: @pk_max_heap_words
+  defp heap(_auth), do: @max_heap_words
+
   # in a heap-capped process: a request that would need more is refused, the node is not
-  defp decode(signal, format, data, ctx) do
+  defp decode(signal, format, data, ctx, heap) do
     parent = self()
     ref = make_ref()
 
     {pid, mon} =
-      spawn_monitor_capped(fn ->
+      spawn_monitor_capped(heap, fn ->
         result =
           with {:ok, msg} <- Decode.decode(signal, format, data),
                do: {:ok, Normalize.run(signal, msg, ctx)}
@@ -201,11 +207,11 @@ defmodule Ket.Otel do
     end
   end
 
-  defp spawn_monitor_capped(fun),
+  defp spawn_monitor_capped(heap, fun),
     do:
       :erlang.spawn_opt(fun, [
         :monitor,
-        {:max_heap_size, %{size: @max_heap_words, kill: true, error_logger: false}}
+        {:max_heap_size, %{size: heap, kill: true, error_logger: false}}
       ])
 
   defp decoded({:ok, result}), do: {:ok, result}
