@@ -714,3 +714,166 @@ describe("SQL editor chart actions", () => {
     await waitFor(() => expect(within(panel).queryByText("Unsaved chart")).toBeNull());
   });
 });
+
+// inline query help (15 §8.1): answers open as a diff above the editor; applying one changes only the text
+describe("SQL assist", () => {
+  const assistant = () =>
+    me({
+      orgs: [
+        org("acme", [
+          project(
+            "app",
+            [env("production", "production")],
+            ["sql:read", "pii:read", "insights:read", "agent:read"],
+          ),
+        ]),
+      ],
+    });
+  const answer = (over: Record<string, unknown> = {}) => ({
+    task: "fix",
+    target: "editor",
+    status: "ok",
+    query: "SELECT event, count() AS n\nFROM events\nGROUP BY event",
+    dialect: "ketql",
+    state: null,
+    summary: "GROUP BY named evnt, a typo of the event column.",
+    explanation: [],
+    confidence: 0.93,
+    validated: true,
+    repaired: false,
+    errors: [],
+    estimate: { rows: 81920, marks: 10, parts: 2 },
+    baseline_estimate: null,
+    escalation: null,
+    handoff: null,
+    cost_micros: 280,
+    ...over,
+  });
+
+  it("fixes the failed query from its error and applies the diff without running it", async () => {
+    const api = setup(
+      {
+        "sql.query": () => {
+          throw new ApiError(422, "query_failed", "Unknown identifier evnt", {
+            line: 3,
+            column: 10,
+          });
+        },
+        "sql.assist": () => answer(),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, "SELECT event, count() AS n\nFROM events\nGROUP BY evnt");
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.user.click(await r.findByRole("button", { name: "Fix" }));
+
+    const region = await r.findByRole("region", { name: "Assist" });
+    await within(region).findByText("GROUP BY named evnt, a typo of the event column.");
+    expect(within(region).getByText("-GROUP BY evnt")).toBeTruthy();
+    expect(within(region).getByText("+GROUP BY event")).toBeTruthy();
+    expect(within(region).getByText("Reads about 81,920 rows")).toBeTruthy();
+    expect(api.calls.find((c) => c.name === "sql.assist")?.input).toMatchObject({
+      env_id: "env_production",
+      task: "fix",
+      dialect: "ketql",
+      query: "SELECT event, count() AS n\nFROM events\nGROUP BY evnt",
+      error: { message: "Unknown identifier evnt", line: 3, column: 10 },
+    });
+
+    const runs = api.calls.filter((c) => c.name === "sql.query").length;
+    await r.user.click(within(region).getByRole("button", { name: "Apply" }));
+    expect(ed.value).toBe("SELECT event, count() AS n\nFROM events\nGROUP BY event");
+    expect(r.queryByRole("region", { name: "Assist" })).toBeNull();
+    expect(api.calls.filter((c) => c.name === "sql.query")).toHaveLength(runs);
+  });
+
+  it("explains the query by line ranges", async () => {
+    const api = setup(
+      {
+        "sql.assist": () =>
+          answer({
+            task: "explain",
+            query: null,
+            summary: "Events per name.",
+            explanation: [
+              { from_line: 1, to_line: 1, text: "Counts rows per event." },
+              { from_line: 2, to_line: 3, text: "Over every event, one row per name." },
+            ],
+            estimate: null,
+          }),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Assist" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Explain" }));
+    const region = await r.findByRole("region", { name: "Assist" });
+    expect(await within(region).findByText("Lines 2–3")).toBeTruthy();
+    expect(within(region).getByText("Counts rows per event.")).toBeTruthy();
+    expect(within(region).queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
+  it("writes from a description and offers the agent panel when unsure", async () => {
+    const api = setup(
+      {
+        "sql.assist": (i) =>
+          answer({
+            task: "write",
+            status: "low_confidence",
+            confidence: 0.4,
+            escalation: "low_confidence",
+            handoff: { message: `Write the query for: ${String(i.prompt)}` },
+          }),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Assist" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Write a query" }));
+    const box = await r.findByRole("textbox", { name: "Write a query" });
+    await r.user.type(box, "drop-off per onboarding step{Enter}");
+    const region = await r.findByRole("region", { name: "Assist" });
+    expect(await within(region).findByText("Low confidence")).toBeTruthy();
+    expect(
+      within(region).getByRole("button", { name: "Continue in the agent panel" }),
+    ).toBeTruthy();
+    expect(api.calls.find((c) => c.name === "sql.assist")?.input).toMatchObject({
+      task: "write",
+      prompt: "drop-off per onboarding step",
+    });
+  });
+
+  it("converts to another dialect and switches the editor to it on apply", async () => {
+    const api = setup(
+      {
+        "sql.assist": () =>
+          answer({
+            task: "convert",
+            query: "SELECT 1 AS one",
+            dialect: "clickhouse",
+            validated: true,
+            estimate: null,
+          }),
+      },
+      assistant(),
+    );
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Assist" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Convert to ClickHouse" }));
+    const region = await r.findByRole("region", { name: "Assist" });
+    await r.user.click(await within(region).findByRole("button", { name: "Apply" }));
+    expect(ed.value).toBe("SELECT 1 AS one");
+    expect(ed.dataset.dialect).toBe("clickhouse");
+  });
+
+  it("is hidden without agent:read", async () => {
+    const r = renderRoute(PATH, { api: setup({}, writer()) });
+    await editor(r);
+    expect(r.queryByRole("button", { name: "Assist" })).toBeNull();
+  });
+});

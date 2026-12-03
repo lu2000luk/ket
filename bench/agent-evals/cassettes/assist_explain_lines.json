@@ -1,0 +1,30 @@
+{
+  "description": "Recorded model answers of eval case sql_assist/assist_explain_lines (15 \u00a78.3, #294).",
+  "source": "handwritten, 2026-12-03",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"query\": null, \"state\": null, \"summary\": \"Purchases per user country over the last 30 days, top 100.\", \"explanation\": [{\"from_line\": 1, \"to_line\": 1, \"text\": \"Reads each event's user country and counts rows.\"}, {\"from_line\": 3, \"to_line\": 3, \"text\": \"Keeps purchases from the last 30 days.\"}, {\"from_line\": 4, \"to_line\": 6, \"text\": \"One row per country, most purchases first, at most 100.\"}, {\"from_line\": 40, \"to_line\": 41, \"text\": \"Out of range: dropped.\"}], \"confidence\": 0.95}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    }
+  ]
+}

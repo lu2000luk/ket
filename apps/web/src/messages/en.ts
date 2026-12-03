@@ -21,6 +21,7 @@ import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
+import { sqlAssistEn } from "./sql-assist";
 import { sqlChartEn } from "./sql-chart";
 import { timeHeatmapEn } from "./time-heatmap";
 import { viewsEn } from "./views";
@@ -44,6 +45,7 @@ export const en = {
   ...gitBrowser,
   ...insightsEn,
   ...sqlChartEn,
+  ...sqlAssistEn,
   ...issuesEn,
   ...mcpEn,
   ...peopleEn,
