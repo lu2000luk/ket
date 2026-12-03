@@ -12,6 +12,16 @@ defmodule Ket.Test.BackupFixtures do
   @doc "The passphrase of every fixture with a passphrase recipient."
   def passphrase, do: @passphrase
 
+  @doc """
+  A staging directory for backup runs, removed when the test ends. Outside the checkout: the run checks free space
+  with disksup's `df`, which can stall on a bind-mounted checkout (the run gives up after 2 s and goes on).
+  """
+  def staging do
+    dir = Path.join(System.tmp_dir!(), "ket_bkp_#{System.unique_integer([:positive])}")
+    ExUnit.Callbacks.on_exit(fn -> File.rm_rf(dir) end)
+    dir
+  end
+
   @doc "The fixture directory of format version `v`."
   def dir(v \\ 1), do: Path.expand("../fixtures/backup/v#{v}", __DIR__)
 
