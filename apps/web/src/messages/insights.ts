@@ -424,6 +424,7 @@ export const insightsEn = {
   "trends.linear": "Per interval",
   "trends.smoothing": "Smoothing",
   "share.series": "Series",
+  "share.not_summable": "Not available for this measure",
   "share.share": "Share",
   "share.target": "Target {value}",
   "share.total": "Total",
