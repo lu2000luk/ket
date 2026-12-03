@@ -54,7 +54,8 @@ export function ChartFrame({
         ) : (
           <span />
         )}
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        {/* the toolbar stays out of "as shown" PNGs (15 §6.2) */}
+        <div className="flex flex-wrap items-center justify-end gap-3" data-export-skip>
           {actions}
           {csv && (
             <Button
