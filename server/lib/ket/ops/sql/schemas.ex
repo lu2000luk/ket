@@ -85,6 +85,8 @@ defmodule Ket.Ops.SQL.Common do
     base ++
       [
         views: Saved.views(t.project_id),
+        # KetQL `{tz}` without a dashboard variable (15 §3.8)
+        timezone: Ket.Tenancy.get_project(t.project_id).timezone,
         group_types: Ket.Groups.type_indexes(t.project_id),
         cohorts: Enum.map(Ket.Cohorts.list(t.project_id), &%{id: &1.id, name: &1.name}),
         prop_types: SQL.prop_types(base),

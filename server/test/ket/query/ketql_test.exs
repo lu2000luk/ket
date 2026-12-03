@@ -167,6 +167,20 @@ defmodule Ket.Query.KetQLTest do
            }
   end
 
+  test "{tz} binds the viewer's zone, else the project's, else UTC (15 §3.8)" do
+    q = "SELECT toDayOfWeek(timestamp, 0, {tz}) FROM events"
+
+    assert {:ok, %{sql: sql, params: %{"p0" => "Europe/Rome"}}} =
+             KetQL.translate(q, variables: %{"tz" => "Europe/Rome"}, timezone: "Asia/Tokyo")
+
+    assert sql == "SELECT toDayOfWeek(timestamp, 0, {p0:String}) FROM events"
+    assert {:ok, %{params: %{"p0" => "Asia/Tokyo"}}} = KetQL.translate(q, timezone: "Asia/Tokyo")
+    assert {:ok, %{params: %{"p0" => "UTC"}}} = KetQL.translate(q)
+
+    assert {:error, %Error{message: "{tz} must be an IANA time zone name" <> _}} =
+             KetQL.translate(q, variables: %{"tz" => "x'); DROP TABLE t; --"})
+  end
+
   test "referenced views and the source map" do
     assert {:ok, t} =
              KetQL.translate("SELECT user.properties.plan FROM events JOIN users USING (user_id)")

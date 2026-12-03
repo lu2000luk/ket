@@ -310,6 +310,55 @@ defmodule Ket.Query.Ast do
     })
   end
 
+  defmodule TimeHeatmap do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Query.Ast.Filter
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "InsightTimeHeatmap",
+      type: :object,
+      description:
+        "kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), " <>
+          "monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, " <>
+          "<= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project " <>
+          "(default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): " <>
+          "named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and " <>
+          "`weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary.",
+      properties: %{
+        axes: %Schema{type: :string, enum: ~w(weekday_hour monthday_hour date_hour calendar)},
+        aggregate: %Schema{type: :string, enum: ~w(sum average)},
+        timezone: %Schema{type: :string, maxLength: 64},
+        week_start: %Schema{type: :string, enum: ~w(locale monday sunday saturday)},
+        scale: %Schema{type: :string, enum: ~w(sqrt linear log)},
+        marginals: %Schema{type: :boolean},
+        summary: %Schema{type: :boolean},
+        weekend: %Schema{
+          type: :array,
+          maxItems: 7,
+          items: %Schema{type: :integer, minimum: 1, maximum: 7}
+        },
+        segments: %Schema{
+          type: :array,
+          maxItems: 6,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              key: %Schema{type: :string, minLength: 1, maxLength: 32},
+              label: %Schema{type: :string, maxLength: 100, nullable: true},
+              bots: %Schema{type: :string, enum: ~w(exclude include only), nullable: true},
+              filters: %Schema{type: :array, items: Filter.schema(), nullable: true}
+            },
+            required: [:key],
+            additionalProperties: false
+          }
+        }
+      },
+      additionalProperties: false
+    })
+  end
+
   OpenApiSpex.schema(%{
     title: "InsightQuery",
     type: :object,
@@ -444,6 +493,7 @@ defmodule Ket.Query.Ast do
         additionalProperties: false
       },
       paths: %{Paths.schema() | nullable: true},
+      time_heatmap: %{TimeHeatmap.schema() | nullable: true},
       sampling: %Schema{
         type: :number,
         minimum: 0.01,
