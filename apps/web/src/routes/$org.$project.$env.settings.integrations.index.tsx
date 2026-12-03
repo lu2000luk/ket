@@ -14,6 +14,11 @@ function ProjectIntegrations() {
       place={{ orgId: org.id, orgBase: `/${org.slug}/settings/integrations`, project, env }}
       base={`/${org.slug}/${project.slug}/${env.slug}/settings/integrations`}
       canWrite={can(project, "integrations:write")}
+      connectors={
+        can(project, "connectors:read")
+          ? `/${org.slug}/${project.slug}/${env.slug}/connectors`
+          : undefined
+      }
     />
   );
 }

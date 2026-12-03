@@ -144,7 +144,9 @@ describe("/:org/settings/integrations", () => {
       within(sheet).getByRole("textbox", { name: /Endpoint URL/ }),
       "https://a.example/x",
     );
-    await r.user.type(within(sheet).getByLabelText(/Signing secret/), "whsec_abc");
+    // an optional credential waits behind its chip
+    await r.user.click(within(sheet).getByRole("button", { name: /Signing secret/ }));
+    await r.user.type(await within(sheet).findByLabelText(/Signing secret/), "whsec_abc");
     await r.user.click(within(sheet).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.calls.some((c) => c.name === "integrations.create")).toBe(true));
     expect(api.calls.find((c) => c.name === "integrations.create")?.input).toEqual({

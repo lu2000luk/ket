@@ -21,7 +21,9 @@ export const integrationsEn = {
   "integrations.last_error": "Last error",
   "integrations.failures": "Failed checks",
   "integrations.provides": "Provides",
-  "integrations.created_by": "Created by",
+  "integrations.health": "Health",
+  "integrations.databases": "Databases",
+  "integrations.databases_open": "Open connectors",
   "integrations.overridden": "Replaced by a {scope} integration with the same name",
   "integrations.disabled_here": "Off in this project",
   "integrations.overridden_short": "Replaced",
@@ -34,7 +36,6 @@ export const integrationsEn = {
   "integrations.choose_kind": "Choose a kind",
   "integrations.back_to_catalog": "All kinds",
   "integrations.create": "Create",
-  "integrations.secret_kept": "Set. Leave empty to keep it.",
   "integrations.secret_ref_help":
     "A value or a secret reference (https://ket-secret.invalid/NAME).",
   "integrations.test": "Test connection",

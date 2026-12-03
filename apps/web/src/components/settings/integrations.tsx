@@ -5,12 +5,12 @@
 
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Blocks, Cable, Plus, Search } from "lucide-react";
+import { ArrowLeft, Blocks, Cable, Plus, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KindLabel } from "@/components/kind-label";
-import { Panel } from "@/components/page";
+import { HideWhenEmpty, Panel } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -117,7 +117,7 @@ function KindName({ kind, kinds }: { kind: string | undefined; kinds: Kind[] }) 
 }
 
 function HealthBadge({ i }: { i: Pick<Install, "status" | "enabled" | "last_error"> }) {
-  if (i.enabled === false) return <Status status="disabled" label={t("settings.disabled")} />;
+  if (i.enabled === false) return <StatusBadge status="disabled" />;
   return <StatusBadge status={i.status} />;
 }
 
@@ -166,9 +166,11 @@ export function schemaFields(
       return {
         ...base,
         kind: "secret" as const,
-        help: opts.set?.includes(name)
-          ? t("integrations.secret_kept")
-          : (p.description ?? t("integrations.secret_ref_help")),
+        // an optional credential not stored yet waits behind its chip
+        optional: !required.has(name) && !opts.set?.includes(name),
+        // a stored credential keeps the kit's "leave empty to keep" placeholder
+        placeholder: opts.set?.includes(name) ? undefined : "",
+        help: p.description ?? t("integrations.secret_ref_help"),
       };
     if (p.enum)
       return {
@@ -224,10 +226,13 @@ export function IntegrationList({
   place,
   base,
   canWrite,
+  connectors,
 }: {
   place: Place;
   base: string;
   canWrite: boolean;
+  /** the project's connectors page: its databases are listed under "Databases" (12 §2.6) */
+  connectors?: string;
 }) {
   const scope = scopeOf(place);
   const navigate = useNavigate();
@@ -327,10 +332,12 @@ export function IntegrationList({
       title={t("integrations.title")}
       actions={
         canWrite && (
-          <Button onClick={() => setOpen(true)}>
-            <Plus aria-hidden />
-            {t("integrations.add")}
-          </Button>
+          <HideWhenEmpty>
+            <Button onClick={() => setOpen(true)}>
+              <Plus aria-hidden />
+              {t("integrations.add")}
+            </Button>
+          </HideWhenEmpty>
         )
       }
     >
@@ -368,6 +375,7 @@ export function IntegrationList({
           }
         />
       )}
+      {place.project && connectors && <Databases projectId={place.project.id} href={connectors} />}
       <AddSheet
         open={open}
         onOpenChange={setOpen}
@@ -380,6 +388,62 @@ export function IntegrationList({
         }}
       />
     </SettingsPage>
+  );
+}
+
+/** The project's connectors (app databases and HTTP APIs), linking to their own page. */
+function Databases({ projectId, href }: { projectId: string; href: string }) {
+  const q = useOpPages<Schemas["ConnectorsListOutput"]>("connectors.list", {
+    project_id: projectId,
+    limit: 200,
+  });
+  const rows = q.data?.pages.flatMap((p) => p.connectors ?? []) ?? [];
+  if (q.isPending || q.isError || rows.length === 0) return null;
+  const columns: Column<Schemas["Connector"]>[] = [
+    {
+      id: "name",
+      header: t("integrations.name"),
+      className: "min-w-48",
+      cell: (c) => (
+        <Link
+          className="truncate rounded-sm font-medium font-mono text-mono outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          to={`${href}/${c.id}` as "/"}
+        >
+          {c.name}
+        </Link>
+      ),
+    },
+    {
+      id: "kind",
+      header: t("integrations.kind"),
+      cell: (c) => <KindLabel set="connector" value={c.kind} />,
+    },
+    {
+      id: "description",
+      header: t("settings.description"),
+      className: "max-w-96",
+      cell: (c) => <span className="truncate text-muted-foreground">{c.description ?? "—"}</span>,
+    },
+  ];
+  return (
+    <Section
+      title={t("integrations.databases")}
+      variant="bare"
+      actions={
+        <Button size="sm" variant="outline" render={<Link to={href as "/"} />}>
+          {t("integrations.databases_open")}
+        </Button>
+      }
+    >
+      <DataGrid
+        id="integrations-databases"
+        label={t("integrations.databases")}
+        columns={columns}
+        rows={rows}
+        rowKey={(c) => c.id ?? ""}
+        controls={false}
+      />
+    </Section>
   );
 }
 
@@ -513,13 +577,18 @@ function Catalog({ kinds, onPick }: { kinds: Kind[]; onPick: (k: Kind) => void }
                 key={k.kind}
                 type="button"
                 onClick={() => onPick(k)}
+                aria-label={k.title ?? k.kind}
+                aria-describedby={k.description ? `kind-${k.kind}-desc` : undefined}
                 className="flex min-w-0 flex-col items-start gap-1 rounded-lg border bg-card p-3 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="font-medium text-body">
                   <KindName kind={k.kind} kinds={kinds} />
                 </span>
                 {k.description && (
-                  <span className="line-clamp-2 text-meta text-muted-foreground">
+                  <span
+                    id={`kind-${k.kind}-desc`}
+                    className="line-clamp-2 text-meta text-muted-foreground"
+                  >
                     {k.description}
                   </span>
                 )}
@@ -570,7 +639,13 @@ function CreateForm({
   ];
   return (
     <>
-      {kind.description && <p className="text-body text-muted-foreground">{kind.description}</p>}
+      <div className="flex flex-col items-start gap-2">
+        <Button variant="ghost" size="sm" className="-ms-2.5" onClick={onBack}>
+          <ArrowLeft aria-hidden />
+          {t("integrations.back_to_catalog")}
+        </Button>
+        {kind.description && <p className="text-body text-muted-foreground">{kind.description}</p>}
+      </div>
       <SettingsForm
         layout="plain"
         value={{ name: kind.kind, where: "project" }}
@@ -595,11 +670,6 @@ function CreateForm({
           });
         }}
       />
-      <div>
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          {t("integrations.back_to_catalog")}
-        </Button>
-      </div>
     </>
   );
 }
@@ -689,10 +759,9 @@ export function IntegrationDetail({
       }
     >
       {test.data && <TestResult r={test.data} />}
-      <Section title={t("integrations.status")}>
+      <Section title={t("integrations.health")}>
         <Facts
           items={[
-            [t("integrations.status"), <HealthBadge key="s" i={i} />],
             [
               t("integrations.last_check"),
               i.last_check_at ? <Ago key="c" at={i.last_check_at} /> : "—",
@@ -709,7 +778,6 @@ export function IntegrationDetail({
                 ]
               : []),
             [t("integrations.provides"), (i.provides ?? []).map(capLabel).join(", ") || "—"],
-            [t("integrations.created_by"), i.created_by ?? "—", true],
           ]}
         />
       </Section>
@@ -808,12 +876,15 @@ function OrgInstallHere({ i, place, canWrite }: { i: Install; place: Place; canW
             }
           />
         </Label>
-        <Link
-          className="text-body underline-offset-4 hover:underline"
-          to={`${place.orgBase}/${i.id}` as "/"}
-        >
-          {t("integrations.org_owned_link")}
-        </Link>
+        <div>
+          <Button
+            size="sm"
+            variant="outline"
+            render={<Link to={`${place.orgBase}/${i.id}` as "/"} />}
+          >
+            {t("integrations.org_owned_link")}
+          </Button>
+        </div>
       </div>
     </Section>
   );

@@ -750,7 +750,9 @@ function FieldInput({
           max={f.max}
           step={f.kind === "number" ? (f.step ?? "any") : undefined}
           required={f.required}
-          placeholder={f.kind === "secret" ? t("settings.secret_unchanged") : f.placeholder}
+          placeholder={
+            f.kind === "secret" ? (f.placeholder ?? t("settings.secret_unchanged")) : f.placeholder
+          }
           disabled={disabled}
           className={f.kind === "number" ? "max-w-48" : undefined}
           aria-invalid={!!error || undefined}
