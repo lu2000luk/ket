@@ -239,6 +239,18 @@ defmodule Ket.Traces.Settings do
     end
   end
 
+  @doc "The variable names `src` reads (`[]` for an empty or invalid expression)."
+  @spec refs(String.t() | nil) :: [String.t()]
+  def refs(src) do
+    case compile_expression(src || "") do
+      {:ok, %{kir: kir}} ->
+        kir |> var_refs([]) |> Enum.filter(&is_binary/1) |> Enum.uniq() |> Enum.sort()
+
+      _ ->
+        []
+    end
+  end
+
   defp load_kir(kir, regex) do
     case KIR.load(kir, %{"regex" => regex}) do
       {:ok, loaded} -> {:ok, loaded}

@@ -3641,6 +3641,292 @@
         "x-struct": "Elixir.Ket.Query.Ast.PathPoint",
         "x-validate": null
       },
+      "RequestTrace": {
+        "properties": {
+          "bytes_in": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ket_version": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ip": {
+            "description": "per the env's ip_mode; null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "method": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "listener": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "asn": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "client_request_id": {
+            "description": "the client's x-request-id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ttfb_us": {
+            "description": "start to the first byte",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ai_cache": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "distinct_id": {
+            "description": "the app's user id; null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "partial": {
+            "description": "root span only (not recorded in full)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "op": {
+            "description": "Op name of an API or MCP call",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "duration_us": {
+            "description": "start to the last byte to the client",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "span_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_agent": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error_code": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "alias": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "post_us": {
+            "description": "work after the response",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "request_id": {
+            "description": "`req_...` (an AI request's `air_` id has the same value)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "member_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "city": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "root_span_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "description": "ingest, flags, ofrep, computed, ai, api, mcp, git, otlp, ...",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "keep_reason": {
+            "description": "forced, error, slow or sampled (13 §16.4)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cache_hits": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "null for env-less requests",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "country": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "link_kinds": {
+            "description": "kinds of linked records the caller may open (ai_request, script_invocation, crash, ...)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script_ids": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "`usr_...` the request named",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ai_request_id": {
+            "description": "`air_...`; null without ai:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "invocation_ids": {
+            "description": "`inv_...` on the request path; empty without scripts:read",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "description": "32 hex; the caller's when it sent a traceparent",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "retention_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ts": {
+            "description": "request start",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "route": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bytes_out": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTrace",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.Trace",
+        "x-validate": null
+      },
       "ElixirHooksTestOutput": {
         "properties": {
           "duration_us": {
@@ -8733,6 +9019,172 @@
         "title": "ProjectsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Projects.List.ListOutput",
+        "x-validate": null
+      },
+      "RequestTraceSpan": {
+        "properties": {
+          "aggregate": {
+            "description": "a hot loop recorded as one span",
+            "nullable": true,
+            "properties": {
+              "count": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_us": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "total_us": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "attributes": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cached": {
+            "description": "the result came from a cache",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "duration_us": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "events": {
+            "items": {
+              "properties": {
+                "attributes": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "offset_us": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "unspecified",
+              "internal",
+              "server",
+              "client",
+              "producer",
+              "consumer"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "links": {
+            "description": "OpenTelemetry span links (the linked record's own span)",
+            "items": {
+              "properties": {
+                "attributes": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "span_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "trace_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "e.g. ket.route, ai.route, script.invoke",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "parent_span_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "phase": {
+            "enum": [
+              "pre_response",
+              "post_response"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "span_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "start_us": {
+            "description": "offset from the root's start",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status_message": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTraceSpan",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.Span",
         "x-validate": null
       },
       "WebhookEndpoint": {
@@ -22446,6 +22898,121 @@
         "x-struct": "Elixir.Ket.Query.Ast.Paths",
         "x-validate": null
       },
+      "RequestTracesGetInstanceOutput": {
+        "properties": {
+          "invocations": {
+            "description": "script invocations naming the request: on its path and follow-up work",
+            "items": {
+              "properties": {
+                "follow_up": {
+                  "description": "ran after the request (not sync)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hook": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hook_class": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inv_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "script_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "wall_us": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "links": {
+            "description": "linked records the caller may open, with their dashboard path",
+            "items": {
+              "properties": {
+                "href": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "parent": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/RequestTraceSpan"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace": {
+            "$ref": "#/components/schemas/RequestTrace"
+          },
+          "tree": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTracesGetInstanceOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.GetInstance.Output",
+        "x-validate": null
+      },
       "GroupsOfUserOutput": {
         "properties": {
           "groups": {
@@ -28092,6 +28659,21 @@
                   "type": "boolean",
                   "x-struct": null,
                   "x-validate": null
+                },
+                "request_id": {
+                  "description": "the stored request tested (null for a given sample)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "values": {
+                  "additionalProperties": true,
+                  "description": "a stored request's values of the variables the expression reads",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
                 }
               },
               "type": "object",
@@ -29840,6 +30422,29 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.Test.Output",
         "x-validate": null
       },
+      "RequestTracesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RequestTrace"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTracesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.List.Output",
+        "x-validate": null
+      },
       "GroupPropertyDefinitions": {
         "items": {
           "properties": {
@@ -30543,6 +31148,29 @@
         "title": "FlagsValidateExpressionOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ValidateExpression.Output",
+        "x-validate": null
+      },
+      "RequestTracesListInstanceOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RequestTrace"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTracesListInstanceOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.ListInstance.Output",
         "x-validate": null
       },
       "FlagsExplainOutput": {
@@ -33642,6 +34270,121 @@
         "title": "AiSearchProvidersTestOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.SearchProviders.Test.Output",
+        "x-validate": null
+      },
+      "RequestTracesGetOutput": {
+        "properties": {
+          "invocations": {
+            "description": "script invocations naming the request: on its path and follow-up work",
+            "items": {
+              "properties": {
+                "follow_up": {
+                  "description": "ran after the request (not sync)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hook": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hook_class": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inv_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "script_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "wall_us": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "links": {
+            "description": "linked records the caller may open, with their dashboard path",
+            "items": {
+              "properties": {
+                "href": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "parent": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/RequestTraceSpan"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace": {
+            "$ref": "#/components/schemas/RequestTrace"
+          },
+          "tree": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RequestTracesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RequestTraces.Get.Output",
         "x-validate": null
       },
       "InsightDateRange": {
@@ -42081,6 +42824,306 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/request-traces/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id or the\nclient's x-request-id (those two in from/to, default the last 24 hours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it). format \"tree\" returns a compact indented tree in tree instead of spans, to explain where the\ntime went. not_found when the request was not kept or expired.\n",
+        "operationId": "request_traces.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "tree: a compact indented span tree in `tree` (spans left empty)",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "description": "tree: a compact indented span tree in `tree` (spans left empty)",
+              "enum": [
+                "full",
+                "tree"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "for a trace or client id: default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "for a trace or client id: default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a kept AI request",
+                    "value": {
+                      "invocations": [],
+                      "links": [
+                        {
+                          "href": "/ai/requests/air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "kind": "ai_request",
+                          "parent": null
+                        }
+                      ],
+                      "spans": [
+                        {
+                          "aggregate": null,
+                          "attributes": {
+                            "http.response.status_code": 200
+                          },
+                          "cached": false,
+                          "duration_us": 4215100,
+                          "events": [
+                            {
+                              "attributes": {},
+                              "name": "first_byte",
+                              "offset_us": 612000
+                            }
+                          ],
+                          "kind": "server",
+                          "links": [],
+                          "name": "POST /ai/v1/chat/completions",
+                          "parent_span_id": null,
+                          "phase": "pre_response",
+                          "span_id": "9f8e7d6c5b4a3921",
+                          "start_us": 0,
+                          "status": "ok",
+                          "status_message": null
+                        }
+                      ],
+                      "trace": {
+                        "bytes_in": 1830,
+                        "region": null,
+                        "ket_version": "1.0.0",
+                        "ip": null,
+                        "method": "POST",
+                        "listener": "public",
+                        "asn": null,
+                        "client_request_id": null,
+                        "ttfb_us": 612000,
+                        "ai_cache": "miss",
+                        "distinct_id": null,
+                        "partial": false,
+                        "op": null,
+                        "duration_us": 4212000,
+                        "span_count": 41,
+                        "user_agent": "openai-node/4.77.0",
+                        "status": 200,
+                        "error_code": null,
+                        "alias": "smart",
+                        "post_us": 3100,
+                        "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "member_id": null,
+                        "city": null,
+                        "root_span_id": "9f8e7d6c5b4a3921",
+                        "key_id": "key_01h455vb4pex5vsknk084sn02r",
+                        "type": "ai",
+                        "keep_reason": "slow",
+                        "node": "ket@app-1",
+                        "error_count": 0,
+                        "cache_hits": [
+                          "vault",
+                          "kex"
+                        ],
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "country": "IT",
+                        "link_kinds": [
+                          "ai_request",
+                          "script_invocation"
+                        ],
+                        "model": "smart",
+                        "script_ids": [
+                          "scr_01h455vb4pex5vsknk084sn02s"
+                        ],
+                        "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                        "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "invocation_ids": [
+                          "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
+                        ],
+                        "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                        "retention_days": 7,
+                        "provider": "anthropic",
+                        "ts": "2026-11-30T10:12:03.512Z",
+                        "route": "/ai/v1/chat/completions",
+                        "bytes_out": 9412
+                      },
+                      "tree": null
+                    }
+                  },
+                  "example2": {
+                    "summary": "the same request as a tree",
+                    "value": {
+                      "invocations": [],
+                      "links": [
+                        {
+                          "href": "/ai/requests/air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "kind": "ai_request",
+                          "parent": null
+                        }
+                      ],
+                      "spans": [],
+                      "trace": {
+                        "bytes_in": 1830,
+                        "region": null,
+                        "ket_version": "1.0.0",
+                        "ip": null,
+                        "method": "POST",
+                        "listener": "public",
+                        "asn": null,
+                        "client_request_id": null,
+                        "ttfb_us": 612000,
+                        "ai_cache": "miss",
+                        "distinct_id": null,
+                        "partial": false,
+                        "op": null,
+                        "duration_us": 4212000,
+                        "span_count": 41,
+                        "user_agent": "openai-node/4.77.0",
+                        "status": 200,
+                        "error_code": null,
+                        "alias": "smart",
+                        "post_us": 3100,
+                        "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "member_id": null,
+                        "city": null,
+                        "root_span_id": "9f8e7d6c5b4a3921",
+                        "key_id": "key_01h455vb4pex5vsknk084sn02r",
+                        "type": "ai",
+                        "keep_reason": "slow",
+                        "node": "ket@app-1",
+                        "error_count": 0,
+                        "cache_hits": [
+                          "vault",
+                          "kex"
+                        ],
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "country": "IT",
+                        "link_kinds": [
+                          "ai_request",
+                          "script_invocation"
+                        ],
+                        "model": "smart",
+                        "script_ids": [
+                          "scr_01h455vb4pex5vsknk084sn02s"
+                        ],
+                        "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                        "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "invocation_ids": [
+                          "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
+                        ],
+                        "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                        "retention_days": 7,
+                        "provider": "anthropic",
+                        "ts": "2026-11-30T10:12:03.512Z",
+                        "route": "/ai/v1/chat/completions",
+                        "bytes_out": 9412
+                      },
+                      "tree": "POST /ai/v1/chat/completions 4215.10ms @0.00ms\n  ai.route 1.20ms @0.40ms [cached]\n  ai.upstream 4190.00ms @2.10ms [-> ai_request air_01jf8x2m4kq7w3v9b5n6t0r1yz]"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTracesGetOutput"
+                }
+              }
+            },
+            "description": "Get a request trace"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a request trace",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz"
+            },
+            "note": "a kept AI request"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "format": "tree",
+              "id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz"
+            },
+            "note": "the same request as a tree"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/scratch_runs/promote": {
@@ -61599,6 +62642,226 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/request-traces/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Opens one kept request that named no environment, by req_ id, 32-hex trace id or the client's x-request-id,\nwith the output of request_traces.get (summary, span tree, links, format \"tree\"). Needs instance admin.\n",
+        "operationId": "request_traces.get_instance",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "tree: a compact indented span tree in `tree` (spans left empty)",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "description": "tree: a compact indented span tree in `tree` (spans left empty)",
+              "enum": [
+                "full",
+                "tree"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "for a trace or client id: default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "for a trace or client id: default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one env-less request",
+                    "value": {
+                      "invocations": [],
+                      "links": [
+                        {
+                          "href": "/ai/requests/air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "kind": "ai_request",
+                          "parent": null
+                        }
+                      ],
+                      "spans": [
+                        {
+                          "aggregate": null,
+                          "attributes": {
+                            "http.response.status_code": 200
+                          },
+                          "cached": false,
+                          "duration_us": 4215100,
+                          "events": [
+                            {
+                              "attributes": {},
+                              "name": "first_byte",
+                              "offset_us": 612000
+                            }
+                          ],
+                          "kind": "server",
+                          "links": [],
+                          "name": "POST /ai/v1/chat/completions",
+                          "parent_span_id": null,
+                          "phase": "pre_response",
+                          "span_id": "9f8e7d6c5b4a3921",
+                          "start_us": 0,
+                          "status": "ok",
+                          "status_message": null
+                        }
+                      ],
+                      "trace": {
+                        "bytes_in": 1830,
+                        "region": null,
+                        "ket_version": "1.0.0",
+                        "ip": null,
+                        "method": "POST",
+                        "listener": "public",
+                        "asn": null,
+                        "client_request_id": null,
+                        "ttfb_us": 612000,
+                        "ai_cache": "miss",
+                        "distinct_id": null,
+                        "partial": false,
+                        "op": null,
+                        "duration_us": 4212000,
+                        "span_count": 41,
+                        "user_agent": "openai-node/4.77.0",
+                        "status": 200,
+                        "error_code": null,
+                        "alias": "smart",
+                        "post_us": 3100,
+                        "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "member_id": null,
+                        "city": null,
+                        "root_span_id": "9f8e7d6c5b4a3921",
+                        "key_id": "key_01h455vb4pex5vsknk084sn02r",
+                        "type": "ai",
+                        "keep_reason": "slow",
+                        "node": "ket@app-1",
+                        "error_count": 0,
+                        "cache_hits": [
+                          "vault",
+                          "kex"
+                        ],
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "country": "IT",
+                        "link_kinds": [
+                          "ai_request",
+                          "script_invocation"
+                        ],
+                        "model": "smart",
+                        "script_ids": [
+                          "scr_01h455vb4pex5vsknk084sn02s"
+                        ],
+                        "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                        "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "invocation_ids": [
+                          "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
+                        ],
+                        "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                        "retention_days": 7,
+                        "provider": "anthropic",
+                        "ts": "2026-11-30T10:12:03.512Z",
+                        "route": "/ai/v1/chat/completions",
+                        "bytes_out": 9412
+                      },
+                      "tree": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTracesGetInstanceOutput"
+                }
+              }
+            },
+            "description": "Get an env-less request trace"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an env-less request trace",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one env-less request"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/crashes": {
       "get": {
         "callbacks": {},
@@ -65679,6 +66942,396 @@
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/request-traces": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind. ip and distinct_id are null\nwithout pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n",
+        "operationId": "request_traces.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "error_code",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "5xx, a failed span or an error code",
+            "in": "query",
+            "name": "has_error",
+            "required": false,
+            "schema": {
+              "description": "5xx, a failed span or an error code",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "keep_reason",
+            "required": false,
+            "schema": {
+              "enum": [
+                "forced",
+                "error",
+                "slow",
+                "sampled"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_...`",
+            "in": "query",
+            "name": "key_id",
+            "required": false,
+            "schema": {
+              "description": "`key_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "has a linked record of this kind",
+            "in": "query",
+            "name": "link_kind",
+            "required": false,
+            "schema": {
+              "description": "has a linked record of this kind",
+              "enum": [
+                "agent_run",
+                "ai_request",
+                "crash",
+                "customer_trace",
+                "event_batch",
+                "flag_explain",
+                "job",
+                "journey_enrollment",
+                "message_delivery",
+                "script_invocation",
+                "webhook_delivery"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_duration_ms",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "route template, e.g. /ai/v1/chat/completions",
+            "in": "query",
+            "name": "route",
+            "required": false,
+            "schema": {
+              "description": "route template, e.g. /ai/v1/chat/completions",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_...` that ran on the request path",
+            "in": "query",
+            "name": "script_id",
+            "required": false,
+            "schema": {
+              "description": "`scr_...` that ran on the request path",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "5 = 5xx",
+            "in": "query",
+            "name": "status_class",
+            "required": false,
+            "schema": {
+              "description": "5 = 5xx",
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exclusive, default now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "exclusive, default now",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "ingest, flags, ai, api, mcp, ...",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "description": "ingest, flags, ai, api, mcp, ...",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_...`",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the newest slow AI request",
+                    "value": {
+                      "next": "MTc2NDQ5NzEyMzUxMjowMTkz",
+                      "requests": [
+                        {
+                          "bytes_in": 1830,
+                          "region": null,
+                          "ket_version": "1.0.0",
+                          "ip": null,
+                          "method": "POST",
+                          "listener": "public",
+                          "asn": null,
+                          "client_request_id": null,
+                          "ttfb_us": 612000,
+                          "ai_cache": "miss",
+                          "distinct_id": null,
+                          "partial": false,
+                          "op": null,
+                          "duration_us": 4212000,
+                          "span_count": 41,
+                          "user_agent": "openai-node/4.77.0",
+                          "status": 200,
+                          "error_code": null,
+                          "alias": "smart",
+                          "post_us": 3100,
+                          "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "member_id": null,
+                          "city": null,
+                          "root_span_id": "9f8e7d6c5b4a3921",
+                          "key_id": "key_01h455vb4pex5vsknk084sn02r",
+                          "type": "ai",
+                          "keep_reason": "slow",
+                          "node": "ket@app-1",
+                          "error_count": 0,
+                          "cache_hits": [
+                            "vault",
+                            "kex"
+                          ],
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "country": "IT",
+                          "link_kinds": [
+                            "ai_request",
+                            "script_invocation"
+                          ],
+                          "model": "smart",
+                          "script_ids": [
+                            "scr_01h455vb4pex5vsknk084sn02s"
+                          ],
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                          "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "invocation_ids": [
+                            "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
+                          ],
+                          "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                          "retention_days": 7,
+                          "provider": "anthropic",
+                          "ts": "2026-11-30T10:12:03.512Z",
+                          "route": "/ai/v1/chat/completions",
+                          "bytes_out": 9412
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTracesListOutput"
+                }
+              }
+            },
+            "description": "List kept request traces"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List kept request traces",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "limit": 1,
+              "min_duration_ms": 3000,
+              "type": "ai"
+            },
+            "note": "the newest slow AI request"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "requests"
+        },
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/ai/prompts": {
@@ -77727,6 +79380,388 @@
         "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/request-traces": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists kept traces of requests that named no environment (sign-in, OAuth, the OpenAPI document,\nunauthenticated calls), newest first, with the filters and fields of request_traces.list (default range the\nlast 24 hours). Kept per request_trace_settings.get_instance. Needs instance admin. Paged with limit and after.\n",
+        "operationId": "request_traces.list_instance",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "error_code",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "5xx, a failed span or an error code",
+            "in": "query",
+            "name": "has_error",
+            "required": false,
+            "schema": {
+              "description": "5xx, a failed span or an error code",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "keep_reason",
+            "required": false,
+            "schema": {
+              "enum": [
+                "forced",
+                "error",
+                "slow",
+                "sampled"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_...`",
+            "in": "query",
+            "name": "key_id",
+            "required": false,
+            "schema": {
+              "description": "`key_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "has a linked record of this kind",
+            "in": "query",
+            "name": "link_kind",
+            "required": false,
+            "schema": {
+              "description": "has a linked record of this kind",
+              "enum": [
+                "agent_run",
+                "ai_request",
+                "crash",
+                "customer_trace",
+                "event_batch",
+                "flag_explain",
+                "job",
+                "journey_enrollment",
+                "message_delivery",
+                "script_invocation",
+                "webhook_delivery"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_duration_ms",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "route template, e.g. /ai/v1/chat/completions",
+            "in": "query",
+            "name": "route",
+            "required": false,
+            "schema": {
+              "description": "route template, e.g. /ai/v1/chat/completions",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_...` that ran on the request path",
+            "in": "query",
+            "name": "script_id",
+            "required": false,
+            "schema": {
+              "description": "`scr_...` that ran on the request path",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "5 = 5xx",
+            "in": "query",
+            "name": "status_class",
+            "required": false,
+            "schema": {
+              "description": "5 = 5xx",
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exclusive, default now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "exclusive, default now",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "ingest, flags, ai, api, mcp, ...",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "description": "ingest, flags, ai, api, mcp, ...",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_...`",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the newest failed env-less request",
+                    "value": {
+                      "next": null,
+                      "requests": [
+                        {
+                          "bytes_in": 1830,
+                          "region": null,
+                          "ket_version": "1.0.0",
+                          "ip": null,
+                          "method": "POST",
+                          "listener": "public",
+                          "asn": null,
+                          "client_request_id": null,
+                          "ttfb_us": 612000,
+                          "ai_cache": null,
+                          "distinct_id": null,
+                          "partial": false,
+                          "op": null,
+                          "duration_us": 4212000,
+                          "span_count": 41,
+                          "user_agent": "openai-node/4.77.0",
+                          "status": 502,
+                          "error_code": "unavailable",
+                          "alias": null,
+                          "post_us": 3100,
+                          "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "member_id": null,
+                          "city": null,
+                          "root_span_id": "9f8e7d6c5b4a3921",
+                          "key_id": "key_01h455vb4pex5vsknk084sn02r",
+                          "type": "oauth",
+                          "keep_reason": "error",
+                          "node": "ket@app-1",
+                          "error_count": 0,
+                          "cache_hits": [
+                            "vault",
+                            "kex"
+                          ],
+                          "env_id": null,
+                          "country": "IT",
+                          "link_kinds": [],
+                          "model": null,
+                          "script_ids": [],
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                          "ai_request_id": null,
+                          "invocation_ids": [],
+                          "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                          "retention_days": 7,
+                          "provider": null,
+                          "ts": "2026-11-30T10:12:03.512Z",
+                          "route": "/oauth/token",
+                          "bytes_out": 9412
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RequestTracesListInstanceOutput"
+                }
+              }
+            },
+            "description": "List kept env-less request traces"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List kept env-less request traces",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "limit": 1,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "status_class": 5
+            },
+            "note": "the newest failed env-less request"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "requests"
+        },
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/c/v1/users/{app_user_id}/kv": {
@@ -108507,7 +110542,7 @@
     "/api/v1/environments/{env_id}/request-traces/test": {
       "post": {
         "callbacks": {},
-        "description": "Evaluates a request trace expression (default: the environment's stored one) against up to 100 sample variable\nmaps (names as in request_trace_settings.variables, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100};\nmissing ones are null) and returns which match. A compile error comes back in error with line and col (nothing\nis evaluated); a runtime error is reported per sample and counts as no match, as on live requests. Stores\nnothing.\n",
+        "description": "Evaluates a request trace expression (default: the environment's stored one) against up to 100 sample variable\nmaps (names as in request_trace_settings.variables, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100};\nmissing ones are null) and returns which match. Without samples it tests the kept requests stored in from/to\n(default the last 24 hours, newest first, limit default 50): each result names the request_id and the values\nof the variables the expression reads. A compile error comes back in error with line and col (nothing is\nevaluated); a runtime error is reported per sample and counts as no match, as on live requests. Stores nothing.\n",
         "operationId": "request_trace_settings.test",
         "parameters": [
           {
@@ -108536,8 +110571,23 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "from": {
+                    "description": "stored requests from (default 24 hours ago)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "stored requests to test, newest first (default 50)",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "samples": {
-                    "description": "variable maps, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100}",
+                    "description": "variable maps, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100}; without samples the stored kept requests in from/to are used",
                     "items": {
                       "additionalProperties": true,
                       "type": "object",
@@ -108548,11 +110598,15 @@
                     "type": "array",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "to": {
+                    "description": "stored requests to (default now)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
-                "required": [
-                  "samples"
-                ],
                 "type": "object",
                 "x-struct": "Elixir.Ket.Ops.RequestTraces.Test.Input",
                 "x-validate": null
@@ -108576,12 +110630,35 @@
                         {
                           "error": null,
                           "index": 0,
-                          "match": true
+                          "match": true,
+                          "request_id": null,
+                          "values": null
                         },
                         {
                           "error": null,
                           "index": 1,
-                          "match": false
+                          "match": false,
+                          "request_id": null,
+                          "values": null
+                        }
+                      ]
+                    }
+                  },
+                  "example2": {
+                    "summary": "against the newest stored request",
+                    "value": {
+                      "error": null,
+                      "expression": "response.duration_ms > 3000",
+                      "matches": 1,
+                      "results": [
+                        {
+                          "error": null,
+                          "index": 0,
+                          "match": true,
+                          "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "values": {
+                            "response.duration_ms": 4212
+                          }
                         }
                       ]
                     }
@@ -108636,6 +110713,14 @@
               ]
             },
             "note": "only the AI request is kept"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "expression": "response.duration_ms > 3000",
+              "limit": 1
+            },
+            "note": "against the newest stored request"
           }
         ],
         "x-ket-permission": "analytics:read",

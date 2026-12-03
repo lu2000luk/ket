@@ -515,9 +515,9 @@ end
 
 defmodule Ket.Ops.RequestTraces.Test do
   @moduledoc "Op `request_trace_settings.test` (13 §16.3, §18): an expression against sample variables."
-  alias Ket.Ops.RequestTraces.Fields
+  alias Ket.Ops.RequestTraces.{Fields, Shared, Trace}
   alias Ket.Tenancy
-  alias Ket.Traces.Settings
+  alias Ket.Traces.{Read, Settings}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -539,10 +539,26 @@ defmodule Ket.Ops.RequestTraces.Test do
           maxItems: 100,
           items: %Schema{type: :object, additionalProperties: true},
           description:
-            "variable maps, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100}"
+            "variable maps, e.g. {\"request.type\": \"ai\", \"response.duration_ms\": 4100}; without samples the stored kept requests in from/to are used"
+        },
+        from: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "stored requests from (default 24 hours ago)"
+        },
+        to: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "stored requests to (default now)"
+        },
+        limit: %Schema{
+          type: :integer,
+          minimum: 1,
+          maximum: 200,
+          description: "stored requests to test, newest first (default 50)"
         }
       },
-      required: [:env_id, :samples],
+      required: [:env_id],
       additionalProperties: false
     })
   end
@@ -564,7 +580,18 @@ defmodule Ket.Ops.RequestTraces.Test do
             type: :object,
             properties: %{
               index: %Schema{type: :integer},
+              request_id: %Schema{
+                type: :string,
+                nullable: true,
+                description: "the stored request tested (null for a given sample)"
+              },
               match: %Schema{type: :boolean},
+              values: %Schema{
+                type: :object,
+                additionalProperties: true,
+                nullable: true,
+                description: "a stored request's values of the variables the expression reads"
+              },
               error: %Schema{
                 type: :string,
                 nullable: true,
@@ -583,9 +610,10 @@ defmodule Ket.Ops.RequestTraces.Test do
     description: """
     Evaluates a request trace expression (default: the environment's stored one) against up to 100 sample variable
     maps (names as in request_trace_settings.variables, e.g. {"request.type": "ai", "response.duration_ms": 4100};
-    missing ones are null) and returns which match. A compile error comes back in error with line and col (nothing
-    is evaluated); a runtime error is reported per sample and counts as no match, as on live requests. Stores
-    nothing.
+    missing ones are null) and returns which match. Without samples it tests the kept requests stored in from/to
+    (default the last 24 hours, newest first, limit default 50): each result names the request_id and the values
+    of the variables the expression reads. A compile error comes back in error with line and col (nothing is
+    evaluated); a runtime error is reported per sample and counts as no match, as on live requests. Stores nothing.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -608,18 +636,73 @@ defmodule Ket.Ops.RequestTraces.Test do
           expression: "request.type == \"ai\" && response.duration_ms > 3000",
           error: nil,
           matches: 1,
-          results: [%{index: 0, match: true, error: nil}, %{index: 1, match: false, error: nil}]
+          results: [
+            %{index: 0, request_id: nil, match: true, values: nil, error: nil},
+            %{index: 1, request_id: nil, match: false, values: nil, error: nil}
+          ]
         },
         note: "only the AI request is kept"
+      },
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          expression: "response.duration_ms > 3000",
+          limit: 1
+        },
+        output: %{
+          expression: "response.duration_ms > 3000",
+          error: nil,
+          matches: 1,
+          results: [
+            %{
+              index: 0,
+              request_id: "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+              match: true,
+              values: %{"response.duration_ms" => 4212},
+              error: nil
+            }
+          ]
+        },
+        note: "against the newest stored request"
       }
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    src =
-      input.expression ||
-        Settings.view(Tenancy.get_environment(opts[:target].env_id)).settings["expression"]
+  def run(actor, input, opts) do
+    env_id = opts[:target].env_id
 
-    {:ok, Settings.test(src, input.samples)}
+    src =
+      input.expression || Settings.view(Tenancy.get_environment(env_id)).settings["expression"]
+
+    if input.samples do
+      {:ok,
+       Settings.test(src, input.samples)
+       |> Map.update!(
+         :results,
+         &Enum.map(&1, fn r -> Map.merge(r, %{request_id: nil, values: nil}) end)
+       )}
+    else
+      stored(actor, env_id, src, input, opts)
+    end
+  end
+
+  # 13 §18: the expression against the env's stored kept requests (their §16.2 variables rebuilt from the summary)
+  defp stored(actor, env_id, src, input, opts) do
+    filters = %{from: Shared.dt(input.from), to: Shared.dt(input.to), limit: input.limit || 50}
+    o = Keyword.take(opts, [:conn]) ++ [mask_pii: Trace.mask?(actor, opts[:target])]
+
+    with {:ok, %{requests: rows}} <- Read.list(env_id, filters, o) do
+      vars = Enum.map(rows, &Read.vars/1)
+      refs = Settings.refs(src)
+      out = Settings.test(src, vars)
+
+      results =
+        Enum.map(out.results, fn r ->
+          v = Enum.at(vars, r.index)
+          Map.merge(r, %{request_id: v["request.id"], values: Map.take(v, refs)})
+        end)
+
+      {:ok, %{out | results: results}}
+    end
   end
 end
