@@ -69,6 +69,7 @@ defmodule Ket.Ops.Insights.Create do
   alias Ket.Insights.Saved
   alias Ket.Ops.Icon
   alias Ket.Ops.Insights.Insight
+  alias Ket.Ops.Otel.Common, as: OtelCommon
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -147,6 +148,7 @@ defmodule Ket.Ops.Insights.Create do
     project_id = opts[:target].project_id
 
     with {:ok, icon} <- Icon.attrs(input, opts),
+         :ok <- OtelCommon.check_insight(input.query),
          attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :icon]) |> Map.merge(icon),
          {:ok, i} <- Saved.create(project_id, attrs, actor.id) do
       {:ok, Insight.render(i), %{name: [nil, i.name], view_name: [nil, i.view_name]}}
@@ -160,6 +162,7 @@ defmodule Ket.Ops.Insights.Update do
   alias Ket.Insights.Saved
   alias Ket.Ops.Icon
   alias Ket.Ops.Insights.Insight
+  alias Ket.Ops.Otel.Common, as: OtelCommon
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -231,6 +234,7 @@ defmodule Ket.Ops.Insights.Update do
     project_id = opts[:target].project_id
 
     with {:ok, icon} <- Icon.attrs(input, opts),
+         :ok <- OtelCommon.check_insight(input.query),
          attrs =
            input |> Ket.Op.params() |> Map.drop([:project_id, :id, :icon]) |> Map.merge(icon),
          {:ok, old} <- Saved.get(project_id, input.id),
@@ -496,6 +500,7 @@ defmodule Ket.Ops.Insights.Run do
   alias Ket.Insights.{Saved, SQL, TimeHeatmap}
   alias Ket.Ops.Insights.Query
   alias Ket.Ops.SQL.Common
+  alias Ket.Otel.Metrics
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -531,7 +536,9 @@ defmodule Ket.Ops.Insights.Run do
     description: """
     Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL
     insight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared
-    params (`params` overrides their defaults) and dashboard `variables`. Cached like the direct calls.
+    params (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as
+    otel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24
+    hours). Cached like the direct calls.
     """,
     permission: "insights:read",
     resource_key: {:insight, {Ket.Ops.Insights.Insight, :name_of}},
@@ -564,6 +571,7 @@ defmodule Ket.Ops.Insights.Run do
     with {:ok, i} <- Saved.get(t.project_id, input.id) do
       case i.query do
         %{"kind" => "sql"} = q -> run_sql(actor, q, input, opts)
+        %{"kind" => "otel_metric"} = q -> run_metric(actor, q, input, opts)
         # an AST insight's `viz` is the dashboard's display options, not part of the AST
         q -> run_ast(actor, Map.delete(q, "viz"), input.refresh, opts)
       end
@@ -592,6 +600,47 @@ defmodule Ket.Ops.Insights.Run do
       |> heatmap(q["viz"])
     end
   end
+
+  # 12 §6.4: an OpenTelemetry metric insight reads otel_metrics through Ket.Otel.Metrics
+  @range_s %{
+    "1h" => 3600,
+    "24h" => 86_400,
+    "7d" => 604_800,
+    "30d" => 2_592_000,
+    "90d" => 7_776_000
+  }
+
+  defp run_metric(actor, q, input, opts) do
+    if Authz.can?(actor, "analytics:read", opts[:target]) do
+      vars = input.variables || %{}
+      to = moment(vars["date_to"], :to) || DateTime.utc_now()
+      # the saved range (default a day) when the caller gives no date_from
+      from =
+        moment(vars["date_from"], :from) ||
+          DateTime.add(to, -Map.get(@range_s, q["range"], 86_400))
+
+      spec =
+        q
+        |> Map.take(~w(name aggregation group_by filters interval))
+        |> Map.merge(%{"from" => from, "to" => to})
+
+      Metrics.query(opts[:target].env_id, spec, Keyword.take(opts, [:conn, :database]))
+    else
+      {:error, Error.new(:forbidden, "a metric insight needs analytics:read")}
+    end
+  end
+
+  # a date or a datetime; a date `to` ends with its day
+  defp moment(s, edge) when is_binary(s) do
+    case {DateTime.from_iso8601(s), Date.from_iso8601(s)} do
+      {{:ok, t, _}, _} -> t
+      {_, {:ok, d}} when edge == :to -> DateTime.new!(Date.add(d, 1), ~T[00:00:00])
+      {_, {:ok, d}} -> DateTime.new!(d, ~T[00:00:00])
+      _ -> nil
+    end
+  end
+
+  defp moment(_s, _edge), do: nil
 
   # 15 §3.8: a SQL insight drawn as a time heatmap also gets the heatmap shape, totals and summary
   defp heatmap({:ok, %{columns: _, rows: _} = r}, %{"type" => "time_heatmap"} = viz),

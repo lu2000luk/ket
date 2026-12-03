@@ -195,7 +195,11 @@ export function DashboardTile({
         }
         onAsTable={setAsTable}
         exportTarget={
-          insight && tile.type !== "text" && tile.type !== "action" && tile.type !== "widget"
+          insight &&
+          tile.type !== "text" &&
+          tile.type !== "action" &&
+          tile.type !== "widget" &&
+          insight.query.kind !== "otel_metric"
             ? tileExport(tile, insight, ctx, title)
             : null
         }
@@ -243,6 +247,17 @@ export function DashboardTile({
               </Button>
             )
           }
+        />
+      );
+    if (insight.query.kind === "otel_metric")
+      return (
+        <MetricTileBody
+          tile={tile}
+          insight={insight}
+          ctx={ctx}
+          tick={tick}
+          height={bodyPx}
+          asTable={asTable}
         />
       );
     return insight.query.kind === "sql" ? (
@@ -563,6 +578,52 @@ function AstTileBody({
       math={(ast as InsightQuery).series?.[0]?.math}
       segment={segment}
       onSegment={setSegment}
+    />
+  );
+}
+
+/** An OpenTelemetry metric insight's tile (#237): insights.run under the dashboard's range, drawn like a trend. */
+function MetricTileBody({
+  tile,
+  insight,
+  ctx,
+  tick,
+  height,
+  asTable,
+}: {
+  tile: Tile;
+  insight: SavedInsight;
+  ctx: TileContext;
+  tick: number;
+  height: number;
+  asTable?: boolean;
+}) {
+  const run = useOpQuery<InsightResult>(
+    "insights.run",
+    { env_id: ctx.envId, id: insight.id, variables: ctx.sqlVariables },
+    { staleTime: 0, refetchOnWindowFocus: false },
+  );
+  useTick(tick, run.refetch);
+  const stat = tile.type === "stat";
+  if (run.isError)
+    return <QueryError error={run.error} retry={() => void run.refetch()} className="m-4" />;
+  if (!run.data)
+    return stat ? (
+      <StatValue label={tileLabel(tile, insight)} loading />
+    ) : (
+      <ChartSkeleton height={Math.max(height - 8, 40)} />
+    );
+  const saved = (insight.query as { viz?: Viz }).viz;
+  return (
+    <AstResult
+      result={run.data}
+      viz={{ ...saved, ...(tile.viz as Viz | undefined) }}
+      stat={stat}
+      label={tileLabel(tile, insight)}
+      height={height}
+      timeZone="UTC"
+      fetching={run.isFetching}
+      asTable={asTable}
     />
   );
 }

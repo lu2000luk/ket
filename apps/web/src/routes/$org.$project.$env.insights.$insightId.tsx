@@ -1,11 +1,13 @@
 // `/insights/$insightId` (08 §2.5): a saved insight in the builder (edit, save, save as, add to a dashboard,
-// delete). SQL insights (`kind: "sql"`) live in the SQL editor: they redirect to `/sql?insight=<id>`.
+// delete); `otel_metric` insights in the metric builder. SQL insights (`kind: "sql"`) live in the SQL editor: they redirect to `/sql?insight=<id>`.
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { InsightEditor } from "@/components/insights/editor";
 import type { Viz } from "@/components/insights/result-view";
+import { MetricInsightEditor } from "@/components/otel/metric-editor";
 import { PageSkeleton, QueryError } from "@/components/states";
 import { opQuery, useOpQuery } from "@/lib/api";
 import type { InsightQuery, SavedInsight } from "@/lib/insights/types";
+import type { MetricQuery } from "@/lib/otel";
 
 export const Route = createFileRoute("/$org/$project/$env/insights/$insightId")({
   loader: async ({ context, params }) => {
@@ -33,6 +35,18 @@ function SavedInsightPage() {
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   const ins = q.data;
   if (!ins) return <PageSkeleton />;
+  const key = `${ins.id}-${env.id}-${ins.name}-${ins.description ?? ""}-${JSON.stringify(ins.query)}`;
+  if (ins.query.kind === "otel_metric")
+    return (
+      <MetricInsightEditor
+        key={key}
+        org={org}
+        project={project}
+        env={env}
+        saved={ins}
+        initial={ins.query as unknown as MetricQuery}
+      />
+    );
   const { viz, ...ast } = ins.query as InsightQuery & { viz?: Viz };
   return (
     <InsightEditor

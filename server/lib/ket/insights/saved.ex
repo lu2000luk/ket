@@ -1,7 +1,9 @@
 defmodule Ket.Insights.Saved do
   @moduledoc """
   Saved insights (`insights`, `ins_` ids, project level; 02 §10.9, §15 `insights.create/update/delete/get/list`).
-  `query` is an insight AST (`trends`, `funnel`, ...; checked with `Ket.Query.Ast.cast/1`) or a SQL insight:
+  `query` is an insight AST (`trends`, `funnel`, ...; checked with `Ket.Query.Ast.cast/1`), an OpenTelemetry metric
+  (`%{"kind" => "otel_metric", "name", "aggregation", "group_by", "filters", "interval", "range", "viz"}`, run by
+  `Ket.Otel.Metrics`, #237) or a SQL insight:
 
       %{"kind" => "sql", "dialect" => "ketql" | "clickhouse", "query" => "SELECT …",
         "params" => %{name => %{"type", "default"}}, "viz" => %{...}, "transform" => %{"name"}}
@@ -30,6 +32,7 @@ defmodule Ket.Insights.Saved do
     prewhere qualify right rollup sample select semi settings then ties to top totals true union using when where
     window with)
   @sql_keys ~w(kind dialect query params viz transform builder)
+  @metric_keys ~w(kind name aggregation group_by filters interval range viz)
 
   schema "insights" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -137,6 +140,7 @@ defmodule Ket.Insights.Saved do
 
     case q do
       %{"kind" => "sql"} -> sql_query(q)
+      %{"kind" => "otel_metric"} -> metric_query(q)
       _ -> ast_query(q)
     end
   end
@@ -147,6 +151,28 @@ defmodule Ket.Insights.Saved do
     if is_map(Map.get(q, "viz", %{})),
       do: with({:ok, _} <- Ast.cast(Map.delete(q, "viz")), do: {:ok, q}),
       else: bad("viz is an object")
+  end
+
+  # 12 §6.4: one OpenTelemetry metric (`Ket.Otel.Metrics.query/3`); the window comes from where it runs
+  defp metric_query(q) do
+    cond do
+      map_size(Map.drop(q, @metric_keys)) > 0 ->
+        bad("a metric insight takes #{Enum.join(@metric_keys, ", ")}")
+
+      not (is_nil(q["viz"]) or is_map(q["viz"])) ->
+        bad("viz is an object")
+
+      not (is_nil(q["range"]) or q["range"] in ~w(1h 24h 7d 30d 90d)) ->
+        bad("range is 1h, 24h, 7d, 30d or 90d")
+
+      not (is_binary(q["name"]) and byte_size(q["name"]) in 1..255) ->
+        bad("name is the metric name")
+
+      # the rest (aggregation, group_by, filters, interval) is checked by the insights.create / update Ops with
+      # `Ket.Otel.Metrics.check/1`: Ket.Otel sits above this context (Ket.Otel -> Ket.Compliance -> Ket.Insights)
+      true ->
+        {:ok, q}
+    end
   end
 
   defp sql_query(q) do

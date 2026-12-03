@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type AiBody, type AiRequest, requestStatus } from "@/lib/ai-obs";
 import { ApiError, retryQuery, useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/requests/$requestId")({
   component: RequestPage,
@@ -82,7 +83,17 @@ function RequestPage() {
         : null,
     ],
     [t("aio.message"), r.message_id ? <Mono key="k67">{r.message_id}</Mono> : null],
-    [t("aio.trace"), r.trace_id ? <Mono key="k68">{r.trace_id}</Mono> : null],
+    [
+      t("aio.trace"),
+      r.trace_id && can(project, "analytics:read") && /^[0-9a-f]{32}$/i.test(r.trace_id) ? (
+        link(
+          `/${org.slug}/${project.slug}/${env.slug}/traces/${r.trace_id.toLowerCase()}`,
+          r.trace_id,
+        )
+      ) : r.trace_id ? (
+        <Mono key="k68">{r.trace_id}</Mono>
+      ) : null,
+    ],
     [t("aio.app"), r.app ? link(scoped("app", r.app), r.app) : null],
     [t("aio.client"), r.client ?? null],
   ];

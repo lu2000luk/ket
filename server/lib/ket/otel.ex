@@ -20,6 +20,7 @@ defmodule Ket.Otel do
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Compliance,
       Ket.Error,
       Ket.ID,
@@ -29,7 +30,7 @@ defmodule Ket.Otel do
       Ket.Tenancy,
       Ket.Trace
     ],
-    exports: [Decode, Export, Normalize, Series, Settings]
+    exports: [Decode, Export, Metrics, Normalize, Read, Series, Settings]
 
   alias Ket.Error
   alias Ket.Ingest
