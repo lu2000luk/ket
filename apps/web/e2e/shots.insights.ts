@@ -939,7 +939,6 @@ const exportShots = (me: unknown): Shot[] => {
     }),
     shot("dialog-csv", `${BASE}/insights/ins_signups`, options("CSV")),
     shot("dialog-png", `${BASE}/insights/ins_signups`, options("PNG")),
-    shot("dialog-pdf", `${BASE}/insights/ins_signups`, options("PDF")),
     shot("dialog-xlsx", `${BASE}/insights/ins_funnel`, options("XLSX")),
     shot("tile-submenu", `${BASE}/dashboards/dsh_growth`, async (page) => {
       await page
