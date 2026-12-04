@@ -184,6 +184,8 @@ Native search may need a different egress format (Chat → Responses for OpenAI 
 
 ## 5. Ket-managed tools and the loop (owner request 3)
 
+R-44 (25 §8.2) adds a second Ket-handled tool, `ket_knowledge` (`knowledge_search` and optional `knowledge_fetch` over the caller's knowledge libraries), with the same request shapes, shorthand, loop, limits, formatter and citation rules as `ket_search`.
+
 ### 5.1 Request shapes
 
 Canonical form: a tool entry, in the client's own `tools` list, so no SDK needs a new top-level field.
