@@ -11,7 +11,7 @@ defmodule Ket.Keys do
   re-checks the DB every 10 s (01 §5.5) and reloads in full every ~5 min and after a node reconnects.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON],
+    deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Trace, Ket.Types.JSON],
     exports: [Cache, Grants, Key, UserToken]
 
   import Ecto.Query
@@ -158,11 +158,15 @@ defmodule Ket.Keys do
          false <- expired?(expires_at),
          true <- allowed?(limits, surface, ip) do
       Cache.touch(key_id, ip)
+      actor = %{actor | key_id: key_id, via: Map.get(@surface_atoms, surface)}
+
+      # the request trace's auth and env variables (13 §16.2); the first authentication of a request wins
+      Ket.Trace.actor(actor)
       # Ops count themselves (`count_call/4`); git and the edge count per authenticated request
       if surface in ["git", "sdk"],
         do: Cache.count(key_id, surface, surface, usage_ip(actor, ip), true)
 
-      {:ok, %{actor | key_id: key_id, via: Map.get(@surface_atoms, surface)}}
+      {:ok, actor}
     else
       _ -> :error
     end

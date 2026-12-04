@@ -141,6 +141,13 @@ defmodule Ket.Telemetry do
       counter("ket.ingest.tail.slow_consumer.total",
         event_name: [:ket, :ingest, :tail, :slow_consumer]
       ),
+      # request analysis (13 §16.4): every tail decision by outcome and reason (no env label, see above)
+      counter("ket.trace.decisions.total",
+        event_name: [:ket, :trace, :decision],
+        tags: [:decision, :reason]
+      ),
+      # a trace expression that failed or hit the step limit at runtime (13 §16.3)
+      counter("ket.trace.expr_errors.total", event_name: [:ket, :trace, :expr_error]),
       # a `Forwarded`/`X-Forwarded-For` walk ended at an `unknown` or obfuscated node (12 §3.3)
       counter("ket.proxy.unknown_client.total",
         event_name: [:ket, :proxy, :unknown_client],

@@ -462,6 +462,8 @@ Every Op is audited (transactional audit, 01 §9.3); restores also write §8.7. 
 - R-40 (21 §6.5): Ket's SDKs send `traceparent` on their own calls, so a kept request trace joins the customer's trace; the listeners allow `traceparent` and `tracestate` in CORS preflights, and `request_traces` records `client_traced` and `client_sampled`.
 - Outbound calls (providers, webhooks, connectors, workerd, OTLP export) carry `traceparent` with the request's trace id and the calling span (08 O3, unchanged rule, now pointing at the recorded span).
 
+- **As built (Milestone I, #256).** `KetWeb.RequestId.start/1` runs in `KetWeb.PathDispatch.call/2` right after the client-IP plug, so the three headers are set before any handler (also on 404, 421, 503 and chunked answers); the client's `x-request-id` is still echoed and Ket's id stays in `ket-request-id`. `traceresponse` flags are `01` while the request records (recording off for the node or the env: `00`). A valid `traceparent` must be lowercase, version `00`, with non-zero ids; `tracestate` over 512 bytes is dropped. `ket-trace: force` counts for `sk`, `pat`, `sat` and member sessions (`Ket.Trace.actor/2` notes `auth.kind`); other callers' force is ignored. A 5xx crash before the response started is now answered by the listener with an `internal` problem carrying the id (logged as `request <id> crashed: …`); after the response started the exception goes on as before. ClickHouse: the SQL path's `query_id` (`<req_id>-<hex>`) and `log_comment.request_id` take the actor's request id, which is now the `req_` id. The OTel server span (#125) gets `ket.request_id` when one is current. Outbound `traceparent` pointing at the recorded span is #257.
+
 ## 13. Recording (`Ket.Trace`)
 
 ### 13.1 Decision: a process-local recorder, not the OpenTelemetry SDK
@@ -478,6 +480,8 @@ The Erlang OTel SDK creates spans in shared ETS tables, samples at the head and 
 ### 13.3 Caps
 
 Per trace: ≤ `max_spans` spans (env setting, default 512, range 64–2048), ≤ 32 attributes and 16 events per span, attribute values ≤ 1 KiB, ≤ 64 KiB total in memory. Over a cap, further spans with the same `(parent, name)` merge into one aggregate span (`ket.aggregate.count`, `ket.aggregate.total_ns`, `ket.aggregate.max_ns`), attributes and events are truncated with `ket.truncated = true`. Known hot loops are aggregates by design (§15.3), not by overflow.
+
+**As built (Milestone I, #256).** `Ket.Trace` is a leaf boundary (no deps) in the request process's dictionary (`:ket_trace`); `start/1` takes `trace_id`, `root_span_id`, `parent_span_id`, `tracestate`, `request_id`, `name`, `max_spans`, `vars` and an `on_env` callback (`Ket.Traces.head/2`) that runs once when the first env is named (`Ket.Trace.actor/2` from `Ket.Keys.authenticate/3` and `Ket.Ops.execute/4`, or `Ket.Trace.env/1`). Over `max_spans` or 64 KiB a span becomes a stack marker that adds to the `(parent, name)` aggregate (at most 64 aggregates, then counted in `dropped`); attribute values are cut at 1 KiB on a UTF-8 boundary. `finish/0` returns the spans (root first) with `span_count`, `error_count` (spans with status error), `dropped`, `late` (children that did not answer within 5 ms; their later messages are dropped by ref) and `truncated`. `recording` is `:record`, `:partial` (root only: errors, first byte and post-response still noted) or `:off`. The §20.2 encoded 256 KiB bound belongs to the store (#258).
 
 ## 14. Span model and OTel mapping
 
@@ -658,6 +662,8 @@ Drops are counted by reason in `ket_trace_decisions_total{env, decision, reason}
 
 `record_ratio < 1` decides with the same trace-id hash at the start: unrecorded requests cost nothing. If such a request ends in an error and `always_keep_errors` is on, a root-only trace is kept with what the end of the request knows (`partial = true`). Useful only for very high request rates; the default records everything and decides at the end.
 
+**As built (Milestone I, #256).** Settings: env scope in `environments.settings["request_traces"]`, the instance set in the `instance_settings` row `request_traces` (JSON); both cached per node in ETS (10 s, cleared on change through PubSub `traces:settings`). Defaults: percent 5 on production, 100 on other envs, 0 for the instance set; `max_per_s` 20 per env with a 5x burst, then the node budget `KET_TRACES_MAX_PER_S`. A stored expression that no longer compiles keeps nothing by expression (fail closed) and shows in `expression_error`; one that errors more than 100 times in a minute is switched off for 10 minutes (`expression_disabled_until`, `ket_trace_expr_errors_total`). The pre-filter (§16.5) covers top-level conjuncts over `request.type`, `request.method`, `request.route` and `request.op` and makes the trace root-only (so errors are still kept), as `record_ratio` does. Errors for `always_keep_errors` are 5xx, failed spans and script errors; a 4xx Ket error is kept by `response.error_code != ""`. `hour`/`weekday` are UTC. The plan's `ip.inCidr(...)` is `request.ip.inCidr(...)`. `ket_trace_decisions_total` carries `decision` and `reason` only (no env label, 08 §8.1). The hand-off to storage is the telemetry event `[:ket, :trace, :kept]` (#258 writes it; the WAL 50 % guard comes with it). Each kept trace ends with its `trace.decide` span.
+
 ## 17. Storage
 
 ### 17.1 Decision: spans in `otel_spans`, one summary row per kept request
@@ -689,6 +695,8 @@ Kept requests write (a) their spans into the R-30 `otel_spans` table (12 §6.2) 
 | `request_trace_settings.test` | `analytics:read` | evaluates an expression against the kept requests of a time range and against a variables JSON sample; returns matches and per-request values |
 
 All are in REST and MCP (R-3). The agent can open a trace and explain where the time went.
+
+**As built (Milestone I, #256).** The instance set is its own Op pair, `request_trace_settings.get_instance` / `update_instance` (`instance:admin`, `/api/v1/orgs/:org_id/admin/request-traces/settings`), so the env pair keeps a plain env scope. `request_trace_settings.test` evaluates sample variable maps only until stored requests exist (#258 adds the time range). `request_traces.list` / `get` come with the store (#258).
 
 ## 19. Dashboard (follows `apps/web/DESIGN.md`)
 

@@ -86,6 +86,8 @@ defmodule Ket.Ops do
       Ket.Revenue,
       Ket.Storage,
       Ket.Tenancy,
+      Ket.Trace,
+      Ket.Traces,
       Ket.Types.Icon,
       Ket.UserKV,
       Ket.Users,
@@ -401,6 +403,12 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.Views,
     Ket.Ops.Dashboards.ViewSave,
     Ket.Ops.Dashboards.Widgets,
+    Ket.Ops.RequestTraces.InstanceGet,
+    Ket.Ops.RequestTraces.InstanceUpdate,
+    Ket.Ops.RequestTraces.SettingsGet,
+    Ket.Ops.RequestTraces.SettingsUpdate,
+    Ket.Ops.RequestTraces.Test,
+    Ket.Ops.RequestTraces.Variables,
     Ket.Ops.Reports.Create,
     Ket.Ops.Reports.Delete,
     Ket.Ops.Reports.Export,
@@ -885,6 +893,10 @@ defmodule Ket.Ops do
     do: {:error, Error.new(:not_found, "unknown op #{inspect(name)}")}
 
   defp execute(op, actor, params, opts) do
+    # the request trace's variables (13 §16.2): the first Op of a request names it
+    Ket.Trace.actor(actor, op.name)
+    Ket.Trace.vars(%{"request.route" => elem(op.http, 1)}, put_new: true)
+
     :telemetry.span([:ket, :op], %{op: op.name, actor_kind: actor.kind}, fn ->
       result =
         with :ok <- check_exposure(actor, op),
@@ -894,11 +906,17 @@ defmodule Ket.Ops do
              do: dispatch(op, actor, input, Keyword.put(opts, :nulls, nulls(params, input)))
 
       ok = match?({:ok, _}, result)
+      if ok, do: trace_env(params)
       # #146 keys.usage: every call over a key, allowed or not
       Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
       {result, %{op: op.name, actor_kind: actor.kind, ok: ok}}
     end)
   end
+
+  # an authorized call names the request's env (a session or an org key has no env of its own)
+  defp trace_env(%{"env_id" => env}), do: Ket.Trace.env(env)
+  defp trace_env(%{env_id: env}), do: Ket.Trace.env(env)
+  defp trace_env(_), do: :ok
 
   defp dispatch(%{risk: :read} = op, actor, input, opts), do: call(op, actor, input, opts)
 

@@ -5,7 +5,8 @@ defmodule KetWeb.Edge.Router do
   `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`, the two `/ofrep/v1` evaluate routes
   `KetWeb.Edge.OFREP`, `/otlp/v1/{traces,logs,metrics}` `KetWeb.Edge.Otlp`.
 
-  Every response carries `x-request-id`: the client's own (1 to 128 characters of `A-Za-z0-9._:-`) or a new one.
+  Every response carries `ket-request-id`, `x-request-id` and `traceresponse` (`KetWeb.RequestId`, 13 §12.1), and
+  CORS exposes them.
   """
   use Plug.Router
 
@@ -107,11 +108,11 @@ defmodule KetWeb.Edge.Router do
     |> put_resp_header(
       "access-control-allow-headers",
       "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id, " <>
-        "x-sentry-auth, sentry-trace, baggage, x-request-id"
+        "x-sentry-auth, sentry-trace, baggage, x-request-id, traceparent, tracestate, ket-trace"
     )
     |> put_resp_header(
       "access-control-expose-headers",
-      "etag, retry-after, x-sentry-rate-limits, x-request-id"
+      "etag, retry-after, x-sentry-rate-limits, x-request-id, ket-request-id, traceresponse"
     )
     |> put_resp_header("access-control-max-age", "86400")
   end

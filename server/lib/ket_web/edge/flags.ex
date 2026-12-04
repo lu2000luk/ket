@@ -204,7 +204,8 @@ defmodule KetWeb.Edge.Flags do
       request: facts(conn),
       hook:
         FlagHook.fun(a.env_id,
-          request_id: conn |> get_resp_header("x-request-id") |> List.first()
+          request_id:
+            KetWeb.RequestId.id(conn) || conn |> get_resp_header("x-request-id") |> List.first()
         )
     )
   end

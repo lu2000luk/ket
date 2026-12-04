@@ -1,13 +1,17 @@
 defmodule KetWeb.Problem do
   @moduledoc """
   RFC 9457 `application/problem+json` for a `%Ket.Error{}` (01 §9.2, 08 §3.4): `type` `urn:ket:error:<code>`,
-  `title`, `status`, `code`, `details` and, once `KetWeb.RequestId` set the response's `x-request-id`, `request_id`.
+  `title`, `status`, `code`, `details` and `request_id` (the `req_` id of `KetWeb.RequestId.start/1`, or the
+  response's `x-request-id` for a router called directly). The code is the trace's `response.error_code`.
   """
   import Plug.Conn
 
   @spec send(Plug.Conn.t(), Ket.Error.t()) :: Plug.Conn.t()
   def send(conn, %Ket.Error{} = e) do
-    request_id = conn |> get_resp_header("x-request-id") |> List.first()
+    request_id =
+      KetWeb.RequestId.id(conn) || conn |> get_resp_header("x-request-id") |> List.first()
+
+    Ket.Trace.var("response.error_code", Atom.to_string(e.code))
 
     conn
     |> retry_after(e.details[:retry_after])
