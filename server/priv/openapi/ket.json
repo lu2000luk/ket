@@ -4031,6 +4031,114 @@
         "x-struct": "Elixir.Ket.Ops.Insights.Summarize.Output",
         "x-validate": null
       },
+      "Restore": {
+        "properties": {
+          "backup_id": {
+            "description": "`bkp_…` of a catalog source",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`rst_…`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "enum": [
+              "dry_run",
+              "empty",
+              "replace"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "report": {
+            "additionalProperties": true,
+            "description": "per-table counts (backup, kept for the scope, target before), schema steps, objects, config keys that differ, warnings, mismatches and the pre_restore backup id",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "additionalProperties": true,
+            "description": "the backup restored: a catalog row (backup_id), a destination URL or a file",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stats": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "validating",
+              "running",
+              "verifying",
+              "ok",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target_scope": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "status",
+          "started_at",
+          "created_by"
+        ],
+        "title": "Restore",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Restores.Create.Output",
+        "x-validate": null
+      },
       "PiiRulesTestResult": {
         "properties": {
           "dropped": {
@@ -27869,6 +27977,83 @@
         "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.AddItems.Output",
         "x-validate": null
       },
+      "Maintenance": {
+        "properties": {
+          "envs": {
+            "additionalProperties": {
+              "nullable": true,
+              "properties": {
+                "by": {
+                  "description": "a member, restore:rst_…, cli or KET_MAINTENANCE",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "since": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "environments in maintenance, by `env_…` id",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "instance": {
+            "nullable": true,
+            "properties": {
+              "by": {
+                "description": "a member, restore:rst_…, cli or KET_MAINTENANCE",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "reason": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "since": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "retry_after": {
+            "description": "seconds clients are told to wait",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "instance",
+          "envs",
+          "retry_after"
+        ],
+        "title": "Maintenance",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Maintenance.Get.Output",
+        "x-validate": null
+      },
       "AiEvalDatasetsHfPreviewOutput": {
         "properties": {
           "config": {
@@ -32253,6 +32438,137 @@
         "title": "OpsDescribeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Meta.Describe.Output",
+        "x-validate": null
+      },
+      "RestoresListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "restores": {
+            "items": {
+              "properties": {
+                "backup_id": {
+                  "description": "`bkp_…` of a catalog source",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "finished_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "`rst_…`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "mode": {
+                  "enum": [
+                    "dry_run",
+                    "empty",
+                    "replace"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "org_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "report": {
+                  "additionalProperties": true,
+                  "description": "per-table counts (backup, kept for the scope, target before), schema steps, objects, config keys that differ, warnings, mismatches and the pre_restore backup id",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "additionalProperties": true,
+                  "description": "the backup restored: a catalog row (backup_id), a destination URL or a file",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "started_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "stats": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "validating",
+                    "running",
+                    "verifying",
+                    "ok",
+                    "failed",
+                    "cancelled"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "target_scope": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "id",
+                "mode",
+                "status",
+                "started_at",
+                "created_by"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "restores",
+          "next"
+        ],
+        "title": "RestoresListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Restores.List.Output",
         "x-validate": null
       },
       "AuditVerifyOutput": {
@@ -108817,6 +109133,328 @@
         "x-ket-sensitive": true
       }
     },
+    "/api/v1/orgs/{org_id}/restores/{restore_id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "description": "Cancels a restore that has not started writing (status validating). A running restore is refused: stopping it\nhalfway would leave the scope half restored; let it finish and restore its pre_restore backup instead.\n",
+        "operationId": "restores.cancel",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rst_…`",
+            "in": "path",
+            "name": "restore_id",
+            "required": true,
+            "schema": {
+              "description": "`rst_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "drop a queued restore",
+                    "value": {
+                      "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "rst_01jf3t2b8n5m7q9x4k2h6w3cde",
+                      "mode": "dry_run",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "report": null,
+                      "source": {
+                        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                        "kind": "manual"
+                      },
+                      "started_at": "2026-12-02T09:00:00.000000Z",
+                      "stats": {},
+                      "status": "cancelled",
+                      "target_scope": {
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "kind": "env"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Restore"
+                }
+              }
+            },
+            "description": "Cancel a queued restore"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel a queued restore",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "restore_id": "rst_01jf3t2b8n5m7q9x4k2h6w3cde"
+            },
+            "note": "drop a queued restore"
+          }
+        ],
+        "x-ket-permission": "backups:admin",
+        "x-ket-risk": "irreversible",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/maintenance": {
+      "get": {
+        "callbacks": {},
+        "description": "Whether the instance or environments are in maintenance mode (who set it, why, since when). During instance\nmaintenance the public API answers 503 with Retry-After except sign-in, the instance info and Ops that work in\nmaintenance; during environment maintenance that environment's keys and Ops answer 503.\n",
+        "operationId": "maintenance.get",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "nothing in maintenance",
+                    "value": {
+                      "envs": {},
+                      "instance": null,
+                      "retry_after": 60
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Maintenance"
+                }
+              }
+            },
+            "description": "Get the maintenance state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the maintenance state",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "nothing in maintenance"
+          }
+        ],
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Puts the instance or one environment in maintenance mode, or ends it. Instance: every public request but\nsign-in, the instance info and maintenance-safe Ops answers 503 with Retry-After 60 and this node's job queues\npause (backups keep running). Environment: requests with that environment's keys and its Ops answer 503.\nRestores set and end it themselves.\n",
+        "operationId": "maintenance.set",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reason": {
+                    "description": "shown in the dashboard banner",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "instance needs instance admin; env needs env_id",
+                    "enum": [
+                      "instance",
+                      "env"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "scope",
+                  "on"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Maintenance.Set.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "hold one environment while fixing its data",
+                    "value": {
+                      "envs": {
+                        "env_01h455vb4pex5vsknk084sn02q": {
+                          "by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "reason": "data fix",
+                          "since": "2026-12-02T09:00:00.000Z"
+                        }
+                      },
+                      "instance": null,
+                      "retry_after": 60
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Maintenance"
+                }
+              }
+            },
+            "description": "Turn maintenance mode on or off"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Turn maintenance mode on or off",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "on": true,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "reason": "data fix",
+              "scope": "env"
+            },
+            "note": "hold one environment while fixing its data"
+          }
+        ],
+        "x-ket-permission": "backups:admin",
+        "x-ket-risk": "irreversible",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/api/v1/orgs/{org_id}/audit": {
       "get": {
         "callbacks": {},
@@ -109670,6 +110308,112 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/restores/{restore_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One restore: status, the report (per-table counts backup, kept and target before; schema steps; objects; config\nkeys that differ; warnings; mismatches found by the verification; the pre_restore backup to undo it) and the\nerror of a failed one. Poll it after restores.create; works during maintenance.\n",
+        "operationId": "restores.get",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rst_…`",
+            "in": "path",
+            "name": "restore_id",
+            "required": true,
+            "schema": {
+              "description": "`rst_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a finished dry run",
+                    "value": {
+                      "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": "2026-12-02T09:01:12.000000Z",
+                      "id": "rst_01jf3t2b8n5m7q9x4k2h6w3cde",
+                      "mode": "dry_run",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "report": null,
+                      "source": {
+                        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                        "kind": "manual"
+                      },
+                      "started_at": "2026-12-02T09:00:00.000000Z",
+                      "stats": {},
+                      "status": "ok",
+                      "target_scope": {
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "kind": "env"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Restore"
+                }
+              }
+            },
+            "description": "Get a restore"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a restore",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "restore_id": "rst_01jf3t2b8n5m7q9x4k2h6w3cde"
+            },
+            "note": "a finished dry run"
+          }
+        ],
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks/{id}/rotate-secret": {
       "post": {
         "callbacks": {},
@@ -110296,6 +111040,373 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/restores": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's restores (dry runs included), newest first, `limit` per page (pass `next` as `after`): source backup,\ntarget scope, mode, status (validating, running, verifying, ok, failed, cancelled), the report with per-table\ncounts, schema steps, warnings and mismatches, and the pre_restore backup id. Works during maintenance.\n",
+        "operationId": "restores.list",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "recent restores",
+                    "value": {
+                      "next": null,
+                      "restores": [
+                        {
+                          "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "error": null,
+                          "finished_at": null,
+                          "id": "rst_01jf3t2b8n5m7q9x4k2h6w3cde",
+                          "mode": "dry_run",
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "report": null,
+                          "source": {
+                            "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                            "kind": "manual"
+                          },
+                          "started_at": "2026-12-02T09:00:00.000000Z",
+                          "stats": {},
+                          "status": "ok",
+                          "target_scope": {
+                            "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                            "kind": "env"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RestoresListOutput"
+                }
+              }
+            },
+            "description": "List restores"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List restores",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "recent restores"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "restores"
+        },
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Restores a .ketbak backup (a catalog row or a destination URL) into a scope it contains and returns the restore\nrow (status validating; poll restores.get). Validation first: header, key and MAC (a wrong key is refused\nbefore any write), schema version (newer refused; a :contract migration in between refuses replace and scoped\nrestores), a full verify read. dry_run writes nothing and reports per-table counts, schema steps and warnings.\nempty loads into a target without the scope. replace takes a pre_restore backup, puts the scope in maintenance,\ndeletes the scope (audit rows kept), loads, verifies and ends maintenance. Resumable with resume_id.\n",
+        "operationId": "restores.create",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accept_unauthenticated": {
+                    "description": "accept a backup whose header is not authenticated (auth none)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "backup_id": {
+                    "description": "the catalog backup (`bkp_…`, also uploads); or url",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "confirm_scope": {
+                    "description": "typed confirmation of skip_pre_restore: the scope's id (or instance)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keep_maintenance": {
+                    "description": "leave the scope in maintenance mode after the restore",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "description": "dry_run: validate and report only; empty: into a target without the scope (instance admin); replace: the scope is replaced after a pre_restore backup",
+                    "enum": [
+                      "dry_run",
+                      "empty",
+                      "replace"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "passphrase": {
+                    "description": "for a passphrase-encrypted backup",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resume_id": {
+                    "description": "`rst_…` of a killed restore to resume (its checkpoints are kept)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "default the backup's own scope; any narrower scope the backup contains",
+                    "enum": [
+                      "instance",
+                      "org",
+                      "project",
+                      "env"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "skip_pre_restore": {
+                    "description": "replace without the pre_restore backup; needs confirm_scope",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "skip_preverify": {
+                    "description": "skip the full verify read before writing (replace keeps the pre_restore backup)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "a destination URL (s3://, r2://, hf://buckets/…) read with the node's KET_BACKUP_* credentials",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Restores.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "what a restore of one environment would do",
+                    "value": {
+                      "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "rst_01jf3t2b8n5m7q9x4k2h6w3cde",
+                      "mode": "dry_run",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "report": null,
+                      "source": {
+                        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                        "kind": "manual"
+                      },
+                      "started_at": "2026-12-02T09:00:00.000000Z",
+                      "stats": {},
+                      "status": "validating",
+                      "target_scope": {
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "kind": "env"
+                      }
+                    }
+                  },
+                  "example2": {
+                    "summary": "replace an environment from last night's backup",
+                    "value": {
+                      "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "rst_01jf3t2b8n5m7q9x4k2h6w3cde",
+                      "mode": "replace",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "report": null,
+                      "source": {
+                        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                        "kind": "manual"
+                      },
+                      "started_at": "2026-12-02T09:00:00.000000Z",
+                      "stats": {},
+                      "status": "validating",
+                      "target_scope": {
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "kind": "env"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Restore"
+                }
+              }
+            },
+            "description": "Restore a backup (dry run, empty or replace)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Restore a backup (dry run, empty or replace)",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "mode": "dry_run",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "scope": "env"
+            },
+            "note": "what a restore of one environment would do"
+          },
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "mode": "replace",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "scope": "env"
+            },
+            "note": "replace an environment from last night's backup"
+          }
+        ],
+        "x-ket-permission": "backups:admin",
+        "x-ket-risk": "irreversible",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/projects/{project_id}/secrets/{name}": {

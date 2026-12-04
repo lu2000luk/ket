@@ -21,6 +21,7 @@ defmodule KetWeb.PathDispatch do
     Edge.Router,
     Git,
     Icons,
+    MaintenanceGate,
     MCP,
     OAuth,
     Objects,
@@ -68,60 +69,68 @@ defmodule KetWeb.PathDispatch do
   @impl true
   def init(opts), do: Keyword.get(opts, :roles) || @roles
 
+  # maintenance mode first (13 §8.6, `KetWeb.MaintenanceGate`): free while nothing is in maintenance
   @impl true
-  def call(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
+  def call(conn, roles) do
+    case MaintenanceGate.check(conn) do
+      {:ok, conn} -> route(conn, roles)
+      {:error, e} -> Problem.send(conn, e)
+    end
+  end
+
+  defp route(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
     do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
 
-  def call(%{path_info: ["api", "v1", "objects", token]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "objects", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Objects.call(conn, token) end)
 
-  def call(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Uploads.call(conn, token) end)
 
   # uploaded entity icons (`KetWeb.Icons`): content-addressed, no session
-  def call(%{path_info: ["api", "v1", "icons", file]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "icons", file]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Icons.call(conn, file) end)
 
   # the MCP server (07 §4.3): Bearer only, outside the browser pipeline
-  def call(%{path_info: ["mcp"]} = conn, roles),
+  defp route(%{path_info: ["mcp"]} = conn, roles),
     do: serve(conn, roles, :api, fn -> MCP.call(conn) end)
 
   # the OAuth 2.1 authorization server and its metadata (07 §4.10); other `/oauth/*` paths are dashboard routes
-  def call(%{path_info: [".well-known" | _]} = conn, roles),
+  defp route(%{path_info: [".well-known" | _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
-  def call(%{path_info: ["oauth", seg | _]} = conn, roles)
-      when seg in ["authorize", "token", "register", "revoke"],
-      do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
+  defp route(%{path_info: ["oauth", seg | _]} = conn, roles)
+       when seg in ["authorize", "token", "register", "revoke"],
+       do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
   # the consent screen's session routes (07 §4.10)
-  def call(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
   # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
-  def call(%{path_info: ["api", "v1", top | _] = path} = conn, roles)
-      when top in ["instance", "session", "me"],
-      do: serve(conn, roles, :api, fn -> Session.call(conn, tl(tl(path))) end)
+  defp route(%{path_info: ["api", "v1", top | _] = path} = conn, roles)
+       when top in ["instance", "session", "me"],
+       do: serve(conn, roles, :api, fn -> Session.call(conn, tl(tl(path))) end)
 
-  def call(%{path_info: ["api", "v1" | _]} = conn, roles),
+  defp route(%{path_info: ["api", "v1" | _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OpsRouter.call(conn, []) end)
 
   # git smart HTTP (03 §21.5): `/<org>/<project>.git/...`; project slugs never contain a dot
-  def call(%{path_info: [org, repo | rest]} = conn, roles)
-      when byte_size(repo) > 4 and binary_part(repo, byte_size(repo) - 4, 4) == ".git",
-      do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
+  defp route(%{path_info: [org, repo | rest]} = conn, roles)
+       when byte_size(repo) > 4 and binary_part(repo, byte_size(repo) - 4, 4) == ".git",
+       do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
 
-  def call(%{path_info: ["r", name]} = conn, roles) when name in @registry,
+  defp route(%{path_info: ["r", name]} = conn, roles) when name in @registry,
     do: serve(conn, roles, :api, fn -> registry(conn, name) end)
 
-  def call(%{path_info: ["ai" | _]} = conn, roles),
+  defp route(%{path_info: ["ai" | _]} = conn, roles),
     do: serve(conn, roles, :ai, fn -> KetWeb.AI.call(conn) end)
 
   # the bundled ket_funnel UDAF jar Doris BEs fetch at registration (11 §5 KET_DORIS_UDF_URL, §7.6)
-  def call(%{method: "GET", path_info: ["_ket", "doris", "ket-udf.jar"]} = conn, roles),
+  defp route(%{method: "GET", path_info: ["_ket", "doris", "ket-udf.jar"]} = conn, roles),
     do: serve(conn, roles, :api, fn -> udf_jar(conn) end)
 
-  def call(conn, roles),
+  defp route(conn, roles),
     do:
       serve(conn, roles, :api, fn ->
         Problem.send(conn, Error.new(:not_found, "no such route"))

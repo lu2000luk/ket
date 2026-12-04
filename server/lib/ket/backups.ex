@@ -14,19 +14,28 @@ defmodule Ket.Backups do
       `hf_bucket` integration through `Ket.ObjectStore.S3`), `Ket.Backups.Plans` (cron, GFS retention
       `Ket.Backups.Retention`, verification), `Ket.Backups.Lifecycle` (upload, verify, retention, rescan, events,
       `backup.age`), `Ket.Backups.Transfer` (presigned download with `Range`, chunked resumable upload) and the
-      minute tick `Ket.Backups.Jobs.Tick`. Restore builds on it (#253).
+      minute tick `Ket.Backups.Jobs.Tick`.
+    * **Restore** (#253): `Ket.Backups.Restore` (validation, dry run, `empty` and `replace` by scope with a
+      `pre_restore` backup, schema rules, cross-kind writers, checkpoint resume, verification), queued as
+      `Ket.Backups.Jobs.Restore`; maintenance mode is `Ket.Maintenance`.
   """
   use Boundary,
     deps: [
       Ket.Actor,
       Ket.Analytics,
+      Ket.Audit,
       Ket.Config,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Ingest,
+      Ket.Insights,
       Ket.Integrations,
+      Ket.Keys,
+      Ket.Maintenance,
       Ket.Migrate.AppDB.Conn,
       Ket.Migrate.AppDB.Copy,
+      Ket.Migrate.AppDB.Values,
       Ket.ObjectStore,
       Ket.Repo,
       Ket.Scripts,
@@ -43,10 +52,13 @@ defmodule Ket.Backups do
       Lifecycle,
       Plan,
       Plans,
+      Restore,
+      RestoreRun,
       Retention,
       Tables,
       Transfer,
       URL,
+      Jobs.Restore,
       Jobs.Tick,
       Jobs.Verify
     ]
@@ -162,7 +174,9 @@ defmodule Ket.Backups do
   Records a backup of `scope` (`%{kind, org_id, project_id, env_id}`, prefixed ids) in the catalog as `running` and
   queues its run. `spec` from `normalize/1` (or `Ket.Backups.Plans.spec/1`). Refused with `conflict` while another
   backup runs (13 §4), unless `wait: true` (a scheduled run queues behind it). Opts: `source` (default manual),
-  `plan_id`, `wait`.
+  `plan_id`, `wait`, `inline` (run in this process instead of the job: `true` with delivery and events, as a
+  restore's `pre_restore` backup; `:file` only the file, as `ket backup create` on a stopped instance), plus the
+  `Ket.Backups.Run.run/3` options for an inline run.
   """
   @spec create(map, map, String.t(), keyword) :: {:ok, Backup.t()} | {:error, Ket.Error.t()}
   def create(scope, spec, created_by, opts \\ []) do
@@ -185,8 +199,17 @@ defmodule Ket.Backups do
           created_by: created_by
         })
 
-      {:ok, _} = Oban.insert(Create.new(args))
-      {:ok, row}
+      case opts[:inline] do
+        nil ->
+          {:ok, _} = Oban.insert(Create.new(args))
+          {:ok, row}
+
+        :file ->
+          Run.run(id, spec, opts)
+
+        true ->
+          run(id, spec, opts)
+      end
     end
   end
 

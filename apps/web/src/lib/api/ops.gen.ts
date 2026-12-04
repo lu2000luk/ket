@@ -561,6 +561,8 @@ export const OPS = {
   "layers.get": ["GET", "/environments/{env_id}/layers/{id}", "Get an experiment layer or holdout"],
   "layers.list": ["GET", "/environments/{env_id}/layers", "List experiment layers and holdouts"],
   "layers.update": ["PATCH", "/environments/{env_id}/layers/{id}", "Update an experiment layer or holdout"],
+  "maintenance.get": ["GET", "/orgs/{org_id}/maintenance", "Get the maintenance state"],
+  "maintenance.set": ["POST", "/orgs/{org_id}/maintenance", "Turn maintenance mode on or off"],
   "mcp_settings.get": ["GET", "/orgs/{org_id}/mcp-settings", "Get the org's MCP settings"],
   "mcp_settings.update": ["PATCH", "/orgs/{org_id}/mcp-settings", "Update the org's MCP settings"],
   "members.list": ["GET", "/orgs/{org_id}/members", "List the members of an organization"],
@@ -638,6 +640,10 @@ export const OPS = {
   "reports.list": ["GET", "/environments/{env_id}/reports", "List scheduled reports"],
   "reports.run_now": ["POST", "/environments/{env_id}/reports/{id}/run", "Run a scheduled report now"],
   "reports.update": ["PATCH", "/environments/{env_id}/reports/{id}", "Update a scheduled report"],
+  "restores.cancel": ["POST", "/orgs/{org_id}/restores/{restore_id}/cancel", "Cancel a queued restore"],
+  "restores.create": ["POST", "/orgs/{org_id}/restores", "Restore a backup (dry run, empty or replace)"],
+  "restores.get": ["GET", "/orgs/{org_id}/restores/{restore_id}", "Get a restore"],
+  "restores.list": ["GET", "/orgs/{org_id}/restores", "List restores"],
   "retention_policies.list": ["GET", "/environments/{env_id}/retention-policies", "List an environment's retention policies"],
   "retention_policies.update": ["PUT", "/environments/{env_id}/retention-policies/{data_kind}", "Change how long an environment keeps a data kind"],
   "revenue_customers.list": ["GET", "/environments/{env_id}/revenue-customers", "List customer links"],
@@ -764,4 +770,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
