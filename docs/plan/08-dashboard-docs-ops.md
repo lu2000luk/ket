@@ -645,7 +645,7 @@ As built (Milestone F, OXU-238): `Ket.Insights.Shares` (`share_links`, `shl_`) a
 - **As built (Milestone F, #107)**: org events go through `Ket.Webhooks.enqueue_org/5` (in the change's transaction) to org-level endpoints only; an environment endpoint cannot list them in `events` (`invalid_input`), and `webhooks.event_types` returns each type's `scope` (`environment`/`org`) with `subscribable` for the given endpoint scope. Org events may carry `data.changes` (`member.role_changed`: `{role: [old, new]}`). Today `environments.create` emits `environment.created`; `member.*`, `project.*`, `environment.deleted` and `sso.connection_changed` are in the catalog and are emitted by the Ops that add those changes (none exist yet). Secret rotation is the Op `webhooks.rotate_secret {org_id, env_id?, id, secret?}` (new secret returned once, never to agents/MCP; endpoints show `previous_secret_valid_until`). The catalog lives in `Ket.Webhooks` (not `Ket.Pipelines.EventTypes`); `mix ket.gen.webhooks` writes `docs/reference/webhook-events.md` and `Ket.Webhooks.SigningTest` fails when it is stale. Signing is tested against the Standard Webhooks reference vector and a StreamData property with Ket's own receiver verifier.
 - Ordering: not guaranteed; receivers use `created_at` + resource `updated_at`.
 - Egress through `Ket.Egress` (SSRF guard, 01 §13).
-- Distinct from **event destinations** (streaming analytics events to Segment/S3/HTTP), which `Ket.Pipelines` designs; they share signing.
+- Distinct from **event destinations** (streaming analytics events to Segment/S3/HTTP), which `Ket.Pipelines` designs; they share signing. Event destinations are 23 Part C (R-42).
 
 ### 3.4 Rate limits, errors, request ids (surface rules)
 

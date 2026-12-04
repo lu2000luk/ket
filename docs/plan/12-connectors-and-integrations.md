@@ -123,6 +123,8 @@ R-40 (21 §3) adds the capabilities `otel_pull`, `otel_backfill`, `otel_federate
 | `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | `release_source`, `artifact_source`, `git_source` | 14 §4 |
 | `google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | `survey_source` | 14 §10–§11 |
 
+R-42 (23 §9.1) adds the capabilities `event_destination` (real-time event destination templates, 23 §5.4) and `warehouse_source` (ELT sources as synced tables, 23 §6), the destination and source kinds listed there, and these capabilities on existing kinds (`webhook`, `slack`, `discord`, `msteams`, `posthog`, the forge kinds and the G CRM kinds). The pipelines catalog (23 §6.9) lists every install with its health.
+
 ### 2.4 Ops, permissions and health
 
 New permission resource `integrations` (`read`, `write`, `delete`, `admin`; registered in 01 §4.5). Org-level installs need `integrations:admin` at org scope; project/env installs `integrations:write` there.
@@ -585,6 +587,8 @@ Where a feature is unavailable the UI says "not available for aggregate-only sou
 ### 9.6 Runs, cursors, limits
 
 Each integration keeps a cursor per stream (`integrations.cursor`). A live sync run (`isr_`, kind `sync`) reads from the cursor minus the overlap window, writes, and advances the cursor only after the WAL ack. Backfills run as separate `backfill` runs, newest day first, resumable, cancellable, with progress (rows, days, rate-limit waits). Rate limits: one request at a time per integration, documented limits respected with headroom (Plausible 600/h shared per team key, Umami Cloud 50/15 s, PostHog 240/min analytics), `429`/`Retry-After` and Sentry-style `X-*-RateLimit-*` headers honoured. Freshness: an integration whose newest imported event is older than 3 × its target is `degraded` and feeds the `import.lag` alert metric.
+
+R-42: ELT sources (23 Part D) reuse this section's runs, cursors, overlap windows and insert tokens for synced tables, and the pipelines catalog (23 §6.9) shows every import next to sources and destinations.
 
 ## 10. Ops tools
 

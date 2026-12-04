@@ -178,7 +178,7 @@ Risks
 
 Browser autocapture beyond the table **[added]**: `$outbound_click` (`$href`, `$link_domain`) for links to another host; `$file_download` (`$href`, `$file_name`, `$file_ext`) for links with `download` or a file extension; `$scroll_depth` (`$scroll_pct` 25/50/75/100, once per page, on scroll); `data-ket-event="Name"` plus `data-ket-prop-<k>` attributes send an app event on click or submit; `data-ket-capture-value` opts one field's value into the submit's `$form_values` (never passwords or masked fields). `$web_vitals` is one event per page view including SPA views (the load's view has LCP/FCP/TTFB; each SPA view its own CLS and INP). Each has its own `autocapture` switch (`outboundLinks`, `downloads`, `scrollDepth`, `deadClicks`), on by default.
 
-Element chain: `$elements_chain` string. Each element is `tag.class1.class2:attr="v"nth-child="n"`, elements are joined with `;`, innermost first, depth ≤ 10, ≤ 1 KiB. It is stored as a normal property, and the query layer exposes `elements_chain` matching via `match()` on a `tokenbf_v1` index (§7.2).
+Element chain: `$elements_chain` string. Each element is `tag.class1.class2:attr="v"nth-child="n"`, elements are joined with `;`, innermost first, depth ≤ 10, ≤ 1 KiB. It is stored as a normal property, and the query layer exposes `elements_chain` matching via `match()` on a `tokenbf_v1` index (§7.2). Actions match element chains by selector, text, href and URL (23 §3.2, R-42); the chain encoder shares its fixtures with the action matchers.
 
 Heatmaps (OD-13):
 - `$heatmap` properties: `$viewport_width` (px), `$doc_height` (px), `$heatmap_points` = array of `[x_pct_x10 (0..1000, x as ‰ of viewport width), y_px (document y), type (1 click, 2 rageclick)]`. Points are relative to the document, so scrolling does not move them.
@@ -641,6 +641,8 @@ Compat bodies that carry their key (PostHog `api_key`/`token`, Segment `writeKey
 10. `retention_days` from the env snapshot.
 
 `Ket.Ingest.Enrich.run/3` is pure, apart from ETS reads, and is property-tested.
+
+**R-42 (23 §4.2–§4.3):** these steps appear as the built-in `system` steps of the env's transformation pipeline (GeoIP, user agent, bot classification and URL parsing become switchable); user template and script steps run after step 8, at the edge or in the WAL batch stage (`events_raw` → `events`).
 
 ### 6.6 WAL and batchers (extends 01 §6.3)
 
@@ -1825,9 +1827,11 @@ Any insight or SQL result → CSV/Parquet via `exports.create` (Op) → `INSERT 
 
 ### 12.3 Import **[added, later]**
 
+R-42: warehouse, database, file and SaaS sources as synced tables are 23 Part D (milestone L); event imports from analytics tools are 12 §9.
+
 `Ket.Pipelines.Jobs.Import{PostHog,Mixpanel,Amplitude,Segment}` reads vendor export files (S3/upload) → normalizes to the §2.1 logical event → `/i/v1/import` semantics internally (`Ket.Ingest.ingest_internal/3`: WAL path, no hooks, explicit uuids from the vendor ids for dedup, so reruns are safe).
 
-Open questions: none. Decided here: there is no streaming CDC-style export (Kafka/Kinesis) in v1. Realtime needs are covered by the org-level outbound webhooks (OD-84), the computed-data streams (§11.3) and `events.tail`.
+Open questions: none. Decided here: there is no streaming CDC-style export (Kafka/Kinesis) in v1 (**changed by R-42**: milestone L adds real-time destinations read from the WAL, including Kafka, Kinesis, Pub/Sub and SQS, and warehouse kinds Snowflake, Redshift, Databricks, Postgres and ClickHouse for batch exports; 23 Part C). Realtime needs are covered by the org-level outbound webhooks (OD-84), the computed-data streams (§11.3) and `events.tail`.
 
 Risks
 - Exports running on CH compete with interactive queries. Mitigation: the `Ket.CH.Batch` pool with lower `max_threads`, a concurrency of 2, and scheduling off-peak by default.
@@ -1843,6 +1847,7 @@ Risks
 - As built (Milestone B review fixes): built-in `$` names pass an event allowlist (identity, `$flag_exposure` and the other built-ins keep working; `blocked_events` still drops them). The PII map also applies to the promoted columns (`$current_url`, `$referrer`, `utm_*`, ...); a governed `$current_url` yields no `host`, `pathname`, UTM or click-id values. When the app DB fails the edge keeps the last loaded snapshot (retried every 2 s, one reloading process per env); with none it answers `unavailable` instead of ingesting ungoverned. Per env at most 1,000 warning keys per window; later ones count under `event = "*"`.
 - Built: definitions are keyed by name (`event_definitions` PK `(project_id, name)`, `property_definitions` `(project_id, key)`, at most 10,000 each per project). `events.update_definition` / `events.update_property` create a missing one, so a schema can be declared before the first event. Discovery sums envs per project; the property pass reads ≤ 100,000 rows of the last hour per run; types map to `string number boolean datetime array object mixed`. Extra Ops: `events.get_definition` (with the built-in's expected and required properties), `events.list_properties`, `events.update_property` (`pii: hash | drop | none`, `confirm: :production` for agents), `events.volume` (counts and approximate users per name per hour/day/total from `event_hourly`) and `events.capture` (the app API's event append through `Ket.Ingest.ingest_internal/3`; `historical: true` = `/i/v1/import` semantics, the bulk backfill helper).
 - Built: warning codes beyond the list: `old_timestamp` (older than 7 days, within retention, not on `/import`), `missing_builtin_property`, `invalid_device_id`; `identify_conflict` is counted from `Ket.Users.Identity` results. The plan's `value_truncated` / `too_many_properties` are filter aliases of the stored SDK-facing `string_truncated` / `properties_truncated`. Each warning row carries the event's `lib`, and the key is `(env, code, event, lib)`.
+- **R-42 (23 §4.2):** governance is the locked `system` step "Governance" of the env's transformation pipeline; the settings keys above stay the store, and `bot_policy` becomes the config of the `bot_filter` template step.
 - There are no event quotas (R-1). Abuse through public keys is bounded by the per-key and per-IP rate limits (§6.3); volume per env is shown from `event_hourly`.
 
 Open questions — none.
