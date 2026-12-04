@@ -42,12 +42,23 @@ defmodule Ket.Traces.Decide do
   @spec run(map(), map(), keyword()) :: {:keep | :drop, reason()}
   def run(trace, settings, opts \\ []) do
     cond do
-      disabled?(trace, settings, opts) -> {:drop, :disabled}
-      reason = keep_reason(trace, settings, opts) -> budget(settings, opts, reason)
-      trace.recording == :partial -> {:drop, trace.head || :pct}
-      not expr_match?(settings, trace.vars) -> {:drop, :expr}
-      sampled?(trace.trace_id, settings.percent) -> budget(settings, opts, :sampled)
-      true -> {:drop, :pct}
+      disabled?(trace, settings, opts) ->
+        {:drop, :disabled}
+
+      reason = keep_reason(trace, settings, opts) ->
+        budget(settings, opts, reason)
+
+      trace.recording == :partial ->
+        {:drop, trace.head || :pct}
+
+      not expr_match?(settings, trace.vars) ->
+        {:drop, :expr}
+
+      sampled?(sample_id(trace.trace_id, trace.vars), settings.percent) ->
+        budget(settings, opts, :sampled)
+
+      true ->
+        {:drop, :pct}
     end
   end
 
@@ -84,6 +95,21 @@ defmodule Ket.Traces.Decide do
   @spec sampled?(<<_::128>>, number()) :: boolean()
   def sampled?(<<_::64, low::unsigned-64>>, percent),
     do: rem(low, 1_000_000) < round(percent * 10_000)
+
+  @doc """
+  The id the percentage steps hash: the trace id for a caller authenticated with an `sk`, `pat` or `sat` key or a
+  member session (consistent across services), else an HMAC of it under the instance secret, so an untrusted
+  caller cannot pick a `traceparent` that is always sampled (13 §12.2).
+  """
+  @spec sample_id(<<_::128>>, map()) :: <<_::128>>
+  def sample_id(trace_id, vars) do
+    if vars["auth.kind"] in @force_kinds,
+      do: trace_id,
+      else: binary_part(:crypto.mac(:hmac, :sha256, secret(), trace_id), 0, 16)
+  end
+
+  defp secret,
+    do: Application.get_env(:ket, :boot, [])[:secret_key_base] || "ket-dev-trace-sample-secret"
 
   @doc "The expression step: no expression is true; an error, the step limit or the breaker are false."
   @spec expr_match?(map(), map()) :: boolean()

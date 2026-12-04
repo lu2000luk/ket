@@ -289,13 +289,29 @@ defmodule Ket.TracesTest do
 
     test "6. percentage by trace id: deterministic on every node" do
       s = settings(%{percent: 5.0})
-      keep = trace(%{}, %{trace_id: <<123::64, 49_999::64>>})
-      drop = trace(%{}, %{trace_id: <<123::64, 50_000::64>>})
+      keep = trace(%{"auth.kind" => "sk"}, %{trace_id: <<123::64, 49_999::64>>})
+      drop = trace(%{"auth.kind" => "sk"}, %{trace_id: <<123::64, 50_000::64>>})
       assert {:keep, :sampled} = Decide.run(keep, s)
       assert {:drop, :pct} = Decide.run(drop, s)
       assert Decide.sampled?(<<0::64, 2_000_049_999::64>>, 5.0)
       assert Decide.sampled?(<<0::64, 0::64>>, 0.01)
       refute Decide.sampled?(<<0::64, 0::64>>, 0.0)
+    end
+
+    test "6. an untrusted caller cannot pick an always-sampled traceparent (13 §12.2)" do
+      s = settings(%{percent: 1.0})
+
+      kept =
+        for i <- 1..200, kind <- ["pk", "none"] do
+          t = trace(%{"auth.kind" => kind}, %{trace_id: <<i::64, 0::64>>})
+          Decide.run(t, s)
+        end
+        |> Enum.count(&match?({:keep, _}, &1))
+
+      assert kept < 40
+      assert Decide.sample_id(<<1::128>>, %{"auth.kind" => "sat"}) == <<1::128>>
+      assert Decide.sample_id(<<1::128>>, %{}) != <<1::128>>
+      assert Decide.sample_id(<<1::128>>, %{}) == Decide.sample_id(<<1::128>>, %{})
     end
 
     test "the write budget: the env's bucket (burst 5x) then the node's" do

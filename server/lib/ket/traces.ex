@@ -85,7 +85,7 @@ defmodule Ket.Traces do
 
   defp ratio?(vars, ratio) do
     case vars["trace.id"] do
-      <<_::128>> = id -> Decide.sampled?(id, ratio * 100)
+      <<_::128>> = id -> Decide.sampled?(Decide.sample_id(id, vars), ratio * 100)
       _ -> true
     end
   end
