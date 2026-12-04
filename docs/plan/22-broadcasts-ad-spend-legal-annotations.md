@@ -1,0 +1,773 @@
+# 22 — Broadcasts upgrade, ad spend and ROAS, legal documents, annotations
+
+Status: v1 plan · 2026-12-04. Owner ruling R-41 (10-decisions Part 2). Roadmap tracks **G** (09, #417–#423) and **H** (09, #424–#434). This file is binding for the broadcasts upgrade (audiences, every G channel, A/B tests with an automatic winner, send-time optimization, broadcast stats), marketing analytics (ad spend from Google Ads, Meta and LinkedIn, uploads and script sources, joined with attribution into cost per conversion and ROAS), legal documents (templates, auto-filled compliance documents, built-in e-signature, e-sign integrations, a public request page and an agent legal helper) and annotations (manual and automatic chart annotations with two-way Grafana sync).
+
+Where it disagrees with 05 §11 (broadcasts as a one-node journey with enrollments; "send-time optimization: later"), 05 §13.3 and the 05 Later list ("ad spend/ROAS (OD-52)"), OD-52 (for spend and ROAS only; audience sync stays later), 06 §5.13 (DPA, RoPA and subprocessor list as repo templates only) and OD-24 (HIPAA/BAA dropped: dropped for Ket as a product, but a BAA template for the owner's own customers is added here), 07 §3.1 (the `annotations.*` Ops) and 12 §7.4 (annotations out only), this file wins; those sections point here. Plan/g (R-28/R-29, rows #211–#219, unmerged on 2026-12-04) owns templates, channels, the send pipeline, `messages.send`, script providers and the broadcast row #118; this file only extends them and repeats none of those rows.
+
+Why one file: the four features are small next to plans 19–21 and share the same building blocks (the send pipeline, attribution, the integrations framework #230, the render worker #286, the public controller family of 14 §16.1, the outbound webhook event bus). Each Part stands alone; Part E holds what they share.
+
+Vendor API facts below come from the vendors' public docs as known on 2026-12-04. Facts not re-checked against the current docs are marked **[verify]**; the build row of each kind confirms them and records fixtures before it lands. Nothing here is legal advice; every legal template, default and helper output says so (06 §5.13).
+
+## 1. Goals and non-goals
+
+Goals
+
+- **G1 Broadcasts that marketers use.** One composer: an audience from cohorts, filters, CSV lists or a mix of them with a live count; content on every G channel; A/B tests that pick and send the winner by themselves; send-time optimization; a holdout; and a stats page with opens, clicks, bounces, complaints, unsubscribes, goal conversions and revenue per variant.
+- **G2 What marketing costs.** Daily ad spend from Google Ads, Meta and LinkedIn through their APIs, from CSV/XLSX uploads and sheet URLs, and from scripts for any other platform, joined with the attribution that exists (05 §13.2, `Ket.Query.Channels`) into cost per conversion and ROAS by channel, source and campaign.
+- **G3 Legal documents both ways.** The owner sends agreements to its customers (DPA with the SCC annex, BAA, custom agreements) and keeps its own compliance documents (sub-processor list, RoPA, privacy, cookie and terms policies), generated from what the install is configured to do and kept current when it changes.
+- **G4 Signing.** Built-in e-signature with a verified signer, typed or drawn signatures, a hash-chained audit trail and a signed PDF whose hash is stored; or DocuSign, Dropbox Sign, Documenso or OpenSign through integration kinds.
+- **G5 Self-serve for customers.** A public request page where the owner's customers request, fill and sign a DPA or BAA without an email thread, and subscribe to sub-processor changes.
+- **G6 Annotations everywhere.** Notes on charts (project, dashboard or insight; a moment or a range), automatic annotations for deploys, releases, flags, experiments, incidents, broadcasts and script deploys, writable from the API, SDKs, scripts and the CLI, synced both ways with Grafana.
+- **G7 Every feature is an Op** (R-3): REST, MCP, the agent and scripts use the one registry.
+
+Non-goals
+
+- No conversion upload back to ad platforms, no budget alerts and no ad platforms beyond the three APIs (owner: not picked); other platforms arrive through uploads, sheets and script sources (§9.3–§9.4). Ad audience sync stays Later #130 (OD-52).
+- No marketing metrics beyond cost per conversion and ROAS (owner): impressions and clicks are stored because the platforms report them and the tables show them as raw columns, but no CPC, CTR or CPM analysis, pacing or forecasts are built on them.
+- No qualified electronic signatures (eIDAS QES) and no identity proofing beyond email and step-up: the built-in signature is a simple (and, with the PAdES seal, advanced-evidence) electronic signature; owners that need QES use an e-sign kind that offers it.
+- No legal advice: templates are starting points, the helper flags and drafts, counsel decides.
+- No "joke formats" for legal documents (owner).
+- No AI summaries of broadcasts and no per-recipient AI copy (not asked); AI helps draft content through the existing agent tools only.
+- No live vendor accounts in tests: fake vendor servers only (R-1 build rules). No benchmarks run by agents (owner rule); budgets are design targets.
+
+## 2. What exists today (or lands first)
+
+| Piece | Where | Used here for |
+|---|---|---|
+| Broadcasts, topics, preference center, one-click unsubscribe | 05 §11.2, §11.8 and #118 (as rewritten by plan/g): broadcast journeys (`kind = 'broadcast'`) with a one-node shortcut, `BroadcastPlan`/`BroadcastChunk` jobs, `broadcasts.create/schedule/cancel/list` | extended into the composer of Part A |
+| Send pipeline, channels, templates | 05 §11.3–§11.5, #116, plan/g #211–#214: `Send.deliver/2`, email providers (Swoosh and script providers), in-app, webhook, Slack/Discord; Liquid + MJML and React emails (#378) | every broadcast message goes through it unchanged |
+| Deliveries | CH `deliveries` (05 §2.5, one row per status transition, `source`) | broadcast stats (§6) |
+| Cohorts and lifecycle segments | 02 §9, `cohort_members`; plan/g #217 | audience parts (§4.1) |
+| Experiments stats engine | 05 experiments, #68 (Bayesian and frequentist sufficient statistics) | A/B auto-winner (§5.2) |
+| Attribution and channels | 05 §13, #119; `Ket.Query.Channels` (02 §3.3: channel rules after the GA4 default channel group, click ids); `attribution.report`, `campaigns.report` | conversions and revenue per channel, source and campaign (§10) |
+| Revenue and FX | 02 §7.8: `revenue` table, per-env reporting currency and static FX table (`revenue_settings.update`) | ROAS revenue and spend currency conversion |
+| Integrations framework | `Ket.Integrations` (12 §2, #230): kinds, installs, vault credentials, OAuth, runs `isr_`, health, inbound endpoints, `Ket.Webhooks.Verify` | ad platform kinds (§9.2), e-sign kinds (§15), Grafana (§19) |
+| Analytics imports | 12 §9, #243: cursors, overlap windows, run stats, `imported_aggregates` | spend sync runs reuse cursors and runs |
+| Analytics dialects | `Ket.Analytics` (11 §3, #191–#198) | every new analytics table and query runs on ClickHouse, DuckDB and Doris |
+| Render worker | `runtime/render` on the sandbox pool, `pdf-lib` 1.17.1 + `@pdf-lib/fontkit` 1.1.1 (15 §6.3, #286) | legal PDFs, signature stamping, certificates (§14.5) |
+| Compliance kit | 06 §5.13, #97: `compliance.subprocessors`, `compliance.privacy_notice`, `docs/compliance/*` templates, TOMs generated from controls | the generated legal documents of §13 |
+| Consent config | 06 §5.3, #92: `consent_configs` (purposes, modes, regions, banner, `policyVersion`) | the cookie policy (§13.4) and re-prompting on policy changes |
+| DSR form and public pages | 14 Part C, #274–#276: `KetWeb.Public` controller family, no-JS pages, email verification, Cap, status pages, three-input theme | the legal request page (§16) follows the same model |
+| Ket.Storage, encryption | 01, 06 §5.8: object store, `Ket.Storage.Encrypted` | signed PDFs, signature images, uploads |
+| Audit | 06 §5.9: hash-chained `audit_entries`, `audit.verify` | legal actions; the signing trail anchors into it (§14.4) |
+| Outbound webhook bus | 08 §3.3, #107 | automatic annotations (§18.2), Grafana push, notifications |
+| Grafana | 12 §7, #239/#240: `annotation_sink` push, Ket data source plugin | two-way annotation sync (§19) |
+| Releases and deploy markers | 06, 14 §5.2: `releases.deploys` | `deploy` and `release` annotations |
+| Script crons | 18, #367: `jobs.job(name).cron(...)` | script spend sources (§9.5) |
+
+# Part A — Broadcasts upgrade (G, feature 5)
+
+## 3. Model
+
+A broadcast stays a journey of `kind = 'broadcast'` (`jrn_`, 05 §11.1), so its id, versions, publish, pause, archive, test mode, ETA and the agent confirmations stay those of #118. R-41 adds a `broadcast` block to the draft and compiled graph, a run per send (`bcr_`), a recipient snapshot on the analytics backend, and per-run stats.
+
+```json
+{ "schema": 1,
+  "trigger": { "type": "broadcast" },
+  "broadcast": {
+    "audience": {
+      "include": [ { "cohort": "coh_…" }, { "list": "aul_…" },
+                   { "filter": [ { "prop": "plan", "op": "eq", "value": "pro" }, { "prop": "$geoip_country_code", "op": "in", "value": ["DE", "AT"] } ] } ],
+      "match": "any",                       // any = union | all = intersection of the include parts
+      "exclude": [ { "cohort": "coh_…" }, { "list": "aul_…" } ],
+      "where": "user.props.locale != 'fr'", // optional KEX, checked per recipient at send (server locality)
+      "limit": null, "sample_seed": null    // optional cap: a deterministic random sample
+    },
+    "channels": [ { "channel": "email", "connection": "chn_…", "topic": "sub_…" },
+                  { "channel": "in_app" } ],
+    "delivery": "first_reachable",          // first_reachable (in list order) | all
+    "variants": [
+      { "key": "a", "name": "Short subject", "weight": 50000,
+        "content": { "email": { "template": "tpl_…", "vars": { "subject": "…" } }, "in_app": { "template": "tpl_…" } } },
+      { "key": "b", "name": "Long subject", "weight": 50000, "content": { "email": { "template": "tpl_…" } } } ],
+    "ab": { "mode": "test_then_winner",     // off | split (all recipients, fixed weights) | test_then_winner
+            "test_fraction": 20000,         // parts of 100 000 of the audience that get the test
+            "metric": "click_rate",         // open_rate | click_rate | goal_rate | revenue_per_recipient
+            "decide_after_ms": 14400000, "min_per_variant": 500, "threshold": 0.95,
+            "guardrails": ["unsubscribe_rate", "complaint_rate"],
+            "fallback": "best_observed" },  // best_observed | control | manual
+    "holdout": { "fraction": 0 },           // parts of 100 000 that receive nothing (lift baseline)
+    "schedule": { "at": "2026-12-10T09:00:00Z", "recurrence": null,
+                  "time": "absolute",       // absolute | recipient_local (same wall-clock time per user) | sto
+                  "sto": { "window_ms": 86400000, "min_signals": 3, "fallback": "audience_best" },
+                  "throttle_per_min": null },
+    "goal": { "event": "subscription_started", "where": null, "within_ms": 604800000,
+              "revenue": "revenue_table" }  // none | revenue_table | an event property path
+  },
+  "start": "send", "nodes": { "send": { "type": "send_broadcast", "next": "end" }, "end": { "type": "exit" } } }
+```
+
+- **Shortcut and full graphs.** A broadcast whose graph is the `send_broadcast` shortcut is delivered by the run machinery of §7 without enrollment rows (one row per recipient in `broadcast_recipients` instead), which lifts the SQLite ceiling of 05 §11.2 risks for one-off sends. A broadcast that needs more steps (wait, branch, follow-up) stays a full journey whose trigger is `broadcast`; its first `send` node may still use variants, STO and the holdout, and its enrollments follow 05 §11.2.
+- **Runs.** Every occurrence (one-off, or each recurrence) is a `broadcast_runs` row (`bcr_`) with its own audience snapshot, variant assignment, winner, status and stats. A run is immutable once planned except for its status, winner and counters.
+- **Validation at publish** (`journeys.publish`, extended): the audience resolves (cohorts and lists exist in the env, filters compile on the env's backend), every variant has content for every channel listed, templates are pinned, weights sum to 100 000, `ab.test_fraction + holdout.fraction ≤ 100 000`, `decide_after_ms ≥ 1 h`, `schedule.at` is in the future (or `now`), STO windows ≤ 7 days, the goal event exists in the catalog (warning only).
+
+## 4. Audience
+
+### 4.1 Parts and combination
+
+| Part | Resolved from | Notes |
+|---|---|---|
+| `cohort` | `cohort_members` (02 §9) at plan time | static and dynamic cohorts, lifecycle cohorts (#217); refreshed once before planning when older than 15 min |
+| `filter` | person properties in `users` (the insight filter model, 02 §10, compiled through `Ket.Analytics`) | the same filter UI as cohorts and insights; no new language |
+| `list` | `audience_list_members` (§4.2) | static uploads or URL-refreshed lists |
+| `where` | KEX over the server context, per recipient at send | for rules filters cannot express (KV, counts); excluded recipients count as `suppressed:audience` |
+
+`include` parts combine with `match` (`any` union, `all` intersection), then every `exclude` part is removed, then `limit` samples deterministically (`cityHash64(user_id, seed)` order) when set. Identity follows the canonical user (02 §5), so a merged user counts once. The whole resolution is one analytics query per run (§7.1).
+
+### 4.2 Audience lists (CSV and URLs)
+
+- `audience_lists` (`aul_`, app DB, env level): name, `source` (`upload` | `url`), identifier column and kind (`app_user_id`, `email`, `anonymous_id`, `phone` (E.164), or a group key of a chosen group type), extra columns kept as list attributes (usable as template variables `list.<column>` in broadcasts sent to that list), `refresh` (for `url`: cron or interval ≥ 1 h; Google Sheets "publish to web" CSV URLs and any HTTPS CSV), `unmatched_policy` (`skip` default | `create_profiles`), `consent_basis` for created profiles (`attested`, required with `create_profiles`), counts, last import.
+- **Upload.** `audience_lists.upload` takes CSV or XLSX (≤ 200 MiB, ≤ 2 000 000 rows; streamed to `Ket.Storage`, parsed by a job): header detection, delimiter and encoding sniffing (UTF-8, UTF-16, Latin-1), a mapping step (the dashboard previews the first 20 rows), normalization (emails trimmed and lowercased, phones to E.164 with the project's default region), matching through `Ket.Users.resolve` in batches of 1 000. Result: matched, unmatched, duplicates, invalid rows; the unmatched file can be downloaded with `pii:read` for 7 days.
+- **Created profiles.** With `create_profiles`, each unmatched email row creates a user with `$email` and the mapped columns as properties (`$set`, source `import:list`), with the marketing consent recorded as `consent_records` source `import` and the attested basis; the dashboard asks for the attestation in a confirmation. Off by default.
+- **Storage.** Members live on the analytics backend (`audience_list_members`, §23.1), one immutable snapshot per import (`import_id`); the list points at its current import, older imports are deleted after 7 days. The source file is deleted after parsing (kept 7 days on failure for diagnosis).
+- PII: the list rows hold user ids and a hash of the identifier, never the raw identifier; raw values exist only in the uploaded file during parsing and in the unmatched file.
+
+### 4.3 Live count
+
+`broadcasts.estimate` (also called on every audience edit, debounced 400 ms, cached 60 s per audience hash):
+
+- **Audience** — exact count from the analytics backend (the §7.1 query with `count()`), with the count per include and exclude part.
+- **Reachable per channel** — the send pipeline's checks 2–5 (address, consent, topic, suppression; 05 §11.3) run on a deterministic sample of ≤ 10 000 audience members and are scaled, shown with a ± interval and the top suppression reasons; exact numbers appear on the run once planned. `first_reachable` shows how many go to each channel.
+- **Split** — test, winner, holdout and per-variant sizes; the ETA from the channel rate limits and the STO window.
+
+The estimate never reads raw addresses into the response: counts only.
+
+## 5. Variants, A/B tests and the holdout
+
+### 5.1 Assignment
+
+At plan time each recipient gets `phase` and `variant` from `hash(ket1.<journey salt>.b.<bcr>.<usr_id>)` (the journey split hash, 05 §11.1): first the holdout (`phase = 'holdout'`, nothing sent; deliveries row status `suppressed`, reason `holdout`), then the test fraction split by variant weights (`phase = 'test'`), then the rest (`phase = 'remainder'`, `variant = ''`) for `test_then_winner`; with `split` every non-holdout recipient gets a variant; with `off` there is one variant. Assignment is deterministic for a run and stored in the snapshot.
+
+### 5.2 Automatic winner
+
+- **When.** After `decide_after_ms` from the end of the test sends (the last test slot), a `Ket.Messaging.Jobs.BroadcastDecide` job evaluates; if no variant has `min_per_variant` delivered recipients, it re-checks hourly up to 3 × `decide_after_ms`, then applies `fallback`.
+- **Metric.** Rates per delivered recipient (unique opens, unique clicks, goal conversions within `goal.within_ms` measured so far, revenue per recipient). Opens exclude machine opens (§6.2) by default.
+- **Decision.** The experiments engine (#68) computes, for rate metrics, the Beta-Binomial posterior probability that each variant is best (and for revenue the bootstrap on per-recipient revenue, the engine's continuous-metric path). The winner is the variant whose probability to be best ≥ `threshold`. A variant whose `guardrails` rates are worse than the control with ≥ 95 % probability is excluded first. No winner at the deadline → `fallback`: `best_observed` (highest observed rate), `control` (the first variant) or `manual` (the run waits for `broadcasts.select_winner`; a member is notified through the env's notification routes).
+- **Send.** The winner is written on the run (`winner`, `winner_reason`: `auto` | `fallback` | `manual`, probabilities), the `broadcast.winner_selected` webhook event fires, and the remainder is sent through the same slots machinery (§7.2) with the winner's content. STO for the remainder starts at the decision time. A manual pick by a member or the API overrides at any time before the remainder starts.
+- **Report.** The run shows each variant's rates with intervals, the probability to be best over time and the reason for the decision.
+
+### 5.3 Holdout and lift
+
+The holdout receives nothing. Its goal conversion rate over the same window is the baseline: the stats show `lift = (rate_sent − rate_holdout) / rate_holdout` with an interval from the same engine, and incremental conversions and revenue. A holdout of 0 hides lift.
+
+## 6. Stats
+
+### 6.1 Measures
+
+Per run, per variant, per channel and over time (hourly for the first 72 h, then daily):
+
+| Measure | Source |
+|---|---|
+| Recipients, holdout, suppressed by reason | `broadcast_recipients`, `deliveries` (`suppressed` rows) |
+| Sent, delivered, failed | `deliveries` statuses |
+| Opens (unique, total, machine) | `deliveries` `opened`; in-app `$message_shown` |
+| Clicks (unique, total) and clicks per link | `deliveries` `clicked` with `link_index` (the signed click URL `/l/v1/c/<token>` already carries `{dlv, url_index}`, 05 §14.2); in-app `$message_clicked` |
+| Bounces (hard, soft), complaints | provider callbacks (05 §11.4) |
+| Unsubscribes (one-click, preference center, per topic) | the unsubscribe and preference tokens gain the `dlv` id, so each opt-out attributes to its delivery and run |
+| Goal conversions and revenue | `events` (goal event, optional `where`) or the `revenue` table (net of refunds) per recipient within `goal.within_ms` after their delivery; holdout over the same window from the run's planned send time |
+| Lift | §5.3 |
+
+Rates divide by delivered recipients (opens, clicks) or by recipients in the phase (goal, revenue, holdout comparisons). The link table shows each URL of the template with unique clicks and click share, and the email preview can overlay click shares on links (a click map).
+
+### 6.2 Machine opens
+
+Opens from privacy proxies inflate open rates. A delivery's open is marked `machine` when the provider flags it, or when it arrives from Apple Mail Privacy Protection proxy ranges or within 2 s of delivery from a known image-proxy user agent **[verify the current Apple MPP proxy signals and Gmail image proxy behaviour at build time]**. Machine opens are counted separately and excluded from `open_rate` by default (a toggle on the stats page includes them).
+
+### 6.3 Where stats appear
+
+`broadcasts.stats` (runs, variants, channels, series, links), the broadcast page, the deliveries page filter by run, the user page (the user's broadcast deliveries), `$message_*` events for insights and funnels, and outbound webhook events `broadcast.run_planned`, `broadcast.run_started`, `broadcast.winner_selected`, `broadcast.run_completed`, `broadcast.run_failed`.
+
+## 7. Planning and sending
+
+### 7.1 Plan
+
+At `schedule.at` minus the planning lead (5 min; at once for `now`), `Ket.Messaging.Jobs.BroadcastPlan`:
+
+1. creates the `bcr_` run (`planning`), refreshes stale cohorts and lists;
+2. runs one `INSERT … SELECT` on the analytics backend that resolves the audience (§4.1), assigns phase and variant (§5.1) and the send slot (§7.3), and writes `broadcast_recipients` (CH and Doris: `INSERT INTO … SELECT`; DuckDB: the same statement in its own process);
+3. counts per phase, variant and slot, stores them on the run and moves it to `scheduled`.
+
+A run with 0 recipients completes with `empty`. Planning is idempotent per run (the insert carries the run id; a retried plan deletes the run's partial snapshot first, CH lightweight delete scoped by `run_id`).
+
+### 7.2 Send
+
+The per-minute scheduler (01 §7.5) finds due slots of `scheduled`/`sending` runs and inserts one `BroadcastChunk` job per 1 000 recipients of the slot (keyset over `broadcast_recipients` ordered by `(env_id, run_id, slot_at, user_id)`). Each chunk calls `Send.deliver/2` per recipient and channel with `idempotency_key = sha256(bcr, usr, channel)`, `source = broadcast`, `run_id`, `variant`, the template version pinned at publish, the `where` KEX check first. `first_reachable` tries the channels in order and stops at the first one whose checks 2–5 pass. Throttle: `throttle_per_min` and each connection's token bucket bound the rate. Pause stops new chunks; resume continues from the snapshot; cancel marks the rest `suppressed:cancelled`.
+
+### 7.3 Send time
+
+- `absolute`: every recipient's slot is `at` (spread by the throttle).
+- `recipient_local`: the wall-clock time of `at` in each recipient's time zone (`$timezone` property → last device time zone → project time zone); recipients whose local time has already passed today get it tomorrow when the run's window allows, else now.
+- `sto`: each recipient's slot is their best hour inside `[at, at + window_ms]`. **Model**: per user, an hour-of-week histogram (168 bins, in the user's time zone) of engagement over the last 90 days with a 30-day exponential half-life: `$message_opened` (non-machine) and `$message_clicked` weight 3, `$session_start` weight 1 (configurable event list per env, `messaging.sto`). The slot is the highest-scoring hour inside the window (ties: earliest). Users with fewer than `min_signals` signals get the audience's aggregate best hour (`audience_best`) or `at` (`fallback: at`). The model is computed inside the §7.1 query (one grouped subquery over `events` restricted to the audience), so nothing is stored per user beyond the slot. Slots are rounded to 15 minutes.
+- Quiet hours (05 §12.2) and frequency caps still apply at send: a slot inside quiet hours defers like any send.
+- The test phase of `test_then_winner` uses `absolute` or `recipient_local` (STO would stretch the test); STO applies to the remainder.
+
+### 7.4 Recurrence
+
+`recurrence` (RRULE, 05 §11.1) creates a run per occurrence; each run snapshots its own audience. A recurring broadcast may reuse the last winner (`ab.reuse_winner: true`, default false) instead of testing again.
+
+## 8. Ops (broadcasts)
+
+Extends the plan/g rows of 05 §16 (`broadcasts.create`, `.schedule`, `.cancel`, `.list`).
+
+| Op | Permission | Confirm (agent/MCP) | What |
+|---|---|---|---|
+| `broadcasts.get`, `broadcasts.runs`, `broadcasts.stats` | `messaging:read` | — | the definition, runs, §6 measures (`run`, `group_by: variant\|channel\|link`, `series`) |
+| `broadcasts.update`, `broadcasts.duplicate` | `messaging:write` | — | the `broadcast` block of the draft |
+| `broadcasts.estimate` | `messaging:read` | — | §4.3 |
+| `broadcasts.preview`, `broadcasts.send_test` | `messaging:write` | — | render a variant for a chosen user; test send to the member only (05 §11.5) |
+| `broadcasts.pause`, `broadcasts.resume` | `messaging:send` | resume: always | §7.2 |
+| `broadcasts.select_winner` | `messaging:send` | always | manual winner (§5.2) |
+| `broadcasts.recipients` | `messaging:read` (+ `pii:read` for addresses) | — | a run's recipients with phase, variant, slot and their delivery status, paged |
+| `broadcasts.export_stats` | `messaging:read` | — | CSV/XLSX through the export engine (15 §6) |
+| `audience_lists.list`, `.get`, `.members` | `messaging:read` (`members` raw identifiers: `pii:read`) | — | §4.2 |
+| `audience_lists.create`, `.update`, `.upload`, `.refresh`, `.delete`, `.unmatched` | `messaging:write` (`unmatched`: + `pii:read`) | upload with `create_profiles`: always | §4.2 |
+
+Scripts reach these through the `journeys`/`messaging` capabilities of plan/g (`messaging:send` for schedule, pause, resume and winner picks).
+
+# Part B — Marketing analytics: ad spend and ROAS (G, feature 8)
+
+This moves the spend and ROAS half of Later #130 / OD-52 into G. Ad audience sync (05 §14.3) stays Later #130.
+
+## 9. Spend sources
+
+### 9.1 Model
+
+`ad_spend_sources` (`ads_`, app DB, env level): `kind` (`integration` | `upload` | `sheet` | `script`), `integration_id` (for API kinds), `platform` (`google_ads`, `meta_ads`, `linkedin_ads`, or a free label such as `tiktok_ads` for uploads and scripts), accounts (ids chosen from the install), `level` (`campaign` default | `ad_group` | `ad`), `restatement_days` (default 7, max 28), `schedule` (API: every 6 h by default, ≥ 1 h), mapping defaults (§10.2), status, last sync, freshness. All spend lands in the `ad_spend` table (§23.1), one row per source, day and object, replaced by `version`.
+
+### 9.2 API kinds (on `Ket.Integrations`, capability `ad_spend`)
+
+The owner registers its own developer apps (self-host): Ket stores the OAuth client and refresh tokens in the vault (12 §2.2) and never ships shared app credentials.
+
+| Kind | Auth | Spend call | Notes |
+|---|---|---|---|
+| `google_ads` | OAuth 2.0 (scope `https://www.googleapis.com/auth/adwords`) + the `developer-token` header, `login-customer-id` for manager accounts | `POST https://googleads.googleapis.com/v{N}/customers/{customer_id}/googleAds:searchStream` with GAQL `SELECT segments.date, campaign.id, campaign.name, ad_group.id, ad_group.name, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, customer.currency_code, customer.time_zone FROM ad_group WHERE segments.date BETWEEN … ` **[verify the current API version N and its sunset date; versions sunset about yearly]** | cost already in micros of the account currency; dates in the account time zone; manager accounts list their clients through `customer_client` **[verify]** |
+| `meta_ads` | system-user or long-lived user access token with `ads_read` | `GET https://graph.facebook.com/v{N}/act_{ad_account_id}/insights?level=campaign\|adset\|ad&fields=campaign_id,campaign_name,adset_id,adset_name,ad_id,spend,impressions,clicks,actions,action_values,account_currency&time_increment=1&time_range={"since":…,"until":…}`; ranges > 30 days as async report runs (`POST …/insights` → `report_run_id`, poll `async_status`, read `…/{report_run_id}/insights`) **[verify version N and async thresholds]** | `spend` is a decimal string in the account currency; paging by `paging.cursors.after`; rate-limit headers `X-Business-Use-Case-Usage` honoured **[verify header name]** |
+| `linkedin_ads` | OAuth 2.0 (scopes `r_ads`, `r_ads_reporting`) | `GET https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:…,month:…,day:…),end:(…))&accounts=List(urn%3Ali%3AsponsoredAccount%3A{id})&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,externalWebsiteConversions` with headers `LinkedIn-Version: YYYYMM` and `X-Restli-Protocol-Version: 2.0.0`; names from `GET /rest/adAccounts/{id}/adCampaigns?q=search` **[verify the version header value, the per-response element cap and the campaign search finder]** | refresh tokens expire (about a year) **[verify]**: the install turns `degraded` 14 days before and notifies |
+
+Each kind implements `test/2` (lists accessible accounts), `health/2` and `sync/3` (one run per source: the window `[last_synced_day − restatement_days, today]` in the account's time zone, so restated spend and late conversions replace earlier rows). Backfill (`ad_spend_sources.backfill`, ≤ 37 months for Google **[verify]**, ≤ 37 months for Meta **[verify]**, ≤ 2 years for LinkedIn **[verify]**) runs month windows through `isr_` runs with resume. Platform-reported conversions and values are stored for comparison only; Ket's own attribution decides the ROAS (§10).
+
+### 9.3 Uploads and sheets
+
+- **Upload** (`ad_spend.upload`): CSV or XLSX, ≤ 50 MiB. Required columns `date` and `spend` (plus `currency` or a source default); optional `platform`, `account_id`, `campaign_id`, `campaign_name`, `ad_group_id`, `ad_group_name`, `ad_id`, `impressions`, `clicks`, `utm_source`, `utm_medium`, `utm_campaign`. A column mapping step with presets for the platforms' own export formats (Google Ads, Meta Ads Manager, LinkedIn Campaign Manager, TikTok Ads, Microsoft Ads, Reddit Ads CSV exports **[verify current export headers]**). Rows replace earlier rows of the same source for the dates in the file (`replace_dates: true`, default) or add to them.
+- **Sheet** (`kind = 'sheet'`): a Google Sheets "publish to web" CSV URL or any HTTPS CSV/XLSX URL, fetched on the source's schedule with the same mapping; ETag/Last-Modified skip unchanged files.
+
+### 9.4 Script sources
+
+`kind = 'script'` names a script and job; the job (a cron of 18, #367, e.g. `jobs.job("tiktokSpend").cron("0 */6 * * *")`) fetches any platform and writes rows with `utils.adSpend.upsert(source, rows)` (bridge Op `ad_spend.upsert`, capability `adSpend: "write"`), which validates rows, converts currency and replaces by `(source, date, campaign_id, ad_group_id, ad_id)`. `utils.adSpend.query` reads spend aggregates (`adSpend: "read"`). This is the path for TikTok, Microsoft, Reddit, X, Snapchat, Pinterest and anything else (owner: no more API kinds).
+
+### 9.5 Currency and time zone
+
+Every row keeps the account currency (`spend_micros`) and the env reporting currency (`spend_reporting_micros`) converted with the env's static FX table (02 §7.8) at import; changing the FX table offers "Recompute spend" (`ad_spend.recompute_fx`). Dates are the platform's reporting days in the account time zone; reports in another zone show a note when they mix zones (no hourly reallocation).
+
+## 10. Join with attribution
+
+### 10.1 Report
+
+`ad_spend.report` (permission `ad_spend:read` + `insights:read`): input = date range, attribution model (05 §13.2: first-touch, last-touch, last non-direct; more when they land), lookback, conversion goal (event + KEX filter, or a saved goal), revenue (`revenue_table` net, an event property, or none), `group_by` (`channel` | `platform` | `source` | `campaign` | `ad_group`), filters. Output rows:
+
+| Column | Meaning |
+|---|---|
+| `spend` | Σ `spend_reporting_micros` of the mapped spend rows |
+| `conversions` | Σ attributed credit (05 §13.2) of conversions whose credited touchpoint maps to the row |
+| `cost_per_conversion` | `spend / conversions` (null when 0 conversions) |
+| `revenue` | Σ credit × conversion revenue |
+| `roas` | `revenue / spend` (null when no spend) |
+| `impressions`, `clicks`, `platform_conversions` | raw platform columns, shown, not analysed (§1) |
+
+plus a total row and an **Unattributed spend** row (spend whose mapping matches no touchpoint) and an **Unpaid conversions** row (conversions credited to channels without spend). Series by day or week for spend, cost per conversion and ROAS. The query is a `Ket.Query` template on all three backends: the 05 §13.2 attribution subquery grouped by the mapped key, `FULL OUTER JOIN` with `ad_spend` grouped by the same key (`FINAL` on CH; Doris unique-key reads; DuckDB plain).
+
+### 10.2 Mapping spend to touchpoints
+
+A touchpoint's paid identity comes from its session: click id (`gclid`/`gbraid`/`wbraid` → `google_ads`, `fbclid` → `meta_ads`, `li_fat_id` → `linkedin_ads`, `msclkid`, `ttclid` and others → their platform labels), `utm_source`/`utm_medium`, `utm_campaign`, `utm_id`, `utm_content` (02 §3.3, `Ket.Query.Channels`). Spend rows map in this order (first match wins), evaluated at query time so changes never need a backfill:
+
+1. **Manual maps** (`ad_campaign_maps`, `acm_`): a spend selector (source, platform, campaign id or name pattern) → a touchpoint selector (`utm_source`, `utm_medium`, `utm_campaign` values or patterns, `utm_id`).
+2. **Id match**: `utm_id` equals the platform campaign id (the documented ValueTrack/URL-parameter setup: `{campaignid}` on Google, `{{campaign.id}}` on Meta **[verify macro names]**).
+3. **Name match**: normalized `utm_campaign` (lowercased, trimmed, spaces/underscores/dashes folded) equals the normalized campaign name.
+4. **Platform fallback**: click-id or source platform equals the spend platform → the row's channel-level total (counted under the platform, campaign "(other)").
+
+`ad_campaign_maps.suggest` proposes maps for unmapped spend from the top unmatched `utm_campaign` values by string similarity; `ad_campaign_maps.preview` shows what a map would match before saving. The setup guide (docs) gives the tracking templates per platform so ids match without manual maps.
+
+### 10.3 Where ROAS appears
+
+- `/attribution/spend` (§20): KPI strip (spend, conversions, cost per conversion, revenue, ROAS vs previous period), the table of §10.1 with group-by tabs, series charts, the Unattributed row with "Map…" actions.
+- `campaigns.report` (05 §13.3) gains the spend, cost per conversion and ROAS columns when the env has spend.
+- Insight source `ad_spend` (raw spend by day and dimension) and a "ROAS" tile kind on dashboards; `insights.frame` serves both to Grafana.
+- Scripts: `utils.adSpend.report(input)` (`adSpend: "read"`, `insights: "read"`).
+
+## 11. Ops (ad spend)
+
+| Op | Permission | What |
+|---|---|---|
+| `ad_spend_sources.list`, `.get` | `ad_spend:read` | sources with freshness and last run |
+| `ad_spend_sources.create`, `.update`, `.delete`, `.sync`, `.backfill` | `ad_spend:write` (+ `integrations:read` to pick an install) | §9 |
+| `ad_spend.upload` | `ad_spend:write` | §9.3, returns an `isr_` run with row results |
+| `ad_spend.upsert` | `ad_spend:write` | rows from the API or scripts (§9.4), ≤ 10 000 rows per call |
+| `ad_spend.query` | `ad_spend:read` | raw spend aggregates by day and dimension |
+| `ad_spend.delete_range` | `ad_spend:delete` | remove a source's rows for a date range (audited) |
+| `ad_spend.recompute_fx` | `ad_spend:write` | §9.5 |
+| `ad_spend.report` | `ad_spend:read` + `insights:read` | §10.1 |
+| `ad_campaign_maps.list`, `.create`, `.update`, `.delete`, `.suggest`, `.preview` | `ad_spend:read` / `ad_spend:write` | §10.2 |
+
+Webhook events: `ad_spend.sync_failed`, `ad_spend.source_degraded`. Alert metric catalog (12 §4.2) gains `ad_spend.freshness_hours` per source.
+
+# Part C — Legal documents (H, feature 17)
+
+## 12. Model
+
+Two directions share one model:
+
+- **Outgoing** (`audience = 'customer'`): agreements the owner offers its customers (the companies that use the owner's app): DPA with the SCC annex, BAA, and custom agreements (NDA, MSA, order forms…). Filled per customer, signed by both sides.
+- **Own** (`audience = 'own'`) and **public** (`audience = 'public'`): the owner's compliance records (sub-processor list, RoPA) and published policies (privacy, cookie, terms). Generated from the install, versioned, published at a URL or kept internal.
+
+| Table | Id | Notes |
+|---|---|---|
+| `legal_templates` | `lgt_` | project level: `type` (`dpa`, `baa`, `subprocessors`, `ropa`, `privacy_policy`, `cookie_policy`, `terms`, `custom`), `source` (`builtin` \| `stored` \| `repo`), `name`, `locales`, per-locale Markdown body with Liquid variables, `vars_schema` (JSON Schema; each var marked `party`, `owner`, `generated` or `public`), signature blocks, `version`, `published_version`; `repo` templates live in the project repo as `legal/<key>.md` with front matter, resolved at `refs/ket/deployed/<env>` like messaging templates (plan/g 05 §11.5.1) |
+| `legal_parties` | `lgp_` | counterparties: legal name, registered address, country, registration and VAT numbers, contacts (encrypted names and emails), signatory name and title, an optional link to a Ket group (02 groups, e.g. the customer's account) |
+| `legal_documents` | `lgd_` | an issued document: template and template version, `audience`, party (for `customer`), filled variables, `status` (`draft`, `ready`, `out_for_signature`, `signed`, `declined`, `void`, `superseded`, `published`, `archived`), current version, `effective_at`, `expires_at`, `renewal` (none or a reminder before expiry), tags |
+| `legal_document_versions` | `ldv_` | immutable: rendered Markdown, the PDF object key, `sha256` of the PDF, the generated-facts snapshot used (§13), the changelog line, `created_by` |
+| `legal_envelopes` | `lge_` | a signing request: document version, `provider` (`ket` or an `int_` e-sign install), signers in order, `status` (`draft`, `sent`, `in_progress`, `completed`, `declined`, `expired`, `voided`, `failed`), `expires_at`, reminder schedule, external envelope id, final PDF object and `sha256`, certificate object |
+| `legal_signers` | `lgs_` | name and email (encrypted), role (`owner` \| `party` \| `witness` \| `cc`), order, verification method, status, `signed_at`, signature kind (`typed` \| `drawn`), signature image object, typed text and font, consent timestamp, client facts (IP encrypted, user agent family) |
+| `legal_events` | (composite: `envelope_id`, `seq`) | the signing trail: `seq`, `kind`, actor, timestamp, client facts, `doc_sha256`, `prev_hash`, `hash` (§14.4) |
+| `legal_request_pages` | `lrp_` | public request pages (§16) |
+| `legal_requests` | `lrq_` | requests from those pages |
+| `subprocessor_subscribers` | `sps_` | customers subscribed to sub-processor change notices (§13.2) |
+| `legal_settings` | (project) | company facts (legal name, address, DPO contact, EU/UK representative, supervisory authority), signing authorities (members allowed to countersign, each with a stored signature for auto-countersign), seal certificate (§14.5), default locale, policy hosting options |
+
+Adapter-neutral (01 §5.3); every table is in the backup registry (13 §3.3); personal data in them is listed in §25.
+
+### 12.1 Templates and variables
+
+- **Built-in templates** ship per type in English (other locales are the owner's to add) as Markdown with Liquid (`solid`, the plan/g template engine, strict mode). They are starting points written for this product: the DPA follows GDPR Art 28(3) point by point with Annex I (parties, description of processing), Annex II (technical and organisational measures) and Annex III (sub-processors), and the SCC annex (Commission Implementing Decision (EU) 2021/914, Module 2 controller-to-processor and Module 3 processor-to-processor, with the UK IDTA Addendum and the Swiss FADP note) as a selectable part; the BAA follows 45 CFR 164.504(e) **[verify against counsel-reviewed public models at build time; the ruling is "templates, not legal advice"]**.
+- **Variables.** `owner.*` from `legal_settings`, `party.*` from the counterparty, `doc.*` (number, dates, effective date), `generated.*` (§13: `generated.subprocessors`, `generated.toms`, `generated.processing` for Annex I, `generated.cookies`, `generated.retention`, `generated.purposes`), and the template's own `vars` (typed by `vars_schema`). Unknown variables fail the render; `public` variables may be filled by a requester on the request page (§16).
+- **Custom templates.** Any Markdown document with the same variables, signature blocks (`{% signature "party" %}`, `{% signature "owner" %}`, `{% initials "party" %}`, `{% date_signed "party" %}`) and conditionals; `type = 'custom'`. The editor validates Liquid, the schema and the signature roles.
+- **Versioning.** Editing a template creates a draft; publishing bumps `version`. Documents pin the template version they were issued from; "Update to the latest template" re-renders a draft document and shows the diff.
+
+## 13. Generated documents and facts
+
+`Ket.Legal.Facts` collects what the install does, per project (and per env where it differs), as one JSON snapshot that templates read and that each document version stores (so a signed DPA keeps the facts it was signed with).
+
+### 13.1 Sub-processor list
+
+Auto-filled from:
+
+- `compliance.subprocessors` (06 §5.13: app DB host, ClickHouse/DuckDB/Doris location, object storage, SMTP);
+- every integration install (12 §2): kinds gain static `vendor` metadata (legal name, service, purpose category, default data location, DPA URL, transfer mechanism) in their kind module, shown and editable per install (location and purpose overrides);
+- AI providers (04 §4, every provider in the registry with its region and the data kinds sent: prompts, embeddings, files), search engines (16) and polyfill helpers (20);
+- messaging providers (channels and script providers, plan/g), backup destinations (13), observability vendors and Ket peers (21), e-sign kinds (§15);
+- manual entries (`legal_settings.manual_subprocessors`: name, purpose, location, transfer mechanism) for things Ket cannot see (hosting provider, support tools).
+
+Each entry: name, purpose, data categories, location, transfer mechanism (adequacy, SCCs, DPF **[verify DPF status at build time]**), since date, and whether the owner marked it `hidden` (e.g. a test install). The list renders as the `subprocessors` document (public page, Markdown, JSON, PDF) and as Annex III of DPAs.
+
+### 13.2 Change notices
+
+A daily job diffs the list against the last published version. A change (added, removed, location changed) creates a draft version and notifies `legal:admin` members. Publishing it ("Publish and notify") emails every confirmed `subprocessor_subscribers` row and every `customer` DPA party contact (opt-out per party) with the diff, the effective date (default 30 days after the notice, the objection window) and an objection link (a signed token form on the public page; objections become `legal_requests` of type `objection` for review). The `subprocessors.changed` webhook event fires.
+
+### 13.3 RoPA (Art 30)
+
+Generated per project (Art 30(1) as controller for the owner's own end users and Art 30(2) as processor when the owner processes for its customers): processing activities from the enabled features (analytics, crashes, feedback, AI proxy, messaging, replay when it lands), data categories from the event and property catalog with the PII classification (06 §5.2), data subjects, purposes (consent purposes 06 §5.3.1), recipients (§13.1), transfers (sub-processor locations outside the EEA/UK), retention (06 §5.5 policies per data kind) and TOMs (generated from the controls, 06 §5.13). The owner adds activities Ket cannot see as manual rows. Output: the `ropa` document (internal by default), CSV and XLSX.
+
+### 13.4 Policies (privacy, cookie, terms)
+
+- **Privacy policy**: built from `compliance.privacy_notice` (06 §5.13) facts plus the owner's company facts, purposes, legal bases (the owner picks per purpose), recipients, transfers, retention, rights and how to exercise them (linking the data request form of 14 Part C when one is published), DPO and representative contacts.
+- **Cookie policy**: from the consent config (06 §5.3): the purposes shown, modes per region, the storage keys the Ket SDK writes (`localStorage`/cookie names and lifetimes, from `@ket/js` constants exported as data), cookieless behaviour, GPC handling, plus the owner's own cookie inventory (`generated.cookies` extended by a table the owner edits: name, provider, purpose, duration, type). A change to the consent config marks the cookie policy stale.
+- **Terms**: a custom-style template with variables only (nothing generated beyond company facts).
+- **Publishing.** `legal_documents.publish` freezes a version and serves it at `GET /p/v1/legal/<org>/<project>/<slug>` (server-rendered HTML, no JavaScript, three-input theme like the DSR form, `?lang=`), with `.md`, `.json` and `.pdf` variants, `/v/<n>` for every past version and a changelog. Publishing the privacy or cookie policy can bump the banner's `policyVersion` (06 §5.3.5, "Re-ask visitors for consent", off by default for wording-only changes) and sets the banner's policy link. An embed snippet (`<iframe>` or a fetch of the `.json`) and the `legal_documents.public_url` Op serve apps that host policies themselves.
+- **Staleness.** When the facts a published document used change (a new sub-processor, a new purpose, a retention change), the document shows "Facts changed" with the diff and a one-click new draft; nothing republishes by itself.
+
+## 14. Built-in e-signature
+
+### 14.1 Flow
+
+1. A member with `legal:admin` prepares an envelope from a `ready` document version (or an uploaded PDF, §14.6): signers, order (sequential or parallel), message, expiry (default 30 days), reminders (default every 3 days, max 3), verification per signer.
+2. `legal_envelopes.send` renders the final PDF (§14.5), computes its `sha256` and emails each signer in turn a signing link (`/p/v1/sign/<token>`, token stored hashed, valid until the envelope expires, single signer).
+3. The signer opens the page, verifies (§14.2), reads the document (rendered HTML of the same version plus the PDF download, the hash shown), consents to sign electronically (§14.3), signs (typed or drawn), or declines with a reason.
+4. After the last signer, Ket stamps the signatures, appends the certificate of completion, seals (§14.5), stores the final PDF in `Ket.Storage` (encrypted), writes the final hash, sets the document `signed`, emails every party the signed PDF (attached when ≤ 10 MiB, else a download link with a code like 14 §18.2) and fires `legal_document.signed`.
+
+Member signers (the owner's signing authority) sign in the dashboard with a step-up re-authentication (passkey or password, 08 auth) instead of the email link, or automatically for request-page documents when the member enabled auto-countersign with a stored signature (§16.3).
+
+### 14.2 Verified signer
+
+- **Email**: the link alone proves control of the mailbox at open time; by default a 6-digit code is also emailed at open (valid 15 min, 5 attempts) so a forwarded link is not enough (`verification: link_and_code`, default; `link` for low-risk documents).
+- **Access code**: an optional code the sender gives the signer out of band, checked before the document shows.
+- **Member**: dashboard session plus step-up.
+- SMS codes wait for the SMS channel (Later #133); the field is reserved.
+
+Every verification step is a `legal_events` row.
+
+### 14.3 Consent and signature
+
+- Before signing, the signer agrees to use electronic records and signatures (the ESIGN Act §101(c) consumer disclosure and the eIDAS simple electronic signature notice; the text is a per-locale template), with a way to request a paper copy (a contact link) and to withdraw (decline).
+- **Typed**: the signer's full name rendered in one of three bundled handwriting fonts (Dancing Script, Caveat, Homemade Apple **[verify each font's OFL/Apache license and pin versions]**), plus initials when the template asks.
+- **Drawn**: pointer/touch drawing on a canvas, smoothed, stored as SVG paths and a PNG; minimum stroke length check; Clear and Undo. The no-JS signing page offers typed only; drawing needs JavaScript.
+- Both kinds record the typed legal name, the timestamp (UTC, server clock) and the client facts.
+
+### 14.4 Audit trail
+
+`legal_events` per envelope: `created`, `sent`, `delivered` (provider callback when available), `opened`, `code_sent`, `code_verified`, `code_failed`, `consented`, `viewed_page` (pages seen), `signed`, `declined`, `reminded`, `expired`, `voided`, `completed`, `downloaded`. Each row stores `doc_sha256`, the client facts (IP in `Ket.Vault` envelope encryption, user agent family, country from edge geo), and `hash = sha256(prev_hash ‖ canonical row)`. The envelope's final hash is written into the main audit log (06 §5.9) as one entry, so the chain is anchored in the instance's tamper-evident log and `audit.verify` covers it. `legal_envelopes.verify` recomputes the chain.
+
+### 14.5 Signed PDF
+
+- **Render.** `runtime/render` (15 §6.3) gains the `legal-pdf` pipeline: Markdown (the version's rendered body) laid out with `pdf-lib` and `@pdf-lib/fontkit` (A4 or Letter by locale; headings, lists, tables, page numbers, document number and version in the footer, signature fields from the template tags with their coordinates returned to Ket). Rendering is deterministic for a version, so the hash before signing is stable.
+- **Stamp.** Signature images, typed names, dates and initials are drawn into the recorded field boxes; a final page "Certificate of completion" lists document id, version, original `sha256`, each signer (name, email, role, verification method, consent time, sign time, IP, user agent family, signature image) and the trail's final hash.
+- **Seal (optional, on by default when a seal certificate exists).** A PAdES-B-B signature over the final PDF with the project's seal key (`legal_settings.seal`: an uploaded P12 or a generated self-signed certificate, the key in the vault), so PDF readers show later edits; built with `@signpdf/signpdf`, `@signpdf/placeholder-pdf-lib` and `@signpdf/signer-p12` **[verify maintained versions and pin them]**. Without a seal the stored hash and the trail are the tamper evidence.
+- **Storage.** Original and final PDFs in `Ket.Storage.Encrypted` under `<org>/<prj>/legal/<lgd>/<ldv>/`; their `sha256` on the version and the envelope.
+- **Verification page.** `GET /p/v1/legal/verify` (public, no JS needed): upload a PDF (≤ 25 MiB, hashed in the browser when JS is on, else on the server and discarded) or paste a hash; the answer says whether this instance issued that exact file, for which document and when, and nothing else.
+
+### 14.6 Uploaded PDFs
+
+For agreements drafted elsewhere, `legal_documents.create_from_pdf` takes a PDF (≤ 25 MiB). The envelope editor shows it page by page (pdf.js in the dashboard **[verify the pinned pdfjs-dist version at build time]**) and the member places signature, initials, date and text fields per signer by drag and drop; the rest of the flow is the same.
+
+## 15. E-sign integration kinds (capability `esign`, on #230)
+
+`Ket.Integrations.ESign` contract: `create_envelope/3` (PDF, signers, fields, message, expiry; returns the external id and optional embedded signing URLs), `status/2`, `download/2` (final PDF and certificate), `void/2`, inbound webhook handling through `Ket.Webhooks.Verify`. Fields come from Ket's layout: the `legal-pdf` render returns field boxes, which each kind maps to anchors or coordinates. The completed file is downloaded, hashed and stored exactly like a built-in one, the provider's certificate kept beside it; Ket's trail records the provider events it receives.
+
+| Kind | Auth | Create / complete | Webhooks |
+|---|---|---|---|
+| `docusign` | OAuth JWT grant (integration key, user id, RSA key in the vault; `account-d.docusign.com` for demo), base URI from `/oauth/userinfo` | `POST {base}/restapi/v2.1/accounts/{accountId}/envelopes` (documents base64, `signers` with `signHereTabs`/`dateSignedTabs` by `anchorString` or coordinates; embedded signing through `clientUserId` and `POST …/envelopes/{id}/views/recipient`); `GET …/envelopes/{id}/documents/combined` and `…/documents/certificate` | Connect with HMAC: `X-DocuSign-Signature-1` = base64 HMAC-SHA256 of the body (new Verify scheme `docusign`) **[verify]** |
+| `dropbox_sign` | API key as Basic user | `POST https://api.hellosign.com/v3/signature_request/send` (multipart `files[]`, `signers[n][email_address]`, `use_text_tags=1` with Ket-rendered text tags, or `form_fields_per_document`); embedded via `create_embedded` and `GET /v3/embedded/sign_url/{signature_id}` (needs an API app `client_id`); `GET /v3/signature_request/files/{id}?file_type=pdf` | callback `json` form field; `event.event_hash` = hex HMAC-SHA256(api key, `event_time` + `event_type`); the reply body must be `Hello API Event Received` (scheme `dropbox_sign`) **[verify]** |
+| `documenso` | API key in `Authorization`; base URL (cloud or self-hosted) | API v2 envelope create with the PDF, recipients and fields by page coordinates, then distribute; v1 fallback (`POST /api/v1/documents` → presigned `uploadUrl`, `POST /api/v1/documents/{id}/fields`, `…/send`) when the instance is older **[verify the v2 endpoint names and the version detection]** | `X-Documenso-Secret` header equals the configured secret (scheme `shared_secret`, constant-time) on `DOCUMENT_COMPLETED`, `DOCUMENT_SIGNED`, `DOCUMENT_REJECTED` **[verify event names]** |
+| `opensign` | `x-api-token`; base URL (cloud or self-hosted) | `POST {base}/api/v1/createdocument` (base64 PDF, signers with widgets by page and box), `GET …/documents/{id}` for status and the signed file **[verify paths and field shapes]** | webhook subscription per account; payload verified by a shared secret in the URL path when the product offers no signature **[verify]** |
+
+Install settings: default kind per project (`legal_settings.esign_provider`: `ket` or an install), whether the request page uses it (§16.3), branding (where the vendor API allows). Health: `test/2` lists the account; webhook failures show as `degraded`.
+
+## 16. Public request page
+
+### 16.1 Shape
+
+`legal_request_pages` (`lrp_`): slug, status (`draft` | `published` | `closed`), offered documents (templates of `audience = 'customer'` with their `public` variables, e.g. DPA, BAA, NDA), requester fields (company legal name, address, country, registration number, signatory name, title and email, plus custom fields), verification (`email: link | code`, `require_domain_match`: the signatory email's domain must match the company website field or a Ket group's domain, `allowed_domains`), protection (Cap, rate limits, honeypot, 14 §19), approval (`auto` | `review` per document), signing (`ket` or the default e-sign install; owner countersign `auto` with a stored signature of a signing authority, or `manual`), content per locale, three-input theme, published copy and version, like `dsr_forms` (14 §14).
+
+### 16.2 Pages
+
+`GET /p/v1/legal/<org>/<project>/request/<slug>` on the public listener (the `KetWeb.Public` family of 14 §16.1): server-rendered, works without JavaScript, strict CSP, CSRF form token. Steps: pick a document → fill company and signatory details (the template's `public` variables appear as fields) → verify the email (link or 6-digit code) → preview the filled document (HTML and PDF) → sign (built-in, §14, or the provider's embedded or emailed flow) → status. A status page (`/p/v1/legal/status/<token>`) shows state and downloads; a sub-processor subscription form (`/p/v1/legal/<org>/<project>/subprocessors/subscribe`, double opt-in) and an objection form live beside it. An embeddable widget is not built (the page embeds by `<iframe>` with `frame-ancestors` from `allowed_origins`).
+
+### 16.3 Requests
+
+`legal_requests` (`lrq_`): page, document type, requester fields (encrypted), status (`unverified`, `verified`, `needs_review`, `approved`, `signing`, `signed`, `rejected`, `expired`, `spam`), party (created or matched by registration number or domain), document and envelope ids, client facts (IP hash, country), reason. `auto` approval issues the document at once and sends it for signature; `review` waits for a member (`legal_requests.approve` / `reject` with a reason shown to the requester). With auto-countersign the signing authority's stored signature is applied after the requester signs and the trail records `countersigned_auto` with the member and the setting that allowed it. Webhook events `legal_request.received`, `legal_request.needs_review`, `legal_document.signed`; notification routes as in 14 §21.
+
+## 17. Agent legal helper
+
+Agent tools in a new `legal` toolset (07 §3, available in the dashboard agent and over MCP), each answer labelled "not legal advice":
+
+- **Draft** a custom template from a prompt (with the variables and signature blocks), or a clause; returned as a draft version with the workspace diff card (07, "Agents' changes are visible").
+- **Explain** a clause or a whole document in plain words for a chosen reader.
+- **Review a counterparty's redline**: an uploaded DOCX/PDF (text through the file-parser plugin, 04 §25, #163) compared with the template version: deviations listed with clause references, a risk level (low/medium/high) and a suggested response per deviation.
+- **Check consistency** between a policy or DPA and the install's facts (§13): e.g. "the privacy policy lists no AI providers but the production env sends prompts to two", missing sub-processors, retention periods that differ from the configured ones, purposes without a legal basis.
+- **Fill** a document's variables from the party, the request and the owner's settings, asking for what it cannot find.
+- **Summarize** a sub-processor change for the notice email.
+
+Rules: the agent never sends envelopes, signs, approves requests or publishes; those Ops are `confirm: :always` for `:agent`/`:mcp` actors and signing Ops are not exposed to them at all. It reads signer personal data only with an explicit `pii:read` scope on the run (06 §7 agent rules).
+
+## 18. Ops (legal)
+
+| Op | Permission | Notes |
+|---|---|---|
+| `legal_templates.list`, `.get`, `.versions`, `.diff` | `legal:read` | |
+| `legal_templates.create`, `.update`, `.publish`, `.duplicate`, `.delete`, `.preview` | `legal:write` (`delete`: `legal:delete`) | built-in templates are read-only; duplicate them to edit |
+| `legal_parties.list`, `.get` / `.create`, `.update`, `.delete` | `legal:read` / `legal:write` (+ `pii:read` for contact details) | |
+| `legal_documents.list`, `.get`, `.versions`, `.download` | `legal:read` | `download` is a sensitive read (audited) |
+| `legal_documents.create`, `.update`, `.render`, `.create_from_pdf`, `.archive` | `legal:write` | `render` makes a new version |
+| `legal_documents.publish`, `.unpublish`, `.void`, `.public_url` | `legal:admin` (`public_url`: `legal:read`) | publish: `confirm: :always` for agent/MCP |
+| `legal_facts.get`, `legal_facts.diff` | `legal:read` | §13 snapshot and its change since a version |
+| `subprocessors.list` (the generated list with overrides), `subprocessors.update_entry`, `subprocessors.publish_notice` | `legal:read` / `legal:write` / `legal:admin` | `publish_notice` emails subscribers (always confirmed) |
+| `subprocessor_subscribers.list`, `.remove` | `legal:read` (+ `pii:read`) / `legal:write` | |
+| `ropa.get`, `ropa.export`, `ropa.update_manual` | `legal:read` / `legal:write` | |
+| `legal_envelopes.list`, `.get`, `.trail`, `.verify` | `legal:read` | |
+| `legal_envelopes.create`, `.update`, `.send`, `.remind`, `.void`, `.countersign` | `legal:admin` | `send`, `void`: always confirmed for agent/MCP; `countersign` is member-only (step-up), never agent/MCP |
+| `legal_settings.get`, `legal_settings.update` | `legal:read` / `legal:admin` | seal upload and signing authorities |
+| `legal_request_pages.list`, `.get`, `.embed_code` / `.create`, `.update`, `.publish`, `.close`, `.preview`, `.delete` | `legal:read` / `legal:admin` | |
+| `legal_requests.list`, `.get` / `.approve`, `.reject`, `.mark_spam`, `.resend_verification` | `legal:read` (+ `pii:read`) / `legal:admin` | |
+| `legal_assist.run` | `legal:read` (+ `legal:write` to save drafts) | §17 tools for REST callers |
+| `legal.verify_hash` | public (rate-limited) | §14.5 verification page |
+
+The public signing, request and policy endpoints are not member Ops; they are rate-limited public routes on the `KetWeb.Public` family (14 §16.1). Scripts: `utils.legal.documents(…)`, `.issue(…)` and `.status(…)` with capability `legal: "read" | "write"` (no send, void or sign from scripts; sending stays a member action unless a member pre-approves a template for scripted sending with `legal_templates.update` `script_send: true`, which allows `utils.legal.send(…)` for that template).
+
+# Part D — Annotations (H, feature 12)
+
+## 19. Model
+
+`annotations` (`ann_`, app DB): `project_id`, `env_id` (null = every env of the project), `scope` (`project` | `dashboard` | `insight`), `scope_id` (`dsh_` or `ins_`), `starts_at`, `ends_at` (null = a moment), `text` (≤ 1 000 characters, inline Markdown: bold, italics, links, code), `kind` (`manual`, `deploy`, `release`, `flag`, `experiment`, `incident`, `broadcast`, `script_deploy`, `ai_routing`, `grafana`, `api`), `source` (`member`, `api`, `sdk`, `script`, `cli`, `auto`, `grafana`), `source_ref` (the entity it describes, unique per kind for automatic ones), `tags`, `color` (one of the 8 palette tokens; kinds have defaults), `created_by`, `hidden_at` (hide an automatic one without deleting it), `grafana` (`{integration_id, grafana_id, updated}` per synced install), timestamps.
+
+- **Scopes.** A `project` annotation shows on every time chart of the project (filtered by env when set); `dashboard` on every tile of that dashboard; `insight` on that insight wherever it is shown (its page, tiles, exports, embeds).
+- **Automatic annotations.** `Ket.Annotations.Auto` subscribes to the outbound webhook event bus (08 §3.3, the same events Grafana push uses in 12 §7.4) and writes one row per event with `source = 'auto'` (upserted by `(kind, source_ref)`, so retries never duplicate):
+
+| Kind | From | Shape |
+|---|---|---|
+| `deploy`, `release` | release deploy markers (`releases.deploys`), new releases (06, 14 §5) | moment, env of the deploy |
+| `flag` | flag state, rollout and variant changes (05) | moment; text names the flag and the change |
+| `experiment` | experiment start, stop, conclude | moment per event; a running experiment also as a range on its own insights |
+| `incident` | alert incidents (12 §4.2) | range opened → resolved (open ranges end "now" while firing) |
+| `broadcast` | broadcast runs (§6.3) | range from the first to the last send of the run |
+| `script_deploy` | script deploys, rollbacks, canary steps (03) | moment |
+| `ai_routing` | AI routing and alias changes (04) | moment; off by default |
+
+- **Per-kind toggles.** `annotations.settings` per project with env overrides: each kind on or off (default on except `ai_routing`), the envs it applies to (default: production-kind envs for `deploy`, `flag`, `script_deploy`; all for the rest). Turning a kind off hides its rows (they stay and come back when it is turned on). Members can additionally hide single automatic annotations.
+- **Retention.** Manual and API annotations are kept until deleted; automatic ones for 2 years (setting), then pruned.
+
+## 20. Writing annotations
+
+- **Ops**: `annotations.list` (scope, kinds, range, env, tags, text search, `include_hidden`), `annotations.get`, `annotations.create`, `annotations.update`, `annotations.delete` (undo: inverse create), `annotations.hide`, `annotations.unhide`, `annotations.settings_get`, `annotations.settings_update`. Permissions per 07 §3.1: `insights:read` / `insights:write`; settings need `insights:admin`. `insights.run`, `insights.query` and `dashboards.get` accept `include: ["annotations"]` and return the annotations that overlap the result's range, so MCP clients, the agent's "explain this chart" (#113) and exports see them.
+- **Server SDKs**: `ket.annotations.create({ text, at, endAt?, env?, scope?, tags? })` and `list` in the Node, Go, Elixir and JVM server SDKs (sk), so a CI step marks a launch.
+- **CLI**: `ket annotate "<text>" [--at <time>] [--end <time>] [--env <env>] [--tag <tag>]…` and `ket annotations list`; documented recipes for GitHub Actions, GitLab CI and Kubernetes rollouts.
+- **Scripts**: `utils.annotations.create/list/update/delete` with capability `annotations: "read" | "write"` (included in `capabilities("all")`); e.g. an `incidents` handler that writes a range with context.
+- **Webhook events**: `annotation.created`, `annotation.updated`, `annotation.deleted` (manual and API ones only, so automatic annotations do not echo events they came from).
+
+## 21. Two-way Grafana sync (extends #239, 12 §7.4)
+
+- **Capabilities.** The `grafana` kind keeps `annotation_sink` and gains `annotation_source`. One install setting `annotations`: `push` (default, as #239), `pull`, or `both`; filters (kinds to push, Grafana tags to pull, dashboard UID or organization-wide).
+- **Push.** Ket annotations of the selected kinds (manual ones included) are created with `POST /api/annotations {time, timeEnd?, tags: ["ket", "ket:<env>", "ket:<kind>", "ket:id:<ann_id>", …tags], text, dashboardUID?}`, updated with `PATCH /api/annotations/:id` and deleted with `DELETE /api/annotations/:id` ([API](https://grafana.com/docs/grafana/latest/developers/http_api/annotations/)); the returned id is stored on the row.
+- **Pull.** Grafana has no annotation webhooks **[verify]**, so a poller (`isr_` run, every 60 s, configurable ≥ 15 s) reads `GET /api/annotations?from=<now−7d>&to=<now+1d>&type=annotation&limit=…&tags=…` (and `dashboardUID` when set), diffs by Grafana id and `updated` **[verify the `updated` field in responses]**, and creates, updates or deletes Ket annotations (`kind = 'grafana'`, `source = 'grafana'`, scope `project` or the env the install is bound to). A wider backfill window is available on demand.
+- **Loops.** Rows pushed by Ket carry `ket:id:<ann_id>`; the poller treats them as Ket's own and applies only edits made in Grafana after Ket's last push (text, time, tags). A Grafana-origin annotation edited in Ket is pushed back to its Grafana id. Deletes follow the side that owns the row (Ket-origin rows deleted in Grafana are hidden in Ket, not deleted, and the member sees "deleted in Grafana").
+- **Data source.** The Ket Grafana data source plugin (#240) gains annotation queries (Grafana's annotation editor can show Ket annotations without the sync).
+
+## 22. Annotations in the UI
+
+- **Charts.** Every time-series chart (`ChartFrame`/`TimeSeries`, insights, dashboard tiles, the AI, crash and web analytics pages that draw time series) draws moments as hairline vertical markers and ranges as a faint band in the annotation's color, with a 16 px lane under the x-axis holding kind icons; several in one pixel column cluster into a count badge. Hover shows a card (text, kind, author or source, time, links to the entity, "Open in Grafana" for synced ones); click pins it.
+- **Creating.** "Add annotation" in the chart's overflow menu, a click on the lane (a moment at that time) or Shift + drag on the plot (a range); a comment-sized popover with the text, scope (defaults to the chart's insight on an insight page, the dashboard on a dashboard, editable to project), env and tags; Enter saves. Shortcut `A` on a focused chart.
+- **Toggles.** A dashboard and insight toolbar toggle "Annotations" with a kind filter (stored in the URL), and per-kind settings under project settings → Annotations (§19) with env overrides.
+- **List.** `/annotations`: a `DataGrid` of annotations (time, kind, text, scope, env, source, author) with the usual filters and bulk hide/delete; rows open the chart range they mark.
+- Reduced motion: none of this animates beyond the shared popover motion.
+
+# Part E — Common
+
+## 23. Data model summary
+
+### 23.1 Analytics (ClickHouse, DuckDB and Doris; parity per 11 §4)
+
+Each migration carries the ch-row-policy headers; DuckDB uses the 11 §4 type mapping and `INSERT OR REPLACE` keys, Doris the Unique Key model where CH uses `ReplacingMergeTree`.
+
+```sql
+-- ket:sql_exposed: false
+-- ket:dsr subject_columns=user_id mode=delete
+CREATE TABLE IF NOT EXISTS ket.broadcast_recipients {on_cluster}
+(
+  env_id     UUID,
+  run_id     UUID,                         -- bcr_
+  journey_id UUID,                         -- jrn_ (the broadcast)
+  user_id    UUID,
+  phase      LowCardinality(String),       -- holdout | test | remainder | all
+  variant    LowCardinality(String),       -- '' for remainder until the winner is known
+  slot_at    DateTime64(3, 'UTC'),
+  planned_at DateTime64(3, 'UTC'),
+  retention_days UInt16
+)
+ENGINE = {engine}
+PARTITION BY toYYYYMM(planned_at)
+ORDER BY (env_id, run_id, slot_at, user_id)
+TTL toDateTime(planned_at) + toIntervalDay(retention_days);
+
+-- ket:sql_exposed: false
+-- ket:dsr subject_columns=user_id mode=delete
+CREATE TABLE IF NOT EXISTS ket.audience_list_members {on_cluster}
+(
+  env_id    UUID,
+  list_id   UUID,                          -- aul_
+  import_id UUID,
+  user_id   UUID,
+  id_hash   FixedString(32),               -- sha256 of the normalized identifier, never the identifier
+  attrs     Map(String, String),           -- list columns usable as list.<column> in templates
+  added_at  DateTime64(3, 'UTC')
+)
+ENGINE = {engine}
+ORDER BY (env_id, list_id, import_id, user_id);
+
+-- ket:sql_exposed: true
+-- ket:dsr exempt=no-subject-data (campaign-level spend from ad platforms; no user identifiers)
+CREATE TABLE IF NOT EXISTS ket.ad_spend {on_cluster}
+(
+  env_id        UUID,
+  source_id     UUID,                      -- ads_
+  date          Date,                      -- the platform's reporting day in the account time zone
+  platform      LowCardinality(String),
+  account_id    String,
+  campaign_id   String, campaign_name String,
+  ad_group_id   String, ad_group_name String,
+  ad_id         String,
+  utm_source    LowCardinality(String), utm_medium LowCardinality(String), utm_campaign String,  -- from uploads/scripts when given
+  currency      LowCardinality(String),
+  spend_micros  Int64,                     -- account currency
+  spend_reporting_micros Int64,            -- env reporting currency (FX at import, §9.5)
+  impressions   UInt64,
+  clicks        UInt64,
+  platform_conversions Float64,
+  platform_conversion_value_micros Int64,
+  imported_at   DateTime64(3, 'UTC'),
+  version       UInt64
+)
+ENGINE = {replacing_engine}(version)
+PARTITION BY toYYYYMM(date)
+ORDER BY (env_id, source_id, date, campaign_id, ad_group_id, ad_id);
+```
+
+| Change | Notes |
+|---|---|
+| `deliveries.run_id` (UUID, zero default), `variant` (`LowCardinality(String)`), `link_index` (UInt16, 0 = none), `machine_open` (Bool) | §6; added by migration, no sort-key change; a skip index on `run_id` (CH `bloom_filter`, Doris bitmap, DuckDB none) |
+| `ad_spend` | §9; `sql_exposed` so the SQL editor and custom insights read spend (per-env views as usual) |
+| `broadcast_recipients`, `audience_list_members` | §4.2, §7.1; not exposed in the SQL editor (recipient lists), DSR erase by `user_id` |
+
+### 23.2 App DB (Postgres, SQLite, Turso; adapter-neutral per 01 §5.3)
+
+| Table | Id | Notes |
+|---|---|---|
+| `broadcast_runs` | `bcr_` | §3: journey, version, status (`planning`, `scheduled`, `sending`, `deciding`, `waiting_for_winner`, `completed`, `cancelled`, `failed`, `empty`), counts per phase/variant/slot, winner, decision data, timestamps |
+| `journeys.draft` / `journey_versions.graph` | | gain the `broadcast` block (§3); node type `send_broadcast` |
+| `audience_lists` | `aul_` | §4.2 |
+| `ad_spend_sources` | `ads_` | §9.1 |
+| `ad_campaign_maps` | `acm_` | §10.2 |
+| `legal_*`, `subprocessor_subscribers` | `lgt_`, `lgp_`, `lgd_`, `ldv_`, `lge_`, `lgs_`, `lrp_`, `lrq_`, `sps_` | §12 |
+| `annotations` | `ann_` | §19 (indexes: `(project_id, starts_at)`, `(scope, scope_id)`, unique `(project_id, kind, source_ref)` where `source_ref` is set) |
+| settings | | env `messaging.sto` (§7.3); project `annotations` (§19); project `legal_settings` (§12) |
+
+Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend uploads (7 days), legal PDFs, signature images and uploaded PDFs (encrypted, kept with the document).
+
+## 24. Permissions
+
+- New permission resource **`ad_spend`** (`read`, `write`, `delete`; 01 §4.5): spend is financial data, so it has its own grant. Defaults: `analyst` read; `developer` read and write; `project_admin`, org `admin` and `owner` all.
+- New permission resource **`legal`** (`read`, `write`, `delete`, `admin`; 01 §4.5): `admin` sends envelopes, countersigns, publishes policies and request pages and manages signing authorities and the seal. Defaults: org `owner` and `admin` all; `project_admin` read and write; others none. Counterparty contact details and signer data also need `pii:read`.
+- Broadcasts use `messaging:*` (05); annotations `insights:*` (07 §3.1; settings `insights:admin`).
+- Script capabilities: `adSpend: "read" | "write"`, `legal: "read" | "write"`, `annotations: "read" | "write"`; all three are included in `capabilities("all")` (R-26).
+
+## 25. Privacy, PII and DSR
+
+- **Broadcast recipients** and **list members** hold user ids only (identifiers hashed); both are registered in the DSR store registry (`ch:broadcast_recipients`, `ch:audience_list_members`) and erased by `user_id`. `deliveries` keeps its existing registration. Created profiles from lists record their consent basis; `opt_out_sale` and `marketing` denial (14 §14.1) exclude a user at send through the pipeline's consent step.
+- **STO** reads engagement events only inside the planning query and stores nothing per user beyond the slot.
+- **Ad spend** holds no personal data (campaign aggregates).
+- **Legal**: counterparty contacts and signer data are business contact data of the owner's customers, encrypted at rest, masked without `pii:read`. A DSR naming a signer's email exports their signer rows and trail and keeps them on erasure under the legal-claims exemption (GDPR Art 17(3)(e)), recorded in the DSR report as "retained: signed agreement"; request-page requests that never led to a signature are erased. IPs in the trail are kept for the life of the document (evidence), encrypted; the retention of void, declined and expired envelopes is 1 year (setting). Store registrations: `app:legal_signers`, `app:legal_requests`, `app:legal_parties`, `app:subprocessor_subscribers`.
+- **Annotations** may contain free text written by members; they are not scanned for PII (members are trusted, R-1) but `text` is included in DSR text search like other member-written notes.
+- **Public pages** (signing, requests, policies, verification) follow 14 §19–§20: rate limits, no enumeration, no identity in URLs or logs, strict CSP.
+
+## 26. Limits (defaults; env or project settings)
+
+| Area | Limit |
+|---|---|
+| Broadcast | ≤ 8 variants, ≤ 5 channels, ≤ 20 audience parts, audience ≤ 10 000 000 recipients per run, STO window ≤ 7 days, estimate sample 10 000, 1 run planning per env at a time |
+| Audience lists | upload ≤ 200 MiB / 2 000 000 rows, ≤ 200 lists per env, URL refresh ≥ 1 h |
+| Ad spend | ≤ 50 sources per env, upload ≤ 50 MiB, `upsert` ≤ 10 000 rows per call, restatement ≤ 28 days, sync interval ≥ 1 h |
+| Legal | template ≤ 256 KiB Markdown, uploaded PDF ≤ 25 MiB, ≤ 10 signers per envelope, envelope expiry ≤ 180 days, request page 5 requests per IP per hour |
+| Annotations | ≤ 200 per chart range (then clustered by day), text ≤ 1 000 characters, Grafana poll ≥ 15 s |
+
+## 27. Dashboard (08, `apps/web/DESIGN.md`)
+
+- **Broadcasts** (`/messaging/broadcasts`, `/messaging/broadcasts/$broadcastId`): the list is a `DataGrid` (status, audience, channels, variants, next or last run, delivered, click rate, goal rate). The composer is a `BuilderLayout` with four steps in one page (Audience, Content, Test, Schedule) and a sticky summary rail on the right with the live count (§4.3), the split and the ETA:
+  - Audience: include/exclude rows with a part picker (cohort, filter, list), `any/all` toggle, per-part counts, reachable per channel with suppression reasons;
+  - Content: channel tabs, variant tabs (A, B, …) with template pickers and inline overrides, live preview per locale and device;
+  - Test: mode (off, split, test then winner), test size slider, metric, decision time, guardrails, fallback, holdout;
+  - Schedule: now / at, absolute, recipient local time or send-time optimization with the window, recurrence, throttle.
+  - "Review and send" opens a confirmation with the numbers (§8: always confirmed for the agent).
+  The run page shows the KPI strip (recipients, delivered, open rate, click rate, goal rate, revenue, unsubscribes), the variant comparison with intervals and probability to be best over time, the winner banner with its reason, series charts, the link table and the click map on the preview, channel split, holdout lift, and recipients (with `pii:read`).
+- **Audience lists** (`/messaging/lists`): upload with the mapping step and row preview, results with downloadable unmatched rows, URL lists with schedule and last refresh.
+- **Ad spend** (`/attribution/spend`, `/attribution/spend/sources`, `/attribution/spend/mapping`): the ROAS report of §10.3; sources (connect an install, upload, sheet URL, script) with freshness and runs; mapping with unmapped spend, suggestions and preview.
+- **Legal** (`/compliance/legal`, project scope): tabs Documents, Templates, Signatures, Sub-processors, RoPA, Policies, Request pages, Settings.
+  - Documents: `DataGrid` (type, party, status, version, effective, expires), a document page with the rendered version, version history with diff, facts-changed notice, Send for signature.
+  - Templates: Monaco Markdown with Liquid and variable completion, a variables panel from `vars_schema`, live HTML and PDF preview per locale, signature block lint.
+  - Envelope editor: signers and order, verification per signer, message, expiry, reminders, the PDF field placer for uploaded PDFs; the envelope page shows the trail as a timeline with hashes and "Verify chain".
+  - Sub-processors: the generated list with source chips (integration, AI provider, manual), overrides, the pending diff and "Publish and notify", subscribers.
+  - RoPA: activities table with generated and manual rows, export.
+  - Policies: privacy, cookie and terms with publish, public URL, version history, the banner re-prompt toggle.
+  - Request pages: a builder like the DSR form builder (14 §15): documents, fields, verification, protection, approval, signing, content, look (three-input theme), live server-rendered preview, Get code; the requests inbox.
+  - Settings: company facts, signing authorities with their stored signature (drawn or typed, step-up to change), seal certificate, default e-sign provider.
+  - The agent legal helper sits in the agent panel with the `legal` toolset; its drafts show the change summary and "Show changes".
+- **Signing page** (public, server-rendered by Phoenix like 14 §16.1, three-input theme from the project): document view, verification code, consent, typed or drawn signature (a small JS island for drawing, ≤ 12 KB gz), decline; accessible without a mouse (typed signature path), RTL-safe.
+- **Annotations**: §22, plus project settings → Annotations (kind toggles with env overrides, retention) and the Grafana install's annotation tab (direction, filters, last poll).
+- **Constraints.** No page descriptions (owner rule). Vitest with the mocked API; Playwright screenshot reviews in light and dark at 1280 and 1024 (and the signing and request pages at 390 px).
+
+## 28. Test plan (fakes for vendor APIs only)
+
+- **Broadcasts.**
+  - Audience resolution on ClickHouse, DuckDB and Doris: union, intersection, exclusion, limit sampling and identity merge give the same recipients on all three; list uploads (encodings, delimiters, XLSX, invalid rows, matching, `create_profiles` with consent records).
+  - Assignment: deterministic per run, weights within ± 1 % on 100 000 synthetic users, holdout never receives a send.
+  - Auto-winner: fixture outcomes with a clear winner, no winner (each fallback), a guardrail breach, `min_per_variant` not reached, manual override; the remainder gets the winner's content.
+  - STO: synthetic engagement histograms give the expected slots in the user's time zone; users below `min_signals` get the audience best hour; DST transitions; quiet hours defer.
+  - Sending: a chaos test kills jobs nodes mid-run and asserts no duplicate and no lost sends (idempotency key per run, user, channel); pause/resume/cancel; `first_reachable` falls through channels.
+  - Stats: goldens from fixture deliveries and events (opens with machine opens, clicks per link, bounces, unsubscribes attributed through tokens, goal conversions and revenue in window, holdout lift) on all three backends.
+- **Ad spend.**
+  - `Ket.Test.FakeAds` (a Bandit server in the test suite) serves Google Ads `searchStream` (streamed batches, partial failure), Meta insights (paging, async report runs, rate-limit headers) and LinkedIn adAnalytics (version header required, element cap) built from documented examples; auth headers checked; restatement windows replace rows; backfill resume.
+  - Uploads per preset; script sources through `utils.adSpend.upsert` in a script test; FX conversion and recompute.
+  - Mapping rules in order (manual, id, name, platform) and the report goldens (spend, conversions, cost per conversion, revenue, ROAS, Unattributed and Unpaid rows) per attribution model on all three backends.
+- **Legal.**
+  - Template render goldens per built-in type and locale with the facts snapshot; strict Liquid errors; signature-tag lint.
+  - Facts: sub-processors from a fixture install (integrations, AI providers, messaging, backups, obs, manual), change diff and notices with the objection window; RoPA and cookie policy from fixture consent configs.
+  - `legal-pdf` render is byte-stable for a version (golden hashes); stamping and the certificate page; PAdES seal verified with a PDF signature validator in the test (the `@signpdf` verify path or `pdfsig` when installed).
+  - Built-in signing end to end: link plus code, wrong code limits, access code, decline, sequential and parallel order, expiry, reminders, member step-up, auto-countersign; the trail chain verifies and a tampered row fails; the final hash anchors in the audit log; the verify page answers for the exact file and not for a modified one.
+  - `Ket.Test.FakeESign`: DocuSign (JWT token exchange, envelope create with anchors, Connect HMAC), Dropbox Sign (text tags, callback hash and reply body), Documenso (v2 and v1 paths, secret header), OpenSign (create, status); completion downloads, hashing and storage.
+  - Request page without JavaScript (Floki on the server-rendered pages) and with it (Playwright): verification, domain match, Cap, auto and review approval, status page, subscription double opt-in, objection.
+  - Agent: eval cassettes for draft, explain, redline review and consistency check; refusals for send, sign and publish.
+- **Annotations.** Ops and scopes; automatic rows per kind from fixture webhook events, idempotent on redelivery; toggles hide and restore; SDK smoke tests (Node, Go, Elixir, JVM) and CLI; script `utils.annotations`; Grafana two-way sync against a fake Grafana (push create/update/delete, poll diff, loop prevention, deletes per owner side, the data source annotation query); chart rendering of moments, ranges and clusters in Vitest with screenshot review.
+- **Common.** plan-types and hooks-dts green after the script types land in both `.d.ts` copies; plan-registry green with the new prefixes and resources; ch-row-policy green on the new tables; three-backend parity tests for every new query.
+
+## 29. Docs (markdown, R-4)
+
+- `docs/guides/broadcasts.md`: audiences and lists, channels and fallbacks, A/B tests and the winner rules, holdouts and lift, send-time optimization and local time, stats definitions (machine opens), recurrence.
+- `docs/guides/ad-spend-and-roas.md`: connecting Google Ads, Meta and LinkedIn (creating the developer apps, scopes, tokens), upload presets and sheet URLs, script sources with a TikTok example, tracking templates per platform so ids map, the mapping rules, the report.
+- `docs/guides/legal-documents.md`: templates and variables, generated documents and their facts, publishing policies, sub-processor notices, RoPA; `docs/guides/e-signature.md`: built-in signing, verification, the trail, the seal and verification page, what kind of signature it is, the four e-sign kinds; `docs/guides/legal-request-page.md`. Every page carries the "not legal advice" note; the compliance kit index (06 §5.13) links them.
+- `docs/guides/annotations.md`: manual and automatic annotations, kinds and toggles, SDK, CLI and CI recipes, scripts, Grafana two-way sync.
+- Generated references pick up the new Ops, webhook events and script APIs (#121).
+
+## 30. Scripts (types)
+
+Types (added to `packages/script-types/index.d.ts` and the 03 §7 block together by the build rows; shown here unchecked until then; hooks-dts stays green because none of these are hooks):
+
+```ts nocheck planned script API (R-41): lands in packages/script-types/index.d.ts and the 03 §7 block with #422 and #431, and the legal part with #424
+interface AdSpendRow {
+  date: string;                 // YYYY-MM-DD, the platform's reporting day
+  spend: number;                // in `currency` major units
+  currency?: string;            // default: the source's currency
+  platform?: string; accountId?: string;
+  campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string;
+  impressions?: number; clicks?: number;
+  utmSource?: string; utmMedium?: string; utmCampaign?: string;
+}
+interface AdSpendUtils {
+  upsert(source: string, rows: ReadonlyArray<AdSpendRow>, opts?: { replaceDates?: boolean }): Promise<{ written: number; rejected: ReadonlyArray<{ index: number; reason: string }> }>;
+  query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
+  report(q: { from: string; to: string; model?: "first_touch" | "last_touch" | "last_non_direct"; goal: { event: string; where?: string }; revenue?: "revenue_table" | "none" | string; groupBy?: "channel" | "platform" | "source" | "campaign" | "ad_group" }): Promise<ReadonlyArray<JsonObject>>;
+}
+interface Annotation { id: string; text: string; at: EpochMs; endAt: EpochMs | null; kind: string; scope: "project" | "dashboard" | "insight"; scopeId: string | null; env: string | null; tags: ReadonlyArray<string> }
+interface AnnotationsUtils {
+  create(a: { text: string; at?: EpochMs; endAt?: EpochMs; scope?: "project" | "dashboard" | "insight"; scopeId?: string; env?: string | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;
+  list(q?: { from?: EpochMs; to?: EpochMs; kinds?: ReadonlyArray<string>; scope?: string; scopeId?: string; tags?: ReadonlyArray<string> }): Promise<ReadonlyArray<Annotation>>;
+  update(id: string, patch: Partial<Pick<Annotation, "text" | "at" | "endAt" | "tags">>): Promise<Annotation>;
+  delete(id: string): Promise<void>;
+}
+interface LegalUtils {
+  documents(q?: { type?: string; party?: string; status?: string }): Promise<ReadonlyArray<JsonObject>>;
+  issue(template: string, input: { party: string | JsonObject; vars?: JsonObject }): Promise<{ document: string; version: string }>;
+  status(document: string): Promise<{ status: string; envelope: string | null; signedAt: EpochMs | null; sha256: string | null }>;
+  /** Only for templates a member marked script_send. */
+  send(document: string, signers: ReadonlyArray<{ name: string; email: string; role: "party" | "owner" }>): Promise<{ envelope: string }>;
+}
+interface Utils { adSpend: AdSpendUtils; annotations: AnnotationsUtils; legal: LegalUtils }
+interface Capabilities { adSpend?: "read" | "write"; annotations?: "read" | "write"; legal?: "read" | "write" }
+```
+
+## 31. Risks and open questions (defaults chosen)
+
+Risks
+
+- Ad platform APIs version fast (Google Ads about yearly sunsets, Meta Graph versions, LinkedIn monthly versions) and gate access (Google developer token review, Meta app review, LinkedIn Marketing Developer Platform access). Mitigation: versions as data per kind, fixtures per version, `degraded` with the vendor's message, uploads and scripts as fallbacks; the docs walk through the access reviews.
+- Attribution undercounts paid traffic when click ids are stripped. Mitigation: Unattributed and Unpaid rows make the gap visible; serving ingest on the customer's hostname (05 §13 risks).
+- Open rates are unreliable (privacy proxies). Mitigation: machine opens excluded by default; click and goal metrics recommended for auto-winner (default `click_rate`).
+- Built-in e-signatures may not meet a counterparty's requirements (QES, notarization). Mitigation: the e-sign kinds; the guide states what the built-in signature is.
+- Generated legal documents can be wrong for a jurisdiction. Mitigation: "not legal advice" everywhere, owner review before publishing, facts snapshots per version, the helper's consistency check.
+- Large audiences on SQLite installs: the recipient snapshot lives on the analytics backend, sends are still Oban jobs per 1 000 recipients; the 05 F16 budget and ETA apply.
+
+Open questions (owner), with the defaults this plan implements
+
+1. One-off broadcasts with the `send_broadcast` shortcut skip journey enrollments and track recipients in `broadcast_recipients`; multi-step broadcasts stay journeys.
+2. Audience filters are person-property filters (the cohort/insight filter UI); KEX is an optional per-recipient `where`.
+3. CSV lists also refresh from URLs (Google Sheets publish-to-web, any HTTPS CSV); creating profiles from unmatched rows is opt-in with an attested consent basis.
+4. A holdout (no-send control group) with lift was added; default 0.
+5. Auto-winner default metric `click_rate`, threshold 95 %, decision after 4 h, fallback `best_observed`; machine opens excluded.
+6. STO uses an hour-of-week engagement histogram with a 30-day half-life over 90 days, a 24 h window by default, audience best hour for sparse users; "recipient local time" was added as a separate mode.
+7. Recurring broadcasts test again each run unless `reuse_winner` is set.
+8. Broadcast stats include revenue per recipient (from the revenue table) beside goal conversions.
+9. Ad spend: daily grain, restatement window 7 days, campaign level by default with ad group and ad optional; platform conversions stored for comparison only; impressions and clicks stored and shown but not analysed.
+10. Spend maps to touchpoints at query time (manual maps, then `utm_id`, then normalized names, then platform fallback); upload presets for six platforms' exports.
+11. New permission resources `ad_spend` and `legal`.
+12. Legal templates may also live in the project repo (`legal/<key>.md`), like messaging templates.
+13. Sub-processor change notices go to subscribers and to DPA counterparties with a 30-day objection window; objections become reviewable requests.
+14. Built-in signing defaults to link plus emailed code; an optional PAdES seal with a project certificate; a public hash verification page; uploaded PDFs with a field placer were added.
+15. The request page supports auto-approval and auto-countersign with a stored signature of a signing authority (off by default, audited).
+16. Policies are hosted by Ket at public URLs with versions; publishing the privacy or cookie policy may re-prompt consent (off by default).
+17. Automatic annotations are materialized rows (hideable), `ai_routing` off by default, production-kind envs by default for deploy, flag and script-deploy kinds; manual annotations never expire, automatic ones after 2 years.
+18. Grafana pull is a 60 s poll (no annotation webhooks in Grafana); Ket's own pushed rows are recognised by the `ket:id:` tag.
+19. The G rows (#417–#423) build in G after #118 and #119; the H rows (#424–#432) after the H base and G; #433 documents and #434 verifies the whole R-41 set once and joins the v1 release gate (#128) with the H rows.

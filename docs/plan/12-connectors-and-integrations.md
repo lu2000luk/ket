@@ -123,6 +123,8 @@ R-40 (21 §3) adds the capabilities `otel_pull`, `otel_backfill`, `otel_federate
 | `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | `release_source`, `artifact_source`, `git_source` | 14 §4 |
 | `google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | `survey_source` | 14 §10–§11 |
 
+R-41 (22 §9.2, §15, §21) adds the capabilities `ad_spend` (kinds `google_ads`, `meta_ads`, `linkedin_ads`), `esign` (kinds `docusign`, `dropbox_sign`, `documenso`, `opensign`) and `annotation_source` (the `grafana` kind, two-way annotations), and static `vendor` metadata on every kind for the generated sub-processor list (22 §13.1).
+
 ### 2.4 Ops, permissions and health
 
 New permission resource `integrations` (`read`, `write`, `delete`, `admin`; registered in 01 §4.5). Org-level installs need `integrations:admin` at org scope; project/env installs `integrations:write` there.
@@ -509,6 +511,8 @@ Every call goes through `Ket.Connectors.query/5` (reply cap 4 MiB, cache TTL, br
 ### 7.4 Annotations
 
 The `grafana` kind with `annotation_sink`: base URL, a service account token with Editor role (`annotations:create`), optional `dashboardUID` (else organization-wide annotations), and the event kinds to send: script deploys and rollbacks, flag state and rollout changes, crash releases and release deploys, experiment start/stop, AI routing changes, incidents. Ket subscribes to its own outbound-webhook event bus (08 §3.3, the same events, no new producer) and posts `POST /api/annotations {time, tags: ["ket", <env>, <kind>], text, dashboardUID?}` ([API](https://grafana.com/docs/grafana/latest/developers/http_api/annotations/)); a resolved incident posts one region annotation (`time` … `timeEnd`). Failures retry on the webhook schedule and never block the change.
+
+R-41 (22 §21) makes this two-way: the `grafana` kind also pulls annotations (`annotation_source`, a 60 s poll with loop prevention by `ket:id:` tags), Ket annotations of every kind (manual ones included) are pushed, updated and deleted, and the Ket data source plugin (#240) answers annotation queries.
 
 ## 8. Cap (proof-of-work CAPTCHA)
 
