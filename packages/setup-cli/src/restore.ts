@@ -37,9 +37,11 @@ export interface RestoreOpts extends InstallOpts {
   skipPreverify: boolean;
 }
 
-/** Where a file source is mounted in the one-off containers, and where the backup's keyring is written. */
+/** Where a file source is mounted in the one-off containers. */
 const IN_CONTAINER = "/restore/backup.ketbak";
+/** The backup's keyring goes to the secrets volume (never the data volume, which can be a host directory). */
 const KEYRING_OUT = ".ket-setup-keyring.json";
+const KEYRING_DIR = "/run/ket-setup-keyring";
 
 export const REMOTE = /^(s3|r2|hf):\/\/\S+$/;
 
@@ -101,6 +103,8 @@ export interface HeaderFacts {
   analyticsKind: string;
   encrypted: boolean;
   keyringKids: string[];
+  /** The kid of an unencrypted header MAC'd with the keyring (`auth: "keyring:<kid>"`), else null. */
+  authKid: string | null;
   passphrase: boolean;
   keyringInside: boolean;
   unauthenticated: boolean;
@@ -120,6 +124,10 @@ export function headerFacts(inspect: Record<string, unknown>): HeaderFacts {
     analyticsKind: s(obj(h.schema).analyticsKind),
     encrypted: h.encrypted === true,
     keyringKids: recipients.filter((r) => r.type === "keyring").map((r) => s(r.kid)),
+    authKid:
+      typeof h.auth === "string" && h.auth.startsWith("keyring:")
+        ? h.auth.slice("keyring:".length)
+        : null,
     passphrase: recipients.some((r) => r.type === "passphrase"),
     keyringInside: obj(h.contents).keyring === true,
     unauthenticated: h.auth === "none",
@@ -161,6 +169,12 @@ export interface KeyPlan {
 export function keyPlan(h: HeaderFacts, keyring: { value: string; source: string }): KeyPlan {
   const pasted = keyring.source === "pasted";
   const opens = pasted && h.keyringKids.some((k) => kids(keyring.value).includes(k));
+  // the restore refuses a header MAC it cannot check, so ask before anything is created
+  if (h.authKid !== null && !(pasted && kids(keyring.value).includes(h.authKid))) {
+    throw new SetupError(
+      `the backup's header is authenticated with the keyring (kid ${h.authKid}): paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)`,
+    );
+  }
   if (h.encrypted && !opens && !h.passphrase) {
     throw new SetupError(
       `the backup opens only with the keyring (kid ${h.keyringKids.join(", ")}): paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)`,
@@ -273,34 +287,51 @@ export function restoreArgs(
   ]);
   // after `run --rm --network <name>`
   args.splice(4, 0, ...sourceArgs(src, env));
+  if (flags.includes("--keyring-out"))
+    args.splice(4, 0, "-v", `${names(a.name).secrets}:${KEYRING_DIR}`);
   return args;
 }
 
-/** Reads the keyring the restore wrote into the data volume, deletes the file, and writes KET_ENCRYPTION_KEYS. */
+/** A root shell in the secrets volume (at /s), no network. */
+const secretsShell = (a: Answers, script: string): string[] => [
+  "run",
+  "--rm",
+  "--network",
+  "none",
+  "--user",
+  "0:0",
+  "-v",
+  `${names(a.name).secrets}:/s`,
+  "--entrypoint",
+  "sh",
+  a.image,
+  "-c",
+  script,
+];
+
+/** The empty keyring file, owned by the image's `ket` user so the restore (not root) can write it. */
+async function keyringFile(docker: Docker, a: Answers): Promise<void> {
+  const r = await docker(
+    secretsShell(a, `umask 077 && : > /s/${KEYRING_OUT} && chown ket /s/${KEYRING_OUT}`),
+  );
+  if (r.code !== 0) throw new SetupError(`preparing the keyring file failed: ${tail(r.err)}`);
+}
+
+const dropKeyringFile = (docker: Docker, a: Answers) =>
+  docker(secretsShell(a, `rm -f /s/${KEYRING_OUT}`));
+
+/** Reads the keyring the restore wrote into the secrets volume, writes KET_ENCRYPTION_KEYS, then deletes the file. */
 async function keyringFromBackup(docker: Docker, a: Answers, steps: Step[]): Promise<void> {
-  const mount =
-    a.storage.kind === "bind"
-      ? ["--mount", `type=bind,source=${a.storage.source},target=/v`]
-      : ["-v", `${a.storage.source}:/v`];
-  const r = await docker([
-    "run",
-    "--rm",
-    "--network",
-    "none",
-    ...mount,
-    "--entrypoint",
-    "sh",
-    a.image,
-    "-c",
-    `cat /v/${KEYRING_OUT} && rm -f /v/${KEYRING_OUT}`,
-  ]);
+  const r = await docker(secretsShell(a, `cat /s/${KEYRING_OUT}`));
   if (r.code !== 0) throw new SetupError(`the backup's keyring was not written: ${tail(r.err)}`);
+  // the file stays until KET_ENCRYPTION_KEYS holds the keyring: a parse or write failure keeps it
   const value = keyringValue(r.out);
   const write = steps.find((s) => s.kind === "docker" && s.secret === "KET_ENCRYPTION_KEYS");
   if (write?.kind !== "docker") throw new SetupError("no KET_ENCRYPTION_KEYS step");
   const w = await docker(write.args, { input: value });
   if (w.code !== 0) throw new SetupError(`writing KET_ENCRYPTION_KEYS failed: exit ${w.code}`);
   a.secrets.KET_ENCRYPTION_KEYS = { value, source: "pasted" };
+  await dropKeyringFile(docker, a);
 }
 
 export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promise<number> {
@@ -394,7 +425,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     }
     if (k.keyringFromBackup) {
       fromBackup = true;
-      flags.push("--keyring-out", `/var/lib/ket/${KEYRING_OUT}`);
+      flags.push("--keyring-out", `${KEYRING_DIR}/${KEYRING_OUT}`);
     }
   } else if (opts.env.KET_BACKUP_PASSPHRASE) {
     env.KET_BACKUP_PASSPHRASE = opts.env.KET_BACKUP_PASSPHRASE;
@@ -422,11 +453,13 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
   }
   await preflight(docker, a, steps);
   await apply(docker, ui, first, opts);
+  if (fromBackup) await keyringFile(docker, a);
 
   // Ket is not running: the CLI restore is the dead-instance path (13 §8), schema migrated, loaded and verified
   const r = await ui.spin(`Restoring ${shown(src)} (empty mode)`, () => docker(cmd, { env }));
   const report = jsonOf(r.out);
   if (r.code !== 0) {
+    if (fromBackup) await dropKeyringFile(docker, a);
     for (const m of Array.isArray(report?.mismatches) ? report.mismatches.map(obj) : [])
       ui.fail(`${String(m.table)}: ${String(m.reason)}`);
     ui.warn(
