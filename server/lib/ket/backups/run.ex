@@ -14,6 +14,10 @@ defmodule Ket.Backups.Run do
   alias Ket.Backups.{Backup, Format}
   alias Ket.Backups.Sources.{Analytics, AppDB, Objects}
 
+  # the GC hold doubles as the run's heartbeat (`Ket.Backups.reap/0` fails a run whose hold went stale)
+  @beat_ms 60_000
+  @fuzzy_fill 0.5
+
   @doc """
   Runs the backup of catalog row `id` with `spec` (`Ket.Backups.normalize/1`; `passphrase` in it when a passphrase
   recipient is asked). Options (tests): `:staging_dir`, `:after_cut` (called with the snapshot after the cut),
@@ -28,18 +32,37 @@ defmodule Ket.Backups.Run do
     result =
       with {:ok, file} <- target_file(row, spec, opts) do
         Ket.Storage.hold_gc(id)
+        beat = spawn_link(fn -> beat(id) end)
 
         try do
           write(row, spec, file, state, opts)
         rescue
           e -> {:error, Ket.Error.new(:unavailable, "backup failed: " <> Exception.message(e))}
         after
+          Process.unlink(beat)
+          Process.exit(beat, :kill)
           release_freeze(state, nil)
           Ket.Storage.release_gc(id)
         end
       end
 
     finish(row, result, state)
+  end
+
+  defp beat(id) do
+    receive do
+    after
+      @beat_ms ->
+        try do
+          Ket.Storage.touch_gc(id)
+        rescue
+          _ -> :ok
+        catch
+          :exit, _ -> :ok
+        end
+    end
+
+    beat(id)
   end
 
   defp initial,
@@ -107,10 +130,26 @@ defmodule Ket.Backups.Run do
     # a Postgres snapshot transaction is read-only (a sandboxed test transaction is not)
     read_only = snap.kind == :postgres and snap.snapshot_id != nil
 
-    Agent.update(
-      run.state,
-      &%{&1 | consistency: snap.consistency, reason: snap.reason, read_only: read_only}
-    )
+    # a Turso retry runs this again: counts start over; a fuzzy run (freeze not taken) stays fuzzy
+    Agent.update(run.state, fn s ->
+      {consistency, reason} =
+        if s.consistency == "fuzzy",
+          do: {s.consistency, s.reason},
+          else: {snap.consistency, snap.reason}
+
+      %{
+        s
+        | counts: %{},
+          tables: %{},
+          objects: 0,
+          bytes: 0,
+          missing: [],
+          native: nil,
+          consistency: consistency,
+          reason: reason,
+          read_only: read_only
+      }
+    end)
 
     scope = scope(run.row)
 
@@ -118,6 +157,8 @@ defmodule Ket.Backups.Run do
          {:ok, specs} <- AppDB.plan(snap, scope.kind),
          {:ok, native} <- native(run.mode, scope, run.opts, run.row.id) do
       Agent.update(run.state, &%{&1 | native: native})
+      # the backend's own snapshot is taken: analytics writes may resume
+      if native, do: release_freeze(run.state, nil)
 
       ctx = %{
         snap: snap,
@@ -148,11 +189,12 @@ defmodule Ket.Backups.Run do
 
     entries =
       [
-        Stream.map(AppDB.entries(actx), &counted(&1, state)),
+        Stream.map(AppDB.entries(actx), &(&1 |> counted(state) |> guarded(run))),
         Stream.map(Analytics.entries(analytics_ctx(run, ctx)), &counted(&1, state)),
         keys
         |> Objects.entries(&missing(state, &1), &bytes(state, &1))
-        |> Stream.each(fn _ -> Agent.update(state, &%{&1 | objects: &1.objects + 1}) end),
+        |> Stream.each(fn _ -> Agent.update(state, &%{&1 | objects: &1.objects + 1}) end)
+        |> Stream.map(&guarded(&1, run)),
         if(ctx.scope.kind == :instance, do: [Objects.config_entry()], else: []),
         if(spec["include"]["keyring"], do: [Objects.keyring_entry()], else: [])
       ]
@@ -185,6 +227,21 @@ defmodule Ket.Backups.Run do
       release: &release_freeze(run.state, &1),
       wal_fill: run.opts[:wal_fill] || (&Analytics.wal_fill/0)
     }
+  end
+
+  # the 50 % WAL guard of the analytics read (13 §4 step 3) for the other sections read under the freeze
+  defp guarded(entry, run),
+    do: %{entry | data: Stream.each(entry.data, fn _ -> wal_guard(run) end)}
+
+  defp wal_guard(%{state: state, opts: opts}) do
+    fill = opts[:wal_fill] || (&Analytics.wal_fill/0)
+
+    if Agent.get(state, & &1.frozen_by_run) and fill.() >= @fuzzy_fill,
+      do:
+        release_freeze(
+          state,
+          "the write-ahead log reached 50 % of KET_WAL_MAX_BYTES during the backup"
+        )
   end
 
   # the node's own pools, its boot config naming the database

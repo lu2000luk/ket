@@ -159,7 +159,7 @@ defmodule Ket.Backups.Sources.Analytics do
 
     statements = native_sql(side.kind, db, target, id)
 
-    if Enum.all?(statements, &(not match?({:error, _}, exec.(&1)))) do
+    if Enum.all?(statements, &(not match?({:error, _}, safe(exec, &1)))) do
       location =
         if side.kind == :clickhouse,
           do: String.trim_trailing(target.url, "/") <> "/#{id}.native/",
@@ -175,6 +175,15 @@ defmodule Ket.Backups.Sources.Analytics do
       # the error text may echo the statement (credentials): never pass it on
       {:error, Ket.Error.new(:unavailable, "the native #{side.kind} snapshot failed")}
     end
+  end
+
+  # a raise carries the statement (credentials) in its message: the same sanitised error as an `{:error, _}`
+  defp safe(exec, sql) do
+    exec.(sql)
+  rescue
+    _ -> {:error, :raised}
+  catch
+    :exit, _ -> {:error, :exit}
   end
 
   defp str(v), do: "'" <> String.replace(to_string(v), ["\\", "'"], &("\\" <> &1)) <> "'"

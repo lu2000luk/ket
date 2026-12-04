@@ -29,19 +29,23 @@ defmodule Ket.Backups do
 
   import Ecto.Query, only: [from: 2]
 
+  alias Ket.Analytics.Freeze
   alias Ket.Backups.{Backup, Codec, Run}
-  alias Ket.Backups.Jobs.Create
+  alias Ket.Backups.Jobs.{Create, Reap}
   alias Ket.Repo.Page
 
   @scopes ~w(instance org project env)
   @encryptions ~w(none keyring passphrase keyring+passphrase)
   @analytics ~w(logical native skip)
-  # a run still `running` after this is a crashed one: it no longer blocks a new backup
-  @stale_s 86_400
+  # a run refreshes its GC hold every minute: none for this long (and no queued job) means it died
+  @live_ms 300_000
 
-  @doc "The Oban queues of backups: `backups`, one run at a time per node (13 §4 step 1)."
+  @doc """
+  The Oban queues of backups: `backups`, one run at a time per node (13 §4 step 1), and the reaper of runs that died
+  (`reap/0`, every 5 min).
+  """
   @spec jobs() :: keyword
-  def jobs, do: [queues: [backups: 1]]
+  def jobs, do: [queues: [backups: 1], crontab: [Reap.cron()]]
 
   @doc """
   The staging directory (`KET_BACKUP_STAGING_DIR`, default `<KET_DATA_DIR>/backups`): staging backups, `VACUUM
@@ -152,31 +156,40 @@ defmodule Ket.Backups do
   def create(scope, spec, created_by) do
     id = Ket.ID.generate("bkp")
 
-    with :ok <- idle(),
-         {:ok, args} <- job_args(id, spec) do
-      row =
-        Ket.Repo.insert!(%Backup{
-          id: id,
-          org_id: scope.org_id,
-          project_id: scope[:project_id],
-          env_id: scope[:env_id],
-          scope: to_string(scope.kind),
-          source: "manual",
-          status: "running",
-          destination: spec["destination"],
-          started_at: DateTime.utc_now(),
-          created_by: created_by
-        })
+    reap()
 
+    with :ok <- idle(),
+         {:ok, args} <- job_args(id, spec),
+         {:ok, row} <-
+           insert_running(%Backup{
+             id: id,
+             org_id: scope.org_id,
+             project_id: scope[:project_id],
+             env_id: scope[:env_id],
+             scope: to_string(scope.kind),
+             source: "manual",
+             status: "running",
+             destination: spec["destination"],
+             started_at: DateTime.utc_now(),
+             created_by: created_by
+           }) do
       {:ok, _} = Oban.insert(Create.new(args))
       {:ok, row}
     end
   end
 
+  # the partial unique index `backups_one_running` closes the race between two `idle/0` checks
+  defp insert_running(row) do
+    {:ok, Ket.Repo.insert!(row)}
+  rescue
+    Ecto.ConstraintError -> conflict()
+  end
+
+  defp conflict,
+    do: {:error, Ket.Error.new(:conflict, "another backup is running; one runs at a time")}
+
   defp idle do
-    if running?(),
-      do: {:error, Ket.Error.new(:conflict, "another backup is running; one runs at a time")},
-      else: :ok
+    if running?(), do: conflict(), else: :ok
   end
 
   # the passphrase reaches the job wrapped by the vault, never as plaintext in the jobs table
@@ -214,11 +227,64 @@ defmodule Ket.Backups do
     :ok
   end
 
-  @doc "True while a backup that is not stale runs."
+  @doc "True while a backup runs (or waits for its job)."
   @spec running?() :: boolean
-  def running? do
-    cutoff = DateTime.add(DateTime.utc_now(), -@stale_s)
-    Ket.Repo.exists?(from(b in Backup, where: b.status == "running" and b.started_at > ^cutoff))
+  def running?, do: Ket.Repo.exists?(from(b in Backup, where: b.status == "running"))
+
+  @doc """
+  Cleans up after runs that died (node killed or redeployed mid-run; the run's own cleanup never ran): a `running`
+  row with no queued job, no GC hold refreshed in the last 5 min and started more than 5 min ago becomes `failed`;
+  the analytics freeze such a run stored is lifted; the GC holds of backups no longer running are released (the
+  deferred deletes run once no live hold remains). Returns the ids it failed.
+  """
+  @spec reap() :: [String.t()]
+  def reap do
+    now = System.os_time(:millisecond)
+
+    running =
+      Ket.Repo.all(from(b in Backup, where: b.status == "running", select: {b.id, b.started_at}))
+
+    holds = Map.new(Ket.Repo.all(from(h in "storage_gc_holds", select: {h.holder, h.held_at_ms})))
+    queued = queued_runs()
+
+    {alive, dead} =
+      Enum.split_with(running, fn {id, started} ->
+        MapSet.member?(queued, id) or DateTime.to_unix(started, :millisecond) > now - @live_ms or
+          Map.get(holds, id, 0) > now - @live_ms
+      end)
+
+    alive = MapSet.new(alive, &elem(&1, 0))
+    dead = Enum.map(dead, &elem(&1, 0))
+
+    for id <- dead,
+        do: fail(id, "the backup run stopped before it finished (node restart or crash)")
+
+    for {"bkp_" <> _ = holder, _} <- holds,
+        not MapSet.member?(alive, holder),
+        do: Ket.Storage.release_gc(holder)
+
+    unfreeze_dead(alive)
+    dead
+  end
+
+  defp unfreeze_dead(alive) do
+    case Freeze.stored() do
+      {:ok, %{by: "backup:" <> id}} ->
+        unless MapSet.member?(alive, id), do: Freeze.unfreeze("backup reaper")
+
+      _ ->
+        :ok
+    end
+  end
+
+  # the backup ids whose job waits in the queue
+  defp queued_runs do
+    from(j in Oban.Job,
+      where: j.worker == ^inspect(Create) and j.state in ["available", "scheduled", "retryable"],
+      select: j.args
+    )
+    |> Ket.Repo.all()
+    |> MapSet.new(& &1["backup_id"])
   end
 
   @doc "The catalog row `id` of `org_id`'s backups (instance backups belong to the owner's org)."

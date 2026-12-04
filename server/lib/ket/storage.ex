@@ -156,10 +156,15 @@ defmodule Ket.Storage do
 
   @doc """
   Holds object garbage collection and retention deletes for `holder` (a `bkp_` id) on every node: `delete/1`
-  defers until the last hold is released. A hold older than a day no longer counts (a run that crashed).
+  defers until the last hold is released. A hold not refreshed (`touch_gc/1`) for 15 min no longer counts (a run that
+  crashed).
   """
   @spec hold_gc(String.t()) :: :ok
   defdelegate hold_gc(holder), to: GC, as: :hold
+
+  @doc "Refreshes `holder`'s GC hold (a running backup's heartbeat, every minute)."
+  @spec touch_gc(String.t()) :: :ok
+  defdelegate touch_gc(holder), to: GC, as: :touch
 
   @doc "Releases `holder`'s hold; once none remains, the deferred deletes run. Returns how many ran."
   @spec release_gc(String.t()) :: non_neg_integer()

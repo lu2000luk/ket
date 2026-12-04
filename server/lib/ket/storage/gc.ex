@@ -14,7 +14,8 @@ defmodule Ket.Storage.GC do
 
   @cache {__MODULE__, :held}
   @ttl_ms 2_000
-  @stale_ms 86_400_000
+  # a run refreshes its hold every minute (`touch/1`): one not refreshed for 15 min belongs to a dead run
+  @stale_ms 900_000
 
   @doc "Takes the hold for `holder`."
   @spec hold(String.t()) :: :ok
@@ -25,6 +26,16 @@ defmodule Ket.Storage.GC do
     )
 
     :persistent_term.put(@cache, {now(), true})
+    :ok
+  end
+
+  @doc "Refreshes `holder`'s hold (the run's heartbeat)."
+  @spec touch(String.t()) :: :ok
+  def touch(holder) do
+    Ket.Repo.update_all(from(h in "storage_gc_holds", where: h.holder == ^holder),
+      set: [held_at_ms: now()]
+    )
+
     :ok
   end
 

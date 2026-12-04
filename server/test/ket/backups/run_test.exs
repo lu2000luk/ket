@@ -3,6 +3,7 @@ defmodule Ket.Backups.RunTest do
   # vault rows still wrapped, manifest counts equal to the sources, writes after the cut absent, object GC held.
   use Ket.RepoCase, async: false
 
+  alias Ket.Analytics.Freeze
   alias Ket.{Backups, Secrets, Tenancy}
   alias Ket.Backups.{Backup, Format, Tables}
   alias Ket.Migrate.AppDB.Conn
@@ -149,7 +150,9 @@ defmodule Ket.Backups.RunTest do
     for t <- included do
       assert by_path["app_db/" <> t]["rows"] == live_count(t), t
       assert length(rows(got, t)) == live_count(t), t
-      assert %{"n" => _, "sha256" => "sha256:" <> _} = got.ends["app_db/" <> t]["sample"]
+
+      assert %{"n" => _, "total" => _, "sha256" => "sha256:" <> _} =
+               got.ends["app_db/" <> t]["sample"]
     end
 
     total = Enum.sum(for t <- included, do: live_count(t))
@@ -309,5 +312,52 @@ defmodule Ket.Backups.RunTest do
 
     assert %{status: "failed", error: "the backup's env does not exist"} =
              Repo.one(from(b in Backup, where: b.status == "failed"))
+  end
+
+  test "reap fails a run that died and lifts its freeze and GC hold; a live run is kept", c do
+    old = DateTime.add(DateTime.utc_now(), -600)
+    old_ms = System.os_time(:millisecond) - 600_000
+
+    row = fn status, started ->
+      Repo.insert!(%Backup{
+        id: Ket.ID.generate("bkp"),
+        scope: "instance",
+        org_id: c.a.id,
+        source: "manual",
+        status: status,
+        destination: %{"kind" => "staging"},
+        started_at: started,
+        created_by: "test"
+      })
+    end
+
+    dead = row.("running", old)
+    path = Path.join(Ket.Storage.root(), c.keys.e1)
+    File.touch!(path, System.os_time(:second) - 3_600)
+
+    Repo.insert_all("storage_gc_holds", [%{holder: dead.id, held_at_ms: old_ms}])
+
+    Repo.insert_all("storage_deferred_deletes", [
+      %{key: c.keys.e1, deferred_at_ms: old_ms + 1_000}
+    ])
+
+    Repo.insert_all("analytics_freezes", [
+      %{scope: "analytics", frozen_by: "backup:" <> dead.id, frozen_at_ms: old_ms}
+    ])
+
+    assert Backups.reap() == [dead.id]
+    assert %{status: "failed", error: "the backup run stopped" <> _} = Repo.get!(Backup, dead.id)
+    assert Repo.aggregate("storage_gc_holds", :count) == 0
+    assert Repo.aggregate("storage_deferred_deletes", :count) == 0
+    refute File.exists?(path)
+    assert {:ok, nil} = Freeze.stored()
+
+    # started recently, or its hold refreshed: alive
+    live = row.("running", DateTime.utc_now())
+    assert Backups.reap() == []
+    assert %{status: "running"} = Repo.get!(Backup, live.id)
+
+    # the partial unique index keeps one running row
+    assert_raise Ecto.ConstraintError, fn -> row.("running", DateTime.utc_now()) end
   end
 end

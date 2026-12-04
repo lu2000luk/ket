@@ -3,19 +3,26 @@ defmodule Ket.Backups.Sample do
   The sampled checksum of a backup entry (13 §5.4 `ENTRY_END.sample`): of a table's `n` rows in key order, the rows
   at the fixed quantiles `div(i * n, m)` for `i < m`, `m = min(n, 1000)` (the positions of the #200/#201 verify
   step), hashed as SHA-256 over each row's External Term Format in that order. A restore reads the target in the
-  same key order and compares, without reading every row twice.
+  same key order and compares, without reading every row twice. `total` keeps the `n` the positions came from: in a
+  fuzzy run rows can land between the count and the read, so the entry's `rows` may differ from it.
   """
 
   @samples 1_000
 
-  @type t :: %{n: non_neg_integer, positions: MapSet.t(), seen: non_neg_integer, hash: term}
+  @type t :: %{
+          n: non_neg_integer,
+          total: non_neg_integer,
+          positions: MapSet.t(),
+          seen: non_neg_integer,
+          hash: term
+        }
 
   @doc "A sampler for a table of `n` rows."
   @spec new(non_neg_integer) :: t
   def new(n) do
     m = min(n, @samples)
     positions = if m == 0, do: MapSet.new(), else: MapSet.new(0..(m - 1), &div(&1 * n, m))
-    %{n: m, positions: positions, seen: 0, hash: :crypto.hash_init(:sha256)}
+    %{n: m, total: n, positions: positions, seen: 0, hash: :crypto.hash_init(:sha256)}
   end
 
   @doc "Feeds the next rows (in key order)."
@@ -34,11 +41,12 @@ defmodule Ket.Backups.Sample do
     %{s | hash: hash, seen: seen}
   end
 
-  @doc ~s(The `sample` map of `ENTRY_END`: `%{"n" => rows sampled, "sha256" => "sha256:<hex>"}`.)
+  @doc ~s(The `sample` map of `ENTRY_END`: `%{"n" => rows sampled, "total" => rows the positions came from, "sha256" => "sha256:<hex>"}`.)
   @spec finish(t) :: map
   def finish(s),
     do: %{
       "n" => s.n,
+      "total" => s.total,
       "sha256" => "sha256:" <> Base.encode16(:crypto.hash_final(s.hash), case: :lower)
     }
 
