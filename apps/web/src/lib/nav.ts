@@ -22,6 +22,7 @@ import {
   Code2,
   Coins,
   Database,
+  DatabaseBackup,
   DollarSign,
   FileArchive,
   FileCode2,
@@ -358,6 +359,7 @@ const ALL_NAV: NavSection[] = [
         icon: Wallet,
         perm: "pipelines:read",
       },
+      { to: "/settings/backups", label: "nav.backups", icon: DatabaseBackup, perm: "backups:read" },
     ],
   },
 ];
