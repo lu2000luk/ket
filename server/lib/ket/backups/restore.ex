@@ -667,7 +667,8 @@ defmodule Ket.Backups.Restore do
       record(run, %{status: "verifying"})
       t = refresh(t)
       mismatches = verify(t, acc)
-      keyring(run, acc)
+      # a failed verification leaves no keyring file behind
+      if mismatches == [], do: keyring(run, acc)
       invalidate(t)
 
       extra = %{target_before: before, pre_restore_backup_id: pre_id, mismatches: mismatches}

@@ -195,6 +195,20 @@ test("restore --yes from a file: databases first, the restore with Ket stopped, 
   assert.ok(!restore.args.join(" ").includes("correct horse"), "the passphrase is never on argv");
   assert.equal(restore.opts?.env?.KET_BACKUP_PASSPHRASE, "correct horse");
   assert.ok(restore.args.includes("ket-secrets:/run/ket-secrets:ro"));
+  // the keyring goes to the secrets volume, never the data volume; deleted only after KET_ENCRYPTION_KEYS is written
+  const out = restore.args[restore.args.indexOf("--keyring-out") + 1];
+  assert.equal(out, "/run/ket-setup-keyring/.ket-setup-keyring.json");
+  assert.ok(restore.args.includes("ket-secrets:/run/ket-setup-keyring"));
+  const prep = idx(r.calls, (a) => a.join(" ").includes(": > /s/.ket-setup-keyring.json"));
+  const read = idx(r.calls, (a) => a.at(-1) === "cat /s/.ket-setup-keyring.json");
+  const drop = idx(r.calls, (a) => a.at(-1) === "rm -f /s/.ket-setup-keyring.json");
+  const kw = r.calls.findLastIndex((c) =>
+    c.args.join(" ").includes("cat > /s/KET_ENCRYPTION_KEYS"),
+  );
+  assert.ok(
+    prep >= 0 && prep < rs && rs < read && read < kw && kw < drop,
+    `${prep} ${read} ${kw} ${drop}`,
+  );
   // the backup's keyring replaced the generated one, on stdin
   const keys = r.calls.filter((c) => c.args.join(" ").includes("cat > /s/KET_ENCRYPTION_KEYS"));
   assert.equal(keys.length, 2);
@@ -235,6 +249,36 @@ test("restore from S3: credentials asked and passed by env; a verification misma
   assert.match(r.out, /flags: count 3 ≠ 4/);
   assert.match(r.out, /verification found a mismatch/);
   assert.match(r.out, /docker rm -f ket-clickhouse/);
+});
+
+test("a failed restore deletes the backup's keyring file", async () => {
+  const r = await cli(
+    ["restore", "/backups/x.ketbak", "--yes"],
+    fake({ restoreCode: 3, report: {} }),
+    [],
+    {
+      KET_BACKUP_PASSPHRASE: "p",
+    },
+  );
+  assert.equal(r.code, 3, r.out);
+  assert.ok(r.calls.some((c) => c.args.at(-1) === "rm -f /s/.ket-setup-keyring.json"));
+});
+
+test("an unencrypted header MAC'd with the keyring needs that keyring before anything is created", async () => {
+  const h = header({ encrypted: false, auth: "keyring:k2", encryption: undefined });
+  assert.equal(headerFacts(h).authKid, "k2");
+  assert.throws(
+    () => keyPlan(headerFacts(h), { value: `k1:${KEY}`, source: "generated" }),
+    /authenticated with the keyring \(kid k2\)/,
+  );
+  assert.equal(
+    keyPlan(headerFacts(h), { value: `k2:${KEY}`, source: "pasted" }).needPassphrase,
+    false,
+  );
+  const r = await cli(["restore", "/backups/x.ketbak", "--yes"], fake({ header: h }));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /kid k2/);
+  assert.ok(r.calls.every((c) => c.args[1] !== "create" && c.args[1] !== "-d"));
 });
 
 test("a keyring-only backup with a generated keyring fails before anything is created", async () => {
