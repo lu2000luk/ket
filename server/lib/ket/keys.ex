@@ -144,9 +144,9 @@ defmodule Ket.Keys do
   @doc """
   ETS-only authentication: the actor, or `:error` for anything unusable (unknown, revoked, expired, malformed).
   R-19 key restrictions of `pat`/`sat`/`sk` (01 §4.3): `surface` (`"rest"`, `"mcp"`, `"git"`, `"sdk"` = the edge
-  endpoints) must be in the key's `surfaces` (nil skips that check: internal callers), and `ip` (the peer address as
-  `Ket.Ingest.client_ip/2` resolves it, `KET_INGEST_TRUSTED_PROXIES`) must be inside its `ip_allow` when that is not
-  empty; an unknown ip (nil) fails a non-empty allowlist. The actor gets `key_id` and `via` (the surface).
+  endpoints) must be in the key's `surfaces` (nil skips that check: internal callers), and `ip` (the client address
+  as `KetWeb.Plugs.ClientIP` resolves it behind `KET_TRUSTED_PROXIES`, 12 §3.2) must be inside its `ip_allow` when
+  that is not empty; an unknown ip (nil) fails a non-empty allowlist. The actor gets `key_id` and `via` (the surface).
   """
   @spec authenticate(term(), String.t() | nil, String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
   def authenticate(token, surface \\ nil, ip \\ nil)

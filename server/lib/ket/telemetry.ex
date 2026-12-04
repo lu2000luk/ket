@@ -115,6 +115,11 @@ defmodule Ket.Telemetry do
       counter("ket.ingest.tail.slow_consumer.total",
         event_name: [:ket, :ingest, :tail, :slow_consumer]
       ),
+      # a `Forwarded`/`X-Forwarded-For` walk ended at an `unknown` or obfuscated node (12 §3.3)
+      counter("ket.proxy.unknown_client.total",
+        event_name: [:ket, :proxy, :unknown_client],
+        tags: [:header]
+      ),
       sum("ket.ingest.warnings.overflow.total",
         event_name: [:ket, :ingest, :warnings, :overflow],
         measurement: :count

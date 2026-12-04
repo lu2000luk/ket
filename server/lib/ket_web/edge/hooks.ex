@@ -38,6 +38,7 @@ defmodule KetWeb.Edge.Hooks do
   alias Ket.Revenue
   alias Ket.Scripts.Jobs.{SyncRemote, WebhookReceive}
   alias Ket.Webhooks
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @max_body 1_048_576
@@ -135,11 +136,7 @@ defmodule KetWeb.Edge.Hooks do
     do: Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})
 
   defp client_ip(conn),
-    do:
-      Ket.Ingest.client_ip(
-        conn.remote_ip,
-        conn |> get_req_header("x-forwarded-for") |> List.first()
-      )
+    do: ClientIP.ip(conn)
 
   # what the sender signed (Twilio): the public URL when configured, else the URL this request came to
   defp signed_url(conn, e) do

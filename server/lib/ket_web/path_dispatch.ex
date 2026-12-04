@@ -1,6 +1,7 @@
 defmodule KetWeb.PathDispatch do
   @moduledoc """
-  The public listener's first plug (01 §2.3, OD-86): routes by path prefix before any session, CSRF or parser plug.
+  The public listener's first plug (01 §2.3, OD-86): resolves the client address (`KetWeb.Plugs.ClientIP`, 12 §3.2),
+  then routes by path prefix before any session, CSRF or parser plug.
 
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
@@ -8,7 +9,7 @@ defmodule KetWeb.PathDispatch do
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
-  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
+  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
@@ -25,9 +26,11 @@ defmodule KetWeb.PathDispatch do
     OAuth,
     Objects,
     OpsRouter,
+    Plugs.ClientIP,
     Problem,
     Session,
-    Uploads
+    Uploads,
+    Whoami
   }
 
   @edge ~w(i f c ofrep)
@@ -68,60 +71,67 @@ defmodule KetWeb.PathDispatch do
   @impl true
   def init(opts), do: Keyword.get(opts, :roles) || @roles
 
+  # the client address, scheme and CDN geo of every path (12 §3.2), before any routing
   @impl true
-  def call(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
+  def call(conn, roles), do: conn |> ClientIP.call([]) |> route(roles)
+
+  # the proxy/CDN debug answer (12 §3.4): any member session or API key, on whichever role serves the API
+  defp route(%{method: "GET", path_info: ["_ket", "whoami"]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Whoami.call(conn) end)
+
+  defp route(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
     do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
 
-  def call(%{path_info: ["api", "v1", "objects", token]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "objects", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Objects.call(conn, token) end)
 
-  def call(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Uploads.call(conn, token) end)
 
   # uploaded entity icons (`KetWeb.Icons`): content-addressed, no session
-  def call(%{path_info: ["api", "v1", "icons", file]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "icons", file]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Icons.call(conn, file) end)
 
   # the MCP server (07 §4.3): Bearer only, outside the browser pipeline
-  def call(%{path_info: ["mcp"]} = conn, roles),
+  defp route(%{path_info: ["mcp"]} = conn, roles),
     do: serve(conn, roles, :api, fn -> MCP.call(conn) end)
 
   # the OAuth 2.1 authorization server and its metadata (07 §4.10); other `/oauth/*` paths are dashboard routes
-  def call(%{path_info: [".well-known" | _]} = conn, roles),
+  defp route(%{path_info: [".well-known" | _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
-  def call(%{path_info: ["oauth", seg | _]} = conn, roles)
-      when seg in ["authorize", "token", "register", "revoke"],
-      do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
+  defp route(%{path_info: ["oauth", seg | _]} = conn, roles)
+       when seg in ["authorize", "token", "register", "revoke"],
+       do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
   # the consent screen's session routes (07 §4.10)
-  def call(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
+  defp route(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
   # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
-  def call(%{path_info: ["api", "v1", top | _] = path} = conn, roles)
-      when top in ["instance", "session", "me"],
-      do: serve(conn, roles, :api, fn -> Session.call(conn, tl(tl(path))) end)
+  defp route(%{path_info: ["api", "v1", top | _] = path} = conn, roles)
+       when top in ["instance", "session", "me"],
+       do: serve(conn, roles, :api, fn -> Session.call(conn, tl(tl(path))) end)
 
-  def call(%{path_info: ["api", "v1" | _]} = conn, roles),
+  defp route(%{path_info: ["api", "v1" | _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OpsRouter.call(conn, []) end)
 
   # git smart HTTP (03 §21.5): `/<org>/<project>.git/...`; project slugs never contain a dot
-  def call(%{path_info: [org, repo | rest]} = conn, roles)
-      when byte_size(repo) > 4 and binary_part(repo, byte_size(repo) - 4, 4) == ".git",
-      do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
+  defp route(%{path_info: [org, repo | rest]} = conn, roles)
+       when byte_size(repo) > 4 and binary_part(repo, byte_size(repo) - 4, 4) == ".git",
+       do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
 
-  def call(%{path_info: ["r", name]} = conn, roles) when name in @registry,
+  defp route(%{path_info: ["r", name]} = conn, roles) when name in @registry,
     do: serve(conn, roles, :api, fn -> registry(conn, name) end)
 
-  def call(%{path_info: ["ai" | _]} = conn, roles),
+  defp route(%{path_info: ["ai" | _]} = conn, roles),
     do: serve(conn, roles, :ai, fn -> KetWeb.AI.call(conn) end)
 
   # the bundled ket_funnel UDAF jar Doris BEs fetch at registration (11 §5 KET_DORIS_UDF_URL, §7.6)
-  def call(%{method: "GET", path_info: ["_ket", "doris", "ket-udf.jar"]} = conn, roles),
+  defp route(%{method: "GET", path_info: ["_ket", "doris", "ket-udf.jar"]} = conn, roles),
     do: serve(conn, roles, :api, fn -> udf_jar(conn) end)
 
-  def call(conn, roles),
+  defp route(conn, roles),
     do:
       serve(conn, roles, :api, fn ->
         Problem.send(conn, Error.new(:not_found, "no such route"))

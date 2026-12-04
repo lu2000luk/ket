@@ -25,6 +25,7 @@ defmodule KetWeb.EventsTail do
 
   alias Ket.{Accounts, Error, Keys, Ops}
   alias Ket.Ingest.{Enrich, Tail}
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @defaults [rate: 1000, flush_ms: 100, heartbeat_ms: 25_000]
@@ -40,10 +41,7 @@ defmodule KetWeb.EventsTail do
     token = bearer(conn) || session(conn)
 
     ip =
-      Ket.Ingest.client_ip(
-        conn.remote_ip,
-        conn |> get_req_header("x-forwarded-for") |> List.first()
-      )
+      ClientIP.ip(conn)
 
     params =
       conn.query_params |> wrap("event") |> json_param("props") |> Map.put("env_id", env_id)
@@ -112,10 +110,7 @@ defmodule KetWeb.EventsTail do
   # the caller of a stream: a Bearer key (with the peer IP) or the dashboard session; KetWeb.ScratchStream too
   def actor(conn, request_id, env_id) do
     ip =
-      Ket.Ingest.client_ip(
-        conn.remote_ip,
-        conn |> get_req_header("x-forwarded-for") |> List.first()
-      )
+      ClientIP.ip(conn)
 
     authorize(bearer(conn) || session(conn), ip, request_id, env_id)
   end

@@ -8,7 +8,7 @@ defmodule Ket.Boot do
   nodes through the app DB, so no clustering is needed (Ecto's own lock is a no-op on libSQL and
   the analytics migrators have none).
   """
-  use Boundary, deps: [Ket.Repo, Ket.Analytics, Ket.Config], exports: []
+  use Boundary, deps: [Ket.Repo, Ket.Analytics, Ket.Config, Ket.Proxy], exports: []
 
   @doc "Child specs, in start order: repo, migrations, stored instance settings, analytics pools."
   @spec child_specs(keyword) :: [Supervisor.child_spec() | {module, keyword}]
@@ -26,7 +26,9 @@ defmodule Ket.Boot do
     settings =
       if boot[:app_db_url],
         do: [
-          %{id: :instance_settings, start: {Ket.Config.Instance, :load, []}, restart: :temporary}
+          %{id: :instance_settings, start: {Ket.Config.Instance, :load, []}, restart: :temporary},
+          # the stored preset ranges (12 §3.2) and the KET_INGEST_TRUSTED_PROXIES deprecation warning
+          %{id: :proxy_ranges, start: {Ket.Proxy, :load, []}, restart: :temporary}
         ],
         else: []
 

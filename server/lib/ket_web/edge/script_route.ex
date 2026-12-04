@@ -42,6 +42,7 @@ defmodule KetWeb.Edge.ScriptRoute do
   alias Ket.Ingest.{Inflight, RateLimit}
   alias Ket.Scripts.Dispatch
   alias KetWeb.Edge.Compute
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @max_body 128 * 1024
@@ -310,11 +311,7 @@ defmodule KetWeb.Edge.ScriptRoute do
   defp custom?(k), do: String.starts_with?(k, "x-") and not String.starts_with?(k, "x-forwarded-")
 
   defp client_ip(conn),
-    do:
-      Ket.Ingest.client_ip(
-        conn.remote_ip,
-        conn |> get_req_header("x-forwarded-for") |> List.first()
-      )
+    do: ClientIP.ip(conn)
 
   defp failed(status),
     do: Error.new(:script_error, "the route handler failed", %{status: status})

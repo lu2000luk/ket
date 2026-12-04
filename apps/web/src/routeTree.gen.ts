@@ -24,6 +24,7 @@ import { Route as AccountSecurityRouteImport } from './routes/account.security'
 import { Route as AccountTokensRouteImport } from './routes/account.tokens'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
+import { Route as AdminNetworkRouteImport } from './routes/admin.network'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as ApproveProposalIdRouteImport } from './routes/approve.$proposalId'
@@ -250,6 +251,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminHealthRoute = AdminHealthRouteImport.update({
   id: '/health',
   path: '/health',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminNetworkRoute = AdminNetworkRouteImport.update({
+  id: '/network',
+  path: '/network',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminQueuesRoute = AdminQueuesRouteImport.update({
@@ -1136,6 +1142,7 @@ export interface FileRoutesByFullPath {
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
   '/admin/health': typeof AdminHealthRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/approve/$proposalId': typeof ApproveProposalIdRoute
@@ -1301,6 +1308,7 @@ export interface FileRoutesByTo {
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
   '/admin/health': typeof AdminHealthRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/approve/$proposalId': typeof ApproveProposalIdRoute
@@ -1467,6 +1475,7 @@ export interface FileRoutesById {
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
   '/admin/health': typeof AdminHealthRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/approve/$proposalId': typeof ApproveProposalIdRoute
@@ -1638,6 +1647,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/tokens'
     | '/admin/health'
+    | '/admin/network'
     | '/admin/queues'
     | '/admin/settings'
     | '/approve/$proposalId'
@@ -1803,6 +1813,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/tokens'
     | '/admin/health'
+    | '/admin/network'
     | '/admin/queues'
     | '/admin/settings'
     | '/approve/$proposalId'
@@ -1968,6 +1979,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/tokens'
     | '/admin/health'
+    | '/admin/network'
     | '/admin/queues'
     | '/admin/settings'
     | '/approve/$proposalId'
@@ -2244,6 +2256,13 @@ declare module '@tanstack/react-router' {
       path: '/health'
       fullPath: '/admin/health'
       preLoaderRoute: typeof AdminHealthRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/network': {
+      id: '/admin/network'
+      path: '/network'
+      fullPath: '/admin/network'
+      preLoaderRoute: typeof AdminNetworkRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/queues': {
@@ -3730,6 +3749,7 @@ const AccountRouteWithChildren =
 
 interface AdminRouteChildren {
   AdminHealthRoute: typeof AdminHealthRoute
+  AdminNetworkRoute: typeof AdminNetworkRoute
   AdminQueuesRoute: typeof AdminQueuesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -3737,6 +3757,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminHealthRoute: AdminHealthRoute,
+  AdminNetworkRoute: AdminNetworkRoute,
   AdminQueuesRoute: AdminQueuesRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,

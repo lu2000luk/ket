@@ -184,12 +184,29 @@ defmodule Ket.Config.Instance do
 
   defp type_info(key, type) do
     case type do
-      :bool -> %{type: "bool"}
-      :pos_int -> %{type: "integer", min: 1, unit: unit(Atom.to_string(key))}
-      :non_neg_int -> %{type: "integer", min: 0, unit: unit(Atom.to_string(key))}
-      :cidrs -> %{type: "list"}
-      :mcp_profile -> %{type: "enum", options: ["full", "docs-only"]}
-      _ -> %{type: "string"}
+      :bool ->
+        %{type: "bool"}
+
+      :pos_int ->
+        %{type: "integer", min: 1, unit: unit(Atom.to_string(key))}
+
+      :non_neg_int ->
+        %{type: "integer", min: 0, unit: unit(Atom.to_string(key))}
+
+      t when t in [:cidrs, :proxies, :ip_headers, :geo_custom_headers] ->
+        %{type: "list"}
+
+      :geo_headers ->
+        %{type: "enum", options: ~w(auto off cloudflare vercel cloudfront fastly custom)}
+
+      :geo_source ->
+        %{type: "enum", options: ~w(headers_then_geoip geoip headers)}
+
+      :mcp_profile ->
+        %{type: "enum", options: ["full", "docs-only"]}
+
+      _ ->
+        %{type: "string"}
     end
   end
 

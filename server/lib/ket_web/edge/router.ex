@@ -12,6 +12,7 @@ defmodule KetWeb.Edge.Router do
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
   alias KetWeb.Edge.{Computed, Envelope, Feedback, Flags, FlagStream, Hooks, OFREP}
+  alias KetWeb.Plugs.ClientIP
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -169,7 +170,7 @@ defmodule KetWeb.Edge.Router do
   end
 
   defp request(conn, endpoint, body, token, auth) do
-    ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+    ip = ClientIP.ip(conn)
 
     %{
       endpoint: endpoint,
@@ -180,7 +181,8 @@ defmodule KetWeb.Edge.Router do
       encoding: encoding(conn, endpoint),
       body: body,
       user_token: header(conn, "ket-user-token"),
-      region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
+      region: ClientIP.region(conn),
+      geo: ClientIP.geo(conn),
       user_agent: header(conn, "user-agent"),
       gpc: header(conn, "sec-gpc") == "1",
       origin: header(conn, "origin"),
@@ -251,7 +253,7 @@ defmodule KetWeb.Edge.Router do
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 
-  defp client_ip(conn), do: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+  defp client_ip(conn), do: ClientIP.ip(conn)
 
   defp json(conn, status, body) do
     conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
