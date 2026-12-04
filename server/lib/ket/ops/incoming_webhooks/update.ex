@@ -20,6 +20,7 @@ defmodule Ket.Ops.IncomingWebhooks.Update do
           description: %Schema{type: :string, maxLength: 1000},
           enabled: %Schema{type: :boolean},
           signature_header: %Schema{type: :string, maxLength: 100},
+          timestamp_header: %Schema{type: :string, maxLength: 100},
           secret: %Schema{
             type: :string,
             description: "a new secret; the old one stays valid for 24 h"
@@ -34,9 +35,9 @@ defmodule Ket.Ops.IncomingWebhooks.Update do
     name: "incoming_webhooks.update",
     summary: "Update an incoming webhook endpoint",
     description: """
-    Changes an incoming endpoint's name, description, enabled flag or signature_header; fields not passed are
-    kept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h more. The
-    scheme cannot change. A disabled endpoint answers 401 like an unknown one.
+    Changes an incoming endpoint's name, description, enabled flag, signature_header or timestamp_header; fields
+    not passed are kept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h
+    more. The scheme cannot change. A disabled endpoint answers 401 like an unknown one.
     """,
     permission: "pipelines:write",
     scope: :environment,

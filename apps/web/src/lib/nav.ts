@@ -14,6 +14,7 @@ import {
   Braces,
   Brain,
   Bug,
+  Cable,
   CalendarClock,
   ChartLine,
   ClipboardCheck,
@@ -338,6 +339,12 @@ const ALL_NAV: NavSection[] = [
         label: "nav.automation_settings",
         icon: Workflow,
         perm: "scripts:read",
+      },
+      {
+        to: "/settings/integrations",
+        label: "nav.integrations",
+        icon: Cable,
+        perm: "integrations:read",
       },
       {
         to: "/settings/revenue",

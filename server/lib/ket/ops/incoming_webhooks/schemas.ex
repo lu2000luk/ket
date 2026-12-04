@@ -10,6 +10,7 @@ defmodule Ket.Ops.IncomingWebhooks.Endpoint do
     :name,
     :scheme,
     :signature_header,
+    :timestamp_header,
     :description,
     :enabled,
     :allowed_cidrs,
@@ -45,7 +46,14 @@ defmodule Ket.Ops.IncomingWebhooks.Endpoint do
       signature_header: %Schema{
         type: :string,
         nullable: true,
-        description: "hmac: header with the hex signature (default x-signature)"
+        description:
+          "hmac: header with the hex signature (default x-signature); grafana: default x-grafana-alerting-signature"
+      },
+      timestamp_header: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "grafana: the timestamp header; when set the HMAC covers `<timestamp>:<body>` (±5 min)"
       },
       description: %Schema{type: :string, nullable: true},
       enabled: %Schema{type: :boolean},

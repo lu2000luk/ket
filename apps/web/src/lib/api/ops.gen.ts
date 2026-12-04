@@ -491,6 +491,21 @@ export const OPS = {
   "instance_settings.update": ["PATCH", "/orgs/{org_id}/admin/settings", "Store instance settings"],
   "instance.analytics_info": ["GET", "/orgs/{org_id}/instance/analytics", "The analytics backend: kind, version, capabilities, freeze"],
   "instance.restart": ["POST", "/orgs/{org_id}/admin/restart", "Restart every node of the instance"],
+  "integration_runs.list": ["GET", "/orgs/{org_id}/integrations/{id}/runs", "List an integration's runs"],
+  "integrations.backfill": ["POST", "/orgs/{org_id}/integrations/{id}/backfill", "Backfill an integration's history"],
+  "integrations.cancel_run": ["POST", "/orgs/{org_id}/integrations/runs/{run_id}/cancel", "Cancel an integration run"],
+  "integrations.check_now": ["POST", "/orgs/{org_id}/integrations/{id}/check", "Check an integration's health now"],
+  "integrations.create": ["POST", "/orgs/{org_id}/integrations", "Create an integration"],
+  "integrations.delete": ["DELETE", "/orgs/{org_id}/integrations/{id}", "Delete an integration"],
+  "integrations.get": ["GET", "/orgs/{org_id}/integrations/{id}", "Get an integration"],
+  "integrations.health": ["GET", "/orgs/{org_id}/integrations/health", "Integration health"],
+  "integrations.kinds": ["GET", "/orgs/{org_id}/integrations/kinds", "List integration kinds"],
+  "integrations.list": ["GET", "/orgs/{org_id}/integrations", "List integrations"],
+  "integrations.query": ["POST", "/orgs/{org_id}/integrations/{id}/query", "Query an integration data source"],
+  "integrations.rotate_inbound_secret": ["POST", "/orgs/{org_id}/integrations/{id}/inbound/rotate", "Rotate an integration's inbound secret"],
+  "integrations.sync_now": ["POST", "/orgs/{org_id}/integrations/{id}/sync", "Run an integration import now"],
+  "integrations.test": ["POST", "/orgs/{org_id}/integrations/test", "Test an integration"],
+  "integrations.update": ["PATCH", "/orgs/{org_id}/integrations/{id}", "Update an integration"],
   "issues.activities": ["GET", "/environments/{env_id}/issues/{id}/activities", "List a crash issue's activity"],
   "issues.bulk_update": ["POST", "/environments/{env_id}/issues/bulk-update", "Change many crash issues at once"],
   "issues.comment": ["POST", "/environments/{env_id}/issues/{id}/comments", "Comment on a crash issue"],
@@ -718,4 +733,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
