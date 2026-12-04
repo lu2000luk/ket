@@ -141,6 +141,26 @@ defmodule Ket.Telemetry do
       counter("ket.ingest.tail.slow_consumer.total",
         event_name: [:ket, :ingest, :tail, :slow_consumer]
       ),
+      # request analysis (13 §16.4): every tail decision by outcome and reason (no env label, see above)
+      counter("ket.trace.decisions.total",
+        event_name: [:ket, :trace, :decision],
+        tags: [:decision, :reason]
+      ),
+      # a kept trace the store did not write (13 §20.3): `wal` (the WAL above 50 %), `append` (the WAL refused it)
+      sum("ket.trace.write_dropped.total",
+        event_name: [:ket, :trace, :write_dropped],
+        measurement: :count,
+        tags: [:reason]
+      ),
+      # a kept trace past 256 KiB encoded, cut down to fit (13 §20.2)
+      counter("ket.trace.truncated.total", event_name: [:ket, :trace, :truncated]),
+      # a trace expression that failed or hit the step limit at runtime (13 §16.3)
+      counter("ket.trace.expr_errors.total", event_name: [:ket, :trace, :expr_error]),
+      # a `Forwarded`/`X-Forwarded-For` walk ended at an `unknown` or obfuscated node (12 §3.3)
+      counter("ket.proxy.unknown_client.total",
+        event_name: [:ket, :proxy, :unknown_client],
+        tags: [:header]
+      ),
       sum("ket.ingest.warnings.overflow.total",
         event_name: [:ket, :ingest, :warnings, :overflow],
         measurement: :count
@@ -186,6 +206,17 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :analytics, :frozen, :dropped],
         measurement: :rows,
         tags: [:table]
+      ),
+      # per-env OTLP export (12 §6.3): items sent and dropped per signal
+      sum("ket.otlp.export.sent.total",
+        event_name: [:ket, :otlp, :export, :sent],
+        measurement: :items,
+        tags: [:signal]
+      ),
+      sum("ket.otlp.export.dropped.total",
+        event_name: [:ket, :otlp, :export, :dropped],
+        measurement: :items,
+        tags: [:signal, :reason]
       ),
       # scripts (03)
       # durable hooks (03 §10.1): ket_scripts_hook_dropped_total{env}, spills and the hook WAL consumer's lag

@@ -76,8 +76,10 @@ defmodule Ket.Ops do
       Ket.Maintenance,
       Ket.OAuth,
       Ket.Op,
+      Ket.Otel,
       Ket.Pipelines,
       Ket.Policies,
+      Ket.Proxy,
       Ket.Query,
       Ket.Repo,
       Ket.Roles,
@@ -86,6 +88,8 @@ defmodule Ket.Ops do
       Ket.Revenue,
       Ket.Storage,
       Ket.Tenancy,
+      Ket.Trace,
+      Ket.Traces,
       Ket.Types.Icon,
       Ket.UserKV,
       Ket.Users,
@@ -213,6 +217,9 @@ defmodule Ket.Ops do
     Ket.Ops.Admin.AnalyticsInfo,
     Ket.Ops.Admin.Config,
     Ket.Ops.Admin.Health,
+    Ket.Ops.Admin.ProxyGet,
+    Ket.Ops.Admin.ProxyRefresh,
+    Ket.Ops.Admin.ProxyUpdate,
     Ket.Ops.Admin.Restart,
     Ket.Ops.Admin.SettingsGet,
     Ket.Ops.Admin.SettingsUpdate,
@@ -375,6 +382,13 @@ defmodule Ket.Ops do
     Ket.Ops.ConsentConfigs.Get,
     Ket.Ops.CrashSettings.Get,
     Ket.Ops.CrashSettings.Update,
+    Ket.Ops.OtelSettings.Get,
+    Ket.Ops.OtelSettings.Update,
+    Ket.Ops.Otel.LogsSearch,
+    Ket.Ops.Otel.MetricsNames,
+    Ket.Ops.Otel.MetricsQuery,
+    Ket.Ops.Otel.TracesGet,
+    Ket.Ops.Otel.TracesList,
     Ket.Ops.CrashAlertRules.Create,
     Ket.Ops.CrashAlertRules.Delete,
     Ket.Ops.CrashAlertRules.Deliveries,
@@ -409,6 +423,16 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.Views,
     Ket.Ops.Dashboards.ViewSave,
     Ket.Ops.Dashboards.Widgets,
+    Ket.Ops.RequestTraces.Get,
+    Ket.Ops.RequestTraces.GetInstance,
+    Ket.Ops.RequestTraces.InstanceGet,
+    Ket.Ops.RequestTraces.InstanceUpdate,
+    Ket.Ops.RequestTraces.List,
+    Ket.Ops.RequestTraces.ListInstance,
+    Ket.Ops.RequestTraces.SettingsGet,
+    Ket.Ops.RequestTraces.SettingsUpdate,
+    Ket.Ops.RequestTraces.Test,
+    Ket.Ops.RequestTraces.Variables,
     Ket.Ops.Reports.Create,
     Ket.Ops.Reports.Delete,
     Ket.Ops.Reports.Export,
@@ -893,6 +917,10 @@ defmodule Ket.Ops do
     do: {:error, Error.new(:not_found, "unknown op #{inspect(name)}")}
 
   defp execute(op, actor, params, opts) do
+    # the request trace's variables (13 §16.2): the first Op of a request names it
+    Ket.Trace.actor(actor, op.name)
+    Ket.Trace.vars(%{"request.route" => elem(op.http, 1)}, put_new: true)
+
     :telemetry.span([:ket, :op], %{op: op.name, actor_kind: actor.kind}, fn ->
       result =
         with :ok <- check_exposure(actor, op),
@@ -902,11 +930,17 @@ defmodule Ket.Ops do
              do: dispatch(op, actor, input, Keyword.put(opts, :nulls, nulls(params, input)))
 
       ok = match?({:ok, _}, result)
+      if ok, do: trace_env(params)
       # #146 keys.usage: every call over a key, allowed or not
       Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
       {result, %{op: op.name, actor_kind: actor.kind, ok: ok}}
     end)
   end
+
+  # an authorized call names the request's env (a session or an org key has no env of its own)
+  defp trace_env(%{"env_id" => env}), do: Ket.Trace.env(env)
+  defp trace_env(%{env_id: env}), do: Ket.Trace.env(env)
+  defp trace_env(_), do: :ok
 
   defp dispatch(%{risk: :read} = op, actor, input, opts), do: call(op, actor, input, opts)
 
@@ -1004,17 +1038,27 @@ defmodule Ket.Ops do
     end
   end
 
+  # 13 §15.2: `ops.authz` (target, permission, confirmation), `ops.run <op>` (app-DB queries inside as `db.query`)
+  # and `audit.write`
   defp call(op, actor, input, opts) do
+    with {:ok, target, actor} <-
+           Ket.Trace.span("ops.authz", fn -> authz(op, actor, input, opts) end),
+         opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
+         {:ok, result, changes} <-
+           Ket.Trace.span("ops.run " <> op.name, fn -> run_op(op, actor, input, opts) end),
+         :ok <-
+           Ket.Trace.span("audit.write", fn -> audit(op, actor, target, result, changes, opts) end) do
+      {:ok, result}
+    end
+  end
+
+  defp authz(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
          :ok <- maintenance(op, target),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target, input, opts),
-         opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
-         {:ok, result, changes} <- run_op(op, actor, input, opts),
-         :ok <- audit(op, actor, target, result, changes, opts) do
-      {:ok, result}
-    end
+         do: {:ok, target, actor}
   end
 
   # 13 §8.6: an Op whose instance or target environment is in maintenance answers 503, unless it is maintenance_ok

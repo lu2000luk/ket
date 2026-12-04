@@ -15,6 +15,7 @@ import {
   ToggleChip,
   useUrlFilter,
 } from "@/components/filter-bar";
+import { RequestTraceLink } from "@/components/requests/parts";
 import { Ago, Json, LogLines, Mono, StatusBadge, useBase } from "@/components/scripts/parts";
 import { Spans, TestResult } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
@@ -657,6 +658,11 @@ function InvocationDetail({
                 </div>
               ))}
             </dl>
+            {typeof inv.request_id === "string" && (
+              <div className="flex">
+                <RequestTraceLink requestId={inv.request_id} />
+              </div>
+            )}
             {inv.error && (
               <Section title={t("invocations.error")}>
                 <Json value={inv.error} className="border-destructive/40" />

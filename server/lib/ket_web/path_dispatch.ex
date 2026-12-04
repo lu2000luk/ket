@@ -1,19 +1,28 @@
 defmodule KetWeb.PathDispatch do
   @moduledoc """
-  The public listener's first plug (01 §2.3, OD-86): routes by path prefix before any session, CSRF or parser plug.
+  The public listener's first plug (01 §2.3, OD-86): resolves the client address (`KetWeb.Plugs.ClientIP`, 12 §3.2),
+  gives the request its `req_` id, response id headers and trace (`KetWeb.RequestId`, 13 §12), then routes by path
+  prefix before any session, CSRF or parser plug; after the answer the trace is decided (13 §16).
 
-  `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
+  A handler that raises a server error (status ≥ 500 by `Plug.Exception`) before its response started gets a `500
+  internal` problem with the request id headers instead of the listener's bare 500 (logged, the trace kept as an
+  error); after the response started, and for client errors (a body read that timed out, a bad request), the
+  exception goes on to Bandit as before.
+
+  `/i/ /f/ /c/ /ofrep/ /otlp/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
-  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
+  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
   """
   @behaviour Plug
+
+  require Logger
 
   alias Ket.Error
 
@@ -26,12 +35,15 @@ defmodule KetWeb.PathDispatch do
     OAuth,
     Objects,
     OpsRouter,
+    Plugs.ClientIP,
     Problem,
+    RequestId,
     Session,
-    Uploads
+    Uploads,
+    Whoami
   }
 
-  @edge ~w(i f c ofrep)
+  @edge ~w(i f c ofrep otlp)
   # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
   @registry ~w(consent-banner.json)
   @roles ~w(edge api ai)a
@@ -69,14 +81,51 @@ defmodule KetWeb.PathDispatch do
   @impl true
   def init(opts), do: Keyword.get(opts, :roles) || @roles
 
-  # maintenance mode first (13 §8.6, `KetWeb.MaintenanceGate`): free while nothing is in maintenance
+  # the client address, scheme and CDN geo of every path (12 §3.2), then the request id and trace; maintenance mode (13 §8.6) before any routing
   @impl true
   def call(conn, roles) do
-    case MaintenanceGate.check(conn) do
-      {:ok, conn} -> route(conn, roles)
-      {:error, e} -> Problem.send(conn, e)
+    conn = conn |> ClientIP.call([]) |> RequestId.start()
+
+    conn =
+      try do
+        case MaintenanceGate.check(conn) do
+          {:ok, conn} -> route(conn, roles)
+          {:error, e} -> Problem.send(conn, e)
+        end
+      catch
+        kind, reason -> crashed(conn, kind, reason, __STACKTRACE__)
+      end
+
+    RequestId.finish(conn)
+  end
+
+  defp crashed(conn, kind, reason, stack) do
+    status = if kind == :error, do: Plug.Exception.status(unwrap(reason))
+
+    if kind == :error and status >= 500 and not RequestId.response_started?() do
+      Logger.error(
+        "request #{RequestId.id(conn)} crashed: " <>
+          Exception.format(kind, unwrap(reason), unwrap_stack(reason, stack))
+      )
+
+      Ket.Trace.error(Exception.format_banner(kind, unwrap(reason)))
+      Problem.send(conn, Error.new(:internal, "internal error"))
+    else
+      # the trace still ends with this request (Bandit reuses the process), as the error it is
+      RequestId.finish(%{conn | status: status || conn.status})
+      :erlang.raise(kind, reason, stack)
     end
   end
+
+  defp unwrap(%Plug.Conn.WrapperError{reason: r}), do: r
+  defp unwrap(r), do: r
+
+  defp unwrap_stack(%Plug.Conn.WrapperError{stack: s}, _), do: s
+  defp unwrap_stack(_, s), do: s
+
+  # the proxy/CDN debug answer (12 §3.4): any member session or API key, on whichever role serves the API
+  defp route(%{method: "GET", path_info: ["_ket", "whoami"]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Whoami.call(conn) end)
 
   defp route(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
     do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
@@ -160,8 +209,11 @@ defmodule KetWeb.PathDispatch do
     end
   end
 
+  # 13 §15.1 `ket.route`: the prefix dispatch and role check; the handler's own spans follow it
   defp serve(conn, roles, role, fun) do
-    if role in roles,
+    served? = Ket.Trace.span("ket.route", %{"ket.role" => role}, fn -> role in roles end)
+
+    if served?,
       do: fun.(),
       else:
         Problem.send(

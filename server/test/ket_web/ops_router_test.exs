@@ -211,9 +211,13 @@ defmodule KetWeb.OpsRouterTest do
     assert %{"key" => "checkout", "project_id" => prj} = json(conn)
     assert prj == c.prj
 
+    # 13 §12.1: the audit row carries Ket's req_ id; the client's own id is echoed in x-request-id
+    assert "req_" <> _ = rid = header(conn, "ket-request-id")
+    assert header(conn, "x-request-id") == "req-create"
+
     assert Repo.exists?(
              from(a in "audit_entries",
-               where: a.request_id == "req-create" and a.op == "flags.create"
+               where: a.request_id == ^rid and a.op == "flags.create"
              )
            )
 
@@ -230,12 +234,14 @@ defmodule KetWeb.OpsRouterTest do
 
     assert conn.status == 400
     assert header(conn, "content-type") =~ "application/problem+json"
+    assert header(conn, "x-request-id") == "req-bad"
+    rid = header(conn, "ket-request-id")
 
     assert %{
              "type" => "urn:ket:error:invalid_input",
              "code" => "invalid_input",
              "status" => 400,
-             "request_id" => "req-bad",
+             "request_id" => ^rid,
              "details" => %{"errors" => [_ | _]}
            } = json(conn)
 
@@ -320,8 +326,11 @@ defmodule KetWeb.OpsRouterTest do
       assert bad.status == 400 and again.status == 400
       assert header(again, "idempotent-replayed") == "true"
       # the replayed problem names the retry, not the first request
-      assert %{"request_id" => "first"} = json(bad)
-      assert %{"request_id" => "retry", "code" => "invalid_input"} = json(again)
+      first = header(bad, "ket-request-id")
+      retry = header(again, "ket-request-id")
+      assert first != retry
+      assert %{"request_id" => ^first} = json(bad)
+      assert %{"request_id" => ^retry, "code" => "invalid_input"} = json(again)
     end
 
     test "a key over 255 bytes or not printable ASCII is refused", c do

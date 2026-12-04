@@ -244,7 +244,7 @@ defmodule KetWeb.AI.Proxy do
   defp admit(conn, %{req: %{op: :count_tokens}} = ctx), do: dispatch(conn, ctx)
 
   defp admit(conn, ctx) do
-    case Budgets.admit(ctx.snap, admission_facts(ctx)) do
+    case Ket.Trace.span("ai.budgets", fn -> Budgets.admit(ctx.snap, admission_facts(ctx)) end) do
       {:ok, adm} ->
         case downgrade(conn, ctx, adm) do
           {:ok, ctx} ->
@@ -253,7 +253,7 @@ defmodule KetWeb.AI.Proxy do
               |> put_headers(adm.headers)
               |> dispatch(%{ctx | adm: adm})
             after
-              Budgets.release(adm)
+              cleanup(adm)
             end
 
           {:error, e} ->
@@ -264,6 +264,12 @@ defmodule KetWeb.AI.Proxy do
       {:error, e, headers} ->
         fail(put_headers(conn, headers), ctx, e, 0)
     end
+  end
+
+  # 13 §15.1 `ai.cleanup`: after the answer (the client already has its last byte)
+  defp cleanup(adm) do
+    Ket.Trace.phase(:post_response)
+    Ket.Trace.span("ai.cleanup", fn -> Budgets.release(adm) end)
   end
 
   defp admission_facts(ctx) do
@@ -454,7 +460,7 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp prepare(conn, auth, format, raw, opts, cfg, rid) do
-    with {:ok, req} <- Formats.parse(format, raw, opts),
+    with {:ok, req} <- Ket.Trace.span("ai.parse", fn -> Formats.parse(format, raw, opts) end),
          # `plugins` (04 §25.2) is Ket's: read from chat bodies and never sent upstream as such
          {:ok, plugins, body} <-
            if(req.kind == :chat and req.op == :chat,
@@ -467,13 +473,15 @@ defmodule KetWeb.AI.Proxy do
          :ok <- vk_model(auth, requested),
          {:ok, req, prompt} <- route(snap, req, auth),
          {:ok, plan} <-
-           Router.plan(snap, %{
-             env_id: auth.env_id,
-             rid: rid,
-             req: req,
-             headers: conn.req_headers,
-             auth: auth
-           }),
+           Ket.Trace.span("ai.route", fn ->
+             Router.plan(snap, %{
+               env_id: auth.env_id,
+               rid: rid,
+               req: req,
+               headers: conn.req_headers,
+               auth: auth
+             })
+           end),
          # a preset or variant may have rewritten the body (04 §25.1)
          req = %{req | body: Map.get(plan, :body, req.body)},
          {:ok, req, plan} <- templating(snap, req, plan, auth, conn),
@@ -1448,6 +1456,7 @@ defmodule KetWeb.AI.Proxy do
   def observe_fields(conn, auth, req) do
     body = if is_map(req.body), do: req.body, else: %{}
     meta = if is_map(body["metadata"]), do: body["metadata"], else: %{}
+    {trace, span} = traceparent(AI.header(conn, "traceparent"))
 
     %{
       app_user_id: app_user_id(conn, auth, body),
@@ -1460,7 +1469,8 @@ defmodule KetWeb.AI.Proxy do
       message_id: message_id(AI.header(conn, "ket-message-id")),
       client: limit(AI.header(conn, "ket-client"), 64),
       app: app(conn),
-      trace_id: limit(AI.header(conn, "ket-trace-id"), 128),
+      trace_id: limit(AI.header(conn, "ket-trace-id"), 128) || trace,
+      span_id: span,
       properties: properties(AI.header(conn, "ket-properties"), meta),
       log_header: AI.header(conn, "ket-log"),
       consent_denied:
@@ -1469,6 +1479,23 @@ defmodule KetWeb.AI.Proxy do
         )
     }
   end
+
+  # 12 §6.2: the W3C `traceparent` of the caller's span (`00-<32 hex trace>-<16 hex span>-<flags>`), so the customer's
+  # OTel trace shows the AI call; `ket-trace-id` wins for the trace id
+  @doc false
+  def traceparent(
+        <<_v::binary-2, "-", trace::binary-32, "-", span::binary-16, "-", _::binary-2>> = tp
+      ) do
+    trace = String.downcase(trace)
+    span = String.downcase(span)
+
+    if tp =~ ~r/\A[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}\z/i and
+         trace != String.duplicate("0", 32) and span != String.duplicate("0", 16),
+       do: {trace, span},
+       else: {nil, nil}
+  end
+
+  def traceparent(_), do: {nil, nil}
 
   # 04 §25.4: OpenRouter's `usage: {include: true}`; always on for sk callers
   defp usage_include?(%{kind: :sk}, _req), do: true
@@ -1729,7 +1756,7 @@ defmodule KetWeb.AI.Proxy do
     }
 
   defp cached(conn, %{cache: %{read: true, key: key}} = ctx) do
-    case Cache.get(key, ctx.auth.env_id, ctx.requested) do
+    case Ket.Trace.span("ai.cache", fn -> cache_get(key, ctx) end) do
       nil ->
         Cache.count(ctx.auth.env_id, :miss)
         semantic(conn, ctx)
@@ -1746,6 +1773,18 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp cached(conn, ctx), do: semantic(conn, ctx)
+
+  defp cache_get(key, ctx) do
+    case Cache.get(key, ctx.auth.env_id, ctx.requested) do
+      nil ->
+        nil
+
+      value ->
+        Ket.Trace.cached()
+        Ket.Trace.cache_hit("ai_response")
+        value
+    end
+  end
 
   # after an exact miss: the semantic cache (04 §8.8); the vector is kept so the answer can be stored
   defp semantic(conn, %{semantic: %{partition: _} = plan} = ctx) do
@@ -1786,27 +1825,54 @@ defmodule KetWeb.AI.Proxy do
   defp attempt(conn, %{adapter: Custom} = ctx, n), do: custom_attempt(conn, ctx, n)
 
   defp attempt(conn, ctx, n) do
-    case ctx.adapter.build(ctx.target.provider, plugged(ctx, %{ctx.attempt | n: n}), ctx.req.raw) do
+    # 13 §15.1 `ai.credentials`: the provider key (vault unwrap, `ket.cached` on a DEK cache hit) and the request
+    built =
+      Ket.Trace.span("ai.credentials", fn ->
+        ctx.adapter.build(ctx.target.provider, plugged(ctx, %{ctx.attempt | n: n}), ctx.req.raw)
+      end)
+
+    case built do
       {:ok, upstream} -> open_upstream(conn, ctx, upstream, n)
       {:error, e} -> next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
     end
   end
 
+  # one `ai.upstream` client span per attempt (13 §15.1): connect, send and TTFB inside it (`Ket.AI.Relay`), then the
+  # body; a failed attempt ends its span before the next one starts
   defp open_upstream(conn, ctx, upstream, n) do
     hkey = Health.key(ctx.auth.env_id, ctx.target)
     t_sent = now_us()
     ttfb = max(min(ctx.cfg.ttfb_timeout_ms, ctx.deadline - now_ms()), 1)
 
+    span =
+      Ket.Trace.start_span(
+        "ai.upstream",
+        %{
+          "ket.attempt" => n,
+          "ket.provider" => ctx.target.provider.slug,
+          "gen_ai.request.model" => ctx.target.upstream_model
+        },
+        :client
+      )
+
     case Relay.open(upstream, ttfb_ms: ttfb) do
       {:ok, %{status: s} = r} when s in 200..299 ->
         Health.record(hkey, :ok, ttft_ms: div(now_us() - t_sent, 1000))
         Adapter.healed(ctx.target.provider, ctx.attempt)
-        deliver(conn, log_attempt(ctx, %{status: s}), r, n, t_sent)
+        conn = deliver(conn, log_attempt(ctx, %{status: s}), r, n, t_sent)
+        Ket.Trace.end_span(span, %{"http.response.status_code" => s})
+        conn
 
       {:ok, r} ->
+        Ket.Trace.end_span(span, %{
+          "http.response.status_code" => r.status,
+          error: "status #{r.status}"
+        })
+
         upstream_error(conn, ctx, r, n)
 
       {:error, reason} ->
+        Ket.Trace.end_span(span, error: inspect(reason))
         Health.record(hkey, :error)
         e = transport_error(ctx.target.provider, reason)
         next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
@@ -2576,6 +2642,8 @@ defmodule KetWeb.AI.Proxy do
 
     usage_fields = stream_usage(ctx, n, saved, exact, seen, scan.out_bytes)
     conn = stream_tail(%{acc | conn: conn}, ctx, n, status, seen, usage_fields)
+    # the client has its last byte (or is gone): what follows is post-response work (13 §15.1)
+    Ket.Trace.phase(:post_response)
 
     emit(
       ctx,
@@ -2744,7 +2812,25 @@ defmodule KetWeb.AI.Proxy do
     do: {:upstream_error, mid_stream_error(acc, ctx, reason)}
 
   # the capture keeps the upstream bytes (the egress format the row names)
-  defp relay({:data, bin}, %{tr: nil} = acc, ctx) do
+  defp relay({:data, _bin} = data, acc, ctx) do
+    {acc, gap} = chunk_gap(acc)
+
+    # 13 §15.3: every upstream chunk adds to one `ai.stream` aggregate (count, bytes, longest gap); after a drained
+    # client abort the chunks are `ai.drain` (post-response)
+    name = if acc.gone_at, do: "ai.drain", else: "ai.stream"
+    Ket.Trace.aggregate(name, 1, gap, gap, %{"ket.bytes" => byte_size(elem(data, 1))})
+    relay_data(data, acc, ctx)
+  end
+
+  defp relay(:ping, %{hold: true} = acc, _ctx), do: {:cont, acc}
+  defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
+
+  defp chunk_gap(acc) do
+    now = System.monotonic_time(:nanosecond)
+    {Map.put(acc, :t_chunk, now), now - (acc[:t_chunk] || now)}
+  end
+
+  defp relay_data({:data, bin}, %{tr: nil} = acc, ctx) do
     {out, report} = CacheReport.Stream.feed(acc.report, bin)
     scan = Scan.feed(acc.scan, bin, now_us())
 
@@ -2763,7 +2849,7 @@ defmodule KetWeb.AI.Proxy do
     if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write_out(acc, out, ctx)
   end
 
-  defp relay({:data, bin}, acc, ctx) do
+  defp relay_data({:data, bin}, acc, ctx) do
     {out, tr} = TStream.feed(acc.tr, bin)
     {out, report} = CacheReport.Stream.feed(acc.report, IO.iodata_to_binary(out))
     scan = Scan.feed(acc.scan, bin, now_us())
@@ -2783,9 +2869,6 @@ defmodule KetWeb.AI.Proxy do
 
     if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write_out(acc, out, ctx)
   end
-
-  defp relay(:ping, %{hold: true} = acc, _ctx), do: {:cont, acc}
-  defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
 
   defp collect(%{buf: buf, size: size, limit: limit} = acc, bin) when is_list(buf) do
     size = size + byte_size(bin)
@@ -2830,10 +2913,13 @@ defmodule KetWeb.AI.Proxy do
 
   # a translated chunk may hold no complete event yet
   defp write(%{gone_at: nil} = acc, data, ctx) do
-    if IO.iodata_length(data) == 0 do
+    size = IO.iodata_length(data)
+
+    if size == 0 do
       {:cont, acc}
     else
-      case chunk(acc.conn, data) do
+      # 13 §15.1 `ai.forward`: one aggregate over the writes to the client
+      case forward(acc.conn, data, size) do
         {:ok, conn} -> {:cont, %{acc | conn: conn}}
         {:error, _} -> gone(acc, ctx)
       end
@@ -2845,6 +2931,12 @@ defmodule KetWeb.AI.Proxy do
       do: {:halt, %{acc | action: :drain_cut}},
       else: {:cont, acc}
   end
+
+  defp forward(conn, data, size),
+    do:
+      Ket.Trace.aggregate_time("ai.forward", 1, %{"ket.bytes" => size}, fn ->
+        chunk(conn, data)
+      end)
 
   # the held partial line of the usage rewriter, at upstream end of stream
   defp flush_report(acc, ctx) do
@@ -2917,9 +3009,16 @@ defmodule KetWeb.AI.Proxy do
     do: Enum.reduce(headers, conn, fn {k, v}, conn -> put_resp_header(conn, k, v) end)
 
   defp gone(acc, ctx) do
+    Ket.Trace.vars(%{"response.client_aborted" => true})
+
     case AbortPolicy.decide(ctx.abort, ctx.target.on_client_abort, fn -> abort_vars(acc, ctx) end) do
-      :drain -> {:cont, %{acc | gone_at: now_ms(), action: :drain}}
-      :cancel -> {:halt, %{acc | gone_at: now_ms(), action: :cancel}}
+      :drain ->
+        # the client is gone: the drained rest of the stream is post-response work (13 §15.1 `ai.drain`)
+        Ket.Trace.phase(:post_response)
+        {:cont, %{acc | gone_at: now_ms(), action: :drain}}
+
+      :cancel ->
+        {:halt, %{acc | gone_at: now_ms(), action: :cancel}}
     end
   end
 
@@ -3692,6 +3791,37 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp emit(ctx, n, fields, t_end, overhead_us) do
+    trace_vars(ctx, n, fields)
+    # a whole answer is out once its response started: observing is post-response work (13 §15.1)
+    if KetWeb.RequestId.response_started?(), do: Ket.Trace.phase(:post_response)
+    Ket.Trace.span("ai.observe", fn -> do_emit(ctx, n, fields, t_end, overhead_us) end)
+  end
+
+  # the 13 §16.2 `ai.*` variables of the request's trace
+  defp trace_vars(ctx, n, fields) do
+    u = if is_map(fields[:usage]), do: fields[:usage], else: %{}
+
+    Ket.Trace.vars(%{
+      "ai.model" => ctx.requested,
+      "ai.alias" => ctx.plan[:model],
+      "ai.provider" => ctx.target.provider.slug,
+      "ai.upstream_model" => ctx.target.upstream_model,
+      "ai.cache" => cache_var(cache_status(ctx)),
+      "ai.attempts" => n,
+      "ai.input_tokens" => u[:input],
+      "ai.output_tokens" => u[:output],
+      "ai.cost_micros" => fields[:cost_micros],
+      "ai.ttft_ms" => fields[:first_token_at] && div(fields[:first_token_at] - ctx.t0, 1000)
+    })
+  rescue
+    # the variables are best effort: a ctx without a target (an early failure) names fewer
+    _ -> :ok
+  end
+
+  defp cache_var(:none), do: "bypass"
+  defp cache_var(s), do: Atom.to_string(s)
+
+  defp do_emit(ctx, n, fields, t_end, overhead_us) do
     Budgets.settle(ctx.adm, Observe.tokens(fields[:usage]))
     conv = ctx.plan[:conversation]
 

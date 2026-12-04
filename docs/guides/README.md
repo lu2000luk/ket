@@ -2,6 +2,7 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 
 - [Self-hosting Ket](self-hosting/README.md): backends, ket-setup, binaries, `ket migrate`
 - [Operating Ket](operations.md)
+- [Running behind a reverse proxy or CDN](reverse-proxy.md): trusted proxies, CDN presets, geo headers, `whoami`
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
 - [Connecting app databases](connectors.md)
 - [Integrations](integrations/README.md): chat apps, incident tools, env overrides, health, inbound endpoints
@@ -14,3 +15,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Custom views](custom-views.md): the Overview and area views, layouts, pins, private dashboards
 - [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
 - [Query builder and agent help](query-builder.md)
+- [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking

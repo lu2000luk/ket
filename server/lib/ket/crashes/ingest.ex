@@ -555,7 +555,8 @@ defmodule Ket.Crashes.Ingest do
       properties: Jason.encode!(e["tags"]),
       received_at: dt(received_at),
       retention_days: retention_days(auth.env_id),
-      identity_verified: bit(verified?)
+      identity_verified: bit(verified?),
+      trace_id: trace_id(contexts)
     }
 
     {:crash_raw,
@@ -575,6 +576,14 @@ defmodule Ket.Crashes.Ingest do
       _ -> ""
     end
   end
+
+  # 12 §6.2: the OTel trace of the crash (Sentry `contexts.trace.trace_id`), lowercase hex like `otel_spans`
+  defp trace_id(%{"trace" => %{"trace_id" => id}}) when is_binary(id) and byte_size(id) == 32 do
+    id = String.downcase(id)
+    if id =~ ~r/\A[0-9a-f]{32}\z/ and id != String.duplicate("0", 32), do: id, else: ""
+  end
+
+  defp trace_id(_contexts), do: ""
 
   defp user_id(_env_id, nil, nil), do: <<0::128>>
 

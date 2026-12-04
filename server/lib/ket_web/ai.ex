@@ -50,17 +50,19 @@ defmodule KetWeb.AI do
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
                    "ket-translation, ket-timeout-ms, ket-consent, x-ket-consent, x-session-id, ket-on-client-abort, " <>
-                   "if-none-match, ket-app, http-referer, x-title, range, ket-cache-key, ket-store-conversation"
+                   "if-none-match, ket-app, http-referer, x-title, range, ket-cache-key, ket-store-conversation, " <>
+                   "x-request-id, traceparent, tracestate, ket-trace"
   @expose_headers "ket-request-id, ket-message-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, " <>
                     "ket-route-reason, ket-estimated, ket-cache, ket-warning, ket-healed, x-ket-dropped-params, x-ket-clamped-params, " <>
-                    "ket-conversation-id, " <>
+                    "ket-conversation-id, x-request-id, traceresponse, " <>
                     "retry-after, server-timing, etag, ratelimit-limit, ratelimit-remaining, ratelimit-reset, " <>
                     "content-range, accept-ranges"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
   def call(conn) do
-    rid = Ket.ID.generate("air")
+    # the request's `req_` value with the `air` prefix (13 §12.1)
+    rid = KetWeb.RequestId.ai_id(conn)
     conn = conn |> fetch_query_params() |> cors() |> put_resp_header("ket-request-id", rid)
 
     dispatch(route(conn.method, conn.path_info, conn.query_params), conn, rid)
@@ -204,10 +206,14 @@ defmodule KetWeb.AI do
   defp gemini_action(_model, _action, _q),
     do: {:error, :gm_gen, Error.new(:not_found, "no such route")}
 
+  # 13 §15.1: `ai.auth` (key and vk origin), then the handler as `ai.handle`, linked to its AI request record
   defp with_auth(conn, format, rid, fun) do
-    with {:ok, auth} <- authenticate(conn),
+    with {:ok, auth} <- Ket.Trace.span("ai.auth", fn -> authenticate(conn) end),
          {:ok, conn, auth} <- browser(conn, auth) do
-      fun.(conn, auth)
+      Ket.Trace.span("ai.handle", fn ->
+        Ket.Trace.link("ai_request", rid)
+        fun.(conn, auth)
+      end)
     else
       {:error, e} -> error(conn, format, e, rid)
     end

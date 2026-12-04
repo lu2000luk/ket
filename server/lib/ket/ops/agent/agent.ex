@@ -44,6 +44,11 @@ defmodule Ket.Ops.Agent.Schemas do
             "what a waiting run waits on: {turn, calls: [{call_id, tool, op, input, risk}], ask}"
         },
         error: %Schema{type: :object, nullable: true, additionalProperties: true},
+        request_id: %Schema{
+          type: :string,
+          nullable: true,
+          description: "`req_...` of the request that started the run (its kept request trace)"
+        },
         inserted_at: %Schema{type: :string, format: :"date-time"},
         updated_at: %Schema{type: :string, format: :"date-time"},
         completed_at: %Schema{type: :string, format: :"date-time", nullable: true}
@@ -137,6 +142,7 @@ defmodule Ket.Ops.Agent.Schemas do
       shared: r.shared,
       pending: r.pending,
       error: r.error,
+      request_id: Map.get(r, :request_id),
       inserted_at: r.inserted_at,
       updated_at: r.updated_at,
       completed_at: r.completed_at

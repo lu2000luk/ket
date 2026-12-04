@@ -48,6 +48,7 @@ defmodule Ket.Integrations do
       Kind,
       Kinds,
       Kinds.BackupTargets,
+      Kinds.Otlp,
       Run,
       Schema,
       Jobs.Health,

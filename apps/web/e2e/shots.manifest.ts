@@ -18,7 +18,9 @@ import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
 import { insightShots } from "./shots.insights";
 import { INTEGRATION_SHOTS } from "./shots.integrations";
+import { OTEL_SHOTS } from "./shots.otel";
 import { reportShots } from "./shots.reports";
+import { REQUEST_SHOTS } from "./shots.requests";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
 import { shareShots } from "./shots.shares";
@@ -731,6 +733,8 @@ export const SHOTS: Shot[] = [
   ...HELPER_SHOTS,
   ...GIT_SHOTS,
   ...ICON_SHOTS,
+  ...OTEL_SHOTS,
+  ...REQUEST_SHOTS,
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],

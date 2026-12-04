@@ -7,8 +7,8 @@ defmodule Ket.Ops.Dashboards.Runner do
   variables (`range`, `date_from`/`date_to`, `interval`, `filters`, `params`; a tile's `lock` wins):
 
     * `insight`, `stat`, `view` tiles: a saved AST insight → `insights.query` with the variables applied, a saved
-      SQL insight → `insights.run` with the range as `{date_from}`/`{date_to}`; `query` tiles the same inline
-      (`sql.query` for SQL). `text` and `action` tiles have no data.
+      SQL insight → `insights.run` with the range as `{date_from}`/`{date_to}`, a saved `otel_metric` insight →
+      `otel_metrics.query` over the window; `query` tiles the same inline (`sql.query` for SQL). `text` and `action` tiles have no data.
     * `widget` tiles: the catalog's calls (`widget_calls/4`). Every `web.*` widget and web KPI asks
       `insights.web` for the `sections` it draws; all of them merge into one call (sections joined, the largest
       `limit`, `compare` when any KPI wants it), so a whole web view is one `insights.web` call.
@@ -200,6 +200,14 @@ defmodule Ket.Ops.Dashboards.Runner do
      ]}
   end
 
+  def tile_calls(
+        %{"type" => "query", "query" => %{"kind" => "otel_metric"} = q} = tile,
+        vars,
+        target,
+        now
+      ),
+      do: {:ok, [{"otel_metrics.query", metric_input(q, window(vars, tile, now), target)}]}
+
   def tile_calls(%{"type" => "query", "query" => %{} = q} = tile, vars, target, now),
     do: {:ok, [{"insights.query", ast(q, window(vars, tile, now), vars, target)}]}
 
@@ -229,8 +237,23 @@ defmodule Ket.Ops.Dashboards.Runner do
     ]
   end
 
+  defp insight_calls(%{query: %{"kind" => "otel_metric"} = q}, tile, vars, target, now),
+    do: [{"otel_metrics.query", metric_input(q, window(vars, tile, now), target)}]
+
   defp insight_calls(ins, tile, vars, target, now),
     do: [{"insights.query", ast(ins.query, window(vars, tile, now), vars, target)}]
+
+  # an `otel_metric` insight (12 §6.4): its metric query over the tile's window, in a bucket size metrics take
+  defp metric_input(q, w, target) do
+    q
+    |> Map.take(~w(name aggregation group_by filters))
+    |> Map.merge(%{
+      "env_id" => target.env_id,
+      "from" => w.from,
+      "to" => w.to,
+      "interval" => if(w.interval in ~w(minute hour day), do: w.interval, else: "day")
+    })
+  end
 
   defp ast(query, w, vars, target) do
     q = Map.delete(query, "viz")

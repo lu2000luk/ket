@@ -13,6 +13,9 @@ config :ket, Ket.Repo.Lite,
   migration_primary_key: [type: :binary, null: false],
   migration_timestamps: [type: :utc_datetime_usec]
 
+# every log line of a public request carries its req_ id (13 §12.1)
+config :logger, :default_formatter, metadata: [:request_id]
+
 # os_mon only for disksup (the WAL free-disk gate, Ket.Ingest.WAL.Log)
 config :os_mon, start_cpu_sup: false, start_memsup: false
 

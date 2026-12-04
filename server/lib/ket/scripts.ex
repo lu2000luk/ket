@@ -48,11 +48,13 @@ defmodule Ket.Scripts do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Otel,
       Ket.Repo,
       Ket.Secrets,
       Ket.Shard,
       Ket.Storage,
       Ket.Tenancy,
+      Ket.Trace,
       Ket.Types.JSON,
       Ket.UserKV,
       Ket.Webhooks

@@ -1,0 +1,371 @@
+// One kept request (13 §19 `/requests/$requestId`, `/admin/requests/$requestId`): the facts header with one chip per
+// linked record the viewer may open, the flamegraph (or the #237 waterfall) with the critical path, cached and
+// post-response marks and a span drawer, and the follow-up work that ran after the request.
+import { Link } from "@tanstack/react-router";
+import { ClipboardCopy } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Ago, Mono } from "@/components/ai-obs/parts";
+import { useUrlFilter } from "@/components/filter-bar";
+import { HATCH, Waterfall, type WaterfallDecor } from "@/components/otel/waterfall";
+import { Page, PageHeader, Panel, Section } from "@/components/page";
+import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { MenuItem } from "@/components/ui/menu";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { type OpName, useApi, useOpQuery } from "@/lib/api";
+import { formatNumber, t } from "@/lib/i18n";
+import type { Trace } from "@/lib/otel";
+import {
+  asOtelSpans,
+  criticalPath,
+  fmtUs,
+  type RequestTraceDetail,
+  responseEnd,
+  spanLink,
+  statusTone,
+} from "@/lib/requests";
+import { toast } from "@/lib/toast";
+import { Flamegraph } from "./flamegraph";
+import { FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5" data-copy-row>
+      <dt className="truncate text-meta text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-body">{children ?? "—"}</dd>
+    </div>
+  );
+}
+
+const dash = <span className="text-muted-foreground">—</span>;
+
+function Legend() {
+  const sw = "inline-block h-2.5 w-4 shrink-0 rounded-[2px]";
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden className={sw} style={{ background: "var(--brand)" }} />
+        {t("reqtrace.critical_path")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          aria-hidden
+          className={sw}
+          style={{ background: "color-mix(in oklch, var(--brand) 38%, var(--card))" }}
+        />
+        {t("reqtrace.cached")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          aria-hidden
+          className={sw}
+          style={{
+            backgroundColor: "var(--gray-400)",
+            backgroundImage: HATCH,
+          }}
+        />
+        {t("reqtrace.after_response")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden className="h-3 border-foreground/60 border-s border-dashed" />
+        {t("reqtrace.response_sent")}
+      </span>
+    </div>
+  );
+}
+
+export function RequestDetailPage({
+  op,
+  input,
+  id,
+  base,
+  listHref,
+  userHref,
+}: {
+  op: Extract<OpName, "request_traces.get" | "request_traces.get_instance">;
+  input: Record<string, unknown>;
+  id: string;
+  /** `/org/project/env` for link chips and invocations; null on the instance pages (env-less requests) */
+  base: string | null;
+  listHref: string;
+  userHref: ((userId: string) => string) | null;
+}) {
+  const api = useApi();
+  const [view, setView] = useUrlFilter("view");
+  const q = useOpQuery<RequestTraceDetail>(
+    op,
+    { ...input, id },
+    { retry: (n, e) => !notKept(e) && n < 2 },
+  );
+  const [selected, setSelected] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const d = q.data;
+  const critical = useMemo(() => (d ? criticalPath(d.spans) : new Set<string>()), [d]);
+  const linked = useMemo(
+    () =>
+      new Set((d?.spans ?? []).filter((s) => spanLink(s, d?.links ?? [])).map((s) => s.span_id)),
+    [d],
+  );
+  const order = useMemo(() => {
+    if (!d) return [];
+    // tree order (the flamegraph's and the waterfall's j/k order)
+    const kids = new Map<string | null, typeof d.spans>();
+    for (const s of d.spans) kids.set(s.parent_span_id, [...(kids.get(s.parent_span_id) ?? []), s]);
+    const ids = new Set(d.spans.map((s) => s.span_id));
+    const out: typeof d.spans = [];
+    const walk = (s: (typeof d.spans)[number]) => {
+      out.push(s);
+      for (const c of (kids.get(s.span_id) ?? []).sort((a, b) => a.start_us - b.start_us)) walk(c);
+    };
+    for (const r of d.spans.filter((s) => !s.parent_span_id || !ids.has(s.parent_span_id))) walk(r);
+    return out;
+  }, [d]);
+
+  if (q.isError) {
+    if (notKept(q.error))
+      return (
+        <Page>
+          <EmptyState
+            variant="no-results"
+            title={t("reqtrace.missing")}
+            action={
+              <Button variant="outline" render={<Link to={listHref as "/"} />}>
+                {t("reqtrace.all")}
+              </Button>
+            }
+          />
+        </Page>
+      );
+    return <QueryError error={q.error} retry={() => q.refetch()} />;
+  }
+  if (!d) return <PageSkeleton />;
+  const tr = d.trace;
+  const endUs = responseEnd(d.spans, tr);
+  const root = d.spans.find((s) => !s.parent_span_id) ?? d.spans[0];
+  const truncated = root?.attributes["ket.truncated"] === true;
+  const followUp = d.invocations.filter((i) => i.follow_up);
+  const at = open ? order.findIndex((s) => s.span_id === open) : -1;
+  const openSpan = (sid: string) => {
+    setSelected(sid);
+    setOpen(sid);
+  };
+
+  const otel: Trace = {
+    trace_id: tr.trace_id,
+    start: tr.ts,
+    duration_ms: tr.duration_us / 1000,
+    span_count: tr.span_count,
+    error_count: tr.error_count,
+    services: ["ket"],
+    spans: asOtelSpans(d.spans, tr.ts),
+    truncated: false,
+    ai_requests: null,
+    crashes: null,
+  };
+  const byId = new Map(d.spans.map((s) => [s.span_id, s]));
+  const decor: WaterfallDecor = {
+    legend: false,
+    color: (s) => (critical.has(s.span_id) ? "var(--brand)" : "var(--gray-600)"),
+    faded: (s) => !!byId.get(s.span_id)?.cached,
+    hatched: (s) => byId.get(s.span_id)?.phase === "post_response",
+    badges: (s) => {
+      const r = byId.get(s.span_id);
+      return (
+        <>
+          {r?.cached && (
+            <span className="shrink-0 rounded-sm bg-muted px-1 text-micro text-muted-foreground">
+              {t("reqtrace.cached")}
+            </span>
+          )}
+        </>
+      );
+    },
+    marker: { ns: endUs * 1000, label: t("reqtrace.response_sent") },
+    onOpen: openSpan,
+  };
+
+  const copyTree = async () => {
+    try {
+      const r = await api.op<RequestTraceDetail>(op, { ...input, id, format: "tree" });
+      await navigator.clipboard.writeText(r.tree ?? "");
+      toast.success(t("reqtrace.tree_copied"));
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+
+  return (
+    <Page>
+      <PageHeader
+        breadcrumb={[
+          { label: t("reqtrace.title"), href: listHref },
+          { label: tr.request_id.slice(0, 16) },
+        ]}
+        title={
+          <span>
+            <span className="text-muted-foreground">{tr.method}</span> {tr.op ?? tr.route}
+          </span>
+        }
+        description={<Mono>{tr.request_id}</Mono>}
+        meta={
+          <>
+            <StatusBadge tone={statusTone(tr.status)} label={String(tr.status)} />
+            <span className="tabular-nums">{fmtUs(tr.duration_us)}</span>
+            <span>{keepLabel(tr.keep_reason)}</span>
+            <Ago iso={tr.ts} />
+          </>
+        }
+        overflow={
+          <MenuItem onClick={() => void copyTree()}>
+            <ClipboardCopy aria-hidden />
+            {t("reqtrace.copy_tree")}
+          </MenuItem>
+        }
+      >
+        <div className="pt-2">
+          <LinkChips links={d.links} base={base} requestId={tr.request_id} />
+        </div>
+      </PageHeader>
+      {(tr.partial || truncated) && (
+        <Alert variant="info">
+          <AlertDescription>
+            {tr.partial ? t("reqtrace.partial") : t("reqtrace.truncated")}
+          </AlertDescription>
+        </Alert>
+      )}
+      <Panel className="px-4 py-3">
+        <dl className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-3">
+          <Fact label={t("reqtrace.duration")}>
+            <span className="tabular-nums">{fmtUs(tr.duration_us)}</span>
+          </Fact>
+          <Fact label={t("reqtrace.ttfb")}>
+            <span className="tabular-nums">{fmtUs(tr.ttfb_us)}</span>
+          </Fact>
+          <Fact label={t("reqtrace.post")}>
+            <span className="tabular-nums">{tr.post_us > 0 ? fmtUs(tr.post_us) : "—"}</span>
+          </Fact>
+          <Fact label={t("reqtrace.type")}>{tr.type}</Fact>
+          <Fact label={t("reqtrace.route")}>
+            <span title={tr.route}>{tr.route}</span>
+          </Fact>
+          <Fact label={t("reqtrace.user")}>
+            {tr.user_id ? (
+              userHref ? (
+                <Link
+                  to={userHref(tr.user_id) as "/"}
+                  className="font-mono text-mono underline-offset-2 hover:underline"
+                >
+                  {tr.user_id}
+                </Link>
+              ) : (
+                <span className="font-mono text-mono">{tr.user_id}</span>
+              )
+            ) : (
+              dash
+            )}
+          </Fact>
+          <Fact label={t("reqtrace.key")}>
+            {tr.key_id ? <span className="font-mono text-mono">{tr.key_id}</span> : dash}
+          </Fact>
+          <Fact label={t("reqtrace.model")}>
+            {tr.model ? (
+              <span title={[tr.model, tr.provider].filter(Boolean).join(" · ")}>
+                {tr.model}
+                {tr.provider && <span className="text-muted-foreground"> · {tr.provider}</span>}
+              </span>
+            ) : (
+              dash
+            )}
+          </Fact>
+          <Fact label={t("reqtrace.node")}>{tr.node || dash}</Fact>
+          <Fact label={t("reqtrace.keep_reason")}>{keepLabel(tr.keep_reason)}</Fact>
+          <Fact label={t("reqtrace.spans")}>
+            <span className="tabular-nums">
+              {formatNumber(tr.span_count)}
+              {tr.error_count > 0 && (
+                <span className="text-destructive-foreground">
+                  {" "}
+                  · {t("otel.n_errors", { n: formatNumber(tr.error_count) })}
+                </span>
+              )}
+            </span>
+          </Fact>
+          {tr.error_code && (
+            <Fact label={t("reqtrace.error_code")}>
+              <span className="font-mono text-destructive-foreground text-mono">
+                {tr.error_code}
+              </span>
+            </Fact>
+          )}
+          {tr.client_request_id && (
+            <Fact label={t("reqtrace.client_id")}>
+              <span className="font-mono text-mono" title={tr.client_request_id}>
+                {tr.client_request_id}
+              </span>
+            </Fact>
+          )}
+          {tr.country && (
+            <Fact label={t("reqtrace.location")}>
+              {[tr.city, tr.region, tr.country].filter(Boolean).join(", ")}
+            </Fact>
+          )}
+          {tr.cache_hits.length > 0 && (
+            <Fact label={t("reqtrace.cache_hits")}>
+              <span title={tr.cache_hits.join(", ")}>{tr.cache_hits.join(", ")}</span>
+            </Fact>
+          )}
+        </dl>
+      </Panel>
+      <section className="flex min-w-0 flex-col gap-3" aria-label={t("reqtrace.spans")}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <SegmentedControl role="group" aria-label={t("reqtrace.view")}>
+            {(["flame", "waterfall"] as const).map((v) => {
+              const on = (view ?? "flame") === v;
+              return (
+                <SegmentedControlItem
+                  key={v}
+                  aria-pressed={on}
+                  data-pressed={on ? "" : undefined}
+                  onClick={() => setView(v === "flame" ? undefined : v)}
+                >
+                  {v === "flame" ? t("reqtrace.flamegraph") : t("otel.waterfall")}
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+          <Legend />
+        </div>
+        {view === "waterfall" ? (
+          <Waterfall trace={otel} decor={decor} />
+        ) : (
+          <Flamegraph
+            spans={d.spans}
+            critical={critical}
+            responseEndUs={endUs}
+            selected={selected}
+            onSelect={setSelected}
+            onOpen={openSpan}
+            linked={linked}
+          />
+        )}
+      </section>
+      {followUp.length > 0 && (
+        <Section title={t("reqtrace.follow_up")}>
+          <FollowUp items={followUp} base={base} />
+        </Section>
+      )}
+      <RequestSpanDrawer
+        span={open ? byId.get(open) : undefined}
+        detail={d}
+        base={base}
+        onClose={() => setOpen(null)}
+        onPrev={at > 0 ? () => openSpan(order[at - 1].span_id) : undefined}
+        onNext={
+          at >= 0 && at < order.length - 1 ? () => openSpan(order[at + 1].span_id) : undefined
+        }
+      />
+    </Page>
+  );
+}

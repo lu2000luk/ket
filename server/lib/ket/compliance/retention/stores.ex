@@ -35,7 +35,9 @@ defmodule Ket.Compliance.Retention.Stores do
     "feedback" => [{"feedback", "ts"}],
     "ai_requests" => [{"ai_requests", "ts"}],
     "flag_exposures" => [{"flag_exposures", {:date, "day"}}],
-    "script_invocations" => [{"script_invocations", "ts"}]
+    "script_invocations" => [{"script_invocations", "ts"}],
+    "otel" => [{"otel_spans", "ts"}, {"otel_logs", "ts"}, {"otel_traces", {:date, "day"}}],
+    "otel_metrics" => [{"otel_metrics", "ts"}]
   }
 
   # per-user rollups of `events` (AggregatingMergeTree: no TTL possible) => their merge key; a row goes when the

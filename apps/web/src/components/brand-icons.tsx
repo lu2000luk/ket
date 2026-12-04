@@ -291,6 +291,7 @@ export function kindIcon(value: string): ReactNode {
     hmac: Fingerprint,
     bearer: KeyRound,
     grafana: Activity,
+    otlp: Activity,
     cap: ShieldCheck,
     // ops alert channels (12 §4.3)
     ntfy: Bell,

@@ -36,6 +36,8 @@ defmodule Ket.AI.Relay do
       key = {String.to_existing_atom(uri.scheme), uri.host, uri.port}
       path = (uri.path || "/") <> if(uri.query, do: "?" <> uri.query, else: "")
 
+      req = with_traceparent(req)
+
       # a pooled connection skipped the address check, so a request barred from private networks dials fresh
       case pooled(req, key) do
         {:ok, conn} -> reuse(conn, uri, key, req, path, deadline)
@@ -44,11 +46,26 @@ defmodule Ket.AI.Relay do
     end
   end
 
+  # 13 §12.2: the provider sees the request's trace and the attempt's span (a caller's own traceparent stays)
+  defp with_traceparent(req) do
+    case Ket.Trace.traceparent() do
+      nil ->
+        req
+
+      tp ->
+        if List.keymember?(req.headers, "traceparent", 0),
+          do: req,
+          else: %{req | headers: req.headers ++ [{"traceparent", tp}]}
+    end
+  end
+
   defp pooled(req, key),
     do: if(Map.get(req, :allow_private, true), do: Conns.checkout(key), else: :none)
 
   # a reused connection the provider closed meanwhile is retried once on a fresh one
   defp reuse(conn, uri, key, req, path, deadline) do
+    Ket.Trace.span("net.connect", %{"net.reused" => true}, fn -> :ok end)
+
     case start(conn, key, req, path, deadline) do
       {:error, {:closed, _}} -> fresh(uri, key, req, path, deadline)
       other -> other
@@ -67,17 +84,24 @@ defmodule Ket.AI.Relay do
         transport_opts: [timeout: min(@connect_ms, max(deadline - now(), 1))]
       ]
 
-      case Mint.HTTP1.connect(elem(key, 0), ip, uri.port, opts) do
+      connect = fn -> Mint.HTTP1.connect(elem(key, 0), ip, uri.port, opts) end
+
+      case Ket.Trace.span("net.connect", %{"server.address" => uri.host}, connect) do
         {:ok, conn} -> start(conn, key, req, path, deadline)
         {:error, e} -> {:error, {:connect, reason(e)}}
       end
     end
   end
 
+  # 13 §15.1: `http.send` (request out) and `http.ttfb` (sent → status line and headers)
   defp start(conn, key, req, path, deadline) do
-    case Mint.HTTP1.request(conn, req.method, path, req.headers, req.body) do
+    send = fn -> Mint.HTTP1.request(conn, req.method, path, req.headers, req.body) end
+
+    case Ket.Trace.span("http.send", send) do
       {:ok, conn, ref} ->
-        head(%__MODULE__{conn: conn, ref: ref, key: key}, deadline)
+        Ket.Trace.span("http.ttfb", fn ->
+          head(%__MODULE__{conn: conn, ref: ref, key: key}, deadline)
+        end)
 
       {:error, conn, e} ->
         Mint.HTTP.close(conn)

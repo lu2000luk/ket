@@ -25,6 +25,7 @@ import { Route as AccountTokensRouteImport } from './routes/account.tokens'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
+import { Route as AdminNetworkRouteImport } from './routes/admin.network'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as ApproveProposalIdRouteImport } from './routes/approve.$proposalId'
@@ -41,6 +42,9 @@ import { Route as OrgSettingsGeneralRouteImport } from './routes/$org.settings.g
 import { Route as OrgSettingsMcpRouteImport } from './routes/$org.settings.mcp'
 import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.members'
 import { Route as OrgSettingsSharesRouteImport } from './routes/$org.settings.shares'
+import { Route as AdminRequestsIndexRouteImport } from './routes/admin.requests.index'
+import { Route as AdminRequestsRequestIdRouteImport } from './routes/admin.requests.$requestId'
+import { Route as AdminRequestsSettingsRouteImport } from './routes/admin.requests.settings'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvAlertsRouteImport } from './routes/$org.$project.$env.alerts'
@@ -49,6 +53,7 @@ import { Route as OrgProjectEnvDebugArtifactsRouteImport } from './routes/$org.$
 import { Route as OrgProjectEnvGitRouteImport } from './routes/$org.$project.$env.git'
 import { Route as OrgProjectEnvHooksRouteImport } from './routes/$org.$project.$env.hooks'
 import { Route as OrgProjectEnvJobsRouteImport } from './routes/$org.$project.$env.jobs'
+import { Route as OrgProjectEnvLogsRouteImport } from './routes/$org.$project.$env.logs'
 import { Route as OrgProjectEnvPropertiesRouteImport } from './routes/$org.$project.$env.properties'
 import { Route as OrgProjectEnvScratchpadRouteImport } from './routes/$org.$project.$env.scratchpad'
 import { Route as OrgProjectEnvSecretsRouteImport } from './routes/$org.$project.$env.secrets'
@@ -112,6 +117,9 @@ import { Route as OrgProjectEnvPoliciesPolicyIdRouteImport } from './routes/$org
 import { Route as OrgProjectEnvReleasesIndexRouteImport } from './routes/$org.$project.$env.releases.index'
 import { Route as OrgProjectEnvReleasesVersionRouteImport } from './routes/$org.$project.$env.releases.$version'
 import { Route as OrgProjectEnvReportsIndexRouteImport } from './routes/$org.$project.$env.reports.index'
+import { Route as OrgProjectEnvRequestsIndexRouteImport } from './routes/$org.$project.$env.requests.index'
+import { Route as OrgProjectEnvRequestsRequestIdRouteImport } from './routes/$org.$project.$env.requests.$requestId'
+import { Route as OrgProjectEnvRequestsSettingsRouteImport } from './routes/$org.$project.$env.requests.settings'
 import { Route as OrgProjectEnvRevenueIndexRouteImport } from './routes/$org.$project.$env.revenue.index'
 import { Route as OrgProjectEnvRevenueExploreRouteImport } from './routes/$org.$project.$env.revenue.explore'
 import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
@@ -127,6 +135,8 @@ import { Route as OrgProjectEnvSettingsRevenueRouteImport } from './routes/$org.
 import { Route as OrgProjectEnvSettingsWidgetsRouteImport } from './routes/$org.$project.$env.settings.widgets'
 import { Route as OrgProjectEnvSurveysIndexRouteImport } from './routes/$org.$project.$env.surveys.index'
 import { Route as OrgProjectEnvSurveysSurveyIdRouteImport } from './routes/$org.$project.$env.surveys.$surveyId'
+import { Route as OrgProjectEnvTracesIndexRouteImport } from './routes/$org.$project.$env.traces.index'
+import { Route as OrgProjectEnvTracesTraceIdRouteImport } from './routes/$org.$project.$env.traces.$traceId'
 import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$project.$env.users.index'
 import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
 import { Route as OrgProjectEnvWebIndexRouteImport } from './routes/$org.$project.$env.web.index'
@@ -259,6 +269,11 @@ const AdminHealthRoute = AdminHealthRouteImport.update({
   path: '/health',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminNetworkRoute = AdminNetworkRouteImport.update({
+  id: '/network',
+  path: '/network',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminQueuesRoute = AdminQueuesRouteImport.update({
   id: '/queues',
   path: '/queues',
@@ -339,6 +354,21 @@ const OrgSettingsSharesRoute = OrgSettingsSharesRouteImport.update({
   path: '/settings/shares',
   getParentRoute: () => OrgRoute,
 } as any)
+const AdminRequestsIndexRoute = AdminRequestsIndexRouteImport.update({
+  id: '/requests/',
+  path: '/requests/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminRequestsRequestIdRoute = AdminRequestsRequestIdRouteImport.update({
+  id: '/requests/$requestId',
+  path: '/requests/$requestId',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminRequestsSettingsRoute = AdminRequestsSettingsRouteImport.update({
+  id: '/requests/settings',
+  path: '/requests/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
 const OrgProjectEnvIndexRoute = OrgProjectEnvIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -378,6 +408,11 @@ const OrgProjectEnvHooksRoute = OrgProjectEnvHooksRouteImport.update({
 const OrgProjectEnvJobsRoute = OrgProjectEnvJobsRouteImport.update({
   id: '/jobs',
   path: '/jobs',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvLogsRoute = OrgProjectEnvLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
 const OrgProjectEnvPropertiesRoute = OrgProjectEnvPropertiesRouteImport.update({
@@ -741,6 +776,24 @@ const OrgProjectEnvReportsIndexRoute =
     path: '/reports/',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvRequestsIndexRoute =
+  OrgProjectEnvRequestsIndexRouteImport.update({
+    id: '/requests/',
+    path: '/requests/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvRequestsRequestIdRoute =
+  OrgProjectEnvRequestsRequestIdRouteImport.update({
+    id: '/requests/$requestId',
+    path: '/requests/$requestId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvRequestsSettingsRoute =
+  OrgProjectEnvRequestsSettingsRouteImport.update({
+    id: '/requests/settings',
+    path: '/requests/settings',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvRevenueIndexRoute =
   OrgProjectEnvRevenueIndexRouteImport.update({
     id: '/revenue/',
@@ -829,6 +882,18 @@ const OrgProjectEnvSurveysSurveyIdRoute =
   OrgProjectEnvSurveysSurveyIdRouteImport.update({
     id: '/surveys/$surveyId',
     path: '/surveys/$surveyId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvTracesIndexRoute =
+  OrgProjectEnvTracesIndexRouteImport.update({
+    id: '/traces/',
+    path: '/traces/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvTracesTraceIdRoute =
+  OrgProjectEnvTracesTraceIdRouteImport.update({
+    id: '/traces/$traceId',
+    path: '/traces/$traceId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvUsersIndexRoute = OrgProjectEnvUsersIndexRouteImport.update({
@@ -1149,6 +1214,7 @@ export interface FileRoutesByFullPath {
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/health': typeof AdminHealthRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/approve/$proposalId': typeof ApproveProposalIdRoute
@@ -1166,8 +1232,11 @@ export interface FileRoutesByFullPath {
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
+  '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
+  '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
+  '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
@@ -1175,6 +1244,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
+  '/$org/$project/$env/logs': typeof OrgProjectEnvLogsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/scratchpad': typeof OrgProjectEnvScratchpadRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
@@ -1223,6 +1293,8 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
+  '/$org/$project/$env/requests/$requestId': typeof OrgProjectEnvRequestsRequestIdRoute
+  '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
@@ -1235,6 +1307,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
+  '/$org/$project/$env/traces/$traceId': typeof OrgProjectEnvTracesTraceIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/web/explore': typeof OrgProjectEnvWebExploreRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1254,9 +1327,11 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/policies/': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/reports/': typeof OrgProjectEnvReportsIndexRoute
+  '/$org/$project/$env/requests/': typeof OrgProjectEnvRequestsIndexRoute
   '/$org/$project/$env/revenue/': typeof OrgProjectEnvRevenueIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
+  '/$org/$project/$env/traces/': typeof OrgProjectEnvTracesIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/web/': typeof OrgProjectEnvWebIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
@@ -1316,6 +1391,7 @@ export interface FileRoutesByTo {
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/health': typeof AdminHealthRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/approve/$proposalId': typeof ApproveProposalIdRoute
@@ -1332,8 +1408,11 @@ export interface FileRoutesByTo {
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
+  '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
+  '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/settings': typeof OrgSettingsIndexRoute
+  '/admin/requests': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
@@ -1341,6 +1420,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
+  '/$org/$project/$env/logs': typeof OrgProjectEnvLogsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/scratchpad': typeof OrgProjectEnvScratchpadRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
@@ -1387,6 +1467,8 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
+  '/$org/$project/$env/requests/$requestId': typeof OrgProjectEnvRequestsRequestIdRoute
+  '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -1398,6 +1480,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
+  '/$org/$project/$env/traces/$traceId': typeof OrgProjectEnvTracesTraceIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/web/explore': typeof OrgProjectEnvWebExploreRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1417,9 +1500,11 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/policies': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/reports': typeof OrgProjectEnvReportsIndexRoute
+  '/$org/$project/$env/requests': typeof OrgProjectEnvRequestsIndexRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueIndexRoute
   '/$org/$project/$env/scripts': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys': typeof OrgProjectEnvSurveysIndexRoute
+  '/$org/$project/$env/traces': typeof OrgProjectEnvTracesIndexRoute
   '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebIndexRoute
   '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
@@ -1484,6 +1569,7 @@ export interface FileRoutesById {
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/health': typeof AdminHealthRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/approve/$proposalId': typeof ApproveProposalIdRoute
@@ -1501,8 +1587,11 @@ export interface FileRoutesById {
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
+  '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
+  '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
+  '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
@@ -1510,6 +1599,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
+  '/$org/$project/$env/logs': typeof OrgProjectEnvLogsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/scratchpad': typeof OrgProjectEnvScratchpadRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
@@ -1558,6 +1648,8 @@ export interface FileRoutesById {
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
+  '/$org/$project/$env/requests/$requestId': typeof OrgProjectEnvRequestsRequestIdRoute
+  '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
@@ -1570,6 +1662,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
+  '/$org/$project/$env/traces/$traceId': typeof OrgProjectEnvTracesTraceIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/web/explore': typeof OrgProjectEnvWebExploreRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1589,9 +1682,11 @@ export interface FileRoutesById {
   '/$org/$project/$env/policies/': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/reports/': typeof OrgProjectEnvReportsIndexRoute
+  '/$org/$project/$env/requests/': typeof OrgProjectEnvRequestsIndexRoute
   '/$org/$project/$env/revenue/': typeof OrgProjectEnvRevenueIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
+  '/$org/$project/$env/traces/': typeof OrgProjectEnvTracesIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/web/': typeof OrgProjectEnvWebIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
@@ -1657,6 +1752,7 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/admin/alerts'
     | '/admin/health'
+    | '/admin/network'
     | '/admin/queues'
     | '/admin/settings'
     | '/approve/$proposalId'
@@ -1674,8 +1770,11 @@ export interface FileRouteTypes {
     | '/$org/settings/mcp'
     | '/$org/settings/members'
     | '/$org/settings/shares'
+    | '/admin/requests/$requestId'
+    | '/admin/requests/settings'
     | '/$org/$project/'
     | '/$org/settings/'
+    | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
     | '/$org/$project/$env/configs'
@@ -1683,6 +1782,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
+    | '/$org/$project/$env/logs'
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/scratchpad'
     | '/$org/$project/$env/secrets'
@@ -1731,6 +1831,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
+    | '/$org/$project/$env/requests/$requestId'
+    | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
@@ -1743,6 +1845,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/revenue'
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
+    | '/$org/$project/$env/traces/$traceId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/web/explore'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -1762,9 +1865,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/policies/'
     | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/reports/'
+    | '/$org/$project/$env/requests/'
     | '/$org/$project/$env/revenue/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/surveys/'
+    | '/$org/$project/$env/traces/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/web/'
     | '/$org/$project/$env/webhooks/'
@@ -1824,6 +1929,7 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/admin/alerts'
     | '/admin/health'
+    | '/admin/network'
     | '/admin/queues'
     | '/admin/settings'
     | '/approve/$proposalId'
@@ -1840,8 +1946,11 @@ export interface FileRouteTypes {
     | '/$org/settings/mcp'
     | '/$org/settings/members'
     | '/$org/settings/shares'
+    | '/admin/requests/$requestId'
+    | '/admin/requests/settings'
     | '/$org/$project'
     | '/$org/settings'
+    | '/admin/requests'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
     | '/$org/$project/$env/configs'
@@ -1849,6 +1958,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
+    | '/$org/$project/$env/logs'
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/scratchpad'
     | '/$org/$project/$env/secrets'
@@ -1895,6 +2005,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
+    | '/$org/$project/$env/requests/$requestId'
+    | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -1906,6 +2018,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/revenue'
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
+    | '/$org/$project/$env/traces/$traceId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/web/explore'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -1925,9 +2038,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/policies'
     | '/$org/$project/$env/releases'
     | '/$org/$project/$env/reports'
+    | '/$org/$project/$env/requests'
     | '/$org/$project/$env/revenue'
     | '/$org/$project/$env/scripts'
     | '/$org/$project/$env/surveys'
+    | '/$org/$project/$env/traces'
     | '/$org/$project/$env/users'
     | '/$org/$project/$env/web'
     | '/$org/$project/$env/webhooks'
@@ -1991,6 +2106,7 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/admin/alerts'
     | '/admin/health'
+    | '/admin/network'
     | '/admin/queues'
     | '/admin/settings'
     | '/approve/$proposalId'
@@ -2008,8 +2124,11 @@ export interface FileRouteTypes {
     | '/$org/settings/mcp'
     | '/$org/settings/members'
     | '/$org/settings/shares'
+    | '/admin/requests/$requestId'
+    | '/admin/requests/settings'
     | '/$org/$project/'
     | '/$org/settings/'
+    | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
     | '/$org/$project/$env/configs'
@@ -2017,6 +2136,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
+    | '/$org/$project/$env/logs'
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/scratchpad'
     | '/$org/$project/$env/secrets'
@@ -2065,6 +2185,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
+    | '/$org/$project/$env/requests/$requestId'
+    | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
@@ -2077,6 +2199,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/revenue'
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
+    | '/$org/$project/$env/traces/$traceId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/web/explore'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -2096,9 +2219,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/policies/'
     | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/reports/'
+    | '/$org/$project/$env/requests/'
     | '/$org/$project/$env/revenue/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/surveys/'
+    | '/$org/$project/$env/traces/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/web/'
     | '/$org/$project/$env/webhooks/'
@@ -2277,6 +2402,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminHealthRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/network': {
+      id: '/admin/network'
+      path: '/network'
+      fullPath: '/admin/network'
+      preLoaderRoute: typeof AdminNetworkRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/queues': {
       id: '/admin/queues'
       path: '/queues'
@@ -2389,6 +2521,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgSettingsSharesRouteImport
       parentRoute: typeof OrgRoute
     }
+    '/admin/requests/': {
+      id: '/admin/requests/'
+      path: '/requests'
+      fullPath: '/admin/requests/'
+      preLoaderRoute: typeof AdminRequestsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/requests/$requestId': {
+      id: '/admin/requests/$requestId'
+      path: '/requests/$requestId'
+      fullPath: '/admin/requests/$requestId'
+      preLoaderRoute: typeof AdminRequestsRequestIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/requests/settings': {
+      id: '/admin/requests/settings'
+      path: '/requests/settings'
+      fullPath: '/admin/requests/settings'
+      preLoaderRoute: typeof AdminRequestsSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/$org/$project/$env/': {
       id: '/$org/$project/$env/'
       path: '/'
@@ -2443,6 +2596,13 @@ declare module '@tanstack/react-router' {
       path: '/jobs'
       fullPath: '/$org/$project/$env/jobs'
       preLoaderRoute: typeof OrgProjectEnvJobsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/logs': {
+      id: '/$org/$project/$env/logs'
+      path: '/logs'
+      fullPath: '/$org/$project/$env/logs'
+      preLoaderRoute: typeof OrgProjectEnvLogsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/properties': {
@@ -2886,6 +3046,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvReportsIndexRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/requests/': {
+      id: '/$org/$project/$env/requests/'
+      path: '/requests'
+      fullPath: '/$org/$project/$env/requests/'
+      preLoaderRoute: typeof OrgProjectEnvRequestsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/requests/$requestId': {
+      id: '/$org/$project/$env/requests/$requestId'
+      path: '/requests/$requestId'
+      fullPath: '/$org/$project/$env/requests/$requestId'
+      preLoaderRoute: typeof OrgProjectEnvRequestsRequestIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/requests/settings': {
+      id: '/$org/$project/$env/requests/settings'
+      path: '/requests/settings'
+      fullPath: '/$org/$project/$env/requests/settings'
+      preLoaderRoute: typeof OrgProjectEnvRequestsSettingsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/revenue/': {
       id: '/$org/$project/$env/revenue/'
       path: '/revenue'
@@ -2989,6 +3170,20 @@ declare module '@tanstack/react-router' {
       path: '/surveys/$surveyId'
       fullPath: '/$org/$project/$env/surveys/$surveyId'
       preLoaderRoute: typeof OrgProjectEnvSurveysSurveyIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/traces/': {
+      id: '/$org/$project/$env/traces/'
+      path: '/traces'
+      fullPath: '/$org/$project/$env/traces/'
+      preLoaderRoute: typeof OrgProjectEnvTracesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/traces/$traceId': {
+      id: '/$org/$project/$env/traces/$traceId'
+      path: '/traces/$traceId'
+      fullPath: '/$org/$project/$env/traces/$traceId'
+      preLoaderRoute: typeof OrgProjectEnvTracesTraceIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/users/': {
@@ -3441,6 +3636,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvGitRoute: typeof OrgProjectEnvGitRoute
   OrgProjectEnvHooksRoute: typeof OrgProjectEnvHooksRoute
   OrgProjectEnvJobsRoute: typeof OrgProjectEnvJobsRoute
+  OrgProjectEnvLogsRoute: typeof OrgProjectEnvLogsRoute
   OrgProjectEnvPropertiesRoute: typeof OrgProjectEnvPropertiesRoute
   OrgProjectEnvScratchpadRoute: typeof OrgProjectEnvScratchpadRoute
   OrgProjectEnvSecretsRoute: typeof OrgProjectEnvSecretsRoute
@@ -3484,6 +3680,8 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
   OrgProjectEnvPoliciesPolicyIdRoute: typeof OrgProjectEnvPoliciesPolicyIdRoute
   OrgProjectEnvReleasesVersionRoute: typeof OrgProjectEnvReleasesVersionRoute
+  OrgProjectEnvRequestsRequestIdRoute: typeof OrgProjectEnvRequestsRequestIdRoute
+  OrgProjectEnvRequestsSettingsRoute: typeof OrgProjectEnvRequestsSettingsRoute
   OrgProjectEnvRevenueExploreRoute: typeof OrgProjectEnvRevenueExploreRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
@@ -3496,6 +3694,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSettingsRevenueRoute: typeof OrgProjectEnvSettingsRevenueRoute
   OrgProjectEnvSettingsWidgetsRoute: typeof OrgProjectEnvSettingsWidgetsRoute
   OrgProjectEnvSurveysSurveyIdRoute: typeof OrgProjectEnvSurveysSurveyIdRoute
+  OrgProjectEnvTracesTraceIdRoute: typeof OrgProjectEnvTracesTraceIdRoute
   OrgProjectEnvUsersUserIdRoute: typeof OrgProjectEnvUsersUserIdRoute
   OrgProjectEnvWebExploreRoute: typeof OrgProjectEnvWebExploreRoute
   OrgProjectEnvWebhooksWebhookIdRoute: typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -3515,9 +3714,11 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvPoliciesIndexRoute: typeof OrgProjectEnvPoliciesIndexRoute
   OrgProjectEnvReleasesIndexRoute: typeof OrgProjectEnvReleasesIndexRoute
   OrgProjectEnvReportsIndexRoute: typeof OrgProjectEnvReportsIndexRoute
+  OrgProjectEnvRequestsIndexRoute: typeof OrgProjectEnvRequestsIndexRoute
   OrgProjectEnvRevenueIndexRoute: typeof OrgProjectEnvRevenueIndexRoute
   OrgProjectEnvScriptsIndexRoute: typeof OrgProjectEnvScriptsIndexRoute
   OrgProjectEnvSurveysIndexRoute: typeof OrgProjectEnvSurveysIndexRoute
+  OrgProjectEnvTracesIndexRoute: typeof OrgProjectEnvTracesIndexRoute
   OrgProjectEnvUsersIndexRoute: typeof OrgProjectEnvUsersIndexRoute
   OrgProjectEnvWebIndexRoute: typeof OrgProjectEnvWebIndexRoute
   OrgProjectEnvWebhooksIndexRoute: typeof OrgProjectEnvWebhooksIndexRoute
@@ -3560,6 +3761,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvGitRoute: OrgProjectEnvGitRoute,
   OrgProjectEnvHooksRoute: OrgProjectEnvHooksRoute,
   OrgProjectEnvJobsRoute: OrgProjectEnvJobsRoute,
+  OrgProjectEnvLogsRoute: OrgProjectEnvLogsRoute,
   OrgProjectEnvPropertiesRoute: OrgProjectEnvPropertiesRoute,
   OrgProjectEnvScratchpadRoute: OrgProjectEnvScratchpadRoute,
   OrgProjectEnvSecretsRoute: OrgProjectEnvSecretsRoute,
@@ -3609,6 +3811,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
   OrgProjectEnvPoliciesPolicyIdRoute: OrgProjectEnvPoliciesPolicyIdRoute,
   OrgProjectEnvReleasesVersionRoute: OrgProjectEnvReleasesVersionRoute,
+  OrgProjectEnvRequestsRequestIdRoute: OrgProjectEnvRequestsRequestIdRoute,
+  OrgProjectEnvRequestsSettingsRoute: OrgProjectEnvRequestsSettingsRoute,
   OrgProjectEnvRevenueExploreRoute: OrgProjectEnvRevenueExploreRoute,
   OrgProjectEnvScriptsScriptIdRoute:
     OrgProjectEnvScriptsScriptIdRouteWithChildren,
@@ -3622,6 +3826,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSettingsRevenueRoute: OrgProjectEnvSettingsRevenueRoute,
   OrgProjectEnvSettingsWidgetsRoute: OrgProjectEnvSettingsWidgetsRoute,
   OrgProjectEnvSurveysSurveyIdRoute: OrgProjectEnvSurveysSurveyIdRoute,
+  OrgProjectEnvTracesTraceIdRoute: OrgProjectEnvTracesTraceIdRoute,
   OrgProjectEnvUsersUserIdRoute: OrgProjectEnvUsersUserIdRoute,
   OrgProjectEnvWebExploreRoute: OrgProjectEnvWebExploreRoute,
   OrgProjectEnvWebhooksWebhookIdRoute: OrgProjectEnvWebhooksWebhookIdRoute,
@@ -3641,9 +3846,11 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvPoliciesIndexRoute: OrgProjectEnvPoliciesIndexRoute,
   OrgProjectEnvReleasesIndexRoute: OrgProjectEnvReleasesIndexRoute,
   OrgProjectEnvReportsIndexRoute: OrgProjectEnvReportsIndexRoute,
+  OrgProjectEnvRequestsIndexRoute: OrgProjectEnvRequestsIndexRoute,
   OrgProjectEnvRevenueIndexRoute: OrgProjectEnvRevenueIndexRoute,
   OrgProjectEnvScriptsIndexRoute: OrgProjectEnvScriptsIndexRoute,
   OrgProjectEnvSurveysIndexRoute: OrgProjectEnvSurveysIndexRoute,
+  OrgProjectEnvTracesIndexRoute: OrgProjectEnvTracesIndexRoute,
   OrgProjectEnvUsersIndexRoute: OrgProjectEnvUsersIndexRoute,
   OrgProjectEnvWebIndexRoute: OrgProjectEnvWebIndexRoute,
   OrgProjectEnvWebhooksIndexRoute: OrgProjectEnvWebhooksIndexRoute,
@@ -3771,17 +3978,25 @@ const AccountRouteWithChildren =
 interface AdminRouteChildren {
   AdminAlertsRoute: typeof AdminAlertsRoute
   AdminHealthRoute: typeof AdminHealthRoute
+  AdminNetworkRoute: typeof AdminNetworkRoute
   AdminQueuesRoute: typeof AdminQueuesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminRequestsRequestIdRoute: typeof AdminRequestsRequestIdRoute
+  AdminRequestsSettingsRoute: typeof AdminRequestsSettingsRoute
+  AdminRequestsIndexRoute: typeof AdminRequestsIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAlertsRoute: AdminAlertsRoute,
   AdminHealthRoute: AdminHealthRoute,
+  AdminNetworkRoute: AdminNetworkRoute,
   AdminQueuesRoute: AdminQueuesRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminRequestsRequestIdRoute: AdminRequestsRequestIdRoute,
+  AdminRequestsSettingsRoute: AdminRequestsSettingsRoute,
+  AdminRequestsIndexRoute: AdminRequestsIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)

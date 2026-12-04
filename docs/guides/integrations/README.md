@@ -36,10 +36,11 @@ what it can provide. Ket ships these today:
 | `grafana_irm` | notifications, alert sink | Formatted-webhook URL (credential), optional service-account token; resolves natively |
 | `alertmanager` | notifications, alert sink | Alertmanager URL, optional bearer token, extra labels; resolves natively |
 | `script_job` | notifications | A deployed script and job: the alert runs its `jobs.run:<job>` handler |
+| `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../opentelemetry.md#exporting-to-your-own-backend) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
-actions) and scripts (`utils.notify`) send through these installs by name. More kinds (OTLP, analytics and crash
+actions) and scripts (`utils.notify`) send through these installs by name. More kinds (analytics and crash
 imports, forges, form platforms) arrive with their own features; they use the same pages and Ops.
 
 ## Credentials

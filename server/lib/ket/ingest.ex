@@ -35,6 +35,7 @@ defmodule Ket.Ingest do
   use Boundary,
     deps: [
       Ket.Keys,
+      Ket.Proxy,
       Ket.Wire,
       Ket.Error,
       Ket.ID,
@@ -46,7 +47,8 @@ defmodule Ket.Ingest do
       Ket.Egress,
       Ket.Groups,
       Ket.Events,
-      Ket.Repo
+      Ket.Repo,
+      Ket.Trace
     ],
     exports: [
       WAL,
@@ -67,7 +69,8 @@ defmodule Ket.Ingest do
       UA,
       Bots,
       Tail,
-      Warnings
+      Warnings,
+      Decompress
     ]
 
   alias Ket.Compliance.{Consent, Suppression}
@@ -114,7 +117,7 @@ defmodule Ket.Ingest do
   @typedoc """
   `endpoint`: `:batch | :event | :import | :posthog | {:segment, type}`. `token` is the key from the
   `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`). `user_token` is the optional
-  `ket-user-token` header. `auth`, when present, is `early_auth/2` of `token` already done by the caller. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`). `sent_at`: a send time (unix ms) from outside the body, posthog-js's `?_=`.
+  `ket-user-token` header. `auth`, when present, is `early_auth/2` of `token` already done by the caller. Optional consent facts: `region` (`Ket.Ingest.Region`), `geo` (the CDN geo fields of `Ket.Proxy`, enrichment), `user_agent`, `gpc` (`Sec-GPC: 1`). `sent_at`: a send time (unix ms) from outside the body, posthog-js's `?_=`.
   """
   @type request :: %{
           required(:endpoint) => atom() | {:segment, String.t()},
@@ -126,6 +129,7 @@ defmodule Ket.Ingest do
           optional(:auth) => map() | nil,
           optional(:user_token) => String.t() | nil,
           optional(:region) => String.t() | nil,
+          optional(:geo) => map() | nil,
           optional(:user_agent) => String.t() | nil,
           optional(:gpc) => boolean(),
           optional(:origin) => String.t() | nil,
@@ -157,9 +161,13 @@ defmodule Ket.Ingest do
   def ingest(req) do
     received_at = System.os_time(:millisecond)
 
-    with {:ok, early} <- early_auth(req),
-         {:ok, p} <- req |> parse(early) |> Warnings.malformed(early && early.env_id),
-         {:ok, auth} <- late_auth(early, p, req),
+    # 13 §15.2: `ingest.auth`, `ingest.decode` (the batch header; the events are decoded lazily in `run/4`)
+    with {:ok, early} <- Ket.Trace.span("ingest.auth", fn -> early_auth(req) end),
+         {:ok, p} <-
+           Ket.Trace.span("ingest.decode", fn ->
+             req |> parse(early) |> Warnings.malformed(early && early.env_id)
+           end),
+         {:ok, auth} <- Ket.Trace.span("ingest.auth", fn -> late_auth(early, p, req) end),
          {:ok, cfg} <- EnvConfig.fetch(auth.env_id),
          :ok <- origin(auth, cfg, req),
          :ok <- rate(key_rate(auth, cfg), req, p.count) do
@@ -232,7 +240,10 @@ defmodule Ket.Ingest do
     offset = skew(auth, p, req, received_at)
 
     with {:ok, cfg} <- EnvConfig.fetch(auth.env_id),
-         {:ok, d} <- p.decode.() |> Warnings.malformed(auth.env_id),
+         {:ok, d} <-
+           Ket.Trace.span("ingest.decode", %{"ket.stage" => "events"}, fn ->
+             p.decode.() |> Warnings.malformed(auth.env_id)
+           end),
          {events, rejected, warnings, per_event, old} =
            check(
              d.slots,
@@ -240,13 +251,17 @@ defmodule Ket.Ingest do
              {received_at, offset, cfg.retention_days, req.endpoint == :import}
            ),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
-         {events, dropped} = consent(auth, req, events),
+         {events, dropped} =
+           Ket.Trace.span("ingest.consent", fn -> consent(auth, req, events) end),
          # too-old events sample only what consent keeps (its counts are already `too_old`)
          {old, _} = consent(auth, req, old),
          old = Enum.map(old, &Enrich.redact(&1, cfg)),
          {grouped, group_ws} = Ket.Groups.enrich(auth.env_id, events),
-         {rows, enriched} = enrich(grouped, cfg, auth, req, {received_at, offset}),
-         :ok <- append(auth.env_id, rows) do
+         {rows, enriched} =
+           Ket.Trace.aggregate_time("ingest.enrich", length(grouped), fn ->
+             enrich(grouped, cfg, auth, req, {received_at, offset})
+           end),
+         :ok <- traced_append(auth.env_id, rows) do
       Dedup.put(auth.env_id, p.batch_id)
       {counts, per_event, gone} = enrich_warnings(enriched, per_event)
       sum = fn _, a, b -> a + b end
@@ -285,6 +300,7 @@ defmodule Ket.Ingest do
       ip: req[:ip],
       user_agent: req[:user_agent],
       region: req[:region],
+      geo: req[:geo],
       received_at: received_at,
       ts_offset_ms: offset
     })
@@ -294,7 +310,10 @@ defmodule Ket.Ingest do
   # WAL form `{event, columns}`: hooks and identity get the events, the tail the rows (promoted columns included)
   defp respond(ctx, rows, rejected, warnings, cfg_version) do
     events = Enum.map(rows, &elem(&1, 0))
-    hooks = if events != [] and not ctx.import?, do: FanOut.sync(ctx, rows)
+
+    hooks =
+      if events != [] and not ctx.import?,
+        do: Ket.Trace.span("ingest.hooks", fn -> FanOut.sync(ctx, rows) end)
 
     response =
       %{accepted: length(events), rejected: rejected, duplicate: false, cfg_version: cfg_version}
@@ -437,6 +456,32 @@ defmodule Ket.Ingest do
       {:ok, %{accepted: body[:accepted] || 0, rejected: body[:rejected] || []}}
     end
   end
+
+  # 13 §15.2 `ingest.wal_append` (a producer span), linked to the batch (13 §15.5 `event_batch`): the explorer finds
+  # the batch's events by the uuids stored here
+  defp traced_append(env_id, rows) do
+    span = Ket.Trace.start_span("ingest.wal_append", %{"ket.events" => length(rows)}, :producer)
+
+    rid = span && Ket.Trace.request_id()
+
+    if rid do
+      Ket.Trace.link("event_batch", rid)
+      Ket.Trace.set(%{"ket.event.uuids" => Enum.flat_map(Enum.take(rows, 64), &row_uuid/1)})
+    end
+
+    result = append(env_id, rows)
+    Ket.Trace.end_span(span, if(result == :ok, do: [], else: [error: "wal unavailable"]))
+    result
+  end
+
+  defp row_uuid({ev, _cols}) when is_tuple(ev) and tuple_size(ev) > 7 do
+    case Ecto.UUID.load(elem(ev, 7)) do
+      {:ok, u} -> [u]
+      _ -> []
+    end
+  end
+
+  defp row_uuid(_), do: []
 
   defp append(_env_id, []), do: :ok
 
@@ -767,70 +812,17 @@ defmodule Ket.Ingest do
   defp wire_error(code) when is_atom(code), do: Error.new(code, "invalid request: #{code}")
 
   @doc """
-  The client address: the socket peer, or, when the peer is a trusted proxy (IP or CIDR), the rightmost
-  `X-Forwarded-For` entry that is not itself a trusted proxy (so CDN -> LB chains work). Entries left of it are
-  client-supplied and never used. Behind an ingress set `KET_INGEST_TRUSTED_PROXIES`, or every client shares the
-  ingress address's per-IP rate bucket.
+  The client address of a socket peer and its `X-Forwarded-For` value (`Ket.Proxy.resolve/2`: the rightmost entry
+  that is not a trusted proxy, read only when the peer itself is trusted). The public listener resolves every
+  request once in `KetWeb.Plugs.ClientIP` (all forwarding headers and presets); this is the XFF-only form.
   """
   @spec client_ip(:inet.ip_address(), String.t() | nil) :: String.t()
   def client_ip(remote_ip, forwarded_for) do
-    peer = remote_ip |> :inet.ntoa() |> to_string()
-
-    if forwarded_for not in [nil, ""] and trusted_peer?(remote_ip),
-      do: forwarded_for |> String.split(",") |> Enum.map(&String.trim/1) |> untrusted(peer),
-      else: peer
+    headers = if forwarded_for in [nil, ""], do: [], else: [{"x-forwarded-for", forwarded_for}]
+    Ket.Proxy.ntoa(Ket.Proxy.resolve(remote_ip, headers).client)
   end
 
-  # walks right to left past trusted hops; all trusted: the leftmost is the best known
-  defp untrusted(hops, peer) do
-    hops
-    |> Enum.reverse()
-    |> Enum.reduce_while(peer, fn hop, _ ->
-      if trusted_hop?(hop), do: {:cont, hop}, else: {:halt, hop}
-    end)
-  end
-
-  defp trusted_hop?(hop) do
-    case :inet.parse_address(to_charlist(hop)) do
-      {:ok, ip} -> trusted_peer?(ip)
-      _ -> false
-    end
-  end
-
-  @doc "Whether the socket peer is in `config :ket, :ingest, trusted_proxies` (IPs or CIDRs)."
+  @doc "Whether the socket peer is a trusted proxy (`Ket.Proxy.trusted?/1`)."
   @spec trusted_peer?(:inet.ip_address()) :: boolean()
-  def trusted_peer?(remote_ip) do
-    trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
-    Enum.any?(trusted, &in_cidr?(remote_ip, &1))
-  end
-
-  defp in_cidr?(ip, cidr) do
-    {addr, len} =
-      case String.split(cidr, "/") do
-        [a] -> {a, nil}
-        [a, l] -> {a, Integer.parse(l)}
-      end
-
-    with {:ok, net} <- :inet.parse_address(to_charlist(addr)),
-         true <- tuple_size(net) == tuple_size(ip) do
-      bits = tuple_size(ip) * if(tuple_size(ip) == 4, do: 8, else: 16)
-
-      len =
-        case len do
-          nil -> bits
-          {n, ""} when n in 0..128 -> n
-          _ -> -1
-        end
-
-      len in 0..bits//1 and prefix(ip, bits, len) == prefix(net, bits, len)
-    else
-      _ -> false
-    end
-  end
-
-  defp prefix(ip, bits, len) do
-    w = div(bits, tuple_size(ip))
-    n = ip |> Tuple.to_list() |> Enum.reduce(0, &(Bitwise.bsl(&2, w) + &1))
-    Bitwise.bsr(n, bits - len)
-  end
+  def trusted_peer?(remote_ip), do: Ket.Proxy.trusted?(remote_ip)
 end

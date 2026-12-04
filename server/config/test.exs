@@ -32,6 +32,12 @@ config :ket, Ket.Scripts.Observe, writer: false
 # tests that need the ai_requests / ai_bodies writer start their own (KetWeb.AIObserveTest)
 config :ket, Ket.AI.Observe, writer: false
 
+# the per-env OTLP exporter: Ket.Otel.ExportTest starts its own
+config :ket, Ket.Otel.Export, enabled: false
+
+# kept request traces stay out of the memory WAL other tests read; the trace store tests turn it on
+config :ket, Ket.Traces.Store, enabled: false
+
 # the satisfaction writer (04 §13.3) is started by the tests that need it (Ket.AI.SatisfactionStoreTest)
 config :ket, Ket.AI.Satisfaction, writer: false
 

@@ -247,6 +247,22 @@ SELECT a.policy_id AS policy_id, a.model_version AS model_version, a.ts AS `time
 FROM {database}.policy_assignments AS a
 WHERE a.env_id = '{env_id}';
 
+-- kept request traces (13 §17.1); the client IP is left out
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.request_traces AS
+SELECT r.request_id AS request_id, r.ts AS `timestamp`, r.trace_id AS trace_id, r.root_span_id AS root_span_id,
+  r.client_request_id AS client_request_id, r.type AS type, r.route AS route, r.method AS method, r.op AS op,
+  r.listener AS listener, r.status AS status, r.error_code AS error_code, r.duration_us AS duration_us,
+  r.ttfb_us AS ttfb_us, r.post_us AS post_us, r.bytes_in AS bytes_in, r.bytes_out AS bytes_out,
+  r.country AS country, r.region AS region, r.city AS city, r.asn AS asn, r.user_agent AS user_agent,
+  coalesce(o.to_user_id, r.user_id) AS user_id,
+  r.distinct_id AS distinct_id, r.key_id AS key_id, r.member_id AS member_id, r.ai_request_id AS ai_request_id,
+  r.model AS model, r.alias AS alias, r.provider AS provider, r.ai_cache AS ai_cache, r.script_ids AS script_ids,
+  r.invocation_ids AS invocation_ids, r.cache_hits AS cache_hits, r.links AS links, r.span_count AS span_count,
+  r.error_count AS error_count, r.keep_reason AS keep_reason, r.partial AS partial
+FROM {database}.request_traces AS r
+LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = r.user_id
+WHERE r.env_id = '{env_id}';
+
 -- per-user caps (02 §10.7.4 item 6, §12.2): Doris user properties cannot be raised by a session, unlike SET
 CREATE USER IF NOT EXISTS 'ket_sql_{env_hex}'@'%' IDENTIFIED BY '{password}';
 -- a changed KET_SECRET_KEY_BASE takes effect on the next setup
@@ -304,6 +320,8 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.user_behavior_ve
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.policy_assignments AS RESTRICTIVE TO ket_sql_{env_hex}
   USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.request_traces AS RESTRICTIVE TO ket_sql_{env_hex}
+  USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.events AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.user_overrides_map AS RESTRICTIVE TO ket_sqlx_{env_hex}
@@ -339,4 +357,6 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.revenue_events 
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.user_behavior_vectors AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.policy_assignments AS RESTRICTIVE TO ket_sqlx_{env_hex}
+  USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.request_traces AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');

@@ -46,6 +46,7 @@ defmodule Ket.Crashes do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Otel,
       Ket.Repo,
       Ket.Scripts,
       Ket.Secrets,

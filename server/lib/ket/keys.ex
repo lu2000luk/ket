@@ -11,7 +11,7 @@ defmodule Ket.Keys do
   re-checks the DB every 10 s (01 §5.5) and reloads in full every ~5 min and after a node reconnects.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON],
+    deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Trace, Ket.Types.JSON],
     exports: [Cache, Grants, Key, UserToken]
 
   import Ecto.Query
@@ -144,9 +144,9 @@ defmodule Ket.Keys do
   @doc """
   ETS-only authentication: the actor, or `:error` for anything unusable (unknown, revoked, expired, malformed).
   R-19 key restrictions of `pat`/`sat`/`sk` (01 §4.3): `surface` (`"rest"`, `"mcp"`, `"git"`, `"sdk"` = the edge
-  endpoints) must be in the key's `surfaces` (nil skips that check: internal callers), and `ip` (the peer address as
-  `Ket.Ingest.client_ip/2` resolves it, `KET_INGEST_TRUSTED_PROXIES`) must be inside its `ip_allow` when that is not
-  empty; an unknown ip (nil) fails a non-empty allowlist. The actor gets `key_id` and `via` (the surface).
+  endpoints) must be in the key's `surfaces` (nil skips that check: internal callers), and `ip` (the client address
+  as `KetWeb.Plugs.ClientIP` resolves it behind `KET_TRUSTED_PROXIES`, 12 §3.2) must be inside its `ip_allow` when
+  that is not empty; an unknown ip (nil) fails a non-empty allowlist. The actor gets `key_id` and `via` (the surface).
   """
   @spec authenticate(term(), String.t() | nil, String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
   def authenticate(token, surface \\ nil, ip \\ nil)
@@ -158,11 +158,15 @@ defmodule Ket.Keys do
          false <- expired?(expires_at),
          true <- allowed?(limits, surface, ip) do
       Cache.touch(key_id, ip)
+      actor = %{actor | key_id: key_id, via: Map.get(@surface_atoms, surface)}
+
+      # the request trace's auth and env variables (13 §16.2); the first authentication of a request wins
+      Ket.Trace.actor(actor)
       # Ops count themselves (`count_call/4`); git and the edge count per authenticated request
       if surface in ["git", "sdk"],
         do: Cache.count(key_id, surface, surface, usage_ip(actor, ip), true)
 
-      {:ok, %{actor | key_id: key_id, via: Map.get(@surface_atoms, surface)}}
+      {:ok, actor}
     else
       _ -> :error
     end

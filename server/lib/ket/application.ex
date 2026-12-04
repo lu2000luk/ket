@@ -36,13 +36,16 @@ defmodule Ket.Application do
       Ket.Keys,
       Ket.Maintenance,
       Ket.Ops,
+      Ket.Otel,
       Ket.Pipelines,
       Ket.Policies,
+      Ket.Proxy,
       Ket.Revenue,
       Ket.Roles,
       Ket.Scripts,
       Ket.Secrets,
       Ket.Telemetry,
+      Ket.Traces,
       Ket.Users,
       Ket.Vault,
       Ket.Webhooks,
@@ -50,6 +53,7 @@ defmodule Ket.Application do
     ]
 
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
+  alias Ket.Otel.Export, as: OtlpExport
 
   @impl true
   def start(_type, _args) do
@@ -125,8 +129,11 @@ defmodule Ket.Application do
   defp keys(boot) do
     # agent runs live on the node that started them (07 §5.1)
     # alert node metrics: every node publishes and keeps every node's (12 §4.2)
+    # per-env OTLP export: scripts, the AI proxy and the crash pipeline report on any node (12 §6.3)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
+      # request trace settings cache, expression error counters and write budgets (13 §16)
+      Ket.Traces,
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
       # maintenance mode (13 §8.6): the stored state and KET_MAINTENANCE, read on every request
       {Ket.Maintenance, load: boot[:app_db_url] != nil},
@@ -161,6 +168,7 @@ defmodule Ket.Application do
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
         Ket.Ingest.Tail
       ] ++
+      if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
       Ket.AlertRules.child_specs()
   end
@@ -192,6 +200,7 @@ defmodule Ket.Application do
       ReportsRunner.jobs(),
       Ket.Analytics.jobs(),
       Ket.Backups.jobs(),
+      Ket.Proxy.jobs(),
       Ket.Integrations.jobs(),
       Ket.AlertRules.jobs()
     ]

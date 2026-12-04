@@ -1,0 +1,53 @@
+-- list
+SELECT cast(request_id AS STRING), cast(unix_timestamp(ts) * 1000 AS BIGINT), trace_id, root_span_id, client_request_id, type, route, method,
+op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes_out, ip, country, region, city,
+asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
+model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
+keep_reason, partial, node, ket_version, retention_days FROM request_traces
+WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64}) AND ts < from_millisecond({to:Int64}) AND type = {type:String} AND route = {route:String} AND method = {method:String} AND op = {op:String} AND status = {status:UInt16} AND error_code = {error_code:String} AND model = {model:String} AND provider = {provider:String} AND keep_reason = {keep_reason:String} AND user_id = {user_id:UUID} AND key_id = {key_id:UUID} AND array_contains(script_ids, {script_id:UUID}) AND status >= {s_lo:UInt16} AND status < {s_hi:UInt16} AND duration_us >= {min_us:UInt64} AND (status >= 500 OR error_count > 0 OR error_code != '') AND array_exists(l -> starts_with(l, {link_kind:String}), links) AND status < 500 AND error_count = 0 AND error_code = '' AND (ts < from_millisecond({c_ts:Int64}) OR (ts = from_millisecond({c_ts:Int64}) AND request_id < {c_id:UUID}))
+ORDER BY ts DESC, request_id DESC LIMIT {limit:UInt32};
+
+-- get_request
+SELECT cast(request_id AS STRING), cast(unix_timestamp(ts) * 1000 AS BIGINT), trace_id, root_span_id, client_request_id, type, route, method,
+op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes_out, ip, country, region, city,
+asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
+model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
+keep_reason, partial, node, ket_version, retention_days FROM request_traces
+WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64})
+  AND ts < from_millisecond({to:Int64}) AND request_id = {rid:UUID}
+ORDER BY ts DESC LIMIT 1;
+
+-- get_trace
+SELECT cast(request_id AS STRING), cast(unix_timestamp(ts) * 1000 AS BIGINT), trace_id, root_span_id, client_request_id, type, route, method,
+op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes_out, ip, country, region, city,
+asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
+model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
+keep_reason, partial, node, ket_version, retention_days FROM request_traces
+WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64})
+  AND ts < from_millisecond({to:Int64}) AND trace_id = {tid:String}
+ORDER BY ts DESC LIMIT 1;
+
+-- get_client
+SELECT cast(request_id AS STRING), cast(unix_timestamp(ts) * 1000 AS BIGINT), trace_id, root_span_id, client_request_id, type, route, method,
+op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes_out, ip, country, region, city,
+asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
+model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
+keep_reason, partial, node, ket_version, retention_days FROM request_traces
+WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64})
+  AND ts < from_millisecond({to:Int64}) AND client_request_id = {cid:String}
+ORDER BY ts DESC LIMIT 1;
+
+-- spans
+SELECT span_id, parent_span_id, name, kind, status_code, status_message, start_ns, duration_ns, attrs, events,
+  links
+FROM otel_spans
+WHERE env_id = {env:UUID} AND service_name = 'ket' AND trace_id = {tid:String}
+  AND ts >= from_millisecond({s_from:Int64}) AND ts <= from_millisecond({s_to:Int64})
+ORDER BY start_ns LIMIT {max:UInt32};
+
+-- invocations
+SELECT cast(inv_id AS STRING), cast(script_id AS STRING), hook, hook_class, status, cast(unix_timestamp(ts) * 1000 AS BIGINT), wall_us
+FROM script_invocations
+WHERE env_id = {env:UUID} AND request_id IN ({rid:String}, {aid:String})
+  AND ts >= from_millisecond({i_from:Int64}) AND ts < from_millisecond({i_to:Int64})
+ORDER BY ts LIMIT 100;

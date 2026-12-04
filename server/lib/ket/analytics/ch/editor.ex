@@ -31,7 +31,7 @@ defmodule Ket.Analytics.CH.Editor do
 
   @tables ~w(events user_id_overrides users user_properties user_kv_changes sessions user_event_counts user_devices
     group_properties cohort_members crash_occurrences feedback ai_requests flag_exposures heatmap_points revenue_events
-    user_behavior_vectors policy_assignments)
+    user_behavior_vectors policy_assignments request_traces)
 
   @ident ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
 

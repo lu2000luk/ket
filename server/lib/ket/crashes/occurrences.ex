@@ -21,7 +21,7 @@ defmodule Ket.Crashes.Occurrences do
   @columns """
   toString(uuid), toUnixTimestamp64Milli(ts), toUnixTimestamp64Milli(received_at), release, platform, level,
   handled, exception_type, message, os, os_version, device_model, app_version, distinct_id, toString(user_id),
-  toString(session_id), identity_verified, toString(issue_id), priority
+  toString(session_id), identity_verified, toString(issue_id), priority, trace_id
   """
 
   @doc """
@@ -137,7 +137,8 @@ defmodule Ket.Crashes.Occurrences do
            session,
            verified,
            issue,
-           priority
+           priority,
+           trace
          ],
          opts
        ) do
@@ -160,7 +161,8 @@ defmodule Ket.Crashes.Occurrences do
       session_id: session,
       identity_verified: verified == 1,
       issue_id: issue_id(issue),
-      priority: priority
+      priority: priority,
+      trace_id: if(trace == "", do: nil, else: trace)
     }
   end
 

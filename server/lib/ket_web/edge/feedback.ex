@@ -11,11 +11,12 @@ defmodule KetWeb.Edge.Feedback do
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.RateLimit
+  alias KetWeb.Plugs.ClientIP
 
   @spec config(Plug.Conn.t()) :: Plug.Conn.t()
   def config(conn) do
     conn = fetch_query_params(conn)
-    ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+    ip = ClientIP.ip(conn)
 
     with {:ok, %{env_id: env_id}} <- Ingest.early_auth(token(conn), :feedback_config, ip),
          :ok <- rate(env_id, ip),
