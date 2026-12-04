@@ -288,25 +288,60 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_INGEST_MAX_INFLIGHT",
         "def": "4096",
         "help": ""
+      }
+    ]
+  },
+  {
+    "group": "reverse proxy / CDN (12 §3, docs/guides/reverse-proxy.md)",
+    "vars": [
+      {
+        "name": "KET_TRUSTED_PROXIES",
+        "def": "cloudflare,10.0.0.0/8",
+        "help": "IPs/CIDRs and presets (cloudflare, fastly, cloudfront, vercel, akamai, private) whose forwarding headers the whole public listener honours; check the result with GET /_ket/whoami"
       },
       {
         "name": "KET_INGEST_TRUSTED_PROXIES",
-        "def": "10.0.0.0/8",
-        "help": "IPs/CIDRs of your load balancer or CDN; X-Forwarded-For is only read from them (docs/guides/operations.md)"
+        "def": "",
+        "help": "deprecated alias of KET_TRUSTED_PROXIES (still honoured, with a boot warning)"
       },
       {
-        "name": "KET_INGEST_SKEW_THRESHOLD_MS",
-        "def": "60000",
+        "name": "KET_CLIENT_IP_HEADERS",
+        "def": "auto",
+        "help": "client IP header order: auto (the presets' headers, then forwarded, then x-forwarded-for) or a list"
+      },
+      {
+        "name": "KET_GEO_HEADERS",
+        "def": "auto",
+        "help": "CDN geo headers: auto, off, cloudflare, vercel, cloudfront, fastly, custom; precedence vs the GeoIP file"
+      },
+      {
+        "name": "KET_GEO_SOURCE",
+        "def": "headers_then_geoip",
         "help": ""
+      },
+      {
+        "name": "KET_GEO_CUSTOM_HEADERS",
+        "def": "country_code=x-geo-country,city=x-geo-city",
+        "help": "custom mapping: field=header pairs (country_code, region_code, region, city, ...)"
+      },
+      {
+        "name": "KET_PROXY_RANGES_AUTO_UPDATE",
+        "def": "true",
+        "help": "daily refresh of the Cloudflare/Fastly/CloudFront ranges; false uses the bundled snapshot (air-gapped)"
       },
       {
         "name": "KET_INGEST_REGION_HEADER",
         "def": "",
-        "help": "consent region from a trusted proxy's geo header, e.g. cf-ipcountry / cf-region-code"
+        "help": "the custom mapping's country and subdivision headers (older form), e.g. cf-ipcountry / cf-region-code"
       },
       {
         "name": "KET_INGEST_REGION_SUBDIVISION_HEADER",
         "def": "",
+        "help": ""
+      },
+      {
+        "name": "KET_INGEST_SKEW_THRESHOLD_MS",
+        "def": "60000",
         "help": ""
       },
       {
@@ -493,6 +528,21 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_ESM_URL",
         "def": "https://esm.sh",
         "help": ""
+      }
+    ]
+  },
+  {
+    "group": "request analysis (13 §12-§16)",
+    "vars": [
+      {
+        "name": "KET_TRACES",
+        "def": "on",
+        "help": "off: this node records no request traces (a kill switch; ids and headers stay); per-env settings are in the dashboard"
+      },
+      {
+        "name": "KET_TRACES_MAX_PER_S",
+        "def": "200",
+        "help": "kept request traces per second on this node, over all envs"
       }
     ]
   },
