@@ -108,6 +108,7 @@ declare global {
       experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
       insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
+      notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -1278,6 +1279,8 @@ declare global {
       botToken?: SecretRef; channel?: string;
     }
     interface WebhookResult { readonly ok: boolean; readonly status: number; readonly body: string }
+    /** utils.notify (12 §2.5): severity defaults to "info"; dedupKey groups repeats where the channel supports it. */
+    interface NotifyMessage { title: string; text: string; severity?: "critical" | "error" | "warning" | "info"; url?: string; dedupKey?: string }
 
     // ───────── smartDecide ─────────
     interface DecideBase { input?: string | ReadonlyArray<AiMessage> /* default: current AI request's last user message */; instructions?: string; timeoutMs?: number; cacheTtlMs?: number }
@@ -1308,6 +1311,9 @@ declare global {
       /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature "v1,<base64 HMAC-SHA256>"), same as every Ket-originated webhook (08 §3.3). */
       webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: "POST" | "PUT"; headers?: Record<string, string | SecretRef>;
               sign?: { secret: SecretName } }): Promise<WebhookResult>;
+      /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:
+       *  a sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: ["<name>"] }). */
+      notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;
       file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;
       /** scheme "standard-webhooks" checks webhook-id/timestamp/signature headers (5 min tolerance); "raw" checks one HMAC over payload. */
       verifyHmac(opts: { secret: SecretName; payload: string; scheme?: "standard-webhooks" | "raw"; headers?: Record<string, string>;

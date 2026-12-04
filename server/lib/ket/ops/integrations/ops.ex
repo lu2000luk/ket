@@ -1181,3 +1181,108 @@ defmodule Ket.Ops.Integrations.RotateInboundSecret do
     end
   end
 end
+
+defmodule Ket.Ops.Integrations.Notify do
+  @moduledoc "Op `integrations.notify` (12 §2.5): the REST twin of the scripts' `utils.notify`."
+  alias Ket.Integrations
+  alias Ket.Ops.Integrations.Schemas
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "IntegrationsNotifyInput",
+      type: :object,
+      properties:
+        Map.merge(Schemas.scope_properties(), %{
+          id: Schemas.id(),
+          title: %Schema{type: :string, minLength: 1, maxLength: 500},
+          text: %Schema{type: :string, maxLength: 16_000},
+          severity: %Schema{
+            type: :string,
+            enum: ["critical", "error", "warning", "info"],
+            description: "default info"
+          },
+          url: %Schema{type: :string, maxLength: 2048, description: "a link the message carries"},
+          dedup_key: %Schema{
+            type: :string,
+            maxLength: 255,
+            description: "groups repeats where the channel supports it"
+          }
+        }),
+      required: [:org_id, :id, :title, :text],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "IntegrationsNotifyOutput",
+      type: :object,
+      properties: %{
+        ok: %Schema{type: :boolean},
+        error: %Schema{type: :string, nullable: true}
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "integrations.notify",
+    summary: "Send a notification",
+    description: """
+    Sends one message (title, text, severity, optional link and dedup key) through a notification_channel
+    integration visible from the scope (Discord, Slack, Teams, email, webhook, PagerDuty, ntfy, Gotify, Matrix,
+    Mattermost, Telegram, Grafana IRM, Alertmanager, a script job), as scripts do with utils.notify. A failed send is a
+    successful call with ok false and the error (credentials masked).
+    """,
+    permission: "integrations:write",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/orgs/:org_id/integrations/:id/notify"},
+    risk: :egress,
+    toolset: :integrations,
+    examples: [
+      %{
+        input: %{
+          org_id: Schemas.ids().org_id,
+          project_id: Schemas.ids().project_id,
+          id: "ops-slack",
+          title: "Deploy finished",
+          text: "checkout v42 is live",
+          severity: "info"
+        },
+        output: %{ok: true, error: nil},
+        note: "tell the team"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    msg = %{
+      title: input.title,
+      text: input.text,
+      severity: input.severity || "info",
+      url: input.url,
+      dedup_key: input.dedup_key,
+      action: :trigger,
+      data: %{"type" => "notify", "title" => input.title, "text" => input.text}
+    }
+
+    case Integrations.deliver(opts[:target], input.id, msg) do
+      :ok ->
+        {:ok, %{ok: true, error: nil}, %{notified: [nil, input.id]}}
+
+      {:error, %Ket.Error{code: c} = e} when c in [:not_found, :forbidden, :invalid_input] ->
+        {:error, e}
+
+      {:error, %Ket.Error{message: m}} ->
+        {:ok, %{ok: false, error: m}, %{notified: [nil, input.id]}}
+    end
+  end
+end

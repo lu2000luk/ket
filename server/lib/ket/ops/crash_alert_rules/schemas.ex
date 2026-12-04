@@ -29,7 +29,7 @@ defmodule Ket.Ops.CrashAlertRules.RuleView do
       type: :array,
       items: @obj,
       description:
-        "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)"
+        "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, integration {integration (a notification_channel integration name)}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)"
     },
     action_interval_s: %Schema{
       type: :integer,

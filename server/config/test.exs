@@ -47,3 +47,6 @@ config :argon2_elixir, t_cost: 1, m_cost: 8
 # git pushes build their script dirs (Ket.Scripts.GitDeploy.prebuild/3) with a stand-in that reads the manifest
 # from comments; Ket.Scripts.GitDeployTest's real-build test switches to Ket.Scripts.Build
 config :ket, Ket.Scripts.GitDeploy, builder: Ket.Test.FakeBuilder
+
+# alert node metrics (12 §4.2): tests record snapshots themselves; no 15 s publisher
+config :ket, Ket.AlertRules, node_metrics_ms: false

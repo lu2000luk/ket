@@ -697,6 +697,19 @@ export const utils = {
     hook2result(
       netFetch(url, { method: o.method ?? "POST", headers: o.headers, json: body, sign: o.sign }),
     ),
+  // 12 §2.5: sends through a notification_channel integration; the bridge refuses it on the request path
+  notify: (
+    integration: string,
+    m: { title: string; text: string; severity?: string; url?: string; dedupKey?: string },
+  ) =>
+    cur().call("notify.send", {
+      integration,
+      title: m.title,
+      text: m.text,
+      severity: m.severity,
+      url: m.url,
+      dedup_key: m.dedupKey,
+    }),
   file: (name: string, content: Body, contentType = "application/octet-stream") => ({
     name,
     contentType,

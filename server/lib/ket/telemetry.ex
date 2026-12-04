@@ -37,6 +37,32 @@ defmodule Ket.Telemetry do
     end
   end
 
+  @doc """
+  The sum of every tag set of numeric metric `name` (`"ket.ch.insert.errors.total"`) on this node: counters and
+  last values (alert node metrics, 12 §4.2); 0 when Peep does not run or the metric has no value yet.
+  """
+  @spec sum(String.t()) :: number()
+  def sum(name) do
+    path = name |> String.split(".") |> Enum.map(&String.to_existing_atom/1)
+
+    case Peep.get_all_metrics(@name) do
+      nil ->
+        0
+
+      metrics ->
+        for {%{name: ^path}, by_tags} <- metrics,
+            {_tags, v} <- by_tags,
+            is_number(v),
+            reduce: 0 do
+          acc -> acc + v
+        end
+    end
+  rescue
+    _ -> 0
+  catch
+    :exit, _ -> 0
+  end
+
   @doc false
   # poller measurement: available jobs per configured queue (0 included, so a drained queue does not stay stale)
   def oban_depth do
