@@ -1,6 +1,7 @@
 defmodule Ket.Ops.RequestTraces.Trace do
   @moduledoc "One kept request (13 §17.1 `request_traces`), the item of `request_traces.list` and `.get`."
   require OpenApiSpex
+  alias Ket.Trace.Links, as: Registry
   alias Ket.Traces.Links
   alias OpenApiSpex.Schema
 
@@ -99,21 +100,10 @@ defmodule Ket.Ops.RequestTraces.Trace do
   end
 
   @doc false
-  # an allow function for link kinds, one permission check per kind
+  # an allow function for link kinds: one permission check per registered kind, no per-call state left behind
   def allow(actor, target) do
-    cache = :ets.new(:kinds, [:set, :private])
-
-    fn kind ->
-      case :ets.lookup(cache, kind) do
-        [{_, v}] ->
-          v
-
-        [] ->
-          v = Links.allowed?(actor, target, kind)
-          :ets.insert(cache, {kind, v})
-          v
-      end
-    end
+    allowed = Map.new(Registry.kinds(), &{&1, Links.allowed?(actor, target, &1)})
+    &Map.get(allowed, &1, false)
   end
 
   @doc false

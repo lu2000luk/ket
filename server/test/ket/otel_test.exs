@@ -140,6 +140,18 @@ defmodule Ket.OtelTest do
     assert leaf.distinct_id == "anon-7"
   end
 
+  test "a client cannot claim Ket's own service name", c do
+    body =
+      :traces
+      |> Otlp.json_body()
+      |> String.replace(~s("stringValue":"checkout"), ~s("stringValue":"ket"))
+
+    {_, entries} = export(:traces, c.sk, :json, body)
+
+    assert entries != []
+    assert Enum.all?(entries, fn {:otel_span, s} -> s.service_name == "ket (client)" end)
+  end
+
   test "logs and metrics columns", c do
     {_, logs} = export(:logs, c.sk, :proto, Otlp.proto_body(:logs))
     [{:otel_log, info}, {:otel_log, error}] = logs
