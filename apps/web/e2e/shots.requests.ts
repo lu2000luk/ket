@@ -1,0 +1,642 @@
+// Screenshot fixtures of request analysis (13 §19, #259): the kept requests list, a slow AI request's flamegraph and
+// waterfall with its span drawer, the settings tab with the keep expression and a test run, and the instance pages.
+// Deterministic, realistic data keyed by Op name, spread into SHOTS by shots.manifest.ts.
+import type { Fixture, Shot } from "./shots.manifest";
+
+const NOW = Math.floor(Date.now() / 60_000) * 60_000;
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+const REQ = "req_01jf8x2m4kq7w3v9b5n6t0r1yz";
+const AIR = "air_01jf8x2m4kq7w3v9b5n6t0r1yz";
+const INV = "inv_01jf8x2m5c0d1e2f3g4h5j6k7m";
+const SCR = "scr_01h455vb4pex5vsknk084sn02s";
+const TRACE = "0193a1b2c3d4e5f60718293a4b5c6d7e";
+
+type Seed = [
+  id: string,
+  parent: string | null,
+  name: string,
+  start: number,
+  end: number,
+  extra?: Record<string, unknown>,
+];
+
+const post = { phase: "post_response" };
+const cached = { cached: true };
+const SEEDS: Seed[] = [
+  ["s00", null, "POST /ai/v1/chat/completions", 0, 4_215_100, { kind: "server" }],
+  ["s01", "s00", "ket.route", 40, 380],
+  ["s02", "s00", "ai.auth", 400, 1_150],
+  ["s03", "s00", "ai.handle", 1_200, 4_212_400, { link: ["ai_request", AIR] }],
+  ["s04", "s03", "ai.parse", 1_250, 1_900],
+  ["s05", "s03", "ai.route", 1_950, 9_800],
+  ["s06", "s05", "ai.hooks.check", 2_000, 2_060],
+  ["s07", "s05", "ai.route.resolve", 2_100, 2_600],
+  ["s08", "s05", "ai.route.rules", 2_650, 4_900],
+  ["s09", "s08", "kex.compile", 2_700, 2_760, cached],
+  ["s10", "s08", "kex.vars", 2_800, 4_300],
+  ["s11", "s08", "kex.eval", 4_350, 4_820],
+  ["s12", "s05", "ai.route.hook", 5_000, 9_200],
+  ["s13", "s12", "script.resolve", 5_050, 5_400, cached],
+  [
+    "s14",
+    "s12",
+    "script smart-router ai.onRequest.initialPickModel",
+    5_450,
+    9_150,
+    { link: ["script_invocation", INV, SCR] },
+  ],
+  ["s15", "s14", "script.isolate", 5_500, 6_300],
+  ["s16", "s14", "script.invoke", 6_350, 8_700],
+  ["s17", "s16", "bridge connectors.query", 6_600, 8_200],
+  ["s18", "s17", "connector.checkout", 6_620, 6_900],
+  ["s19", "s17", "connector.query", 6_950, 8_150, { kind: "client" }],
+  ["s20", "s14", "script.result", 8_750, 8_900],
+  ["s21", "s14", "script.validate", 8_920, 9_100],
+  ["s22", "s05", "ai.route.targets", 9_250, 9_750],
+  ["s23", "s03", "ai.budgets", 9_900, 10_400],
+  ["s24", "s03", "ai.cache", 10_450, 10_700],
+  ["s25", "s03", "ai.credentials", 10_800, 11_600, cached],
+  ["s26", "s03", "ai.upstream", 11_700, 4_205_000, { kind: "client" }],
+  ["s27", "s26", "net.connect", 11_750, 48_000, { kind: "client" }],
+  ["s28", "s26", "http.send", 48_100, 49_500],
+  ["s29", "s26", "http.ttfb", 49_600, 612_000],
+  [
+    "s30",
+    "s26",
+    "ai.stream",
+    612_000,
+    4_190_000,
+    { aggregate: { count: 412, total_us: 3_570_000, max_us: 84_000 } },
+  ],
+  [
+    "s31",
+    "s26",
+    "ai.forward",
+    612_200,
+    4_190_300,
+    { aggregate: { count: 412, total_us: 61_400, max_us: 900 } },
+  ],
+  ["s32", "s26", "ai.observe", 4_190_400, 4_204_600, post],
+  ["s33", "s03", "ai.cleanup", 4_205_100, 4_212_000, post],
+  ["s34", "s00", "trace.decide", 4_212_500, 4_212_900, post],
+  ["s35", "s00", "trace.collect", 4_213_000, 4_214_100, post],
+  ["s36", "s00", "trace.write", 4_214_200, 4_215_000, post],
+];
+
+const RESPONSE_END = 4_190_350;
+
+const spans = SEEDS.map(([id, parent, name, start, end, x = {}]) => {
+  const link = x.link as string[] | undefined;
+  return {
+    span_id: `9f8e7d6c5b4a39${id.slice(1)}`,
+    parent_span_id: parent ? `9f8e7d6c5b4a39${parent.slice(1)}` : null,
+    name,
+    kind: (x.kind as string) ?? "internal",
+    status: "ok",
+    status_message: null,
+    start_us: start,
+    duration_us: end - start,
+    cached: !!x.cached,
+    phase: (x.phase as string) ?? "pre_response",
+    aggregate: x.aggregate ?? null,
+    attributes: {
+      ...(id === "s00" && {
+        "http.request.method": "POST",
+        "http.route": "/ai/v1/chat/completions",
+        "http.response.status_code": 200,
+        "user_agent.original": "openai-node/4.77.0",
+      }),
+      ...(id === "s19" && {
+        "db.system.name": "postgresql",
+        "db.query.text": "SELECT tier FROM accounts WHERE id = ?",
+        "db.response.returned_rows": 1,
+      }),
+      ...(id === "s26" && { "gen_ai.request.model": "claude-sonnet-4-5", "ket.attempt": 1 }),
+      ...(id === "s27" && { "server.address": "api.anthropic.com", "net.reused": false }),
+      ...(x.aggregate ? { "ket.bytes": 48_211 } : {}),
+      ...(link && {
+        "ket.link.kind": link[0],
+        "ket.link.id": link[1],
+        ...(link[2] && { "ket.link.parent": link[2] }),
+      }),
+    },
+    events:
+      id === "s00"
+        ? [
+            { name: "first_byte", offset_us: 612_000, attributes: {} },
+            { name: "response.end", offset_us: RESPONSE_END, attributes: {} },
+          ]
+        : id === "s30"
+          ? [{ name: "first_token", offset_us: 0, attributes: {} }]
+          : [],
+    links: [],
+  };
+});
+
+const summary = (over: Record<string, unknown> = {}) => ({
+  request_id: REQ,
+  env_id: "env_production",
+  ts: ago(42_000),
+  trace_id: TRACE,
+  root_span_id: "9f8e7d6c5b4a3900",
+  client_request_id: null,
+  type: "ai",
+  route: "/ai/v1/chat/completions",
+  method: "POST",
+  op: null,
+  listener: "public",
+  status: 200,
+  error_code: null,
+  duration_us: RESPONSE_END,
+  ttfb_us: 612_000,
+  post_us: 24_750,
+  bytes_in: 1_830,
+  bytes_out: 48_211,
+  ip: null,
+  country: "IT",
+  region: "Lombardy",
+  city: "Milan",
+  asn: null,
+  user_agent: "openai-node/4.77.0",
+  user_id: "usr_01jada",
+  distinct_id: null,
+  key_id: "key_01h455vb4pex5vsknk084sn02r",
+  member_id: null,
+  ai_request_id: AIR,
+  model: "smart",
+  alias: "smart",
+  provider: "anthropic",
+  ai_cache: "miss",
+  script_ids: [SCR],
+  invocation_ids: [INV],
+  cache_hits: ["kex", "vault", "bundle"],
+  link_kinds: ["ai_request", "script_invocation", "customer_trace"],
+  span_count: spans.length,
+  error_count: 0,
+  keep_reason: "slow",
+  partial: false,
+  node: "ket@app-1",
+  ket_version: "1.0.0",
+  retention_days: 7,
+  ...over,
+});
+
+const detail = {
+  trace: summary(),
+  links: [
+    { kind: "ai_request", id: AIR, parent: null, href: `/ai/requests/${AIR}` },
+    {
+      kind: "script_invocation",
+      id: INV,
+      parent: SCR,
+      href: `/scripts/${SCR}/invocations?inv=${INV}`,
+    },
+    { kind: "customer_trace", id: TRACE, parent: null, href: `/traces/${TRACE}` },
+  ],
+  spans,
+  invocations: [
+    {
+      inv_id: INV,
+      script_id: SCR,
+      hook: "ai.onRequest.initialPickModel",
+      hook_class: "sync",
+      status: "ok",
+      ts: ago(42_000),
+      wall_us: 3_700,
+      follow_up: false,
+    },
+    {
+      inv_id: "inv_01jf8x2m9q3r4s5t6v7w8x9y0z",
+      script_id: "scr_01h455vb4pex5vsknk084sn03a",
+      hook: "ai.conversation.newMessage.background",
+      hook_class: "background",
+      status: "ok",
+      ts: ago(37_000),
+      wall_us: 182_400,
+      follow_up: true,
+    },
+    {
+      inv_id: "inv_01jf8x2mb7c8d9e0f1g2h3j4k5",
+      script_id: "scr_01h455vb4pex5vsknk084sn03b",
+      hook: "ai.onResponse.durable",
+      hook_class: "durable",
+      status: "error",
+      ts: ago(36_000),
+      wall_us: 1_204_000,
+      follow_up: true,
+    },
+  ],
+  tree: null,
+};
+
+// [type, method, route, status, duration ms, ttfb ms, model, user, error, keep, op]
+type Row = [
+  string,
+  string,
+  string,
+  number,
+  number,
+  number,
+  string?,
+  string?,
+  string?,
+  string?,
+  string?,
+];
+const ROWS: Row[] = [
+  [
+    "ai",
+    "POST",
+    "/ai/v1/chat/completions",
+    200,
+    4190,
+    612,
+    "smart",
+    "usr_01jada",
+    undefined,
+    "slow",
+  ],
+  [
+    "api",
+    "POST",
+    "/api/v1/environments/{env_id}/flags/{key}",
+    502,
+    3120,
+    3118,
+    undefined,
+    undefined,
+    "unavailable",
+    "error",
+    "flags.update",
+  ],
+  ["ingest", "POST", "/i/v1/batch", 200, 6.4, 6.1, undefined, undefined, undefined, "sampled"],
+  [
+    "flags",
+    "POST",
+    "/f/v1/evaluate",
+    200,
+    2.1,
+    2.0,
+    undefined,
+    "usr_01jbeta",
+    undefined,
+    "sampled",
+  ],
+  ["ai", "POST", "/ai/v1/messages", 429, 38, 37, "fast", "usr_01jcarl", "rate_limited", "error"],
+  [
+    "mcp",
+    "POST",
+    "/mcp",
+    200,
+    214,
+    210,
+    undefined,
+    undefined,
+    undefined,
+    "forced",
+    "insights.query",
+  ],
+  [
+    "ofrep",
+    "POST",
+    "/ofrep/v1/evaluate/flags",
+    200,
+    1.4,
+    1.3,
+    undefined,
+    undefined,
+    undefined,
+    "sampled",
+  ],
+  [
+    "webhook",
+    "POST",
+    "/i/v1/hooks/{hook_id}",
+    500,
+    88,
+    87,
+    undefined,
+    undefined,
+    "script_error",
+    "error",
+  ],
+  [
+    "ai",
+    "POST",
+    "/ai/v1/chat/completions",
+    200,
+    9840,
+    1220,
+    "claude-opus-4-1",
+    "usr_01jdora",
+    undefined,
+    "slow",
+  ],
+  ["computed", "GET", "/c/v1/{key}", 200, 12, 11, undefined, "usr_01jada", undefined, "sampled"],
+  [
+    "git",
+    "POST",
+    "/git/{repo}/git-receive-pack",
+    200,
+    1840,
+    1830,
+    undefined,
+    undefined,
+    undefined,
+    "slow",
+  ],
+  [
+    "api",
+    "GET",
+    "/api/v1/environments/{env_id}/insights/{id}/run",
+    200,
+    640,
+    638,
+    undefined,
+    undefined,
+    undefined,
+    "sampled",
+    "insights.run",
+  ],
+];
+
+const rows = ROWS.map(([type, method, route, status, ms, ttfb, model, user, err, keep, op], i) =>
+  i === 0
+    ? summary()
+    : summary({
+        request_id: `req_01jf8x${(0x2a91 + i * 0x377).toString(36)}m4kq7w3v9b5n6t${String(i).padStart(2, "0")}`,
+        ts: ago(42_000 + i * 53_000),
+        type,
+        method,
+        route,
+        status,
+        op: op ?? null,
+        duration_us: ms * 1000,
+        ttfb_us: ttfb * 1000,
+        post_us: type === "ingest" ? 1_400 : 0,
+        model: model ?? null,
+        provider: model
+          ? model.startsWith("claude") || model === "smart"
+            ? "anthropic"
+            : "openai"
+          : null,
+        alias: model ?? null,
+        user_id: user ?? null,
+        error_code: err ?? null,
+        keep_reason: keep ?? "sampled",
+        error_count: status >= 500 ? 1 : 0,
+        span_count: 6 + ((i * 7) % 30),
+        ai_request_id: type === "ai" ? `air_01jf8x${i}m4kq7w3v9b5n6t0r1yz` : null,
+        script_ids: [],
+        invocation_ids: [],
+        link_kinds: type === "ai" ? ["ai_request"] : [],
+      }),
+);
+
+const VARIABLES = [
+  [
+    "request.type",
+    "string",
+    "ingest, flags, ofrep, computed, ai, api, mcp, git, otlp, webhook, objects, oauth, other",
+  ],
+  ["request.route", "string", "route template"],
+  ["request.method", "string", "HTTP method"],
+  ["request.op", "string", "Op name of an API or MCP call"],
+  ["request.hour", "number", "0-23 (UTC)"],
+  ["response.status", "number", "HTTP status"],
+  ["response.duration_ms", "number", "start to the last byte to the client"],
+  ["response.ttfb_ms", "number", "start to the first byte"],
+  ["geo.country", "string", "ISO country code"],
+  ["auth.kind", "string", "pk, sk, pat, sat, vk, session, oauth, none"],
+  ["ai.model", "string", "requested model"],
+  ["ai.provider", "string", "provider slug"],
+  ["scripts.ids", "list", "scr_ ids that ran on the request path"],
+  ["cache.hits", "list", "caches that answered"],
+].map(([name, type, description]) => ({ name, type, description }));
+
+const EXPR =
+  'request.type == "ai" && response.duration_ms > 3000\n|| geo.country in ["IT", "DE"] && request.hour >= 9';
+
+const settingsView = (over: Record<string, unknown> = {}) => ({
+  scope: "env",
+  env_id: "env_production",
+  settings: {
+    enabled: true,
+    percent: 5,
+    expression: EXPR,
+    ttl_days: 7,
+    always_keep_errors: true,
+    slow_ms: 3000,
+    record_ratio: 1,
+    max_per_s: 20,
+    max_spans: 512,
+    capture: { db_statements: true, script_logs: true },
+  },
+  overrides: ["percent", "expression", "slow_ms"],
+  expression_error: null,
+  expression_disabled_until: null,
+  node: { traces: true, max_per_s: 200 },
+  ...over,
+});
+
+const test = (input: Record<string, unknown>) =>
+  Array.isArray(input.samples)
+    ? {
+        expression: input.expression,
+        error: null,
+        matches: 1,
+        results: [{ index: 0, request_id: null, match: true, values: null, error: null }],
+      }
+    : {
+        expression: input.expression,
+        error: null,
+        matches: 3,
+        results: rows.slice(0, 8).map((r, i) => ({
+          index: i,
+          request_id: r.request_id,
+          match: r.type === "ai" && r.duration_us > 3_000_000 ? true : i === 1,
+          values: {
+            "request.type": r.type,
+            "response.duration_ms": Math.round(r.duration_us / 1000),
+            "geo.country": r.country,
+            "request.hour": 10,
+          },
+          error: null,
+        })),
+      };
+
+const instanceRow = (i: number, over: Record<string, unknown>) =>
+  summary({
+    request_id: `req_01jf9a${(0x51c3 + i * 0x2d1).toString(36)}h2kq7w3v9b5n6t${String(i).padStart(2, "0")}`,
+    env_id: null,
+    ts: ago(65_000 + i * 140_000),
+    model: null,
+    alias: null,
+    provider: null,
+    ai_cache: null,
+    ai_request_id: null,
+    user_id: null,
+    key_id: null,
+    script_ids: [],
+    invocation_ids: [],
+    link_kinds: [],
+    cache_hits: [],
+    ...over,
+  });
+
+const instanceRows = [
+  instanceRow(0, {
+    type: "oauth",
+    method: "POST",
+    route: "/oauth/token",
+    status: 502,
+    error_code: "unavailable",
+    keep_reason: "error",
+    duration_us: 2_410_000,
+    ttfb_us: 2_409_000,
+    error_count: 1,
+    span_count: 9,
+  }),
+  instanceRow(1, {
+    type: "other",
+    method: "POST",
+    route: "/api/v1/sessions",
+    status: 200,
+    keep_reason: "slow",
+    duration_us: 812_000,
+    ttfb_us: 810_000,
+    span_count: 14,
+  }),
+  instanceRow(2, {
+    type: "api",
+    method: "GET",
+    route: "/api/v1/openapi.json",
+    status: 200,
+    keep_reason: "forced",
+    duration_us: 42_000,
+    ttfb_us: 9_000,
+    span_count: 4,
+  }),
+  instanceRow(3, {
+    type: "other",
+    method: "GET",
+    route: "/api/v1/me",
+    status: 401,
+    error_code: "unauthenticated",
+    keep_reason: "error",
+    duration_us: 3_100,
+    ttfb_us: 3_000,
+    span_count: 5,
+  }),
+];
+
+const instanceDetail = {
+  trace: instanceRows[0],
+  links: [],
+  spans: [
+    ["t0", null, "POST /oauth/token", 0, 2_410_200, { kind: "server", status: "error" }],
+    ["t1", "t0", "ket.route", 30, 210],
+    ["t2", "t0", "oauth.token", 260, 2_409_800, { status: "error" }],
+    ["t3", "t2", "db.query", 300, 1_900, { kind: "client" }],
+    ["t4", "t2", "oauth.upstream", 2_000, 2_409_500, { kind: "client", status: "error" }],
+    ["t5", "t4", "net.connect", 2_050, 2_408_900, { kind: "client", status: "error" }],
+    ["t6", "t0", "trace.decide", 2_409_900, 2_410_050, post],
+  ].map(([id, parent, name, start, end, x = {}]) => {
+    const o = x as Record<string, unknown>;
+    return {
+      span_id: `7a6b5c4d3e2f10${String(id).slice(1).padStart(2, "0")}`,
+      parent_span_id: parent ? `7a6b5c4d3e2f10${String(parent).slice(1).padStart(2, "0")}` : null,
+      name,
+      kind: (o.kind as string) ?? "internal",
+      status: (o.status as string) ?? "ok",
+      status_message: o.status ? "connect timeout after 2400 ms (idp.example.com:443)" : null,
+      start_us: start,
+      duration_us: (end as number) - (start as number),
+      cached: false,
+      phase: (o.phase as string) ?? "pre_response",
+      aggregate: null,
+      attributes: { "server.address": "idp.example.com" },
+      events: [],
+      links: [],
+    };
+  }),
+  invocations: [],
+  tree: null,
+};
+
+export const requestOps: Record<string, Fixture> = {
+  "request_traces.list": { requests: rows, next: null },
+  "request_traces.get": detail,
+  "request_trace_settings.get": settingsView(),
+  "request_trace_settings.variables": { variables: VARIABLES },
+  "request_trace_settings.test": test,
+  "request_traces.list_instance": { requests: instanceRows, next: null },
+  "request_traces.get_instance": instanceDetail,
+  "request_trace_settings.get_instance": settingsView({
+    scope: "instance",
+    env_id: null,
+    settings: { ...settingsView().settings, percent: 0, expression: "", slow_ms: 1000 },
+    overrides: ["slow_ms"],
+  }),
+};
+
+const p = "/acme/app/production";
+const area = "requests";
+export const REQUEST_SHOTS: Shot[] = [
+  { area, name: "requests", route: `${p}/requests`, ops: requestOps },
+  {
+    area,
+    name: "requests-empty",
+    route: `${p}/requests`,
+    ops: { ...requestOps, "request_traces.list": { requests: [], next: null } },
+  },
+  { area, name: "request", route: `${p}/requests/${REQ}`, ops: requestOps },
+  {
+    area,
+    name: "request-waterfall",
+    route: `${p}/requests/${REQ}?view=waterfall`,
+    ops: requestOps,
+  },
+  {
+    area,
+    name: "request-span",
+    route: `${p}/requests/${REQ}`,
+    ops: requestOps,
+    play: async (page) => {
+      await page.getByRole("option", { name: /^script smart-router/ }).click();
+      await page.getByRole("dialog").first().waitFor();
+    },
+  },
+  {
+    area,
+    name: "request-settings",
+    route: `${p}/requests/settings`,
+    ops: requestOps,
+    waitFor: "Keep expression",
+  },
+  {
+    area,
+    name: "request-settings-test",
+    route: `${p}/requests/settings`,
+    ops: requestOps,
+    waitFor: "Keep expression",
+    play: async (page) => {
+      await page.getByRole("button", { name: "Test" }).click();
+      await page.getByText(/recent requests match/).waitFor();
+    },
+  },
+  { area, name: "admin-requests", route: "/admin/requests", ops: requestOps },
+  {
+    area,
+    name: "admin-request",
+    route: `/admin/requests/${instanceRows[0].request_id}`,
+    ops: requestOps,
+  },
+  {
+    area,
+    name: "admin-request-settings",
+    route: "/admin/requests/settings",
+    ops: requestOps,
+    waitFor: "Keep expression",
+  },
+];

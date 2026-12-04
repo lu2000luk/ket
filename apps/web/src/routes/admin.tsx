@@ -3,6 +3,7 @@
 import { createFileRoute, notFound, Outlet } from "@tanstack/react-router";
 import {
   Activity,
+  ChartNoAxesGantt,
   DatabaseBackup,
   ListOrdered,
   Network,
@@ -45,6 +46,9 @@ function AdminLayout() {
           </NavLink>
           <NavLink href="/admin/queues" icon={<ListOrdered aria-hidden />}>
             {t("admin.queues")}
+          </NavLink>
+          <NavLink href="/admin/requests" icon={<ChartNoAxesGantt aria-hidden />}>
+            {t("admin.requests")}
           </NavLink>
           <NavLink href="/admin/network" icon={<Network aria-hidden />}>
             {t("admin.network")}

@@ -38,6 +38,8 @@ export interface AgentRun {
   shared: boolean;
   pending: Record<string, unknown> | null;
   error: { code?: string; message?: string } | null;
+  /** the request that started the run (`req_…`), when one did */
+  request_id?: string | null;
   inserted_at: string;
   updated_at: string;
   completed_at: string | null;

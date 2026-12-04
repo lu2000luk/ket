@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { renderMarkdown } from "@/components/git/highlight";
+import { RequestTraceLink } from "@/components/requests/parts";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
@@ -558,6 +559,11 @@ export function RunFacts({ run, children }: { run: AgentRun; children?: ReactNod
           <Ago iso={run.updated_at} />
         </Fact>
       </div>
+      {run.request_id && (
+        <div className="flex">
+          <RequestTraceLink requestId={run.request_id} />
+        </div>
+      )}
       <Fact label={t("agent.fact_id")}>
         <CopyValue value={run.id} label={t("agent.fact_id")} />
       </Fact>

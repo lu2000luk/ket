@@ -19,6 +19,7 @@ import {
 } from "@/components/ai-obs/parts";
 import { PropList } from "@/components/data/parts";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
+import { RequestTraceLink } from "@/components/requests/parts";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -115,6 +116,7 @@ function RequestPage() {
             {r.stream && <span>{t("aio.streamed")}</span>}
           </>
         }
+        actions={<RequestTraceLink requestId={r.id} />}
       />
       <DetailLayout
         main={

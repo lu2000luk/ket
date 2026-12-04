@@ -1,11 +1,13 @@
 // The trace waterfall (12 §6.4 `/traces/$traceId`): spans in tree order, each row the span's name indented by depth
 // (a chevron collapses its subtree) and its bar on the trace's time axis, colored by service; error spans carry the
 // error tone and spans an AI proxy request came from carry an AI chip. Arrow keys move between rows, Enter or a click
-// opens the span drawer (`SpanDrawer`), Left/Right collapse and expand.
+// opens the span drawer (`SpanDrawer`), Left/Right collapse and expand. `decor` (the request trace page, 13 §19) recolors
+// bars (critical path), fades cached spans, hatches work after the response, adds marks after the name, draws a
+// marker on the time axis and hands opening a span to the caller's drawer.
 // shortcut: every row renders (no virtualization); a 5000-span trace is the cap, virtualize if that gets slow.
 import { Link, useParams } from "@tanstack/react-router";
 import { Bot, ChevronRight, ScrollText } from "lucide-react";
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Mono } from "@/components/ai-obs/parts";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
@@ -34,7 +36,32 @@ import { cn } from "@/lib/utils";
 
 const color = (i: number | undefined) => `var(--chart-${i ?? 1})`;
 
-export function Waterfall({ trace }: { trace: Trace }) {
+/** A bar's fill; a cached span's is mixed toward the surface (lighter in light mode, dimmer in dark). */
+export const fill = (c: string, faded: boolean) =>
+  faded ? `color-mix(in oklch, ${c} 40%, var(--card))` : c;
+
+/** The stripes of a span that ran after the response was sent (flamegraph and waterfall). */
+export const HATCH =
+  "repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in oklch, var(--background) 55%, transparent) 3px 5px)";
+
+export interface WaterfallDecor {
+  /** the bar's fill (default: the service color) */
+  color?: (s: Span) => string;
+  /** a lighter fill: the span's result came from a cache */
+  faded?: (s: Span) => boolean;
+  /** hatched: work after the response */
+  hatched?: (s: Span) => boolean;
+  /** marks after the name (cached tag, link glyph) */
+  badges?: (s: Span) => ReactNode;
+  /** a vertical line on the time axis at `ns`, labelled */
+  marker?: { ns: number; label: string };
+  /** opens the caller's drawer instead of the built-in one */
+  onOpen?: (spanId: string) => void;
+  /** the service legend (off for a single-service trace) */
+  legend?: boolean;
+}
+
+export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDecor }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const rows = useMemo(() => waterfall(trace.spans, collapsed), [trace.spans, collapsed]);
@@ -76,36 +103,39 @@ export function Waterfall({ trace }: { trace: Trace }) {
     else if (e.key === "End") focus(rows.length - 1);
     else if (e.key === "ArrowLeft" && row.children) toggle(row.span.span_id, true);
     else if (e.key === "ArrowRight" && row.children) toggle(row.span.span_id, false);
-    else if (e.key === "Enter" || e.key === " ") setOpen(row.span.span_id);
+    else if (e.key === "Enter" || e.key === " ") openSpan(row.span.span_id);
     else return;
     e.preventDefault();
   };
 
+  const openSpan = (id: string) => (decor?.onOpen ? decor.onOpen(id) : setOpen(id));
   const span = open ? trace.spans.find((s) => s.span_id === open) : undefined;
   const at = span ? rows.findIndex((r) => r.span.span_id === span.span_id) : -1;
 
   return (
     <div className="min-w-0 overflow-x-auto rounded-xl border bg-card">
       <div className="min-w-[36rem]">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-meta text-muted-foreground">
-          {[...colors].map(([svc, i]) => (
-            <span key={svc} className="inline-flex min-w-0 items-center gap-1.5">
-              <span
-                aria-hidden
-                className="size-2 shrink-0 rounded-[2.5px]"
-                style={{ background: color(i) }}
-              />
-              <span className="max-w-40 truncate">{svc}</span>
-            </span>
-          ))}
-        </div>
+        {decor?.legend !== false && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-meta text-muted-foreground">
+            {[...colors].map(([svc, i]) => (
+              <span key={svc} className="inline-flex min-w-0 items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className="size-2 shrink-0 rounded-[2.5px]"
+                  style={{ background: color(i) }}
+                />
+                <span className="max-w-40 truncate">{svc}</span>
+              </span>
+            ))}
+          </div>
+        )}
         <div className="sticky top-0 z-10 grid grid-cols-[minmax(14rem,34%)_minmax(0,1fr)] border-b bg-gray-200 text-meta text-muted-foreground">
           <div className="flex h-8 items-center px-4 font-medium">{t("otel.span")}</div>
           <div ref={track} className="relative h-8 me-4">
             {ticks(totalMs).map((v) => (
               <span
                 key={v}
-                className="absolute top-0 flex h-8 -translate-x-1/2 items-center text-micro tabular-nums first:translate-x-0"
+                className="absolute top-0 flex h-8 -translate-x-1/2 items-center whitespace-nowrap text-micro tabular-nums first:translate-x-0"
                 style={{ left: `${(v / totalMs) * 100}%` }}
               >
                 {v === 0 ? "0" : fmtDuration(v)}
@@ -113,7 +143,22 @@ export function Waterfall({ trace }: { trace: Trace }) {
             ))}
           </div>
         </div>
-        <div ref={list} role="tree" aria-label={t("otel.waterfall")} className="py-1">
+        <div ref={list} role="tree" aria-label={t("otel.waterfall")} className="relative py-1">
+          {decor?.marker && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(14rem,34%)_minmax(0,1fr)]"
+            >
+              <span />
+              <span className="relative me-4">
+                <span
+                  className="absolute inset-y-0 border-foreground/50 border-s border-dashed"
+                  style={{ left: `${(nsToMs(decor.marker.ns) / totalMs) * 100}%` }}
+                  title={decor.marker.label}
+                />
+              </span>
+            </div>
+          )}
           {rows.map((r, i) => {
             const s = r.span;
             const err = s.status === "error";
@@ -129,7 +174,7 @@ export function Waterfall({ trace }: { trace: Trace }) {
                 aria-selected={open === s.span_id}
                 tabIndex={i === 0 ? 0 : -1}
                 onKeyDown={(e) => onKey(e, i)}
-                onClick={() => setOpen(s.span_id)}
+                onClick={() => openSpan(s.span_id)}
                 className={cn(
                   "grid h-7 cursor-default grid-cols-[minmax(14rem,34%)_minmax(0,1fr)] items-center outline-none hover:bg-gray-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   open === s.span_id && "bg-gray-200",
@@ -177,6 +222,7 @@ export function Waterfall({ trace }: { trace: Trace }) {
                   >
                     {s.name}
                   </span>
+                  {decor?.badges?.(s)}
                   {air && (
                     <span
                       title={t("otel.ai_requests")}
@@ -201,7 +247,13 @@ export function Waterfall({ trace }: { trace: Trace }) {
                     style={{
                       left: `${r.left}%`,
                       width: `${r.width}%`,
-                      background: err ? "var(--destructive)" : color(colors.get(s.service)),
+                      backgroundColor: fill(
+                        err
+                          ? "var(--destructive)"
+                          : (decor?.color?.(s) ?? color(colors.get(s.service))),
+                        !err && !!decor?.faded?.(s),
+                      ),
+                      ...(decor?.hatched?.(s) && { backgroundImage: HATCH }),
                     }}
                   />
                   {/* after the bar when the label fits there, else before it, else inside its start */}
@@ -226,16 +278,18 @@ export function Waterfall({ trace }: { trace: Trace }) {
           })}
         </div>
       </div>
-      <SpanDrawer
-        span={span}
-        trace={trace}
-        aiRequest={span ? ai.get(span.span_id) : undefined}
-        onClose={() => setOpen(null)}
-        onPrev={at > 0 ? () => setOpen(rows[at - 1].span.span_id) : undefined}
-        onNext={
-          at >= 0 && at < rows.length - 1 ? () => setOpen(rows[at + 1].span.span_id) : undefined
-        }
-      />
+      {!decor?.onOpen && (
+        <SpanDrawer
+          span={span}
+          trace={trace}
+          aiRequest={span ? ai.get(span.span_id) : undefined}
+          onClose={() => setOpen(null)}
+          onPrev={at > 0 ? () => setOpen(rows[at - 1].span.span_id) : undefined}
+          onNext={
+            at >= 0 && at < rows.length - 1 ? () => setOpen(rows[at + 1].span.span_id) : undefined
+          }
+        />
+      )}
     </div>
   );
 }

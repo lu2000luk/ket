@@ -85,7 +85,8 @@ defmodule Ket.Ops.Webhooks.Delivery do
     :response_status,
     :response_body,
     :error,
-    :last_attempt_at
+    :last_attempt_at,
+    :request_id
   ]
 
   OpenApiSpex.schema(%{
@@ -101,6 +102,11 @@ defmodule Ket.Ops.Webhooks.Delivery do
       response_body: %Schema{type: :string, nullable: true, description: "first 1 KiB"},
       error: %Schema{type: :string, nullable: true},
       last_attempt_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      request_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "`req_...` of the request that caused the event (its kept request trace)"
+      },
       created_at: %Schema{type: :string, format: :"date-time"}
     }
   })
