@@ -164,7 +164,7 @@ export function PageHeader({
           // centered on the title's 28px line box
           <div
             data-slot="page-actions"
-            className="flex min-h-7 shrink-0 flex-wrap items-center gap-2"
+            className="-my-0.5 flex min-h-8 shrink-0 flex-wrap items-center gap-2"
           >
             {actions}
             {overflow && <OverflowMenu>{overflow}</OverflowMenu>}
@@ -248,7 +248,7 @@ export function Breadcrumb({ items, className }: { items: Crumb[]; className?: s
                 <Link
                   to={c.href as "/"}
                   search={c.search as never}
-                  className="flex max-w-48 items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-w-0 max-w-48 items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <CrumbIcon crumb={c} />
                   <span className="min-w-0 truncate">{c.label}</span>

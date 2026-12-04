@@ -496,11 +496,14 @@ export function SettingsForm({
     onSave(changes);
   }
 
+  // an optional field that already had a value takes its place in the field grid; the chips hold only the unset ones
+  const rare = (f: FieldSpec) =>
+    f.optional && (initial[f.name] === "" || initial[f.name] === false);
   const inputs = (
     <>
       {children}
       {fields
-        .filter((f) => !f.optional && (f.visible?.(draft) ?? true))
+        .filter((f) => !rare(f) && (f.visible?.(draft) ?? true))
         .map((f) => (
           <FieldInput
             key={`${f.name}-${resets}`}
@@ -511,27 +514,25 @@ export function SettingsForm({
             onChange={(v) => set(f.name, v)}
           />
         ))}
-      {fields.some((f) => f.optional) && (
+      {fields.some(rare) && (
         <div className="col-span-full">
           <OptionalFields>
-            {fields
-              .filter((f) => f.optional)
-              .map((f) => (
-                <OptionalField
-                  key={f.name}
-                  label={f.label}
-                  set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
-                  onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
-                >
-                  <FieldInput
-                    spec={f}
-                    value={draft[f.name]}
-                    error={errors[f.name]}
-                    disabled={disabled}
-                    onChange={(v) => set(f.name, v)}
-                  />
-                </OptionalField>
-              ))}
+            {fields.filter(rare).map((f) => (
+              <OptionalField
+                key={f.name}
+                label={f.label}
+                set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
+                onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
+              >
+                <FieldInput
+                  spec={f}
+                  value={draft[f.name]}
+                  error={errors[f.name]}
+                  disabled={disabled}
+                  onChange={(v) => set(f.name, v)}
+                />
+              </OptionalField>
+            ))}
           </OptionalFields>
         </div>
       )}
