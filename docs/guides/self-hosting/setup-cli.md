@@ -98,6 +98,35 @@ asks before recreating the Ket container (`--yes` skips it; Ket migrates at boot
 possible once they ran; with none, putting the old tag back stays possible. Editing the tag
 in the bill and running `--bill` does the same, minus the rewrite.
 
+## Restore a backup into a fresh install
+
+`ket-setup restore [--from <url> | <file>] [--bill <file>]` builds a new install from a `.ketbak` backup
+(plan 13 §9). The source is an `s3://`, `r2://` or `hf://buckets/…` URL, a `file://` URL or a path on this host
+(mounted read-only into the one-off containers). Then:
+
+1. Docker checks, image check and pull, as for an install.
+2. Remote sources: `KET_BACKUP_ACCESS_KEY_ID` and `KET_BACKUP_SECRET_ACCESS_KEY` from the environment, else asked
+   (for Hugging Face: user name and token). They reach Docker only as environment variables, never as arguments.
+3. `backup inspect` in a throwaway Ket container reads the header (id, scope, Ket version, the app-DB and analytics
+   kinds it came from; any kind can receive it). An unauthenticated header (`auth: none`) is confirmed, or under
+   `--yes` needs `--accept-unauthenticated`.
+4. The install questions (or the bill; its secrets still come from prompts or are generated, never from the bill).
+   No owner account is asked for: the backup has its members.
+5. Keys: a backup that only the keyring opens needs the old keyring pasted (`KET_ENCRYPTION_KEYS`); otherwise
+   the passphrase comes from `KET_BACKUP_PASSPHRASE` or a hidden prompt. With a generated keyring and a backup
+   made with `include_keyring`, the restore writes the backup's keyring out and ket-setup puts it into the secrets
+   volume as `KET_ENCRYPTION_KEYS` (the bill then records it as `pasted`). A generated keyring without that warns
+   that the vault's secrets of the backup will not open.
+6. Network, volumes, secrets and the database containers are created and waited for; the Ket container is not.
+7. `docker run --rm <image> backup restore <source> --mode empty --yes` with the install's network, data volume,
+   settings and the secrets volume read-only: schema, data, objects, then the count verification.
+8. The Ket container starts and is waited for; without `--bill` the bill is offered.
+
+A failed restore leaves Ket stopped and prints the commands that remove the partial install; ket-setup exits with
+the restore's code (2 input, 3 verification mismatch, 4 key failure, 5 the backup's schema is newer than the image:
+pass `--version`). `--skip-preverify` skips the verify read of a remote backup; `--dry-run` prints every command,
+the restore included, without reading the backup.
+
 ## Status and uninstall
 
 `ket-setup status` lists the install's containers with health and image, the network, the volumes with sizes and,

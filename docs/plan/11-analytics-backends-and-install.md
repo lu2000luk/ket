@@ -646,6 +646,19 @@ As built (track I, #204):
 - `--version X` with `--bill` uses that tag for the run without editing the file; `upgrade` rewrites only the `[image] tag` line of the bill after a successful run; without `--version` it moves to the CLI's own version only when that is not older than the bill's tag (else it asks for `--version`). The pending-migration check runs `schema status` in a `docker run --rm` of the new image with the Ket container's network, volumes and settings. `status`, `upgrade` and `uninstall` read `./bill.toml` when present. `uninstall --dry-run` prints the commands; without `--volumes` it asks one confirmation (`--yes` skips it).
 - `.github/workflows/setup-cli.yml` also runs the package's typecheck, tests and `scriptc coverage` per runner before building; each zip holds the binary, `LICENSE` and `SHA256SUMS`.
 
+As built (track I, #254): `ket-setup restore` is `src/restore.ts`. Source as `--from` or the argument (a host
+file or `file://` URL is bind-mounted read-only at `/restore/backup.ketbak`); credentials and the passphrase come
+from the CLI's `KET_BACKUP_*` environment or prompts and reach Docker only as `-e NAME`. Decisions the plan left
+open: the header is read first (`backup inspect --json` in a throwaway container) and decides the keys: a
+keyring-only backup refuses a generated keyring before anything is created; a generated keyring with a backup made
+with `include_keyring` gets the backup's keyring through `--keyring-out` into the data volume, which ket-setup reads,
+deletes and writes to the secrets volume as `KET_ENCRYPTION_KEYS` (recorded `pasted` in the bill); `auth: none`
+needs a confirmation or `--accept-unauthenticated`. No owner-account question. The plan runs up to the database
+health waits, then the restore (`ketOneOff` plus the source and env flags, `--mode empty --yes --json`), then the
+Ket container. The exit code is the restore's (2–5); a failure prints the cleanup commands. Added:
+`--skip-preverify` and `--accept-unauthenticated` pass through. The "clean Docker host" criterion is covered by the
+fake-docker tests (`test/restore.test.ts`), not run against a real host.
+
 As built (track I, #206): the operator docs are `docs/guides/self-hosting/` (index `README.md`: analytics-backends,
 setup-cli, binaries, cli, migrate) and `docs/reference/bill-toml.md`, linked from `docs/guides/README.md`. They mark
 Doris "tested by fakes" and list what this build lacks (DuckDB/Doris SQL editor, the `ket_funnel` jar and its
