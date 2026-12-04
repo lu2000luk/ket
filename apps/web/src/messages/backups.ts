@@ -259,7 +259,12 @@ export const backupsEn = {
   "bk.step_load_expand": "Load the data ({n} newer migrations add columns with defaults)",
   "bk.missing_objects": "Missing files",
   "bk.mismatches": "{n} tables differ from the backup",
+  "bk.mismatches_one": "1 table differs from the backup",
   "bk.mismatches_body": "Nothing was rolled back. The backup made before the restore undoes it.",
   "bk.warnings": "{n} warnings",
+  "bk.warnings_one": "1 warning",
   "bk.config_differs": "{n} settings differ from this server",
+  "bk.config_differs_one": "1 setting differs from this server",
+  "bk.every_hour": "Every hour at :{m}",
+  "bk.every_n_hours": "Every {n} hours at :{m}",
 } as const;

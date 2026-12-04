@@ -442,6 +442,8 @@ Every Op is audited (transactional audit, 01 §9.3); restores also write §8.7. 
 - Destinations live with the other integrations (`/:org/settings/integrations`, group "Backups").
 - No page descriptions or explanatory filler (owner rule); empty states name the one next action ("Add a destination").
 
+As built (Milestone I, #255): `apps/web/src/components/settings/{backups, backup-plan-editor, restore-wizard}.tsx` on the routes `/admin/backups`, `/:org/settings/backups` and `/:org/:project/:env/settings/backups`, with the helpers in `src/lib/backups.ts` (cron parsing and the next runs in the plan's time zone, the GFS count after a year with #252's rule, the passphrase generator, the chunked upload loop). The parts are tabs (Plans, Runs, Restores, Maintenance; the org page has no Maintenance tab); Restore and "Back up to a file now" / "Upload a backup…" sit in the page header, and a restore run opens a drawer with the report. The run drawer shows the header's `contents` summary in place of the manifest table, since the manifest is inside the (possibly encrypted) body (`backups.inspect` for a deep look stays in the CLI). The project page filters `backups.list` and `restores.list` to its scope on the client. The maintenance banner is on the backup pages only, not app-wide. `ConfirmDialog` gained an `extra` slot (the maintenance reason). The wizard's dry run and the real restore both go through `restores.create` and poll `restores.get`.
+
 ---
 
 # Part B — Request analysis

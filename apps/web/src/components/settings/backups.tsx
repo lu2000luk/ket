@@ -47,11 +47,10 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { useOpQuery } from "@/lib/api";
-import { durationSec, ratio } from "@/lib/backups";
+import { describeSchedule, durationSec, ratio } from "@/lib/backups";
 import { formatBytes } from "@/lib/crashes";
 import { useOpAll } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { describeCron } from "@/lib/reports";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { PlanEditor } from "./backup-plan-editor";
@@ -363,7 +362,7 @@ function PlansGrid({
           secondary={
             p.enabled ? (
               <span className="truncate">
-                {p.schedule ? describeCron(p.schedule) : t("bk.manual_only")}
+                {p.schedule ? describeSchedule(p.schedule) : t("bk.manual_only")}
               </span>
             ) : (
               <span className="truncate">{t("bk.disabled")}</span>
@@ -689,7 +688,7 @@ export function formatDuration(s: number | null): string {
   if (s == null) return "—";
   if (s < 60) return `${s} s`;
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min ${s % 60} s`;
+  if (m < 60) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
@@ -981,9 +980,10 @@ function RestoresGrid({ place, onRestore }: { place: BackupPlace; onRestore?: ()
     org_id: place.org.id,
     limit: 200,
   });
+  // the instance page lists every restore; the org and project pages their own scope's
   const rows = q.data?.restores.filter((r) => {
     const s = (r.target_scope ?? {}) as { kind?: string; project_id?: string };
-    return inPlace(place, { scope: s.kind, project_id: s.project_id });
+    return place.kind === "instance" || inPlace(place, { scope: s.kind, project_id: s.project_id });
   });
   const [open, setOpen] = useState<string | null>(null);
   const current = rows?.find((r) => r.id === open) ?? null;

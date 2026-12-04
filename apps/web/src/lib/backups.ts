@@ -2,6 +2,17 @@
 // retention preview (how many files a plan keeps after a year), scope labels, the generated passphrase and the
 // chunked upload of a .ketbak file for restore (13 §6.6: Content-Range chunks, 308 per chunk, 201 at the end).
 
+import { t } from "@/lib/i18n";
+import { describeCron } from "@/lib/reports";
+
+/** describeCron plus the hourly shapes backup plans use (every hour, every N hours). */
+export function describeSchedule(cron: string): string {
+  const m = /^(\d{1,2}) \*(?:\/(\d{1,2}))? \* \* \*$/.exec(cron.trim());
+  if (!m || Number(m[1]) > 59) return describeCron(cron);
+  const mm = m[1].padStart(2, "0");
+  return m[2] ? t("bk.every_n_hours", { n: Number(m[2]), m: mm }) : t("bk.every_hour", { m: mm });
+}
+
 export interface Cron {
   minute: number[];
   hour: number[];

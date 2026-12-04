@@ -744,13 +744,21 @@ export function ReportView({ report }: { report: Record<string, unknown> }) {
       />
       {(r.mismatches ?? []).length > 0 && (
         <Alert variant="error">
-          <AlertTitle>{t("bk.mismatches", { n: (r.mismatches ?? []).length })}</AlertTitle>
+          <AlertTitle>
+            {t((r.mismatches ?? []).length === 1 ? "bk.mismatches_one" : "bk.mismatches", {
+              n: (r.mismatches ?? []).length,
+            })}
+          </AlertTitle>
           <AlertDescription>{t("bk.mismatches_body")}</AlertDescription>
         </Alert>
       )}
       {(r.warnings ?? []).length > 0 && (
         <Alert variant="warning">
-          <AlertTitle>{t("bk.warnings", { n: (r.warnings ?? []).length })}</AlertTitle>
+          <AlertTitle>
+            {t((r.warnings ?? []).length === 1 ? "bk.warnings_one" : "bk.warnings", {
+              n: (r.warnings ?? []).length,
+            })}
+          </AlertTitle>
           <AlertDescription>
             <ul className="list-disc ps-4">
               {(r.warnings ?? []).map((w) => (
@@ -786,7 +794,11 @@ export function ReportView({ report }: { report: Record<string, unknown> }) {
         maxHeight="20rem"
       />
       {differs.length > 0 && (
-        <Disclosure title={t("bk.config_differs", { n: differs.length })}>
+        <Disclosure
+          title={t(differs.length === 1 ? "bk.config_differs_one" : "bk.config_differs", {
+            n: differs.length,
+          })}
+        >
           <p className="font-mono text-mono [overflow-wrap:anywhere]">{differs.join(", ")}</p>
         </Disclosure>
       )}

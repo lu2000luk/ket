@@ -1,7 +1,7 @@
 // The backup plan editor's previews (13 §11): cron parsing, the next runs on a plan's wall clock, the GFS retention
 // count after a year, and the chunked upload loop.
 import { describe, expect, it } from "vitest";
-import { nextRuns, parseCron, retentionPreview, uploadChunks } from "./backups";
+import { describeSchedule, nextRuns, parseCron, retentionPreview, uploadChunks } from "./backups";
 
 const iso = (ds: Date[]) => ds.map((d) => d.toISOString());
 
@@ -29,6 +29,14 @@ describe("parseCron", () => {
       "*/0 * * * *",
     ])
       expect(parseCron(bad)).toBeNull();
+  });
+});
+
+describe("describeSchedule", () => {
+  it("names hourly shapes and falls back to describeCron", () => {
+    expect(describeSchedule("0 * * * *")).toBe("Every hour at :00");
+    expect(describeSchedule("5 */6 * * *")).toBe("Every 6 hours at :05");
+    expect(describeSchedule("15 3 * * *")).toBe("Every day at 03:15");
   });
 });
 
