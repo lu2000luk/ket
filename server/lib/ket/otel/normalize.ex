@@ -172,6 +172,8 @@ defmodule Ket.Otel.Normalize do
 
     service =
       case raw["service.name"] do
+        # "ket" is reserved for Ket's own request-trace spans (Ket.Traces.Store); clients cannot write into them
+        "ket" -> "ket (client)"
         s when is_binary(s) and s != "" -> str(s, @max_key_bytes)
         _ -> "unknown_service"
       end
