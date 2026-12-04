@@ -101,7 +101,7 @@ in the bill and running `--bill` does the same, minus the rewrite.
 ## Restore a backup into a fresh install
 
 `ket-setup restore [--from <url> | <file>] [--bill <file>]` builds a new install from a `.ketbak` backup
-(plan 13 §9). The source is an `s3://`, `r2://` or `hf://buckets/…` URL, a `file://` URL or a path on this host
+(plan 13 §9; plans, destinations, keys and the other restore paths are in [Backups and restore](backups.md)). The source is an `s3://`, `r2://` or `hf://buckets/…` URL, a `file://` URL or a path on this host
 (mounted read-only into the one-off containers). Then:
 
 1. Docker checks, image check and pull, as for an install.
