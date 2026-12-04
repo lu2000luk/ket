@@ -173,7 +173,7 @@ Risks
 | Rage clicks (≥ 3 clicks within 1 s within 30 px) | v1 | in-memory ring | — |
 | Heatmap points: **every** click (interactive or not), plus rage clicks | v1 | the same delegated listener records `(x_pct, y_px, type)`; points are buffered per pageview and sent as one `$heatmap` event every 10 s and at `pagehide` (≤ 200 points per event) | coordinates only: no text, no element chain, no selector. `data-ket-no-capture` subtrees are excluded |
 | Dead clicks (no DOM mutation/navigation within 2.5 s) | v1 (built early) | `MutationObserver`; `$dead_click` with `$elements_chain` | — |
-| `$web_vitals` | v1 | `PerformanceObserver` (LCP, INP, CLS, TTFB, FCP), 1 event per pageview at `pagehide` | — |
+| `$web_vitals` | v1 | `PerformanceObserver` (LCP, INP, CLS, TTFB, FCP), 1 event per pageview at `pagehide`; R-43 adds attribution properties from the `web-vitals` attribution build (24 §9, #479) | — |
 | Exceptions | v1 | owned by crash plan (`window.onerror`, `unhandledrejection`) | — |
 
 Browser autocapture beyond the table **[added]**: `$outbound_click` (`$href`, `$link_domain`) for links to another host; `$file_download` (`$href`, `$file_name`, `$file_ext`) for links with `download` or a file extension; `$scroll_depth` (`$scroll_pct` 25/50/75/100, once per page, on scroll); `data-ket-event="Name"` plus `data-ket-prop-<k>` attributes send an app event on click or submit; `data-ket-capture-value` opts one field's value into the submit's `$form_values` (never passwords or masked fields). `$web_vitals` is one event per page view including SPA views (the load's view has LCP/FCP/TTFB; each SPA view its own CLS and INP). Each has its own `autocapture` switch (`outboundLinks`, `downloads`, `scrollDepth`, `deadClicks`), on by default.
@@ -185,7 +185,7 @@ Heatmaps (OD-13):
 - The edge does **not** store `$heatmap` in `events`. It explodes each event into rows of `ket.heatmap_points` (§7.6) during enrichment, with `viewport_bucket = $viewport_width` rounded down to one of 320/375/414/768/1024/1280/1440/1920 so maps of the same breakpoint overlay.
 - Scroll maps need no new data: they are a histogram of `$prev_pageview_max_scroll_pct` from `$pageleave` per `pathname`.
 - Queries: insight kind `heatmap` (§10.3). The UI overlay (screenshot or live iframe of the customer page) belongs to the UI plan.
-- Mobile heatmaps are later.
+- Mobile heatmaps are later. **R-43 (24 §8):** mobile heatmaps per screen are built in Milestone M (#473, #474, #478), with dead clicks as point type 3, the `screen` and `viewport_height` columns, and per-page clickmaps and scroll maps over recording snapshots.
 
 Mobile (v1): `$screen` from UIKit/SwiftUI view controllers and Android `Activity`/`Fragment` lifecycle (opt-in, because automatic names are often ugly), app lifecycle events, `$deep_link_opened`, and install/update detection from a stored previous version/build.
 
@@ -1870,6 +1870,8 @@ Risks — Discovery queries over JSON paths on big envs. Mitigation: run them pe
 | Rust | `ket` (crates.io) | later | KPK + zstd (`zstd` crate) | memory | local eval | panic hook | ✓ | — |
 | Unity, .NET, Java, PHP, Ruby | community tier | later | JSON + gzip allowed (KPK optional) | memory | remote eval | basic | — | — |
 
+Replay, web scripts and early access (R-43, 24): `@ket/js` gains the lazy replay recorder (`@ket/js/replay`, rrweb) with network and console capture, the web scripts loader and the early access APIs; Android gains replay in `ket-android`; iOS, Flutter and React Native get standalone `KetReplay`, `ket_replay` and `@ket/react-native-replay` packages next to the tracing ones until their SDKs land; every v1 SDK (JS browser, Node and edge, React, Next.js, Python, Go, Elixir, Android) gains the early access APIs (24 §18), and iOS, React Native and Flutter get them with their SDK rows.
+
 Tracing (R-40, 21 §6): every SDK gains zero-config tracing switched on per env through `GET /f/v1/bootstrap` (browser lazy chunk; Android in `ket-android`; standalone `KetTracing`, `ket_tracing` and `@ket/react-native-tracing` packages until the iOS, Flutter and React Native SDKs land) plus one-call OpenTelemetry inits for Node, Python, Go, .NET, Ruby, PHP, Java and Elixir; Ket SDK calls carry `traceparent`, and events tracked inside a span carry `$trace_id` and `$span_id`. 01 lists the Python/Go/Swift/Kotlin SDKs as v1 and Flutter/RN as later. This table keeps those tiers, orders the native SDKs Android first, then iOS (OD-11), and adds Elixir v1 (Ket dogfoods its own events with it, and §4.14's property test uses its encoder) and Rust later. Until a native SDK ships, mobile crashes reach Ket through Sentry SDK compatibility (06, OD-11).
 
 **Node / edge server client, as built [added].** Up to 4 batch requests in flight (`maxInFlight`; a backoff holds all of them). After a JSON or codec-0 fallback it asks `GET /i/v1/capabilities` once a day and goes back when Ket lists KPK v1 / a codec. The optional file queue (`queuePath`, Node) rewrites a JSON snapshot `{v: 1, events, frames: [{id, created, events, stats}]}` (temp file + rename, at most every 250 ms and at shutdown); frames are rebuilt with the same `batch_id` on load and queued events carry explicit uuids. Backends that proxy end-user events pass `ip` / `userAgent`, sent as the context keys `$ip` (§3.4, sk only) and `$user_agent`. Request scopes (`withContext`, `AsyncLocalStorage` on Node) give events, crashes and AI headers their defaults; Express/Fastify/Hono middlewares set them from the request (proxy headers trusted unless `trustProxy: false`). Node flushes on `beforeExit`; `handleSignals()` drains on SIGTERM/SIGINT, then re-raises the signal. `@ket/next` keeps the anonymous id in a `ket_aid` cookie set by its middleware helper, so the SSR bootstrap and the browser share one unit.
@@ -1952,6 +1954,13 @@ Browser SDK additions **[added]**: `setOnce`, `unset`, `registerOnce`, `superPro
 | + surveys (lazy chunk, 06 §3.5: the survey check and the `@ket/ui/survey` renderer) **[added]** | ≤ 10 KB gz (As built, Milestone F, owner item 3h) | size-limit |
 | + tracing (lazy chunk, 21 §6.2) **[added, R-40]** | ≤ 6 KB gz; core loader ≤ 0.3 KB gz inside the core budget | size-limit |
 | Mobile tracing (21 §6.3) **[added, R-40]** | Android ≤ 60 KB added to the AAR; iOS `KetTracing` ≤ 400 KB arm64 **[verify]**; Flutter and React Native ≤ 50 KB each | CI size report |
+| + replay loader (24 §4.1) **[added, R-43]** | ≤ 0.4 KB gz inside the core budget | size-limit |
+| + replay recorder (lazy chunk, `@rrweb/record` 2.3.1, 24 §4.1) **[added, R-43]** | ≤ 45 KB gz **[verify]** | size-limit |
+| + replay network and console (lazy chunk, 24 §4.4) **[added, R-43]** | ≤ 4 KB gz | size-limit |
+| + web vitals attribution (lazy chunk, `web-vitals` 6.2.3, 24 §9.1) **[added, R-43]** | ≤ 5 KB gz **[verify]** | size-limit |
+| + web scripts loader (lazy chunk, 24 §12.4) **[added, R-43]** | ≤ 2.5 KB gz | size-limit |
+| + early access (lazy chunk, 24 §18) **[added, R-43]** | ≤ 1 KB gz | size-limit |
+| Mobile replay (24 §4.5) **[added, R-43]** | Android ≤ 80 KB added to the AAR; iOS `KetReplay` ≤ 250 KB arm64 **[verify]**; Flutter and React Native ≤ 60 KB each | CI size report |
 | KPK encoder alone | ≤ 2 KB gz | size-limit |
 | Browser encode 50 events | ≤ 1 ms p95 on 4× CPU throttle (Playwright, Moto-G-class profile) | `sdk-js/bench` |
 | iOS SDK binary | ≤ 600 KB added to app (arm64) | CI size report |

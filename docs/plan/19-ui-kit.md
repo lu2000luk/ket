@@ -26,6 +26,7 @@ Non-goals
 - No server-side rendering of web UIs for end users (emails are rendered on the server; web UIs render in the browser).
 - No new trust boundary: UI authors are trusted members (R-1); the protections are for end users (no data of other users in props, sanitized bindings, CSP and SRI support on the customer's site).
 - No native (Kotlin/Swift) rendering of custom UIs in v1 (§7.7).
+- Web scripts (R-43, 24 Part C) are not a UI Kit kind: free-form JS/TS that runs on matching pages, with its own model, editor and loader. They reuse this file's compiler steps (a `web_script` profile of `Ket.UiKit.Compile`, §6.1) and `/u/v1/` delivery with SRI and nonce support (§7.2–§7.3).
 
 ## 2. What exists today
 
