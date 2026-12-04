@@ -466,6 +466,17 @@ Licences, for the docs: n8n is under the Sustainable Use License (not OSI open s
 - **Linking**: the user is taken from (first found, span then resource attributes) `ket.distinct_id`, `user.id` ([semconv](https://opentelemetry.io/docs/specs/semconv/registry/attributes/user/)), `enduser.id` (deprecated, still common) → `distinct_id` → `user_id` by 02 §8.1 derivation; `session.id` maps to a Ket session when it is a Ket session id (`@ket/js` exposes it for the browser OTel resource). Crashes link by trace id (Sentry `contexts.trace.trace_id`, stored on the occurrence); AI proxy requests record the inbound `traceparent` (`ai_requests.trace_id`, `span_id`) so a customer's trace shows the AI call, and, with export on (§6.3), Ket's AI and script spans join the same trace. Script invocations already propagate `traceparent` (03 §14.2).
 - **Privacy**: span/log attributes and log bodies go through the env's PII policy (06 §5.4) like event properties; the DSR store registry includes the three tables by `user_id`; retention per env (`otel.retention_days`, default 14 for spans and logs, 90 for metrics).
 
+As built (Milestone F, #235):
+
+- **Protobuf**: the receiver reuses the gpb modules `opentelemetry_exporter` 1.11 ships (`:opentelemetry_exporter_{trace,logs,metrics}_service_pb`, opentelemetry-proto with `entity_ref` and `event_name`) instead of committing `protobuf`-generated modules: the same messages with no new dependency or codegen step. #236 and #238 use them too (`Ket.Otel.Decode`).
+- **Ids** are stored as lowercase hex `String` (trace 32, span 16 characters; `''` when absent), not 16 / 8 bytes, so they join `ai_requests.trace_id` and `crash_occurrences.trace_id` (both text) without conversion. Span events and links are JSON text (like `attrs`), not arrays. `ts` / `end_ts` are millisecond `DateTime64(3)`, with `start_ns` / `duration_ns` (spans) and `time_ns` (logs) keeping nanoseconds.
+- **Retention** is two retention-policy kinds (`Ket.Compliance.Retention`): `otel` (spans, traces, logs; 14 days) and `otel_metrics` (90 days), set with `retention_policies.*` like every other kind, not an `otel.retention_days` setting. Per-row `retention_days` drives the ClickHouse TTL and the DuckDB/Doris janitor.
+- **Settings** (`otel_settings.get` with `analytics:read`, `otel_settings.update` with `events:write`: no `analytics:write` permission exists): `enabled`, `accept_publishable_keys` and the limits above, each in a range; stored under `environments.settings.otel`.
+- `otel_traces` has one row per (env, day, trace, user): Doris AGGREGATE tables delete and expire only by key columns, so `user_id` (DSR) and `day` (TTL) are in the key; readers merge a trace's rows by `trace_id`. The root is the earliest span without a parent (`argMinIf`).
+- `sql_exposed: false` on all four tables until #237 adds their SQL-editor views; no DuckDB ART index (trace reads are time-bounded and use zonemaps).
+- The per-metric series cap is counted per edge node over the last hour (`Ket.Otel.Series`, ETS), not cluster-wide. Exemplars are not stored. Errors are problem+json (OTLP clients only read the status and `Retry-After`).
+- `ai_requests.span_id` is new; `trace_id` comes from `ket-trace-id`, else the inbound `traceparent`. `crash_occurrences.trace_id` is new (Sentry `contexts.trace.trace_id`).
+
 Storage (all three backends, 11 §4 mapping rules; each migration declares `ket:sql_exposed` and `ket:dsr` headers):
 
 | Table | Columns (abridged) | Sort / engine |

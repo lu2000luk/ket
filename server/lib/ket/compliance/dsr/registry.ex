@@ -26,6 +26,7 @@ defmodule Ket.Compliance.DSR.Registry do
     Stores.Objects,
     Stores.UserKV,
     Stores.Computed,
+    Stores.Otel,
     Ket.Feedback.DSRStore,
     Ket.AI.DSRStore,
     Ket.Revenue.DSRStore

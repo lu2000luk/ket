@@ -29,6 +29,7 @@ defmodule KetWeb do
       Ket.MCP,
       Ket.OAuth,
       Ket.Ops,
+      Ket.Otel,
       Ket.Proxy,
       Ket.Revenue,
       Ket.Roles,
