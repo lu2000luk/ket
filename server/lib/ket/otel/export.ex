@@ -1,7 +1,7 @@
 defmodule Ket.Otel.Export do
   @moduledoc """
-  Per-env OTLP export (12 §6.3, #238): script invocations, AI proxy requests, script logs and (opt-in) crash
-  occurrences of an environment go to every `otlp` integration (`Ket.Integrations.Kinds.Otlp`, capability
+  Per-env OTLP export (12 §6.3, #238): script invocations, AI proxy requests, script logs, kept request traces
+  (13 §14, #258) and (opt-in) crash occurrences of an environment go to every `otlp` integration (`Ket.Integrations.Kinds.Otlp`, capability
   `telemetry_sink`) that resolves in it. Ket's own process telemetry stays with #125 (the global Erlang SDK, which
   cannot route per env).
 
@@ -89,6 +89,24 @@ defmodule Ket.Otel.Export do
     if wanted?(row.env_id), do: push(row.env_id, {:ai, row, bodies})
     :ok
   end
+
+  @doc """
+  A kept request trace (`Ket.Traces.Store`): its spans (absolute unix ns, `ket.link.*` attributes and OTel span
+  links already set); `error?` keeps it whatever the install's `sample_ratio` says. Exported by installs whose
+  `signals` hold `request_traces`, with `ket.link.url` added (`Ket.Otel.Export.Build.request_spans/4`).
+  """
+  @spec request_trace(String.t(), [map()], boolean()) :: :ok
+  def request_trace(env_id, spans, error?) do
+    if wanted?(env_id), do: push(env_id, {:request_trace, env_id, spans, error?})
+    :ok
+  end
+
+  @doc """
+  `{trace_id, span_id}` (raw bytes) of the span this export gives a linked record (13 §15.5): a script invocation
+  (`inv_`) or an AI request (`air_`; `inbound_trace` is the request's adopted trace id, the AI span's trace then).
+  """
+  @spec span_ref(String.t(), String.t(), binary() | nil) :: {binary(), binary()}
+  defdelegate span_ref(kind, id, inbound_trace), to: Build
 
   @doc "A crash occurrence (`Ket.Otel.Export.Build.crash_log/2`)."
   @spec crash(String.t(), map()) :: :ok
@@ -214,14 +232,25 @@ defmodule Ket.Otel.Export do
     with %{project_id: project_id} <- Ket.Tenancy.get_environment(env_id),
          %{org_id: org_id} <- Ket.Tenancy.get_project(project_id) do
       target = %{org_id: org_id, project_id: project_id, env_id: env_id}
+      base = dashboard(env_id, project_id, org_id)
 
       for %{row: r, overridden_by: nil} <- Ket.Integrations.list(target),
           r.kind == "otlp" and r.enabled and "telemetry_sink" in r.provides,
           {:ok, inst} <- [Ket.Integrations.resolved(r, env_id)],
-          do: inst
+          do: Map.put(inst, :dashboard, base)
     else
       _ -> []
     end
+  end
+
+  # the env's dashboard URL (`KET_PUBLIC_URL/<org>/<project>/<env>`), for `ket.link.url` (13 §15.5); nil without one
+  defp dashboard(env_id, project_id, org_id) do
+    with base when is_binary(base) <- Application.get_env(:ket, :boot, [])[:public_url],
+         %{slug: env} <- Ket.Tenancy.get_environment(env_id),
+         %{slug: prj} <- Ket.Tenancy.get_project(project_id),
+         %{slug: org} <- Ket.Tenancy.get_org(org_id),
+         do: "#{String.trim_trailing(base, "/")}/#{org}/#{prj}/#{env}",
+         else: (_ -> nil)
   end
 
   # --- items ----------------------------------------------------------------------------------------------------
@@ -241,6 +270,12 @@ defmodule Ket.Otel.Export do
   defp items({:ai, row, bodies}, inst) do
     if "ai_spans" in Otlp.signals(inst),
       do: {sample([Build.ai_span(row, bodies, inst.config["ai_content"] == true)], inst), []},
+      else: {[], []}
+  end
+
+  defp items({:request_trace, env_id, spans, error?}, inst) do
+    if "request_traces" in Otlp.signals(inst),
+      do: {sample(Build.request_spans(env_id, spans, error?, inst[:dashboard]), inst), []},
       else: {[], []}
   end
 

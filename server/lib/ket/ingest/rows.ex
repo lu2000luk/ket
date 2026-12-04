@@ -31,6 +31,9 @@ defmodule Ket.Ingest.Rows do
   `otel_spans`, `otel_logs` and `otel_metrics`: every column but `env_id` was computed at the edge, timestamps as
   unix milliseconds (`ts`, `end_ts`, `observed_ts`, `start_ts`). Their column lists are the migration's
   (`Ket.Analytics.Schema`).
+
+  A `{:request_trace, columns}` entry (`Ket.Traces.Store`, 13 §17.2) goes to `request_traces` the same way (its
+  spans are `{:otel_span, columns}` entries of the same WAL record).
   """
 
   alias Ket.Analytics.Schema
@@ -48,6 +51,7 @@ defmodule Ket.Ingest.Rows do
           | :otel_spans
           | :otel_logs
           | :otel_metrics
+          | :request_traces
 
   @tables [
     :events,
@@ -61,9 +65,15 @@ defmodule Ket.Ingest.Rows do
     :release_sessions,
     :otel_spans,
     :otel_logs,
-    :otel_metrics
+    :otel_metrics,
+    :request_traces
   ]
-  @otel %{otel_span: :otel_spans, otel_log: :otel_logs, otel_metric: :otel_metrics}
+  @otel %{
+    otel_span: :otel_spans,
+    otel_log: :otel_logs,
+    otel_metric: :otel_metrics,
+    request_trace: :request_traces
+  }
   @otel_times ~w(ts end_ts observed_ts start_ts)a
   @retention_days 365
   # 06 §5.5.1 `consent_records`: the 5-year proof period
@@ -204,7 +214,8 @@ defmodule Ket.Ingest.Rows do
         ]
   }
 
-  # 0235: the OTel tables' columns as the migration declares them (written only by `Ket.Otel`)
+  # 0235 / 0258: the OTel tables' and request_traces' columns as the migrations declare them (written only by
+  # `Ket.Otel` and `Ket.Traces.Store`)
   @columns Map.merge(
              @columns,
              Map.new(Map.values(@otel), fn t ->

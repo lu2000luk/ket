@@ -10,6 +10,7 @@ defmodule Ket.Otel.ExportTest do
   alias Ket.Ops
   alias Ket.Otel.{Decode, Export}
   alias Ket.Test.ConnectorsFixture
+  alias Ket.Traces.Store
 
   defmodule Collector do
     @moduledoc false
@@ -411,6 +412,85 @@ defmodule Ket.Otel.ExportTest do
     other = Ket.ID.generate("env")
     :ok = Export.reload(other)
     refute Export.wanted?(other)
+  end
+
+  test "kept request traces export with ket.link.* attributes, the dashboard URL and span links",
+       c do
+    boot = Application.get_env(:ket, :boot, [])
+    Application.put_env(:ket, :boot, Keyword.put(boot, :public_url, "https://ket.example.com"))
+    Application.put_env(:ket, Store, enabled: true)
+
+    on_exit(fn ->
+      Application.put_env(:ket, :boot, boot)
+      Application.put_env(:ket, Store, enabled: false)
+    end)
+
+    install(c, %{"signals" => ["request_traces"]})
+    inv = Ket.ID.generate("inv")
+    air = Ket.ID.generate("air")
+    t0 = System.os_time(:nanosecond)
+
+    span = fn id, parent, name, attrs ->
+      %{
+        id: <<id::64>>,
+        parent: parent && <<parent::64>>,
+        name: name,
+        kind: if(parent, do: :internal, else: :server),
+        start: id * 1_000,
+        end: 900_000,
+        status: :ok,
+        message: nil,
+        attrs: attrs,
+        events: []
+      }
+    end
+
+    trace = %{
+      trace_id: <<7::128>>,
+      root_span_id: <<1::64>>,
+      parent_span_id: nil,
+      tracestate: nil,
+      request_id: Ket.ID.generate("req"),
+      start_unix_ns: t0,
+      duration_ns: 1_000_000,
+      ttfb_ns: 500_000,
+      response_end_ns: 1_000_000,
+      recording: :full,
+      env_id: c.env,
+      span_count: 3,
+      error_count: 0,
+      spans: [
+        span.(1, nil, "POST /ai/v1/chat/completions", %{}),
+        span.(2, 1, "ai.upstream", %{"ket.link.kind" => "ai_request", "ket.link.id" => air}),
+        span.(3, 1, "script.invoke", %{
+          "ket.link.kind" => "script_invocation",
+          "ket.link.id" => inv
+        })
+      ],
+      vars: %{"request.type" => "ai", "response.status" => 200}
+    }
+
+    :ok = Store.write(trace, %{reason: :forced, ttl_days: 7})
+    :ok = Export.flush()
+
+    assert_received {:otlp, :traces, :proto, true, _, traces}
+    [%{scope_spans: [%{spans: spans}]}] = traces.resource_spans
+    assert length(spans) == 3
+    ai = Enum.find(spans, &(&1.name == "ai.upstream"))
+    script = Enum.find(spans, &(&1.name == "script.invoke"))
+    assert ai.trace_id == <<7::128>>
+    assert attr(ai.attributes, "ket.link.kind") == "ai_request"
+    assert attr(ai.attributes, "ket.link.id") == air
+
+    assert attr(ai.attributes, "ket.link.url") =~
+             ~r{\Ahttps://ket\.example\.com/acme/app/prod/.+#{air}}
+
+    {ai_trace, ai_span} = Export.span_ref("ai_request", air, nil)
+    assert [%{trace_id: ^ai_trace, span_id: ^ai_span} = l] = ai.links
+    assert attr(l.attributes, "ket.link.kind") == "ai_request"
+
+    {inv_trace, inv_span} = Export.span_ref("script_invocation", inv, nil)
+    assert [%{trace_id: ^inv_trace, span_id: ^inv_span}] = script.links
   end
 
   test "Retry-After parsing" do

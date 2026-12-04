@@ -1,7 +1,8 @@
 defmodule Ket.Integrations.Kinds.Otlp do
   @moduledoc """
   Kind `otlp` (12 §6.3, #238): an OTLP/HTTP endpoint that receives an environment's script invocation spans, AI
-  proxy spans (GenAI semantic conventions), script logs and, optionally, crash occurrences as log records. The
+  proxy spans (GenAI semantic conventions), script logs, kept request traces (13 §14, with `ket.link.*` attributes
+  and span links) and, optionally, crash occurrences as log records. The
   buffering, sampling and retries live in `Ket.Otel.Export`; this module only knows the wire: `post/3` sends one
   `Export*ServiceRequest`, given as an OTLP/JSON map, to `<endpoint>/v1/traces` or `/v1/logs` as `http/protobuf`
   (the gpb modules `opentelemetry_exporter` ships, `proto/1` converts) or `http/json`, gzip-compressed by default,
@@ -13,8 +14,8 @@ defmodule Ket.Integrations.Kinds.Otlp do
   """
   @behaviour Ket.Integrations.Kind
 
-  @signals ~w(script_spans ai_spans script_logs crash_logs)
-  @default_signals ~w(script_spans ai_spans script_logs)
+  @signals ~w(script_spans ai_spans script_logs crash_logs request_traces)
+  @default_signals ~w(script_spans ai_spans script_logs request_traces)
   @retryable [429, 502, 503, 504]
   @timeout 10_000
   @mods %{
@@ -73,7 +74,7 @@ defmodule Ket.Integrations.Kinds.Otlp do
           "type" => "array",
           "title" => "Signals",
           "items" => %{"type" => "string", "enum" => @signals},
-          "maxItems" => 4,
+          "maxItems" => 5,
           "default" => @default_signals
         },
         "sample_ratio" => %{
@@ -109,7 +110,7 @@ defmodule Ket.Integrations.Kinds.Otlp do
   @impl true
   def capabilities, do: ["telemetry_sink"]
 
-  @doc "The signals an install exports (`signals`, default script spans, AI spans and script logs)."
+  @doc "The signals an install exports (`signals`, default script spans, AI spans, script logs and request traces)."
   @spec signals(map()) :: [String.t()]
   def signals(install), do: install.config["signals"] || @default_signals
 

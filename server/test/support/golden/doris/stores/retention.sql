@@ -85,3 +85,7 @@ DELETE FROM otel_logs WHERE `env_id` = 'v_env_id' AND `service_name` = 'v_servic
 SELECT DISTINCT `env_id`, `name`, `series_hash`, `retention_days`, `ts` FROM otel_metrics WHERE cast(least(ts + INTERVAL (retention_days) DAY, cast('2106-02-07 06:28:15' AS DATETIME(3))) AS DATETIME(3)) <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;
 
 DELETE FROM otel_metrics WHERE `env_id` = 'v_env_id' AND `name` = 'v_name' AND `series_hash` = 'v_series_hash' AND `retention_days` = 'v_retention_days' AND `ts` IN ('v_ts');
+
+SELECT DISTINCT `env_id`, `retention_days`, `ts` FROM request_traces WHERE cast(least(ts + INTERVAL (retention_days) DAY, cast('2106-02-07 06:28:15' AS DATETIME(3))) AS DATETIME(3)) <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;
+
+DELETE FROM request_traces WHERE `env_id` = 'v_env_id' AND `retention_days` = 'v_retention_days' AND `ts` IN ('v_ts');
