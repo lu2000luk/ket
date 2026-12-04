@@ -455,6 +455,7 @@ Every Op is audited (transactional audit, 01 §9.3); restores also write §8.7. 
 - A valid `traceparent` (version `00`) is adopted: its trace id becomes the request's trace id and its parent id the root span's `parent_span_id`; `tracestate` is kept (≤ 512 bytes). Invalid values are ignored (not an error).
 - Without one, the trace id is the `req_` UUID's 16 bytes (UUIDv7: time-ordered, random enough for W3C).
 - The incoming sampled flag never forces storage (end users are untrusted, R-1); a caller authenticated with a secret, member, `pat` or `sat` key may send `ket-trace: force` to keep its request (§16.4).
+- R-40 (21 §6.5): Ket's SDKs send `traceparent` on their own calls, so a kept request trace joins the customer's trace; the listeners allow `traceparent` and `tracestate` in CORS preflights, and `request_traces` records `client_traced` and `client_sampled`.
 - Outbound calls (providers, webhooks, connectors, workerd, OTLP export) carry `traceparent` with the request's trace id and the calling span (08 O3, unchanged rule, now pointing at the recorded span).
 
 ## 13. Recording (`Ket.Trace`)
@@ -565,7 +566,7 @@ The request trace is about the pipeline and code timing. When a span belongs to 
 | `message_delivery` | `dlv_` | the message delivery view of track G (when it exists) | `messaging:read` | `message_deliveries.request_id` |
 | `customer_trace` | 32-hex trace id | `/traces/$traceId` (12 §6.4) | `analytics:read` | the customer trace shows Ket's spans already (§17.1) |
 
-New kinds join the registry with their subsystem; a test fails when a span sets a `ket.link.kind` the registry does not know.
+New kinds join the registry with their subsystem; a test fails when a span sets a `ket.link.kind` the registry does not know. R-40 (21 §4.5): `customer_trace` links resolve through the federation layer, so the customer's spans show even when they are stored in an external backend or another Ket; kept traces are exportable on demand (`request_traces.export`, 21 §5.1).
 
 - **OTel export** (#238): the `ket.link.*` attributes are exported as they are, plus `ket.link.url` (the absolute dashboard URL from `KET_PUBLIC_URL`, for Tempo/Jaeger users). When the target has its own exported span (script invocation spans and GenAI AI spans, 12 §6.3), the linking span also carries an OTel **span link** to it (trace id + span id).
 
@@ -624,6 +625,7 @@ Stored in env settings under `request_traces` (instance settings for the instanc
 | `scripts.chain_id`, `scripts.grouped` | string, bool | the request's script chain id and whether it ran grouped (17 §7.5, R-36) |
 | `cache.hits` | list | names of caches that answered (`flags_snapshot`, `kex`, `vault`, `bundle`, `ai_response`, `shard_profile`) |
 | `trace.span_count`, `trace.error_count` | number | |
+| `trace.client_traced`, `trace.client_sampled` | bool | the request carried a valid `traceparent`, and its sampled flag (R-40, 21 §6.5); unused by the default expression |
 
 Absent values are `null` (AI variables on a non-AI request): comparisons with `null` make the expression false (05 §3.3, OD-47).
 
