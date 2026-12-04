@@ -21,7 +21,7 @@ Non-goals
 - No hosted connector marketplace and no third-party integration code loaded at runtime: kinds are compiled into Ket (trusted admins write scripts or Elixir hook modules for anything else, 03 §13).
 - No new transform path for external workflows: n8n and the others never run inside a sync, data-changing hook (§5.2).
 - No pretending: when a source exposes only aggregates (Plausible, Cap), Ket imports aggregates and the features that need raw events say "not available for this source" (§9.7).
-- No Ket-side Grafana alert rules engine and no PromQL server: Ket's alert rules are its own (§4), Grafana reads Ket through its data source (§7.1).
+- No Ket-side Grafana alert rules engine and no PromQL server: Ket's alert rules are its own (§4), Grafana reads Ket through its data source (§7.1). **Superseded in part by R-40 (21 §5.3):** Ket serves PromQL, TraceQL, LogQL and Elasticsearch `_search` subsets as query APIs; the alert rules engine stays Ket's own.
 - No benchmarks run by agents (owner rule); budgets here are design targets.
 
 ## 2. The integrations framework (`Ket.Integrations`)
@@ -117,6 +117,8 @@ Catalog (v1):
 | `plausible`, `umami`, `matomo`, `posthog` | `event_source` | §9 |
 | `uptime_kuma` | `event_source` (heartbeats), `status_target` | §10.1 |
 | `sentry`, `glitchtip` | `event_source` (crashes), issue-state write-back, `notification_channel` (forward) | §10.2 |
+
+R-40 (21 §3) adds the capabilities `otel_pull`, `otel_backfill`, `otel_federated` and `ket_peer`, widens `telemetry_sink` (vendor encoders, forward rules, product metrics), extends `prometheus`, `loki` and `tempo` with pull, backfill and export, and adds the kinds `jaeger`, `zipkin`, `openobserve`, `signoz`, `uptrace`, `hyperdx`, `otel_clickhouse`, `elastic_apm`, `datadog`, `honeycomb`, `newrelic`, `axiom`, `grafana_cloud`, `dynatrace`, `betterstack` and `ket` (another Ket instance, 21 Part B), each with a capability matrix.
 | `s3`, `r2`, `hf_bucket` | `backup_target` | 13 §6 |
 | `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | `release_source`, `artifact_source`, `git_source` | 14 §4 |
 | `google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | `survey_source` | 14 §10–§11 |
@@ -467,6 +469,8 @@ Storage (all three backends, 11 §4 mapping rules; each migration declares `ket:
 
 Ket encodes with the §6.2 modules and posts with Finch (the global Erlang SDK serves #125 and cannot route per env): a per-integration buffer flushed at 1 s or 512 items, retries on 429/502/503/504 honouring `Retry-After` up to 3 attempts, then drop with `ket_otlp_export_dropped_total` (telemetry is lossy by design; the source rows stay in Ket).
 
+R-40 (21 §4–§5.2, §6): OTel rows gain `source` and `integration_id` (pulled, backfilled, peer and SDK-traced data); received OTLP can be forwarded per destination with dashboard rules (`forward_rules`, WAL consumers, `otel.store: forward_only`); the SDKs trace with an env switch and one-call server inits.
+
 ### 6.4 Views and Ops
 
 `/traces` (list from `otel_traces`: service, root name, duration, errors, user; duration histogram; filters in the URL), `/traces/$traceId` (waterfall from `otel_spans` with Ket's own spans for linked AI requests and script invocations, crash and AI request chips, span detail drawer), `/logs` (search: time range, severity, service, body text, attribute filters, trace link; 5 s live mode), metrics as an insight source `otel_metric` in the builder (metric name, aggregation, attribute breakdown), a Traces tab on the user page. Ops: `otel.traces.list`, `otel.traces.get`, `otel.logs.search`, `otel.metrics.names`, `otel.metrics.query` (also used by insights), `otel_settings.get` / `otel_settings.update`; permission `analytics:read` for reads, `analytics:write` for settings.
@@ -495,6 +499,7 @@ Every call goes through `Ket.Connectors.query/5` (reply cap 4 MiB, cache TTL, br
 - **Insights and dashboards**: a dashboard tile source "External query" (connector + query + visualisation), results normalised to series `{ts, value, labels}` or a table and drawn by the existing chart components; dashboard variables interpolate; a Tempo trace opens in the §6.4 waterfall component.
 - **Scripts**: `utils.app.db("<name>")` returns a typed client (`query`, `queryRange`, `logs`, `trace`, `search`); `ConnectorKind` gains `"prometheus" | "loki" | "tempo"` (types land with #241).
 - **Alert rules**: metric `connector_query` (§4.2) evaluates a PromQL instant query each minute.
+- **R-40 (21 §3.3, §4.4–§4.5):** these kinds also pull, backfill and export, and are federation sources for trace detail, `/traces`, `/logs` and dashboard tiles.
 
 ### 7.3 Alerts both ways
 
