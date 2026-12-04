@@ -2,19 +2,24 @@
   "resourceMetrics": [
     {
       "resource": {
-        "attributes": [{"key": "service.name", "value": {"stringValue": "checkout"}}]
+        "attributes": [{ "key": "service.name", "value": { "stringValue": "checkout" } }]
       },
       "scopeMetrics": [
         {
-          "scope": {"name": "io.opentelemetry.runtime", "version": "0.9.0"},
+          "scope": { "name": "io.opentelemetry.runtime", "version": "0.9.0" },
           "metrics": [
             {
               "name": "process.cpu.utilization",
               "unit": "1",
-              "gauge": {"dataPoints": [
-                {"timeUnixNano": "1793491200000000000", "asDouble": 0.42,
-                 "attributes": [{"key": "cpu", "value": {"intValue": "0"}}]}
-              ]}
+              "gauge": {
+                "dataPoints": [
+                  {
+                    "timeUnixNano": "1793491200000000000",
+                    "asDouble": 0.42,
+                    "attributes": [{ "key": "cpu", "value": { "intValue": "0" } }]
+                  }
+                ]
+              }
             },
             {
               "name": "http.server.requests",
@@ -23,12 +28,18 @@
                 "aggregationTemporality": 2,
                 "isMonotonic": true,
                 "dataPoints": [
-                  {"startTimeUnixNano": "1793491140000000000", "timeUnixNano": "1793491200000000000",
-                   "asInt": "1250",
-                   "attributes": [{"key": "http.route", "value": {"stringValue": "/cart"}}]},
-                  {"startTimeUnixNano": "1793491140000000000", "timeUnixNano": "1793491200000000000",
-                   "asInt": "7",
-                   "attributes": [{"key": "http.route", "value": {"stringValue": "/login"}}]}
+                  {
+                    "startTimeUnixNano": "1793491140000000000",
+                    "timeUnixNano": "1793491200000000000",
+                    "asInt": "1250",
+                    "attributes": [{ "key": "http.route", "value": { "stringValue": "/cart" } }]
+                  },
+                  {
+                    "startTimeUnixNano": "1793491140000000000",
+                    "timeUnixNano": "1793491200000000000",
+                    "asInt": "7",
+                    "attributes": [{ "key": "http.route", "value": { "stringValue": "/login" } }]
+                  }
                 ]
               }
             },
@@ -38,10 +49,17 @@
               "histogram": {
                 "aggregationTemporality": 1,
                 "dataPoints": [
-                  {"startTimeUnixNano": "1793491140000000000", "timeUnixNano": "1793491200000000000",
-                   "count": "6", "sum": 151.5, "min": 2.0, "max": 90.5,
-                   "bucketCounts": ["1", "3", "2"], "explicitBounds": [10.0, 50.0],
-                   "attributes": []}
+                  {
+                    "startTimeUnixNano": "1793491140000000000",
+                    "timeUnixNano": "1793491200000000000",
+                    "count": "6",
+                    "sum": 151.5,
+                    "min": 2.0,
+                    "max": 90.5,
+                    "bucketCounts": ["1", "3", "2"],
+                    "explicitBounds": [10.0, 50.0],
+                    "attributes": []
+                  }
                 ]
               }
             },
@@ -51,19 +69,34 @@
               "exponentialHistogram": {
                 "aggregationTemporality": 2,
                 "dataPoints": [
-                  {"timeUnixNano": "1793491200000000000", "count": "5", "sum": 3.5, "scale": 3,
-                   "zeroCount": "1", "positive": {"offset": -2, "bucketCounts": ["1", "2"]},
-                   "negative": {"offset": 1, "bucketCounts": ["1"]}}
+                  {
+                    "timeUnixNano": "1793491200000000000",
+                    "count": "5",
+                    "sum": 3.5,
+                    "scale": 3,
+                    "zeroCount": "1",
+                    "positive": { "offset": -2, "bucketCounts": ["1", "2"] },
+                    "negative": { "offset": 1, "bucketCounts": ["1"] }
+                  }
                 ]
               }
             },
             {
               "name": "gc.pause",
               "unit": "ms",
-              "summary": {"dataPoints": [
-                {"timeUnixNano": "1793491200000000000", "count": "10", "sum": 55.0,
-                 "quantileValues": [{"quantile": 0.5, "value": 4.0}, {"quantile": 0.99, "value": 20.0}]}
-              ]}
+              "summary": {
+                "dataPoints": [
+                  {
+                    "timeUnixNano": "1793491200000000000",
+                    "count": "10",
+                    "sum": 55.0,
+                    "quantileValues": [
+                      { "quantile": 0.5, "value": 4.0 },
+                      { "quantile": 0.99, "value": 20.0 }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         }

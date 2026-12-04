@@ -68,7 +68,7 @@ export function useFirstRunEmpty(on: boolean) {
 
 /** A header create action that steps aside while the page's list shows its first-run empty state (which has it). */
 export function HideWhenEmpty({ children }: { children: ReactNode }) {
-  return (useContext(PageEmpty)?.count ?? 0) > 0 ? null : <>{children}</>;
+  return (useContext(PageEmpty)?.count ?? 0) > 0 ? null : children;
 }
 
 export interface Crumb {
