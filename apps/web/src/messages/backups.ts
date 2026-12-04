@@ -219,6 +219,12 @@ export const backupsEn = {
   "bk.key_none": "This backup opens with the server's keyring.",
   "bk.key_keyring_hint": "Leave empty to use the server's keyring.",
   "bk.accept_unauth": "Restore although the file's header is not authenticated",
+  "bk.accept_unauth_hint":
+    "Needed only for a backup written without a key: nothing proves the file is unchanged.",
+  "bk.auth_verified": "Verified",
+  "bk.auth_unverified": "Not verified",
+  "bk.auth_unauthenticated": "Not authenticated",
+  "bk.keyring_hint": "Anyone with the file and the passphrase can read every secret in it.",
   "bk.dry_intro":
     "Reads the whole backup and compares it with this instance without writing anything.",
   "bk.start_dry": "Start dry run",

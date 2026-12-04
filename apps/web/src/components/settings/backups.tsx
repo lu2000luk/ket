@@ -156,7 +156,7 @@ export function DestinationLabel({
     const i = installs.get(id) ?? [...installs.values()].find((x) => x.name === id);
     return (
       <span
-        className="inline-flex min-w-0 items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0"
+        className="flex min-w-0 max-w-full items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0"
         title={kindLabel("backup_target", i?.kind ?? "s3")}
       >
         {kindIcon(i?.kind ?? "s3")}
@@ -166,7 +166,7 @@ export function DestinationLabel({
   }
   const Icon = kind === "local" ? HardDriveDownload : Download;
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-0 max-w-full items-center gap-1.5">
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate">
         {kind === "local"
@@ -203,6 +203,8 @@ export function BackupsPage({ place, title }: { place: BackupPlace; title: strin
   const org = place.org;
   const write = can(org, "backups:write");
   const admin = can(org, "backups:admin");
+  // backups.upload_url needs backups:write and data:export (the run drawer's Download check)
+  const uploader = write && can(org, "data:export");
   const [tab, setTab] = useState<Tab>("plans");
   const [editing, setEditing] = useState<Plan | "new" | null>(null);
   const [restoring, setRestoring] = useState<{ backup?: Backup; upload?: boolean } | null>(null);
@@ -248,7 +250,7 @@ export function BackupsPage({ place, title }: { place: BackupPlace; title: strin
                   {t("bk.backup_to_file")}
                 </MenuItem>
               )}
-              {admin && (
+              {admin && uploader && (
                 <MenuItem onClick={() => setRestoring({ upload: true })}>
                   <Upload aria-hidden />
                   {t("bk.upload_backup")}
@@ -396,11 +398,13 @@ function PlansGrid({
       header: t("bk.col_last_run"),
       cell: (p) =>
         p.last_backup ? (
-          <span className="flex min-w-0 items-center gap-2">
-            <BackupStatus status={p.last_backup.status} />
+          <span className="flex min-w-0 max-w-full items-center gap-2">
+            <span className="shrink-0">
+              <BackupStatus status={p.last_backup.status} />
+            </span>
             <Ago
               at={p.last_backup.finished_at ?? p.last_backup.started_at}
-              className="text-muted-foreground"
+              className="min-w-0 truncate text-muted-foreground"
             />
           </span>
         ) : (

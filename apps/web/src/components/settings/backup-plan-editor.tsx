@@ -332,6 +332,7 @@ export function PlanEditor({
                 label={t("bk.f_keyring")}
                 checked={d.keyring}
                 onChange={(v) => set("keyring", v)}
+                hint={d.keyring ? t("bk.keyring_hint") : undefined}
                 error={err("keyring")}
               />
             </Toggles>
@@ -503,11 +504,13 @@ function Toggle({
   label,
   checked,
   onChange,
+  hint,
   error,
 }: {
   label: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  hint?: string;
   error?: string;
 }) {
   return (
@@ -516,6 +519,7 @@ function Toggle({
         <Switch checked={checked} onCheckedChange={onChange} />
         {label}
       </FieldLabel>
+      {hint && <FieldDescription>{hint}</FieldDescription>}
       {error && <FieldError match>{error}</FieldError>}
     </Field>
   );

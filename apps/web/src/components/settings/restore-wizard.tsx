@@ -98,6 +98,9 @@ export function targetsOf(place: BackupPlace): Target[] {
   return out;
 }
 
+/** The header's auth state in words (the API sends verified / unverified / unauthenticated). */
+export const authLabel = (auth: string) => t(`bk.auth_${auth}` as MessageKey) ?? auth;
+
 const keyOf = (x: Target) => [x.kind, x.org_id, x.project_id, x.env_id].filter(Boolean).join(":");
 
 export function RestoreWizard({
@@ -127,6 +130,12 @@ export function RestoreWizard({
   const [skipPre, setSkipPre] = useState(false);
   const [skipPreverify, setSkipPreverify] = useState(false);
   const [typed, setTyped] = useState("");
+  // a dry run (and the typed slug) stands only for the source and key it ran with
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on these inputs
+  useEffect(() => {
+    setDryId(null);
+    setTyped("");
+  }, [kind, backupId, url, passphrase, acceptUnauth]);
 
   const catalog = useOpAll<Schemas["BackupsListOutput"]>("backups.list", {
     org_id: org,
@@ -146,6 +155,8 @@ export function RestoreWizard({
   const header = (chosen.data?.header ?? backup?.header ?? null) as { auth?: string } | null;
   const pass = kind === "url" ? "optional" : needsPassphrase(header);
   const unauth = header?.auth === "none";
+  // a URL's header is unknown until the dry run reads it, so its "auth none" opt-in is always offered
+  const offerUnauth = unauth || kind === "url";
   const scopeOfBackup = chosen.data
     ? backupTarget(chosen.data)
     : backup
@@ -163,6 +174,7 @@ export function RestoreWizard({
   const dry = useRestore(org, dryId);
   const run = useRestore(org, runId);
   const instanceAdmin = can(place.org, "instance:admin");
+  const uploader = can(place.org, "backups:write") && can(place.org, "data:export");
   const slug = chosenTarget ? scopeSlug(place, chosenTarget) : "";
 
   function scopeInput(x: Target | undefined): OpInput {
@@ -238,7 +250,7 @@ export function RestoreWizard({
                 <TabsList variant="segmented">
                   <TabsTab value="catalog">{t("bk.src_catalog")}</TabsTab>
                   <TabsTab value="url">{t("bk.src_url")}</TabsTab>
-                  <TabsTab value="upload">{t("bk.src_upload")}</TabsTab>
+                  {uploader && <TabsTab value="upload">{t("bk.src_upload")}</TabsTab>}
                 </TabsList>
               </Tabs>
               {kind === "catalog" && (
@@ -305,7 +317,7 @@ export function RestoreWizard({
                   )}
                 </Field>
               )}
-              {unauth && (
+              {offerUnauth && (
                 <Field>
                   <FieldLabel>
                     <Checkbox
@@ -314,6 +326,9 @@ export function RestoreWizard({
                     />
                     {t("bk.accept_unauth")}
                   </FieldLabel>
+                  {kind === "url" && (
+                    <FieldDescription>{t("bk.accept_unauth_hint")}</FieldDescription>
+                  )}
                 </Field>
               )}
             </>
@@ -736,7 +751,7 @@ export function ReportView({ report }: { report: Record<string, unknown> }) {
           ...(r.objects?.missing
             ? [{ label: t("bk.missing_objects"), value: n(r.objects.missing) }]
             : []),
-          ...(r.backup?.auth ? [{ label: t("bk.f_auth"), value: r.backup.auth }] : []),
+          ...(r.backup?.auth ? [{ label: t("bk.f_auth"), value: authLabel(r.backup.auth) }] : []),
           ...(r.pre_restore_backup_id
             ? [{ label: t("bk.f_pre_restore"), value: r.pre_restore_backup_id, mono: true }]
             : []),

@@ -66,6 +66,7 @@ const report = {
   tables: { "app_db/flags": { backup: 12, kept: 12, target_before: 10 } },
   counts: { rows: 12, tables: 1, objects: 0 },
   schema: { steps: [{ step: "load" }] },
+  backup: { auth: "verified" },
   warnings: [],
   mismatches: [],
 };
@@ -205,6 +206,61 @@ describe("restore wizard", () => {
       mode: "replace",
       scope: "project",
       project_id: "prj_app",
+    });
+  });
+
+  it("forgets the dry run when the source changes, and offers the auth-none opt-in for a URL", async () => {
+    let n = 0;
+    const a = api({
+      "restores.create": (i) => ({
+        id: `rst_${++n}`,
+        mode: i.mode,
+        status: "validating",
+        started_at: "2026-12-04T10:00:00Z",
+        created_by: "m",
+      }),
+      "restores.get": (i) => ({
+        id: i.restore_id,
+        mode: "dry_run",
+        status: "ok",
+        report,
+        started_at: "2026-12-04T10:00:00Z",
+        created_by: "m",
+      }),
+    });
+    const { findByRole, findAllByRole, user } = renderRoute(
+      "/acme/app/production/settings/backups",
+      { api: a },
+    );
+    await user.click((await findAllByRole("button", { name: "Restore" }))[0]);
+    const dialog = await findByRole("dialog");
+    const button = (name: string) => within(dialog).getByRole("button", { name });
+    await user.click(await within(dialog).findByRole("combobox", { name: "Backup" }));
+    await user.click(await findByRole("option", { name: /APP/ }));
+    await user.click(button("Next"));
+    await user.click(button("Next"));
+    await user.click(await findByRole("button", { name: "Start dry run" }));
+    expect(await within(dialog).findByText("Verified")).toBeTruthy();
+    expect((button("Next") as HTMLButtonElement).disabled).toBe(false);
+    await user.click(button("Back"));
+    await user.click(button("Back"));
+    await user.click(within(dialog).getByRole("tab", { name: "Destination URL" }));
+    await user.type(within(dialog).getByRole("textbox"), "s3://b/bkp_2.ketbak");
+    await user.click(button("Next"));
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: "Restore although the file's header is not authenticated",
+      }),
+    );
+    await user.click(button("Next"));
+    expect(await within(dialog).findByRole("button", { name: "Start dry run" })).toBeTruthy();
+    expect((button("Next") as HTMLButtonElement).disabled).toBe(true);
+    await user.click(button("Start dry run"));
+    await waitFor(() => expect(calls(a, "restores.create")).toHaveLength(2));
+    expect(calls(a, "restores.create")[1]).toMatchObject({
+      url: "s3://b/bkp_2.ketbak",
+      accept_unauthenticated: true,
+      mode: "dry_run",
     });
   });
 });
