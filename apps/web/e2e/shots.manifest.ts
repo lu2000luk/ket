@@ -12,6 +12,7 @@ import { FLAG_SHOTS } from "./flags.fixtures";
 import { liveStream, peopleOps } from "./people.fixtures";
 import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { ALERT_SHOTS } from "./shots.alerts";
+import { BACKUP_SHOTS } from "./shots.backups";
 import { CRASH_SHOTS } from "./shots.crash";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
@@ -719,6 +720,7 @@ export const SHOTS: Shot[] = [
   ...AI_CONFIG_SHOTS,
   ...AI_OBS_SHOTS.map((s) => ({ area: "ai-obs", ...s })),
   ...SETTINGS_SHOTS,
+  ...BACKUP_SHOTS,
   ...SETTINGS_SHOTS_2,
   ...SETTINGS_SHOTS_3,
   ...INTEGRATION_SHOTS,

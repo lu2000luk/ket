@@ -24,6 +24,7 @@ import { Route as AccountSecurityRouteImport } from './routes/account.security'
 import { Route as AccountTokensRouteImport } from './routes/account.tokens'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
+import { Route as AdminBackupsRouteImport } from './routes/admin.backups'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
@@ -37,6 +38,7 @@ import { Route as OrgSettingsIndexRouteImport } from './routes/$org.settings.ind
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgSettingsApiKeysRouteImport } from './routes/$org.settings.api-keys'
 import { Route as OrgSettingsAuditRouteImport } from './routes/$org.settings.audit'
+import { Route as OrgSettingsBackupsRouteImport } from './routes/$org.settings.backups'
 import { Route as OrgSettingsGeneralRouteImport } from './routes/$org.settings.general'
 import { Route as OrgSettingsMcpRouteImport } from './routes/$org.settings.mcp'
 import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.members'
@@ -117,6 +119,7 @@ import { Route as OrgProjectEnvRevenueExploreRouteImport } from './routes/$org.$
 import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
 import { Route as OrgProjectEnvSettingsAutomationRouteImport } from './routes/$org.$project.$env.settings.automation'
+import { Route as OrgProjectEnvSettingsBackupsRouteImport } from './routes/$org.$project.$env.settings.backups'
 import { Route as OrgProjectEnvSettingsCrashAlertsRouteImport } from './routes/$org.$project.$env.settings.crash-alerts'
 import { Route as OrgProjectEnvSettingsCrashesRouteImport } from './routes/$org.$project.$env.settings.crashes'
 import { Route as OrgProjectEnvSettingsFeedbackRouteImport } from './routes/$org.$project.$env.settings.feedback'
@@ -254,6 +257,11 @@ const AdminAlertsRoute = AdminAlertsRouteImport.update({
   path: '/alerts',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminBackupsRoute = AdminBackupsRouteImport.update({
+  id: '/backups',
+  path: '/backups',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminHealthRoute = AdminHealthRouteImport.update({
   id: '/health',
   path: '/health',
@@ -317,6 +325,11 @@ const OrgSettingsApiKeysRoute = OrgSettingsApiKeysRouteImport.update({
 const OrgSettingsAuditRoute = OrgSettingsAuditRouteImport.update({
   id: '/settings/audit',
   path: '/settings/audit',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsBackupsRoute = OrgSettingsBackupsRouteImport.update({
+  id: '/settings/backups',
+  path: '/settings/backups',
   getParentRoute: () => OrgRoute,
 } as any)
 const OrgSettingsGeneralRoute = OrgSettingsGeneralRouteImport.update({
@@ -771,6 +784,12 @@ const OrgProjectEnvSettingsAutomationRoute =
     path: '/settings/automation',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvSettingsBackupsRoute =
+  OrgProjectEnvSettingsBackupsRouteImport.update({
+    id: '/settings/backups',
+    path: '/settings/backups',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvSettingsCrashAlertsRoute =
   OrgProjectEnvSettingsCrashAlertsRouteImport.update({
     id: '/settings/crash-alerts',
@@ -1148,6 +1167,7 @@ export interface FileRoutesByFullPath {
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
+  '/admin/backups': typeof AdminBackupsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -1162,6 +1182,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
+  '/$org/settings/backups': typeof OrgSettingsBackupsRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
@@ -1226,6 +1247,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/feedback': typeof OrgProjectEnvSettingsFeedbackRoute
@@ -1315,6 +1337,7 @@ export interface FileRoutesByTo {
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
+  '/admin/backups': typeof AdminBackupsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -1328,6 +1351,7 @@ export interface FileRoutesByTo {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
+  '/$org/settings/backups': typeof OrgSettingsBackupsRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
@@ -1389,6 +1413,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/feedback': typeof OrgProjectEnvSettingsFeedbackRoute
@@ -1483,6 +1508,7 @@ export interface FileRoutesById {
   '/account/security': typeof AccountSecurityRoute
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
+  '/admin/backups': typeof AdminBackupsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -1497,6 +1523,7 @@ export interface FileRoutesById {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
+  '/$org/settings/backups': typeof OrgSettingsBackupsRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
@@ -1561,6 +1588,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/feedback': typeof OrgProjectEnvSettingsFeedbackRoute
@@ -1656,6 +1684,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/tokens'
     | '/admin/alerts'
+    | '/admin/backups'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -1670,6 +1699,7 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/settings/api-keys'
     | '/$org/settings/audit'
+    | '/$org/settings/backups'
     | '/$org/settings/general'
     | '/$org/settings/mcp'
     | '/$org/settings/members'
@@ -1734,6 +1764,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/feedback'
@@ -1823,6 +1854,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/tokens'
     | '/admin/alerts'
+    | '/admin/backups'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -1836,6 +1868,7 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/settings/api-keys'
     | '/$org/settings/audit'
+    | '/$org/settings/backups'
     | '/$org/settings/general'
     | '/$org/settings/mcp'
     | '/$org/settings/members'
@@ -1897,6 +1930,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/feedback'
@@ -1990,6 +2024,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/tokens'
     | '/admin/alerts'
+    | '/admin/backups'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -2004,6 +2039,7 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/settings/api-keys'
     | '/$org/settings/audit'
+    | '/$org/settings/backups'
     | '/$org/settings/general'
     | '/$org/settings/mcp'
     | '/$org/settings/members'
@@ -2068,6 +2104,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/feedback'
@@ -2270,6 +2307,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAlertsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/backups': {
+      id: '/admin/backups'
+      path: '/backups'
+      fullPath: '/admin/backups'
+      preLoaderRoute: typeof AdminBackupsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/health': {
       id: '/admin/health'
       path: '/health'
@@ -2359,6 +2403,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/audit'
       fullPath: '/$org/settings/audit'
       preLoaderRoute: typeof OrgSettingsAuditRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/backups': {
+      id: '/$org/settings/backups'
+      path: '/settings/backups'
+      fullPath: '/$org/settings/backups'
+      preLoaderRoute: typeof OrgSettingsBackupsRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/settings/general': {
@@ -2919,6 +2970,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/automation'
       fullPath: '/$org/$project/$env/settings/automation'
       preLoaderRoute: typeof OrgProjectEnvSettingsAutomationRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/backups': {
+      id: '/$org/$project/$env/settings/backups'
+      path: '/settings/backups'
+      fullPath: '/$org/$project/$env/settings/backups'
+      preLoaderRoute: typeof OrgProjectEnvSettingsBackupsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/settings/crash-alerts': {
@@ -3487,6 +3545,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvRevenueExploreRoute: typeof OrgProjectEnvRevenueExploreRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
+  OrgProjectEnvSettingsBackupsRoute: typeof OrgProjectEnvSettingsBackupsRoute
   OrgProjectEnvSettingsCrashAlertsRoute: typeof OrgProjectEnvSettingsCrashAlertsRoute
   OrgProjectEnvSettingsCrashesRoute: typeof OrgProjectEnvSettingsCrashesRoute
   OrgProjectEnvSettingsFeedbackRoute: typeof OrgProjectEnvSettingsFeedbackRoute
@@ -3613,6 +3672,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvScriptsScriptIdRoute:
     OrgProjectEnvScriptsScriptIdRouteWithChildren,
   OrgProjectEnvSettingsAutomationRoute: OrgProjectEnvSettingsAutomationRoute,
+  OrgProjectEnvSettingsBackupsRoute: OrgProjectEnvSettingsBackupsRoute,
   OrgProjectEnvSettingsCrashAlertsRoute: OrgProjectEnvSettingsCrashAlertsRoute,
   OrgProjectEnvSettingsCrashesRoute: OrgProjectEnvSettingsCrashesRoute,
   OrgProjectEnvSettingsFeedbackRoute: OrgProjectEnvSettingsFeedbackRoute,
@@ -3718,6 +3778,7 @@ interface OrgRouteChildren {
   OrgSettingsSplatRoute: typeof OrgSettingsSplatRoute
   OrgSettingsApiKeysRoute: typeof OrgSettingsApiKeysRoute
   OrgSettingsAuditRoute: typeof OrgSettingsAuditRoute
+  OrgSettingsBackupsRoute: typeof OrgSettingsBackupsRoute
   OrgSettingsGeneralRoute: typeof OrgSettingsGeneralRoute
   OrgSettingsMcpRoute: typeof OrgSettingsMcpRoute
   OrgSettingsMembersRoute: typeof OrgSettingsMembersRoute
@@ -3735,6 +3796,7 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgSettingsSplatRoute: OrgSettingsSplatRoute,
   OrgSettingsApiKeysRoute: OrgSettingsApiKeysRoute,
   OrgSettingsAuditRoute: OrgSettingsAuditRoute,
+  OrgSettingsBackupsRoute: OrgSettingsBackupsRoute,
   OrgSettingsGeneralRoute: OrgSettingsGeneralRoute,
   OrgSettingsMcpRoute: OrgSettingsMcpRoute,
   OrgSettingsMembersRoute: OrgSettingsMembersRoute,
@@ -3770,6 +3832,7 @@ const AccountRouteWithChildren =
 
 interface AdminRouteChildren {
   AdminAlertsRoute: typeof AdminAlertsRoute
+  AdminBackupsRoute: typeof AdminBackupsRoute
   AdminHealthRoute: typeof AdminHealthRoute
   AdminQueuesRoute: typeof AdminQueuesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -3778,6 +3841,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAlertsRoute: AdminAlertsRoute,
+  AdminBackupsRoute: AdminBackupsRoute,
   AdminHealthRoute: AdminHealthRoute,
   AdminQueuesRoute: AdminQueuesRoute,
   AdminSettingsRoute: AdminSettingsRoute,

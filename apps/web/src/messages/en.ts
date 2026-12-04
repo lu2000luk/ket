@@ -2,6 +2,7 @@
 import { agentEn } from "./agent";
 import { aiConfigEn } from "./ai-config";
 import { aiObsEn } from "./ai-obs";
+import { backupsEn } from "./backups";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
@@ -33,6 +34,7 @@ import { widgetsEn } from "./widgets";
 
 export const en = {
   ...widgetsEn,
+  ...backupsEn,
   ...timeHeatmapEn,
   ...exportUiEn,
   ...iconsEn,

@@ -812,6 +812,7 @@ export function ConfirmDialog({
   pending,
   destructive = true,
   typed,
+  extra,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -822,6 +823,8 @@ export function ConfirmDialog({
   pending?: boolean;
   destructive?: boolean;
   typed?: string;
+  /** a field the action takes (a reason), above the typed confirmation */
+  extra?: ReactNode;
 }) {
   const [text, setText] = useState("");
   const typedId = useId();
@@ -838,6 +841,7 @@ export function ConfirmDialog({
           <AlertDialogTitle className="[overflow-wrap:anywhere]">{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {extra && <div className="px-6 pb-2">{extra}</div>}
         {typed && (
           <div className="flex flex-col gap-2 px-6 pb-2">
             <label htmlFor={typedId} className="text-body">

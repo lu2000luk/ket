@@ -1,6 +1,7 @@
 import { createFileRoute, notFound, Outlet, useMatch } from "@tanstack/react-router";
 import {
   Cable,
+  DatabaseBackup,
   FolderGit2,
   KeyRound,
   PlugZap,
@@ -64,6 +65,7 @@ function OrgNav({ org }: { org: MeOrg }) {
         can(org, "integrations:read") ||
         can(org, "keys:read") ||
         can(org, "dashboards:share") ||
+        can(org, "backups:read") ||
         can(org, "audit:read")) && (
         <NavGroup label={t("nav.settings")}>
           {can(org, "projects:read") && (
@@ -100,6 +102,11 @@ function OrgNav({ org }: { org: MeOrg }) {
           {can(org, "dashboards:share") && (
             <NavLink href={`/${org.slug}/settings/shares`} icon={<Share2 aria-hidden />}>
               {t("share.settings_title")}
+            </NavLink>
+          )}
+          {can(org, "backups:read") && (
+            <NavLink href={`/${org.slug}/settings/backups`} icon={<DatabaseBackup aria-hidden />}>
+              {t("nav.backups")}
             </NavLink>
           )}
           {can(org, "audit:read") && (

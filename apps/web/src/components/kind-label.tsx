@@ -44,6 +44,7 @@ const SETS = {
     label: name,
   },
   export: { values: ["s3", "gcs", "azure", "http"] as const, label: name },
+  backup_target: { values: ["s3", "r2", "hf_bucket"] as const, label: name },
   alert_action: { values: ACTION_TYPES, label: (v) => t(`alerts.action_${v}` as MessageKey) },
   ai_api: { values: API_TYPES, label: (v) => t(`ai.api_${v}` as MessageKey) },
   search_engine: { values: SEARCH_KINDS, label: (v) => t(`ai.engine_${v}` as MessageKey) },
