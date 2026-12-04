@@ -325,5 +325,40 @@ defmodule Ket.Backups.RestoreTest do
 
     assert {:error, %Ket.Error{code: :invalid_input}} =
              Restore.execute(file, %{mode: "empty"}, analytics: nil)
+
+    # an org's queued restore without instance admin: the header's scope must be its own org, never the instance
+    assert {:error, %Ket.Error{code: :forbidden}} =
+             Restore.execute(file, %{mode: "dry_run", org_id: c.b.id, instance_admin: false},
+               analytics: nil
+             )
+
+    assert {:ok, _} =
+             Restore.execute(file, %{mode: "dry_run", org_id: c.a.id, instance_admin: false},
+               analytics: nil
+             )
+
+    inst = backup(c, %{kind: :instance})
+
+    assert {:error, %Ket.Error{code: :forbidden}} =
+             Restore.execute(inst, %{mode: "dry_run", org_id: c.a.id, instance_admin: false},
+               analytics: nil
+             )
+  end
+
+  test "a replace that stops halfway keeps the env in maintenance; a failed write is audited", c do
+    file = backup(c, env_scope(c))
+    params = %{mode: "replace", scope: %{kind: :env, env_id: c.e1.id}}
+
+    assert {:error, %Ket.Error{details: %{stopped: 1}}} =
+             Restore.execute(file, params, analytics: nil, stop_after: 1)
+
+    assert Ket.Maintenance.env(c.e1.id) != nil
+
+    # a write refused after validation (empty where the env exists) leaves a restore.failed entry
+    assert {:error, _} = Restore.execute(file, %{mode: "empty", org_id: c.a.id}, analytics: nil)
+
+    assert Repo.exists?(
+             from(e in Entry, where: e.resource_type == "restore" and e.op == "restore.failed")
+           )
   end
 end

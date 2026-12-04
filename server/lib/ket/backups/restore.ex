@@ -69,7 +69,7 @@ defmodule Ket.Backups.Restore do
     {pw, params} = Map.pop(params, "passphrase")
 
     with :ok <- idle(params["resume_id"]),
-         {:ok, id} <- run_id(params["resume_id"], org_id),
+         {:ok, id} <- run_id(params["resume_id"], org_id, params),
          {:ok, args} <- job_args(id, params, pw) do
       row =
         Ket.Repo.insert!(
@@ -95,12 +95,12 @@ defmodule Ket.Backups.Restore do
     end
   end
 
-  defp run_id(nil, _org_id), do: {:ok, Ket.ID.generate("rst")}
+  defp run_id(nil, _org_id, _params), do: {:ok, Ket.ID.generate("rst")}
 
-  defp run_id(id, org_id) do
+  defp run_id(id, org_id, params) do
     case get(org_id, id) do
-      {:ok, %RestoreRun{status: s}} when s in ["failed", "running", "verifying"] ->
-        {:ok, id}
+      {:ok, %RestoreRun{status: s} = row} when s in ["failed", "running", "verifying"] ->
+        same_run(row, params)
 
       {:ok, _} ->
         {:error, Ket.Error.new(:conflict, "restore #{id} cannot be resumed (finished or queued)")}
@@ -109,6 +109,20 @@ defmodule Ket.Backups.Restore do
         error
     end
   end
+
+  # a resume continues the stored run's checkpoints: other parameters would load on top of them differently
+  defp same_run(row, params) do
+    if row.mode == params["mode"] and json(row.target_scope) == json(params["scope"] || %{}),
+      do: {:ok, row.id},
+      else:
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "resume #{row.id} with its own mode (#{row.mode}) and scope; start a new restore for other ones"
+         )}
+  end
+
+  defp json(x), do: x |> Jason.encode!() |> Jason.decode!()
 
   defp source(nil, %{"url" => url}), do: %{"kind" => "url", "url" => url}
   defp source(%Backup{} = b, _), do: %{"kind" => b.source || "backup", "backup_id" => b.id}
@@ -320,7 +334,9 @@ defmodule Ket.Backups.Restore do
       passphrase: get.(:passphrase),
       created_by: get.(:created_by) || "system",
       org_id: get.(:org_id),
-      backup_id: get.(:backup_id)
+      backup_id: get.(:backup_id),
+      # queued runs (an org's Op): whether the caller may restore the instance or another org's scope
+      instance_admin: get.(:instance_admin) != false
     }
     |> Map.merge(Map.new(@bools, &{&1, get.(&1) == true}))
   end
@@ -388,7 +404,8 @@ defmodule Ket.Backups.Restore do
          {:ok, rep} <- Format.check_header(run.file, fmt_opts(run)),
          :ok <- auth_ok(rep, run.p),
          {:ok, bscope} <- backup_scope(info.header),
-         {:ok, scope} <- restore_scope(run.p.scope, bscope) do
+         {:ok, scope} <- restore_scope(run.p.scope, bscope),
+         :ok <- allowed(run.p, scope) do
       {:ok,
        %{
          header: info.header,
@@ -400,6 +417,23 @@ defmodule Ket.Backups.Restore do
        }}
     end
   end
+
+  # the effective scope (the header's when the caller named none) of a non-admin's restore stays in its org
+  defp allowed(%{org_id: org, instance_admin: false}, scope) when is_binary(org) do
+    cond do
+      scope.kind == :instance ->
+        {:error, Ket.Error.new(:forbidden, "restoring the instance scope needs instance admin")}
+
+      not is_binary(scope.org_id) or Filter.raw(scope.org_id) != Filter.raw(org) ->
+        {:error,
+         Ket.Error.new(:forbidden, "the backup's scope belongs to another org: needs instance admin")}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp allowed(_p, _scope), do: :ok
 
   defp auth_ok(%{auth: :verified}, _p), do: :ok
 
@@ -641,12 +675,36 @@ defmodule Ket.Backups.Restore do
     record(run, %{status: "running"})
     maintenance = maintenance_on(run, t)
 
-    try do
-      write_steps(run, v, t, schema, maintenance)
-    after
-      if maintenance != [] and not run.p.keep_maintenance, do: maintenance_off(maintenance)
-    end
+    result =
+      try do
+        write_steps(run, v, t, schema, maintenance)
+      rescue
+        e ->
+          Logger.error("restore #{run.id} failed: " <> Exception.message(e))
+          {:error, Ket.Error.new(:unavailable, "restore failed: " <> Exception.message(e))}
+      end
+
+    after_write(result, maintenance, run.p.keep_maintenance)
   end
+
+  # a failed write leaves the scope half deleted or loaded: it stays closed until a resume or a restore of the
+  # pre_restore backup (13 §8.3); maintenance.set ends it by hand
+  defp after_write({:ok, _} = ok, [_ | _] = maintenance, false) do
+    maintenance_off(maintenance)
+    ok
+  end
+
+  defp after_write({:error, %Ket.Error{} = e}, [_ | _], _keep),
+    do:
+      {:error,
+       %{
+         e
+         | message:
+             e.message <>
+               " (maintenance stays on: resume the restore, restore its pre_restore backup or end it with maintenance.set)"
+       }}
+
+  defp after_write(result, _maintenance, _keep), do: result
 
   defp write_steps(run, v, t, schema, _maintenance) do
     app = t.app
@@ -667,13 +725,16 @@ defmodule Ket.Backups.Restore do
       record(run, %{status: "verifying"})
       t = refresh(t)
       mismatches = verify(t, acc)
-      keyring(run, acc)
       invalidate(t)
 
       extra = %{target_before: before, pre_restore_backup_id: pre_id, mismatches: mismatches}
       report = report(run, v, t, schema, acc, extra)
       audit(run, report)
-      verified(report, mismatches)
+
+      with {:ok, _} = ok <- verified(report, mismatches) do
+        keyring(run, acc)
+        ok
+      end
     end
   end
 
@@ -1047,8 +1108,13 @@ defmodule Ket.Backups.Restore do
   # sobelow_skip ["Traversal.FileModule"]
   defp keyring(%{opts: opts}, %{keyring: json}) when is_binary(json) do
     if path = opts[:keyring_out] do
-      File.write!(path, json)
-      File.chmod(path, 0o600)
+      # created empty and exclusive, made 0600, only then written: never readable by others with the keys in it
+      _ = File.rm(path)
+
+      File.open!(path, [:write, :exclusive, :binary], fn f ->
+        File.chmod!(path, 0o600)
+        IO.binwrite(f, json)
+      end)
     end
 
     :ok
@@ -1101,6 +1167,36 @@ defmodule Ket.Backups.Restore do
               "counts" => report["counts"]
             }
             |> then(&if at, do: Map.put(&1, "at", DateTime.to_iso8601(at)), else: &1)
+        })
+      end)
+    end
+
+    :ok
+  end
+
+  # a write that failed before its report (a crash mid-load included) is still recorded (13 §8.7)
+  defp audit_failed(%{p: %{mode: "dry_run"}}, _e), do: :ok
+
+  defp audit_failed(run, e) do
+    scope = run.p.scope || %{}
+
+    for org <- audit_orgs(run, %{}) do
+      safely(fn ->
+        Ket.Audit.record(%{
+          org_id: org,
+          project_id: scope[:project_id],
+          env_id: scope[:env_id],
+          actor_kind: "system",
+          actor_id: run.p.created_by,
+          op: "restore.failed",
+          resource_type: "restore",
+          resource_id: run.id,
+          changes: %{
+            "backup_id" => run.p.backup_id,
+            "mode" => run.p.mode,
+            "error" => e.message,
+            "at" => DateTime.to_iso8601(run.started_at)
+          }
         })
       end)
     end
@@ -1242,6 +1338,7 @@ defmodule Ket.Backups.Restore do
     })
 
     emit(run, "restore.failed", "failed", report, e.message)
+    if report == nil, do: audit_failed(run, e)
     {:error, e}
   end
 
