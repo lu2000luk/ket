@@ -319,7 +319,8 @@ defmodule Ket.Backups.Lifecycle do
   @doc """
   Applies `plan`'s retention (13 §7.3) after a successful run: of its successful scheduled backups (and manual
   ones with `include_manual`), those `Ket.Backups.Retention.keep/3` does not keep become `expired` and their
-  files are deleted. Nothing happens when the plan's newest run failed. Returns the expired ids.
+  files are deleted. Nothing happens when the plan's newest run failed. Backups that failed verification neither
+  take a retention slot nor expire (they are evidence). Returns the expired ids.
   """
   @spec prune(Plan.t(), keyword()) :: [String.t()]
   def prune(%Plan{} = plan, opts \\ []) do
@@ -335,7 +336,8 @@ defmodule Ket.Backups.Lifecycle do
       candidates =
         Repo.all(
           from(b in Backup,
-            where: b.plan_id == ^plan.id and b.status in @ok and b.source in ^sources
+            where: b.plan_id == ^plan.id and b.status in @ok and b.source in ^sources,
+            where: is_nil(b.verify_status) or b.verify_status != "failed"
           )
         )
 
@@ -363,7 +365,12 @@ defmodule Ket.Backups.Lifecycle do
   @doc "Expires downloadable files past their `expires_at` (the minute tick); returns how many."
   @spec expire_downloads(DateTime.t(), keyword()) :: non_neg_integer()
   def expire_downloads(now, opts \\ []) do
-    rows = Repo.all(from(b in Backup, where: b.status in @ok))
+    rows =
+      Repo.all(
+        from(b in Backup,
+          where: b.status in @ok and fragment("?->>'kind' = 'download'", b.destination)
+        )
+      )
 
     for %{destination: %{"kind" => "download", "expires_at" => at}} = row <- rows,
         {:ok, t, _} <- [DateTime.from_iso8601(at)],

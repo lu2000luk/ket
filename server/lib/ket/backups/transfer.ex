@@ -142,6 +142,43 @@ defmodule Ket.Backups.Transfer do
 
   defp uploads_dir(opts), do: Path.join(Ket.Backups.staging_dir(opts), "uploads")
 
+  @doc "Deletes the files of uploads whose token expired by `now` (the minute tick); returns how many."
+  @spec expire_uploads(DateTime.t(), keyword()) :: non_neg_integer()
+  # sobelow_skip ["Traversal.FileModule"]
+  # the paths are the upload directory's own listing, filtered by the upload id pattern
+  def expire_uploads(now, opts \\ []) do
+    dir = uploads_dir(opts)
+    cutoff = DateTime.add(now, -@upload_ttl)
+
+    for file <- ls(dir),
+        id = Path.rootname(file),
+        Path.extname(file) == ".json" and id =~ @upload_id,
+        expired_upload?(Path.join(dir, file), cutoff),
+        reduce: 0 do
+      n ->
+        File.rm(Path.join(dir, id <> ".partial"))
+        File.rm(Path.join(dir, file))
+        n + 1
+    end
+  end
+
+  defp ls(dir) do
+    case File.ls(dir) do
+      {:ok, files} -> files
+      {:error, _} -> []
+    end
+  end
+
+  defp expired_upload?(path, cutoff) do
+    with {:ok, json} <- File.read(path),
+         {:ok, %{"created_at" => at}} <- Jason.decode(json),
+         {:ok, t, _} <- DateTime.from_iso8601(at) do
+      DateTime.compare(t, cutoff) != :gt
+    else
+      _ -> false
+    end
+  end
+
   @doc "The state of the upload a token's key names: `{:ok, %{id, path, meta, received}}` or `{:error, :not_found}`."
   @spec upload_state(String.t(), keyword()) :: {:ok, map()} | {:error, :not_found}
   # sobelow_skip ["Traversal.FileModule"]

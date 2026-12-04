@@ -56,6 +56,9 @@ defmodule Ket.Test.FakeS3 do
   @doc "The next `n` calls of `op` (`:put_object`, `:upload_part`, `:complete`, `:get_object`, …) answer `status`."
   def fail(%{agent: a}, op, n, status), do: Agent.update(a, &put_in(&1.fails[op], {n, status}))
 
+  @doc "From now on GetObject ignores `Range` and answers 200 with the whole object."
+  def ignore_range(%{agent: a}), do: Agent.update(a, &Map.put(&1, :ignore_range, true))
+
   @doc "The requests seen, oldest first: `{op, map}`."
   def log(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.log))
 
@@ -187,8 +190,12 @@ defmodule Ket.Test.FakeS3 do
     end
   end
 
-  defp handle(:get_object, conn, _agent, st, bucket, key),
-    do: serve(conn, st.objects["#{bucket}/#{key}"])
+  defp handle(:get_object, conn, _agent, st, bucket, key) do
+    conn =
+      if st[:ignore_range], do: delete_req_header(conn, "range"), else: conn
+
+    serve(conn, st.objects["#{bucket}/#{key}"])
+  end
 
   defp handle(:head, conn, _agent, st, bucket, key) do
     case st.objects["#{bucket}/#{key}"] do

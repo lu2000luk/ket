@@ -154,6 +154,16 @@ defmodule Ket.ObjectStore.S3Test do
     assert {:get_object, %{headers: %{"range" => "bytes=700-"}}} =
              f |> FakeS3.log() |> Enum.filter(&match?({:get_object, _}, &1)) |> List.last()
 
+    # a store that answers the ranged GET with the whole object: the download restarts from 0
+    FakeS3.ignore_range(f)
+    File.write!(out, binary_part(data, 0, 700))
+
+    assert {:error, %Ket.Error{details: %{range_ignored: true}}} =
+             S3.stream(s3, "bk/d1.ketbak", 0, fn d, n -> n + byte_size(d) end, range: {700, nil})
+
+    assert {:ok, 2000} = S3.download(s3, "bk/d1.ketbak", out, offset: 700)
+    assert File.read!(out) == data
+
     assert {:ok, listed} = S3.list(s3, "bk/")
     assert Enum.map(listed, & &1.key) |> Enum.sort() == ~w(bk/d1.ketbak bk/d2.ketbak bk/d3.ketbak)
     assert Enum.all?(listed, &(&1.size == 2000))

@@ -209,7 +209,18 @@ defmodule Ket.ObjectStore.S3 do
         when acc: term()
   def stream(cfg, key, acc, fun, opts \\ []) do
     headers = range_header(opts[:range])
-    request(cfg, "GET", url(cfg, key), headers: headers, sink: {acc, fun})
+    expect = if opts[:range], do: 206
+
+    case request(cfg, "GET", url(cfg, key), headers: headers, sink: {acc, fun}, expect: expect) do
+      {:ok, _acc, %{status: s}} when expect != nil and s != 206 ->
+        {:error,
+         Ket.Error.new(:upstream_error, "object store ignored the Range request", %{
+           range_ignored: true
+         })}
+
+      other ->
+        other
+    end
   end
 
   @doc "Streams `key` into the local file `path` (appending from `offset`, for a resumed download)."
@@ -228,7 +239,19 @@ defmodule Ket.ObjectStore.S3 do
         n + byte_size(d)
       end
 
-      with {:ok, n, _} <- stream(cfg, key, 0, write, range), do: {:ok, offset + n}
+      case stream(cfg, key, 0, write, range) do
+        {:ok, n, _} ->
+          {:ok, offset + n}
+
+        # the store answered the ranged GET with the whole object (nothing was written): restart from 0
+        {:error, %Ket.Error{details: %{range_ignored: true}}} ->
+          {:ok, _} = :file.position(fd, 0)
+          :ok = :file.truncate(fd)
+          download(cfg, key, path, Keyword.put(opts, :offset, 0))
+
+        error ->
+          error
+      end
     after
       :file.close(fd)
     end
@@ -477,7 +500,8 @@ defmodule Ket.ObjectStore.S3 do
 
   @doc false
   # one signed request with retries; opts: `headers`, `body` (0-arity fun returning iodata or an enumerable, so a
-  # retry rebuilds it), `size`, `sink` (`{acc, fun}` streams the response body)
+  # retry rebuilds it), `size`, `sink` (`{acc, fun}` streams the response body), `expect` (the only success
+  # status whose body is streamed)
   @spec request(t(), String.t(), String.t(), keyword()) ::
           {:ok, map()} | {:ok, term(), map()} | error()
   def request(cfg, method, url, opts \\ []), do: attempt(cfg, method, url, opts, 0)
@@ -523,15 +547,30 @@ defmodule Ket.ObjectStore.S3 do
       sink = opts[:sink]
       acc0 = %{status: nil, headers: [], body: [], acc: sink && elem(sink, 0), data?: false}
 
+      expect = opts[:expect]
+
+      # a success status other than `expect` (a 200 for a ranged GET) stops before any body reaches the sink
       fun = fn
-        {:status, s}, st -> %{st | status: s}
-        {:headers, h}, st -> %{st | headers: st.headers ++ h}
-        {:data, d}, %{status: s} = st when s in 200..299 and sink != nil -> sink_data(st, d, sink)
-        {:data, d}, st -> buffer(st, d)
-        _, st -> st
+        {:status, s}, st when expect != nil and s in 200..299 and s != expect ->
+          {:halt, %{st | status: s}}
+
+        {:status, s}, st ->
+          {:cont, %{st | status: s}}
+
+        {:headers, h}, st ->
+          {:cont, %{st | headers: st.headers ++ h}}
+
+        {:data, d}, %{status: s} = st when s in 200..299 and sink != nil ->
+          {:cont, sink_data(st, d, sink)}
+
+        {:data, d}, st ->
+          {:cont, buffer(st, d)}
+
+        _, st ->
+          {:cont, st}
       end
 
-      case Finch.stream(req, finch(), acc0, fun, receive_timeout: cfg.timeout) do
+      case Finch.stream_while(req, finch(), acc0, fun, receive_timeout: cfg.timeout) do
         {:ok, st} ->
           response(cfg, method, url, %{st | body: IO.iodata_to_binary(st.body)}, opts, follow?)
 
