@@ -156,7 +156,7 @@ export function DestinationLabel({
     const i = installs.get(id) ?? [...installs.values()].find((x) => x.name === id);
     return (
       <span
-        className="flex min-w-0 max-w-full items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0"
+        className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle [&_svg]:size-3.5 [&_svg]:shrink-0"
         title={kindLabel("backup_target", i?.kind ?? "s3")}
       >
         {kindIcon(i?.kind ?? "s3")}
@@ -166,7 +166,7 @@ export function DestinationLabel({
   }
   const Icon = kind === "local" ? HardDriveDownload : Download;
   return (
-    <span className="flex min-w-0 max-w-full items-center gap-1.5">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle">
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate">
         {kind === "local"

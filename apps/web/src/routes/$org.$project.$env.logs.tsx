@@ -131,7 +131,7 @@ function LogsPage() {
                   onChange={(e) => setTyped(e.target.value)}
                   placeholder={t("otel.search_logs")}
                   aria-label={t("otel.search_logs")}
-                  className="w-52 ps-6"
+                  className="w-40 ps-6 lg:w-52"
                 />
               </div>
               <Input

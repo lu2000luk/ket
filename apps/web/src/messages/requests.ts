@@ -51,7 +51,7 @@ export const requestsEn = {
   "reqtrace.before_response": "Before the response",
   "reqtrace.after_response": "After response",
   "reqtrace.cache": "Cache",
-  "reqtrace.cached": "cached",
+  "reqtrace.cached": "Cached",
   "reqtrace.error": "Error",
   "reqtrace.save_expression": "Save expression",
   "reqtrace.follow_up": "Follow-up work",

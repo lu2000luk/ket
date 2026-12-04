@@ -87,13 +87,13 @@ export function OpsAlerts({ scope, writable }: { scope: AlertScope; writable: bo
           <TabsTab value="incidents">{t("oa.tab_incidents")}</TabsTab>
           <TabsTab value="settings">{t("oa.tab_settings")}</TabsTab>
         </TabsList>
-        <TabsPanel value="rules" className="mt-4">
+        <TabsPanel value="rules">
           <Rules scope={scope} writable={writable} onEdit={setEditing} />
         </TabsPanel>
-        <TabsPanel value="incidents" className="mt-4">
+        <TabsPanel value="incidents">
           <Incidents scope={scope} writable={writable} />
         </TabsPanel>
-        <TabsPanel value="settings" className="mt-4">
+        <TabsPanel value="settings">
           <SettingsTab scope={scope} writable={writable} />
         </TabsPanel>
       </Tabs>

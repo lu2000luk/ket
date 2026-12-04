@@ -94,7 +94,7 @@ export const opsAlertsEn = {
   "oa.notify_resolved_off": "Skip",
   "oa.add_route": "Add route",
   "oa.remove": "Remove {what}",
-  "oa.routes_default_hint": "No routes: the scope's default routes get it.",
+  "oa.routes_default_hint": "No routes: the default routes get it.",
   "oa.quiet_hours": "Quiet hours",
   "oa.quiet_route": "Own quiet hours",
   "oa.qh_from": "From",
