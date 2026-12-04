@@ -555,7 +555,7 @@ Timeouts are default / max and apply to the sync variant.
 | Hook id (sync; `.background` is derived) | Script API | Fires when (call site) | Sync: call site waits before | Sync timeout | On error / timeout | Result → effects | Tier |
 |---|---|---|---|---|---|---|---|
 | `events.trigger:<name>` | `events.event(n).trigger` | after WAL ack, for each matching event, at the user's shard owner (ingest) | the user's next sync event or lifecycle hook (per-user order, §6.3) | 5 s / 30 s | logged; the user's lane moves on | effects: none. Writes via bridge | v1 |
-| `events.transform` | `events.transform` | per batch ≤ 1000 events between WAL and batcher (ingest) | the batch goes to the batcher | 200 ms / 1 s | **fail-open**: batch passes unchanged, counter | returns `{drop?: ids[], set?: {id: props}}` | v1 |
+| `events.transform` | `events.transform` | per batch ≤ 1000 events between WAL and batcher (ingest) | the batch goes to the batcher | 200 ms / 1 s | **fail-open**: batch passes unchanged, counter | returns `{drop?: ids[], set?: {id: props}}` | v1; call site, step order and test panel: 23 §4.3–§4.6 (R-42) |
 | `users.created` / `users.identified` / `users.merged` | same | first User row / anonymous → identified / two users merged (users) | the user's next sync event or lifecycle hook (same lane) | 5 s / 30 s | logged | — | v1 |
 | `users.deleted` | `users.deleted` | DSR delete executed (compliance) | the DSR is marked complete (**always durable**) | 60 s / 15 min | retried. Then a DSR "partial" flag and alert | — | v1 |
 | `sessions.ended` | `sessions.ended` | session closes (30 min idle) (analytics) | — | 5 s / 30 s | logged | — | v1 |
@@ -2611,7 +2611,7 @@ Connectors are defined at the project level (name and kind). Credentials and tar
 | clickhouse | `ch` | `readonly=1` setting per query | `max_execution_time` | customer's own CH, not Ket's |
 | http | Finch via `Ket.Egress` | read_only = GET/HEAD only | request timeout | base URL + secret headers. Path must stay under base URL (no `..`, no absolute URLs) |
 
-Later (not designed here): MSSQL (`tds`), DynamoDB, Firestore, Elasticsearch/OpenSearch, Snowflake/BigQuery (read).
+Later (not designed here): MSSQL (`tds`), DynamoDB, Firestore, Elasticsearch/OpenSearch, Snowflake/BigQuery (read). **R-42:** Snowflake and BigQuery read drivers come with ELT sources (23 §6.5).
 
 ### 12.3 Network egress for connectors
 

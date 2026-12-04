@@ -56,7 +56,8 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | | Batch exports (S3/Parquet, BigQuery, Snowflake) | v1 | [added] | 02 §12 |
 | | Heatmaps | later | [added] | 01 §1 |
 | | Notebooks | later | [added] | 01 §1 |
-| | Warehouse sources (join external tables) | later | [added] | 01 §1 |
+| | Warehouse sources (join external tables) | L (R-42) | [added] | 23 Part D |
+| | Actions, transformations, destinations, ELT catalog, endpoints (R-42) | L | [added] | 23 |
 | | Importers (PostHog, Mixpanel, Amplitude) | later | [added] | 02 §12.3 |
 | Crash | Crash reporting: browser JS, Node/Bun/Deno/Workers, React | v1 | owner | 06 §2 |
 | | Sentry-SDK compatibility (covers mobile at launch) | v1 | [added] | 06 §2.2.3 |
