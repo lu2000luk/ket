@@ -169,6 +169,8 @@ defmodule Ket.Backups.Transfer do
     end
   end
 
+  # path is a file listed in the staging uploads dir whose name matched @upload_id, not user input
+  # sobelow_skip ["Traversal.FileModule"]
   defp expired_upload?(path, cutoff) do
     with {:ok, json} <- File.read(path),
          {:ok, %{"created_at" => at}} <- Jason.decode(json),

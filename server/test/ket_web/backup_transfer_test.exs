@@ -5,7 +5,7 @@ defmodule KetWeb.BackupTransferTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.Backups.Backup
+  alias Ket.Backups.{Backup, Transfer}
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Test.BackupFixtures
 
@@ -121,8 +121,8 @@ defmodule KetWeb.BackupTransferTest do
     _ = upload_url(c)
     dir = Path.join(c.staging, "uploads")
     assert [_, _] = File.ls!(dir)
-    assert Ket.Backups.Transfer.expire_uploads(DateTime.utc_now()) == 0
-    assert Ket.Backups.Transfer.expire_uploads(DateTime.add(DateTime.utc_now(), 86_401)) == 1
+    assert Transfer.expire_uploads(DateTime.utc_now()) == 0
+    assert Transfer.expire_uploads(DateTime.add(DateTime.utc_now(), 86_401)) == 1
     assert File.ls!(dir) == []
   end
 

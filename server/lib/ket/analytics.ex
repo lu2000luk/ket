@@ -30,6 +30,7 @@ defmodule Ket.Analytics do
     ]
 
   alias Ket.Analytics.{Capabilities, Error, Freeze, Janitor, Result}
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Analytics.Jobs.Backup
 
   @backends %{
@@ -161,7 +162,7 @@ defmodule Ket.Analytics do
 
   @doc "The newest analytics schema version this build ships (every backend has the same versions, 11 §6.2)."
   @spec schema_version() :: pos_integer | nil
-  def schema_version, do: List.last(Ket.Analytics.CH.Migrator.versions())
+  def schema_version, do: List.last(Migrator.versions())
 
   @doc "`:ok` when `conn` (`:read` or `:write`) answers within `timeout` ms."
   @spec ping(Ket.Analytics.Backend.conn(), timeout) :: :ok | {:error, term}
