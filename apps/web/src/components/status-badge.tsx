@@ -101,6 +101,7 @@ export function StatusBadge({
   label,
   title,
   className,
+  plain = false,
 }: {
   status?: string | null;
   tone?: Tone;
@@ -108,6 +109,8 @@ export function StatusBadge({
   label?: ReactNode;
   title?: string;
   className?: string;
+  /** dot + text without the badge frame: a level or priority next to the row's one status badge */
+  plain?: boolean;
 }) {
   if (!status && label === undefined) return <span className="text-muted-foreground">—</span>;
   const tn = tone ?? toneOf(status);
@@ -116,7 +119,9 @@ export function StatusBadge({
       data-slot="status-badge"
       data-tone={tn}
       className={cn(
-        "inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro text-foreground",
+        plain
+          ? "inline-flex max-w-full shrink-0 items-center gap-1.5 text-foreground"
+          : "inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro text-foreground",
         className,
       )}
     >

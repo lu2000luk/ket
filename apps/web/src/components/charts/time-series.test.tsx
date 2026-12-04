@@ -112,9 +112,23 @@ describe("<TimeSeries>", () => {
 
 describe("chart axes (DESIGN.md Charts)", () => {
   it("formats x ticks on one row: hours, days, then months", () => {
+    expect(axisDateFormat(3600)).toEqual({ hour: "numeric", minute: "2-digit" });
     expect(axisDateFormat(86_400)).toEqual({ hour: "numeric" });
     expect(axisDateFormat(7 * 86_400)).toEqual({ month: "short", day: "numeric" });
     expect(axisDateFormat(800 * 86_400)).toEqual({ month: "short", year: "numeric" });
+  });
+
+  it("draws a threshold line the y axis always includes", () => {
+    const cols = { xs: [1, 2, 3], ys: [[1, 2, 3]], labels: ["a"] };
+    render(<TimeSeries cols={cols} label="t" threshold={10} />);
+    const o = made[made.length - 1].opts as {
+      scales: { y: { range: (u: unknown, a: number, b: number) => number[] } };
+      hooks: { draw?: unknown[] };
+    };
+    const [lo, hi] = o.scales.y.range(null, 1, 3);
+    expect(lo).toBeLessThan(1);
+    expect(hi).toBeGreaterThan(10);
+    expect(o.hooks.draw).toHaveLength(1);
   });
 
   it("starts area charts at zero and lets line charts fit", () => {

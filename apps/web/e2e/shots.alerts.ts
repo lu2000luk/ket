@@ -382,6 +382,8 @@ const SETTINGS = {
 const ops = (rules: unknown[], filtered = INCIDENTS) => ({
   "alert_rules.list": { rules, next: null },
   "alert_rules.metrics": { metrics: METRICS },
+  "alert_rules.get": (input: Record<string, unknown>) =>
+    (rules as { id?: string }[]).find((r) => r.id === input.id) ?? rules[0],
   "alert_rules.test": PREVIEW,
   "alert_incidents.list": (input: Record<string, unknown>) => ({
     incidents: filtered.filter((i) => !input.state || i.state === input.state),

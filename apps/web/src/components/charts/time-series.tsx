@@ -36,6 +36,8 @@ export interface TimeSeriesProps {
   log?: boolean;
   /** default true: the series legend above the plot */
   legend?: boolean;
+  /** a dashed horizontal reference line (an alert rule's threshold); the y axis always includes it */
+  threshold?: number;
 }
 
 // x tick steps (days) never finer than the bucket: a wide daily chart must not tick at 12am/12pm
@@ -46,8 +48,10 @@ const xIncrs = (interval?: string | null) => {
   const min = interval ? MIN_DAYS[interval] : undefined;
   return min ? DAY_STEPS.filter((d) => d >= min).map((d) => d * DAY_S) : undefined;
 };
-/** One-row x tick labels (DESIGN.md "Charts"): hours within two days, days within a year, else months. */
+/** One-row x tick labels (DESIGN.md "Charts"): minutes under a day, hours within two days, days within a year,
+ * else months. */
 export function axisDateFormat(spanSeconds: number): Intl.DateTimeFormatOptions {
+  if (spanSeconds < 86_400) return { hour: "numeric", minute: "2-digit" };
   if (spanSeconds <= 2 * 86_400) return { hour: "numeric" };
   if (spanSeconds <= 400 * 86_400) return { month: "short", day: "numeric" };
   return { month: "short", year: "numeric" };
@@ -82,6 +86,7 @@ export function TimeSeries({
   yMax,
   log = false,
   legend = true,
+  threshold,
 }: TimeSeriesProps) {
   const timeZone = safeTimeZone(tzIn);
   const box = useRef<HTMLDivElement>(null);
@@ -151,12 +156,24 @@ export function TimeSeries({
           : yMin != null && yMax != null
             ? { y: { range: (): uPlot.Range.MinMax => [yMin, yMax] } }
             : mode === "line"
-              ? {}
+              ? threshold == null
+                ? {}
+                : {
+                    y: {
+                      range: (_u: uPlot, min: number, max: number): uPlot.Range.MinMax => {
+                        const lo = Math.min(min, threshold);
+                        const hi = Math.max(max, threshold);
+                        const pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.1 || 1;
+                        return [lo - pad, hi + pad];
+                      },
+                    },
+                  }
               : {
                   y: {
                     range: (_u: uPlot, min: number, max: number): uPlot.Range.MinMax => {
-                      const lo = Math.min(0, min);
-                      const hi = max > lo ? max : lo + 1;
+                      const lo = Math.min(0, min, threshold ?? 0);
+                      const top = Math.max(max, threshold ?? max);
+                      const hi = top > lo ? top : lo + 1;
                       return [lo, hi + (hi - lo) * 0.05];
                     },
                   },
@@ -220,7 +237,28 @@ export function TimeSeries({
           } satisfies uPlot.Series;
         }),
       ],
-      hooks: { setCursor: [(u) => setIdx(u.cursor.idx ?? null)] },
+      hooks: {
+        setCursor: [(u) => setIdx(u.cursor.idx ?? null)],
+        ...(threshold == null || log
+          ? {}
+          : {
+              draw: [
+                (u: uPlot) => {
+                  const y = u.valToPos(threshold, "y", true);
+                  const { ctx, bbox } = u;
+                  ctx.save();
+                  ctx.strokeStyle = ink;
+                  ctx.lineWidth = globalThis.devicePixelRatio || 1;
+                  ctx.setLineDash([4, 4]);
+                  ctx.beginPath();
+                  ctx.moveTo(bbox.left, y);
+                  ctx.lineTo(bbox.left + bbox.width, y);
+                  ctx.stroke();
+                  ctx.restore();
+                },
+              ],
+            }),
+      },
     };
     // stacked areas draw last-first so each band sits on the one below
     if (stacked) opts.series = [opts.series[0], ...opts.series.slice(1).reverse()];
@@ -246,6 +284,7 @@ export function TimeSeries({
     yMax,
     interval,
     log,
+    threshold,
   ]);
 
   if (!canvas)
