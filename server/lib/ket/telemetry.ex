@@ -347,6 +347,11 @@ defmodule Ket.Telemetry do
         measurement: :bytes,
         tags: [:kind]
       ),
+      # 1 while a restore runs on this node (13 §7.5)
+      last_value("ket.restore.running",
+        event_name: [:ket, :restore, :state],
+        measurement: :running
+      ),
       # jobs and VM
       last_value("ket.oban.queue.depth",
         event_name: [:ket, :oban, :queue],

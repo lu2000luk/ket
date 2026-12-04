@@ -88,7 +88,8 @@ defmodule Ket.Webhooks do
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
                       environment.created environment.deleted sso.connection_changed integration.failing
-                      integration.recovered backup.succeeded backup.failed backup.verify_failed)
+                      integration.recovered backup.succeeded backup.failed backup.verify_failed
+                      restore.started restore.finished restore.failed)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -145,7 +146,42 @@ defmodule Ket.Webhooks do
     error: nil
   }
 
+  @restore_example %{
+    restore_id: "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    backup_id: "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    mode: "replace",
+    scope: "env",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    env_id: "env_01h455vb4pex5vsknk084sn02q",
+    status: "running",
+    pre_restore_backup_id: "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+    error: nil
+  }
+
   @org_catalog %{
+    "restore.started" => %{
+      description:
+        "A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is " <>
+          "in maintenance mode. Dry runs send no events.",
+      example: @restore_example
+    },
+    "restore.finished" => %{
+      description:
+        "A restore finished: its rows were loaded and verified against the backup's manifest, caches " <>
+          "invalidated and maintenance mode left.",
+      example: %{@restore_example | status: "ok"}
+    },
+    "restore.failed" => %{
+      description:
+        "A restore failed or its verification found a mismatch (`error` says why); nothing is rolled back " <>
+          "automatically: the `pre_restore_backup_id` backup is the undo, and a resumable run continues with " <>
+          "restores.create `resume`.",
+      example: %{
+        @restore_example
+        | status: "failed",
+          error: "app_db/flags: 120 rows in the backup, 118 restored"
+      }
+    },
     "backup.succeeded" => %{
       description:
         "A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); " <>

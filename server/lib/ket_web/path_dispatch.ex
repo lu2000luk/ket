@@ -30,6 +30,7 @@ defmodule KetWeb.PathDispatch do
     Edge.Router,
     Git,
     Icons,
+    MaintenanceGate,
     MCP,
     OAuth,
     Objects,
@@ -80,19 +81,27 @@ defmodule KetWeb.PathDispatch do
   @impl true
   def init(opts), do: Keyword.get(opts, :roles) || @roles
 
-  # the client address, scheme and CDN geo of every path (12 §3.2), then the request id and trace, before any routing
+  # the client address, scheme and CDN geo of every path (12 §3.2), then the request id and trace, then maintenance
+  # mode (13 §8.6, `KetWeb.MaintenanceGate`: free while nothing is in maintenance), before any routing
   @impl true
   def call(conn, roles) do
     conn = conn |> ClientIP.call([]) |> RequestId.start()
 
     conn =
       try do
-        route(conn, roles)
+        gate(conn, roles)
       catch
         kind, reason -> crashed(conn, kind, reason, __STACKTRACE__)
       end
 
     RequestId.finish(conn)
+  end
+
+  defp gate(conn, roles) do
+    case MaintenanceGate.check(conn) do
+      {:ok, conn} -> route(conn, roles)
+      {:error, e} -> Problem.send(conn, e)
+    end
   end
 
   defp crashed(conn, kind, reason, stack) do

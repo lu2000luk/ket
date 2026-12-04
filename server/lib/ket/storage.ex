@@ -74,6 +74,14 @@ defmodule Ket.Storage do
     end)
   end
 
+  @doc """
+  Stores `data` at `key` exactly as given, never sealing it: a restore puts back an object as the backup holds it
+  (a sealed object stays sealed under its own data key, 13 §3.2, §8.5).
+  """
+  @spec put_raw(String.t(), iodata() | Enumerable.t()) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def put_raw(key, data), do: with_key(key, &backend().put(root(), &1, data))
+
   @doc "The object at `key`, opened when sealed (`{:error, :destroyed}` once its environment was shredded)."
   @spec get(String.t()) :: {:ok, binary()} | {:error, term()}
   def get(key) do

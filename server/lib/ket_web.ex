@@ -27,6 +27,7 @@ defmodule KetWeb do
       Ket.Integrations,
       Ket.AI,
       Ket.Keys,
+      Ket.Maintenance,
       Ket.MCP,
       Ket.OAuth,
       Ket.Ops,

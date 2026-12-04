@@ -34,6 +34,7 @@ defmodule Ket.Application do
       Ket.Integrations,
       Ket.Jobs,
       Ket.Keys,
+      Ket.Maintenance,
       Ket.Ops,
       Ket.Otel,
       Ket.Pipelines,
@@ -134,6 +135,8 @@ defmodule Ket.Application do
       # request trace settings cache, expression error counters and write budgets (13 §16)
       Ket.Traces,
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
+      # maintenance mode (13 §8.6): the stored state and KET_MAINTENANCE, read on every request
+      {Ket.Maintenance, load: boot[:app_db_url] != nil},
       # dashboard login rate limits and Argon2 slots (01 §4.4)
       Ket.Accounts,
       # decrypted secret values for the scripts bridge, 60 s (03 §11)

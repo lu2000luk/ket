@@ -181,11 +181,14 @@ defmodule Ket.Migrate.AppDB.Conn do
     query!(conn, sql, [name]).rows == [[1]]
   end
 
-  @doc "Applies every app DB migration on the side."
-  @spec migrate(t) :: :ok
-  def migrate(conn) do
+  @doc """
+  Applies every app DB migration on the side; `direction` and `opts` as `Ecto.Migrator.run/3` (a restore puts the
+  schema at a backup's version with `to:`, 13 §8.4).
+  """
+  @spec migrate(t, :up | :down, keyword) :: :ok
+  def migrate(conn, direction \\ :up, opts \\ [all: true]) do
     quiet(fn ->
-      Ecto.Migrator.run(conn.repo, :up, all: true, dynamic_repo: conn.pid, log: false)
+      Ecto.Migrator.run(conn.repo, direction, opts ++ [dynamic_repo: conn.pid, log: false])
     end)
 
     :ok
