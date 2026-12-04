@@ -8,7 +8,6 @@ e:KET_WORKERD_PROCESSES
 r:issues
 r:releases
 r:dsr
-r:replay
 r:configs
 r:projects
 e:KET_EVAL_PROVIDER_KEY

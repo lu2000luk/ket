@@ -1030,6 +1030,8 @@ Risks
 
 ## 4. Session replay (`Ket.Replay`) [added; tier later for web and mobile, OD-10]
 
+**R-43 (2026-12-04) supersedes the tier:** replay is built in Milestone M (plan 24, roadmap #470–#478) for web and mobile, with network and console capture, triggers with a pre-buffer, heatmaps and links. The reservations below are used unchanged; where 24 differs from the sketch below (segment summaries, day-level object keys, wireframe mobile frames, `replay_recordings` and `replay_logs`), 24 wins.
+
 Replay is **later** for both web and mobile (OD-10). v1 ships none of it: no recorder chunk, no `replay` WAL stream, no player route. What v1 does reserve so replay can land without format changes: the consent purpose bit `replay` (bit 3, §5.3.1), the `replay` retention kind and `object_refs.kind`, the envelope item name `ket.replay_segment`, and the `@ket/js/replay` entrypoint name (no code). When it lands it is opt-in per env.
 
 Design (enough to keep those reservations honest):
