@@ -157,12 +157,21 @@ defmodule Ket.Proxy.Ranges do
   def parse(provider, body) do
     with {:ok, json} <- Jason.decode(body),
          cidrs when is_list(cidrs) and cidrs != [] <- extract(provider, json),
-         true <- Enum.all?(cidrs, &(is_binary(&1) and CIDR.valid?(&1))) || {:error, :invalid_cidr} do
+         true <- Enum.all?(cidrs, &(is_binary(&1) and CIDR.valid?(&1))) || {:error, :invalid_cidr},
+         true <- not Enum.any?(cidrs, &too_broad?/1) || {:error, :range_too_broad} do
       {:ok, Enum.uniq(cidrs)}
     else
       {:error, %Jason.DecodeError{}} -> {:error, :invalid_json}
       {:error, _} = e -> e
       _ -> {:error, :no_ranges}
+    end
+  end
+
+  # a tampered or buggy answer with 0.0.0.0/0 would trust every peer; no CDN publishes a block this wide
+  defp too_broad?(cidr) do
+    case CIDR.parse(cidr) do
+      {:ok, {4, _, len}} -> len < 8
+      {:ok, {6, _, len}} -> len < 24
     end
   end
 

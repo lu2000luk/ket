@@ -355,7 +355,19 @@ defmodule Ket.Proxy do
     end
   end
 
-  defp from_header(h, headers, s, in_presets, _trusted?) do
+  # Cloudflare sets CF-Connecting-IPv6 only with Pseudo IPv4 (CF-Connecting-IP then in 240.0.0.0/4); otherwise a
+  # visitor-sent value might pass through, so it is ignored
+  defp from_header("cf-connecting-ipv6" = h, headers, s, in_presets, trusted?) do
+    case Parse.addr(last(headers, "cf-connecting-ip")) do
+      {:ok, {a, _, _, _}} when a >= 240 -> dedicated(h, headers, s, in_presets, trusted?)
+      _ -> :none
+    end
+  end
+
+  defp from_header(h, headers, s, in_presets, trusted?),
+    do: dedicated(h, headers, s, in_presets, trusted?)
+
+  defp dedicated(h, headers, s, in_presets, _trusted?) do
     with true <- owned?(Presets.owners(h), s.active, in_presets),
          v when is_binary(v) <- last(headers, h),
          {:ok, ip} <-

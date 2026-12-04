@@ -48,6 +48,8 @@ The network page shows the same answer for your own request.
    `cloudfront-viewer-address`, `x-vercel-forwarded-for`, `x-real-ip`) count only when the peer is in the ranges of
    a preset that owns the header: a request from a Fastly address cannot set `CF-Connecting-IP`. A header no
    active preset owns (you listed it yourself in `KET_CLIENT_IP_HEADERS`) is read from any trusted peer.
+   `cf-connecting-ipv6` counts only when `cf-connecting-ip` is a Pseudo IPv4 address (240.0.0.0/4). Fetched CDN
+   range lists with a block wider than /8 (IPv4) or /24 (IPv6) are refused and the last good list stays.
 2. `Forwarded` (RFC 7239) and then `X-Forwarded-For` are walked from right to left past trusted hops; the first
    address that is not trusted is the client. Entries left of it are client supplied and never used. If every hop
    is trusted, the leftmost one is used. An `unknown` or obfuscated node stops the walk at the last trusted hop
