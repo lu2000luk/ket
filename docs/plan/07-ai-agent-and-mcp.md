@@ -211,7 +211,7 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `events.update_definition` | `events:write` | W | | inv | v1 | Description, tags, hidden, PII flag, verified. |
 | `events.merge_definitions` | `events:write` | W | | inv | v1 | Alias two event names (ingest-time rename). |
 | `events.governance_update` | `events:admin` | D | | inv | v1 | Allow/deny list, drop rules. |
-| `annotations.list` / `annotations.create` / `annotations.delete` | `insights:read` / `insights:write` | R/W/D | | —/inv/sd | v1 | |
+| `annotations.list` / `annotations.create` / `annotations.delete` | `insights:read` / `insights:write` | R/W/D | | —/inv/sd | v1 | Extended by R-41 (22 §20): `get`, `update`, `hide`, `unhide`, `settings_get` / `settings_update` (`insights:admin`), scopes, ranges and automatic kinds. |
 
 ### 3.2 Insights, dashboards, cohorts
 
