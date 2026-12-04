@@ -1,6 +1,6 @@
 # 22 — Broadcasts upgrade, ad spend and ROAS, legal documents, annotations
 
-Status: v1 plan · 2026-12-04. Owner ruling R-41 (10-decisions Part 2). Roadmap tracks **G** (09, #417–#423) and **H** (09, #424–#434). This file is binding for the broadcasts upgrade (audiences, every G channel, A/B tests with an automatic winner, send-time optimization, broadcast stats), marketing analytics (ad spend from Google Ads, Meta and LinkedIn, uploads and script sources, joined with attribution into cost per conversion and ROAS), legal documents (templates, auto-filled compliance documents, built-in e-signature, e-sign integrations, a public request page and an agent legal helper) and annotations (manual and automatic chart annotations with two-way Grafana sync).
+Status: v1 plan · 2026-12-04. Owner ruling R-41, extended for ad spend by R-41b (10-decisions Part 2). Roadmap tracks **G** (09, #417–#423 and #540–#544) and **H** (09, #424–#434). This file is binding for the broadcasts upgrade (audiences, every G channel, A/B tests with an automatic winner, send-time optimization, broadcast stats), marketing analytics (ad spend from Google Ads, Meta and LinkedIn, uploads and script sources, joined with attribution into cost per conversion and ROAS), legal documents (templates, auto-filled compliance documents, built-in e-signature, e-sign integrations, a public request page and an agent legal helper) and annotations (manual and automatic chart annotations with two-way Grafana sync).
 
 Where it disagrees with 05 §11 (broadcasts as a one-node journey with enrollments; "send-time optimization: later"), 05 §13.3 and the 05 Later list ("ad spend/ROAS (OD-52)"), OD-52 (for spend and ROAS only; audience sync stays later), 06 §5.13 (DPA, RoPA and subprocessor list as repo templates only) and OD-24 (HIPAA/BAA dropped: dropped for Ket as a product, but a BAA template for the owner's own customers is added here), 07 §3.1 (the `annotations.*` Ops) and 12 §7.4 (annotations out only), this file wins; those sections point here. Plan/g (R-28/R-29, rows #211–#219, unmerged on 2026-12-04) owns templates, channels, the send pipeline, `messages.send`, script providers and the broadcast row #118; this file only extends them and repeats none of those rows.
 
@@ -13,7 +13,7 @@ Vendor API facts below come from the vendors' public docs as known on 2026-12-04
 Goals
 
 - **G1 Broadcasts that marketers use.** One composer: an audience from cohorts, filters, CSV lists or a mix of them with a live count; content on every G channel; A/B tests that pick and send the winner by themselves; send-time optimization; a holdout; and a stats page with opens, clicks, bounces, complaints, unsubscribes, goal conversions and revenue per variant.
-- **G2 What marketing costs.** Daily ad spend from Google Ads, Meta and LinkedIn through their APIs, from CSV/XLSX uploads and sheet URLs, and from scripts for any other platform, joined with the attribution that exists (05 §13.2, `Ket.Query.Channels`) into cost per conversion and ROAS by channel, source and campaign.
+- **G2 What marketing costs.** Daily ad spend from Google Ads, Meta and LinkedIn through their APIs, from CSV/XLSX uploads, sheet URLs, object stores and analytics tables, and from scripts for any other platform (ready-made for TikTok, Microsoft, Reddit, Snapchat, Pinterest and X), joined with attribution (05 §13.2 plus the linear, time-decay and position-based models of §10.5, `Ket.Query.Channels`) into cost per conversion, cost per customer and ROAS by channel, source, campaign, ad and UTM value, next to the platforms' own reported numbers; a readiness checklist, a typed UTM audit and `ad_spend.diagnose` say what is missing (R-41b).
 - **G3 Legal documents both ways.** The owner sends agreements to its customers (DPA with the SCC annex, BAA, custom agreements) and keeps its own compliance documents (sub-processor list, RoPA, privacy, cookie and terms policies), generated from what the install is configured to do and kept current when it changes.
 - **G4 Signing.** Built-in e-signature with a verified signer, typed or drawn signatures, a hash-chained audit trail and a signed PDF whose hash is stored; or DocuSign, Dropbox Sign, Documenso or OpenSign through integration kinds.
 - **G5 Self-serve for customers.** A public request page where the owner's customers request, fill and sign a DPA or BAA without an email thread, and subscribe to sub-processor changes.
@@ -22,8 +22,8 @@ Goals
 
 Non-goals
 
-- No conversion upload back to ad platforms, no budget alerts and no ad platforms beyond the three APIs (owner: not picked); other platforms arrive through uploads, sheets and script sources (§9.3–§9.4). Ad audience sync stays Later #130 (OD-52).
-- No marketing metrics beyond cost per conversion and ROAS (owner): impressions and clicks are stored because the platforms report them and the tables show them as raw columns, but no CPC, CTR or CPM analysis, pacing or forecasts are built on them.
+- No conversion upload back to ad platforms, no budget alerts and no ad platforms beyond the three APIs (owner: not picked); other platforms arrive through uploads, sheets, object stores, tables and script sources (§9.3–§9.4, §9.6–§9.7). Ad audience sync stays Later #130 (OD-52).
+- No marketing metrics beyond cost per conversion and ROAS (owner): impressions and clicks are stored because the platforms report them and the tables show them as raw columns, but no CPC, CTR or CPM analysis, pacing or forecasts are built on them. R-41b adds only variants of the same two: cost per customer (cost per conversion of the goal flagged as customer) and the platform-reported ROAS and cost per conversion shown next to Ket's own (§9.8). No platform optimization recommendations.
 - No qualified electronic signatures (eIDAS QES) and no identity proofing beyond email and step-up: the built-in signature is a simple (and, with the PAdES seal, advanced-evidence) electronic signature; owners that need QES use an e-sign kind that offers it.
 - No legal advice: templates are starting points, the helper flags and drafts, counsel decides.
 - No "joke formats" for legal documents (owner).
@@ -53,7 +53,7 @@ Non-goals
 | Outbound webhook bus | 08 §3.3, #107 | automatic annotations (§18.2), Grafana push, notifications |
 | Grafana | 12 §7, #239/#240: `annotation_sink` push, Ket data source plugin | two-way annotation sync (§19) |
 | Releases and deploy markers | 06, 14 §5.2: `releases.deploys` | `deploy` and `release` annotations |
-| Script crons | 18, #367: `jobs.job(name).cron(...)` | script spend sources (§9.5) |
+| Script crons | 18, #367: `jobs.job(name).cron(...)` | script spend sources (§9.4, §9.7) |
 
 # Part A — Broadcasts upgrade (G, feature 5)
 
@@ -232,7 +232,7 @@ This moves the spend and ROAS half of Later #130 / OD-52 into G. Ad audience syn
 
 ### 9.1 Model
 
-`ad_spend_sources` (`ads_`, app DB, env level): `kind` (`integration` | `upload` | `sheet` | `script`), `integration_id` (for API kinds), `platform` (`google_ads`, `meta_ads`, `linkedin_ads`, or a free label such as `tiktok_ads` for uploads and scripts), accounts (ids chosen from the install), `level` (`campaign` default | `ad_group` | `ad`), `restatement_days` (default 7, max 28), `schedule` (API: every 6 h by default, ≥ 1 h), mapping defaults (§10.2), status, last sync, freshness. All spend lands in the `ad_spend` table (§23.1), one row per source, day and object, replaced by `version`.
+`ad_spend_sources` (`ads_`, app DB, env level): `kind` (`integration` | `upload` | `sheet` | `object_store` | `table` | `script`), `integration_id` (for API kinds), `platform` (`google_ads`, `meta_ads`, `linkedin_ads`, or a free label such as `tiktok_ads` for the other kinds), accounts (ids chosen from the install), `level` (`campaign` default | `ad_group` | `ad`), `restatement_days` (default 7, max 28), `schedule` (API, object store and table: every 6 h by default, ≥ 1 h), `api_version` (API kinds, §9.9), `conversions` (platform-reported conversion settings, §9.8), `column_map` (upload, sheet, object store and table kinds, §9.6), `file` (object store: provider, bucket, prefix, glob, format, pick), `table` (table kind), `template` (script sources made from the pack, §9.7), `script_state` (≤ 16 KiB JSON a script source keeps between runs, encrypted with `Ket.Storage.Encrypted`, never returned in clear by `get`), mapping defaults (§10.2), status, last sync, freshness. All spend lands in the `ad_spend` table (§23.1), one row per source, day and object, replaced by `version`.
 
 ### 9.2 API kinds (on `Ket.Integrations`, capability `ad_spend`)
 
@@ -241,58 +241,153 @@ The owner registers its own developer apps (self-host): Ket stores the OAuth cli
 | Kind | Auth | Spend call | Notes |
 |---|---|---|---|
 | `google_ads` | OAuth 2.0 (scope `https://www.googleapis.com/auth/adwords`) + the `developer-token` header, `login-customer-id` for manager accounts | `POST https://googleads.googleapis.com/v{N}/customers/{customer_id}/googleAds:searchStream` with GAQL `SELECT segments.date, campaign.id, campaign.name, ad_group.id, ad_group.name, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, customer.currency_code, customer.time_zone FROM ad_group WHERE segments.date BETWEEN … ` **[verify the current API version N and its sunset date; versions sunset about yearly]** | cost already in micros of the account currency; dates in the account time zone; manager accounts list their clients through `customer_client` **[verify]** |
-| `meta_ads` | system-user or long-lived user access token with `ads_read` | `GET https://graph.facebook.com/v{N}/act_{ad_account_id}/insights?level=campaign\|adset\|ad&fields=campaign_id,campaign_name,adset_id,adset_name,ad_id,spend,impressions,clicks,actions,action_values,account_currency&time_increment=1&time_range={"since":…,"until":…}`; ranges > 30 days as async report runs (`POST …/insights` → `report_run_id`, poll `async_status`, read `…/{report_run_id}/insights`) **[verify version N and async thresholds]** | `spend` is a decimal string in the account currency; paging by `paging.cursors.after`; rate-limit headers `X-Business-Use-Case-Usage` honoured **[verify header name]** |
-| `linkedin_ads` | OAuth 2.0 (scopes `r_ads`, `r_ads_reporting`) | `GET https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:…,month:…,day:…),end:(…))&accounts=List(urn%3Ali%3AsponsoredAccount%3A{id})&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,externalWebsiteConversions` with headers `LinkedIn-Version: YYYYMM` and `X-Restli-Protocol-Version: 2.0.0`; names from `GET /rest/adAccounts/{id}/adCampaigns?q=search` **[verify the version header value, the per-response element cap and the campaign search finder]** | refresh tokens expire (about a year) **[verify]**: the install turns `degraded` 14 days before and notifies |
+| `meta_ads` | **OAuth** with the owner's Meta app (Facebook Login dialog `https://www.facebook.com/v{N}/dialog/oauth`, scope `ads_read`): the code is exchanged for a short-lived user token, then for a long-lived one (`GET /v{N}/oauth/access_token?grant_type=fb_exchange_token`, about 60 days **[verify lifetime]**), refreshed by the same exchange by a daily job in the last 7 days of its life; a failed refresh turns the install `degraded` and notifies, and a lapsed token needs a reconnect. A pasted system-user token (no expiry **[verify]**) or long-lived user token stays the alternative | `GET https://graph.facebook.com/v{N}/act_{ad_account_id}/insights?level=campaign\|adset\|ad&fields=campaign_id,campaign_name,adset_id,adset_name,ad_id,spend,impressions,clicks,actions,action_values,account_currency&time_increment=1&time_range={"since":…,"until":…}`; ranges > 30 days as async report runs (`POST …/insights` → `report_run_id`, poll `async_status`, read `…/{report_run_id}/insights`) **[verify version N and async thresholds]** | `spend` is a decimal string in the account currency; paging by `paging.cursors.after`; rate-limit headers `X-Business-Use-Case-Usage` honoured **[verify header name]** |
+| `linkedin_ads` | OAuth 2.0 (scopes `r_ads`, `r_ads_reporting`) | `GET https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN|CREATIVE&timeGranularity=DAILY&dateRange=(start:(year:…,month:…,day:…),end:(…))&accounts=List(urn%3Ali%3AsponsoredAccount%3A{id})&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,externalWebsiteConversions` with headers `LinkedIn-Version: YYYYMM` and `X-Restli-Protocol-Version: 2.0.0`; names and each campaign's `campaignGroup` URN from `GET /rest/adAccounts/{id}/adCampaigns?q=search`, group names from `GET /rest/adAccounts/{id}/adCampaignGroups?q=search` **[verify the version header value, the per-response element cap and both search finders]**; conversion value from `conversionValueInLocalCurrency` **[verify field]** | refresh tokens expire (about a year) **[verify]**: the install turns `degraded` 14 days before and notifies. **Levels:** LinkedIn's campaign group is Ket's `campaign`, its campaign is `ad_group` and its creative is `ad` (as PostHog maps them); the sync pivots on `CAMPAIGN` (or `CREATIVE` at level `ad`) and fills `campaign_id`/`campaign_name` from the group, so campaign-level spend sums the group's campaigns |
 
-Each kind implements `test/2` (lists accessible accounts), `health/2` and `sync/3` (one run per source: the window `[last_synced_day − restatement_days, today]` in the account's time zone, so restated spend and late conversions replace earlier rows). Backfill (`ad_spend_sources.backfill`, ≤ 37 months for Google **[verify]**, ≤ 37 months for Meta **[verify]**, ≤ 2 years for LinkedIn **[verify]**) runs month windows through `isr_` runs with resume. Platform-reported conversions and values are stored for comparison only; Ket's own attribution decides the ROAS (§10).
+Each kind implements `test/2` (lists accessible accounts), `health/2` and `sync/3` (one run per source: the window `[last_synced_day − restatement_days, today]` in the account's time zone, so restated spend and late conversions replace earlier rows). Backfill (`ad_spend_sources.backfill`, ≤ 37 months for Google **[verify]**, ≤ 37 months for Meta **[verify]**, ≤ 2 years for LinkedIn **[verify]**) runs month windows through `isr_` runs with resume. Platform-reported conversions and values are stored for comparison (§9.8); Ket's own attribution decides the ROAS (§10), and the reported numbers sit next to it.
 
 ### 9.3 Uploads and sheets
 
 - **Upload** (`ad_spend.upload`): CSV or XLSX, ≤ 50 MiB. Required columns `date` and `spend` (plus `currency` or a source default); optional `platform`, `account_id`, `campaign_id`, `campaign_name`, `ad_group_id`, `ad_group_name`, `ad_id`, `impressions`, `clicks`, `utm_source`, `utm_medium`, `utm_campaign`. A column mapping step with presets for the platforms' own export formats (Google Ads, Meta Ads Manager, LinkedIn Campaign Manager, TikTok Ads, Microsoft Ads, Reddit Ads CSV exports **[verify current export headers]**). Rows replace earlier rows of the same source for the dates in the file (`replace_dates: true`, default) or add to them.
 - **Sheet** (`kind = 'sheet'`): a Google Sheets "publish to web" CSV URL or any HTTPS CSV/XLSX URL, fetched on the source's schedule with the same mapping; ETag/Last-Modified skip unchanged files.
+- Both use the column map of §9.6 (columns or constants) and its test-mapping preview before the first import.
 
 ### 9.4 Script sources
 
-`kind = 'script'` names a script and job; the job (a cron of 18, #367, e.g. `jobs.job("tiktokSpend").cron("0 */6 * * *")`) fetches any platform and writes rows with `utils.adSpend.upsert(source, rows)` (bridge Op `ad_spend.upsert`, capability `adSpend: "write"`), which validates rows, converts currency and replaces by `(source, date, campaign_id, ad_group_id, ad_id)`. `utils.adSpend.query` reads spend aggregates (`adSpend: "read"`). This is the path for TikTok, Microsoft, Reddit, X, Snapchat, Pinterest and anything else (owner: no more API kinds).
+`kind = 'script'` names a script and job; the job (a cron of 18, #367, e.g. `jobs.job("tiktokSpend").cron("0 */6 * * *")`) fetches any platform and writes rows with `utils.adSpend.upsert(source, rows)` (bridge Op `ad_spend.upsert`, capability `adSpend: "write"`), which validates rows, converts currency and replaces by `(source, date, campaign_id, ad_group_id, ad_id)`. `utils.adSpend.query` reads spend aggregates (`adSpend: "read"`). This is the path for TikTok, Microsoft, Reddit, X, Snapchat, Pinterest and anything else (owner: no more API kinds); §9.7 ships ready-made scripts for those six. `utils.adSpend.state(source)` reads and `utils.adSpend.setState(source, value)` writes the source's `script_state` (bridge Ops `ad_spend_sources.get_state`/`.set_state`), for cursors and rotated refresh tokens.
 
 ### 9.5 Currency and time zone
 
 Every row keeps the account currency (`spend_micros`) and the env reporting currency (`spend_reporting_micros`) converted with the env's static FX table (02 §7.8) at import; changing the FX table offers "Recompute spend" (`ad_spend.recompute_fx`). Dates are the platform's reporting days in the account time zone; reports in another zone show a note when they mix zones (no hourly reallocation).
 
+### 9.6 Object-store and table sources, column maps and test mapping (R-41b)
+
+- **Object store** (`kind = 'object_store'`): files in S3, R2, GCS or Azure Blob. `file` = `{provider: "s3" | "r2" | "gcs" | "azure", endpoint?, region?, bucket, prefix, glob (default `*`), format: "csv" | "xlsx" | "json" | "ndjson", pick: "latest" | "all"}`; credentials (access key and secret, GCS HMAC keys, Azure account name and key) live in the vault under the source, as the export destinations of 02 §12.1 keep theirs. S3, R2 and GCS (S3 interop with HMAC keys) use `Ket.ObjectStore.S3` (13 §6.2, #252); Azure uses List Blobs and Get Blob with Shared Key **[verify the current `x-ms-version`]**. Each scheduled run lists the prefix, skips files whose ETag it already imported (kept in the source's run cursor), and imports new or changed files (`latest`: the newest matching file replaces the source's dates; `all`: every new file, each replacing the dates it holds). Files ≤ 200 MiB each.
+- **Analytics table** (`kind = 'table'`): a table or view on the env's analytics backend that the SQL editor can read (`sql_exposed`, an imported or ELT table, or a view the owner made), so spend that already sits in the warehouse needs no copy step outside Ket. Each run is one `Ket.Query` template per dialect, `INSERT INTO ad_spend SELECT <mapped expressions> FROM <table> WHERE <date> BETWEEN …` over `[last_synced_day − restatement_days, today]` (the first run reads every row), with the env scope enforced as in the SQL editor (02, OD-42).
+- **Column map** (`column_map`, shared by upload, sheet, object store and table): each `ad_spend` field (required `date`, `spend` and `campaign_name` or `campaign_id`; optional `currency`, `platform`, `account_id`, `campaign_id`, `ad_group_id`, `ad_group_name`, `ad_id`, `impressions`, `clicks`, `platform_conversions`, `platform_conversion_value`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`) maps to `{column: "<name>"}`, `{const: "<value>"}` (for example `currency` `USD`, `platform` `tiktok_ads`) or, for table sources only, `{expr: "<SQL>"}` (an expression in the SQL editor's dialect, validated by `Ket.Query` like a custom insight). File formats parse numbers with a per-map `decimal` (`.` or `,`) and dates with `date_format` (ISO by default). The upload presets of §9.3 are column maps.
+- **Test mapping** (`ad_spend_sources.test_mapping`): runs the map against an uploaded file, the sheet URL, the newest object-store file or the table without writing: row count, the first 20 normalized rows, per-field errors with counts and samples, date range, currencies found, and the spend total per currency. The source form runs it on every map change and saving is blocked while a required field has errors.
+
+### 9.7 Script source pack (R-41b)
+
+Ready-made script sources for six platforms, so none of them needs an API kind. The dashboard's "Add source → From template" writes `scripts/ad-spend/<platform>.ts` into the project repo through the script editor's save path, creates the `script` source (`template` set) and asks for the secrets the template's header names (`secrets.<NAME>`, project secrets). Each template declares `capabilities({ adSpend: "write", net: [...] })` with the platform hosts, runs as a cron job every 6 h, reads `[last day − restatement_days, today]`, pages and retries with backoff, converts the platform's money units to major units, writes with `utils.adSpend.upsert` (spend, impressions, clicks, platform conversions and value) and keeps cursors and rotated refresh tokens in `utils.adSpend.setState`. Templates are plain scripts the owner may edit; a newer Ket version shows "template updated" with a diff and never overwrites an edited copy.
+
+| Template | Auth (owner's own app or token) | Report call (pinned version) |
+|---|---|---|
+| `tiktok_ads` | long-lived advertiser access token (`Access-Token` header) | Business API **v2.0** (PostHog's default; v1.3 the fallback) `GET https://business-api.tiktok.com/open_api/{version}/report/integrated/get/` (`report_type=BASIC`, `data_level=AUCTION_CAMPAIGN`, `dimensions=["campaign_id","stat_time_day"]`), ≤ 29-day windows **[verify version path and window]** |
+| `microsoft_ads` | OAuth 2.0 refresh token (Microsoft identity platform, scope `https://ads.microsoft.com/msads.manage offline_access`) + `DeveloperToken` | Reporting API **v13**: `SubmitGenerateReport` with `CampaignPerformanceReportRequest` (daily, `TimePeriod`, `Spend`, `Impressions`, `Clicks`, `Conversions`, `Revenue`, `CurrencyCode`), poll `PollGenerateReport`, download the CSV zip **[verify REST vs SOAP endpoint]** |
+| `reddit_ads` | OAuth 2.0 refresh token (`duration=permanent`, scopes `adsread`) | Ads API **v3** reports (`POST https://ads-api.reddit.com/api/v3/ad_accounts/{id}/reports`, `fields` spend, impressions, clicks, `breakdowns` date and campaign); spend in micros **[verify]** |
+| `snapchat_ads` | OAuth 2.0 refresh token (scope `snapchat-marketing-api`) | Marketing API **v1** `GET https://adsapi.snapchat.com/v1/campaigns/{id}/stats?granularity=DAY&fields=spend,impressions,swipes` per campaign, ≤ 31-day windows; spend in micros **[verify]** |
+| `pinterest_ads` | OAuth 2.0 refresh token (scopes `ads:read,user_accounts:read`); refresh tokens rotate **[verify]** | API **v5** `GET https://api.pinterest.com/v5/ad_accounts/{id}/campaigns/analytics` (`granularity=DAY`, `columns=SPEND_IN_MICRO_DOLLAR,IMPRESSION_1,CLICKTHROUGH_1,TOTAL_CONVERSIONS`), ≤ 90-day ranges **[verify]** |
+| `x_ads` | OAuth 1.0a user context (consumer key and secret, access token and secret; the app needs Ads API access) | Ads API **v12** `GET https://ads-api.x.com/12/stats/accounts/{id}` (`entity=CAMPAIGN`, `granularity=DAY`, `metric_groups=BILLING,ENGAGEMENT`), ≤ 7-day windows synchronous; `billed_charge_local_micro` **[verify version and window]** |
+
+### 9.8 Platform-reported conversions (R-41b)
+
+Every source stores the platform's own conversions and their value (`platform_conversions`, `platform_conversion_value_micros` and the reporting-currency `platform_conversion_value_reporting_micros`, §23.1); scripts and maps fill them when the platform has them. `conversions` on the source chooses which:
+
+- **Meta:** `action_types` (default: the purchase family, the first present of `omni_purchase`, `purchase`, `offsite_conversion.fb_pixel_purchase`, so pixel and Conversions API events are not counted twice, as PostHog prefers omni types **[verify the omni type names]**; any action types may be listed, each counted once per row in list order), `action_attribution_windows` (default `["7d_click", "1d_view"]`) and `use_unified_attribution_setting` (default `true`, which reports by each ad set's own window) **[verify parameter names]**.
+- **Google:** `metric`: `conversions` (primary conversion actions, default) or `all_conversions`, with the matching `*_value` field; optional `conversion_actions` (resource names) through `segments.conversion_action` **[verify]**.
+- **LinkedIn:** `externalWebsiteConversions` and `conversionValueInLocalCurrency`; optional `conversion_ids` to keep only some conversion rules **[verify]**.
+
+`ad_spend.report` shows them as **Reported conversions**, **Reported value**, **Reported ROAS** (`reported value / spend`) and **Reported cost per conversion** next to Ket's own columns, each marked with a "Platform" badge; Ket's attributed numbers stay the default and carry a "Ket" badge. A reported number never feeds Ket's ROAS.
+
+### 9.9 Pinned API versions (R-41b)
+
+Each API kind holds its versions as data (`Ket.Integrations.AdSpend.Versions`): `supported`, `default` and `deprecated` with sunset dates. A source keeps its `api_version` (the kind's default at creation). Values at plan time, from the PostHog source pins of 2026-12-04, each **[verify against the vendor's schedule]** before #422 lands:
+
+| Kind | Supported | Default | Sunset known |
+|---|---|---|---|
+| `google_ads` | v23, v24, v25 | v25 | v23 on 2027-02-01 |
+| `meta_ads` (Graph API) | v25.0, v26.0 | v26.0 | v25.0 on 2028-07-29 |
+| `linkedin_ads` (`LinkedIn-Version`) | 202606 … 202610 | 202610 | each monthly version about a year after release |
+
+30 days before a pinned version's sunset the source turns `degraded` with "API version vN ends on <date>", the webhook event `ad_spend.api_version_sunsetting` fires and the readiness checklist (§10.6) offers "Repin to vM" (`ad_spend_sources.repin`, which runs `test/2` on the new version first and keeps the old pin when it fails). A Ket release that drops a version repins the sources still on it to the new default in its migration and records that in the source's run log. Fixtures are recorded per supported version.
+
 ## 10. Join with attribution
 
 ### 10.1 Report
 
-`ad_spend.report` (permission `ad_spend:read` + `insights:read`): input = date range, attribution model (05 §13.2: first-touch, last-touch, last non-direct; more when they land), lookback, conversion goal (event + KEX filter, or a saved goal), revenue (`revenue_table` net, an event property, or none), `group_by` (`channel` | `platform` | `source` | `campaign` | `ad_group`), filters. Output rows:
+`ad_spend.report` (permission `ad_spend:read` + `insights:read`): input = date range, compare period (previous or custom), attribution model (`first_touch`, `last_touch`, `last_non_direct` of 05 §13.2, and `linear`, `time_decay`, `position_based` of §10.5), lookback (1–180 days, default 30), **goals** (1–10, §10.4; default the env's saved goals), `group_by` (`channel` | `channel_source` | `platform` | `source` | `campaign` | `ad_group` | `ad` | `utm_medium` | `utm_content` | `utm_term`), `split_by` for the series (`none` | `platform` | `campaign`: the top 10 by spend and "Other"), `filter_test_accounts` (default the env's test-account setting, 02 and 15; on, conversions and touchpoints of test accounts are left out), `include_unpaid` (default `true`), filters. Output rows:
 
 | Column | Meaning |
 |---|---|
 | `spend` | Σ `spend_reporting_micros` of the mapped spend rows |
-| `conversions` | Σ attributed credit (05 §13.2) of conversions whose credited touchpoint maps to the row |
-| `cost_per_conversion` | `spend / conversions` (null when 0 conversions) |
-| `revenue` | Σ credit × conversion revenue |
-| `roas` | `revenue / spend` (null when no spend) |
-| `impressions`, `clicks`, `platform_conversions` | raw platform columns, shown, not analysed (§1) |
+| `goals.<key>.conversions` | per goal: Σ attributed credit (05 §13.2, §10.5) of conversions whose credited touchpoint maps to the row |
+| `goals.<key>.cost_per_conversion` | per goal: `spend / conversions` (null when 0 conversions) |
+| `revenue` | Σ credit × conversion revenue of the goal flagged `revenue` (null when no goal is) |
+| `roas` | `revenue / spend` (null when no spend or no revenue goal) |
+| `cost_per_customer` | `spend / conversions` of the goal flagged `customer` (null when none) |
+| `reported_conversions`, `reported_value`, `reported_roas`, `reported_cost_per_conversion` | platform numbers (§9.8), badged "Platform" |
+| `impressions`, `clicks` | raw platform columns, shown, not analysed (§1) |
 
-plus a total row and an **Unattributed spend** row (spend whose mapping matches no touchpoint) and an **Unpaid conversions** row (conversions credited to channels without spend). Series by day or week for spend, cost per conversion and ROAS. The query is a `Ket.Query` template on all three backends: the 05 §13.2 attribution subquery grouped by the mapped key, `FULL OUTER JOIN` with `ad_spend` grouped by the same key (`FINAL` on CH; Doris unique-key reads; DuckDB plain).
+plus a total row and an **Unattributed spend** row (spend whose mapping matches no touchpoint) and an **Unpaid conversions** row (conversions credited to channels without spend; hidden when `include_unpaid` is false). Each value carries its compare-period value and delta. Series by day or week for spend, each goal's conversions and cost per conversion, revenue, ROAS and cost per customer, split by `split_by`. Levels where one side has no key show "—" for the other side, never a wrong number: at `ad_group` and `ad` conversions map only through the id rules of §10.2 (`utm_term` = ad group id, `utm_content` = ad id from the tracking templates), else the rows are spend only; at `utm_medium`, `utm_content` and `utm_term` spend joins only when its rows carry that UTM value (uploads, tables and scripts), else the rows are conversions only. The query is a `Ket.Query` template on all three backends: the 05 §13.2 attribution subquery grouped by the mapped key, `FULL OUTER JOIN` with `ad_spend` grouped by the same key (`FINAL` on CH; Doris unique-key reads; DuckDB plain).
 
 ### 10.2 Mapping spend to touchpoints
 
-A touchpoint's paid identity comes from its session: click id (`gclid`/`gbraid`/`wbraid` → `google_ads`, `fbclid` → `meta_ads`, `li_fat_id` → `linkedin_ads`, `msclkid`, `ttclid` and others → their platform labels), `utm_source`/`utm_medium`, `utm_campaign`, `utm_id`, `utm_content` (02 §3.3, `Ket.Query.Channels`). Spend rows map in this order (first match wins), evaluated at query time so changes never need a backfill:
+A touchpoint's paid identity comes from its session: click id (`gclid`/`gbraid`/`wbraid` → `google_ads`, `fbclid` → `meta_ads` (paid only with a paid medium, below), `li_fat_id` → `linkedin_ads`, `msclkid`, `ttclid` and others → their platform labels), `utm_source`/`utm_medium`, `utm_campaign`, `utm_id`, `utm_content`, `utm_term` (02 §3.3, `Ket.Query.Channels`). **Platform of a touchpoint**: a click id, else `utm_source` through the env's **source aliases** (§10.7: editable lists per platform, case-insensitive, a value belongs to one platform only). `fbclid` counts as `meta_ads` paid traffic only when the session's `utm_medium` is paid (the `Ket.Query.Channels` paid-medium rule: `cpc`, `ppc`, `paid*`, `retargeting` and the like); Meta adds `fbclid` to organic links too, so a bare `fbclid` stays organic social. The other click ids count as paid on their own.
+
+Spend rows map in this order (first match wins), evaluated at query time so changes never need a backfill:
 
 1. **Manual maps** (`ad_campaign_maps`, `acm_`): a spend selector (source, platform, campaign id or name pattern) → a touchpoint selector (`utm_source`, `utm_medium`, `utm_campaign` values or patterns, `utm_id`).
-2. **Id match**: `utm_id` equals the platform campaign id (the documented ValueTrack/URL-parameter setup: `{campaignid}` on Google, `{{campaign.id}}` on Meta **[verify macro names]**).
+2. **Id match**: `utm_id` equals the platform campaign id (the documented ValueTrack/URL-parameter setup: `{campaignid}` on Google, `{{campaign.id}}` on Meta **[verify macro names]**); at the `ad_group` and `ad` levels `utm_term` equals the ad group id (`{adgroupid}`, `{{adset.id}}`) and `utm_content` the ad id (`{creative}`, `{{ad.id}}`) **[verify macro names]**. A LinkedIn `utm_id` may carry the campaign group id or the campaign id; the latter maps to its group.
 3. **Name match**: normalized `utm_campaign` (lowercased, trimmed, spaces/underscores/dashes folded) equals the normalized campaign name.
-4. **Platform fallback**: click-id or source platform equals the spend platform → the row's channel-level total (counted under the platform, campaign "(other)").
+4. **Platform fallback**: the touchpoint platform (above) equals the spend platform → the row's channel-level total (counted under the platform, campaign "(other)").
 
 `ad_campaign_maps.suggest` proposes maps for unmapped spend from the top unmatched `utm_campaign` values by string similarity; `ad_campaign_maps.preview` shows what a map would match before saving. The setup guide (docs) gives the tracking templates per platform so ids match without manual maps.
 
 ### 10.3 Where ROAS appears
 
-- `/attribution/spend` (§20): KPI strip (spend, conversions, cost per conversion, revenue, ROAS vs previous period), the table of §10.1 with group-by tabs, series charts, the Unattributed row with "Map…" actions.
+- `/attribution/spend` (§27): the readiness checklist (§10.6), the KPI strip (the env's `kpis`, §10.7, editable in place: pick and order up to 6, each with its compare delta), the table of §10.1 with group-by tabs, goal columns, the Ket/Platform badges and column presets (Default, Goals, Platform-reported, Custom), series charts with the split, the Unattributed row with "Map…" actions.
 - `campaigns.report` (05 §13.3) gains the spend, cost per conversion and ROAS columns when the env has spend.
 - Insight source `ad_spend` (raw spend by day and dimension) and a "ROAS" tile kind on dashboards; `insights.frame` serves both to Grafana.
-- Scripts: `utils.adSpend.report(input)` (`adSpend: "read"`, `insights: "read"`).
+- Scripts: `utils.adSpend.report(input)`, `utils.adSpend.diagnose()` (`adSpend: "read"`, `insights: "read"`).
+
+### 10.4 Goals (R-41b)
+
+A report takes 1–10 goals; each becomes a column pair (conversions, cost per conversion). A goal is `{key, name, kind, …, revenue?: true, customer?: true}`:
+
+- `kind: "event"`: an event (or `$any`) with a KEX `where`, counting `total` conversions or `unique` users (first conversion per user in the range);
+- `kind: "saved"`: a saved goal or action by key (05 §13.2, and the L actions of R-42 once they land);
+- `kind: "table"`: rows of an analytics table or view (`sql_exposed`; imported, ELT or the owner's own) with a column map: `timestamp` (required), `user_id` or `distinct_id` (optional), `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` (optional), `value` and `currency` (optional), and a SQL `where`. Rows with a mapped person are attributed like events through that person's touchpoints; rows without one use their own UTM columns as their only touchpoint (full credit under every model), so CRM deals or offline orders with UTM columns still join.
+
+At most one goal has `revenue: true` (ROAS; its value comes from `value`, an event property, or the `revenue` table's net revenue of the converting user in the conversion's window, as before) and at most one has `customer: true` (cost per customer; conversions counted `unique`). Goal values in another currency convert with the env's FX table at the conversion's day. The env keeps its default goals in the ad spend settings (§10.7); a report may also pass draft goals that are not saved.
+
+### 10.5 Attribution models and the explorer (R-41b)
+
+The three models 05 §13.2 lists as later land here, as `{model_credit_fn}` variants of the same `Ket.Query` template on ClickHouse (array functions), DuckDB (list functions) and Doris (array functions), so `attribution.report` and `campaigns.report` get them too (05 §13.2 points here). For a conversion with touchpoints `t1 … tn` inside the lookback (oldest first):
+
+| Model | Credit |
+|---|---|
+| `linear` | `1/n` each |
+| `time_decay` | `2^(−Δ/h)` normalized to 1, where Δ is the days between the touchpoint and the conversion and `h` the half-life (`half_life_days`, default 7 as in 05, 1–90) |
+| `position_based` | 40 % first, 40 % last, 20 % shared by the middle ones (05's 40/20/40); `n = 1` gives 1, `n = 2` gives 0.5 each |
+
+Credits of one conversion always sum to 1 (golden-tested, float error ≤ 1e-9). A conversion's own session counts as its last touchpoint when it carries UTM values or a click id. Caps per user: the newest 500 touchpoints and 500 conversions in the range (the excess is reported as `truncated` counts).
+
+**Attribution explorer** (`/attribution/explorer`): for one goal, every model side by side by `channel`, `channel_source`, `source` or `campaign`: conversions, conversion rate (conversions per touched visitor), value per model, and **influenced** visitors and conversions (rows with any touchpoint before a conversion, whatever its credit), with a chart comparing the models; and **conversion paths**: the top 100 ordered sequences of channels (or sources or campaigns; consecutive repeats folded), with conversions, value, the median time to convert, the share of conversions, and a filter by path length (1, 2, 3, 4, 5+). Options: lookback 7, 14, 30, 60, 90 or 180 days; exclude direct (default on); include unattributed conversions (default off); count repeat conversions (default off: the first conversion per user in the range); the test-account filter. Ops `attribution.compare` and `attribution.paths` (`insights:read`) serve it; event, saved and table goals with a person column are allowed (table goals without one have no paths).
+
+### 10.6 UTM audit, readiness, platform detection and diagnose (R-41b)
+
+- **UTM audit** (`ad_spend.audit`, the Audit tab of the mapping page): typed issues over the range, each with counts, samples and a fix:
+  - `not_linked`: a spend campaign with spend and no mapped touchpoint (fix: a suggested map from `ad_campaign_maps.suggest`);
+  - `name_collision`: two spend campaigns (on one platform or across platforms) whose normalized names are equal, so name matching cannot tell them apart (fix: an id map or a renamed `utm_campaign`);
+  - `missing_source`: tagged sessions with `utm_campaign` and no `utm_source` (fix: the tracking template of the platform the campaign matches);
+  - `unknown_source`: a `utm_source` with a paid medium that no alias list or channel rule knows (fix: add it to a platform's aliases);
+  - `source_mismatch`: a `utm_campaign` that matches a campaign of one platform while its `utm_source` aliases to another (fix: correct the source or add a manual map);
+  - `untagged_spend`: a platform with spend in the range and no tagged or click-id session at all (fix: the platform's tracking-template guide).
+  Two side-by-side lists, spend campaigns and `utm_campaign` values with sessions per value, let a member pick one of each to make a map.
+- **Readiness checklist** (top of `/attribution/spend` until all pass, then a chip): "N of 6 ready": spend connected and fresh, a goal set, a revenue goal set, a customer goal set, mapping coverage (≥ 80 % of the range's spend mapped, setting), no source on a version within 30 days of sunset. Each failing item shows its fixes.
+- **Fixes**: typed suggestions `{id, kind, safe, title, op, input, preview, undo}` where `op`/`input` is an ordinary Op call and `undo` its inverse: `add_source_alias`, `add_campaign_map`, `set_revenue_goal`, `set_customer_goal`, `add_goal` (from the most frequent revenue-bearing events), `repin_version`, `retry_sync` (safe); `connect_source`, `reconnect_install`, `edit_column_map` (not safe: they open the page that does it). The dashboard shows each fix's diff and applies it in one click with an Undo toast; "Review N safe changes" applies the safe ones in sequence, each audited. The agent gets the same fixes and runs them through its normal confirmation rules.
+- **Platform detection**: sessions of the last 7 days with a platform's click ids or aliased `utm_source` and paid medium, on a platform with no source, give a `connect_source` fix ("We see 1 240 sessions from Microsoft Ads clicks: connect a source") pointing to the API kind or the §9.7 template.
+- **`ad_spend.diagnose`** (`ad_spend:read` + `insights:read`; in MCP and the agent's analytics toolset): one call returning the readiness items, source health (status, freshness, last error, version and sunset), mapping coverage per platform, the audit's issue counts, detected platforms and the fixes, so the agent answers "why is my ROAS empty?" from one result.
+
+### 10.7 Ad spend settings (R-41b)
+
+Env setting `ad_spend` (Ops `ad_spend_settings.get` with `ad_spend:read`, `.update` with `ad_spend:write`, audited):
+
+- `source_aliases`: `{platform: [utm_source values]}`; defaults (shown and removable): `google_ads` ← google, adwords, youtube, display, gmail, google_maps, google_discover; `meta_ads` ← facebook, fb, instagram, ig, messenger, whatsapp, audience_network, threads; `linkedin_ads` ← linkedin, li; `microsoft_ads` ← bing, microsoft, msads; `tiktok_ads` ← tiktok; `reddit_ads` ← reddit; `snapchat_ads` ← snapchat, snap; `pinterest_ads` ← pinterest; `x_ads` ← x, twitter. Values are lowercased, ≤ 50 per platform, unique across platforms (`update` rejects a duplicate and names the other platform).
+- `goals`: the default goals of §10.4 (≤ 10).
+- `kpis`: the KPI strip, 1–6 metrics in order from spend, revenue, ROAS, cost per customer, each goal's conversions and cost per conversion, the reported metrics of §9.8, impressions and clicks (default: spend, the first goal's conversions and cost per conversion, revenue, ROAS).
+- `match_coverage_target` (default 80 %), `filter_test_accounts` (default: the env's test-account setting).
 
 ## 11. Ops (ad spend)
 
@@ -307,8 +402,16 @@ A touchpoint's paid identity comes from its session: click id (`gclid`/`gbraid`/
 | `ad_spend.recompute_fx` | `ad_spend:write` | §9.5 |
 | `ad_spend.report` | `ad_spend:read` + `insights:read` | §10.1 |
 | `ad_campaign_maps.list`, `.create`, `.update`, `.delete`, `.suggest`, `.preview` | `ad_spend:read` / `ad_spend:write` | §10.2 |
+| `ad_spend_sources.test_mapping` | `ad_spend:write` | §9.6, no write |
+| `ad_spend_sources.repin` | `ad_spend:write` | §9.9 |
+| `ad_spend_sources.get_state`, `.set_state` | `ad_spend:write` | §9.4, script sources only |
+| `ad_spend_sources.templates` | `ad_spend:read` | the §9.7 pack with versions |
+| `ad_spend_settings.get`, `.update` | `ad_spend:read` / `ad_spend:write` | §10.7 |
+| `ad_spend.audit` | `ad_spend:read` + `insights:read` | §10.6 |
+| `ad_spend.diagnose` | `ad_spend:read` + `insights:read` | §10.6; in MCP and the agent's analytics toolset |
+| `attribution.compare`, `attribution.paths` | `insights:read` | §10.5 |
 
-Webhook events: `ad_spend.sync_failed`, `ad_spend.source_degraded`. Alert metric catalog (12 §4.2) gains `ad_spend.freshness_hours` per source.
+Webhook events: `ad_spend.sync_failed`, `ad_spend.source_degraded`, `ad_spend.api_version_sunsetting`, `ad_spend.token_refresh_failed`. Alert metric catalog (12 §4.2) gains `ad_spend.freshness_hours` per source.
 
 # Part C — Legal documents (H, feature 17)
 
@@ -582,14 +685,16 @@ CREATE TABLE IF NOT EXISTS ket.ad_spend {on_cluster}
   campaign_id   String, campaign_name String,
   ad_group_id   String, ad_group_name String,
   ad_id         String,
-  utm_source    LowCardinality(String), utm_medium LowCardinality(String), utm_campaign String,  -- from uploads/scripts when given
+  utm_source    LowCardinality(String), utm_medium LowCardinality(String), utm_campaign String,  -- from uploads/tables/scripts when given
+  utm_content   String, utm_term String,
   currency      LowCardinality(String),
   spend_micros  Int64,                     -- account currency
   spend_reporting_micros Int64,            -- env reporting currency (FX at import, §9.5)
   impressions   UInt64,
   clicks        UInt64,
   platform_conversions Float64,
-  platform_conversion_value_micros Int64,
+  platform_conversion_value_micros Int64,           -- account currency (§9.8)
+  platform_conversion_value_reporting_micros Int64, -- env reporting currency, for reported ROAS
   imported_at   DateTime64(3, 'UTC'),
   version       UInt64
 )
@@ -601,7 +706,7 @@ ORDER BY (env_id, source_id, date, campaign_id, ad_group_id, ad_id);
 | Change | Notes |
 |---|---|
 | `deliveries.run_id` (UUID, zero default), `variant` (`LowCardinality(String)`), `link_index` (UInt16, 0 = none), `machine_open` (Bool) | §6; added by migration, no sort-key change; a skip index on `run_id` (CH `bloom_filter`, Doris bitmap, DuckDB none) |
-| `ad_spend` | §9; `sql_exposed` so the SQL editor and custom insights read spend (per-env views as usual) |
+| `ad_spend` | §9; `sql_exposed` so the SQL editor and custom insights read spend (per-env views as usual). No entity tables: campaign names ride on the spend rows, and the audit (§10.6) works from spend and sessions |
 | `broadcast_recipients`, `audience_list_members` | §4.2, §7.1; not exposed in the SQL editor (recipient lists), DSR erase by `user_id` |
 
 ### 23.2 App DB (Postgres, SQLite, Turso; adapter-neutral per 01 §5.3)
@@ -611,11 +716,11 @@ ORDER BY (env_id, source_id, date, campaign_id, ad_group_id, ad_id);
 | `broadcast_runs` | `bcr_` | §3: journey, version, status (`planning`, `scheduled`, `sending`, `deciding`, `waiting_for_winner`, `completed`, `cancelled`, `failed`, `empty`), counts per phase/variant/slot, winner, decision data, timestamps |
 | `journeys.draft` / `journey_versions.graph` | | gain the `broadcast` block (§3); node type `send_broadcast` |
 | `audience_lists` | `aul_` | §4.2 |
-| `ad_spend_sources` | `ads_` | §9.1 |
+| `ad_spend_sources` | `ads_` | §9.1 (kinds, `api_version`, `conversions`, `column_map`, `file`, `table`, `template`, encrypted `script_state`); object-store credentials in the vault under the source |
 | `ad_campaign_maps` | `acm_` | §10.2 |
 | `legal_*`, `subprocessor_subscribers` | `lgt_`, `lgp_`, `lgd_`, `ldv_`, `lge_`, `lgs_`, `lrp_`, `lrq_`, `sps_` | §12 |
 | `annotations` | `ann_` | §19 (indexes: `(project_id, starts_at)`, `(scope, scope_id)`, unique `(project_id, kind, source_ref)` where `source_ref` is set) |
-| settings | | env `messaging.sto` (§7.3); project `annotations` (§19); project `legal_settings` (§12) |
+| settings | | env `messaging.sto` (§7.3); env `ad_spend` (§10.7: source aliases, goals, KPIs); project `annotations` (§19); project `legal_settings` (§12) |
 
 Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend uploads (7 days), legal PDFs, signature images and uploaded PDFs (encrypted, kept with the document).
 
@@ -641,7 +746,7 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
 |---|---|
 | Broadcast | ≤ 8 variants, ≤ 5 channels, ≤ 20 audience parts, audience ≤ 10 000 000 recipients per run, STO window ≤ 7 days, estimate sample 10 000, 1 run planning per env at a time |
 | Audience lists | upload ≤ 200 MiB / 2 000 000 rows, ≤ 200 lists per env, URL refresh ≥ 1 h |
-| Ad spend | ≤ 50 sources per env, upload ≤ 50 MiB, `upsert` ≤ 10 000 rows per call, restatement ≤ 28 days, sync interval ≥ 1 h |
+| Ad spend | ≤ 50 sources per env, upload ≤ 50 MiB, object-store file ≤ 200 MiB, `upsert` ≤ 10 000 rows per call, restatement ≤ 28 days, sync interval ≥ 1 h, `script_state` ≤ 16 KiB, ≤ 10 goals per report, ≤ 50 aliases per platform, test mapping previews 20 rows; attribution ≤ 500 touchpoints and 500 conversions per user, top 100 paths |
 | Legal | template ≤ 256 KiB Markdown, uploaded PDF ≤ 25 MiB, ≤ 10 signers per envelope, envelope expiry ≤ 180 days, request page 5 requests per IP per hour |
 | Annotations | ≤ 200 per chart range (then clustered by day), text ≤ 1 000 characters, Grafana poll ≥ 15 s |
 
@@ -655,7 +760,8 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
   - "Review and send" opens a confirmation with the numbers (§8: always confirmed for the agent).
   The run page shows the KPI strip (recipients, delivered, open rate, click rate, goal rate, revenue, unsubscribes), the variant comparison with intervals and probability to be best over time, the winner banner with its reason, series charts, the link table and the click map on the preview, channel split, holdout lift, and recipients (with `pii:read`).
 - **Audience lists** (`/messaging/lists`): upload with the mapping step and row preview, results with downloadable unmatched rows, URL lists with schedule and last refresh.
-- **Ad spend** (`/attribution/spend`, `/attribution/spend/sources`, `/attribution/spend/mapping`): the ROAS report of §10.3; sources (connect an install, upload, sheet URL, script) with freshness and runs; mapping with unmapped spend, suggestions and preview.
+- **Ad spend** (`/attribution/spend`, `/attribution/spend/sources`, `/attribution/spend/mapping`, `/attribution/spend/settings`): the ROAS report of §10.3 with the readiness checklist, the editable KPI strip, goal columns with Ket and Platform badges, column presets, group-by tabs (channel, channel and source, platform, source, campaign, ad group, ad, UTM medium, content, term) and the series split; sources: connect an install ("Connect with Facebook" for Meta, the version chip with its sunset warning and Repin), upload, sheet URL, object store, analytics table (each with the column-map editor, constants and the live test-mapping preview), script or "From template" (the §9.7 pack with its secrets form), with freshness and runs; mapping: unmapped spend, suggestions and preview, and the Audit tab with issue chips and the two-list map picker; settings: source aliases per platform (default values marked), goals (event, saved or table, with the revenue and customer flags), KPIs, coverage target. Fixes show a diff, apply in one click and offer Undo; "Review N safe changes" lists the batch.
+- **Attribution explorer** (`/attribution/explorer`): goal picker, models side by side in one table with influenced columns, the model comparison chart, conversion paths with the length filter, and the options of §10.5.
 - **Legal** (`/compliance/legal`, project scope): tabs Documents, Templates, Signatures, Sub-processors, RoPA, Policies, Request pages, Settings.
   - Documents: `DataGrid` (type, party, status, version, effective, expires), a document page with the rendered version, version history with diff, facts-changed notice, Send for signature.
   - Templates: Monaco Markdown with Liquid and variable completion, a variables panel from `vars_schema`, live HTML and PDF preview per locale, signature block lint.
@@ -683,6 +789,13 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
   - `Ket.Test.FakeAds` (a Bandit server in the test suite) serves Google Ads `searchStream` (streamed batches, partial failure), Meta insights (paging, async report runs, rate-limit headers) and LinkedIn adAnalytics (version header required, element cap) built from documented examples; auth headers checked; restatement windows replace rows; backfill resume.
   - Uploads per preset; script sources through `utils.adSpend.upsert` in a script test; FX conversion and recompute.
   - Mapping rules in order (manual, id, name, platform) and the report goldens (spend, conversions, cost per conversion, revenue, ROAS, Unattributed and Unpaid rows) per attribution model on all three backends.
+  - R-41b connection: the fake Meta OAuth dialog and token endpoint (code exchange, `fb_exchange_token`, refresh in the last 7 days, a failed refresh turns the install degraded); version pins (a source 30 days before a fixture sunset turns degraded and fires the webhook; `repin` keeps the old pin when the new version's `test/2` fails; a migration repins a dropped version); LinkedIn groups roll campaigns up into `campaign` and creatives into `ad`.
+  - Object stores and tables: a Bandit fake object store answering S3 (SigV4, list and get, for S3, R2 and GCS HMAC) and Azure Blob (Shared Key) with CSV, XLSX, JSON and NDJSON fixtures; ETag skips, `latest` vs `all`; table sources with column, constant and expression maps on all three backends; `test_mapping` returns the documented preview and errors and writes nothing.
+  - Script pack: each of the six templates runs in a script test against `Ket.Test.FakeAds` routes built from the platforms' documented examples (TikTok, Microsoft Ads report submit/poll/download, Reddit, Snapchat, Pinterest with a rotated refresh token kept in `setState`, X with OAuth 1.0a signatures checked), paging and backoff included.
+  - Matching: source aliases (defaults, case, duplicates rejected), `fbclid` paid only with a paid `utm_medium`, id matches at `ad_group`/`ad` through `utm_term`/`utm_content`.
+  - Report: several goals with one revenue and one customer goal, table goals with and without a person column, `cost_per_customer`, reported columns from §9.8 fixtures (Meta omni action types not counted twice), every `group_by` with "—" on the side that has no key, `split_by`, compare deltas, and the test-account filter removing fixture test users, on all three backends.
+  - Attribution: `linear`, `time_decay` and `position_based` goldens on all three backends with credits summing to 1 for n = 1, 2, 3 and 10, the 500 caps; explorer goldens for `attribution.compare` (influenced counts) and `attribution.paths` (folded repeats, length filter, repeat-conversion toggle).
+  - Audit and diagnose: one fixture per issue type, readiness items passing and failing, platform detection from click ids, each fix applied through its Op and undone, the safe batch; `ad_spend.diagnose` through MCP returns the same result as REST.
 - **Legal.**
   - Template render goldens per built-in type and locale with the facts snapshot; strict Liquid errors; signature-tag lint.
   - Facts: sub-processors from a fixture install (integrations, AI providers, messaging, backups, obs, manual), change diff and notices with the objection window; RoPA and cookie policy from fixture consent configs.
@@ -697,7 +810,7 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
 ## 29. Docs (markdown, R-4)
 
 - `docs/guides/broadcasts.md`: audiences and lists, channels and fallbacks, A/B tests and the winner rules, holdouts and lift, send-time optimization and local time, stats definitions (machine opens), recurrence.
-- `docs/guides/ad-spend-and-roas.md`: connecting Google Ads, Meta and LinkedIn (creating the developer apps, scopes, tokens), upload presets and sheet URLs, script sources with a TikTok example, tracking templates per platform so ids map, the mapping rules, the report.
+- `docs/guides/ad-spend-and-roas.md`: connecting Google Ads, Meta (OAuth app or system-user token) and LinkedIn (creating the developer apps, scopes, tokens), API versions and repinning, upload presets, sheet URLs, object-store and table sources with column maps, the script source pack (one section per platform: app setup, secrets, limits), tracking templates per platform so ids map (campaign, ad group and ad), source aliases and the `fbclid` rule, the mapping rules, goals, platform-reported numbers, the report, the readiness checklist, the audit and `ad_spend.diagnose`; `docs/guides/attribution-models.md`: the six models with worked examples, lookback, the explorer and conversion paths.
 - `docs/guides/legal-documents.md`: templates and variables, generated documents and their facts, publishing policies, sub-processor notices, RoPA; `docs/guides/e-signature.md`: built-in signing, verification, the trail, the seal and verification page, what kind of signature it is, the four e-sign kinds; `docs/guides/legal-request-page.md`. Every page carries the "not legal advice" note; the compliance kit index (06 §5.13) links them.
 - `docs/guides/annotations.md`: manual and automatic annotations, kinds and toggles, SDK, CLI and CI recipes, scripts, Grafana two-way sync.
 - Generated references pick up the new Ops, webhook events and script APIs (#121).
@@ -706,7 +819,7 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
 
 Types (added to `packages/script-types/index.d.ts` and the 03 §7 block together by the build rows; shown here unchecked until then; hooks-dts stays green because none of these are hooks):
 
-```ts nocheck planned script API (R-41): lands in packages/script-types/index.d.ts and the 03 §7 block with #422 and #431, and the legal part with #424
+```ts nocheck planned script API (R-41, R-41b): lands in packages/script-types/index.d.ts and the 03 §7 block with #422, #423, #540, #544 and #431, and the legal part with #424
 interface AdSpendRow {
   date: string;                 // YYYY-MM-DD, the platform's reporting day
   spend: number;                // in `currency` major units
@@ -714,12 +827,28 @@ interface AdSpendRow {
   platform?: string; accountId?: string;
   campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string;
   impressions?: number; clicks?: number;
-  utmSource?: string; utmMedium?: string; utmCampaign?: string;
+  platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units (§9.8)
+  utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
 }
+type AttributionModel = "first_touch" | "last_touch" | "last_non_direct" | "linear" | "time_decay" | "position_based";
+type AdSpendGoal =
+  | { key: string; name?: string; kind: "event"; event: string; where?: string; count?: "total" | "unique"; revenue?: true | string; customer?: true }
+  | { key: string; name?: string; kind: "saved"; goal: string; revenue?: true | string; customer?: true }
+  | { key: string; name?: string; kind: "table"; table: string; columns: { timestamp: string; userId?: string; distinctId?: string; utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string; value?: string; currency?: string }; where?: string; revenue?: true; customer?: true };
+interface AdSpendFix { id: string; kind: string; safe: boolean; title: string; op: string; input: JsonObject; undo: { op: string; input: JsonObject } | null }
 interface AdSpendUtils {
   upsert(source: string, rows: ReadonlyArray<AdSpendRow>, opts?: { replaceDates?: boolean }): Promise<{ written: number; rejected: ReadonlyArray<{ index: number; reason: string }> }>;
-  query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
-  report(q: { from: string; to: string; model?: "first_touch" | "last_touch" | "last_non_direct"; goal: { event: string; where?: string }; revenue?: "revenue_table" | "none" | string; groupBy?: "channel" | "platform" | "source" | "campaign" | "ad_group" }): Promise<ReadonlyArray<JsonObject>>;
+  query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "ad" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
+  report(q: {
+    from: string; to: string; model?: AttributionModel; halfLifeDays?: number; lookbackDays?: number;
+    goals?: ReadonlyArray<AdSpendGoal>;   // default: the env's saved goals (§10.4)
+    groupBy?: "channel" | "channel_source" | "platform" | "source" | "campaign" | "ad_group" | "ad" | "utm_medium" | "utm_content" | "utm_term";
+    splitBy?: "none" | "platform" | "campaign"; filterTestAccounts?: boolean; includeUnpaid?: boolean;
+  }): Promise<ReadonlyArray<JsonObject>>;
+  diagnose(): Promise<{ ready: number; of: number; items: ReadonlyArray<JsonObject>; issues: ReadonlyArray<JsonObject>; fixes: ReadonlyArray<AdSpendFix> }>;
+  /** The source's script_state (§9.4): cursors and rotated refresh tokens; ≤ 16 KiB. */
+  state(source: string): Promise<JsonValue | null>;
+  setState(source: string, value: JsonValue): Promise<void>;
 }
 interface Annotation { id: string; text: string; at: EpochMs; endAt: EpochMs | null; kind: string; scope: "project" | "dashboard" | "insight"; scopeId: string | null; env: string | null; tags: ReadonlyArray<string> }
 interface AnnotationsUtils {
@@ -771,3 +900,21 @@ Open questions (owner), with the defaults this plan implements
 17. Automatic annotations are materialized rows (hideable), `ai_routing` off by default, production-kind envs by default for deploy, flag and script-deploy kinds; manual annotations never expire, automatic ones after 2 years.
 18. Grafana pull is a 60 s poll (no annotation webhooks in Grafana); Ket's own pushed rows are recognised by the `ket:id:` tag.
 19. The G rows (#417–#423) build in G after #118 and #119; the H rows (#424–#432) after the H base and G; #433 documents and #434 verifies the whole R-41 set once and joins the v1 release gate (#128) with the H rows.
+
+R-41b defaults (owner said yes to all 16 additions; these are the details this plan picked)
+
+20. Meta OAuth uses the owner's app; the long-lived token is re-exchanged by a daily job in its last 7 days; a pasted system-user token stays supported.
+21. API versions are data per kind with the PostHog pins of 2026-12-04 (Google v25, Meta v26.0, LinkedIn 202610, all [verify]); sources turn degraded 30 days before a sunset; a release that drops a version repins in its migration.
+22. Object-store sources read CSV, XLSX, JSON and NDJSON (no Parquet); table sources insert-select on the analytics backend; SQL expressions in column maps only for table sources.
+23. The script pack is six repo scripts added from a template, never overwritten once edited; script sources keep cursors and rotated tokens in an encrypted `script_state`; the TikTok template pins v2.0 (PostHog's default) with v1.3 as the fallback.
+24. LinkedIn campaign groups are Ket campaigns, LinkedIn campaigns ad groups, creatives ads.
+25. Source aliases are an env setting with removable defaults, one platform per value; `fbclid` alone stays organic.
+26. The audit works from spend rows and sessions, with no campaign entity tables; `untagged_spend` replaces PostHog's status-based "no tagged events" check.
+27. Reported numbers are stored per source with Meta's omni purchase types and `7d_click`/`1d_view` by default and shown badged next to Ket's; they never feed Ket's ROAS.
+28. Up to 10 goals per report, at most one revenue and one customer goal; table goals with a person column are attributed, without one they use their own UTM columns.
+29. The new models follow 05: time-decay half-life 7 days (setting 1–90), position-based 40/20/40; they also serve `attribution.report`. The explorer defaults to excluding direct and counting first conversions only.
+30. `ad` and the UTM levels show "—" on the side that has no key rather than estimating; ad group and ad conversions need ids in `utm_term`/`utm_content`.
+31. The KPI strip holds 1–6 metrics; the readiness checklist has 6 items with an 80 % mapping coverage target.
+32. Fixes are ordinary Op calls with a recorded inverse (no separate apply Op); platform detection looks at the last 7 days.
+33. The test-account filter follows the env setting by default for `ad_spend.report`, `attribution.compare` and `attribution.paths`.
+34. R-41b rows: #422 and #423 grow; #540–#544 hold the larger parts (09).
