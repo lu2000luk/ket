@@ -67,7 +67,8 @@ defmodule Ket.Backups.Format do
   `{:gzip, 1..9}`, `:none`), `:recipients` (`[]` for an unencrypted file, `[:keyring]`, `[{:passphrase, pw}]` or
   both; default `[:keyring]` when a vault backend exists), `:kdf` (Argon2id `%{"m" => KiB, "t", "p"}` for the
   passphrase recipient), `:chunk_size` (plaintext bytes per GCM chunk, default 1 MiB), `:header` (more header
-  fields: `scope`, `schema`, `contents`, `cutAt`, `consistency`), `:manifest` (more manifest fields), `:critical`,
+  fields: `scope`, `schema`, `contents`, `cutAt`, `consistency`), `:manifest` (more manifest fields; both may be
+  0-arity functions, called once the body is written), `:critical`,
   `:keyring_auth` (`false`: an unencrypted file gets `auth: none` even with a keyring).
   """
   @spec write(Path.t(), Enumerable.t(), keyword) :: {:ok, map()} | {:error, Ket.Error.t()}
@@ -207,6 +208,7 @@ defmodule Ket.Backups.Format do
     manifest =
       ctx.opts
       |> Keyword.get(:manifest, %{})
+      |> lazy()
       |> stringify()
       |> Map.put("entries", Enum.reverse(summaries))
 
@@ -286,9 +288,13 @@ defmodule Ket.Backups.Format do
       "cutAt" => iso(ctx.started),
       "consistency" => "strict"
     }
-    |> Map.merge(stringify(Keyword.get(ctx.opts, :header, %{})))
+    |> Map.merge(stringify(lazy(Keyword.get(ctx.opts, :header, %{}))))
     |> Map.merge(core)
   end
+
+  # header and manifest fields may be functions: values known only once the body is written (counts, consistency)
+  defp lazy(f) when is_function(f, 0), do: f.()
+  defp lazy(v), do: v
 
   defp auth_name(%{enc: %{}}), do: "dek"
 

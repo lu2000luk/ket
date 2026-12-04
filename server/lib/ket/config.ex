@@ -112,7 +112,8 @@ defmodule Ket.Config do
     hook_cache_max_mb: [type: :pos_integer, default: 64],
     valkey_url: [type: {:or, [:string, nil]}],
     data_dir: [type: :string, default: "/var/lib/ket"],
-    secrets_dir: [type: {:or, [:string, nil]}]
+    secrets_dir: [type: {:or, [:string, nil]}],
+    backup_staging_dir: [type: :string, default: "/var/lib/ket/backups"]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -250,7 +251,9 @@ defmodule Ket.Config do
     # base of the default data paths (11 §5): app.db, wal/, objects/, geoip/, symcache/, analytics.duckdb (`data_dir_defaults/1`)
     {:data_dir, "KET_DATA_DIR", :abs_path, false},
     # one file per secret var, read when the var is unset (11 §5, `with_secrets_dir/1`, `ket secrets put`)
-    {:secrets_dir, "KET_SECRETS_DIR", :abs_path, false}
+    {:secrets_dir, "KET_SECRETS_DIR", :abs_path, false},
+    # backup staging (13 §6.6, §22): staging and download backups, the SQLite snapshot copy (`VACUUM INTO`)
+    {:backup_staging_dir, "KET_BACKUP_STAGING_DIR", :abs_path, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -549,7 +552,8 @@ defmodule Ket.Config do
           {"KET_GEOIP_DB", Path.join(dir, "geoip/dbip-city-lite.mmdb")},
           {"KET_GEOIP_ASN_DB", Path.join(dir, "geoip/dbip-asn-lite.mmdb")},
           {"KET_SYMCACHE_DIR", Path.join(dir, "symcache")},
-          {"KET_DUCKDB_PATH", Path.join(dir, "analytics.duckdb")}
+          {"KET_DUCKDB_PATH", Path.join(dir, "analytics.duckdb")},
+          {"KET_BACKUP_STAGING_DIR", Path.join(dir, "backups")}
         ]
         |> Enum.reduce(env, &put_blank/2)
 

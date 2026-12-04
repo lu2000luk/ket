@@ -159,6 +159,10 @@ defmodule Ket.Analytics do
   @spec running?() :: boolean
   def running?, do: backend().running?()
 
+  @doc "The newest analytics schema version this build ships (every backend has the same versions, 11 §6.2)."
+  @spec schema_version() :: pos_integer | nil
+  def schema_version, do: List.last(Ket.Analytics.CH.Migrator.versions())
+
   @doc "`:ok` when `conn` (`:read` or `:write`) answers within `timeout` ms."
   @spec ping(Ket.Analytics.Backend.conn(), timeout) :: :ok | {:error, term}
   def ping(conn, timeout \\ 5_000), do: backend().ping(conn, timeout)

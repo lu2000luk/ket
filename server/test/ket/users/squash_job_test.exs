@@ -37,7 +37,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              ai_online: 4,
              symbolicate: 2,
              agent: 2,
-             integrations: 5
+             integrations: 5,
+             backups: 1
            ]
 
     assert [

@@ -7,6 +7,8 @@ defmodule Ket.Migrate.AppDB.Values do
   writes it (ecto_libsql: ISO-8601 text, 0/1 booleans, JSON text, BLOBs; Postgrex: native terms).
   `normalize/1` maps a param or a value read back to one comparable form, for the verify step.
   """
+  # the app DB reader is its own boundary: backups use it without the `ket migrate` engine (and its CLI deps)
+  use Boundary, top_level?: true, deps: []
 
   @typedoc "Column class."
   @type class :: atom

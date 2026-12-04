@@ -65,11 +65,19 @@ defmodule Ket.Backups.Frames do
     {acc, h, bytes, rows} =
       Enum.reduce(Map.get(entry, :data, []), init, &push_data(codec, &1, &2, push))
 
+    # `end_meta` may be a function: values known only once the data was read (a sampled checksum)
+    extra =
+      case Map.get(entry, :end_meta, %{}) do
+        f when is_function(f, 0) -> stringify(f.())
+        m -> stringify(m)
+      end
+
     summary =
       %{"path" => path, "bytes" => bytes, "sha256" => "sha256:" <> hex(:crypto.hash_final(h))}
       |> then(&if codec == "etf", do: Map.put(&1, "rows", rows), else: &1)
+      |> Map.merge(Map.take(extra, ["sample"]))
 
-    end_meta = Map.merge(stringify(Map.get(entry, :end_meta, %{})), Map.delete(summary, "path"))
+    end_meta = Map.merge(extra, Map.delete(summary, "path"))
     {push.(frame(@entry_end, Jason.encode!(end_meta)), acc), summary}
   end
 
@@ -194,6 +202,8 @@ defmodule Ket.Backups.Frames do
     if Map.take(end_meta, Map.keys(summary) -- ["path"]) != Map.delete(summary, "path"),
       do: fail("entry #{e.meta["path"]}: counts or sha256 differ from its data")
 
+    # the writer's sampled checksum is listed in the manifest too (#251)
+    summary = Map.merge(summary, Map.take(end_meta, ["sample"]))
     st = %{st | phase: :top, summaries: [summary | st.summaries]}
     {st, fun.({:end, e.meta, end_meta}, acc)}
   end
@@ -201,7 +211,7 @@ defmodule Ket.Backups.Frames do
   defp handle(@manifest, data, %{phase: :top} = st, acc, fun) do
     manifest = json!(data, "MANIFEST")
 
-    if manifest["entries"] != Enum.reverse(st.summaries),
+    unless listed?(manifest["entries"], Enum.reverse(st.summaries)),
       do: fail("the manifest does not list the entries of the payload")
 
     hash = hex(:crypto.hash(:sha256, data))
@@ -215,6 +225,18 @@ defmodule Ket.Backups.Frames do
 
   defp handle(type, _data, st, _acc, _fun),
     do: fail("frame #{type} is out of order (#{phase_name(st.phase)})")
+
+  # a manifest entry may leave out the sample (files written before #251)
+  defp listed?(entries, summaries)
+       when is_list(entries) and length(entries) == length(summaries) do
+    Enum.zip(entries, summaries)
+    |> Enum.all?(fn {m, s} ->
+      is_map(m) and Map.delete(m, "sample") == Map.delete(s, "sample") and
+        m["sample"] in [nil, s["sample"]]
+    end)
+  end
+
+  defp listed?(_entries, _summaries), do: false
 
   defp phase_name({:entry, e}), do: "inside entry #{e.meta["path"]}"
   defp phase_name(p), do: Atom.to_string(p)
