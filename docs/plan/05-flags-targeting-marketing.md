@@ -1717,6 +1717,8 @@ Mobile: SDKs accept install-referrer / deep-link parameters (`ket.attribution.se
 
 Conversion = goal event (+ KEX filter). Touchpoints = sessions with a non-Direct `$channel_type` (or with UTM) inside the lookback window (default 30 d) before the conversion, per `usr_`. Models: first-touch, last-touch, last non-direct (v1); linear, position-based 40/20/40, time-decay with 7 d half-life (later). Implemented as a `Ket.Query` template (cross-dependency) of this shape:
 
+> R-41b: linear, time-decay and position-based are built in G with the attribution explorer (22 §10.5, #540–#541); 22 wins where it differs.
+
 ```sql
 SELECT t.2 AS channel, t.3 AS campaign,
        sum(credit)                 AS conversions,
