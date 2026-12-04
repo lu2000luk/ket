@@ -102,3 +102,51 @@ ClickHouse, DuckDB or Doris, through the edge WAL like events. Attributes, span 
 bodies go through the environment's PII policy (event property rules). A DSR erasure deletes the subject's spans,
 traces and logs; metric points hold no subject ids. Retention policy kinds: `otel` (spans, traces and logs, 14 days)
 and `otel_metrics` (90 days).
+
+## Exporting to your own backend
+
+An `otlp` integration sends an environment's own telemetry to any OTLP/HTTP backend (Grafana Cloud, Tempo, Jaeger,
+Honeycomb, an OpenTelemetry Collector). Install it at org, project or env level like any integration (settings page
+or `integrations.create`); every env it resolves in exports. Ket's own process telemetry (`KET_TELEMETRY_OTLP_*`,
+`/metrics`) is separate: see `docs/self-hosting/observability.md`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `endpoint` | — | Base URL; Ket appends `/v1/traces` and `/v1/logs` |
+| `protocol` | `http/protobuf` | or `http/json` |
+| `compression` | `gzip` | or `none` |
+| `headers` (credential) | — | Sent with every request, e.g. `Authorization` |
+| `signals` | `script_spans`, `ai_spans`, `script_logs` | add `crash_logs` for crash occurrences as log records |
+| `sample_ratio` | `1` | share of traces kept, by trace id; errors are always kept |
+| `bridge_spans` | `true` | a child span per bridge call of a script |
+| `ai_content` | `false` | prompt and completion content, only for requests logged with bodies |
+| `service_name` | `ket` | the `service.name` resource attribute (`ket.env_id` is set too) |
+
+Grafana Cloud: endpoint `https://otlp-gateway-<region>.grafana.net/otlp`, header
+`Authorization: Basic <base64 of instance-id:token>`. A Collector: its `otlp` receiver's HTTP port, e.g.
+`http://collector:4318`.
+
+What is exported:
+
+- **Script invocations**: a span `ket.script <slug> <hook>` per invocation (attributes `ket.hook`, `ket.hook.class`,
+  `ket.script`, `ket.script.id`, `ket.script.version_id`, `ket.deployment.id`, `ket.script.runtime`,
+  `ket.invocation.id`, `ket.invocation.status`, `ket.invocation.attempt`, `ket.invocation.cold`, `ket.bridge.calls`,
+  `ket.effects`, `ket.request_id`, `user.id`, `error.type`), status error for `error`, `timeout`, `killed` and
+  `effect_rejected`; child spans `ket.bridge <op>`. When the invocation ran inside a traced request it joins that
+  trace; otherwise the trace id is derived from the invocation id.
+- **AI proxy requests**: a client span `<operation> <model>` with the GenAI semantic conventions
+  (`gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`,
+  `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.finish_reasons`,
+  `gen_ai.conversation.id`; schema URL `https://opentelemetry.io/schemas/1.37.0`) plus `ket.ai.*` (request id,
+  alias, route reason, cache reads, cost in micros). A request that carried a `traceparent` joins that trace as its
+  child. With `ai_content`, `gen_ai.input.messages` and `gen_ai.output.messages` carry the redacted bodies (16 KiB
+  each), and only for requests stored at log level `full` by users who did not opt out.
+- **Script logs**: one log record per line on the invocation's span (`ket.log.<key>` for the line's attributes).
+- **Crash occurrences** (`crash_logs`): an `ERROR` (`FATAL` for fatal crashes) log record with `exception.type`,
+  `exception.message`, `code.function.name` and `ket.crash.*`, on the crash's trace when the SDK sent one.
+
+Delivery: a buffer per integration and env, flushed every second or at 512 items. Answers 429, 502, 503 and 504 (and
+connection errors) are retried after `Retry-After` (at most 30 s; 1 s, 2 s without one), three attempts in all; then
+the batch is dropped and counted in `ket_otlp_export_dropped_total{signal,reason}`
+(`ket_otlp_export_sent_total{signal}` counts deliveries). Telemetry export is lossy by design; Ket's own rows stay.
+"Test connection" sends one span named `ket.integration.test`; the 5-minute health check posts an empty request.

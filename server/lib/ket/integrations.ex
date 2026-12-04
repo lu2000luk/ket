@@ -46,6 +46,7 @@ defmodule Ket.Integrations do
       Integration,
       Kind,
       Kinds,
+      Kinds.Otlp,
       Run,
       Schema,
       Jobs.Health,

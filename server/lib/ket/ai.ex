@@ -82,6 +82,7 @@ defmodule Ket.AI do
       Ket.Ingest,
       Ket.Keys,
       Ket.Native,
+      Ket.Otel,
       Ket.Repo,
       Ket.Scripts,
       Ket.Shard,

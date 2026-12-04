@@ -1,7 +1,7 @@
 defmodule Ket.Integrations.Kinds do
   @moduledoc """
   The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
-  (#232 alert channels, #233 script sources, #235 OTLP, #238 Grafana, #242 Cap, #243 imports, R-31 backup targets,
+  (#232 alert channels, #233 script sources, #238 OTLP export, Grafana, #242 Cap, #243 imports, R-31 backup targets,
   R-32 forges and form platforms). `config :ket, Ket.Integrations, kinds: %{"key" => Module}` adds kinds (tests).
   """
   alias Ket.Integrations.Kinds.{Channels, ScriptJob}
@@ -20,7 +20,8 @@ defmodule Ket.Integrations.Kinds do
     "telegram" => Channels.Telegram,
     "grafana_irm" => Channels.GrafanaIRM,
     "alertmanager" => Channels.Alertmanager,
-    "script_job" => ScriptJob
+    "script_job" => ScriptJob,
+    "otlp" => Ket.Integrations.Kinds.Otlp
   }
 
   @doc "Every kind: key → module."

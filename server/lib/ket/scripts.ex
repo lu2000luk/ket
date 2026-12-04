@@ -48,6 +48,7 @@ defmodule Ket.Scripts do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Otel,
       Ket.Repo,
       Ket.Secrets,
       Ket.Shard,
