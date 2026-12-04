@@ -171,4 +171,6 @@ Rotating the keyring (or moving to a KMS):
    values, then drop the old key and restart.
 
 `unreadable` above 0 means a key was removed while values still used it: put it back. Store the keys outside the
-backup set; a database backup is useless without them.
+backup set; a database backup is useless without them. Ket's own `.ketbak` backups with keyring encryption are
+wrapped by the key that was active when they were written: keep an old key listed until those backups have expired
+([Backups and restore](self-hosting/backups.md#lost-keys)).

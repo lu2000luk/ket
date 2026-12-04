@@ -36,6 +36,9 @@ what it can provide. Ket ships these today:
 | `grafana_irm` | notifications, alert sink | Formatted-webhook URL (credential), optional service-account token; resolves natively |
 | `alertmanager` | notifications, alert sink | Alertmanager URL, optional bearer token, extra labels; resolves natively |
 | `script_job` | notifications | A deployed script and job: the alert runs its `jobs.run:<job>` handler |
+| `s3` | backup target | Bucket, prefix, region, endpoint (empty for AWS), path style, storage class, access key (credential); see [Backups](../self-hosting/backups.md#s3-and-s3-compatible-stores-s3) |
+| `r2` | backup target | Account ID, jurisdiction, bucket, prefix, R2 access key (credential); see [Backups](../self-hosting/backups.md#cloudflare-r2-r2) |
+| `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../self-hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../opentelemetry.md#exporting-to-your-own-backend) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)

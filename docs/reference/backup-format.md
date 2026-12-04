@@ -104,7 +104,56 @@ A reader reads 10 bytes, checks the magic, then decides on the version before pa
   `backup_critical_unknown`).
 
 Any change an older reader would misread (layout, frame types, hash, cipher, nonce scheme, compression framing, the
-meaning of a field) bumps the version. Adding an optional header field does not.
+meaning of a field) bumps the version. Adding an optional header field does not; a writer that needs readers to
+understand a new field lists its name in `critical` (the JWT `crit` rule), so older readers refuse instead of
+misreading.
+
+Rules every release keeps:
+
+- Versions are contiguous integers from 1; 0 is invalid. `0x8000–0xFFFF` is reserved for development builds and
+  never written by a release.
+- Readers are never removed: every release opens every format version ever released. `server/test/fixtures/backup/`
+  keeps one directory per version (`v1/`, …) with a fixture per compression × encryption combination, and the test
+  suite opens all of them.
+- Writers always write the newest version their release knows; there is no switch to write an older one. A backup
+  made by a newer Ket is restored with that Ket or a newer one.
+- When the JSON of a too-new file still parses, the refusal names the `ketVersion` that wrote it.
+- The data inside then follows the schema rules of a restore: an older app-DB or analytics schema is migrated forward,
+  a newer one is refused (`backup_schema_too_new`). See [Backups and restore](../guides/self-hosting/backups.md#restore).
+
+## Limits a reader enforces
+
+| Item | Limit |
+|---|---|
+| `region_size` | 65 536 in version 1 |
+| `header_len` | ≤ `region_size − 52`; padding all zero |
+| ENTRY_BEGIN, ENTRY_END, DATA frames | ≤ 1 MiB each |
+| MANIFEST frame | ≤ 64 MiB |
+| `chunkSize` | ≤ 16 MiB (writers use 1 MiB) |
+| Argon2id | `m` a power of two KiB, ≤ 2 GiB; `t` ≤ 10; `p` ≤ 64 |
+| zstd level | 1–19 (ultra levels 20–22 are refused: their window needs too much memory to restore safely) |
+| After `END` | nothing; trailing bytes are an error |
+
+`ENTRY_END.sample`, when present, is `{n, sha256}`: the SHA-256 of the ETF of the rows at `n` fixed quantile
+positions of the entry (up to 1 000), which a restore compares after loading.
+
+## Fixtures
+
+`server/test/fixtures/backup/v1/` holds `<compression>-<encryption>.ketbak` for compression `none`, `gzip`, `zstd`
+and encryption `none`, `keyring`, `passphrase`, `keyring+passphrase` (12 files), plus `zstd-none-noauth.ketbak`, an
+unencrypted file with `auth: none` (an unkeyed header checksum). Passphrase: `correct horse battery staple`; keyring
+recipient: the test keyring's kid `test`.
+
+## Errors
+
+| Code | Status | When |
+|---|---|---|
+| `backup_format_too_new` | 422 | `format_version` above the newest this Ket reads |
+| `backup_format_unknown` | 422 | bad magic or a file shorter than the prefix, version 0 or in the reserved range, an unknown `flags` bit, `region_size` or `header_len` out of bounds |
+| `backup_critical_unknown` | 422 | a `critical` field this reader does not know |
+| `backup_schema_too_new` | 422 | the payload's app-DB or analytics schema is newer than this Ket's |
+| `backup_key_failed` | 422 | no recipient opens the DEK, or the header MAC does not match |
+| `backup_hash_mismatch` | 422 | non-zero header padding, or `processedHash`, a chunk tag, `rawHash`, an entry hash or `manifestHash` differs |
 
 ## Worked example
 
@@ -132,7 +181,9 @@ The body at offset 65536 starts with the first frame, ENTRY_BEGIN of `app_db/pro
 
 ## CLI
 
-`ket backup inspect <file>` prints the header (no key; wrapped keys left out). `ket backup verify <file>` checks the
+`ket backup inspect <file|url>` prints the header (no key; wrapped keys left out); a URL (`s3://`, `r2://`,
+`hf://buckets/…`, `file://`) is read with one ranged GET of the header region. `ket backup verify <file>` checks the
 header and `processedHash`; `--deep` also decrypts and checks every chunk, entry, the manifest and `rawHash`. The
 passphrase comes from `KET_BACKUP_PASSPHRASE` (env or `KET_SECRETS_DIR`) or a hidden prompt. Exit codes: 0 ok,
-2 usage or missing input, 3 verification mismatch, 4 key failure, 5 version refused.
+2 usage or missing input, 3 verification mismatch, 4 key failure, 5 version refused. `--allow-dev-format` opens
+reserved-range files written by a development build. The same checks are Ops: `backups.inspect` and `backups.verify`.
