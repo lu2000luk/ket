@@ -811,6 +811,8 @@ Risks
 
 ## 3. Feedback (`Ket.Feedback`)
 
+R-44 (25 §10): the feedback inbox becomes one support inbox of tickets (`Ket.Support`); each feedback row creates a ticket of type `feedback`, and the workflow fields (status, assignee, priority, tags) move to the ticket and stay readable through the `feedback.*` Ops. Triage, clusters (generalized into `Ket.Clusters`, 25 §17.1), surveys and NPS stay as below; email-in is built by 25 §12.2.
+
 ### 3.1 Capture surfaces
 
 - **API**: `ket.feedback.send({message, kind?, rating?, email?, screenshot?: Blob, attachments?, links?: {crashId?, eventId?, conversationId?, messageId?, aiRequestId?}, metadata?})` → envelope item `ket.feedback` (+ `attachment` items). It goes to the same `/i/v1/envelope` endpoint. Server SDKs can submit with `ket_sk_` on behalf of any user.

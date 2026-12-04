@@ -120,6 +120,9 @@ Catalog (v1):
 
 R-40 (21 §3) adds the capabilities `otel_pull`, `otel_backfill`, `otel_federated` and `ket_peer`, widens `telemetry_sink` (vendor encoders, forward rules, product metrics), extends `prometheus`, `loki` and `tempo` with pull, backfill and export, and adds the kinds `jaeger`, `zipkin`, `openobserve`, `signoz`, `uptrace`, `hyperdx`, `otel_clickhouse`, `elastic_apm`, `datadog`, `honeycomb`, `newrelic`, `axiom`, `grafana_cloud`, `dynatrace`, `betterstack` and `ket` (another Ket instance, 21 Part B), each with a capability matrix.
 | `s3`, `r2`, `hf_bucket` | `backup_target` | 13 §6 |
+| `imap`, `postmark_inbound`, `ses_inbound`, `mailgun_inbound`, `sendgrid_inbound`, `raw_mime` | `email_inbound` (R-44) | 25 §12.2 |
+| `slack_app`, `msteams_bot`, `discord_bot`, `telegram_bot`, `whatsapp_cloud` | `support_channel` (R-44, two-way; the notification kinds above are unchanged) | 25 §12.3 |
+| `mcp_proxy` | `mcp_source` (R-44) | 25 §18.2 |
 | `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | `release_source`, `artifact_source`, `git_source` | 14 §4 |
 | `google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | `survey_source` | 14 §10–§11 |
 

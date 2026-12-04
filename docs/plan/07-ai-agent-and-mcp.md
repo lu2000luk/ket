@@ -26,7 +26,7 @@ Marking: owner-requested features are unmarked. Features added for parity are **
 | A8 | Tool exposure to models | A typed **core toolset** (about 35 tools, ≤ 10k tokens) is always loaded and kept in a stable order for prompt caching. The rest is reached through meta-tools `ops_search` / `ops_describe` / `ops_call`. This works on every provider, and the tool prefix never changes inside a run. |
 | A9 | Writes | The default run mode is **propose**: every mutating tool call becomes a proposal with a dry-run diff, and the member applies it. Undo is the Op's registered inverse, run as a new proposal. |
 | A10 | Generative UI | The model never emits HTML or JSX. It references stored results (`result_ref`) and picks from a closed set of typed UI blocks (chart, table, stat, diff, entity card) that the SPA renders with the same components as the rest of the product. MCP clients get the same blocks as MCP Apps `ui://` resources. |
-| A11 | Retrieval | No vector DB in v1. Project knowledge comes from structured catalogs (event schema, flags, scripts) assembled into a cached "project brief", plus BM25 docs search in ETS. Embeddings are optional, later. |
+| A11 | Retrieval | No vector DB in v1. Project knowledge comes from structured catalogs (event schema, flags, scripts) assembled into a cached "project brief", plus BM25 docs search in ETS. Embeddings are optional, later. **Changed by R-44 (25 §6):** business knowledge libraries keep chunks and embeddings in the analytics backend (ClickHouse, DuckDB, Doris vector functions) with hybrid BM25 retrieval, and the agent gains `knowledge_search`/`knowledge_fetch` with citations (25 §8.4); the brief and `docs_search` over Ket's own docs stay as described here. |
 | A12 | Docs for AI | Docs are markdown files in the repo; there is no docs site and no docs domain (R-4). Every Ket instance serves `llms.txt`, `llms-full.txt` (also per section) and the raw `.md` files, and exposes them through docs tools and a docs profile on its own `/mcp` (OD-71). The repo keeps only the latest docs (OD-78); each release bundles the docs of its own commit, so a server's docs match its code. |
 | A13 | Evals | $0/month (OD-72): CI evals replay recorded model responses; live-model runs happen only by hand with a developer's own key (§6). |
 
@@ -922,6 +922,8 @@ Built from snapshots and one CH query (cached 1 h). The build cost is in the §9
 - Project-scoped notes ("revenue = event `order_completed` prop `amount_cents`/100", "never touch flag `kill_switch` without Ana"). Member-scoped notes hold preferences.
 - `agent_remember` creates a `proposed` note that a member accepts.
 - Cap is 30 active notes per project, 2 KB each. They are always injected (no retrieval needed at this size).
+
+**Business knowledge (R-44, 25 §8.4)**: when the env has knowledge libraries, the core toolset adds `knowledge_search` and `knowledge_fetch`, the brief lists the libraries, and answers cite `[n]` with entity cards.
 
 **Docs RAG**: `docs_search` over `Ket.Docs.Index` uses BM25 (`k1=1.2, b=0.75`) on heading-delimited chunks (≤ 400 tokens). It is built at release time from the repo's `docs/` markdown into `priv/docs/index.etf` and loaded into ETS at boot. Docs are not pre-stuffed into context. The system prompt says "check docs_search before answering how-to questions".
 
