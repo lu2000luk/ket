@@ -355,6 +355,44 @@ defmodule Ket.Backups.PlansTest do
     end
   end
 
+  test "a backup that failed verification neither takes a retention slot nor expires", c do
+    {:ok, plan} =
+      Plans.create(
+        %{kind: :org, org_id: c.org},
+        %{
+          "name" => "daily",
+          "destination" => %{"kind" => "staging"},
+          "encryption" => "none",
+          "schedule" => "0 2 * * *",
+          "retention" => %{"keep_last" => 1, "daily" => 0, "weekly" => 0, "monthly" => 0}
+        },
+        "test"
+      )
+
+    [old, good, corrupt] =
+      for d <- 1..3 do
+        at = DateTime.new!(Date.new!(2026, 12, d), ~T[02:00:00.000000], "Etc/UTC")
+
+        Repo.insert!(%Backup{
+          id: Ket.ID.generate("bkp"),
+          plan_id: plan.id,
+          org_id: c.org,
+          scope: "org",
+          source: "schedule",
+          status: "ok",
+          verify_status: if(d == 3, do: "failed"),
+          destination: %{"kind" => "staging"},
+          started_at: at,
+          finished_at: at,
+          created_by: "test"
+        })
+      end
+
+    assert Lifecycle.prune(plan) == [old.id]
+    assert Repo.get!(Backup, good.id).status == "ok"
+    assert Repo.get!(Backup, corrupt.id).status == "ok"
+  end
+
   describe "the minute tick" do
     test "seeds the default plan once and starts due plans once", c do
       assert %{runs: []} = Tick.tick(DateTime.utc_now())

@@ -117,6 +117,15 @@ defmodule KetWeb.BackupTransferTest do
     assert get(d, "bytes=-10").resp_body == binary_part(data, total - 10, 10)
   end
 
+  test "the minute tick deletes the files of uploads past their 24 h token", c do
+    _ = upload_url(c)
+    dir = Path.join(c.staging, "uploads")
+    assert [_, _] = File.ls!(dir)
+    assert Ket.Backups.Transfer.expire_uploads(DateTime.utc_now()) == 0
+    assert Ket.Backups.Transfer.expire_uploads(DateTime.add(DateTime.utc_now(), 86_401)) == 1
+    assert File.ls!(dir) == []
+  end
+
   test "a whole-file upload that is not a backup file is refused and dropped", c do
     t = upload_url(c)
     conn = put(t, :binary.copy("x", 70_000), nil)

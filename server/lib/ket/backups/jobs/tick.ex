@@ -2,8 +2,8 @@ defmodule Ket.Backups.Jobs.Tick do
   @moduledoc """
   The backup minute tick (13 §7.2, §7.4, §6.6), one at a time on the queue `default`: seeds the default plan once,
   starts the plans whose `next_run_at` is due (source `schedule`, queued behind a running backup), queues the deep
-  verification of the plans whose `next_verify_at` is due, and expires downloadable files past their TTL. Each fire
-  moves its plan's next time first, matching the old value, so it runs once across nodes.
+  verification of the plans whose `next_verify_at` is due, and expires downloadable files and abandoned uploads past
+  their TTL. Each fire moves its plan's next time first, matching the old value, so it runs once across nodes.
   """
   use Oban.Worker,
     queue: :default,
@@ -12,7 +12,7 @@ defmodule Ket.Backups.Jobs.Tick do
 
   require Logger
 
-  alias Ket.Backups.{Lifecycle, Plans}
+  alias Ket.Backups.{Lifecycle, Plans, Transfer}
 
   @doc "The `Oban.Cron` crontab entry."
   def cron, do: {"* * * * *", __MODULE__}
@@ -23,7 +23,7 @@ defmodule Ket.Backups.Jobs.Tick do
     :ok
   end
 
-  @doc "One tick at `now`; returns `%{runs, verifies, expired}`."
+  @doc "One tick at `now`; returns `%{runs, verifies, expired, uploads_expired}`."
   @spec tick(DateTime.t()) :: map()
   def tick(now) do
     Plans.seed_default(owner_org())
@@ -49,7 +49,8 @@ defmodule Ket.Backups.Jobs.Tick do
     %{
       runs: Enum.reject(runs, &is_nil/1),
       verifies: verifies,
-      expired: Lifecycle.expire_downloads(now)
+      expired: Lifecycle.expire_downloads(now),
+      uploads_expired: Transfer.expire_uploads(now)
     }
   end
 
