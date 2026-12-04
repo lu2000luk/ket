@@ -1136,6 +1136,32 @@
         "x-struct": "Elixir.Ket.Ops.Environments.IdentityGet.Output",
         "x-validate": null
       },
+      "OtelAttributeFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value": {
+            "maxLength": 4096,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "OtelAttributeFilter",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.AttributeFilter",
+        "x-validate": null
+      },
       "UsersTimelineOutput": {
         "properties": {
           "events": {
@@ -2497,6 +2523,142 @@
         "title": "FlagsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.List.Output",
+        "x-validate": null
+      },
+      "Backup": {
+        "properties": {
+          "consistency": {
+            "description": "strict or fuzzy (13 §4)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cut_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "header": {
+            "additionalProperties": true,
+            "description": "the file's public header (hashes, compression, encryption recipients without keys, contents)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`bkp_…`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "location": {
+            "description": "file name or path of the .ketbak file",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "processed_bytes": {
+            "description": "file body size as stored",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "raw_bytes": {
+            "description": "payload size before compression",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "instance",
+              "org",
+              "project",
+              "env"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "manual, schedule, pre_restore, cli, upload or discovered",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "running, ok, ok_with_warnings, failed (later: uploading, verifying, expired, deleted)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "status",
+          "destination",
+          "started_at",
+          "created_by"
+        ],
+        "title": "Backup",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Backups.Create.Output",
         "x-validate": null
       },
       "ExperimentsResultsOutput": {
@@ -5377,6 +5539,165 @@
         "x-struct": "Elixir.Ket.Ops.Shares.Create.Output",
         "x-validate": null
       },
+      "BackupsListOutput": {
+        "properties": {
+          "backups": {
+            "items": {
+              "properties": {
+                "consistency": {
+                  "description": "strict or fuzzy (13 §4)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cut_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "destination": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "finished_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "header": {
+                  "additionalProperties": true,
+                  "description": "the file's public header (hashes, compression, encryption recipients without keys, contents)",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "`bkp_…`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "location": {
+                  "description": "file name or path of the .ketbak file",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "org_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "processed_bytes": {
+                  "description": "file body size as stored",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "raw_bytes": {
+                  "description": "payload size before compression",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scope": {
+                  "enum": [
+                    "instance",
+                    "org",
+                    "project",
+                    "env"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "manual, schedule, pre_restore, cli, upload or discovered",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "started_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "running, ok, ok_with_warnings, failed (later: uploading, verifying, expired, deleted)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "id",
+                "scope",
+                "status",
+                "destination",
+                "started_at",
+                "created_by"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "backups",
+          "next"
+        ],
+        "title": "BackupsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Backups.List.Output",
+        "x-validate": null
+      },
       "ArtifactsListOutput": {
         "properties": {
           "artifacts": {
@@ -7093,6 +7414,154 @@
         "title": "ExperimentMetric",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.Metric",
+        "x-validate": null
+      },
+      "OtelSpan": {
+        "properties": {
+          "attributes": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "distinct_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "duration_ns": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "events": {
+            "items": {
+              "properties": {
+                "attributes": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "offset_ns": {
+                  "description": "from the span's start",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "unspecified",
+              "internal",
+              "server",
+              "client",
+              "producer",
+              "consumer"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "links": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "offset_ns": {
+            "description": "start, from the trace's first span",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "parent_span_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resource": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "session_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "span_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "unset",
+              "ok",
+              "error"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status_message": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelSpan",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.Span",
         "x-validate": null
       },
       "Insight": {
@@ -15094,6 +15563,29 @@
         "x-struct": "Elixir.Ket.Ops.Exports.List.Output",
         "x-validate": null
       },
+      "OtelLogsSearchOutput": {
+        "properties": {
+          "logs": {
+            "items": {
+              "$ref": "#/components/schemas/OtelLogRecord"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "cursor of the next page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelLogsSearchOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.LogsSearch.Output",
+        "x-validate": null
+      },
       "ComplianceReapplyErasuresOutput": {
         "properties": {
           "requests": {
@@ -15518,6 +16010,13 @@
             "x-validate": null
           },
           "session_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "description": "the OpenTelemetry trace id the SDK sent (otel_traces.get)",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -16320,6 +16819,96 @@
         "title": "AiRateLimit",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.RateLimit",
+        "x-validate": null
+      },
+      "OtelMetricsNamesOutput": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "properties": {
+                "attribute_keys": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "enum": [
+                    "gauge",
+                    "sum",
+                    "histogram",
+                    "exp_histogram",
+                    "summary"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monotonic": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "series": {
+                  "description": "distinct attribute sets",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "services": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "temporality": {
+                  "enum": [
+                    "delta",
+                    "cumulative",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unit": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelMetricsNamesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.MetricsNames.Output",
         "x-validate": null
       },
       "RetentionPolicy": {
@@ -19096,6 +19685,70 @@
         "x-struct": "Elixir.Ket.Ops.AI.SearchProvider",
         "x-validate": null
       },
+      "OtelTracesListOutput": {
+        "properties": {
+          "histogram": {
+            "description": "first page only: trace durations in power-of-two buckets [min_ms, max_ms)",
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max_ms": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "min_ms": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "cursor of the next page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "services": {
+            "description": "first page only: the services that sent spans in the window",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "traces": {
+            "items": {
+              "$ref": "#/components/schemas/OtelTraceSummary"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelTracesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.TracesList.Output",
+        "x-validate": null
+      },
       "WebhookDelivery": {
         "properties": {
           "attempts": {
@@ -20152,6 +20805,13 @@
             "x-validate": null
           },
           "session_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "description": "the OpenTelemetry trace id the SDK sent (otel_traces.get)",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -23520,6 +24180,90 @@
         "x-struct": "Elixir.Ket.Ops.AI.Status.Get.Output",
         "x-validate": null
       },
+      "OtelLogRecord": {
+        "properties": {
+          "attributes": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "body": {
+            "description": "the body text, or its JSON when not a string",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "distinct_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "event_name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resource": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "severity": {
+            "description": "trace, debug, info, warn, error, fatal (else the record's severity text)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "severity_number": {
+            "description": "OTLP severity 1..24 (0 unset)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "span_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelLogRecord",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.LogRecord",
+        "x-validate": null
+      },
       "DashboardsViewsOutput": {
         "properties": {
           "views": {
@@ -26852,6 +27596,59 @@
         "title": "IntegrationRun",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Integrations.RunView",
+        "x-validate": null
+      },
+      "OtelTraceSummary": {
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "root_name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "root_service": {
+            "description": "the root span's service ('' while the root is missing)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "span_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "description": "32 lowercase hex characters",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "`usr_` id of a span's user",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelTraceSummary",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.TraceSummary",
         "x-validate": null
       },
       "IncomingWebhooksListOutput": {
@@ -34390,6 +35187,161 @@
         "x-struct": "Elixir.Ket.Query.Ast.DateRange",
         "x-validate": null
       },
+      "OtelTracesGetOutput": {
+        "properties": {
+          "ai_requests": {
+            "description": "AI proxy requests of this trace (null without ai:read)",
+            "items": {
+              "properties": {
+                "id": {
+                  "description": "`air_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "latency_ms": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "model": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "span_id": {
+                  "description": "the inbound span",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "crashes": {
+            "description": "crash occurrences of this trace (null without crashes:read)",
+            "items": {
+              "properties": {
+                "exception_type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "event id (UUID)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "issue_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "level": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "duration_ms": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "services": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "span_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans": {
+            "description": "start order; at most 5000",
+            "items": {
+              "$ref": "#/components/schemas/OtelSpan"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the trace has more than 5000 spans",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OtelTracesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Otel.TracesGet.Output",
+        "x-validate": null
+      },
       "ComplianceEvidenceExportOutput": {
         "properties": {
           "expires_at": {
@@ -36643,6 +37595,227 @@
           }
         ],
         "x-ket-permission": "users:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/otel/metrics/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Aggregates one OTLP metric (names from otel_metrics.names) per time bucket in from/to (default the last 24\nhours; interval minute, hour or day, picked from the window when left out). aggregation: avg (default), sum, min,\nmax, count, last, p50, p90, p99 or increase (a cumulative counter's rise per bucket, summed over series). For a\nhistogram or summary the value is the mean (sum / count) and sum, count, min and max read its own fields.\ngroup_by an attribute key (or service.name) for one series per value, the 10 largest; filters keep points whose\nattributes equal the values. The result has the trends shape of insights.query: series with data buckets\n(value null where no point fell) and a total.\n",
+        "operationId": "otel_metrics.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation": {
+                    "description": "default avg",
+                    "enum": [
+                      "avg",
+                      "sum",
+                      "min",
+                      "max",
+                      "count",
+                      "last",
+                      "p50",
+                      "p90",
+                      "p99",
+                      "increase"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "point attributes (or service.name) that must equal these values",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "maxLength": 255,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "maxLength": 4096,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "title": "OtelAttributeFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Ops.Otel.AttributeFilter",
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "default 24 h ago",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "a point attribute key, or service.name: one series per value (at most 10)",
+                    "maxLength": 255,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval": {
+                    "description": "bucket size (default by the window; one too fine for the window is coarsened)",
+                    "enum": [
+                      "minute",
+                      "hour",
+                      "day"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "the metric name",
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Otel.MetricsQuery.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "requests per hour by route",
+                    "value": {
+                      "compare": null,
+                      "formula": null,
+                      "interval": "hour",
+                      "kind": "trends",
+                      "meta": {
+                        "cached": false,
+                        "query_ms": 12
+                      },
+                      "series": [
+                        {
+                          "breakdown": "/cart",
+                          "data": [
+                            {
+                              "bucket": "2026-11-20T10:00:00Z",
+                              "ts": 1763632800,
+                              "value": 200
+                            },
+                            {
+                              "bucket": "2026-11-20T11:00:00Z",
+                              "ts": 1763636400,
+                              "value": 220
+                            }
+                          ],
+                          "event": "http.server.requests",
+                          "label": "/cart",
+                          "math": "increase",
+                          "series": 0,
+                          "total": 420
+                        }
+                      ],
+                      "timezone": "UTC"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsQueryOutput"
+                }
+              }
+            },
+            "description": "Query an OpenTelemetry metric as time series"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query an OpenTelemetry metric as time series",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "aggregation": "increase",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": "2026-11-20T10:00:00Z",
+              "group_by": "http.route",
+              "interval": "hour",
+              "name": "http.server.requests",
+              "to": "2026-11-20T12:00:00Z"
+            },
+            "note": "requests per hour by route"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -40954,6 +42127,159 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/otel/traces/{trace_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns one trace the environment received over OTLP: start, duration, span and error counts, services and its\nspans in start order (at most 5000; `truncated` past that), each with parent, name, kind, status, service,\noffset_ns from the trace start, duration_ns, attributes, resource attributes, events and links. Also the AI proxy\nrequests (`air_` ids, for ai:read) and crash occurrences (for crashes:read) whose trace id matches. Optional\nfrom/to bound the read. Without pii:read distinct_id is null and PII in crash messages is masked. `not_found`\nwhen no span has that trace id.\n",
+        "operationId": "otel_traces.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "32 hex characters",
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "description": "32 hex characters",
+              "maxLength": 32,
+              "minLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "optional: spans that started >= from",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "optional: spans that started >= from",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "optional: spans that started < to",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "optional: spans that started < to",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a one-span trace",
+                    "value": {
+                      "ai_requests": [],
+                      "crashes": [],
+                      "duration_ms": 250.0,
+                      "error_count": 0,
+                      "services": [
+                        "checkout"
+                      ],
+                      "span_count": 1,
+                      "spans": [
+                        {
+                          "attributes": {
+                            "http.request.method": "POST",
+                            "http.response.status_code": 200
+                          },
+                          "distinct_id": null,
+                          "duration_ns": 250000000,
+                          "events": [],
+                          "kind": "server",
+                          "links": [],
+                          "name": "POST /cart/checkout",
+                          "offset_ns": 0,
+                          "parent_span_id": null,
+                          "resource": {
+                            "service.name": "checkout"
+                          },
+                          "scope": "io.opentelemetry.http",
+                          "service": "checkout",
+                          "session_id": null,
+                          "span_id": "eee19b7ec3c1b174",
+                          "status": "ok",
+                          "status_message": null,
+                          "ts": "2026-11-20T10:00:00.123Z",
+                          "user_id": null
+                        }
+                      ],
+                      "start": "2026-11-20T10:00:00.123Z",
+                      "trace_id": "5b8efff798038103d269b633813fc60c",
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OtelTracesGetOutput"
+                }
+              }
+            },
+            "description": "Get an OpenTelemetry trace with its spans"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an OpenTelemetry trace with its spans",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "trace_id": "5b8efff798038103d269b633813fc60c"
+            },
+            "note": "a one-span trace"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/git/log": {
       "get": {
         "callbacks": {},
@@ -43708,6 +45034,126 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/otel/metrics": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the metrics the environment received over OTLP (POST /otlp/v1/metrics) since `since` (default the last 7\ndays), by name (at most 1000; q filters by name): kind (gauge, sum, histogram, exp_histogram, summary), unit,\ntemporality, monotonic, the services that sent it, its series count, when it was last seen and its point\nattribute keys (for group_by and filters of otel_metrics.query).\n",
+        "operationId": "otel_metrics.names",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "case-insensitive text in the name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "case-insensitive text in the name",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "seen since (default 7 days ago)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "seen since (default 7 days ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the HTTP metrics",
+                    "value": {
+                      "metrics": [
+                        {
+                          "attribute_keys": [
+                            "http.request.method",
+                            "http.response.status_code",
+                            "http.route"
+                          ],
+                          "kind": "histogram",
+                          "last_seen": "2026-11-20T10:00:00.000Z",
+                          "monotonic": false,
+                          "name": "http.server.request.duration",
+                          "series": 12,
+                          "services": [
+                            "checkout"
+                          ],
+                          "temporality": "cumulative",
+                          "unit": "s"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OtelMetricsNamesOutput"
+                }
+              }
+            },
+            "description": "List OpenTelemetry metric names"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List OpenTelemetry metric names",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "q": "http"
+            },
+            "note": "the HTTP metrics"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/scratch_runs/promote": {
@@ -60897,6 +62343,466 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/backups": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's backup catalog, newest first, `limit` per page (pass `next` as `after`): every backup Ket made of the\ninstance, the org, its projects and environments, with its status (running, ok, ok_with_warnings, failed),\ndestination and file location, sizes raw and as stored, consistency (strict or fuzzy) and cut time, and the\nfile's public header. Filters: scope, status, for_env_id. Never returns keys or passphrases.\n",
+        "operationId": "backups.list",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only backups of this environment",
+            "in": "query",
+            "name": "for_env_id",
+            "required": false,
+            "schema": {
+              "description": "only backups of this environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "instance",
+                "org",
+                "project",
+                "env"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "e.g. ok, failed, running",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "description": "e.g. ok, failed, running",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "finished backups",
+                    "value": {
+                      "backups": [
+                        {
+                          "consistency": null,
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "cut_at": null,
+                          "destination": {
+                            "kind": "staging"
+                          },
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "error": null,
+                          "finished_at": null,
+                          "header": null,
+                          "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                          "location": null,
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "processed_bytes": null,
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "raw_bytes": null,
+                          "scope": "env",
+                          "source": "manual",
+                          "started_at": "2026-12-01T02:00:00.000000Z",
+                          "status": "ok"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsListOutput"
+                }
+              }
+            },
+            "description": "List backups"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List backups",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "status": "ok"
+            },
+            "note": "finished backups"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "backups"
+        },
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Starts a full backup of a scope into one self-describing .ketbak file and returns its catalog row (status\nrunning; poll backups.get). The file holds the app database read in one snapshot (cutAt), the analytics data\n(logical rows, or a native ClickHouse/Doris snapshot for instance scope), git data, stored objects as stored\n(sealed ones stay sealed), the redacted config (instance scope) and, on request, the keyring. Secrets stay\nwrapped by the keyring or KMS. Compression zstd/gzip/none; encryption keyring, passphrase or both (none is\nallowed). Destination: the node's staging directory or a local directory (instance admin). One backup runs at\na time (conflict otherwise). Instance scope needs instance admin.\n",
+        "operationId": "backups.create",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "compression": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "algo": {
+                        "description": "default zstd",
+                        "enum": [
+                          "zstd",
+                          "gzip",
+                          "none"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "level": {
+                        "description": "zstd 1-19 (default 3), gzip 1-9 (default 6)",
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "description": "default staging",
+                        "enum": [
+                          "staging",
+                          "local"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "path": {
+                        "description": "local: an absolute directory on the node",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "encryption": {
+                    "description": "default keyring when a keyring or KMS is configured, else none",
+                    "enum": [
+                      "none",
+                      "keyring",
+                      "passphrase",
+                      "keyring+passphrase"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "analytics": {
+                        "description": "default logical; native: instance scope on ClickHouse/Doris",
+                        "enum": [
+                          "logical",
+                          "native",
+                          "skip"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "keyring": {
+                        "description": "put the encryption keyring inside the file (needs a passphrase recipient)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "objects": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "request_traces": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "passphrase": {
+                    "description": "for a passphrase recipient",
+                    "minLength": 12,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "instance needs instance admin; project needs project_id, env needs env_id",
+                    "enum": [
+                      "instance",
+                      "org",
+                      "project",
+                      "env"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "scope"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Backups.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an environment, keyring-encrypted, zstd 3, into staging",
+                    "value": {
+                      "consistency": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": null,
+                      "destination": {
+                        "kind": "staging"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": null,
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "processed_bytes": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "raw_bytes": null,
+                      "scope": "env",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "running"
+                    }
+                  },
+                  "example2": {
+                    "summary": "the whole instance to a mounted volume, openable by the keyring or the passphrase",
+                    "value": {
+                      "consistency": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": null,
+                      "destination": {
+                        "kind": "local",
+                        "path": "/mnt/backups"
+                      },
+                      "env_id": null,
+                      "error": null,
+                      "finished_at": null,
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": null,
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "processed_bytes": null,
+                      "project_id": null,
+                      "raw_bytes": null,
+                      "scope": "instance",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Start a backup of the instance, an org, a project or an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start a backup of the instance, an org, a project or an environment",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "scope": "env"
+            },
+            "note": "an environment, keyring-encrypted, zstd 3, into staging"
+          },
+          {
+            "input": {
+              "destination": {
+                "kind": "local",
+                "path": "/mnt/backups"
+              },
+              "encryption": "keyring+passphrase",
+              "include": {
+                "analytics": "logical",
+                "keyring": false
+              },
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "passphrase": "correct horse battery staple",
+              "scope": "instance"
+            },
+            "note": "the whole instance to a mounted volume, openable by the keyring or the passphrase"
+          }
+        ],
+        "x-ket-permission": "backups:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/projects/{project_id}/ai/search-providers/{slug}": {
@@ -88473,6 +90379,247 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/otel/traces": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the traces the environment received over OTLP (POST /otlp/v1/traces), newest start first (default 50, at\nmost 200 per page; pass `next` as `after`). Window from/to (default the last 24 hours). Filters: service and q\n(the root span's service and name), min/max duration in ms, errors (traces with an error span), user_id (`usr_`)\nand trace_id. Each row: trace id, start, duration, root service and name, span and error counts, a user. The\nfirst page also returns a duration histogram and the services seen; otel_traces.get returns the spans.\n",
+        "operationId": "otel_traces.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only traces with an error span",
+            "in": "query",
+            "name": "errors",
+            "required": false,
+            "schema": {
+              "description": "only traces with an error span",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "trace start >= from (default 24 h ago)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "trace start >= from (default 24 h ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 50",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_duration_ms",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_duration_ms",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "text in the root span's name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "text in the root span's name",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the root span's service",
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "description": "the root span's service",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "trace start < to (default now)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "trace start < to (default now)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "trace_id",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id: traces with a span of this user",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id: traces with a span of this user",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the newest trace with an error",
+                    "value": {
+                      "histogram": [
+                        {
+                          "count": 1,
+                          "max_ms": 256,
+                          "min_ms": 128
+                        }
+                      ],
+                      "next": "MTc2MzYzMjgwMDEyMzo1YjhlZmZmNzk4MDM4MTAzZDI2OWI2MzM4MTNmYzYwYw",
+                      "services": [
+                        "checkout",
+                        "payments"
+                      ],
+                      "traces": [
+                        {
+                          "duration_ms": 250,
+                          "error_count": 1,
+                          "root_name": "POST /cart/checkout",
+                          "root_service": "checkout",
+                          "span_count": 3,
+                          "start": "2026-11-20T10:00:00.123Z",
+                          "trace_id": "5b8efff798038103d269b633813fc60c",
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OtelTracesListOutput"
+                }
+              }
+            },
+            "description": "List OpenTelemetry traces"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List OpenTelemetry traces",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "errors": true,
+              "limit": 1
+            },
+            "note": "the newest trace with an error"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "traces"
+        },
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scheduled-changes": {
       "get": {
         "callbacks": {},
@@ -113168,6 +115315,113 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/backups/{backup_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One backup of the catalog: scope, status, destination and location, sizes raw and as stored, processedHash and\nrawHash in the header, compression and encryption settings (recipients without their wrapped keys), the counts\nper source (app DB tables and rows, analytics, git, objects with missing ones) and the consistency with its cut\ntime. Poll it after backups.create until the status is no longer running.\n",
+        "operationId": "backups.get",
+        "parameters": [
+          {
+            "description": "the org (`org_…`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "the org (`org_…`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bkp_…`",
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "description": "`bkp_…`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a finished environment backup",
+                    "value": {
+                      "consistency": "strict",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cut_at": "2026-12-01T02:00:01.204000Z",
+                      "destination": {
+                        "kind": "staging"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": "2026-12-01T02:03:07.312000Z",
+                      "header": null,
+                      "id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+                      "location": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "processed_bytes": 18204113,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "raw_bytes": 96112933,
+                      "scope": "env",
+                      "source": "manual",
+                      "started_at": "2026-12-01T02:00:00.000000Z",
+                      "status": "ok"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Get a backup"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a backup",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a finished environment backup"
+          }
+        ],
+        "x-ket-permission": "backups:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/ai/providers": {
       "get": {
         "callbacks": {},
@@ -125884,7 +128138,7 @@
     "/api/v1/environments/{env_id}/insights/{id}/run": {
       "post": {
         "callbacks": {},
-        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`. Cached like the direct calls.\n",
+        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as\notel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24\nhours). Cached like the direct calls.\n",
         "operationId": "insights.run",
         "parameters": [
           {
@@ -128384,6 +130638,232 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "alerts:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/otel/logs/search": {
+      "post": {
+        "callbacks": {},
+        "description": "Searches the log records the environment received over OTLP (POST /otlp/v1/logs), newest first (default 100, at\nmost 500 per page; pass `next` as `after`). Window from/to (default the last hour). Filters: severity (minimum:\ntrace, debug, info, warn, error, fatal), service, q (case-insensitive text in the body), trace_id and span_id\n(a trace's logs), user_id (`usr_`) and attributes (`[{key, value}]`, all must equal). Each record: time,\nseverity, body, event name, service, trace and span ids, attributes and resource attributes; distinct_id is null\nwithout pii:read.\n",
+        "operationId": "otel_logs.search",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "`next` of the previous page",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "attributes": {
+                    "description": "record attributes that must equal these values",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "maxLength": 255,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "maxLength": 4096,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "title": "OtelAttributeFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Ops.Otel.AttributeFilter",
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "record time >= from (default 1 h ago)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "default 100",
+                    "maximum": 500,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "q": {
+                    "description": "case-insensitive text in the body",
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service": {
+                    "maxLength": 255,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "severity": {
+                    "description": "minimum severity",
+                    "enum": [
+                      "trace",
+                      "debug",
+                      "info",
+                      "warn",
+                      "error",
+                      "fatal"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "span_id": {
+                    "maxLength": 16,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "record time < to (default now)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trace_id": {
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Otel.LogsSearch.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the newest error log",
+                    "value": {
+                      "logs": [
+                        {
+                          "attributes": {
+                            "attempt": 3
+                          },
+                          "body": "payment declined",
+                          "distinct_id": null,
+                          "event_name": "payment.failed",
+                          "resource": {
+                            "service.name": "payments"
+                          },
+                          "scope": null,
+                          "service": "payments",
+                          "severity": "error",
+                          "severity_number": 17,
+                          "span_id": "eee19b7ec3c1b175",
+                          "trace_id": "5b8efff798038103d269b633813fc60c",
+                          "ts": "2026-11-20T10:00:00.123Z",
+                          "user_id": null
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OtelLogsSearchOutput"
+                }
+              }
+            },
+            "description": "Search OpenTelemetry logs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Search OpenTelemetry logs",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "limit": 1,
+              "severity": "error"
+            },
+            "note": "the newest error log"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "logs"
+        },
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
