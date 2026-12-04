@@ -5,10 +5,11 @@ defmodule Ket.Backups.RestoreTest do
   # mismatch and a :contract migration are refused before any write.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Backups, Keys, Secrets, Tenancy}
   alias Ket.Audit.Entry
+  alias Ket.{Backups, Keys, Secrets, Tenancy}
   alias Ket.Backups.{Backup, Restore, RestoreRun, Tables}
-  alias Ket.Backups.Restore.Loader
+  alias Ket.Backups.Restore.{Loader, Schema}
+  alias Ket.Backups.Sources.AppDB
   alias Ket.Migrate.AppDB.{Conn, Copy}
   alias Ket.Test.BackupFixtures, as: F
 
@@ -108,19 +109,23 @@ defmodule Ket.Backups.RestoreTest do
     conn
   end
 
-  # rows per table of the live app DB, but the restore's own row
+  # rows per table of the live app DB, but the restore's own row and the jobs its webhooks enqueue
   defp counts do
     live = Restore.live_conn()
 
     Loader.on(live, fn ->
-      for {t, _} <- Conn.tables(live), t != "restore_runs", into: %{}, do: {t, Copy.count(live, t, nil)}
+      for {t, _} <- Conn.tables(live),
+          t not in ["restore_runs", "oban_jobs"],
+          into: %{},
+          do: {t, Copy.count(live, t, nil)}
     end)
   end
 
   # every table holding rows in the live app DB has the same count and sampled rows (by key) in `target`
   defp assert_same(target) do
     src = Restore.live_conn()
-    src_tables = Loader.on(src, fn -> Conn.tables(src) end)
+    # repo_fixtures: a test-only migration the fresh target does not run
+    src_tables = Loader.on(src, fn -> Map.delete(Conn.tables(src), "repo_fixtures") end)
     dst_tables = Loader.on(target, fn -> Conn.tables(target) end)
 
     only =
@@ -146,14 +151,18 @@ defmodule Ket.Backups.RestoreTest do
 
     assert counts() == before
     assert report["partial"] and report["scope"]["env_id"] == c.e1.id
-    assert %{"backup" => 3, "kept" => 1, "target_before" => 1} = report["tables"]["app_db/environments"]
+
+    assert %{"backup" => 3, "kept" => 1, "target_before" => 1} =
+             report["tables"]["app_db/environments"]
+
     assert %{"kept" => 1} = report["tables"]["app_db/secret_values"]
     assert report["schema"]["steps"] == [%{"step" => "load"}]
     assert report["objects"]["restored"] == 1
     assert %RestoreRun{status: "ok", mode: "dry_run"} = Repo.get!(RestoreRun, report["id"])
   end
 
-  test "empty restores an instance backup into a fresh SQLite app DB: counts and sampled rows match", c do
+  test "empty restores an instance backup into a fresh SQLite app DB: counts and sampled rows match",
+       c do
     file = backup(c, %{kind: :instance})
     target = fresh(c)
 
@@ -197,7 +206,8 @@ defmodule Ket.Backups.RestoreTest do
     assert_same(target)
   end
 
-  test "replace of one env restores it, keeps the target's audit rows, other envs stay byte-identical", c do
+  test "replace of one env restores it, keeps the target's audit rows, other envs stay byte-identical",
+       c do
     file = backup(c, env_scope(c))
 
     # after the backup: e1 is renamed, gets a key, an audit row and loses its object; e2 and e3 are left alone
@@ -241,7 +251,7 @@ defmodule Ket.Backups.RestoreTest do
   defp other_envs(c) do
     live = Restore.live_conn()
     raws = Enum.map([c.e2, c.e3], &(&1.id |> Ket.ID.decode() |> elem(1) |> elem(1)))
-    ids = Enum.map_join(raws, ", ", &Ket.Backups.Sources.AppDB.lit(live, &1))
+    ids = Enum.map_join(raws, ", ", &AppDB.lit(live, &1))
 
     Loader.on(live, fn ->
       for {t, %{columns: cols}} <- Conn.tables(live),
@@ -249,13 +259,16 @@ defmodule Ket.Backups.RestoreTest do
           col in Enum.map(cols, &elem(&1, 0)),
           col == "env_id" or t == "environments",
           into: %{} do
-        {t, Conn.query!(live, ~s(SELECT * FROM "#{t}" WHERE "#{col}" IN (#{ids}) ORDER BY rowid)).rows}
+        sql = ~s|SELECT * FROM "#{t}" WHERE "#{col}" IN (#{ids})|
+        {t, Enum.sort(Conn.query!(live, sql).rows)}
       end
     end)
   end
 
   test "a key mismatch is refused before any write", c do
-    file = backup(c, env_scope(c), %{"encryption" => "passphrase", "passphrase" => F.passphrase()})
+    file =
+      backup(c, env_scope(c), %{"encryption" => "passphrase", "passphrase" => F.passphrase()})
+
     before = counts()
 
     for pw <- [nil, "not the passphrase at all"] do
@@ -270,8 +283,9 @@ defmodule Ket.Backups.RestoreTest do
              Restore.execute(file, %{mode: "dry_run", passphrase: F.passphrase()}, analytics: nil)
   end
 
-  test "a :contract migration in between: refused for a scoped replace, accepted for an empty instance", c do
-    versions = Ket.Backups.Restore.Schema.versions()
+  test "a :contract migration in between: refused for a scoped replace, accepted for an empty instance",
+       c do
+    versions = Schema.versions()
     future = List.last(versions) + 1
     schema = [versions: versions ++ [future], contract: [future]]
 
@@ -288,14 +302,17 @@ defmodule Ket.Backups.RestoreTest do
     assert {:ok, report} =
              Restore.execute(file, %{mode: "empty"}, [app: fresh(c), analytics: nil] ++ schema)
 
-    assert %{"step" => "migrate_up", "versions" => [^future]} = List.last(report["schema"]["steps"])
+    assert %{"step" => "migrate_up", "versions" => [^future]} =
+             List.last(report["schema"]["steps"])
   end
 
   test "scope rules: no wider scope, no other ids, empty only where the scope is absent", c do
     file = backup(c, env_scope(c))
 
     assert {:error, %Ket.Error{code: :invalid_input, message: m}} =
-             Restore.execute(file, %{mode: "dry_run", scope: %{kind: :project, project_id: c.p1.id}},
+             Restore.execute(
+               file,
+               %{mode: "dry_run", scope: %{kind: :project, project_id: c.p1.id}},
                analytics: nil
              )
 

@@ -65,15 +65,24 @@ defmodule Ket.Backups.Restore.Filter do
     else
       kept = Enum.filter(rows, &keep_row?(f, table, names, &1))
 
-      Enum.reduce(wanted, f, fn pcol, f ->
-        i = Enum.find_index(names, &(&1 == pcol))
-        values = if i, do: Enum.map(kept, &raw(Enum.at(&1, i))), else: []
-        update_in(f, [:via, Access.key({table, pcol}, MapSet.new())], &MapSet.union(&1, MapSet.new(values)))
-      end)
+      Enum.reduce(wanted, f, &add_via(&2, table, &1, column(names, kept, &1)))
     end
   end
 
   def learn(_event, f), do: f
+
+  defp column(names, rows, col) do
+    i = Enum.find_index(names, &(&1 == col))
+    if i, do: Enum.map(rows, &raw(Enum.at(&1, i))), else: []
+  end
+
+  defp add_via(f, table, pcol, values),
+    do:
+      update_in(
+        f,
+        [:via, Access.key({table, pcol}, MapSet.new())],
+        &MapSet.union(&1, MapSet.new(values))
+      )
 
   # projects of an org and environments of a project or org in the restore scope
   defp learn_tree(%{kind: kind} = f, "projects", names, rows) when kind == :org do
@@ -131,7 +140,10 @@ defmodule Ket.Backups.Restore.Filter do
   # org- and project-level secret values (env_id NULL) of the scope's secrets
   defp also?(f, "secret_values", names, row) do
     value(names, row, "env_id") == nil and
-      MapSet.member?(Map.get(f.via, {"secrets", "id"}, MapSet.new()), raw(value(names, row, "secret_id")))
+      MapSet.member?(
+        Map.get(f.via, {"secrets", "id"}, MapSet.new()),
+        raw(value(names, row, "secret_id"))
+      )
   end
 
   defp also?(_f, _table, _names, _row), do: false

@@ -20,6 +20,8 @@ defmodule Ket.Maintenance do
 
   import Ecto.Query, only: [from: 2]
 
+  alias Ket.Analytics.Freeze
+
   require Logger
 
   @topic "ket:maintenance"
@@ -98,16 +100,14 @@ defmodule Ket.Maintenance do
       "since" => DateTime.utc_now() |> DateTime.truncate(:millisecond) |> DateTime.to_iso8601()
     }
 
-    with {:ok, stored} <- stored() do
-      next = change(stored, scope, if(on?, do: info))
-
-      with :ok <- store(next) do
-        next = merge_boot(next)
-        apply_state(next)
-        broadcast({:maintenance, next})
-        Logger.warning("maintenance #{describe(scope)} #{if on?, do: "on", else: "off"} by #{by}")
-        {:ok, next}
-      end
+    with {:ok, stored} <- stored(),
+         next = change(stored, scope, if(on?, do: info)),
+         :ok <- store(next) do
+      next = merge_boot(next)
+      apply_state(next)
+      broadcast({:maintenance, next})
+      Logger.warning("maintenance #{describe(scope)} #{if on?, do: "on", else: "off"} by #{by}")
+      {:ok, next}
     end
   end
 
@@ -182,25 +182,24 @@ defmodule Ket.Maintenance do
   # this node: the flag, then its queues
   def apply_state(s) do
     before = :persistent_term.get(@key, nil)
-
-    if s.instance == nil and s.envs == %{} do
-      if before != nil, do: :persistent_term.erase(@key)
-    else
-      :persistent_term.put(@key, s)
-    end
-
-    cond do
-      s.instance && !(before && before.instance) -> each_queue(&Oban.pause_queue/2)
-      !s.instance && before && before.instance -> resume_queues()
-      true -> :ok
-    end
-
+    put_state(s, before)
+    queues(s.instance != nil, before != nil and before.instance != nil)
     :ok
   end
 
+  defp put_state(%{instance: nil, envs: envs}, before) when envs == %{} do
+    if before != nil, do: :persistent_term.erase(@key)
+  end
+
+  defp put_state(s, _before), do: :persistent_term.put(@key, s)
+
+  defp queues(true, false), do: each_queue(&Oban.pause_queue/2)
+  defp queues(false, true), do: resume_queues()
+  defp queues(_now, _before), do: :ok
+
   # the analytics write freeze pauses some of the same queues: they stay paused while it holds
   defp resume_queues do
-    frozen = if Ket.Analytics.Freeze.frozen?(), do: Ket.Analytics.Freeze.queues(), else: []
+    frozen = if Freeze.frozen?(), do: Freeze.queues(), else: []
     each_queue(&Oban.resume_queue/2, frozen)
   end
 

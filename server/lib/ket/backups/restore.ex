@@ -31,10 +31,14 @@ defmodule Ket.Backups.Restore do
   require Logger
 
   alias Ket.Analytics.Migrate
-  alias Ket.Backups.{Backup, Destination, Format, RestoreRun, Tables}
+  alias Ket.Backups.{Backup, Destination, Format, RestoreRun, Tables, URL}
+  alias Ket.Backups.Jobs.Restore, as: Job
   alias Ket.Backups.Restore.{Filter, Loader, Schema}
   alias Ket.Backups.Sources.{AppDB, Objects}
+  alias Ket.Flags.Snapshot
+  alias Ket.Ingest.EnvConfig
   alias Ket.Migrate.AppDB.{Conn, Copy}
+  alias Ket.Repo.Page
 
   @modes ~w(dry_run empty replace)
   @kinds ~w(instance org project env)a
@@ -70,23 +74,23 @@ defmodule Ket.Backups.Restore do
       row =
         Ket.Repo.insert!(
           %RestoreRun{
-          id: id,
-          backup_id: backup && backup.id,
-          org_id: org_id,
-          source: source(backup, params),
-          target_scope: params["scope"] || %{},
-          mode: params["mode"],
-          status: "validating",
-          stats: %{},
-          started_at: DateTime.utc_now(),
-          created_by: created_by
-        },
+            id: id,
+            backup_id: backup && backup.id,
+            org_id: org_id,
+            source: source(backup, params),
+            target_scope: params["scope"] || %{},
+            mode: params["mode"],
+            status: "validating",
+            stats: %{},
+            started_at: DateTime.utc_now(),
+            created_by: created_by
+          },
           # a resumed restore keeps its row (and its checkpoints in the target)
           on_conflict: {:replace, [:status, :error, :finished_at]},
           conflict_target: :id
         )
 
-      {:ok, _} = Oban.insert(Ket.Backups.Jobs.Restore.new(args))
+      {:ok, _} = Oban.insert(Job.new(args))
       {:ok, row}
     end
   end
@@ -95,9 +99,14 @@ defmodule Ket.Backups.Restore do
 
   defp run_id(id, org_id) do
     case get(org_id, id) do
-      {:ok, %RestoreRun{status: s}} when s in ["failed", "running", "verifying"] -> {:ok, id}
-      {:ok, _} -> {:error, Ket.Error.new(:conflict, "restore #{id} cannot be resumed (finished or queued)")}
-      error -> error
+      {:ok, %RestoreRun{status: s}} when s in ["failed", "running", "verifying"] ->
+        {:ok, id}
+
+      {:ok, _} ->
+        {:error, Ket.Error.new(:conflict, "restore #{id} cannot be resumed (finished or queued)")}
+
+      error ->
+        error
     end
   end
 
@@ -130,8 +139,7 @@ defmodule Ket.Backups.Restore do
     else
       {:ok, env, _kid} = Ket.Vault.encrypt(pw, "ket-restore-job:" <> id)
 
-      {:ok,
-       %{"restore_id" => id, "params" => params, "passphrase_enc" => Base.encode64(env)}}
+      {:ok, %{"restore_id" => id, "params" => params, "passphrase_enc" => Base.encode64(env)}}
     end
   end
 
@@ -146,11 +154,16 @@ defmodule Ket.Backups.Restore do
   @spec run(String.t(), map, keyword) :: {:ok, map} | {:error, Ket.Error.t()}
   def run(id, params, opts \\ []) do
     case Ket.Repo.get!(RestoreRun, id) do
-      %RestoreRun{status: "cancelled"} -> {:error, Ket.Error.new(:conflict, "restore #{id} was cancelled")}
-      row -> run_row(row, params, opts)
+      %RestoreRun{status: "cancelled"} ->
+        {:error, Ket.Error.new(:conflict, "restore #{id} was cancelled")}
+
+      row ->
+        run_row(row, params, opts)
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
+  # removes the restore's own staging copy (a path this module made, never caller input)
   defp run_row(row, params, opts) do
     id = row.id
     params = Map.merge(params, %{"created_by" => row.created_by, "org_id" => row.org_id})
@@ -173,30 +186,29 @@ defmodule Ket.Backups.Restore do
   # sobelow_skip ["Traversal.FileModule"]
   defp file(%RestoreRun{source: %{"backup_id" => bid}} = row, opts) when is_binary(bid) do
     case Ket.Repo.get(Backup, bid) do
-      nil ->
-        {:error, Ket.Error.new(:not_found, "backup #{bid} is gone")}
-
-      b ->
-        if Destination.local?(b.destination) do
-          {:ok, Destination.local_path(b, opts), false}
-        else
-          tmp = tmp_path(row.id, opts)
-
-          with {:ok, _} <- Destination.fetch(b, Destination.target(b), tmp),
-               do: {:ok, tmp, true}
-        end
+      nil -> {:error, Ket.Error.new(:not_found, "backup #{bid} is gone")}
+      b -> catalog_file(b, row, opts)
     end
   end
 
   defp file(%RestoreRun{source: %{"url" => url}} = row, opts) do
     tmp = tmp_path(row.id, opts)
 
-    with {:ok, s3, key} <- Ket.Backups.URL.parse(url, System.get_env()),
-         {:ok, _} <- Ket.Backups.URL.download(s3, key, tmp),
+    with {:ok, s3, key} <- URL.parse(url, System.get_env()),
+         {:ok, _} <- URL.download(s3, key, tmp),
          do: {:ok, tmp, true}
   end
 
   defp file(_row, _opts), do: {:error, Ket.Error.new(:invalid_input, "the restore has no source")}
+
+  defp catalog_file(b, row, opts) do
+    if Destination.local?(b.destination) do
+      {:ok, Destination.local_path(b, opts), false}
+    else
+      tmp = tmp_path(row.id, opts)
+      with {:ok, _} <- Destination.fetch(b, Destination.target(b), tmp), do: {:ok, tmp, true}
+    end
+  end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp tmp_path(id, opts) do
@@ -249,10 +261,11 @@ defmodule Ket.Backups.Restore do
   end
 
   @doc "The restores of `org_id`, newest first, keyset-paged."
-  @spec list(String.t(), pos_integer | nil, String.t() | nil) :: {:ok, map} | {:error, Ket.Error.t()}
+  @spec list(String.t(), pos_integer | nil, String.t() | nil) ::
+          {:ok, map} | {:error, Ket.Error.t()}
   def list(org_id, limit, cursor) do
     from(r in RestoreRun, where: r.org_id == ^org_id)
-    |> Ket.Repo.Page.query([desc: :started_at, desc: :id], limit, cursor)
+    |> Page.query([desc: :started_at, desc: :id], limit, cursor)
   end
 
   # --- the engine -----------------------------------------------------------------------------------------------------
@@ -293,7 +306,8 @@ defmodule Ket.Backups.Restore do
   end
 
   defp telemetry(n, run),
-    do: :telemetry.execute([:ket, :restore, :state], %{running: n}, %{id: run.id, mode: run.p.mode})
+    do:
+      :telemetry.execute([:ket, :restore, :state], %{running: n}, %{id: run.id, mode: run.p.mode})
 
   @bools ~w(accept_unauthenticated skip_preverify skip_pre_restore keep_maintenance resume)a
 
@@ -392,7 +406,9 @@ defmodule Ket.Backups.Restore do
   defp auth_ok(%{auth: :unverified, reason: reason}, _p),
     do:
       {:error,
-       Ket.Error.new(:backup_key_failed, "no key opens this backup (#{reason})", %{reason: "no_key"})}
+       Ket.Error.new(:backup_key_failed, "no key opens this backup (#{reason})", %{
+         reason: "no_key"
+       })}
 
   defp auth_ok(%{auth: :unauthenticated}, %{accept_unauthenticated: true}), do: :ok
 
@@ -422,7 +438,7 @@ defmodule Ket.Backups.Restore do
       @rank[s.kind] < @rank[b.kind] ->
         invalid("a #{b.kind} backup cannot restore the wider scope #{s.kind}")
 
-      @rank[s.kind] == @rank[b.kind] and s.kind != :instance and own_id(s) != own_id(b) ->
+      other_ids?(s, b) ->
         invalid(
           "the backup holds #{own_id(b)}, not #{own_id(s)}: restoring under other ids is not supported"
         )
@@ -431,14 +447,17 @@ defmodule Ket.Backups.Restore do
         {:ok, %{s | org_id: nil}}
 
       true ->
-        # the coarser ids of a scope inside the backup's come from the backup's own scope
-        {:ok,
-         %{
-           s
-           | org_id: s.org_id || b.org_id,
-             project_id: if(s.kind in [:project, :env], do: s.project_id || b.project_id)
-         }}
+        {:ok, inherit(s, b)}
     end
+  end
+
+  defp other_ids?(s, b),
+    do: @rank[s.kind] == @rank[b.kind] and s.kind != :instance and own_id(s) != own_id(b)
+
+  # the coarser ids of a scope inside the backup's come from the backup's own scope
+  defp inherit(s, b) do
+    project = if s.kind in [:project, :env], do: s.project_id || b.project_id
+    %{s | org_id: s.org_id || b.org_id, project_id: project}
   end
 
   defp own_id(%{kind: :org} = s), do: s.org_id
@@ -464,37 +483,32 @@ defmodule Ket.Backups.Restore do
     }
 
     # a resumed run already passed these checks and may have loaded part of the scope
-    started? = version != nil and checkpoints(app, run.id) != %{}
-
-    case {run.p.mode, scope.kind} do
-      _ when started? ->
-        {:ok, t}
-
-      {"empty", :instance} ->
-        if version != nil and orgs(app) > 0,
-          do:
-            invalid("empty mode needs a target without orgs: use replace, or a fresh install"),
-          else: {:ok, t}
-
-      {"empty", kind} ->
-        if exists,
-          do: invalid("the #{kind} #{own_id(scope)} exists in the target: use replace"),
-          else: {:ok, t}
-
-      {"replace", :instance} ->
-        if version, do: {:ok, t}, else: invalid("the target has no Ket schema: use empty")
-
-      {"replace", kind} ->
-        if exists,
-          do: {:ok, t},
-          else:
-            {:error,
-             Ket.Error.new(:not_found, "the #{kind} #{own_id(scope)} does not exist in the target: use empty")}
-
-      _ ->
-        {:ok, t}
-    end
+    if version != nil and checkpoints(app, run.id) != %{},
+      do: {:ok, t},
+      else: target_ok(run.p.mode, scope.kind, t)
   end
+
+  defp target_ok("empty", :instance, %{version: v} = t) when v != nil do
+    if orgs(t.app) > 0,
+      do: invalid("empty mode needs a target without orgs: use replace, or a fresh install"),
+      else: {:ok, t}
+  end
+
+  defp target_ok("empty", kind, %{exists: true} = t),
+    do: invalid("the #{kind} #{own_id(t.scope)} exists in the target: use replace")
+
+  defp target_ok("replace", :instance, %{version: nil}),
+    do: invalid("the target has no Ket schema: use empty")
+
+  defp target_ok("replace", kind, %{exists: false} = t) when kind != :instance,
+    do:
+      {:error,
+       Ket.Error.new(
+         :not_found,
+         "the #{kind} #{own_id(t.scope)} does not exist in the target: use empty"
+       )}
+
+  defp target_ok(_mode, _kind, t), do: {:ok, t}
 
   @doc false
   # the node's own app DB as a migrate side
@@ -575,27 +589,29 @@ defmodule Ket.Backups.Restore do
   # the verify pass: every hash once (Format.reduce checks them), the scope of a partial restore learned, and the
   # restore scope's own row found in the backup
   defp prepass(run, v) do
-    if v.partial or not run.p.skip_preverify or run.p.mode == "dry_run" do
-      f0 = if v.partial, do: Filter.new(v.scope)
-      self = @self[v.scope.kind]
-      want = own_id(v.scope) && Filter.raw(own_id(v.scope))
+    if v.partial or not run.p.skip_preverify or run.p.mode == "dry_run",
+      do: verify_pass(run, v),
+      else: {:ok, nil}
+  end
 
-      fun = fn ev, {f, found} ->
-        {f && Filter.learn(ev, f), found or holds?(ev, self, want)}
-      end
+  defp verify_pass(run, v) do
+    f0 = if v.partial, do: Filter.new(v.scope)
+    self = @self[v.scope.kind]
+    want = own_id(v.scope) && Filter.raw(own_id(v.scope))
 
-      case Format.reduce(run.file, {f0, not v.partial}, fun, fmt_opts(run)) do
-        {:ok, {_f, false}, _} ->
-          {:error, Ket.Error.new(:not_found, "the backup does not hold #{own_id(v.scope)}")}
+    fun = fn ev, {f, found} ->
+      {f && Filter.learn(ev, f), found or holds?(ev, self, want)}
+    end
 
-        {:ok, {f, true}, _} ->
-          {:ok, f}
+    case Format.reduce(run.file, {f0, not v.partial}, fun, fmt_opts(run)) do
+      {:ok, {_f, false}, _} ->
+        {:error, Ket.Error.new(:not_found, "the backup does not hold #{own_id(v.scope)}")}
 
-        {:error, _} = e ->
-          e
-      end
-    else
-      {:ok, nil}
+      {:ok, {f, true}, _} ->
+        {:ok, f}
+
+      {:error, _} = e ->
+        e
     end
   end
 
@@ -612,7 +628,8 @@ defmodule Ket.Backups.Restore do
     {_order, deferred} = Copy.order(t.tables)
     ctx = ctx(run, v, t, deferred, false, %{})
 
-    with {:ok, acc, _rep} <- Format.reduce(run.file, Loader.init(ctx), &Loader.event/2, fmt_opts(run)) do
+    with {:ok, acc, _rep} <-
+           Format.reduce(run.file, Loader.init(ctx), &Loader.event/2, fmt_opts(run)) do
       targets = if t.version, do: target_counts(t, Map.keys(acc.kept)), else: %{}
       {:ok, report(run, v, t, schema, acc, %{target_before: targets})}
     end
@@ -640,47 +657,48 @@ defmodule Ket.Backups.Restore do
     before = if t.version, do: target_counts(t, nil), else: %{}
 
     with {:ok, pre_id} <- pre_restore(run, t, prepared?),
-         :ok <- schema_before(app, schema) do
+         :ok <- schema_before(app, schema),
+         t = refresh(t),
+         :ok <- Loader.on(app, fn -> Copy.ensure_runs(app) end),
+         done = checkpoints(app, run.id),
+         _ = unless(prepared?, do: prepare(run, v, t)),
+         {:ok, acc} <- load(run, v, t, done) do
+      :ok = schema_after(app, schema)
+      record(run, %{status: "verifying"})
       t = refresh(t)
-      Loader.on(app, fn -> Copy.ensure_runs(app) end)
-      done = checkpoints(app, run.id)
-      unless prepared?, do: prepare(run, v, t)
+      mismatches = verify(t, acc)
+      keyring(run, acc)
+      invalidate(t)
 
-      {_order, deferred} = Copy.order(t.tables)
-      ctx = ctx(run, v, t, deferred, true, done)
-
-      with {:ok, acc, _rep} <-
-             Format.reduce(run.file, Loader.init(ctx), &Loader.event/2, fmt_opts(run)) do
-        Loader.fixup(acc)
-        Loader.objects_done(acc)
-        :ok = schema_after(app, schema)
-        record(run, %{status: "verifying"})
-        t = refresh(t)
-        mismatches = verify(t, acc)
-        keyring(run, acc)
-        invalidate(t)
-
-        report =
-          report(run, v, t, schema, acc, %{
-            target_before: before,
-            pre_restore_backup_id: pre_id,
-            mismatches: mismatches
-          })
-
-        audit(run, report)
-
-        if mismatches == [],
-          do: {:ok, report},
-          else:
-            {:error,
-             Ket.Error.new(
-               :restore_mismatch,
-               "the restored target differs from the backup in #{length(mismatches)} table(s)",
-               %{mismatches: mismatches, report: report}
-             )}
-      end
+      extra = %{target_before: before, pre_restore_backup_id: pre_id, mismatches: mismatches}
+      report = report(run, v, t, schema, acc, extra)
+      audit(run, report)
+      verified(report, mismatches)
     end
   end
+
+  defp load(run, v, t, done) do
+    {_order, deferred} = Copy.order(t.tables)
+    ctx = ctx(run, v, t, deferred, true, done)
+
+    with {:ok, acc, _rep} <-
+           Format.reduce(run.file, Loader.init(ctx), &Loader.event/2, fmt_opts(run)) do
+      Loader.fixup(acc)
+      Loader.objects_done(acc)
+      {:ok, acc}
+    end
+  end
+
+  defp verified(report, []), do: {:ok, report}
+
+  defp verified(report, mismatches),
+    do:
+      {:error,
+       Ket.Error.new(
+         :restore_mismatch,
+         "the restored target differs from the backup in #{length(mismatches)} table(s)",
+         %{mismatches: mismatches, report: report}
+       )}
 
   defp refresh(t) do
     version = Loader.on(t.app, fn -> app_version(t.app) end)
@@ -693,7 +711,12 @@ defmodule Ket.Backups.Restore do
     case state do
       {^id, map} ->
         Map.new(map, fn {k, c} ->
-          {k, %{batches: if(is_integer(c.last_key), do: c.last_key, else: 0), rows: c.rows_done, done: c.done}}
+          {k,
+           %{
+             batches: if(is_integer(c.last_key), do: c.last_key, else: 0),
+             rows: c.rows_done,
+             done: c.done
+           }}
         end)
 
       _ ->
@@ -759,17 +782,15 @@ defmodule Ket.Backups.Restore do
     if run.opts[:maintenance] == false or not live? do
       []
     else
-      scopes =
-        case t.scope.kind do
-          :instance -> [:instance]
-          _ -> for e <- env_ids(t), do: {:env, Ket.ID.encode("env", e)}
-        end
-
-      for s <- scopes,
-          match?({:ok, _}, Ket.Maintenance.set(s, true, "restore:" <> run.id, "restore #{run.id}")),
-          do: s
+      for s <- maintenance_scopes(t), maintenance_set?(s, run.id), do: s
     end
   end
+
+  defp maintenance_scopes(%{scope: %{kind: :instance}}), do: [:instance]
+  defp maintenance_scopes(t), do: for(e <- env_ids(t), do: {:env, Ket.ID.encode("env", e)})
+
+  defp maintenance_set?(scope, id),
+    do: match?({:ok, _}, Ket.Maintenance.set(scope, true, "restore:" <> id, "restore #{id}"))
 
   defp maintenance_off(scopes) do
     for s <- scopes, do: Ket.Maintenance.set(s, false, "restore")
@@ -865,22 +886,22 @@ defmodule Ket.Backups.Restore do
     end
 
     Loader.on(app, fn ->
-      {:ok, _} =
-        Conn.transaction(app, fn ->
-          # a cycle's deferred columns would block the delete on Postgres
-          for name <- doomed,
-              c <- Map.get(deferred, name, []),
-              do:
-                Conn.query!(
-                  app,
-                  "UPDATE #{Conn.quote_id(name)} SET #{Conn.quote_id(c)} = NULL#{where.(name)}"
-                )
-
-          for name <- doomed, do: Conn.query!(app, "DELETE FROM #{Conn.quote_id(name)}#{where.(name)}")
-        end)
+      {:ok, _} = Conn.transaction(app, fn -> delete_rows(app, doomed, deferred, where) end)
     end)
 
     :ok
+  end
+
+  defp delete_rows(app, doomed, deferred, where) do
+    # a cycle's deferred columns would block the delete on Postgres
+    for name <- doomed, c <- Map.get(deferred, name, []) do
+      Conn.query!(
+        app,
+        "UPDATE #{Conn.quote_id(name)} SET #{Conn.quote_id(c)} = NULL#{where.(name)}"
+      )
+    end
+
+    for name <- doomed, do: Conn.query!(app, "DELETE FROM #{Conn.quote_id(name)}#{where.(name)}")
   end
 
   # the maintenance state itself survives an instance restore
@@ -1038,11 +1059,11 @@ defmodule Ket.Backups.Restore do
   # config snapshots, key ETS, flag snapshots and cached insight results (13 §8.5), each best effort
   defp invalidate(t) do
     safely(fn -> Ket.Keys.Cache.reload_now(:check) end)
-    safely(fn -> Ket.Flags.Snapshot.recheck() end)
+    safely(fn -> Snapshot.recheck() end)
 
     for e <- env_ids(t) do
       id = Ket.ID.encode("env", e)
-      safely(fn -> Ket.Ingest.EnvConfig.invalidate(id) end)
+      safely(fn -> EnvConfig.invalidate(id) end)
       safely(fn -> Ket.Insights.Cache.clear(id) end)
     end
 
@@ -1059,7 +1080,8 @@ defmodule Ket.Backups.Restore do
 
   # restore.started / restore.finished after the load, so the record of the restore survives it (13 §8.7)
   defp audit(run, report) do
-    for org <- audit_orgs(run, report), {op, at} <- [{"restore.started", run.started_at}, {"restore.finished", nil}] do
+    for org <- audit_orgs(run, report),
+        {op, at} <- [{"restore.started", run.started_at}, {"restore.finished", nil}] do
       safely(fn ->
         Ket.Audit.record(%{
           org_id: org,
@@ -1092,7 +1114,8 @@ defmodule Ket.Backups.Restore do
   defp audit_orgs(%{p: %{scope: %{org_id: org}}}, _report) when is_binary(org), do: [org]
 
   defp audit_orgs(_run, _report) do
-    for [id] <- Ket.Repo.query!("SELECT id FROM orgs").rows, do: Ket.ID.encode("org", Filter.raw(id))
+    for [id] <- Ket.Repo.query!("SELECT id FROM orgs").rows,
+        do: Ket.ID.encode("org", Filter.raw(id))
   rescue
     _ -> []
   end

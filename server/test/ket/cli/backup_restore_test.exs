@@ -18,10 +18,18 @@ defmodule Ket.CLI.BackupRestoreTest do
     Application.put_env(:ket, Ket.Storage, root: Path.join(dir, "objects"))
     prev = Application.get_env(:ket, Ket.Backups)
     Application.put_env(:ket, Ket.Backups, staging_dir: BackupFixtures.staging())
+    store = Application.get_env(:ket, Ket.ObjectStore)
+
+    Application.put_env(:ket, Ket.ObjectStore,
+      allow_hosts: ["localhost", "127.0.0.1"],
+      retry_base_ms: 1
+    )
+
     fake = FakeS3.start()
 
     on_exit(fn ->
       FakeS3.stop(fake)
+      restore_env(Ket.ObjectStore, store)
       restore_env(Ket.Storage, storage)
       restore_env(Ket.Backups, prev)
       Ket.Maintenance.apply_state(%{instance: nil, envs: %{}})
@@ -66,13 +74,27 @@ defmodule Ket.CLI.BackupRestoreTest do
     scope = "env:" <> c.env.id
 
     {0, out, _} =
-      run(["backup", "create", "--scope", scope, "--encrypt", "none", "--include", "analytics=skip"], c.vars)
+      run(
+        [
+          "backup",
+          "create",
+          "--scope",
+          scope,
+          "--encrypt",
+          "none",
+          "--include",
+          "analytics=skip"
+        ],
+        c.vars
+      )
 
     assert [_, key] = Regex.run(~r/uploaded to (backups\/bkp_\w+\.ketbak)/, out)
     assert Map.has_key?(FakeS3.objects(c.fake), "ket/" <> key)
 
     {0, out, _} = run(["backup", "list", "--json"], c.vars)
-    assert %{"files" => [%{"key" => ^key, "header" => %{"scope" => %{"kind" => "env"}}}]} = Jason.decode!(out)
+
+    assert %{"files" => [%{"key" => ^key, "header" => %{"scope" => %{"kind" => "env"}}}]} =
+             Jason.decode!(out)
 
     url = "s3://ket/" <> key <> c.q
     {0, out, _} = run(["backup", "inspect", url], c.vars)

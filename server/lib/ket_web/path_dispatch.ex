@@ -100,8 +100,8 @@ defmodule KetWeb.PathDispatch do
     do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
   defp route(%{path_info: ["oauth", seg | _]} = conn, roles)
-      when seg in ["authorize", "token", "register", "revoke"],
-      do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
+       when seg in ["authorize", "token", "register", "revoke"],
+       do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
   # the consent screen's session routes (07 §4.10)
   defp route(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
@@ -109,16 +109,16 @@ defmodule KetWeb.PathDispatch do
 
   # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
   defp route(%{path_info: ["api", "v1", top | _] = path} = conn, roles)
-      when top in ["instance", "session", "me"],
-      do: serve(conn, roles, :api, fn -> Session.call(conn, tl(tl(path))) end)
+       when top in ["instance", "session", "me"],
+       do: serve(conn, roles, :api, fn -> Session.call(conn, tl(tl(path))) end)
 
   defp route(%{path_info: ["api", "v1" | _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OpsRouter.call(conn, []) end)
 
   # git smart HTTP (03 §21.5): `/<org>/<project>.git/...`; project slugs never contain a dot
   defp route(%{path_info: [org, repo | rest]} = conn, roles)
-      when byte_size(repo) > 4 and binary_part(repo, byte_size(repo) - 4, 4) == ".git",
-      do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
+       when byte_size(repo) > 4 and binary_part(repo, byte_size(repo) - 4, 4) == ".git",
+       do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
 
   defp route(%{path_info: ["r", name]} = conn, roles) when name in @registry,
     do: serve(conn, roles, :api, fn -> registry(conn, name) end)

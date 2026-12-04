@@ -32,46 +32,49 @@ defmodule Ket.Backups.Restore.Schema do
     between = if backup, do: Enum.filter(versions, &(&1 > backup)), else: []
     contracts = Enum.filter(between, &MapSet.member?(contract, &1))
 
-    cond do
-      backup == nil ->
-        refuse(:invalid_input, "the backup's header has no app DB schema version")
-
-      latest != nil and backup > latest ->
-        refuse(
-          :backup_schema_too_new,
-          "the backup's app DB schema #{backup} is newer than this Ket's (#{latest}): upgrade Ket first"
-        )
-
-      an_backup != nil and is_integer(an_latest) and an_backup > an_latest ->
-        refuse(
-          :backup_schema_too_new,
-          "the backup's analytics schema #{an_backup} is newer than this Ket's (#{an_latest}): upgrade Ket first"
-        )
-
-      contracts != [] and (mode != "empty" or scoped) ->
-        refuse(
-          :invalid_input,
-          "a :contract migration (#{Enum.join(contracts, ", ")}) lies between the backup's schema and this " <>
-            "Ket's: a replace or scoped restore is refused; restore into an empty instance (or a scratch one, " <>
-            "then back up and restore the scope)",
-          %{contract: contracts}
-        )
-
-      true ->
-        {:ok,
-         %{
-           steps: steps(mode, backup, target_version, between, contracts),
-           app_db: %{
-             backup: backup,
-             target: target_version,
-             latest: latest,
-             between: between,
-             contract: contracts
-           },
-           analytics: %{backup: an_backup, latest: an_latest}
-         }}
+    with :ok <- known(backup),
+         :ok <- not_newer("app DB", backup, latest),
+         :ok <- not_newer("analytics", an_backup, an_latest),
+         :ok <- expand_only(contracts, mode, scoped) do
+      {:ok,
+       %{
+         steps: steps(mode, backup, target_version, between, contracts),
+         app_db: %{
+           backup: backup,
+           target: target_version,
+           latest: latest,
+           between: between,
+           contract: contracts
+         },
+         analytics: %{backup: an_backup, latest: an_latest}
+       }}
     end
   end
+
+  defp known(nil), do: refuse(:invalid_input, "the backup's header has no app DB schema version")
+  defp known(_backup), do: :ok
+
+  defp not_newer(what, backup, latest)
+       when is_integer(backup) and is_integer(latest) and backup > latest,
+       do:
+         refuse(
+           :backup_schema_too_new,
+           "the backup's #{what} schema #{backup} is newer than this Ket's (#{latest}): upgrade Ket first"
+         )
+
+  defp not_newer(_what, _backup, _latest), do: :ok
+
+  defp expand_only([_ | _] = contracts, mode, scoped) when mode != "empty" or scoped,
+    do:
+      refuse(
+        :invalid_input,
+        "a :contract migration (#{Enum.join(contracts, ", ")}) lies between the backup's schema and this " <>
+          "Ket's: a replace or scoped restore is refused; restore into an empty instance (or a scratch one, " <>
+          "then back up and restore the scope)",
+        %{contract: contracts}
+      )
+
+  defp expand_only(_contracts, _mode, _scoped), do: :ok
 
   defp steps(_mode, backup, target, [], _contracts) when target in [nil, backup],
     do: [step("migrate_to", backup) | [%{"step" => "load"}]] |> drop_noop(target)
@@ -133,5 +136,6 @@ defmodule Ket.Backups.Restore.Schema do
         do: v
   end
 
-  defp files, do: Path.wildcard(Path.join(Application.app_dir(:ket, "priv/repo/migrations"), "*.exs"))
+  defp files,
+    do: Path.wildcard(Path.join(Application.app_dir(:ket, "priv/repo/migrations"), "*.exs"))
 end

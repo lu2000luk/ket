@@ -167,7 +167,11 @@ defmodule Ket.Webhooks do
         "A restore failed or its verification found a mismatch (`error` says why); nothing is rolled back " <>
           "automatically: the `pre_restore_backup_id` backup is the undo, and a resumable run continues with " <>
           "restores.create `resume`.",
-      example: %{@restore_example | status: "failed", error: "app_db/flags: 120 rows in the backup, 118 restored"}
+      example: %{
+        @restore_example
+        | status: "failed",
+          error: "app_db/flags: 120 rows in the backup, 118 restored"
+      }
     },
     "backup.succeeded" => %{
       description:

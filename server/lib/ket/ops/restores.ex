@@ -15,12 +15,17 @@ defmodule Ket.Ops.Restores.Schemas do
       type: :object,
       properties: %{
         id: %Schema{type: :string, description: "`rst_…`"},
-        backup_id: %Schema{type: :string, nullable: true, description: "`bkp_…` of a catalog source"},
+        backup_id: %Schema{
+          type: :string,
+          nullable: true,
+          description: "`bkp_…` of a catalog source"
+        },
         org_id: %Schema{type: :string, nullable: true},
         source: %Schema{
           type: :object,
           additionalProperties: true,
-          description: "the backup restored: a catalog row (backup_id), a destination URL or a file"
+          description:
+            "the backup restored: a catalog row (backup_id), a destination URL or a file"
         },
         target_scope: %Schema{type: :object, additionalProperties: true},
         mode: %Schema{type: :string, enum: ["dry_run", "empty", "replace"]},
@@ -122,14 +127,14 @@ defmodule Ket.Ops.Restores.Schemas do
   def instance_admin(actor, target, needs?) do
     if needs? and not Ket.Authz.can?(actor, "instance:admin", %{org_id: target.org_id}),
       do:
-        {:error,
-         Ket.Error.new(:forbidden, "instance scope and empty mode need instance admin")},
+        {:error, Ket.Error.new(:forbidden, "instance scope and empty mode need instance admin")},
       else: :ok
   end
 end
 
 defmodule Ket.Ops.Restores.Create do
   @moduledoc "Op `restores.create` (13 §8, §10): restore a backup into a scope (dry run, empty or replace)."
+  alias Ket.Backups.Restore
   alias Ket.Ops.Backups.Schemas, as: B
   alias Ket.Ops.Restores.Schemas
   alias OpenApiSpex.Schema
@@ -173,7 +178,8 @@ defmodule Ket.Ops.Restores.Create do
         },
         skip_preverify: %Schema{
           type: :boolean,
-          description: "skip the full verify read before writing (replace keeps the pre_restore backup)"
+          description:
+            "skip the full verify read before writing (replace keeps the pre_restore backup)"
         },
         skip_pre_restore: %Schema{
           type: :boolean,
@@ -225,7 +231,6 @@ defmodule Ket.Ops.Restores.Create do
     sensitive: true,
     sensitive_inputs: [:passphrase],
     maintenance_ok: true,
-    approval: true,
     toolset: :projects,
     examples: [
       %{
@@ -252,10 +257,6 @@ defmodule Ket.Ops.Restores.Create do
       }
     ]
 
-  @doc false
-  # a dry run or an empty restore touches no protected data: only replace waits for the second member
-  def approval_exempt?(input), do: Map.get(input, :mode) != "replace"
-
   @impl true
   def run(actor, input, opts) do
     target = opts[:target]
@@ -270,14 +271,18 @@ defmodule Ket.Ops.Restores.Create do
          :ok <- confirm_skip(input, scope),
          {:ok, backup} <- source(target, input),
          {:ok, row} <-
-           Ket.Backups.Restore.start(
+           Restore.start(
              backup,
              params(input, scope),
              B.actor(actor),
              target.org_id
            ) do
       {:ok, Schemas.render(row),
-       %{"mode" => [nil, input.mode], "restore_id" => [nil, row.id], "backup_id" => [nil, input.backup_id]}}
+       %{
+         "mode" => [nil, input.mode],
+         "restore_id" => [nil, row.id],
+         "backup_id" => [nil, input.backup_id]
+       }}
     end
   end
 
@@ -330,6 +335,7 @@ end
 
 defmodule Ket.Ops.Restores.List do
   @moduledoc "Op `restores.list` (13 §10): the org's restores, newest first."
+  alias Ket.Backups.Restore
   alias Ket.Ops.Backups.Schemas, as: B
   alias Ket.Ops.Page
   alias Ket.Ops.Restores.Schemas
@@ -390,7 +396,7 @@ defmodule Ket.Ops.Restores.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.Backups.Restore.list(opts[:target].org_id, input.limit, input.after) do
+           Restore.list(opts[:target].org_id, input.limit, input.after) do
       {:ok, %{restores: Enum.map(rows, &Schemas.render/1), next: next}}
     end
   end
@@ -398,6 +404,7 @@ end
 
 defmodule Ket.Ops.Restores.Get do
   @moduledoc "Op `restores.get` (13 §10): one restore with its report."
+  alias Ket.Backups.Restore
   alias Ket.Ops.Backups.Schemas, as: B
   alias Ket.Ops.Restores.Schemas
   alias OpenApiSpex.Schema
@@ -444,13 +451,14 @@ defmodule Ket.Ops.Restores.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, row} <- Ket.Backups.Restore.get(opts[:target].org_id, input.restore_id),
+    with {:ok, row} <- Restore.get(opts[:target].org_id, input.restore_id),
          do: {:ok, Schemas.render(row)}
   end
 end
 
 defmodule Ket.Ops.Restores.Cancel do
   @moduledoc "Op `restores.cancel` (13 §10): cancels a queued restore."
+  alias Ket.Backups.Restore
   alias Ket.Ops.Backups.Schemas, as: B
   alias Ket.Ops.Restores.Schemas
 
@@ -480,8 +488,8 @@ defmodule Ket.Ops.Restores.Cancel do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, row} <- Ket.Backups.Restore.get(opts[:target].org_id, input.restore_id),
-         {:ok, row} <- Ket.Backups.Restore.cancel(row) do
+    with {:ok, row} <- Restore.get(opts[:target].org_id, input.restore_id),
+         {:ok, row} <- Restore.cancel(row) do
       {:ok, Schemas.render(row), %{"status" => ["validating", "cancelled"]}}
     end
   end
@@ -562,7 +570,11 @@ defmodule Ket.Ops.Maintenance.Set do
         },
         env_id: %Schema{type: :string},
         on: %Schema{type: :boolean},
-        reason: %Schema{type: :string, maxLength: 500, description: "shown in the dashboard banner"}
+        reason: %Schema{
+          type: :string,
+          maxLength: 500,
+          description: "shown in the dashboard banner"
+        }
       },
       required: [:org_id, :scope, :on],
       additionalProperties: false
@@ -590,7 +602,13 @@ defmodule Ket.Ops.Maintenance.Set do
     toolset: :projects,
     examples: [
       %{
-        input: %{org_id: B.ids().org, scope: "env", env_id: B.ids().env, on: true, reason: "data fix"},
+        input: %{
+          org_id: B.ids().org,
+          scope: "env",
+          env_id: B.ids().env,
+          on: true,
+          reason: "data fix"
+        },
         output: %{
           instance: nil,
           envs: %{
@@ -613,7 +631,8 @@ defmodule Ket.Ops.Maintenance.Set do
     with {:ok, scope} <- scope(input, target),
          :ok <- Schemas.instance_admin(actor, target, scope == :instance),
          {:ok, state} <- Ket.Maintenance.set(scope, input.on, B.actor(actor), input.reason) do
-      {:ok, Schemas.render_maintenance(state), %{"scope" => [nil, input.scope], "on" => [nil, input.on]}}
+      {:ok, Schemas.render_maintenance(state),
+       %{"scope" => [nil, input.scope], "on" => [nil, input.on]}}
     end
   end
 

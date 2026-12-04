@@ -77,8 +77,11 @@ defmodule Ket.CLI.Backup do
 
   def run(["list" | args], env, opts) do
     case OptionParser.parse(args, strict: @list) do
-      {flags, [], []} -> list(flags[:from] || blank_nil(env["KET_BACKUP_TARGET"]), flags, env, opts)
-      _ -> usage_error("usage: ket backup list [--from <url>] [--json]", opts)
+      {flags, [], []} ->
+        list(flags[:from] || blank_nil(env["KET_BACKUP_TARGET"]), flags, env, opts)
+
+      _ ->
+        usage_error("usage: ket backup list [--from <url>] [--json]", opts)
     end
   end
 
@@ -116,16 +119,7 @@ defmodule Ket.CLI.Backup do
       if flags[:json] do
         IO.puts(Jason.encode!(%{files: files, skipped: skipped}, pretty: true))
       else
-        for f <- files do
-          h = f.header
-
-          IO.puts(
-            Enum.join(
-              [f.key, f.size, h["backupId"], get_in(h, ["scope", "kind"]), h["cutAt"]],
-              "  "
-            )
-          )
-        end
+        Enum.each(files, &print_file/1)
 
         Prompt.status(:ok, "#{length(files)} backups, #{skipped} unreadable", opts)
       end
@@ -137,8 +131,16 @@ defmodule Ket.CLI.Backup do
     end
   end
 
+  defp print_file(%{header: h} = f),
+    do:
+      IO.puts(
+        Enum.join([f.key, f.size, h["backupId"], get_in(h, ["scope", "kind"]), h["cutAt"]], "  ")
+      )
+
   defp parse_url(url, env) do
-    if URL.remote?(url), do: URL.parse(url, env), else: {:error, "#{url}: expected an s3://, r2:// or hf:// URL"}
+    if URL.remote?(url),
+      do: URL.parse(url, env),
+      else: {:error, "#{url}: expected an s3://, r2:// or hf:// URL"}
   end
 
   # --- create -----------------------------------------------------------------------------------------------------
@@ -198,9 +200,16 @@ defmodule Ket.CLI.Backup do
     |> String.split(",", trim: true)
     |> Enum.reduce_while({:ok, %{}}, fn pair, {:ok, acc} ->
       case String.split(pair, "=", parts: 2) do
-        ["analytics", v] -> {:cont, {:ok, Map.put(acc, "analytics", v)}}
-        [k, v] when k in ["objects", "keyring", "request_traces"] and v in ["true", "false"] -> {:cont, {:ok, Map.put(acc, k, v == "true")}}
-        _ -> {:halt, {:error, "--include: analytics=logical|native|skip, objects|keyring|request_traces=true|false"}}
+        ["analytics", v] ->
+          {:cont, {:ok, Map.put(acc, "analytics", v)}}
+
+        [k, v] when k in ["objects", "keyring", "request_traces"] and v in ["true", "false"] ->
+          {:cont, {:ok, Map.put(acc, k, v == "true")}}
+
+        _ ->
+          {:halt,
+           {:error,
+            "--include: analytics=logical|native|skip, objects|keyring|request_traces=true|false"}}
       end
     end)
   end
@@ -246,10 +255,17 @@ defmodule Ket.CLI.Backup do
 
     try do
       with {:ok, row} <- Ket.Backups.create(scope, spec, "cli", run_opts),
-           :ok <- if(row.status == "failed", do: {:error, Ket.Error.new(:unavailable, row.error)}, else: :ok),
+           :ok <-
+             if(row.status == "failed",
+               do: {:error, Ket.Error.new(:unavailable, row.error)},
+               else: :ok
+             ),
            {:ok, where} <- deliver(row, to, env) do
         Prompt.status(:ok, "backup #{row.id}: #{where}", opts)
-        if row.status == "ok_with_warnings", do: Prompt.status(:warn, "finished with warnings", opts)
+
+        if row.status == "ok_with_warnings",
+          do: Prompt.status(:warn, "finished with warnings", opts)
+
         0
       else
         {:error, %Ket.Error{} = e} -> failed(e, opts)
@@ -266,26 +282,36 @@ defmodule Ket.CLI.Backup do
     file = Destination.local_path(row, [])
 
     if to && URL.remote?(to) do
-      with {:ok, s3, key} <- URL.parse(to, env) do
-        key = if String.ends_with?(key, ".ketbak"), do: key, else: String.trim_trailing(key, "/") <> "/#{row.id}.ketbak"
-
-        with {:ok, _} <- S3.upload_file(s3, key, file) do
-          File.rm(file)
-          {:ok, "uploaded to #{key}"}
-        end
+      with {:ok, s3, key} <- URL.parse(to, env),
+           key = file_key(key, row.id),
+           {:ok, _} <- S3.upload_file(s3, key, file) do
+        File.rm(file)
+        {:ok, "uploaded to #{key}"}
       end
     else
       {:ok, file}
     end
   end
 
+  defp file_key(key, id) do
+    if String.ends_with?(key, ".ketbak"),
+      do: key,
+      else: String.trim_trailing(key, "/") <> "/#{id}.ketbak"
+  end
+
   # --- restore ----------------------------------------------------------------------------------------------------
 
+  # sobelow_skip ["Traversal.FileModule"]
+  # the operator's own CLI argument, on their own machine; only a temp download is removed
   defp restore(src, flags, env, opts) do
     mode = flags[:mode] || "dry_run"
 
     with {:ok, scope} <- if(flags[:scope], do: parse_scope(flags[:scope]), else: {:ok, nil}),
-         :ok <- if(mode in ~w(dry_run empty replace), do: :ok, else: {:error, "--mode: dry_run, empty or replace"}),
+         :ok <-
+           if(mode in ~w(dry_run empty replace),
+             do: :ok,
+             else: {:error, "--mode: dry_run, empty or replace"}
+           ),
          :ok <- repo(opts),
          :ok <- stopped(mode),
          :ok <- confirmed(mode, src, flags, opts),
@@ -371,7 +397,9 @@ defmodule Ket.CLI.Backup do
       )
 
       for w <- report["warnings"] || [], do: Prompt.status(:warn, w, opts)
-      for m <- report["mismatches"] || [], do: Prompt.status(:error, "#{m["table"]}: #{m["reason"]}", opts)
+
+      for m <- report["mismatches"] || [],
+          do: Prompt.status(:error, "#{m["table"]}: #{m["reason"]}", opts)
 
       if id = report["pre_restore_backup_id"],
         do: Prompt.status(:info, "pre_restore backup #{id} (the undo)", opts)
@@ -399,6 +427,7 @@ defmodule Ket.CLI.Backup do
   end
 
   defp confirmed("dry_run", _src, _flags, _opts), do: :ok
+
   defp confirmed(mode, src, flags, opts) do
     if flags[:yes], do: :ok, else: ask(mode, src, opts)
   end
@@ -415,7 +444,8 @@ defmodule Ket.CLI.Backup do
   defp local(src, env) do
     case source(src, env) do
       {:ok, {:remote, s3, key}} ->
-        tmp = Path.join(System.tmp_dir!(), "ket-restore-#{System.unique_integer([:positive])}.ketbak")
+        tmp =
+          Path.join(System.tmp_dir!(), "ket-restore-#{System.unique_integer([:positive])}.ketbak")
 
         case URL.download(s3, key, tmp) do
           {:ok, _} -> {:ok, tmp, true}
@@ -432,7 +462,8 @@ defmodule Ket.CLI.Backup do
 
   # --- shared -----------------------------------------------------------------------------------------------------
 
-  defp parse_scope("instance"), do: {:ok, %{kind: :instance, org_id: nil, project_id: nil, env_id: nil}}
+  defp parse_scope("instance"),
+    do: {:ok, %{kind: :instance, org_id: nil, project_id: nil, env_id: nil}}
 
   defp parse_scope(text) do
     with [kind, id] <- String.split(text, ":", parts: 2),

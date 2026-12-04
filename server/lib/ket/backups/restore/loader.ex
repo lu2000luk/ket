@@ -56,7 +56,10 @@ defmodule Ket.Backups.Restore.Loader do
   def event({:begin, meta}, acc), do: %{acc | cur: begin(meta, acc)}
 
   def event({:rows, _meta, rows}, %{cur: %{kind: :app}} = acc), do: app_rows(rows, acc)
-  def event({:rows, _meta, rows}, %{cur: %{kind: :analytics}} = acc), do: analytics_rows(rows, acc)
+
+  def event({:rows, _meta, rows}, %{cur: %{kind: :analytics}} = acc),
+    do: analytics_rows(rows, acc)
+
   def event({:rows, _meta, _rows}, acc), do: acc
 
   def event({:data, _meta, bin}, %{cur: %{kind: :object, fd: fd}} = acc) when fd != nil do
@@ -64,8 +67,9 @@ defmodule Ket.Backups.Restore.Loader do
     acc
   end
 
-  def event({:data, _meta, bin}, %{cur: %{kind: kind} = cur} = acc) when kind in [:config, :keyring],
-    do: %{acc | cur: %{cur | buf: [cur.buf, bin]}}
+  def event({:data, _meta, bin}, %{cur: %{kind: kind} = cur} = acc)
+      when kind in [:config, :keyring],
+      do: %{acc | cur: %{cur | buf: [cur.buf, bin]}}
 
   def event({:data, _meta, _bin}, acc), do: acc
 
@@ -102,7 +106,10 @@ defmodule Ket.Backups.Restore.Loader do
     end
   end
 
-  defp begin(%{"source" => "analytics", "table" => t, "columns" => cols, "path" => path} = meta, acc) do
+  defp begin(
+         %{"source" => "analytics", "table" => t, "columns" => cols, "path" => path} = meta,
+         acc
+       ) do
     names = Enum.map(cols, & &1["name"])
     form = meta["form"] || "base"
     side = acc.ctx.analytics
@@ -114,11 +121,15 @@ defmodule Ket.Backups.Restore.Loader do
       not known? ->
         Map.put(cur, :warn, "analytics table #{t} is not in this Ket's schema: not restored")
 
-      not acc.ctx.write or side == nil or Map.get(acc.ctx.done, path, %{done: false}).done ->
+      skip_analytics?(acc.ctx, side, path) ->
         cur
 
       form == "finalized" and names != Migrate.final_columns(t) ->
-        Map.put(cur, :warn, "#{t}: the backup's rollup columns differ from this Ket's: rebuilt only")
+        Map.put(
+          cur,
+          :warn,
+          "#{t}: the backup's rollup columns differ from this Ket's: rebuilt only"
+        )
 
       form == "finalized" ->
         %{cur | write: true}
@@ -131,6 +142,8 @@ defmodule Ket.Backups.Restore.Loader do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
+  # a temp file under the node's staging dir, named here; the object key is not part of the path
   defp begin(%{"source" => "objects", "key" => key, "path" => path}, acc) do
     keep? = acc.ctx.filter == nil or Filter.keep_object?(acc.ctx.filter, key)
     cur = %{kind: :object, path: path, key: key, keep: keep?, fd: nil, tmp: nil}
@@ -210,15 +223,17 @@ defmodule Ket.Backups.Restore.Loader do
     on_conflict = Map.get(ctx.conflict, cur.table)
 
     on(ctx.app, fn ->
-      {:ok, _} =
-        Conn.transaction(ctx.app, fn ->
-          if params != [], do: Copy.insert(ctx.app, spec, params, on_conflict: on_conflict)
-          Copy.checkpoint(ctx.app, ctx.run, cur.table, cur.batch + 1, done, false)
-        end)
+      {:ok, _} = Conn.transaction(ctx.app, fn -> commit(ctx, cur, params, done, on_conflict) end)
     end)
 
     acc = %{acc | cur: %{cur | batch: cur.batch + 1, rows_done: done}, batches: acc.batches + 1}
     acc |> sample(cur, on_conflict, rows) |> maybe_stop()
+  end
+
+  # one batch and its checkpoint, in one transaction
+  defp commit(ctx, cur, params, done, on_conflict) do
+    if params != [], do: Copy.insert(ctx.app, cur.spec, params, on_conflict: on_conflict)
+    Copy.checkpoint(ctx.app, ctx.run, cur.table, cur.batch + 1, done, false)
   end
 
   # the first and last row of each batch, checked in the target by key after the load (`Copy.rows_present?/3`);
@@ -330,6 +345,9 @@ defmodule Ket.Backups.Restore.Loader do
     end
   end
 
+  defp skip_analytics?(ctx, side, path),
+    do: not ctx.write or side == nil or Map.get(ctx.done, path, %{done: false}).done
+
   # --- entry ends ---------------------------------------------------------------------------------------------------
 
   defp finish_entry(_meta, _end_meta, %{cur: nil} = acc), do: acc
@@ -356,6 +374,8 @@ defmodule Ket.Backups.Restore.Loader do
 
   defp finish(%{kind: :object, keep: true, fd: nil}, acc), do: %{acc | objects: acc.objects + 1}
 
+  # sobelow_skip ["Traversal.FileModule"]
+  # reads and removes the temp file begin/2 made
   defp finish(%{kind: :object, keep: true, fd: fd, tmp: tmp, key: key}, acc) do
     :ok = File.close(fd)
 

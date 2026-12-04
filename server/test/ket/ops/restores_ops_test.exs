@@ -62,14 +62,22 @@ defmodule Ket.Ops.RestoresOpsTest do
   defp job(worker),
     do:
       Repo.one!(
-        from(j in Oban.Job, where: j.worker == ^worker, order_by: [desc: j.id], limit: 1, select: j.args)
+        from(j in Oban.Job,
+          where: j.worker == ^worker,
+          order_by: [desc: j.id],
+          limit: 1,
+          select: j.args
+        )
       )
 
-  defp model(c, kind), do: %Actor{kind: kind, id: "key_x", org_id: c.org, on_behalf_of: c.owner.id}
+  defp model(c, kind),
+    do: %Actor{kind: kind, id: "key_x", org_id: c.org, on_behalf_of: c.owner.id}
 
   test "a dry run is queued and followed to ok; get and list show its report", c do
     input = %{"org_id" => c.org, "backup_id" => c.bkp, "mode" => "dry_run"}
-    assert {:ok, %{status: "validating", mode: "dry_run", id: "rst_" <> _ = id}} = Ops.run("restores.create", c.owner, input)
+
+    assert {:ok, %{status: "validating", mode: "dry_run", id: "rst_" <> _ = id}} =
+             Ops.run("restores.create", c.owner, input)
 
     assert :ok = Restore.perform(%Oban.Job{args: job("Ket.Backups.Jobs.Restore")})
 
@@ -77,7 +85,9 @@ defmodule Ket.Ops.RestoresOpsTest do
              Ops.run("restores.get", c.owner, %{"org_id" => c.org, "restore_id" => id})
 
     assert %{"kept" => 1} = report["tables"]["app_db/environments"]
-    assert {:ok, %{restores: [%{id: ^id}]}} = Ops.run("restores.list", c.owner, %{"org_id" => c.org})
+
+    assert {:ok, %{restores: [%{id: ^id}]}} =
+             Ops.run("restores.list", c.owner, %{"org_id" => c.org})
 
     # finished: not cancellable
     assert {:error, %Ket.Error{code: :conflict}} =
@@ -106,7 +116,8 @@ defmodule Ket.Ops.RestoresOpsTest do
     refute Ket.Maintenance.active?()
   end
 
-  test "empty mode needs instance admin; skip_pre_restore needs the typed scope; cancel while queued", c do
+  test "empty mode needs instance admin; skip_pre_restore needs the typed scope; cancel while queued",
+       c do
     assert {:error, %Ket.Error{code: :forbidden}} =
              Ops.run("restores.create", c.padmin, %{
                "org_id" => c.org,
@@ -123,7 +134,8 @@ defmodule Ket.Ops.RestoresOpsTest do
       "skip_pre_restore" => true
     }
 
-    assert {:error, %Ket.Error{code: :invalid_input}} = Ops.run("restores.create", c.owner, replace)
+    assert {:error, %Ket.Error{code: :invalid_input}} =
+             Ops.run("restores.create", c.owner, replace)
 
     assert {:ok, %{id: id, status: "validating"}} =
              Ops.run("restores.create", c.owner, Map.put(replace, "confirm_scope", c.env))
@@ -135,7 +147,8 @@ defmodule Ket.Ops.RestoresOpsTest do
     assert {:ok, %{status: "cancelled"}} =
              Ops.run("restores.cancel", c.owner, %{"org_id" => c.org, "restore_id" => id})
 
-    assert {:error, "restore " <> _} = Restore.perform(%Oban.Job{args: job("Ket.Backups.Jobs.Restore")})
+    assert {:error, "restore " <> _} =
+             Restore.perform(%Oban.Job{args: job("Ket.Backups.Jobs.Restore")})
   end
 
   test "maintenance.set and maintenance.get by a member", c do

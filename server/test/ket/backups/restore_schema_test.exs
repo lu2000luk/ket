@@ -8,10 +8,11 @@ defmodule Ket.Backups.Restore.SchemaTest do
 
   @opts [versions: [10, 20, 30, 40], contract: [30], analytics_version: 5]
 
-  defp header(app, an \ 5), do: %{"schema" => %{"appDb" => to_string(app), "analytics" => an}}
+  defp header(app, an \\ 5), do: %{"schema" => %{"appDb" => to_string(app), "analytics" => an}}
 
   test "same version: load only (migrate_to into a fresh target)" do
-    assert {:ok, %{steps: [%{"step" => "load"}]}} = Schema.plan(header(40), "replace", true, 40, @opts)
+    assert {:ok, %{steps: [%{"step" => "load"}]}} =
+             Schema.plan(header(40), "replace", true, 40, @opts)
 
     assert {:ok, %{steps: [%{"step" => "migrate_to", "version" => 40}, %{"step" => "load"}]}} =
              Schema.plan(header(40), "empty", false, nil, @opts)

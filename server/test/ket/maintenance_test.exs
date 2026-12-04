@@ -48,9 +48,12 @@ defmodule Ket.MaintenanceTest do
 
     assert {:ok, _} = MaintenanceGate.check(req("/i/v1/flags", c.k2))
     assert {:ok, _} = MaintenanceGate.check(conn(:get, "/i/v1/flags?k=" <> c.k2))
-    assert {:error, %{code: :maintenance}} = MaintenanceGate.check(conn(:get, "/i/v1/flags?k=" <> c.k1))
 
-    assert {:error, %Ket.Error{code: :maintenance, details: %{retry_after: 60, reason: "data fix"}}} =
+    assert {:error, %{code: :maintenance}} =
+             MaintenanceGate.check(conn(:get, "/i/v1/flags?k=" <> c.k1))
+
+    assert {:error,
+            %Ket.Error{code: :maintenance, details: %{retry_after: 60, reason: "data fix"}}} =
              Ops.run("environments.get", c.owner, %{"env_id" => c.e1.id})
 
     assert {:ok, _} = Ops.run("environments.get", c.owner, %{"env_id" => c.e2.id})
@@ -65,8 +68,14 @@ defmodule Ket.MaintenanceTest do
     refute Maintenance.active?()
   end
 
-  test "instance maintenance: everything but the API router answers 503; maintenance_ok Ops run", c do
-    assert {:ok, _} = Ops.run("maintenance.set", c.owner, %{"org_id" => c.org.id, "scope" => "instance", "on" => true})
+  test "instance maintenance: everything but the API router answers 503; maintenance_ok Ops run",
+       c do
+    assert {:ok, _} =
+             Ops.run("maintenance.set", c.owner, %{
+               "org_id" => c.org.id,
+               "scope" => "instance",
+               "on" => true
+             })
 
     assert {:error, %{code: :maintenance}} = MaintenanceGate.check(req("/i/v1/flags", c.k2))
     assert {:error, %{code: :maintenance}} = MaintenanceGate.check(conn(:get, "/"))
@@ -81,7 +90,11 @@ defmodule Ket.MaintenanceTest do
     assert {:ok, %{restores: []}} = Ops.run("restores.list", c.owner, %{"org_id" => c.org.id})
 
     assert {:ok, %{instance: nil}} =
-             Ops.run("maintenance.set", c.owner, %{"org_id" => c.org.id, "scope" => "instance", "on" => false})
+             Ops.run("maintenance.set", c.owner, %{
+               "org_id" => c.org.id,
+               "scope" => "instance",
+               "on" => false
+             })
 
     assert {:ok, _} = Ops.run("backups.list", c.owner, %{"org_id" => c.org.id})
   end

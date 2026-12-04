@@ -35,6 +35,7 @@ defmodule Ket.Backups do
       Ket.Maintenance,
       Ket.Migrate.AppDB.Conn,
       Ket.Migrate.AppDB.Copy,
+      Ket.Migrate.AppDB.Values,
       Ket.ObjectStore,
       Ket.Repo,
       Ket.Scripts,
