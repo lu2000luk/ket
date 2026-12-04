@@ -426,7 +426,10 @@ defmodule Ket.Backups.Restore do
 
       not is_binary(scope.org_id) or Filter.raw(scope.org_id) != Filter.raw(org) ->
         {:error,
-         Ket.Error.new(:forbidden, "the backup's scope belongs to another org: needs instance admin")}
+         Ket.Error.new(
+           :forbidden,
+           "the backup's scope belongs to another org: needs instance admin"
+         )}
 
       true ->
         :ok
@@ -683,6 +686,9 @@ defmodule Ket.Backups.Restore do
           Logger.error("restore #{run.id} failed: " <> Exception.message(e))
           {:error, Ket.Error.new(:unavailable, "restore failed: " <> Exception.message(e))}
       end
+
+    with {:error, %Ket.Error{details: d} = e} when not is_map_key(d, :report) <- result,
+         do: audit_failed(run, e)
 
     after_write(result, maintenance, run.p.keep_maintenance)
   end
@@ -1175,8 +1181,6 @@ defmodule Ket.Backups.Restore do
   end
 
   # a write that failed before its report (a crash mid-load included) is still recorded (13 §8.7)
-  defp audit_failed(%{p: %{mode: "dry_run"}}, _e), do: :ok
-
   defp audit_failed(run, e) do
     scope = run.p.scope || %{}
 
@@ -1338,7 +1342,6 @@ defmodule Ket.Backups.Restore do
     })
 
     emit(run, "restore.failed", "failed", report, e.message)
-    if report == nil, do: audit_failed(run, e)
     {:error, e}
   end
 

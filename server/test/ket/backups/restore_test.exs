@@ -345,7 +345,7 @@ defmodule Ket.Backups.RestoreTest do
              )
   end
 
-  test "a replace that stops halfway keeps the env in maintenance; a failed write is audited", c do
+  test "a replace that stops halfway keeps the env in maintenance", c do
     file = backup(c, env_scope(c))
     params = %{mode: "replace", scope: %{kind: :env, env_id: c.e1.id}}
 
@@ -353,9 +353,27 @@ defmodule Ket.Backups.RestoreTest do
              Restore.execute(file, params, analytics: nil, stop_after: 1)
 
     assert Ket.Maintenance.env(c.e1.id) != nil
+  end
 
-    # a write refused after validation (empty where the env exists) leaves a restore.failed entry
-    assert {:error, _} = Restore.execute(file, %{mode: "empty", org_id: c.a.id}, analytics: nil)
+  test "a write that crashes is audited, keeps maintenance on and writes no keyring", c do
+    pw = "correct horse battery staple"
+
+    file =
+      backup(c, env_scope(c), %{
+        "encryption" => "passphrase",
+        "passphrase" => pw,
+        "include" => %{"analytics" => "skip", "keyring" => true}
+      })
+
+    out = Path.join([c.dir, "missing-dir", "keyring.json"])
+    params = %{mode: "replace", scope: %{kind: :env, env_id: c.e1.id}, passphrase: pw}
+
+    assert {:error, %Ket.Error{message: m}} =
+             Restore.execute(file, params, analytics: nil, keyring_out: out)
+
+    assert m =~ "maintenance stays on"
+    assert Ket.Maintenance.env(c.e1.id) != nil
+    refute File.exists?(out)
 
     assert Repo.exists?(
              from(e in Entry, where: e.resource_type == "restore" and e.op == "restore.failed")
