@@ -176,6 +176,9 @@ Scripts add their own spans inside `script.invoke` (at most 16 attributes per sp
 marks the span failed and is rethrown). No capability is needed, and outside a recorded request the calls do nothing:
 
 ```ts
+declare function loadPlan(user: string): Promise<{ tier: string }>;
+declare const user: string, key: string;
+
 const plan = await utils.trace.span("load-plan", () => loadPlan(user), { tier: "pro" });
 utils.trace.event("cache-miss", { key });
 console.log(utils.trace.requestId); // "req_…" on a request, else null
