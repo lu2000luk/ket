@@ -522,7 +522,13 @@ defmodule Ket.Integrations do
            {:ok, inst} <- resolved(i, i.env_id) do
         mask_result(safe(fn -> mod.health(inst, []) end), inst.credentials)
       else
-        {:error, %Error{message: m}} -> {:error, m}
+        # a project-level install with project secret refs is only checkable per env: not a failure
+        {:error, %Error{details: %{reason: "secret"}}}
+        when is_nil(i.env_id) and is_binary(i.project_id) ->
+          :skip
+
+        {:error, %Error{message: m}} ->
+          {:error, m}
       end
 
     record_health(i, result, started)

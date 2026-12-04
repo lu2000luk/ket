@@ -395,6 +395,13 @@ defmodule Ket.IntegrationsTest do
 
       # without an environment a project secret cannot be read
       assert {:error, %{code: :unavailable}} = run(c, "integrations.test", prj(c, %{id: i.id}))
+
+      # ...and the health job skips it instead of counting failures toward `failing`
+      assert {:ok, %{status: "unknown", last_check_at: %DateTime{}}} =
+               run(c, "integrations.check_now", prj(c, %{id: i.id}))
+
+      assert {:ok, %{runs: []}} =
+               run(c, "integration_runs.list", prj(c, %{id: i.id, kind: "health"}))
     end
 
     test "schema validator" do
