@@ -580,6 +580,13 @@ export const OPS = {
   "ops.search": ["GET", "/orgs/{org_id}/ops/search", "Search Ket's tools"],
   "orgs.get": ["GET", "/orgs/{org_id}", "Get an organization"],
   "orgs.update": ["PATCH", "/orgs/{org_id}", "Rename an organization or change its slug"],
+  "otel_logs.search": ["POST", "/environments/{env_id}/otel/logs/search", "Search OpenTelemetry logs"],
+  "otel_metrics.names": ["GET", "/environments/{env_id}/otel/metrics", "List OpenTelemetry metric names"],
+  "otel_metrics.query": ["POST", "/environments/{env_id}/otel/metrics/query", "Query an OpenTelemetry metric as time series"],
+  "otel_settings.get": ["GET", "/environments/{env_id}/otel-settings", "Read an environment's OpenTelemetry (OTLP) receiver settings"],
+  "otel_settings.update": ["PATCH", "/environments/{env_id}/otel-settings", "Change an environment's OpenTelemetry (OTLP) receiver settings"],
+  "otel_traces.get": ["GET", "/environments/{env_id}/otel/traces/{trace_id}", "Get an OpenTelemetry trace with its spans"],
+  "otel_traces.list": ["GET", "/environments/{env_id}/otel/traces", "List OpenTelemetry traces"],
   "ownership_rules.get": ["GET", "/environments/{env_id}/ownership-rules", "Read crash ownership rules"],
   "ownership_rules.update": ["PUT", "/environments/{env_id}/ownership-rules", "Change crash ownership rules"],
   "pii_findings.list": ["GET", "/environments/{env_id}/pii-findings", "List sampled PII findings (the PII review queue)"],
@@ -620,6 +627,9 @@ export const OPS = {
   "proposals.get": ["GET", "/orgs/{org_id}/proposals/{id}", "Get an action proposal"],
   "proposals.list": ["GET", "/orgs/{org_id}/proposals", "List action proposals"],
   "proposals.reject": ["POST", "/orgs/{org_id}/proposals/{id}/reject", "Reject an action proposal"],
+  "proxy_settings.get": ["GET", "/orgs/{org_id}/admin/network", "Trusted proxies, CDN presets and how this request reached Ket"],
+  "proxy_settings.refresh_ranges": ["POST", "/orgs/{org_id}/admin/network/refresh", "Fetch the CDN preset IP ranges now"],
+  "proxy_settings.update": ["PATCH", "/orgs/{org_id}/admin/network", "Change trusted proxies and CDN headers"],
   "registries.archive": ["DELETE", "/projects/{project_id}/registries", "Archive a custom registry entry"],
   "registries.list": ["GET", "/projects/{project_id}/registries", "List a project's registry entries"],
   "registries.upsert": ["PUT", "/projects/{project_id}/registries", "Add or update a registry entry"],
@@ -640,6 +650,16 @@ export const OPS = {
   "reports.list": ["GET", "/environments/{env_id}/reports", "List scheduled reports"],
   "reports.run_now": ["POST", "/environments/{env_id}/reports/{id}/run", "Run a scheduled report now"],
   "reports.update": ["PATCH", "/environments/{env_id}/reports/{id}", "Update a scheduled report"],
+  "request_trace_settings.get": ["GET", "/environments/{env_id}/request-traces/settings", "Get request trace settings"],
+  "request_trace_settings.get_instance": ["GET", "/orgs/{org_id}/admin/request-traces/settings", "Get instance request trace settings"],
+  "request_trace_settings.test": ["POST", "/environments/{env_id}/request-traces/test", "Test a request trace expression"],
+  "request_trace_settings.update": ["PATCH", "/environments/{env_id}/request-traces/settings", "Change request trace settings"],
+  "request_trace_settings.update_instance": ["PATCH", "/orgs/{org_id}/admin/request-traces/settings", "Change instance request trace settings"],
+  "request_trace_settings.variables": ["GET", "/environments/{env_id}/request-traces/variables", "List request trace expression variables"],
+  "request_traces.get": ["GET", "/environments/{env_id}/request-traces/{id}", "Get a request trace"],
+  "request_traces.get_instance": ["GET", "/orgs/{org_id}/admin/request-traces/{id}", "Get an env-less request trace"],
+  "request_traces.list": ["GET", "/environments/{env_id}/request-traces", "List kept request traces"],
+  "request_traces.list_instance": ["GET", "/orgs/{org_id}/admin/request-traces", "List kept env-less request traces"],
   "restores.cancel": ["POST", "/orgs/{org_id}/restores/{restore_id}/cancel", "Cancel a queued restore"],
   "restores.create": ["POST", "/orgs/{org_id}/restores", "Restore a backup (dry run, empty or replace)"],
   "restores.get": ["GET", "/orgs/{org_id}/restores/{restore_id}", "Get a restore"],
@@ -770,4 +790,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;

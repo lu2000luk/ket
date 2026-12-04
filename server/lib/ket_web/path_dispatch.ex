@@ -81,7 +81,8 @@ defmodule KetWeb.PathDispatch do
   @impl true
   def init(opts), do: Keyword.get(opts, :roles) || @roles
 
-  # the client address, scheme and CDN geo of every path (12 §3.2), then the request id and trace; maintenance mode (13 §8.6) before any routing
+  # the client address, scheme and CDN geo of every path (12 §3.2), then the request id and trace, then maintenance
+  # mode (13 §8.6, `KetWeb.MaintenanceGate`; free while nothing is in maintenance) before any routing
   @impl true
   def call(conn, roles) do
     conn = conn |> ClientIP.call([]) |> RequestId.start()
