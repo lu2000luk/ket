@@ -25,6 +25,7 @@ export const otelEn = {
   "otel.truncated": "Showing the first 5,000 spans of this trace.",
   "otel.n_spans": "{n} spans",
   "otel.n_errors": "{n} errors",
+  "otel.n_errors_one": "{n} error",
   "otel.waterfall": "Waterfall",
   "otel.span": "Span",
   "otel.kind": "Kind",

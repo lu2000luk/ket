@@ -75,7 +75,9 @@ function TracePage() {
             {tr.error_count > 0 && (
               <StatusBadge
                 tone="error"
-                label={t("otel.n_errors", { n: formatNumber(tr.error_count) })}
+                label={t(tr.error_count === 1 ? "otel.n_errors_one" : "otel.n_errors", {
+                  n: formatNumber(tr.error_count),
+                })}
               />
             )}
             <span className="tabular-nums">{fmtDuration(tr.duration_ms)}</span>

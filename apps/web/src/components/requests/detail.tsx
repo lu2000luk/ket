@@ -4,7 +4,7 @@
 import { Link } from "@tanstack/react-router";
 import { ClipboardCopy } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { Ago, Mono } from "@/components/ai-obs/parts";
+import { Ago } from "@/components/ai-obs/parts";
 import { useUrlFilter } from "@/components/filter-bar";
 import { HATCH, Waterfall, type WaterfallDecor } from "@/components/otel/waterfall";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
@@ -12,6 +12,7 @@ import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { MenuItem } from "@/components/ui/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { type OpName, useApi, useOpQuery } from "@/lib/api";
@@ -27,7 +28,7 @@ import {
   statusTone,
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
-import { Flamegraph } from "./flamegraph";
+import { cachedStyle, ERROR_FILL, Flamegraph } from "./flamegraph";
 import { FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -50,12 +51,16 @@ function Legend() {
         {t("reqtrace.critical_path")}
       </span>
       <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden className={sw} style={cachedStyle(false)} />
+        {t("reqtrace.cached")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
         <span
           aria-hidden
-          className={sw}
-          style={{ background: "color-mix(in oklch, var(--brand) 38%, var(--card))" }}
+          className={`${sw} ring-1 ring-destructive ring-inset`}
+          style={{ background: ERROR_FILL }}
         />
-        {t("reqtrace.cached")}
+        {t("reqtrace.error")}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span
@@ -201,14 +206,14 @@ export function RequestDetailPage({
       <PageHeader
         breadcrumb={[
           { label: t("reqtrace.title"), href: listHref },
-          { label: tr.request_id.slice(0, 16) },
+          { label: tr.request_id.length > 14 ? `${tr.request_id.slice(0, 12)}…` : tr.request_id },
         ]}
         title={
           <span>
             <span className="text-muted-foreground">{tr.method}</span> {tr.op ?? tr.route}
           </span>
         }
-        description={<Mono>{tr.request_id}</Mono>}
+        description={<CopyValue value={tr.request_id} label={t("reqtrace.request")} />}
         meta={
           <>
             <StatusBadge tone={statusTone(tr.status)} label={String(tr.status)} />
@@ -247,9 +252,11 @@ export function RequestDetailPage({
             <span className="tabular-nums">{tr.post_us > 0 ? fmtUs(tr.post_us) : "—"}</span>
           </Fact>
           <Fact label={t("reqtrace.type")}>{tr.type}</Fact>
-          <Fact label={t("reqtrace.route")}>
-            <span title={tr.route}>{tr.route}</span>
-          </Fact>
+          {tr.op && tr.op !== tr.route && (
+            <Fact label={t("reqtrace.route")}>
+              <span title={tr.route}>{tr.route}</span>
+            </Fact>
+          )}
           <Fact label={t("reqtrace.user")}>
             {tr.user_id ? (
               userHref ? (
@@ -287,7 +294,10 @@ export function RequestDetailPage({
               {tr.error_count > 0 && (
                 <span className="text-destructive-foreground">
                   {" "}
-                  · {t("otel.n_errors", { n: formatNumber(tr.error_count) })}
+                  ·{" "}
+                  {t(tr.error_count === 1 ? "otel.n_errors_one" : "otel.n_errors", {
+                    n: formatNumber(tr.error_count),
+                  })}
                 </span>
               )}
             </span>

@@ -1,5 +1,5 @@
 // The request flamegraph (13 §19): an icicle, root on top, x = time, width = duration. The critical path takes the
-// accent, cached spans a lighter fill with a "cached" tag, work after the response is hatched and sits right of the
+// accent, cached spans a dashed outline with a "cached" tag, work after the response is hatched and sits right of the
 // dashed "response sent" marker, aggregate spans show their count, linked spans a link glyph. A listbox: j/k or the
 // arrows move between spans in tree order, Enter opens the drawer, f fits, z zooms to the selected span (a double
 // click does too).
@@ -14,24 +14,25 @@ import { cn } from "@/lib/utils";
 
 const ROW = 22;
 
-/** The box colors: error, critical path, plain; cached ones mixed toward the surface. */
+/** Shared with the legend: errors a destructive tint, cached spans an outline (dashed) on the card instead of a fill. */
+export const ERROR_FILL = "color-mix(in oklch, var(--destructive) 22%, var(--card))";
+export const cachedStyle = (critical: boolean) => ({
+  backgroundColor: "var(--card)",
+  border: `1px dashed ${critical ? "var(--brand)" : "var(--gray-600)"}`,
+});
+
+/** The box colors: error, critical path, plain; cached ones outlined instead of filled. */
 function boxStyle(s: ReqSpan, critical: boolean) {
   const err = s.status === "error";
-  const base = err
-    ? "color-mix(in oklch, var(--destructive) 22%, var(--card))"
-    : critical
-      ? "var(--brand)"
-      : "var(--gray-400)";
-  const bg =
-    s.cached && !err
-      ? `color-mix(in oklch, ${critical ? "var(--brand)" : "var(--gray-400)"} 38%, var(--card))`
-      : base;
+  const cached = s.cached && !err;
   return {
-    backgroundColor: bg,
+    ...(cached
+      ? cachedStyle(critical)
+      : { backgroundColor: err ? ERROR_FILL : critical ? "var(--brand)" : "var(--gray-400)" }),
     ...(s.phase === "post_response" && { backgroundImage: HATCH }),
     color: err
       ? "var(--destructive-foreground)"
-      : critical && !s.cached
+      : critical && !cached
         ? "var(--brand-foreground)"
         : "var(--foreground)",
   };
@@ -169,8 +170,8 @@ export function Flamegraph({
                 )}
                 style={{
                   top: b.depth * ROW,
-                  left: `min(${b.left}%, calc(100% - 2px))`,
-                  width: `max(calc(${b.width}% - 1px), 2px)`,
+                  left: `min(${b.left}%, calc(100% - 3px))`,
+                  width: `max(calc(${b.width}% - 1px), 3px)`,
                   ...boxStyle(s, on),
                 }}
               >

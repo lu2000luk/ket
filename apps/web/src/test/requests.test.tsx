@@ -147,6 +147,22 @@ describe("request detail", () => {
     expect(r.container.querySelector('[data-link-kind="script_invocation"]')).not.toBeNull();
   });
 
+  it("says '1 error', lists Error in the legend and drops the Route fact the title already shows", async () => {
+    const d = detail() as ReturnType<typeof detail> & {
+      trace: { error_count: number; op: string | null; route: string };
+    };
+    d.trace.error_count = 1;
+    d.trace.op = null;
+    const r = renderRoute(`${BASE}/requests/${d.trace.request_id}`, {
+      api: api({ "request_traces.get": d }),
+    });
+    await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    expect(r.getAllByText(/· 1 error$/).length).toBeGreaterThan(0);
+    expect(r.queryByText(/1 errors/)).toBeNull();
+    expect(r.getAllByText(t("reqtrace.error")).length).toBeGreaterThan(0);
+    expect(r.queryByText(t("reqtrace.route"))).toBeNull();
+  });
+
   it("renders no chips at all when the API resolved no link", async () => {
     const none = detail();
     none.links = [];
@@ -225,8 +241,8 @@ describe("request settings", () => {
     await waitFor(() => expect(JSON.parse(editor.dataset.markers ?? "[]")).toHaveLength(1), {
       timeout: 2000,
     });
-    const saves = r.getAllByRole("button", { name: t("common.save") });
-    expect(saves.at(-1)?.hasAttribute("disabled")).toBe(true);
+    const saveExpr = r.getByRole("button", { name: t("reqtrace.save_expression") });
+    expect(saveExpr.hasAttribute("disabled")).toBe(true);
 
     fireEvent.change(editor, { target: { value: 'request.type == "ai"' } });
     await r.user.click(r.getByRole("button", { name: t("reqtrace.test") }));

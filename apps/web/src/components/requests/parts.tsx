@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Ago } from "@/components/ai-obs/parts";
-import { type Column, DataGrid, type GridPaging, TwoLine } from "@/components/data-grid";
+import { type Column, DataGrid, type GridPaging } from "@/components/data-grid";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -172,19 +172,16 @@ export function RequestsGrid({
     {
       id: "request",
       header: t("reqtrace.request"),
-      title: (r) => `${r.method} ${r.route}`,
+      // the route is the main column; the req_ id lives in the tooltip and on the detail page
+      className: "min-w-70",
+      title: (r) => `${r.method} ${r.route} · ${r.request_id}`,
       cell: (r) => (
-        <TwoLine
-          primary={
-            <span className="flex min-w-0 items-center gap-2">
-              {typeChip(r.type)}
-              <span className="truncate">
-                <span className="text-muted-foreground">{r.method}</span> {r.route}
-              </span>
-            </span>
-          }
-          secondary={<span className="font-mono text-mono">{r.request_id}</span>}
-        />
+        <span className="flex min-w-0 items-center gap-2">
+          {typeChip(r.type)}
+          <span className="truncate">
+            <span className="text-muted-foreground">{r.method}</span> {r.route}
+          </span>
+        </span>
       ),
     },
     {
@@ -197,10 +194,10 @@ export function RequestsGrid({
       id: "duration",
       header: t("reqtrace.duration"),
       numeric: true,
-      className: "w-40",
+      className: "w-32",
       cell: (r) => (
         <span className="inline-flex items-center justify-end gap-2">
-          <span aria-hidden className="h-1.5 w-14 overflow-hidden rounded-full bg-gray-300">
+          <span aria-hidden className="h-1.5 w-10 overflow-hidden rounded-full bg-gray-300">
             <span
               className={cn(
                 "block h-full rounded-full",
@@ -217,13 +214,14 @@ export function RequestsGrid({
       id: "ttfb",
       header: t("reqtrace.ttfb"),
       numeric: true,
-      className: "w-24",
+      // TTFB, Model and Kept-because only where the table has room (no clipped columns at 1024/1280)
+      className: "hidden w-24 2xl:table-cell",
       cell: (r) => fmtUs(r.ttfb_us),
     },
     {
       id: "model",
       header: t("reqtrace.model"),
-      className: "w-36",
+      className: "hidden w-36 2xl:table-cell",
       title: (r) => r.model ?? undefined,
       cell: (r) =>
         r.model ? (
@@ -235,7 +233,7 @@ export function RequestsGrid({
     {
       id: "user",
       header: t("reqtrace.user"),
-      className: "w-40",
+      className: "w-36",
       title: (r) => r.user_id ?? undefined,
       cell: (r) =>
         r.user_id && userHref ? (
@@ -255,7 +253,8 @@ export function RequestsGrid({
     {
       id: "error",
       header: t("reqtrace.error_code"),
-      className: "w-32",
+      // the status badge already flags failures; the code needs the room of a 1280 layout
+      className: "hidden w-32 xl:table-cell",
       title: (r) => r.error_code ?? undefined,
       cell: (r) =>
         r.error_code ? (
@@ -269,7 +268,7 @@ export function RequestsGrid({
     {
       id: "keep",
       header: t("reqtrace.keep_reason"),
-      className: "w-28",
+      className: "hidden w-28 2xl:table-cell",
       cell: (r) => <span className="text-muted-foreground">{keepLabel(r.keep_reason)}</span>,
     },
     {
@@ -283,7 +282,7 @@ export function RequestsGrid({
     {
       id: "time",
       header: t("reqtrace.time"),
-      className: "w-32",
+      className: "w-28",
       cell: (r) => <Ago iso={r.ts} className="text-muted-foreground" />,
     },
   ];
@@ -295,7 +294,6 @@ export function RequestsGrid({
       rows={rows}
       rowKey={(r) => r.request_id}
       loading={loading}
-      lines={2}
       onOpen={(r) => void navigate({ to: hrefOf(r) as "/" })}
       toolbar={toolbar}
       empty={empty}
