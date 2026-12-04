@@ -204,7 +204,7 @@ export function MetricInsightEditor({
         }
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[22.5rem_minmax(0,1fr)]">
         <aside aria-label={t("insights.builder")} className="min-w-0 lg:sticky lg:top-0">
           <Panel className="flex flex-col">
             <Section title={t("otel.metric")}>

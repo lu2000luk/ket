@@ -355,7 +355,7 @@ const series = (
   });
   return {
     series: 0,
-    label: "http.server.request.duration",
+    label: route,
     event: "http.server.request.duration",
     math: "avg",
     breakdown: route,

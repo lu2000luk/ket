@@ -21,7 +21,7 @@ import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
-import { fmtDuration, type TracesPage } from "@/lib/otel";
+import { fillBuckets, fmtDuration, type TracesPage } from "@/lib/otel";
 import { can } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -64,7 +64,7 @@ function TracesIndex() {
   const first = pages.data?.pages[0];
   const rows = pages.data?.pages.flatMap((p) => p.traces);
   const services = first?.services ?? [];
-  const hist = first?.histogram ?? [];
+  const hist = fillBuckets(first?.histogram ?? []);
 
   const filters: FilterDef[] = [
     {

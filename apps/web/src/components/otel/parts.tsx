@@ -33,8 +33,12 @@ type EnvParams = { org: string; project: string; env: string };
 /** `OTEL_EXPORTER_OTLP_ENDPOINT` for this install: the action of the first-run empty states. */
 export function OtlpSnippet() {
   return (
-    <code className="max-w-full break-all rounded-md border bg-muted px-2 py-1 font-mono text-mono">
-      OTEL_EXPORTER_OTLP_ENDPOINT={typeof window === "undefined" ? "" : window.location.origin}/otlp
+    <code className="flex max-w-full flex-col break-all rounded-md border bg-muted px-2 py-1 text-start font-mono text-mono">
+      <span>
+        OTEL_EXPORTER_OTLP_ENDPOINT={typeof window === "undefined" ? "" : window.location.origin}
+        /otlp
+      </span>
+      <span>OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer &lt;key&gt;</span>
     </code>
   );
 }
@@ -204,7 +208,14 @@ export function LogsGrid({
     {
       id: "severity",
       header: t("otel.severity"),
-      cell: (r) => <StatusBadge tone={severityTone(r.severity)} label={r.severity} />,
+      // dot + text: the same bordered badge on every row is noise
+      cell: (r) => (
+        <StatusBadge
+          tone={severityTone(r.severity)}
+          label={r.severity}
+          className="border-0 px-0 font-normal"
+        />
+      ),
       className: "w-24",
     },
     {

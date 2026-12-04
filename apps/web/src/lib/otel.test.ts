@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { fmtDuration, type Span, serviceColors, ticks, waterfall } from "./otel";
+import {
+  fillBuckets,
+  fmtDuration,
+  labelSide,
+  type Span,
+  serviceColors,
+  ticks,
+  waterfall,
+} from "./otel";
 
 const span = (
   span_id: string,
@@ -92,4 +100,29 @@ it("colors services by first appearance", () => {
     ["web", 1],
     ["api", 2],
   ]);
+});
+
+describe("labelSide", () => {
+  it("puts the label after the bar only when it fits there", () => {
+    expect(labelSide(0, 50, 400)).toBe("after");
+    // 70% end fits at 1280 but not in a narrow track
+    expect(labelSide(40, 30, 900)).toBe("after");
+    expect(labelSide(40, 30, 160)).toBe("before");
+    expect(labelSide(0, 100, 400)).toBe("inside");
+  });
+});
+
+describe("fillBuckets", () => {
+  it("fills the empty buckets between the first and last", () => {
+    const b = (min_ms: number, max_ms: number, count: number) => ({ min_ms, max_ms, count });
+    expect(fillBuckets([b(0, 2, 3), b(2, 4, 1), b(32, 64, 2)])).toEqual([
+      b(0, 2, 3),
+      b(2, 4, 1),
+      b(4, 8, 0),
+      b(8, 16, 0),
+      b(16, 32, 0),
+      b(32, 64, 2),
+    ]);
+    expect(fillBuckets([])).toEqual([]);
+  });
 });
