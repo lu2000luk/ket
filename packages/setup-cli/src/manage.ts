@@ -360,7 +360,7 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
   return 0;
 }
 
-const emptyState = (): State => ({
+export const emptyState = (): State => ({
   networks: new Set(),
   volumes: new Set(),
   containers: new Map(),

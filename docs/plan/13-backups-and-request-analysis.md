@@ -419,6 +419,8 @@ URLs: `s3://<bucket>/<prefix>?endpoint=<url>&region=<r>&path_style=1`, `r2://<ac
 
 `ket-setup restore` (11 §12.2): asks for the source (URL or file), credentials and passphrase, then the install questions (prefilled from a `bill.toml` when given), creates the containers with Ket stopped, runs `docker run --rm <image> backup restore … --mode empty` against the new app DB and analytics containers with the secrets volume mounted, and starts Ket. `--bill <file> --from <url>` runs it unattended (secrets still from the secrets volume or prompts, never the bill).
 
+As built (track I, #254): `packages/setup-cli/src/restore.ts`; decisions in 11 §12 (as-built note #254).
+
 ## 10. Ops, permissions, audit
 
 New permission resource `backups` (`read`, `write`, `delete`, `admin`; registered in 01 §4.5). Instance scope always needs `instance:admin` in addition.

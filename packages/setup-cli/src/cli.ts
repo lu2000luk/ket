@@ -5,6 +5,7 @@ import { type Docker, realDocker } from "./docker.ts";
 import { type FileIo, type InstallOpts, install, nodeIo } from "./install.ts";
 import { billInstall, status, uninstall, upgrade } from "./manage.ts";
 import { IMAGE_REPO, VERSION, validName } from "./model.ts";
+import { restore } from "./restore.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
 export const USAGE = `ket-setup ${VERSION}: install Ket on this Docker host
@@ -15,6 +16,9 @@ usage:
   ket-setup upgrade [--version X]    move the install to another image tag
   ket-setup status                   containers, health, image tags, volumes, bill drift
   ket-setup uninstall [--volumes]    remove the install's containers and network (volumes only with --volumes)
+  ket-setup restore [--from <url> | <file>] [--bill <file>]
+                                     fresh install from a backup: the containers are created with Ket stopped,
+                                     ket backup restore --mode empty runs through the image, then Ket starts
 
   status, upgrade and uninstall read ./bill.toml when it exists (or --bill <file>); bill.toml is never deleted.
 
@@ -27,11 +31,17 @@ flags:
   --expert            ask every KET_* setting
   --volumes           uninstall: also delete the volumes (asks to type the install name)
   --images            uninstall: also remove the pulled images
+  --from <url>        restore: s3://, r2://, hf://buckets/… or file:// (or a file path as the argument)
+  --accept-unauthenticated   restore: allow a backup whose header is not authenticated
+  --skip-preverify    restore: no verify pass before writing a remote backup
+
+  restore reads KET_BACKUP_ACCESS_KEY_ID, KET_BACKUP_SECRET_ACCESS_KEY and KET_BACKUP_PASSPHRASE from the
+  environment, else asks; secrets never come from the bill.
   -h, --help          this text
 `;
 
 export interface Args {
-  command: "install" | "upgrade" | "status" | "uninstall" | "help" | "version";
+  command: "install" | "upgrade" | "status" | "uninstall" | "restore" | "help" | "version";
   name?: string;
   tag?: string;
   image?: string;
@@ -41,6 +51,10 @@ export interface Args {
   expert: boolean;
   volumes: boolean;
   images: boolean;
+  /** restore: the source URL or file. */
+  from?: string;
+  acceptUnauthenticated: boolean;
+  skipPreverify: boolean;
 }
 
 export function parseArgs(argv: string[]): Args | string {
@@ -51,6 +65,8 @@ export function parseArgs(argv: string[]): Args | string {
     expert: false,
     volumes: false,
     images: false,
+    acceptUnauthenticated: false,
+    skipPreverify: false,
   };
   const value = (i: number): string | null => {
     const v = argv[i + 1];
@@ -64,26 +80,41 @@ export function parseArgs(argv: string[]): Args | string {
     else if (arg === "--expert") a.expert = true;
     else if (arg === "--volumes") a.volumes = true;
     else if (arg === "--images") a.images = true;
+    else if (arg === "--accept-unauthenticated") a.acceptUnauthenticated = true;
+    else if (arg === "--skip-preverify") a.skipPreverify = true;
     else if (arg === "--version") {
       const v = value(i);
       if (v === null) return { ...a, command: "version" };
       a.tag = v;
       i++;
-    } else if (arg === "--name" || arg === "--image" || arg === "--bill") {
+    } else if (arg === "--name" || arg === "--image" || arg === "--bill" || arg === "--from") {
       const v = value(i);
       if (v === null) return `${arg} needs a value`;
       if (arg === "--name") a.name = v;
       else if (arg === "--image") a.image = v;
-      else a.bill = v;
+      else if (arg === "--from") {
+        if (a.from !== undefined) return "one backup source";
+        a.from = v;
+      } else a.bill = v;
       i++;
     } else if (arg.startsWith("-")) {
       return `unknown flag ${arg}`;
-    } else if (i === 0 && ["install", "upgrade", "status", "uninstall", "help"].includes(arg)) {
+    } else if (
+      i === 0 &&
+      ["install", "upgrade", "status", "uninstall", "restore", "help"].includes(arg)
+    ) {
       a.command = arg as Args["command"];
+    } else if (a.command === "restore" && a.from === undefined) {
+      a.from = arg;
     } else {
       return `unexpected argument ${arg}`;
     }
   }
+  if (
+    a.command !== "restore" &&
+    (a.from !== undefined || a.acceptUnauthenticated || a.skipPreverify)
+  )
+    return "--from, --accept-unauthenticated and --skip-preverify belong to restore";
   if (a.name !== undefined && validName(a.name) !== null) return `--name: ${validName(a.name)}`;
   if (a.tag !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(a.tag))
     return "--version: not an image tag";
@@ -140,6 +171,17 @@ export async function run(
       // --version X with a bill: that tag for this run, the file is left as it is
       const bill = args.tag === undefined ? text : setBillTag(text, args.tag);
       return await billInstall(docker, ui, { ...opts, bill });
+    }
+    if (args.command === "restore") {
+      const text = billPath === null ? undefined : readBill(billPath);
+      return await restore(docker, ui, {
+        ...opts,
+        from: args.from,
+        bill: text === undefined || args.tag === undefined ? text : setBillTag(text, args.tag),
+        env,
+        acceptUnauthenticated: args.acceptUnauthenticated,
+        skipPreverify: args.skipPreverify,
+      });
     }
     if (args.command === "upgrade") {
       return await upgrade(docker, ui, {

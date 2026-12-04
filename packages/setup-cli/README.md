@@ -24,4 +24,6 @@ Commands (from this directory):
 - `src/bill.ts` writes and reads `bill.toml` (11 §12.4; `src/toml.ts` is the TOML subset parser), `src/manage.ts`
   runs an existing install: `--bill` (reconcile), `upgrade`, `status`, `uninstall` (11 §12.5–§12.6).
   `test/fixtures/bill.toml` is the bill the release workflow smokes with `--dry-run`.
+- `src/restore.ts` is `ket-setup restore` (13 §9): header inspect, keys, the install plan up to the databases,
+  `ket backup restore --mode empty` through the image, then the Ket container.
 - `.github/workflows/setup-cli.yml` (manual only) builds and zips the four targets natively per runner.

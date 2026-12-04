@@ -93,6 +93,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_SECRETS_DIR",
         "def": "",
         "help": "a directory of one file per secret var (file name = var name, e.g. KET_SECRET_KEY_BASE), read when the var is unset; fill it with `docker run ... secrets put KET_SECRET_KEY_BASE` (value from stdin)"
+      },
+      {
+        "name": "KET_BACKUP_STAGING_DIR",
+        "def": "/var/lib/ket/backups",
+        "help": "backup staging: staging/download backups and the app DB snapshot copy (default <KET_DATA_DIR>/backups)"
       }
     ]
   },
