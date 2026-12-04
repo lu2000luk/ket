@@ -52,6 +52,26 @@ defmodule Ket.MaintenanceTest do
     assert {:error, %{code: :maintenance}} =
              MaintenanceGate.check(conn(:get, "/i/v1/flags?k=" <> c.k1))
 
+    # the AI proxy's key carriers (Anthropic, Gemini, ?key=, the WebSocket subprotocol)
+    for conn <- [
+          conn(:post, "/ai/v1/messages") |> put_req_header("x-api-key", c.k1),
+          conn(:post, "/ai/v1beta/models") |> put_req_header("x-goog-api-key", c.k1),
+          conn(:post, "/ai/v1beta/models?key=" <> c.k1),
+          conn(:get, "/ai/v1/realtime")
+          |> put_req_header(
+            "sec-websocket-protocol",
+            "realtime, openai-insecure-api-key." <> c.k1
+          )
+        ] do
+      assert {:error, %{code: :maintenance}} = MaintenanceGate.check(conn)
+    end
+
+    assert {:ok, _} =
+             MaintenanceGate.check(
+               conn(:post, "/ai/v1/messages")
+               |> put_req_header("x-api-key", c.k2)
+             )
+
     assert {:error,
             %Ket.Error{code: :maintenance, details: %{retry_after: 60, reason: "data fix"}}} =
              Ops.run("environments.get", c.owner, %{"env_id" => c.e1.id})

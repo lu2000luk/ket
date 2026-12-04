@@ -151,6 +151,51 @@ defmodule Ket.Ops.RestoresOpsTest do
              Restore.perform(%Oban.Job{args: job("Ket.Backups.Jobs.Restore")})
   end
 
+  test "a non-admin's restore without scope stays in its org; endpoint= needs instance admin; resume keeps its mode",
+       c do
+    # an instance backup catalogued under this org: the header's scope is the instance
+    {:ok, inst} =
+      Ops.run("backups.create", c.owner, %{
+        "org_id" => c.org,
+        "scope" => "instance",
+        "include" => %{"analytics" => "skip"},
+        "encryption" => "none"
+      })
+
+    :ok = Create.perform(%Oban.Job{args: job("Ket.Backups.Jobs.Create")})
+
+    # backups:admin without instance:admin (a scoped token)
+    scoped = %{c.owner | scopes: ["backups:admin", "backups:read"]}
+
+    assert {:ok, %{id: id}} =
+             Ops.run("restores.create", scoped, %{
+               "org_id" => c.org,
+               "backup_id" => inst.id,
+               "mode" => "dry_run"
+             })
+
+    assert {:error, "restoring the instance scope" <> _} =
+             Restore.perform(%Oban.Job{args: job("Ket.Backups.Jobs.Restore")})
+
+    assert %{status: "failed"} = Repo.get!(Ket.Backups.RestoreRun, id)
+
+    assert {:error, %Ket.Error{code: :forbidden}} =
+             Ops.run("restores.create", scoped, %{
+               "org_id" => c.org,
+               "url" => "s3://b/k.ketbak?endpoint=http://10.0.0.1:9000",
+               "mode" => "dry_run"
+             })
+
+    # resume with another mode is refused
+    assert {:error, %Ket.Error{code: :invalid_input}} =
+             Ops.run("restores.create", c.owner, %{
+               "org_id" => c.org,
+               "backup_id" => inst.id,
+               "mode" => "replace",
+               "resume_id" => id
+             })
+  end
+
   test "maintenance.set and maintenance.get by a member", c do
     assert {:ok, %{envs: envs}} =
              Ops.run("maintenance.set", c.owner, %{

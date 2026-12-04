@@ -6,8 +6,8 @@ defmodule KetWeb.MaintenanceGate do
     * **Instance maintenance**: `503 maintenance` with `Retry-After: 60` on every path except `/api/v1/*` (the Ops
       router and MCP check each Op: only `maintenance_ok` Ops run; sign-in, `GET /api/v1/instance` and restore
       uploads pass) and `/mcp`.
-    * **Environment maintenance**: a request whose key (Bearer, Basic user, or the `k`/`api_key`/`sentry_key`
-      query parameter) belongs to an environment in maintenance answers 503; environment-scoped Ops answer it in
+    * **Environment maintenance**: a request whose key (Bearer, Basic user, the AI proxy's `x-api-key`,
+      `x-goog-api-key` and WebSocket subprotocol, or the `k`/`api_key`/`sentry_key`/`key` query parameter) belongs to an environment in maintenance answers 503; environment-scoped Ops answer it in
       `Ket.Ops`. Other environments are not touched.
   """
   import Plug.Conn
@@ -54,12 +54,18 @@ defmodule KetWeb.MaintenanceGate do
     case get_req_header(conn, "authorization") do
       ["Bearer " <> t | _] -> t
       ["Basic " <> b64 | _] -> basic_user(b64)
-      _ -> query_key(conn.query_params)
+      _ -> other_key(conn)
     end
   end
 
+  # the AI proxy's carriers (`KetWeb.AI`): Anthropic and Gemini SDK headers, `?key=`, the WebSocket subprotocol
+  defp other_key(conn) do
+    KetWeb.AI.header(conn, "x-api-key") || KetWeb.AI.header(conn, "x-goog-api-key") ||
+      query_key(conn.query_params) || KetWeb.AI.subprotocol_key(conn)
+  end
+
   defp query_key(%Plug.Conn.Unfetched{}), do: nil
-  defp query_key(q), do: q["k"] || q["api_key"] || q["sentry_key"]
+  defp query_key(q), do: q["k"] || q["api_key"] || q["sentry_key"] || q["key"]
 
   defp basic_user(b64) do
     with {:ok, decoded} <- Base.decode64(String.trim_trailing(b64, "="), padding: false),

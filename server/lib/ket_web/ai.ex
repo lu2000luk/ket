@@ -272,8 +272,9 @@ defmodule KetWeb.AI do
     end
   end
 
+  @doc false
   # browsers cannot set headers on a WebSocket: OpenAI's SDKs send the key as a subprotocol
-  defp subprotocol_key(conn) do
+  def subprotocol_key(conn) do
     conn
     |> get_req_header("sec-websocket-protocol")
     |> Enum.flat_map(&String.split(&1, ","))

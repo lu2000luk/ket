@@ -269,11 +269,12 @@ defmodule Ket.Ops.Restores.Create do
              input.mode == "empty" or (scope != nil and scope.kind == :instance)
            ),
          :ok <- confirm_skip(input, scope),
-         {:ok, backup} <- source(target, input),
+         admin? = Ket.Authz.can?(actor, "instance:admin", %{org_id: target.org_id}),
+         {:ok, backup} <- source(target, input, admin?),
          {:ok, row} <-
            Restore.start(
              backup,
-             params(input, scope),
+             Map.put(params(input, scope), "instance_admin", admin?),
              B.actor(actor),
              target.org_id
            ) do
@@ -311,10 +312,19 @@ defmodule Ket.Ops.Restores.Create do
 
   defp confirm_skip(_input, _scope), do: :ok
 
-  defp source(target, %{backup_id: id}) when is_binary(id), do: Ket.Backups.get(target.org_id, id)
-  defp source(_target, %{url: url}) when is_binary(url), do: {:ok, nil}
+  defp source(target, %{backup_id: id}, _admin?) when is_binary(id),
+    do: Ket.Backups.get(target.org_id, id)
 
-  defp source(_target, _input),
+  # the URL is signed with the instance's KET_BACKUP_* credentials: only an instance admin picks the endpoint
+  defp source(_target, %{url: url}, admin?) when is_binary(url) do
+    endpoint? = Map.has_key?(URI.decode_query(URI.parse(url).query || ""), "endpoint")
+
+    if endpoint? and not admin?,
+      do: {:error, Ket.Error.new(:forbidden, "a url with endpoint= needs instance admin")},
+      else: {:ok, nil}
+  end
+
+  defp source(_target, _input, _admin?),
     do: {:error, Ket.Error.new(:invalid_input, "backup_id or url is required")}
 
   defp params(input, scope) do

@@ -325,5 +325,58 @@ defmodule Ket.Backups.RestoreTest do
 
     assert {:error, %Ket.Error{code: :invalid_input}} =
              Restore.execute(file, %{mode: "empty"}, analytics: nil)
+
+    # an org's queued restore without instance admin: the header's scope must be its own org, never the instance
+    assert {:error, %Ket.Error{code: :forbidden}} =
+             Restore.execute(file, %{mode: "dry_run", org_id: c.b.id, instance_admin: false},
+               analytics: nil
+             )
+
+    assert {:ok, _} =
+             Restore.execute(file, %{mode: "dry_run", org_id: c.a.id, instance_admin: false},
+               analytics: nil
+             )
+
+    inst = backup(c, %{kind: :instance})
+
+    assert {:error, %Ket.Error{code: :forbidden}} =
+             Restore.execute(inst, %{mode: "dry_run", org_id: c.a.id, instance_admin: false},
+               analytics: nil
+             )
+  end
+
+  test "a replace that stops halfway keeps the env in maintenance", c do
+    file = backup(c, env_scope(c))
+    params = %{mode: "replace", scope: %{kind: :env, env_id: c.e1.id}}
+
+    assert {:error, %Ket.Error{details: %{stopped: 1}}} =
+             Restore.execute(file, params, analytics: nil, stop_after: 1)
+
+    assert Ket.Maintenance.env(c.e1.id) != nil
+  end
+
+  test "a write that crashes is audited, keeps maintenance on and writes no keyring", c do
+    pw = "correct horse battery staple"
+
+    file =
+      backup(c, env_scope(c), %{
+        "encryption" => "passphrase",
+        "passphrase" => pw,
+        "include" => %{"analytics" => "skip", "keyring" => true}
+      })
+
+    out = Path.join([c.dir, "missing-dir", "keyring.json"])
+    params = %{mode: "replace", scope: %{kind: :env, env_id: c.e1.id}, passphrase: pw}
+
+    assert {:error, %Ket.Error{message: m}} =
+             Restore.execute(file, params, analytics: nil, keyring_out: out)
+
+    assert m =~ "maintenance stays on"
+    assert Ket.Maintenance.env(c.e1.id) != nil
+    refute File.exists?(out)
+
+    assert Repo.exists?(
+             from(e in Entry, where: e.resource_type == "restore" and e.op == "restore.failed")
+           )
   end
 end
