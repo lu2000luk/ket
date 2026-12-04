@@ -291,7 +291,7 @@ function ExpressionSection({
                 loading={save.isPending}
                 onClick={() => save.mutate({ ...scope, expression: draft })}
               >
-                {t("common.save")}
+                {t("reqtrace.save_expression")}
               </Button>
             </>
           )}
