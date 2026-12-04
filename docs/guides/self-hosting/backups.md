@@ -161,6 +161,7 @@ successful run, never after a failed one. Manual runs count only with `retention
 
 | Level | When | Checks | Key |
 |---|---|---|---|
+| `none` | never | no check after upload; the deep check still runs when `deep_cron` is set | no |
 | `header` | after every upload (default) | the stored size, the header bytes and the header MAC | no |
 | `full` | after every upload, when set | also re-reads the body and checks `processedHash` | no |
 | deep | `verify.deep_cron` (weekly by default, the newest backup of each plan) or `backups.verify` with `deep: true` | decrypts and decompresses, checks every chunk, `rawHash`, every entry and the manifest, writes nothing | yes |
@@ -254,8 +255,8 @@ ket backup create --scope instance --to file:///mnt/backups --encrypt keyring+pa
 | Keyring | `KET_ENCRYPTION_KEYS` or `KET_KMS_URI`, as at boot; `--keyring-out <path>` writes the keyring of an `include_keyring` backup |
 
 Other flags: `--json`, `--accept-unauthenticated`, `--skip-preverify`, `--skip-pre-restore`, `--allow-dev-format`
-(development-build files). Exit codes: 0 ok, 2 usage or missing input, 3 verification mismatch, 4 key failure,
-5 version refused.
+(development-build files). Exit codes: 0 ok, 1 any other failure (destination, I/O or permission errors), 2 usage or missing
+input, 3 verification mismatch, 4 key failure, 5 version refused.
 
 ### Into a fresh install with `ket-setup`
 
@@ -287,8 +288,8 @@ A restore leaves maintenance when it finishes unless `keep_maintenance` was set.
 | `backup_format_unknown` | 422 | format version 0, a development-build version, or a header flag this Ket does not know |
 | `backup_critical_unknown` | 422 | the header lists a `critical` field this Ket does not understand |
 | `backup_schema_too_new` | 422 | the backup's app-DB or analytics schema is newer than this Ket's: upgrade Ket |
-| `backup_key_failed` | 422 | no recipient opened the data key (wrong passphrase, missing keyring key or KMS access), or the header MAC failed |
-| `backup_hash_mismatch` | 422 | `processedHash`, `rawHash`, an entry, a chunk tag or the manifest does not match: the file is damaged or was changed |
+| `backup_key_failed` | 422 | no recipient opened the data key (wrong passphrase, missing keyring key or KMS access) |
+| `backup_hash_mismatch` | 422 | the header MAC (or the `auth: none` header checksum), `processedHash`, `rawHash`, an entry, a chunk tag or the manifest does not match: the file is damaged or was changed |
 | `restore_mismatch` | 422 | the restored rows do not match the backup's manifest (CLI exit 3); nothing was rolled back |
 | `maintenance` | 503 | the instance or env is in maintenance mode; retry after `Retry-After` seconds |
 

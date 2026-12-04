@@ -152,8 +152,8 @@ recipient: the test keyring's kid `test`.
 | `backup_format_unknown` | 422 | bad magic or a file shorter than the prefix, version 0 or in the reserved range, an unknown `flags` bit, `region_size` or `header_len` out of bounds |
 | `backup_critical_unknown` | 422 | a `critical` field this reader does not know |
 | `backup_schema_too_new` | 422 | the payload's app-DB or analytics schema is newer than this Ket's |
-| `backup_key_failed` | 422 | no recipient opens the DEK, or the header MAC does not match |
-| `backup_hash_mismatch` | 422 | non-zero header padding, or `processedHash`, a chunk tag, `rawHash`, an entry hash or `manifestHash` differs |
+| `backup_key_failed` | 422 | no recipient opens the DEK |
+| `backup_hash_mismatch` | 422 | the header MAC (or the `auth: none` header checksum) does not match, non-zero header padding, or `processedHash`, a chunk tag, `rawHash`, an entry hash or `manifestHash` differs |
 
 ## Worked example
 
@@ -185,5 +185,5 @@ The body at offset 65536 starts with the first frame, ENTRY_BEGIN of `app_db/pro
 `hf://buckets/…`, `file://`) is read with one ranged GET of the header region. `ket backup verify <file>` checks the
 header and `processedHash`; `--deep` also decrypts and checks every chunk, entry, the manifest and `rawHash`. The
 passphrase comes from `KET_BACKUP_PASSPHRASE` (env or `KET_SECRETS_DIR`) or a hidden prompt. Exit codes: 0 ok,
-2 usage or missing input, 3 verification mismatch, 4 key failure, 5 version refused. `--allow-dev-format` opens
+1 any other failure (destination, I/O or permission errors), 2 usage or missing input, 3 verification mismatch, 4 key failure, 5 version refused. `--allow-dev-format` opens
 reserved-range files written by a development build. The same checks are Ops: `backups.inspect` and `backups.verify`.
