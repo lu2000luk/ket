@@ -361,6 +361,19 @@ defmodule Ket.Backups.Format do
   @spec read_header(source(), keyword) :: {:ok, map()} | {:error, Ket.Error.t()}
   def read_header(src, opts \\ []), do: with_fd(src, &header!(&1, opts))
 
+  @doc """
+  Reads the header and checks its MAC when a key is at hand (the after-upload `header` verification of 13 §7.4,
+  `backups.inspect`); the body is not read, so `src` may be just the header region. Returns the `verify/2` report.
+  Options: `:passphrase`, `:allow_dev_format`.
+  """
+  @spec check_header(source(), keyword) :: {:ok, map()} | {:error, Ket.Error.t()}
+  def check_header(src, opts \\ []) do
+    with_fd(src, fn fd ->
+      info = header!(fd, opts)
+      report(info, authenticate!(info, opts, false), false)
+    end)
+  end
+
   @doc "The header without wrapped keys (what listings and Ops show)."
   @spec public_header(map()) :: map()
   def public_header(%{"encryption" => %{"recipients" => rs} = enc} = header) do

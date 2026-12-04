@@ -33,6 +33,7 @@ defmodule Ket.AlertRules do
     deps: [
       Ket.Alerts,
       Ket.Analytics,
+      Ket.Backups,
       Ket.Error,
       Ket.Health,
       Ket.ID,
@@ -1194,6 +1195,14 @@ defmodule Ket.AlertRules do
       "threshold" => 0,
       "group_by" => ["name"],
       "severity" => "warning"
+    },
+    %{
+      "name" => "Backup stale",
+      "metric" => "backup.age",
+      "op" => ">",
+      "threshold" => 26,
+      "group_by" => ["plan"],
+      "severity" => "error"
     }
   ]
 

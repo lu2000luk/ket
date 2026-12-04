@@ -80,7 +80,8 @@ defmodule Ket.CLI.BackupTest do
 
     {2, _, _} = run(["backup", "verify", Path.join(dir, "missing.ketbak")])
     {2, _, err} = run(["backup", "inspect", "s3://bucket/x.ketbak"])
-    assert err =~ "only local files"
+    # remote URLs are read since #252; without credentials the CLI asks for them
+    assert err =~ "KET_BACKUP_ACCESS_KEY_ID"
     {2, _, _} = run(["backup"])
     {2, _, _} = run(["backup", "verify", "--bogus", flipped])
   end

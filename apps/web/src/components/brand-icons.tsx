@@ -255,6 +255,8 @@ export function kindIcon(value: string): ReactNode {
     http: Globe,
     webhook: Webhook,
     s3: Cloud,
+    r2: Cloud,
+    hf_bucket: Cloud,
     azure: Cloud,
     slack: Hash,
     teams: Users,
