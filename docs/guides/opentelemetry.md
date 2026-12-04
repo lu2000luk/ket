@@ -77,6 +77,24 @@ Each reason is also an ingestion warning (`otel_series_limit`, `otel_invalid_id`
 Overload answers 429 (publishable-key rate limit) or 503 (ingest shedding load) with `Retry-After`; OTLP
 exporters retry both.
 
+## Viewing traces, logs and metrics
+
+- **Traces** (`/traces`, sidebar Reliability): newest first, with the root span, duration, span and error counts and
+  the user. Filter by service, root-span text, errors, user or a duration bucket (click a bar of the duration
+  histogram); the time range and filters live in the URL. Live mode refetches every 5 seconds. A row opens the
+  waterfall: spans in tree order coloured by service, keyboard navigation (arrows or j/k, Left/Right collapse,
+  Enter opens the span drawer with attributes, events, links, resource and the span's logs). The page lists the
+  AI proxy requests and crashes that carry the trace id, and the trace's logs.
+- **Logs** (`/logs`): body text search, minimum severity, service, `key=value` attribute filters, a trace or span
+  (`?trace_id=`, `?span_id=`), the time range and live mode. A row opens the record with its trace link.
+- **Metrics**: Insights → New → OTel metric. Pick a metric, aggregation (avg, sum, min, max, count, last, p50, p90,
+  p99, increase), group by an attribute (or `service.name`), attribute filters, interval and range. Saved metric
+  insights go on dashboards and scheduled reports like any insight.
+- **Users**: the user page has a Traces tab.
+
+The same reads are Ops (REST, MCP, scripts): `otel_traces.list`, `otel_traces.get`, `otel_logs.search`,
+`otel_metrics.names` and `otel_metrics.query`, all with `analytics:read`.
+
 ## Storage, privacy and retention
 
 Data lands in `otel_spans`, `otel_traces` (one row per trace, day and user), `otel_logs` and `otel_metrics` on

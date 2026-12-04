@@ -18,6 +18,7 @@ import { integrationsEn } from "./integrations";
 import { issuesEn } from "./issues";
 import { mcpEn } from "./mcp";
 import { opsAlertsEn } from "./ops-alerts";
+import { otelEn } from "./otel";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
 import { reportsEn } from "./reports";
@@ -32,6 +33,7 @@ import { viewsEn } from "./views";
 import { widgetsEn } from "./widgets";
 
 export const en = {
+  ...otelEn,
   ...widgetsEn,
   ...timeHeatmapEn,
   ...exportUiEn,

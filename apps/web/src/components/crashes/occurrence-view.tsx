@@ -140,6 +140,24 @@ export function occurrenceFacts(
     [t("crashes.sdk"), [p.sdk?.name, p.sdk?.version].filter(Boolean).join(" ")],
     [t("crashes.session"), p.session_id && <Mono>{String(p.session_id)}</Mono>],
     [t("crashes.transaction"), p.transaction && <Mono>{p.transaction}</Mono>],
+    [
+      t("otel.trace_link"),
+      c.trace_id && params.org ? (
+        <Link
+          key="trace"
+          to="/$org/$project/$env/traces/$traceId"
+          params={{
+            org: params.org,
+            project: params.project,
+            env: params.env,
+            traceId: c.trace_id,
+          }}
+          className="font-mono text-mono underline-offset-2 hover:underline"
+        >
+          {c.trace_id}
+        </Link>
+      ) : null,
+    ],
     [t("crashes.ai_conversation"), p.ai?.conversation_id && <Mono>{p.ai.conversation_id}</Mono>],
     [t("crashes.received"), formatDateTime(c.received_at)],
     [
