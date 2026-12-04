@@ -24,7 +24,9 @@ defmodule Ket.Trace do
   `start` and `end` (ns since the root's start), `status` (`:ok | :error`), `message`, `attrs` (string keys),
   `events` (`%{name, at, attrs}`, oldest first).
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [], exports: [Links]
+
+  alias Ket.Trace.Links
 
   @key :ket_trace
   @max_attrs 32
@@ -102,6 +104,7 @@ defmodule Ket.Trace do
       truncated: false,
       env: nil,
       head: nil,
+      capture: %{},
       on_env: meta[:on_env]
     }
 
@@ -249,6 +252,213 @@ defmodule Ket.Trace do
     end)
   end
 
+  @doc """
+  Times `fun` as `n` more occurrences of the aggregate span `name` under the current span (13 §15.3): a batch of
+  events, flags or rows is one aggregate however large.
+  """
+  @spec aggregate_time(String.t(), non_neg_integer(), keyword() | map(), (-> result)) :: result
+        when result: term()
+  def aggregate_time(name, n, attrs \\ [], fun) do
+    if active?() do
+      t0 = System.monotonic_time(:nanosecond)
+      result = fun.()
+      d = System.monotonic_time(:nanosecond) - t0
+      aggregate(name, n, d, d, attrs)
+      result
+    else
+      fun.()
+    end
+  end
+
+  @doc """
+  Links the current span to the subsystem record its work produced or used (13 §15.5): `ket.link.kind`,
+  `ket.link.id` and, with `parent:`, `ket.link.parent`. `kind` must be in `Ket.Trace.Links` (an unknown kind
+  raises, so a new link without its registry entry fails its tests).
+  """
+  @spec link(String.t(), String.t(), keyword()) :: :ok
+  def link(kind, id, opts \\ []) do
+    Links.check!(kind)
+
+    attrs = %{"ket.link.kind" => kind, "ket.link.id" => to_string(id)}
+    attrs = if p = opts[:parent], do: Map.put(attrs, "ket.link.parent", to_string(p)), else: attrs
+    set(attrs)
+  end
+
+  @doc """
+  Links the current (aggregate) span to several records of one kind: `ket.link.ids` (at most 16 `kind:id`
+  strings), then `ket.link.more` = how many were left out (13 §15.5).
+  """
+  @spec link_ids(String.t(), [String.t()]) :: :ok
+  def link_ids(_kind, []), do: :ok
+
+  def link_ids(kind, ids) do
+    Links.check!(kind)
+    {shown, rest} = ids |> Enum.map(&to_string/1) |> Enum.uniq() |> Enum.split(16)
+    attrs = %{"ket.link.kind" => kind, "ket.link.ids" => Enum.map(shown, &(kind <> ":" <> &1))}
+    set(if rest == [], do: attrs, else: Map.put(attrs, "ket.link.more", length(rest)))
+  end
+
+  # the trace header's links (13 §17.1 `request_traces.links`): every linked record once, at most 32
+  defp links(spans) do
+    spans
+    |> Enum.flat_map(fn
+      %{attrs: %{"ket.link.kind" => k, "ket.link.id" => id}} -> [k <> ":" <> id]
+      %{attrs: %{"ket.link.ids" => ids}} when is_list(ids) -> ids
+      _ -> []
+    end)
+    |> Enum.uniq()
+    |> Enum.take(32)
+  end
+
+  @doc """
+  Adds a span that already ended: `start_ns` and `end_ns` are offsets from the root's start (`offset/0`). For work
+  timed elsewhere: an app-DB query from its telemetry, the shim's bridge and script spans (03 §14.2). Opts: `kind`,
+  `parent` (default the current span), `events`; an `error` attribute marks it failed. Returns its id (nil when not
+  recording).
+  """
+  @spec record(String.t(), integer(), integer(), keyword() | map(), keyword()) :: binary() | nil
+  def record(name, start_ns, end_ns, attrs \\ %{}, opts \\ []) do
+    case Process.get(@key) do
+      %{recording: :full} = t ->
+        {error, attrs} = attrs |> clean() |> Map.pop("error")
+        start_ns = max(start_ns, 0)
+
+        s = %{
+          id: :crypto.strong_rand_bytes(8),
+          parent: opts[:parent] || parent(t),
+          name: name,
+          kind: opts[:kind] || :internal,
+          start: start_ns,
+          end: max(end_ns, start_ns),
+          status: if(error, do: :error, else: :ok),
+          message: error && cut(to_string(error)),
+          attrs: %{},
+          events: opts |> Keyword.get(:events, []) |> Enum.take(@max_events)
+        }
+
+        {s, t} = put_attrs(s, t, phase_attr(attrs, t))
+        Process.put(@key, add_finished(s, t))
+        s.id
+
+      _ ->
+        nil
+    end
+  end
+
+  @doc "Nanoseconds since the root's start while this process records (for `record/5`), else nil."
+  @spec offset() :: non_neg_integer() | nil
+  def offset do
+    case Process.get(@key) do
+      %{recording: :full} = t -> now(t)
+      _ -> nil
+    end
+  end
+
+  @doc """
+  The W3C `traceparent` for an outbound call made now (13 §12.2): the request's trace id and the current span,
+  flag `01` while recorded; nil without a trace in this process.
+  """
+  @spec traceparent() :: String.t() | nil
+  def traceparent do
+    case Process.get(@key) do
+      %{recording: r, trace_id: <<_::128>> = tid} = t when r in [:full, :partial] ->
+        span = if r == :full, do: parent(t), else: t.root_id
+        flags = if r == :full, do: "01", else: "00"
+
+        "00-" <>
+          Base.encode16(tid, case: :lower) <>
+          "-" <> Base.encode16(span, case: :lower) <> "-" <> flags
+
+      _ ->
+        nil
+    end
+  end
+
+  @doc """
+  The env's span detail switches (13 §16.1 `capture`: `db_statements`, `script_logs`), set by the head decision;
+  `capture?/1` reads one (on unless switched off).
+  """
+  @spec capture(map()) :: :ok
+  def capture(c) when is_map(c),
+    do: update_any(&Map.put(&1, :capture, Map.new(c, fn {k, v} -> {to_string(k), v} end)))
+
+  @spec capture?(String.t()) :: boolean()
+  def capture?(name) do
+    case Process.get(@key) do
+      %{capture: c} -> Map.get(c, name) != false
+      _ -> true
+    end
+  end
+
+  @doc """
+  The app-DB query handler (Ecto telemetry, attached by `Ket.Traces`): a `db.query` client span per query run in a
+  recording request process, with the statement template (bound values are parameters, never in the text) when
+  `capture.db_statements` is on (13 §15.2, §20.1).
+  """
+  @spec handle_query(list(), map(), map(), term()) :: :ok
+  def handle_query(_event, measurements, metadata, _config) do
+    case Process.get(@key) do
+      %{recording: :full} = t ->
+        total = System.convert_time_unit(measurements[:total_time] || 0, :native, :nanosecond)
+        at = now(t)
+
+        attrs =
+          %{
+            "db.system.name" => db_system(metadata[:repo]),
+            "db.collection.name" => metadata[:source]
+          }
+          |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+        attrs =
+          if capture?("db_statements") and is_binary(metadata[:query]),
+            do: Map.put(attrs, "db.query.text", metadata[:query]),
+            else: attrs
+
+        record("db.query", at - total, at, attrs, kind: :client)
+        :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp db_system(repo) when is_atom(repo) and repo != nil do
+    if repo |> Atom.to_string() |> String.ends_with?(".PG"), do: "postgresql", else: "sqlite"
+  end
+
+  defp db_system(_), do: nil
+
+  @doc """
+  Notes that the cache `name` answered (13 §16.2 `cache.hits`: `flags_snapshot`, `kex`, `vault`, `bundle`,
+  `ai_response`, `shard_profile`); the current span is marked `ket.cached`.
+  """
+  @spec cache_hit(String.t()) :: :ok
+  def cache_hit(name) do
+    case Process.get(@key) do
+      %{vars: vars} = t ->
+        hits = Map.get(vars, "cache.hits", [])
+        hits = if name in hits, do: hits, else: hits ++ [name]
+        Process.put(@key, %{t | vars: Map.put(vars, "cache.hits", hits)})
+        cached()
+
+      _ ->
+        :ok
+    end
+  end
+
+  @doc "Updates decision variable `name` with `fun` (`default` when unset), like `Map.update/4`."
+  @spec var_update(String.t(), term(), (term() -> term())) :: :ok
+  def var_update(name, default, fun) do
+    case Process.get(@key) do
+      %{vars: vars} = t ->
+        Process.put(@key, %{t | vars: Map.update(vars, name, default, fun)})
+        :ok
+
+      _ ->
+        :ok
+    end
+  end
+
   @doc ~s|Sets one decision variable (13 §16.2), e.g. `var("request.route", "/f/v1/evaluate")`.|
   @spec var(String.t(), term()) :: :ok
   def var(name, value), do: vars(%{name => value})
@@ -379,12 +589,16 @@ defmodule Ket.Trace do
     end
   end
 
-  @doc "A handle for `child/2` in another process (nil when not recording)."
-  @spec ctx() :: ctx() | nil
-  def ctx do
+  @doc """
+  A handle for `child/2` in another process (nil when not recording). `wait: false` for work that is done before
+  this request ends (a bridge call answered within the invocation): `finish/0` takes its spans when they are there
+  but does not wait for them.
+  """
+  @spec ctx(keyword()) :: ctx() | nil
+  def ctx(opts \\ []) do
     case Process.get(@key) do
       %{recording: :full} = t ->
-        Process.put(@key, %{t | pending: t.pending + 1})
+        if opts[:wait] != false, do: Process.put(@key, %{t | pending: t.pending + 1})
         {self(), t.ref, parent(t), t.t0}
 
       _ ->
@@ -441,7 +655,8 @@ defmodule Ket.Trace do
   open spans and the root, and clears the process dictionary. Returns the finished trace or nil:
   `trace_id`, `root_span_id`, `parent_span_id`, `tracestate`, `request_id`, `start_unix_ns`, `duration_ns`,
   `ttfb_ns` and `response_end_ns` (nil when not noted), `recording` and `head` (the reason a head decision
-  stopped it), `env_id`, `spans` (root first), `vars`, `span_count`, `error_count`, `dropped`, `late`, `truncated`.
+  stopped it), `env_id`, `spans` (root first), `vars`, `links` (≤ 32 `kind:id` strings of the spans' `ket.link.*`,
+  13 §15.5), `span_count`, `error_count`, `dropped`, `late`, `truncated`.
   """
   @spec finish() :: map() | nil
   def finish do
@@ -479,6 +694,7 @@ defmodule Ket.Trace do
       spans: spans,
       vars: t.vars,
       env_id: t.env,
+      links: links(spans),
       span_count: length(spans),
       error_count: errors,
       dropped: t.dropped,
@@ -649,10 +865,10 @@ defmodule Ket.Trace do
 
   defp close(t, _, _, _), do: t
 
-  defp add_agg(t, key, n, total, max_ns, at, attrs) do
+  defp add_agg(t, key, n, total, max_ns, at, more) do
     case t.aggs do
       %{^key => a} ->
-        attrs = a.attrs
+        attrs = sum_bytes(a.attrs, clean(more))
 
         a = %{
           a
@@ -686,7 +902,7 @@ defmodule Ket.Trace do
           events: []
         }
 
-        {a, t} = put_attrs(a, t, attrs)
+        {a, t} = put_attrs(a, t, phase_attr(more, t))
 
         a = %{
           a
@@ -699,6 +915,14 @@ defmodule Ket.Trace do
         }
 
         %{t | aggs: Map.put(t.aggs, key, a), truncated: t.truncated or overflow?(t)}
+    end
+  end
+
+  # `ket.bytes` of an aggregate adds up over its occurrences (stream chunk bytes)
+  defp sum_bytes(attrs, more) do
+    case more do
+      %{"ket.bytes" => b} when is_integer(b) -> Map.update(attrs, "ket.bytes", b, &(&1 + b))
+      _ -> attrs
     end
   end
 

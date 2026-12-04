@@ -83,11 +83,15 @@ defmodule KetWeb.Git do
 
     with {:header, true} <- {:header, header != nil},
          {:auth, %{} = org} <- {:auth, Git.lookup_org(org_slug)},
-         {:auth, {:ok, actor}} <- {:auth, Auth.authenticate(header, org, ip(conn))},
+         {:auth, {:ok, actor}} <-
+           {:auth, Ket.Trace.span("git.auth", fn -> Auth.authenticate(header, org, ip(conn)) end)},
          {:repo, {:ok, _org, project}} <- {:repo, Git.lookup(org_slug, slug)},
          {:perm, true} <- {:perm, allowed?(service, actor, project)} do
       actor = %{actor | request_id: request_id(conn)}
-      fun.(conn, %{actor: actor, project: project, repo: GitDeploy.repo(project.id)})
+      # 13 §15.2 `git.upload_pack` / `git.receive_pack` (the deploy gates inside it)
+      name = "git." <> (service |> String.replace_prefix("git-", "") |> String.replace("-", "_"))
+      repo = %{actor: actor, project: project, repo: GitDeploy.repo(project.id)}
+      Ket.Trace.span(name, fn -> fun.(conn, repo) end)
     else
       {:header, false} ->
         challenge(conn, "authentication required\n")

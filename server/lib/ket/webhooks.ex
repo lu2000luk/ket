@@ -43,7 +43,16 @@ defmodule Ket.Webhooks do
   for 24 h.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [
+      Ket.Actor,
+      Ket.Egress,
+      Ket.Error,
+      Ket.ID,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Trace,
+      Ket.Types.JSON
+    ],
     exports: [Delivery, Endpoint, Incoming, IncomingDelivery, Maintenance, Verify]
 
   import Ecto.Query, only: [from: 2]
@@ -1166,7 +1175,9 @@ defmodule Ket.Webhooks do
       object: object,
       event_id: Ecto.UUID.generate(),
       created_at: DateTime.utc_now(),
-      coalesce: opts[:coalesce]
+      coalesce: opts[:coalesce],
+      # the request whose change this is: its deliveries point back at its trace (13 §15.5)
+      request_id: Ket.Trace.request_id()
     }
 
     args = if opts[:dedupe], do: Map.put(args, :dedupe, opts[:dedupe]), else: args
@@ -1187,7 +1198,10 @@ defmodule Ket.Webhooks do
           Dispatch.new(args)
       end
 
-    {:ok, _} = Oban.insert(job)
+    {:ok, job} = Oban.insert(job)
+
+    # 13 §15.5 `job`: the dispatch job this request enqueued (a coalesced or deduped insert names the kept one)
+    if is_integer(job.id), do: Ket.Trace.link("job", Integer.to_string(job.id))
     :ok
   end
 
@@ -1237,9 +1251,10 @@ defmodule Ket.Webhooks do
 
   @doc false
   # one delivery row and its Deliver job; nothing when this event already has a delivery to the endpoint
-  def create_delivery(%Endpoint{} = e, event_id, type, envelope) do
+  def create_delivery(%Endpoint{} = e, event_id, type, envelope, request_id \\ nil) do
     id = Ket.ID.generate("wdl")
     now = DateTime.utc_now()
+    request_id = request_id || Ket.Trace.request_id()
 
     row = %{
       id: id,
@@ -1249,6 +1264,7 @@ defmodule Ket.Webhooks do
       body: Jason.encode!(Map.put(envelope, :id, id)),
       status: :pending,
       attempts: 0,
+      request_id: request_id,
       inserted_at: now,
       updated_at: now
     }
@@ -1259,6 +1275,9 @@ defmodule Ket.Webhooks do
          ) do
       {1, _} ->
         {:ok, _} = Oban.insert(Deliver.new(%{delivery_id: id}))
+
+        # 13 §15.5 `webhook_delivery`: a delivery made while a request runs (a test send, a redelivery)
+        Ket.Trace.link("webhook_delivery", id, parent: e.id)
         {:ok, id}
 
       {0, _} ->

@@ -24,7 +24,7 @@ defmodule Ket.MCP do
   `listChanged` is false), no tasks extension and no MCP Apps `ui://` views yet.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Authz, Ket.Docs, Ket.Error, Ket.Ops, Ket.Tenancy],
+    deps: [Ket.Actor, Ket.Authz, Ket.Docs, Ket.Error, Ket.Ops, Ket.Tenancy, Ket.Trace],
     exports: [RequestState, Session]
 
   alias Ket.{Actor, Error}
@@ -235,7 +235,8 @@ defmodule Ket.MCP do
 
     with {:ok, _tool, op} <- callable(name, ctx),
          true <- is_map(args) || {:error, -32_602, "arguments must be an object", nil} do
-      call_tool(op, args, params, ctx)
+      # 13 §15.2 `mcp.call <tool>`: the Op's own spans inside it
+      Ket.Trace.span("mcp.call " <> name, fn -> call_tool(op, args, params, ctx) end)
     end
   end
 

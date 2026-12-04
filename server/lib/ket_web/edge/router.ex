@@ -147,7 +147,9 @@ defmodule KetWeb.Edge.Router do
 
     with {:ok, auth} <- Ingest.early_auth(token, endpoint, client_ip(conn)),
          {conn, after_ack} <- Inflight.run(fn -> do_ingest(conn, endpoint, token, auth) end) do
-      after_ack.()
+      # the answer is out: identity, the live tail and the rest of the fan-out are post-response work (13 §15.4)
+      Ket.Trace.phase(:post_response)
+      Ket.Trace.span("ingest.fan_out", after_ack)
       conn
     else
       :full ->
@@ -164,8 +166,11 @@ defmodule KetWeb.Edge.Router do
   # Bandit's read_timeout is per receive; this bounds the whole body (a content-length body already needs each
   # 256 KiB read within 5 s, so 20 s rejects nothing that would otherwise pass)
   defp do_ingest(conn, endpoint, token, auth) do
-    case Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) do
+    read = fn -> Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) end
+
+    case Ket.Trace.span("ingest.read", read) do
       {:ok, body, conn} ->
+        Ket.Trace.var("request.bytes_in", byte_size(body))
         conn |> request(endpoint, body, token, auth) |> Ingest.ingest() |> respond(conn)
 
       {:error, %Error{} = e, conn} ->

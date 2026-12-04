@@ -15,6 +15,8 @@ defmodule Ket.Webhooks.Delivery do
     field :response_body, :string
     field :error, :string
     field :last_attempt_at, :utc_datetime_usec
+    # the request whose change caused the event (13 §15.5 reverse link)
+    field :request_id, :string
     timestamps()
   end
 end

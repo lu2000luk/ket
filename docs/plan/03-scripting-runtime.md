@@ -1983,6 +1983,17 @@ declare global {
     // ───────── smartDecide ─────────
     interface DecideBase { input?: string | ReadonlyArray<AiMessage> /* default: current AI request's last user message */; instructions?: string; timeoutMs?: number; cacheTtlMs?: number }
 
+    // ───────── utils.trace (13 §23) ─────────
+    type TraceAttrs = Record<string, string | number | boolean>;
+    interface TraceUtils {
+      /** Times `fn` as a child span of the current hook invocation; attributes ≤ 16, values ≤ 1 KiB. */
+      span<T>(name: string, fn: () => T | Promise<T>, attrs?: TraceAttrs): Promise<T>;
+      /** Adds an event (a log point) to the current span. */
+      event(name: string, attrs?: TraceAttrs): void;
+      /** The request id (`req_…`) when the hook runs on a request, else null. */
+      readonly requestId: string | null;
+    }
+
     // ───────── utils ─────────
     interface Utils {
       now(): EpochMs;                    // coarse: advances on I/O
@@ -2024,6 +2035,8 @@ declare global {
       ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };
       /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */
       scratchpad: ScratchpadUtils;
+      /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */
+      trace: TraceUtils;
     }
 
     // ───────── scratchpad (§22) ─────────

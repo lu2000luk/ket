@@ -206,10 +206,14 @@ defmodule KetWeb.AI do
   defp gemini_action(_model, _action, _q),
     do: {:error, :gm_gen, Error.new(:not_found, "no such route")}
 
+  # 13 §15.1: `ai.auth` (key and vk origin), then the handler as `ai.handle`, linked to its AI request record
   defp with_auth(conn, format, rid, fun) do
-    with {:ok, auth} <- authenticate(conn),
+    with {:ok, auth} <- Ket.Trace.span("ai.auth", fn -> authenticate(conn) end),
          {:ok, conn, auth} <- browser(conn, auth) do
-      fun.(conn, auth)
+      Ket.Trace.span("ai.handle", fn ->
+        Ket.Trace.link("ai_request", rid)
+        fun.(conn, auth)
+      end)
     else
       {:error, e} -> error(conn, format, e, rid)
     end

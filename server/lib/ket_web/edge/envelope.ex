@@ -74,7 +74,7 @@ defmodule KetWeb.Edge.Envelope do
         # the parser stopped early (framing lost, item cap): the unread rest of the body ends the connection
         conn = if received.drained?, do: conn, else: put_resp_header(conn, "connection", "close")
 
-        case Crashes.accept(received) do
+        case accept(received) do
           {:ok, response} -> json(conn, 200, body(kind, response))
           {:error, e} -> problem(conn, e)
         end
@@ -83,6 +83,17 @@ defmodule KetWeb.Edge.Envelope do
         close(conn, e)
     end
   end
+
+  defp accept(received),
+    do: Ket.Trace.span("crashes.accept", fn -> Crashes.accept(received) |> trace_crash() end)
+
+  # 13 §15.5 `crash`: the occurrence this envelope stored
+  defp trace_crash({:ok, %{id: id}} = ok) when is_binary(id) do
+    Ket.Trace.link("crash", id)
+    ok
+  end
+
+  defp trace_crash(other), do: other
 
   defp read(conn) do
     case read_body(conn, @read_opts) do

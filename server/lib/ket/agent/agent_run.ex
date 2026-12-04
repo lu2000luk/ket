@@ -37,6 +37,8 @@ defmodule Ket.Agent.AgentRun do
     field :pending, Ket.Types.JSON
     field :error, Ket.Types.JSON
     field :completed_at, :utc_datetime_usec
+    # the request that started the run (13 §15.5 reverse link)
+    field :request_id, :string
     timestamps()
   end
 

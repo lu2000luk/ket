@@ -14,7 +14,7 @@ defmodule Ket.Analytics do
   `Ket.Analytics.Capabilities` says what the backend can do. Code branches on capabilities, never on `name/0`.
   """
   use Boundary,
-    deps: [Ket.CH, Ket.Cluster, Ket.Config, Ket.Error, Ket.Repo],
+    deps: [Ket.CH, Ket.Cluster, Ket.Config, Ket.Error, Ket.Repo, Ket.Trace],
     exports: [
       Backend,
       Capabilities,
@@ -259,7 +259,27 @@ defmodule Ket.Analytics do
 
   @doc "Runs one statement. Options: `:conn` (default `:read`), `:settings`, `:timeout`, backend options."
   @spec query(Ket.Analytics.Backend.stmt(), keyword) :: {:ok, Result.t()} | {:error, term}
-  def query(stmt, opts \\ []), do: backend().query(stmt, opts)
+  def query(stmt, opts \\ []) do
+    # 13 §15.2 `analytics.query`: a client span with the backend and the ClickHouse query id when one is set
+    span = Ket.Trace.start_span("analytics.query", query_attrs(opts), :client)
+    result = backend().query(stmt, opts)
+    Ket.Trace.end_span(span, if(match?({:ok, _}, result), do: [], else: [error: "query failed"]))
+    result
+  end
+
+  defp query_attrs(opts) do
+    query_id = opts |> Keyword.get(:settings, []) |> settings_query_id()
+
+    %{"db.system.name" => backend_name(), "ket.query_id" => query_id}
+    |> Map.reject(fn {_, v} -> is_nil(v) end)
+  end
+
+  defp settings_query_id(settings) when is_list(settings) or is_map(settings),
+    do: settings[:query_id]
+
+  defp settings_query_id(_), do: nil
+
+  defp backend_name, do: backend() |> Module.split() |> List.last() |> String.downcase()
 
   @doc "Like `query/2`, raising the error."
   @spec query!(Ket.Analytics.Backend.stmt(), keyword) :: Result.t()
