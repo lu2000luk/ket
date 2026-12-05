@@ -57,7 +57,8 @@ export function parseSource(raw: string, cwd: string): Source | string {
   // file:///C:/x → C:/x
   if (/^\/[A-Za-z]:[\\/]/.test(path)) path = path.slice(1);
   if (path === "") return "a file path or URL";
-  if (!isAbsolute(path)) path = resolve(cwd, path);
+  // a drive path is absolute on every host OS (node's isAbsolute only knows it on Windows)
+  if (!isAbsolute(path) && !/^[A-Za-z]:[\\/]/.test(path)) path = resolve(cwd, path);
   const bad = validAbsPath(path);
   return bad === null ? { kind: "file", path } : bad;
 }
