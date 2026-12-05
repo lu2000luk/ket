@@ -1516,6 +1516,29 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.DeployResult",
         "x-validate": null
       },
+      "AdSpendSourcesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AdSpendSource"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.List.Output",
+        "x-validate": null
+      },
       "AiSatisfactionSummaryOutput": {
         "properties": {
           "from": {
@@ -2132,6 +2155,26 @@
         "title": "ApprovalRequestsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ApprovalRequests.List.Output",
+        "x-validate": null
+      },
+      "IntegrationsOauthFinishOutput": {
+        "properties": {
+          "integration_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token_expires_at": {
+            "description": "when the stored token lapses (Meta long-lived tokens; refreshed daily in their last 7 days)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsOauthFinishOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.OauthFinish.Output",
         "x-validate": null
       },
       "KeysCheckOutput": {
@@ -8015,6 +8058,31 @@
         "x-struct": "Elixir.Ket.Ops.Registries.List.Output",
         "x-validate": null
       },
+      "IntegrationsOauthStartOutput": {
+        "properties": {
+          "integration_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "signed, valid 15 minutes; pass it to integrations.oauth_finish",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the vendor's authorization page to open",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsOauthStartOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.OauthStart.Output",
+        "x-validate": null
+      },
       "ExperimentMetric": {
         "properties": {
           "created_at": {
@@ -11869,6 +11937,235 @@
         "title": "AiDecideRunOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Decide.Run.Output",
+        "x-validate": null
+      },
+      "AdSpendSource": {
+        "description": "a spend source (`ads_`); script_state is never returned",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_script_state": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_sync_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "level": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "new",
+              "ok",
+              "degraded",
+              "failing"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "api_version_sunset": {
+            "description": "known sunset date of the pin",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_synced_day": {
+            "description": "newest day written (YYYY-MM-DD)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_sync_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status_reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "restatement_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_success_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platform": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "column_map": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule_hours": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "template": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "accounts": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_run": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdSpendRun"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "api_version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "integration",
+              "upload",
+              "sheet",
+              "object_store",
+              "table",
+              "script"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`ads_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "conversions": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "failures": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "freshness_hours": {
+            "description": "hours since the last successful write",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "job": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSource",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.SourceView",
         "x-validate": null
       },
       "AuditListOutput": {
@@ -16099,6 +16396,29 @@
         "x-struct": "Elixir.Ket.Query.Ast.TimeHeatmap",
         "x-validate": null
       },
+      "AdSpendDeleteRangeOutput": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendDeleteRangeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.DeleteRange.Output",
+        "x-validate": null
+      },
       "MembersListOutput": {
         "properties": {
           "members": {
@@ -16444,6 +16764,26 @@
         "title": "ExportsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.List.Output",
+        "x-validate": null
+      },
+      "AdSpendQueryOutput": {
+        "properties": {
+          "rows": {
+            "description": "one per group: the group_by columns, spend and platform_conversion_value (reporting currency, major units and *_reporting_micros), impressions, clicks, platform_conversions",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.Query.Output",
         "x-validate": null
       },
       "OtelLogsSearchOutput": {
@@ -20052,6 +20392,100 @@
         "x-struct": "Elixir.Ket.Ops.Computed.Entry",
         "x-validate": null
       },
+      "AdSpendRun": {
+        "description": "a run of a spend source (`isr_`)",
+        "properties": {
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cursor": {
+            "additionalProperties": true,
+            "description": "backfill: next window start",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`isr_` run id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "job_id": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "sync",
+              "backfill",
+              "upload",
+              "repin",
+              "recompute_fx"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stats": {
+            "additionalProperties": true,
+            "description": "rows read, written and rejected, errors (upload: file lines), calls, rate-limit waits, window",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "ok",
+              "partial",
+              "error",
+              "cancelled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendRun",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.RunView",
+        "x-validate": null
+      },
       "AiVirtualKeysCreateOutput": {
         "properties": {
           "token": {
@@ -21725,6 +22159,25 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.OccurrenceDetail",
         "x-validate": null
       },
+      "AdSpendSourcesStateOutput": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "the JSON value, null when unset",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesStateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.GetState.Output",
+        "x-validate": null
+      },
       "RegistryEntry": {
         "properties": {
           "archived_at": {
@@ -22632,6 +23085,64 @@
         "title": "InstanceAnalyticsInfoOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Admin.AnalyticsInfo.Output",
+        "x-validate": null
+      },
+      "AdSpendSourcesVersionsOutput": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "properties": {
+                "default": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "versions": {
+                  "items": {
+                    "properties": {
+                      "sunset": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "version": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warn_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesVersionsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Versions.Output",
         "x-validate": null
       },
       "ExportDestinationsTestOutput": {
@@ -30684,6 +31195,29 @@
         "x-struct": "Elixir.Ket.Ops.GitRemotes.Remote",
         "x-validate": null
       },
+      "AdSpendSourcesRunsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/AdSpendRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesRunsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Runs.Output",
+        "x-validate": null
+      },
       "RequestTraceSettingsTestOutput": {
         "properties": {
           "error": {
@@ -31739,6 +32273,26 @@
         "title": "FlagsUploadTargetsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.UploadTargets.Output",
+        "x-validate": null
+      },
+      "AdSpendSourcesRepinOutput": {
+        "properties": {
+          "repinned": {
+            "description": "false: the test failed and the old pin stays",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run": {
+            "$ref": "#/components/schemas/AdSpendRun"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AdSpendSource"
+          }
+        },
+        "title": "AdSpendSourcesRepinOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Repin.Output",
         "x-validate": null
       },
       "ReportsRunsListOutput": {
@@ -33411,6 +33965,22 @@
         "title": "FlagsExplainOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.Explain.Output",
+        "x-validate": null
+      },
+      "AdSpendRecomputeFxOutput": {
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/AdSpendRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendRecomputeFxOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.RecomputeFx.Output",
         "x-validate": null
       },
       "SurveyQuestion": {
@@ -36279,6 +36849,41 @@
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.Import.Output",
         "x-validate": null
       },
+      "AdSpendSourcesPresetsOutput": {
+        "properties": {
+          "date_formats": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fields": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "presets": {
+            "additionalProperties": true,
+            "description": "name -> column map",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesPresetsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Presets.Output",
+        "x-validate": null
+      },
       "CrashAlertRulesDeliveriesOutput": {
         "properties": {
           "deliveries": {
@@ -36817,6 +37422,41 @@
         "title": "CrashContext",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Crashes.Context.Output",
+        "x-validate": null
+      },
+      "AdSpendUpsertOutput": {
+        "properties": {
+          "rejected": {
+            "items": {
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "written": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendUpsertOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.Upsert.Output",
         "x-validate": null
       },
       "AdhocExport": {
@@ -37433,6 +38073,25 @@
         "title": "PiiFindingsPage",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.PiiFindings.List.Output",
+        "x-validate": null
+      },
+      "AdSpendSourcesSetStateOutput": {
+        "properties": {
+          "bytes": {
+            "description": "the stored JSON's size (0: cleared)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesSetStateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.SetState.Output",
         "x-validate": null
       },
       "ScriptHandlersReloadOutput": {
@@ -38946,6 +39605,155 @@
         ],
         "x-ket-permission": "crashes:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend/upload": {
+      "post": {
+        "callbacks": {},
+        "description": "Imports a CSV or XLSX file (base64 content, at most 50 MiB) into a spend source with its column map or the one\ngiven (a platform preset such as google_ads, meta_ads, linkedin_ads, tiktok_ads, microsoft_ads, reddit_ads,\nor fields mapping date, spend, currency, campaign, ad group, ad, impressions, clicks, conversions, UTMs).\nSpend converts to the reporting currency with the env's FX table. Rows replace the source's rows of the\nfile's dates unless replace_dates is false. Returns an upload run whose stats hold rows written and the\nrejected rows with file line and reason.\n",
+        "operationId": "ad_spend.upload",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "column_map": {
+                    "additionalProperties": true,
+                    "description": "this upload's column map (default: the source's)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "description": "the CSV or XLSX file, base64 (at most 50 MiB decoded)",
+                    "maxLength": 70000000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "replace_dates": {
+                    "description": "replace the source's rows of the file's dates (default true); false adds and replaces by key",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "spend source id (`ads_...`) or name",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source",
+                  "content"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.Upload.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Google Ads report export",
+                    "value": {
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "cursor": {},
+                      "error": null,
+                      "finished_at": "2026-12-05T06:00:04.000Z",
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "job_id": null,
+                      "kind": "upload",
+                      "params": {
+                        "format": "csv"
+                      },
+                      "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "started_at": "2026-12-05T06:00:00.000Z",
+                      "stats": {
+                        "bytes": 62,
+                        "errors": [],
+                        "from": "2026-12-01",
+                        "rejected": 0,
+                        "rows_read": 1,
+                        "to": "2026-12-01",
+                        "written": 1
+                      },
+                      "status": "ok"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendRun"
+                }
+              }
+            },
+            "description": "Upload an ad spend file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Upload an ad spend file",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "column_map": {
+                "preset": "google_ads"
+              },
+              "content": "RGF5LENhbXBhaWduLENvc3QsQ3VycmVuY3kgY29kZQoyMDI2LTEyLTAxLEJyYW5kLDEyLjUwLFVTRAo=",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "source": "manual"
+            },
+            "note": "a Google Ads report export"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -50570,6 +51378,211 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend-sources/{id}/state": {
+      "get": {
+        "callbacks": {},
+        "description": "The script_state of a script source (utils.adSpend.state): the JSON its script keeps between runs, such as cursors and rotated refresh tokens; null when unset. Stored encrypted; reading it needs ad_spend:write.",
+        "operationId": "ad_spend_sources.get_state",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a cursor",
+                    "value": {
+                      "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "state": {
+                        "cursor": "2026-12-04"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesStateOutput"
+                }
+              }
+            },
+            "description": "Read a script source's state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a script source's state",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "tiktok"
+            },
+            "note": "a cursor"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Replaces the script_state of a script source (utils.adSpend.setState): any JSON up to 16 KiB, stored encrypted with the vault key and never returned by ad_spend_sources.get; null clears it.",
+        "operationId": "ad_spend_sources.set_state",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "description": "any JSON, at most 16 KiB encoded; null clears it",
+                    "nullable": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpendSources.SetState.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "move the cursor",
+                    "value": {
+                      "bytes": 23,
+                      "source_id": "ads_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesSetStateOutput"
+                }
+              }
+            },
+            "description": "Set a script source's state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a script source's state",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "tiktok",
+              "state": {
+                "cursor": "2026-12-05"
+              }
+            },
+            "note": "move the cursor"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/{script_id}/deploy": {
       "post": {
         "callbacks": {},
@@ -58239,6 +59252,129 @@
         },
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend/delete-range": {
+      "post": {
+        "callbacks": {},
+        "description": "Removes a source's spend rows from `from` to `to` (inclusive, at most 1100 days), e.g. a wrong upload. Audited; the next sync of an API source writes its restatement window again.",
+        "operationId": "ad_spend.delete_range",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "description": "first day",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "spend source id (`ads_...`) or name",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "last day",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source",
+                  "from",
+                  "to"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.DeleteRange.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "drop November",
+                    "value": {
+                      "from": "2026-11-01",
+                      "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "to": "2026-11-30"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendDeleteRangeOutput"
+                }
+              }
+            },
+            "description": "Delete a source's ad spend for a date range"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a source's ad spend for a date range",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": "2026-11-01",
+              "source": "manual",
+              "to": "2026-11-30"
+            },
+            "note": "drop November"
+          }
+        ],
+        "x-ket-permission": "ad_spend:delete",
+        "x-ket-risk": "destructive",
         "x-ket-scope": "environment"
       }
     },
@@ -72585,6 +73721,561 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend-sources/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an ad spend source and its run log. Its spend rows stay in ad_spend (reports keep the history) unless purge is true. The integration install is not touched.",
+        "operationId": "ad_spend_sources.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also delete all its spend rows (default false)",
+            "in": "query",
+            "name": "purge",
+            "required": false,
+            "schema": {
+              "description": "also delete all its spend rows (default false)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep its spend rows",
+                    "value": {
+                      "enabled": true,
+                      "url": null,
+                      "updated_at": "2026-12-05T06:00:04.000Z",
+                      "has_script_state": false,
+                      "next_sync_at": "2026-12-05T12:00:00.000Z",
+                      "level": "campaign",
+                      "created_at": "2026-12-01T10:00:00.000Z",
+                      "status": "ok",
+                      "api_version_sunset": null,
+                      "name": "google-main",
+                      "last_synced_day": "2026-12-05",
+                      "last_sync_at": "2026-12-05T06:00:04.000Z",
+                      "status_reason": null,
+                      "restatement_days": 7,
+                      "last_success_at": "2026-12-05T06:00:04.000Z",
+                      "platform": "google_ads",
+                      "script": null,
+                      "column_map": {},
+                      "schedule_hours": 6,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "template": null,
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "accounts": [
+                        "1234567890"
+                      ],
+                      "last_run": null,
+                      "last_error": null,
+                      "api_version": "v25",
+                      "kind": "integration",
+                      "currency": null,
+                      "id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "conversions": {
+                        "metric": "conversions"
+                      },
+                      "failures": 0,
+                      "freshness_hours": 1.5,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "job": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSource"
+                }
+              }
+            },
+            "description": "Delete an ad spend source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an ad spend source",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "google-main"
+            },
+            "note": "keep its spend rows"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One ad spend source (`ads_` id or name) with its settings, status, freshness, pinned API version and its known sunset, and last run. A script source's script_state is never returned (ad_spend_sources.get_state).",
+        "operationId": "ad_spend_sources.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by name",
+                    "value": {
+                      "enabled": true,
+                      "url": null,
+                      "updated_at": "2026-12-05T06:00:04.000Z",
+                      "has_script_state": false,
+                      "next_sync_at": "2026-12-05T12:00:00.000Z",
+                      "level": "campaign",
+                      "created_at": "2026-12-01T10:00:00.000Z",
+                      "status": "ok",
+                      "api_version_sunset": null,
+                      "name": "google-main",
+                      "last_synced_day": "2026-12-05",
+                      "last_sync_at": "2026-12-05T06:00:04.000Z",
+                      "status_reason": null,
+                      "restatement_days": 7,
+                      "last_success_at": "2026-12-05T06:00:04.000Z",
+                      "platform": "google_ads",
+                      "script": null,
+                      "column_map": {},
+                      "schedule_hours": 6,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "template": null,
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "accounts": [
+                        "1234567890"
+                      ],
+                      "last_run": {
+                        "created_by": "system",
+                        "cursor": {},
+                        "error": null,
+                        "finished_at": "2026-12-05T06:00:04.000Z",
+                        "id": "isr_01h455vb4pex5vsknk084sn02q",
+                        "job_id": 4812,
+                        "kind": "sync",
+                        "params": {},
+                        "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                        "started_at": "2026-12-05T06:00:00.000Z",
+                        "stats": {
+                          "accounts": 1,
+                          "from": "2026-11-28",
+                          "rows_read": 62,
+                          "to": "2026-12-05",
+                          "written": 31
+                        },
+                        "status": "ok"
+                      },
+                      "last_error": null,
+                      "api_version": "v25",
+                      "kind": "integration",
+                      "currency": null,
+                      "id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "conversions": {
+                        "metric": "conversions"
+                      },
+                      "failures": 0,
+                      "freshness_hours": 1.5,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "job": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSource"
+                }
+              }
+            },
+            "description": "Get an ad spend source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an ad spend source",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "google-main"
+            },
+            "note": "by name"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an ad spend source's settings (those given): accounts, level, restatement window, schedule, conversions, column map, URL, script job, enabled. api_version here pins without a test; ad_spend_sources.repin tests the new version first. The kind cannot change.",
+        "operationId": "ad_spend_sources.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accounts": {
+                    "description": "ad account ids of the install (empty: every account it reaches)",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_version": {
+                    "description": "pinned API version (default: the kind's default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "column_map": {
+                    "additionalProperties": true,
+                    "description": "upload and sheet: {preset?, fields: {field: {column}|{const}}, decimal?, date_format?, delimiter?}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "conversions": {
+                    "additionalProperties": true,
+                    "description": "platform-reported conversions (22 §9.8): Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions|all_conversions), conversion_actions; LinkedIn conversion_ids",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "currency": {
+                    "description": "default currency of rows without one",
+                    "pattern": "^[A-Za-z]{3}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "kind integration: the install (`int_` id or name) of google_ads, meta_ads or linkedin_ads",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "job": {
+                    "description": "kind script: its schedules.cron job name",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "level": {
+                    "description": "campaign (default), ad_group or ad",
+                    "enum": [
+                      "campaign",
+                      "ad_group",
+                      "ad"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "unique in the environment",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "platform": {
+                    "description": "a label such as tiktok_ads (integration sources: the install's kind)",
+                    "maxLength": 40,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "restatement_days": {
+                    "description": "default 7",
+                    "maximum": 28,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule_hours": {
+                    "description": "sync interval, default 6",
+                    "maximum": 168,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script": {
+                    "description": "kind script: the script's path or `scr_` id",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "kind sheet: an https CSV or XLSX URL",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpendSources.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a longer restatement window",
+                    "value": {
+                      "enabled": true,
+                      "url": null,
+                      "updated_at": "2026-12-05T06:00:04.000Z",
+                      "has_script_state": false,
+                      "next_sync_at": "2026-12-05T12:00:00.000Z",
+                      "level": "campaign",
+                      "created_at": "2026-12-01T10:00:00.000Z",
+                      "status": "ok",
+                      "api_version_sunset": null,
+                      "name": "google-main",
+                      "last_synced_day": "2026-12-05",
+                      "last_sync_at": "2026-12-05T06:00:04.000Z",
+                      "status_reason": null,
+                      "restatement_days": 14,
+                      "last_success_at": "2026-12-05T06:00:04.000Z",
+                      "platform": "google_ads",
+                      "script": null,
+                      "column_map": {},
+                      "schedule_hours": 6,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "template": null,
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "accounts": [
+                        "1234567890"
+                      ],
+                      "last_run": {
+                        "created_by": "system",
+                        "cursor": {},
+                        "error": null,
+                        "finished_at": "2026-12-05T06:00:04.000Z",
+                        "id": "isr_01h455vb4pex5vsknk084sn02q",
+                        "job_id": 4812,
+                        "kind": "sync",
+                        "params": {},
+                        "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                        "started_at": "2026-12-05T06:00:00.000Z",
+                        "stats": {
+                          "accounts": 1,
+                          "from": "2026-11-28",
+                          "rows_read": 62,
+                          "to": "2026-12-05",
+                          "written": 31
+                        },
+                        "status": "ok"
+                      },
+                      "last_error": null,
+                      "api_version": "v25",
+                      "kind": "integration",
+                      "currency": null,
+                      "id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "conversions": {
+                        "metric": "conversions"
+                      },
+                      "failures": 0,
+                      "freshness_hours": 1.5,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "job": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSource"
+                }
+              }
+            },
+            "description": "Update an ad spend source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an ad spend source",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "google-main",
+              "restatement_days": 14
+            },
+            "note": "a longer restatement window"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/dead_letters/{id}": {
       "delete": {
         "callbacks": {},
@@ -77261,6 +78952,102 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend-presets": {
+      "get": {
+        "callbacks": {},
+        "description": "The column maps for the ad platforms' own CSV/XLSX exports (google_ads, meta_ads, linkedin_ads, tiktok_ads, microsoft_ads, reddit_ads), the fields a column map can fill and the date formats; a source's column_map names a preset and overrides its fields.",
+        "operationId": "ad_spend_sources.presets",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "all presets",
+                    "value": {
+                      "date_formats": [
+                        "YYYY-MM-DD",
+                        "MM/DD/YYYY"
+                      ],
+                      "fields": [
+                        "date",
+                        "spend",
+                        "currency",
+                        "campaign_name"
+                      ],
+                      "presets": {
+                        "google_ads": {
+                          "fields": {
+                            "date": {
+                              "column": "Day"
+                            },
+                            "spend": {
+                              "column": "Cost"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesPresetsOutput"
+                }
+              }
+            },
+            "description": "List the ad spend upload presets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the ad spend upload presets",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "all presets"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/groups/{group_type}/search": {
       "post": {
         "callbacks": {},
@@ -78170,6 +79957,147 @@
         "x-ket-permission": "scripts:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend-sources/{id}/runs": {
+      "get": {
+        "callbacks": {},
+        "description": "A source's runs, newest first: syncs, backfills (with their resume cursor), uploads (rows written and rejected with file lines), repins and FX recomputes, each with stats and error. Paged with limit/after; runs older than 90 days are pruned.",
+        "operationId": "ad_spend_sources.runs",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "recent runs",
+                    "value": {
+                      "next": null,
+                      "runs": [
+                        {
+                          "created_by": "system",
+                          "cursor": {},
+                          "error": null,
+                          "finished_at": "2026-12-05T06:00:04.000Z",
+                          "id": "isr_01h455vb4pex5vsknk084sn02q",
+                          "job_id": 4812,
+                          "kind": "sync",
+                          "params": {},
+                          "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                          "started_at": "2026-12-05T06:00:00.000Z",
+                          "stats": {
+                            "accounts": 1,
+                            "from": "2026-11-28",
+                            "rows_read": 62,
+                            "to": "2026-12-05",
+                            "written": 31
+                          },
+                          "status": "ok"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesRunsOutput"
+                }
+              }
+            },
+            "description": "List an ad spend source's runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List an ad spend source's runs",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "google-main",
+              "limit": 20
+            },
+            "note": "recent runs"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/orgs/{org_id}/docs/search": {
@@ -83266,6 +85194,133 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/oauth/finish": {
+      "post": {
+        "callbacks": {},
+        "description": "Exchanges the authorization code the vendor returned (with the state of integrations.oauth_start) for tokens\nand stores them in the install's vault credentials: Google's refresh token, Meta's long-lived user token (the\ndaily job renews it in its last 7 days), LinkedIn's access and refresh tokens. The install turns ok. Tokens\nare never returned.\n",
+        "operationId": "integrations.oauth_finish",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "description": "the vendor's authorization code",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "state": {
+                    "description": "from integrations.oauth_start",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "state",
+                  "code"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.OauthFinish.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "after the redirect",
+                    "value": {
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "token_expires_at": "2027-02-03T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsOauthFinishOutput"
+                }
+              }
+            },
+            "description": "Finish connecting an integration with OAuth"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Finish connecting an integration with OAuth",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "code": "AQB...",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "state": "SFMyNTY"
+            },
+            "note": "after the redirect"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/events/volume": {
       "get": {
         "callbacks": {},
@@ -88264,6 +90319,178 @@
         ],
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend-sources/{id}/repin": {
+      "post": {
+        "callbacks": {},
+        "description": "Moves an integration source to another pinned API version (default the kind's default, see\nad_spend_sources.versions): the kind's test (the account list) runs on the new version first; when it fails\nthe old pin stays and repinned is false with the error in the run. A repin clears the sunset warning and a\ndegraded status it caused. Recorded as a repin run.\n",
+        "operationId": "ad_spend_sources.repin",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "api_version": {
+                    "description": "the version to pin (default: the kind's default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpendSources.Repin.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "to the default version",
+                    "value": {
+                      "repinned": true,
+                      "run": {
+                        "created_by": "system",
+                        "cursor": {},
+                        "error": null,
+                        "finished_at": "2026-12-05T06:00:04.000Z",
+                        "id": "isr_01h455vb4pex5vsknk084sn02q",
+                        "job_id": 4812,
+                        "kind": "repin",
+                        "params": {
+                          "from": "v23",
+                          "to": "v25"
+                        },
+                        "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                        "started_at": "2026-12-05T06:00:00.000Z",
+                        "stats": {
+                          "accounts": 1
+                        },
+                        "status": "ok"
+                      },
+                      "source": {
+                        "enabled": true,
+                        "url": null,
+                        "updated_at": "2026-12-05T06:00:04.000Z",
+                        "has_script_state": false,
+                        "next_sync_at": "2026-12-05T12:00:00.000Z",
+                        "level": "campaign",
+                        "created_at": "2026-12-01T10:00:00.000Z",
+                        "status": "ok",
+                        "api_version_sunset": null,
+                        "name": "google-main",
+                        "last_synced_day": "2026-12-05",
+                        "last_sync_at": "2026-12-05T06:00:04.000Z",
+                        "status_reason": null,
+                        "restatement_days": 7,
+                        "last_success_at": "2026-12-05T06:00:04.000Z",
+                        "platform": "google_ads",
+                        "script": null,
+                        "column_map": {},
+                        "schedule_hours": 6,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "template": null,
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "accounts": [
+                          "1234567890"
+                        ],
+                        "last_run": null,
+                        "last_error": null,
+                        "api_version": "v25",
+                        "kind": "integration",
+                        "currency": null,
+                        "id": "ads_01h455vb4pex5vsknk084sn02q",
+                        "conversions": {
+                          "metric": "conversions"
+                        },
+                        "failures": 0,
+                        "freshness_hours": 1.5,
+                        "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                        "job": null
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesRepinOutput"
+                }
+              }
+            },
+            "description": "Repin an ad spend source's API version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Repin an ad spend source's API version",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "api_version": "v25",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "google-main"
+            },
+            "note": "to the default version"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "environment"
       }
     },
@@ -103917,6 +106144,109 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend-sources/{id}/sync": {
+      "post": {
+        "callbacks": {},
+        "description": "Syncs a source now, outside its schedule. integration: a run over the restatement window\n[last_synced_day - restatement_days, today] for every account; restated days replace earlier rows and nothing\nis written unless every account answered. sheet: fetches the URL (skipped when unchanged). script: runs the\nscript's cron job now. Returns the run (running; poll ad_spend_sources.runs). Conflict while one runs.\n",
+        "operationId": "ad_spend_sources.sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sync now",
+                    "value": {
+                      "created_by": "member:mem_1",
+                      "cursor": {},
+                      "error": null,
+                      "finished_at": null,
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "job_id": 4812,
+                      "kind": "sync",
+                      "params": {},
+                      "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "started_at": "2026-12-05T06:00:00.000Z",
+                      "stats": {},
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendRun"
+                }
+              }
+            },
+            "description": "Sync an ad spend source now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync an ad spend source now",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "google-main"
+            },
+            "note": "sync now"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/messages": {
       "post": {
         "callbacks": {},
@@ -113123,6 +115453,518 @@
           }
         ],
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend-sources": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's ad spend sources by name: API integrations (google_ads, meta_ads, linkedin_ads with\ntheir accounts and pinned api_version), uploads, sheet URLs and script sources, each with status (new, ok,\ndegraded, failing), freshness_hours, last error and last run. Paged with limit/after; q searches name and\nplatform.\n",
+        "operationId": "ad_spend_sources.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "integration",
+                "upload",
+                "sheet",
+                "object_store",
+                "table",
+                "script"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name or platform",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name or platform",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every source",
+                    "value": {
+                      "next": null,
+                      "sources": [
+                        {
+                          "enabled": true,
+                          "url": null,
+                          "updated_at": "2026-12-05T06:00:04.000Z",
+                          "has_script_state": false,
+                          "next_sync_at": "2026-12-05T12:00:00.000Z",
+                          "level": "campaign",
+                          "created_at": "2026-12-01T10:00:00.000Z",
+                          "status": "ok",
+                          "api_version_sunset": null,
+                          "name": "google-main",
+                          "last_synced_day": "2026-12-05",
+                          "last_sync_at": "2026-12-05T06:00:04.000Z",
+                          "status_reason": null,
+                          "restatement_days": 7,
+                          "last_success_at": "2026-12-05T06:00:04.000Z",
+                          "platform": "google_ads",
+                          "script": null,
+                          "column_map": {},
+                          "schedule_hours": 6,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "template": null,
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "accounts": [
+                            "1234567890"
+                          ],
+                          "last_run": {
+                            "created_by": "system",
+                            "cursor": {},
+                            "error": null,
+                            "finished_at": "2026-12-05T06:00:04.000Z",
+                            "id": "isr_01h455vb4pex5vsknk084sn02q",
+                            "job_id": 4812,
+                            "kind": "sync",
+                            "params": {},
+                            "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                            "started_at": "2026-12-05T06:00:00.000Z",
+                            "stats": {
+                              "accounts": 1,
+                              "from": "2026-11-28",
+                              "rows_read": 62,
+                              "to": "2026-12-05",
+                              "written": 31
+                            },
+                            "status": "ok"
+                          },
+                          "last_error": null,
+                          "api_version": "v25",
+                          "kind": "integration",
+                          "currency": null,
+                          "id": "ads_01h455vb4pex5vsknk084sn02q",
+                          "conversions": {
+                            "metric": "conversions"
+                          },
+                          "failures": 0,
+                          "freshness_hours": 1.5,
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "job": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesListOutput"
+                }
+              }
+            },
+            "description": "List ad spend sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List ad spend sources",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every source"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "sources"
+        },
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates an ad spend source. kind integration: an install of google_ads, meta_ads or linkedin_ads (integration;\ncapability ad_spend), optional accounts (default all), level, restatement_days (default 7, max 28),\nschedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on\nits schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or\ntiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind\nscript: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels non-API\nsources (e.g. tiktok_ads; default the column_map preset, else other); currency is the default for rows\nwithout one.\n",
+        "operationId": "ad_spend_sources.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accounts": {
+                    "description": "ad account ids of the install (empty: every account it reaches)",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_version": {
+                    "description": "pinned API version (default: the kind's default)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "column_map": {
+                    "additionalProperties": true,
+                    "description": "upload and sheet: {preset?, fields: {field: {column}|{const}}, decimal?, date_format?, delimiter?}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "conversions": {
+                    "additionalProperties": true,
+                    "description": "platform-reported conversions (22 §9.8): Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions|all_conversions), conversion_actions; LinkedIn conversion_ids",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "currency": {
+                    "description": "default currency of rows without one",
+                    "pattern": "^[A-Za-z]{3}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "kind integration: the install (`int_` id or name) of google_ads, meta_ads or linkedin_ads",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "job": {
+                    "description": "kind script: its schedules.cron job name",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "integration, upload, sheet or script (object_store and table: #542)",
+                    "enum": [
+                      "integration",
+                      "upload",
+                      "sheet",
+                      "object_store",
+                      "table",
+                      "script"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "level": {
+                    "description": "campaign (default), ad_group or ad",
+                    "enum": [
+                      "campaign",
+                      "ad_group",
+                      "ad"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "unique in the environment",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "platform": {
+                    "description": "a label such as tiktok_ads (integration sources: the install's kind)",
+                    "maxLength": 40,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "restatement_days": {
+                    "description": "default 7",
+                    "maximum": 28,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule_hours": {
+                    "description": "sync interval, default 6",
+                    "maximum": 168,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script": {
+                    "description": "kind script: the script's path or `scr_` id",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "kind sheet: an https CSV or XLSX URL",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpendSources.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Google Ads account",
+                    "value": {
+                      "enabled": true,
+                      "url": null,
+                      "updated_at": "2026-12-05T06:00:04.000Z",
+                      "has_script_state": false,
+                      "next_sync_at": "2026-12-05T12:00:00.000Z",
+                      "level": "campaign",
+                      "created_at": "2026-12-01T10:00:00.000Z",
+                      "status": "new",
+                      "api_version_sunset": null,
+                      "name": "google-main",
+                      "last_synced_day": null,
+                      "last_sync_at": "2026-12-05T06:00:04.000Z",
+                      "status_reason": null,
+                      "restatement_days": 7,
+                      "last_success_at": "2026-12-05T06:00:04.000Z",
+                      "platform": "google_ads",
+                      "script": null,
+                      "column_map": {},
+                      "schedule_hours": 6,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "template": null,
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "accounts": [
+                        "1234567890"
+                      ],
+                      "last_run": null,
+                      "last_error": null,
+                      "api_version": "v25",
+                      "kind": "integration",
+                      "currency": null,
+                      "id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "conversions": {
+                        "metric": "conversions"
+                      },
+                      "failures": 0,
+                      "freshness_hours": 1.5,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "job": null
+                    }
+                  },
+                  "example2": {
+                    "summary": "a script source",
+                    "value": {
+                      "enabled": true,
+                      "url": null,
+                      "updated_at": "2026-12-05T06:00:04.000Z",
+                      "has_script_state": false,
+                      "next_sync_at": "2026-12-05T12:00:00.000Z",
+                      "level": "campaign",
+                      "created_at": "2026-12-01T10:00:00.000Z",
+                      "status": "new",
+                      "api_version_sunset": null,
+                      "name": "tiktok",
+                      "last_synced_day": "2026-12-05",
+                      "last_sync_at": "2026-12-05T06:00:04.000Z",
+                      "status_reason": null,
+                      "restatement_days": 7,
+                      "last_success_at": "2026-12-05T06:00:04.000Z",
+                      "platform": "tiktok_ads",
+                      "script": "scripts/ad-spend/tiktok_ads.ts",
+                      "column_map": {},
+                      "schedule_hours": 6,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "template": null,
+                      "integration_id": null,
+                      "accounts": [],
+                      "last_run": null,
+                      "last_error": null,
+                      "api_version": null,
+                      "kind": "script",
+                      "currency": null,
+                      "id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "conversions": {},
+                      "failures": 0,
+                      "freshness_hours": 1.5,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "job": "tiktokSpend"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSource"
+                }
+              }
+            },
+            "description": "Create an ad spend source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an ad spend source",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "accounts": [
+                "1234567890"
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "google-ads",
+              "kind": "integration",
+              "name": "google-main"
+            },
+            "note": "a Google Ads account"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "job": "tiktokSpend",
+              "kind": "script",
+              "name": "tiktok",
+              "platform": "tiktok_ads",
+              "script": "scripts/ad-spend/tiktok_ads.ts"
+            },
+            "note": "a script source"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -124955,6 +127797,161 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Raw ad spend aggregates of the environment from `from` to `to` (inclusive, platform reporting days) by\ngroup_by: platform, source, campaign, ad_group, ad, date (none: one total). Each row has spend and the\nplatform-reported conversion value in the env's reporting currency, impressions, clicks and platform\nconversions; sources narrows to some sources. At most 10 000 groups. For ROAS with Ket's own attribution use\nad_spend.report (#423).\n",
+        "operationId": "ad_spend.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "description": "first day",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "items": {
+                      "enum": [
+                        "platform",
+                        "source",
+                        "campaign",
+                        "ad_group",
+                        "ad",
+                        "date"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sources": {
+                    "description": "ids or names",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "last day (at most 1100 days after from)",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.Query.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "spend per platform in November",
+                    "value": {
+                      "rows": [
+                        {
+                          "clicks": 4100,
+                          "impressions": 182000,
+                          "platform": "google_ads",
+                          "platform_conversion_value": 4.8e3,
+                          "platform_conversion_value_reporting_micros": 4800000000,
+                          "platform_conversions": 96.0,
+                          "spend": 1520.25,
+                          "spend_reporting_micros": 1520250000
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendQueryOutput"
+                }
+              }
+            },
+            "description": "Query ad spend"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query ad spend",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": "2026-11-01",
+              "group_by": [
+                "platform"
+              ],
+              "to": "2026-11-30"
+            },
+            "note": "spend per platform in November"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/consent-config": {
       "get": {
         "callbacks": {},
@@ -132162,6 +135159,126 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend/recompute-fx": {
+      "post": {
+        "callbacks": {},
+        "description": "After the env's FX table or reporting currency changed (revenue_settings.update): rewrites the reporting-currency spend and conversion value of every row (all sources, or one) from the account currency amounts. One recompute_fx run per source with rows rewritten and skipped (no rate).",
+        "operationId": "ad_spend.recompute_fx",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "description": "one source (default all)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.RecomputeFx.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every source",
+                    "value": {
+                      "runs": [
+                        {
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "cursor": {},
+                          "error": null,
+                          "finished_at": "2026-12-05T06:00:04.000Z",
+                          "id": "isr_01h455vb4pex5vsknk084sn02q",
+                          "job_id": null,
+                          "kind": "recompute_fx",
+                          "params": {},
+                          "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                          "started_at": "2026-12-05T06:00:00.000Z",
+                          "stats": {
+                            "reporting": "EUR",
+                            "rewritten": 310,
+                            "rows": 310,
+                            "skipped": 0
+                          },
+                          "status": "ok"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendRecomputeFxOutput"
+                }
+              }
+            },
+            "description": "Recompute ad spend in the reporting currency"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Recompute ad spend in the reporting currency",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every source"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/items": {
       "get": {
         "callbacks": {},
@@ -135501,6 +138618,101 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend-versions": {
+      "get": {
+        "callbacks": {},
+        "description": "The API versions this Ket build supports per ad spend kind (google_ads, meta_ads, linkedin_ads): each version with its known sunset date and the default a new source pins. A source turns degraded warn_days before its pin's sunset; ad_spend_sources.repin moves it.",
+        "operationId": "ad_spend_sources.versions",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "all kinds",
+                    "value": {
+                      "kinds": [
+                        {
+                          "default": "v25",
+                          "kind": "google_ads",
+                          "versions": [
+                            {
+                              "sunset": "2027-02-01",
+                              "version": "v23"
+                            },
+                            {
+                              "sunset": null,
+                              "version": "v24"
+                            },
+                            {
+                              "sunset": null,
+                              "version": "v25"
+                            }
+                          ]
+                        }
+                      ],
+                      "warn_days": 30
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesVersionsOutput"
+                }
+              }
+            },
+            "description": "List the pinned ad API versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the pinned ad API versions",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "all kinds"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/playground/runs": {
       "post": {
         "callbacks": {},
@@ -138619,6 +141831,150 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend-sources/{id}/backfill": {
+      "post": {
+        "callbacks": {},
+        "description": "Imports an integration source's history from `from` to `to` in month windows (Google and Meta keep 37 months,\nLinkedIn 24), each window replacing the source's rows of those days. The run's cursor holds the next window:\na failed run is resumed with resume = its id. Returns the run (running). Conflict while a sync or backfill\nof the source runs.\n",
+        "operationId": "ad_spend_sources.backfill",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "spend source id (`ads_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "spend source id (`ads_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "description": "first day (YYYY-MM-DD)",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resume": {
+                    "description": "a failed backfill run (`isr_`) to resume from its cursor",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "last day (default today)",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpendSources.Backfill.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "this year",
+                    "value": {
+                      "created_by": "system",
+                      "cursor": {
+                        "next": "2026-01-01"
+                      },
+                      "error": null,
+                      "finished_at": null,
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "job_id": 4812,
+                      "kind": "backfill",
+                      "params": {
+                        "from": "2026-01-01",
+                        "to": "2026-12-05"
+                      },
+                      "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "started_at": "2026-12-05T06:00:00.000Z",
+                      "stats": {},
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendRun"
+                }
+              }
+            },
+            "description": "Backfill an ad spend source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Backfill an ad spend source",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": "2026-01-01",
+              "id": "google-main"
+            },
+            "note": "this year"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/privacy-settings": {
       "get": {
         "callbacks": {},
@@ -139266,6 +142622,269 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend/upsert": {
+      "post": {
+        "callbacks": {},
+        "description": "Writes up to 10 000 daily spend rows to a source (scripts: utils.adSpend.upsert): date, spend in major units\nof currency (default the source's), campaign id or name, optional ad group, ad, impressions, clicks,\nplatform_conversions and platform_conversion_value, UTMs. Rows replace earlier rows of the same (date,\ncampaign_id, ad_group_id, ad_id); a key with only a name uses name:<name>. replace_dates also removes the\nsource's other rows of those dates. Spend converts to the reporting currency; invalid rows are returned in\nrejected with their index and reason.\n",
+        "operationId": "ad_spend.upsert",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "replace_dates": {
+                    "description": "also delete the source's other rows of the dates sent (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rows": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "account_id": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ad_group_id": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ad_group_name": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ad_id": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "campaign_id": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "campaign_name": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "clicks": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "currency": {
+                          "description": "default: the source's currency",
+                          "pattern": "^[A-Za-z]{3}$",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "date": {
+                          "description": "the platform's reporting day",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "impressions": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "platform": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "platform_conversion_value": {
+                          "description": "major units of currency",
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "platform_conversions": {
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "spend": {
+                          "description": "major units of currency",
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "utm_campaign": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "utm_content": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "utm_medium": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "utm_source": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "utm_term": {
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "date",
+                        "spend"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10000,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "spend source id (`ads_...`) or name",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source",
+                  "rows"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.Upsert.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a script's daily rows",
+                    "value": {
+                      "rejected": [
+                        {
+                          "index": 1,
+                          "reason": "campaign_id or campaign_name is required"
+                        }
+                      ],
+                      "written": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendUpsertOutput"
+                }
+              }
+            },
+            "description": "Write ad spend rows"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Write ad spend rows",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "rows": [
+                {
+                  "campaign_id": "1801",
+                  "campaign_name": "Winter",
+                  "currency": "USD",
+                  "date": "2026-12-04",
+                  "spend": 120.5
+                },
+                {
+                  "currency": "XXQ",
+                  "date": "2026-12-04",
+                  "spend": 3.0
+                }
+              ],
+              "source": "tiktok"
+            },
+            "note": "a script's daily rows"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/aliases/{alias}/targets": {
@@ -144534,6 +148153,136 @@
         "x-ket-permission": "sql:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/oauth/start": {
+      "post": {
+        "callbacks": {},
+        "description": "For installs whose kind connects with the owner's own OAuth app (google_ads, meta_ads, linkedin_ads): the\nvendor's authorization URL for the install's client id, scopes and a signed state. Open it, approve, and the\nvendor redirects to redirect_uri with code and state; integrations.oauth_finish exchanges them for tokens\nstored in the vault. Set the app's client id and secret on the install first.\n",
+        "operationId": "integrations.oauth_start",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "redirect_uri": {
+                    "description": "where the vendor sends the owner back (registered in the owner's app)",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "redirect_uri"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.OauthStart.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "connect Meta Ads",
+                    "value": {
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "state": "SFMyNTY",
+                      "url": "https://www.facebook.com/v26.0/dialog/oauth?client_id=1234&redirect_uri=https%3A%2F%2Fket.example.com%2Foauth%2Fcallback&scope=ads_read&state=SFMyNTY"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsOauthStartOutput"
+                }
+              }
+            },
+            "description": "Start connecting an integration with OAuth"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start connecting an integration with OAuth",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "meta-ads",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "redirect_uri": "https://ket.example.com/oauth/callback"
+            },
+            "note": "connect Meta Ads"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/sql/download": {
@@ -160101,6 +163850,9 @@
   ],
   "servers": [],
   "tags": [
+    {
+      "name": "ad_spend"
+    },
     {
       "name": "agent"
     },

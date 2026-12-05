@@ -688,6 +688,33 @@ export const trace = {
 };
 
 const duration = (ms: number) => (n: number) => n * ms;
+// ───────── utils.adSpend (22 §9.4) ─────────
+const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+/** Bridge ops ad_spend.upsert / ad_spend.query / ad_spend_sources.get_state|set_state; rows go snake_case. */
+const adSpend = {
+  upsert: (source: string, rows: readonly Obj[], o: { replaceDates?: boolean } = {}) =>
+    cur().call("ad_spend.upsert", {
+      source,
+      rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [snake(k), v]))),
+      replace_dates: o.replaceDates,
+    }),
+  query: async (q: { from: string; to: string; groupBy?: readonly string[]; sources?: readonly string[] }) =>
+    (
+      await cur().call<{ rows: Obj[] }>("ad_spend.query", {
+        from: q.from,
+        to: q.to,
+        group_by: q.groupBy,
+        sources: q.sources,
+      })
+    ).rows,
+  state: async (source: string) =>
+    (await cur().call<{ state: unknown }>("ad_spend_sources.get_state", { id: source })).state ?? null,
+  setState: async (source: string, value: unknown) => {
+    await cur().call("ad_spend_sources.set_state", { id: source, state: value });
+  },
+};
+
 export const utils = {
   trace,
   now: () => Date.now(),
@@ -753,6 +780,7 @@ export const utils = {
   }),
   verifyHmac,
   scratchpad,
+  adSpend,
   ext: new Proxy(
     {},
     {

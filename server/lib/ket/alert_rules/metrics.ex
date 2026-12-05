@@ -257,6 +257,18 @@ defmodule Ket.AlertRules.Metrics do
       aggregations: ["max"],
       default: "max",
       description: "Hours since the newest successful backup of each enabled scheduled plan"
+    },
+    %{
+      key: "ad_spend.freshness_hours",
+      title: "Ad spend freshness",
+      unit: "h",
+      source: "ad_spend",
+      scope: "any",
+      filters: ["source", "platform"],
+      group_by: ["source", "platform"],
+      aggregations: ["max"],
+      default: "max",
+      description: "Hours since each enabled ad spend source last wrote spend"
     }
   ]
 
@@ -274,6 +286,7 @@ defmodule Ket.AlertRules.Metrics do
     {"experiment.guardrail_breached", nil, "Experiment guardrail breached"},
     {"policy.halted", nil, "Policy halted"},
     {"ai.budget.threshold", nil, "AI budget threshold"},
+    {"ad_spend.sync_failed", nil, "Ad spend sync failed"},
     {"backup.failed", "backup.succeeded", "Backup failed"},
     {"backup.verify_failed", "backup.succeeded", "Backup verification failed"}
   ]
@@ -446,6 +459,7 @@ defmodule Ket.AlertRules.Metrics do
       "appdb" -> appdb()
       "integrations" -> {:ok, integrations(rule)}
       "backups" -> {:ok, backups(rule, now)}
+      "ad_spend" -> {:ok, ad_spend(rule, now)}
       _ -> {:ok, []}
     end
   end
@@ -806,6 +820,32 @@ defmodule Ket.AlertRules.Metrics do
       rows == [] -> []
       (rule.group_by || []) == [] -> [{%{}, rows |> Enum.map(&elem(&1, 1)) |> Enum.max()}]
       true -> rows
+    end
+  end
+
+  # ad_spend.freshness_hours (22 §11): hours since each source's last write; a project rule sees its envs' sources
+  defp ad_spend(rule, now) do
+    filters = rule.filters || %{}
+
+    rows =
+      for a <- Ket.AdSpend.freshness(rule.org_id, now),
+          rule.project_id in [nil, a.project_id],
+          rule.env_id in [nil, a.env_id],
+          labels = %{"source" => a.name, "platform" => a.platform},
+          matches?(labels, filters),
+          do: {labels, a.age_h * 1.0}
+
+    case {rows, rule.group_by || []} do
+      {[], _} ->
+        []
+
+      {_, []} ->
+        [{%{}, rows |> Enum.map(&elem(&1, 1)) |> Enum.max()}]
+
+      {_, group} ->
+        rows
+        |> Enum.group_by(fn {l, _} -> Map.take(l, group) end, &elem(&1, 1))
+        |> Enum.map(fn {l, vs} -> {l, Enum.max(vs)} end)
     end
   end
 

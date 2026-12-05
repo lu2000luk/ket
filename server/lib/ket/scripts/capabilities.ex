@@ -9,7 +9,8 @@ defmodule Ket.Scripts.Capabilities do
   "override" | "write"`; `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`;
   `ai`: a subset of `["decide", "complete", "prompts"]`; `notify`: a list of integration names or `"*"` (12 §2.5);
   `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
-  `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
+  `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted. As built
+  (Milestone G, #422): `adSpend: "read" | "write"` grants `ad_spend:read` / `ad_spend:write` (`utils.adSpend`).
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
   level, including ones a later Ket version adds (`all?/1`; `Ket.Scripts.Bridge.Grants` passes every fine-grained
@@ -27,7 +28,8 @@ defmodule Ket.Scripts.Capabilities do
     "flags" => ~w(read override write),
     "cohorts" => ~w(read),
     "insights" => ~w(read),
-    "sql" => ~w(read)
+    "sql" => ~w(read),
+    "adSpend" => @rw
   }
   @flags ~w(jobs offers journeys pii)
   @ai ~w(decide complete prompts)
@@ -44,6 +46,7 @@ defmodule Ket.Scripts.Capabilities do
     "cohorts" => "read",
     "insights" => "read",
     "sql" => "read",
+    "adSpend" => "write",
     "events" => "*",
     "connectors" => %{"*" => "write"},
     "notify" => "*",
@@ -215,6 +218,10 @@ defmodule Ket.Scripts.Capabilities do
 
       {"flags", _} ->
         ["flags:write"]
+
+      # 22 §9.4: the script capability `adSpend` stands for the `ad_spend` resource
+      {"adSpend", v} ->
+        ["ad_spend:#{v}"]
 
       {k, v} when is_map_key(@leveled, k) ->
         ["#{k}:#{v}"]

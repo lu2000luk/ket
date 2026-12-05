@@ -1,0 +1,6 @@
+Campaign report
+"November 1, 2026 - November 2, 2026"
+Day,Campaign,Campaign ID,Ad group,Ad group ID,Currency code,Cost,Impr.,Clicks,Conversions,Conv. value
+2026-11-01,Winter Sale,1801,Shoes,7001,EUR,"1,234.50","10,000",250,12.00,"2,400.00"
+2026-11-02,Winter Sale,1801,Shoes,7001,EUR,99.99,800,20,1.00,120.00
+Total: Account,,,,,,"1,334.49","10,800",270,13.00,"2,520.00"
