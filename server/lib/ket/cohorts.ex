@@ -80,6 +80,8 @@ defmodule Ket.Cohorts do
   @member_cols ~w(env_id cohort_id user_id version is_deleted)
   @prop_cols ~w(env_id user_id key value value_type version is_deleted ts source_uuid)
   @emit_batch 500
+  # users per direction one run fans out to (events + hook jobs); the rest is logged and skipped
+  @diff_cap 100_000
 
   @doc false
   # every node: the `member_of/3` cache, after Ket.PubSub
@@ -555,19 +557,24 @@ defmodule Ket.Cohorts do
 
   def materialize(env_id, %Cohort{} = c, opts) do
     # one run per (env, cohort) in the cluster; the next one waits, then runs with what is stored by then
-    :global.trans({{__MODULE__, env_id, c.id}, self()}, fn -> locked(env_id, c, opts) end)
+    {res, after_lock} =
+      :global.trans({{__MODULE__, env_id, c.id}, self()}, fn -> locked(env_id, c, opts) end)
+
+    # events and hook jobs go out after the lock is released, so the next run does not wait on the fan-out
+    after_lock.()
+    res
   end
 
   defp locked(env_id, c, opts) do
     c = if c.deleted_at, do: c, else: Repo.get(Cohort, c.id) || c
-    res = run_materialize(env_id, c, opts)
+    {res, after_lock} = run_materialize(env_id, c, opts)
 
     if match?({:ok, _}, res) do
       Membership.changed(env_id)
       if opts[:bump], do: Tenancy.bump_config_version(env_id)
     end
 
-    res
+    {res, after_lock}
   end
 
   defp run_materialize(env_id, %Cohort{deleted_at: nil} = c, opts) do
@@ -576,22 +583,10 @@ defmodule Ket.Cohorts do
 
     with {:ok, ch} <- ch(env_id, c, :write, opts),
          {:ok, diff} <- diff(env_id, c, ch, prev),
-         :ok <- insert_members(c, ch, version),
-         :ok <- tombstone(ch, version),
-         {:ok, size} <- size(ch) do
-      at = now()
-      history(env_id, c.id, version, size, at)
-
-      res =
-        record(env_id, c.id, version: version, size: size, materialized_at: at, last_error: nil)
-
-      notify(env_id, c, ch, version, diff)
-      res
+         :ok <- insert_members(c, ch, version) do
+      finish(env_id, c, ch, version, diff)
     else
-      {:error, e} ->
-        Logger.warning("cohort #{c.id} in #{env_id}: materialization failed (#{e.code})")
-        record(env_id, c.id, last_error: "#{e.code}: #{e.message}")
-        {:error, e}
+      {:error, e} -> {failed(env_id, c, e), fn -> :ok end}
     end
   end
 
@@ -600,13 +595,40 @@ defmodule Ket.Cohorts do
     with {:ok, ch} <- ch(env_id, c, :write, opts),
          :ok <- tombstone(ch, next_version(Repo.get_by(State, env_id: env_id, cohort_id: c.id))) do
       Repo.delete_all(from s in State, where: s.env_id == ^env_id and s.cohort_id == ^c.id)
-      {:ok, :deleted}
+      {{:ok, :deleted}, fn -> :ok end}
     else
       {:error, e} ->
         Logger.warning("cohort #{c.id} in #{env_id}: tombstone failed (#{e.code})")
         record(env_id, c.id, last_error: "#{e.code}: #{e.message}")
-        {:error, e}
+        {{:error, e}, fn -> :ok end}
     end
+  end
+
+  defp finish(env_id, c, ch, version, diff) do
+    with :ok <- tombstone(ch, version),
+         {:ok, size} <- size(ch) do
+      at = now()
+      history(env_id, c.id, version, size, at)
+
+      res =
+        record(env_id, c.id, version: version, size: size, materialized_at: at, last_error: nil)
+
+      {res, fn -> notify(env_id, c, ch, version, diff) end}
+    else
+      # the new members are written, so a retry no longer sees them enter: their entries go out now. Leavers are
+      # not tombstoned yet and the retry reports them.
+      {:error, e} ->
+        {failed(env_id, c, e), fn -> notify(env_id, c, ch, version, entered(diff)) end}
+    end
+  end
+
+  defp entered(nil), do: nil
+  defp entered({entered, _left}), do: {entered, []}
+
+  defp failed(env_id, c, e) do
+    Logger.warning("cohort #{c.id} in #{env_id}: materialization failed (#{e.code})")
+    record(env_id, c.id, last_error: "#{e.code}: #{e.message}")
+    {:error, e}
   end
 
   # above the last version even when this node's clock is behind the one that wrote it
@@ -627,9 +649,9 @@ defmodule Ket.Cohorts do
       """
 
       with {:ok, entered} <-
-             ids(ch, "SELECT user_id FROM (#{select}) WHERE user_id NOT IN (#{old})", params),
+             ids(ch, c, "SELECT user_id FROM (#{select}) WHERE user_id NOT IN (#{old})", params),
            {:ok, left} <-
-             ids(ch, "SELECT user_id FROM (#{old}) WHERE user_id NOT IN (#{select})", params),
+             ids(ch, c, "SELECT user_id FROM (#{old}) WHERE user_id NOT IN (#{select})", params),
            do: {:ok, {entered, left}}
     else
       {:ok, nil}
@@ -638,10 +660,20 @@ defmodule Ket.Cohorts do
 
   defp diff(_env_id, _c, _ch, _prev), do: {:ok, nil}
 
-  defp ids(ch, select, params) do
+  # capped (one row over the cap tells an overflow), so a huge swing cannot fill memory, ingest and Oban
+  defp ids(ch, c, select, params) do
+    cap = Application.get_env(:ket, __MODULE__, [])[:diff_cap] || @diff_cap
+
     with {:ok, %{rows: rows}} <-
-           query(ch, "SELECT toString(user_id) FROM (#{select})", params, []),
-         do: {:ok, for([u] <- rows, do: u)}
+           query(ch, "SELECT toString(user_id) FROM (#{select}) LIMIT #{cap + 1}", params, []) do
+      if length(rows) > cap do
+        Logger.warning(
+          "cohort #{c.id} in #{ch.ctx.env_id}: more than #{cap} members moved, only #{cap} notified"
+        )
+      end
+
+      {:ok, for([u] <- Enum.take(rows, cap), do: u)}
+    end
   end
 
   defp hook_key(c), do: c.key || c.id

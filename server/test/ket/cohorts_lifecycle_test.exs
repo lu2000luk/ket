@@ -287,6 +287,37 @@ defmodule Ket.CohortsLifecycleTest do
     refute_received {:emit, _, _}
   end
 
+  test "a run notifies at most diff_cap members per direction", c do
+    for n <- 1..3, do: ev(c, n, "view", 1)
+    for n <- 1..3, do: country(c, n, "DE", 1)
+
+    {:ok, coh} =
+      Ops.run("cohorts.create", c.admin, %{
+        project_id: c.prj.id,
+        name: "Italy",
+        key: "italy",
+        definition: %{rules: [%{scope: "user", prop: "country", op: "eq", value: "IT"}]}
+      })
+
+    Application.put_env(:ket, FakeHooks, pid: self(), hooks: ["cohorts.entered:italy"])
+
+    Application.put_env(
+      :ket,
+      Cohorts,
+      Keyword.put(Application.get_env(:ket, Cohorts), :diff_cap, 2)
+    )
+
+    {:ok, _} = Cohorts.materialize(c.env, coh.id)
+
+    for n <- 1..3, do: country(c, n, "IT", 2)
+    {:ok, s} = Cohorts.materialize(c.env, coh.id)
+    assert s.size == 3
+
+    assert_received {:hook, "cohorts.entered:italy", _, _}
+    assert_received {:hook, "cohorts.entered:italy", _, _}
+    refute_received {:hook, _, _, _}
+  end
+
   test "activity rules: active days in a window with an offset, and first seen", c do
     for d <- [1, 2, 3], do: ev(c, 1, "view", d)
     for d <- [16, 17], do: ev(c, 2, "view", d)
