@@ -15,6 +15,8 @@ defmodule Ket.Messaging do
       delivery statuses and suppressions.
     * `Ket.Messaging.Templates` (#211): stored and repo templates, Liquid + MJML, the script-ctx variable namespace,
       preview and test send; `Ket.Messaging.Links`: signed click URLs and the unsubscribe/preference tokens.
+    * `Ket.Messaging.Transactional` (#212): the `messages.send` Op's transactional send (template category,
+      `vars` check, idempotency key, the confirmation preview).
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
   """
@@ -30,6 +32,7 @@ defmodule Ket.Messaging do
       Ket.Flags,
       Ket.Git,
       Ket.ID,
+      Ket.Idempotency,
       Ket.Ingest,
       Ket.Repo,
       Ket.Scripts,
@@ -64,7 +67,8 @@ defmodule Ket.Messaging do
       Template,
       Templates,
       TemplateVersion,
-      Topic
+      Topic,
+      Transactional
     ]
 
   @doc "This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends)."

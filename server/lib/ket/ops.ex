@@ -712,6 +712,7 @@ defmodule Ket.Ops do
     Ket.Ops.Messaging.ChannelsUpdate,
     Ket.Ops.Messaging.DeliveriesGet,
     Ket.Ops.Messaging.DeliveriesList,
+    Ket.Ops.Messaging.MessagesSend,
     Ket.Ops.Messaging.SettingsGet,
     Ket.Ops.Messaging.SettingsUpdate,
     Ket.Ops.Messaging.SubscriptionsGetUser,

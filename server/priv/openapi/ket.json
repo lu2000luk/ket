@@ -28853,6 +28853,112 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Download.Output",
         "x-validate": null
       },
+      "MessagesSendOutput": {
+        "properties": {
+          "delivery_id": {
+            "description": "`dlv_` id; null on a dry run",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preview": {
+            "description": "dry run: the rendered message",
+            "nullable": true,
+            "properties": {
+              "channel": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "data": {
+                "description": "json bodies (webhook): the rendered value",
+                "nullable": true,
+                "x-struct": null,
+                "x-validate": null
+              },
+              "html": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "locale": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "preheader": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "subject": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "template": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "text": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "unknown_vars": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "description": "why it was suppressed, deferred or failed (no_address, list, hook_cancel, render_error, ...)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "replayed": {
+            "description": "an earlier call with this idempotency_key",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "queued: the delivery job sends it; dry_run: nothing was sent",
+            "enum": [
+              "queued",
+              "deferred",
+              "suppressed",
+              "failed",
+              "dry_run"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessagesSendOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.MessagesSend.Output",
+        "x-validate": null
+      },
       "MessagingSuppression": {
         "properties": {
           "address_hash": {
@@ -48337,7 +48443,7 @@
     "/api/v1/environments/{env_id}/templates/{key}/preview": {
       "post": {
         "callbacks": {},
-        "description": "Renders a template as one user of the environment would get it (user_id or app_id; else a sample user with\r\nno data), with sample vars and event, in a locale (default: the user's $locale, else the template default).\r\nDefault: the version the env sends; version picks one; ref renders a repo template from a branch, tag or\r\ncommit; content renders unsaved content. Unknown variables are errors here (in sends they render empty).\r\nClick tracking is not applied. Nothing is sent or recorded.\r\n",
+        "description": "Renders a template as one user of the environment would get it (user_id or app_id; else a sample user with\nno data), with sample vars and event, in a locale (default: the user's $locale, else the template default).\nDefault: the version the env sends; version picks one; ref renders a repo template from a branch, tag or\ncommit; content renders unsaved content. Unknown variables are errors here (in sends they render empty).\nClick tracking is not applied. Nothing is sent or recorded.\n",
         "operationId": "templates.render_preview",
         "parameters": [
           {
@@ -48997,7 +49103,7 @@
     "/api/v1/environments/{env_id}/templates/{key}/test": {
       "post": {
         "callbacks": {},
-        "description": "Renders the template like templates.render_preview (same inputs; unknown variables refuse the send) and sends\r\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to\r\nthe connection's target. Outside the send pipeline and the delivery log; in_app templates have no test send.\r\nNeeds a member (or an agent acting for one).\r\n",
+        "description": "Renders the template like templates.render_preview (same inputs; unknown variables refuse the send) and sends\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to\nthe connection's target. Outside the send pipeline and the delivery log; in_app templates have no test send.\nNeeds a member (or an agent acting for one).\n",
         "operationId": "templates.send_test",
         "parameters": [
           {
@@ -57706,7 +57812,7 @@
     "/api/v1/projects/{project_id}/template-validations": {
       "post": {
         "callbacks": {},
-        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\r\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\r\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\r\nlocale and part, warnings (raw output of end-user data) and the flags read.\r\n",
+        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\nlocale and part, warnings (raw output of end-user data) and the flags read.\n",
         "operationId": "templates.validate",
         "parameters": [
           {
@@ -63898,7 +64004,7 @@
     "/api/v1/projects/{project_id}/template-capabilities": {
       "get": {
         "callbacks": {},
-        "description": "What template content may use on this server: whether MJML is available (else only raw HTML email bodies),\r\nthe Liquid filters (Ket's date, money, number, json, utm, track_link, notrack, raw plus the standard ones),\r\nthe variable namespace with its known keys (for completion) and the content parts per channel.\r\n",
+        "description": "What template content may use on this server: whether MJML is available (else only raw HTML email bodies),\nthe Liquid filters (Ket's date, money, number, json, utm, track_link, notrack, raw plus the standard ones),\nthe variable namespace with its known keys (for completion) and the content parts per channel.\n",
         "operationId": "templates.capabilities",
         "parameters": [
           {
@@ -70489,7 +70595,7 @@
     "/api/v1/projects/{project_id}/templates/{key}/versions": {
       "get": {
         "callbacks": {},
-        "description": "Lists a template's immutable versions, newest first: who saved them (a member, or git:<commit> for repo\r\ntemplates, one version per distinct set of files an env deployed), the commit, save-time warnings. Read one\r\nwith templates.get version. limit per page (default 50, max 100; pass next as after).\r\n",
+        "description": "Lists a template's immutable versions, newest first: who saved them (a member, or git:<commit> for repo\ntemplates, one version per distinct set of files an env deployed), the commit, save-time warnings. Read one\nwith templates.get version. limit per page (default 50, max 100; pass next as after).\n",
         "operationId": "templates.versions",
         "parameters": [
           {
@@ -74998,6 +75104,211 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/messages": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends one transactional or operational template (receipts, password resets, security notices) to one end user\n(user_id or app_id) through the send pipeline: address, suppression list (hard bounce, complaint,\nunsubscribe_all; operational skips it), messaging.beforeSend, render, provider. No consent, topic, frequency\ncap or quiet-hour checks; a marketing template is refused (use journeys or broadcasts). vars must match the\ntemplate's vars_schema; an unknown user is not_found; a user without an address comes back suppressed\n(no_address). Returns at once with status queued (the delivery job sends it, with retries), suppressed,\ndeferred or failed and the dlv_ id. Pass idempotency_key on every retryable call: the same key with the same\narguments within 24 h returns the first result with replayed: true, different arguments are a conflict.\ndry_run renders the message for the recipient without sending. Agents and MCP always need a human approval\n(the card shows the rendered message).\n",
+        "operationId": "messages.send",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the recipient's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "the template's channel (checked; default: the template's)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "connection_id": {
+                    "description": "`chn_` id (default: the env's default connection for the channel)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "dry_run": {
+                    "description": "render the message for the recipient; nothing is sent or recorded",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "event": {
+                    "additionalProperties": true,
+                    "description": "the triggering event {name, props} for the template's `event`",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "idempotency_key": {
+                    "description": "same key + same arguments within 24 h returns the first result (replayed: true); different arguments: conflict",
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template": {
+                    "description": "template key or `tpl_` id (category transactional or operational)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id of the recipient",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "template variables, checked against its vars_schema",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "template"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.MessagesSend.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a receipt email for one order",
+                    "value": {
+                      "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+                      "preview": null,
+                      "reason": null,
+                      "replayed": false,
+                      "status": "queued"
+                    }
+                  },
+                  "example2": {
+                    "summary": "what the recipient would get",
+                    "value": {
+                      "delivery_id": null,
+                      "preview": {
+                        "channel": "email",
+                        "data": null,
+                        "html": "<p>Reset it here: https://app.example.com/reset/abc</p>",
+                        "locale": "en",
+                        "preheader": null,
+                        "subject": "Reset your password",
+                        "template": "password_reset",
+                        "text": "Reset it here: https://app.example.com/reset/abc",
+                        "unknown_vars": 0,
+                        "version": 3
+                      },
+                      "reason": null,
+                      "replayed": false,
+                      "status": "dry_run"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesSendOutput"
+                }
+              }
+            },
+            "description": "Send a transactional message to one user"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a transactional message to one user",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_id": "user-42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "idempotency_key": "order-1009-receipt",
+              "template": "receipt",
+              "vars": {
+                "amount": 4200
+              }
+            },
+            "note": "a receipt email for one order"
+          },
+          {
+            "input": {
+              "dry_run": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "template": "password_reset",
+              "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+              "vars": {
+                "link": "https://app.example.com/reset/abc"
+              }
+            },
+            "note": "what the recipient would get"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/policies/{id}/models": {
@@ -93312,7 +93623,7 @@
     "/api/v1/projects/{project_id}/templates/{key}": {
       "delete": {
         "callbacks": {},
-        "description": "Archives a template: it no longer sends (journeys, broadcasts and messages.send using it fail with\r\nnot_found) and leaves templates.list; its versions stay for the delivery log. The key becomes free for a new\r\ntemplate.\r\n",
+        "description": "Archives a template: it no longer sends (journeys, broadcasts and messages.send using it fail with\nnot_found) and leaves templates.list; its versions stay for the delivery log. The key becomes free for a new\ntemplate.\n",
         "operationId": "templates.archive",
         "parameters": [
           {
@@ -93423,7 +93734,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Reads a template and one version: its content (stored: the editable parts per locale; repo: the commit and\r\nblob ids) and compiled parts (MJML already HTML, Liquid kept; what is sent), the flags it reads and save-time\r\nwarnings. Default: the current version; version picks another; for a repo template env_id picks the version\r\nthat env's deployed commit holds. version is null before a stored template's first save.\r\n",
+        "description": "Reads a template and one version: its content (stored: the editable parts per locale; repo: the commit and\nblob ids) and compiled parts (MJML already HTML, Liquid kept; what is sent), the flags it reads and save-time\nwarnings. Default: the current version; version picks another; for a repo template env_id picks the version\nthat env's deployed commit holds. version is null before a stored template's first save.\n",
         "operationId": "templates.get",
         "parameters": [
           {
@@ -93584,7 +93895,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a template's name, category, topic, vars_schema or (repo) repo_paths; content (stored templates)\r\nsaves a new immutable version that becomes current. Omitted fields are kept; key, channel and source are\r\nfixed. Every change is validated like templates.validate (template_invalid with the errors per locale and\r\npart). Journeys pin a stored version at publish; repo templates change with the env's deploys instead.\r\n",
+        "description": "Changes a template's name, category, topic, vars_schema or (repo) repo_paths; content (stored templates)\nsaves a new immutable version that becomes current. Omitted fields are kept; key, channel and source are\nfixed. Every change is validated like templates.validate (template_invalid with the errors per locale and\npart). Journeys pin a stored version at publish; repo templates change with the env's deploys instead.\n",
         "operationId": "templates.update",
         "parameters": [
           {
@@ -120561,7 +120872,7 @@
     "/api/v1/projects/{project_id}/templates": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's live message templates by key (without content; templates.get reads a version). Filters:\r\nchannel, category, source (stored or repo). limit per page (default 50; pass next as after).\r\n",
+        "description": "Lists the project's live message templates by key (without content; templates.get reads a version). Filters:\nchannel, category, source (stored or repo). limit per page (default 50; pass next as after).\n",
         "operationId": "templates.list",
         "parameters": [
           {
@@ -120739,7 +121050,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\r\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\r\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\r\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\r\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\r\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\r\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\r\n{{ ket.postal_address }}.\r\n",
+        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\n{{ ket.postal_address }}.\n",
         "operationId": "templates.create",
         "parameters": [
           {
