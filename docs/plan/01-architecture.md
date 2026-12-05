@@ -109,16 +109,17 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Warehouse export (S3/Parquet, BigQuery, Snowflake) **[added]** | v1 | `Ket.Pipelines` | Amplitude, PostHog |
 | | Actions, transformations, real-time destinations, warehouse exports to Snowflake/Redshift/Databricks/Postgres/ClickHouse, endpoints **[added, R-42]** | L | `Ket.Actions`, `Ket.Ingest.Transform`, `Ket.Pipelines`, `Ket.Endpoints` (23) | PostHog, Segment, Tinybird |
 | | Alerts & subscriptions (threshold on insight, digest emails) **[added]** | v1 | `Ket.Alerts` | Mixpanel, Amplitude |
-| Marketing | Messaging channels: email, in-app, webhook (OD-09) **[added]** | v1 | `Ket.Messaging` | Customer.io, Braze |
-| | Mobile push (APNs/FCM via `pigeon`) **[added]** | v1 | `Ket.Messaging` | Braze, Customer.io |
-| | SMS **[added]** | later | `Ket.Messaging` | Braze |
-| | CRM / reverse-ETL sync of cohorts and properties (HubSpot, Salesforce, Intercom) **[added]** | v1 | `Ket.Messaging.AudienceSync` (same engine as ad audiences) | Customer.io, Braze, Segment |
+| Marketing | Messaging channels: email (Swoosh: SES, Postmark, Resend, SendGrid, Mailgun, SMTP), in-app, webhook, Slack/Discord (OD-09, R-28) **[added]** | v1 | `Ket.Messaging` | Customer.io, Braze |
+| | Email providers registered by Elixir or JS scripts (hooks `messaging.provider.*`, R-28) **[added]** | v1 | `Ket.Messaging` | — |
+| | Transactional send Op `messages.send` (sk, scripts, MCP/agent with confirmation; R-28) **[added]** | v1 | `Ket.Messaging` | Customer.io transactional API |
+| | Mobile push (APNs/FCM, device token registration), web push, SMS (R-28) **[added]** | later | `Ket.Messaging` | Braze |
+| | CRM / reverse-ETL sync of cohort membership and person properties (signed webhook, HubSpot, Salesforce, Intercom, Twenty; R-28) **[added]** | v1 | `Ket.Messaging.Sync` (same engine as ad audiences) | Hightouch, Census, Segment |
 | | Product tours and onboarding checklists **[added]** | later | `Ket.Messaging` (in-app renderer) | Pendo, Appcues |
-| | Journeys / campaigns (trigger → wait → branch → send) **[added]** | v1 | `Ket.Messaging` | Customer.io |
-| | Templates, subscription preferences (Ket-hosted preference center, OD-51), frequency capping **[added]** | v1 | `Ket.Messaging` | Braze |
+| | Journeys / campaigns (trigger → wait → branch → send) with a free-canvas builder and script-registered custom nodes (R-28) **[added]** | v1 | `Ket.Messaging` | Customer.io, n8n |
+| | Templates (stored or in the project git repo, script-ctx variables; R-28), subscription preferences (Ket-hosted preference center, OD-51), frequency capping **[added]** | v1 | `Ket.Messaging` | Braze |
 | | UTM / attribution, referral tracking **[added]** | v1 | `Ket.Query` | Amplitude |
 | | Offers (validated per-user grants) **[added]** | v1 | `Ket.Offers` | Braze promo codes |
-| | Ad audience sync (Meta, Google) and ROAS (OD-52) **[added]** | later | `Ket.Messaging.AudienceSync` | Braze, Amplitude |
+| | Ad audience sync (Meta, Google) and ROAS (OD-52) **[added]** | later | `Ket.Messaging.Sync` | Braze, Amplitude |
 | AI-native | MCP server exposing every Op (built in parallel with the agent, OD-17) | v1 | `Ket.MCP` | PostHog MCP |
 | | Dashboard agent (can do anything the member can, incl. scripts; read-only for viewers, OD-73) | v1 | `Ket.Agent` | — |
 | | Docs MCP serving the markdown docs (OD-71) | v1 | `Ket.MCP` (`docs-only` profile) | — |
@@ -133,8 +134,8 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 Rationale for the competitive additions (2026-11 review, re-tiered by 10 Part 2):
 - **Revenue analytics (v1)**: every analytics competitor ships MRR/LTV; without it the experiment revenue metrics have no baseline. Cheap: it reuses incoming-webhook presets and one CH table.
 - **Funnel correlation (v1)**: the experiments engine already computes per-variant sufficient statistics in CH; drivers analysis is the same computation keyed by property instead of variant.
-- **CRM sync (v1)**: the audience-sync engine (cohort diff → batched upserts) serves CRMs now and ad audiences later (OD-52).
-- **Mobile push (v1)**: core for Braze/Customer.io parity; `pigeon` (APNs/FCM) is already chosen in 05.
+- **CRM sync (v1, R-28)**: the audience-sync engine (cohort diff → batched upserts) serves CRMs now (signed webhook, HubSpot, Salesforce, Intercom, Twenty; tested against a mock CRM only) and ad audiences later (OD-52).
+- **Mobile push (later, R-28)**: moved out of v1 with web push and SMS (roadmap Later #133); `pigeon` (APNs/FCM) stays the chosen library for when it ships.
 - **Heatmaps (v1, OD-13)**: reuse the click autocapture stream; one CH aggregate keyed by `(url, selector, viewport bucket)`.
 - **Notebooks, product tours, warehouse sources (later)**: each is a product in itself; they wait until the core insight, in-app and query surfaces are stable. Warehouse sources need a per-env CH database and credential handling that the SQL editor spike (S3) must prove first. **R-42:** warehouse sources moved to milestone L (23 Part D); notebooks stay later.
 - **Session replay (later, OD-10)**: the most storage-heavy feature (object storage + CH index); deferring it keeps v1 capacity planning to events, crashes and AI logs. R-43 builds it in Milestone M (24), after K and L, with sampling, triggers and per-day quotas bounding storage.
@@ -521,6 +522,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `iam` | in-app message (05) | `ofr` | offer (05) |
 | `rfp` | referral program (05) | `ref` | referral (05) |
 | `lnk` | tracked link (05) | `asy` | audience sync (05) |
+| `sdn` | sync destination: a connected CRM or webhook (05 §2.3, R-28) | | |
 | `prp` | action proposal (07) | `amm` | agent memory (07) |
 | `oac` | OAuth client (07) | `fnd` | finding / anomaly (07) |
 | `dig` | digest (07) | `aut` | OAuth authorization / grant (07) |

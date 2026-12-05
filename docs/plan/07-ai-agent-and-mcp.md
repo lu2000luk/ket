@@ -360,6 +360,7 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `destinations.*`, `exports.create` | `pipelines:write` / `data:export` | E | inv/✗ | v1 | |
 | `messaging.templates_*`, `messaging.journeys_*` | `messaging:read/write` | R/W | inv | v1 | |
 | `messaging.send_test` / `messaging.journeys_activate` | `messaging:write` | E | inv | v1 | |
+| `messages_send` (transactional send to one end user, 05 §11.3.1, R-28) | `messaging:send` | E | — | v1 | Always confirmed for the agent and MCP (shows the rendered message); never auto-approved. |
 | `alerts.list` / `alerts.create` / `alerts.update` / `alerts.delete` | `alerts:read/write` | R/W/D | —/inv/sd | v1 | |
 | `findings.list` / `findings.update` | `analytics:read` / `insights:write` | R/W | —/inv | v1 | §8.2. As built (#115): also `findings.get`, `findings.scan`, `findings.settings_get` / `findings.settings_update`. |
 | `digests.list` / `digests.get` / `digests.settings_update` | `insights:read/write` | R/W | —/inv | v1 | As built (#115): also `digests.generate`, `digests.settings_get`. |

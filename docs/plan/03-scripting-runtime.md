@@ -121,9 +121,10 @@ Owner-listed features are unmarked; **[added]** = added for parity (Segment Func
 | `cohorts.cohort(k).entered/left`, `sessions.ended`, `feedback.surveyResponse` **[added]** | v1 | Braze/Customer.io triggers |
 | Flags toggled by scripts: per-user override and env-level rollout/enable | v1 | owner ("toggle via scripts"). Env-level needs the flag's `allow_script_control` |
 | `ai.complete` from scripts (call a model alias through the proxy) **[added]** | v1 | LLM-in-the-loop automations |
+| `ctx.textModelInference` / `ctx.embeddingModelInference`: full OpenAI Chat Completions / embeddings bodies through the proxy, full response objects back (R-29) | v1 | OpenRouter-style direct calls |
 | `ai.provider(slug).convertRequest / convertResponse / convertStream / convertError`: the conversion script of a `custom` AI provider (R-8) | v1 | 04 §4.4 |
 | AI search hooks, script-registered search engines, tool-call hooks (trigger, processor, handler), benchmark data in pick hooks, pick results with `disableFallbacks`, the `utils.fetch` response cache (R-34, R-35) | v1 | 16 |
-| `messaging.beforeSend`, `journeys.journey(k).step(n).run` hooks | v1 | messaging is v1 (OD-09) |
+| `messaging.beforeSend` hook, custom journey nodes `journeys.node(slug, def).run` (n8n-style ports, replaced the per-journey step hook), script email providers `messaging.provider(slug, def).send/.callback`, transactional `messaging.send` (R-28) | v1 | messaging is v1 (OD-09) |
 | `hook({when})` prefilter expression evaluated in Elixir (no invoke if false) **[added]** | v1 | perf: cuts invocations |
 | `hook({prefetch})` (KV keys / counters loaded into ctx) **[added]** | v1 | perf: no bridge round trip |
 | Canary deployments, sticky by user **[added]** | v1 | |
@@ -440,7 +441,7 @@ inv_id → %{env_id, scv_id, dpl_id | nil (tests/replay), hook_index (Ket.Script
 | 10 | `computed.set/get/delete` | `{key, user?, value?, ttl_ms?, public?}` | `computed:write` / `computed:read` | `Ket.Computed` | `computed.set/get/delete` |
 | 11 | `jobs.enqueue` | `{name, args, delay_ms?, run_at?, unique_key?, max_attempts?}` → `{id: job_…}` | `jobs:enqueue` | Oban insert | `jobs.enqueue` |
 | 12 | `ai.smart_decide` | `{mode, candidates|labels|question, input?, instructions?, timeout_ms?, cache_ttl_ms?}` → `{choice|null, reason?}` (`null` on timeout) | `ai:decide` | `Ket.AI.Decide.run/2` (04 §7.5) | `ai.smart_decide` |
-| 13 | `ai.complete` | `{model_alias, messages, params}` → `{text, usage}` | `ai:complete` | AI proxy internal path | the AI proxy itself (`/ai/*` with sk) |
+| 13 | `ai.complete` | `{model_alias, messages, params}` → `{text, usage}` | `ai:complete` | AI proxy internal path; a thin wrapper over #27 | the AI proxy itself (`/ai/*` with sk) |
 | 14 | `secrets.get` | `{name}` → `{value}` | always; value scrubbed from the invocation's logs (§11) | Vault decrypt, cached 60 s | `secrets.reveal` (`secrets:reveal`, audited) |
 | 15 | `flags.evaluate` | `{key, user}` → `{value, reason}` | `flags:read` | `Ket.Flags.Eval` | flag evaluation API (05) |
 | 16 | `flags.override` | `{key, user, variant|null, ttl_ms?}` | `flags:override` | only writer of the reserved `$flags.` KV namespace | `flags.set_user_override` / `flags.clear_user_override` |
@@ -450,10 +451,12 @@ inv_id → %{env_id, scv_id, dpl_id | nil (tests/replay), hook_index (Ket.Script
 | 20 | `invocation.complete` | host only: tail logs, late errors, cpu | host only | CH append | — |
 | 21 | `offers.grant` | `{user, key, value, ttl_ms?, replace?, idem?}` → `{status}` | `offers:write` | `Ket.Offers.grant/3` validates against the offer definition; only writer of `$offer.` | `offers.grant` |
 | 22 | `offers.revoke` | `{user, key}` | `offers:write` | same | `offers.revoke` |
-| 23 | `journeys.enroll` | `{journey, user, vars?}` → `{status}` | `journeys:enroll` | `Ket.Messaging.Journeys.enroll/3` | `journeys.enroll` |
+| 23 | `journeys.enroll` | `{journey, user, vars?}` → `{status}` | `journeys` (→ `messaging:send`, R-28) | `Ket.Messaging.Journeys.enroll/3` | `journeys.enroll` |
 | 24 | `users.get_props` | `{user}` → `{props}` | `users:read` | late props load when prefetch missed | `users.get` |
 | 25 | `users.in_cohort` | `{user, cohort}` → `{member}` | `users:read` | cohort membership bitmap in the shard | `users.get` (`cohorts` field) |
 | 26 | `ai.prompts.get` **[added]** | `{prompt, label?, version?, variables?}` → `{type, version, version_id, content, model, messages}` | `ai:prompts` | Op `ai_prompts.render` as the script actor | `ai_prompts.render` |
+| 27 | `messages.send` **[added, R-28]** | `{template, user, channel?, vars?, event?, locale?, idem}` → `{delivery_id, status, reason?, replayed}`; `idem` defaults to `<inv.idempotencyKey>:<call seq>` | `messaging` (→ `messaging:send`) | Op `messages.send` as the script actor (05 §11.3.1): validates `vars`, queues the delivery job and returns; a write for the R-27 read-only bridge; denied in `messaging.beforeSend` and `messaging.provider.*` (loop) | `messages.send` |
+| 28 | `ai.inference` **[added, R-29]** | `{kind: "chat"\|"embeddings", model, body, timeout_ms?}` → the OpenAI response object plus `ket` meta | `ai:complete` | `Ket.AI.Internal.infer/3` with `origin: script` (04 §16.1); denied in `ai.provider.*` hooks (recursion) | the AI proxy itself (`/ai/v1/chat/completions`, `/ai/v1/embeddings` with sk) |
 
 The `#` numbers are internal (they index the `ops` bitmask, §5.3) and can be renumbered freely between releases.
 
@@ -524,11 +527,11 @@ Risks
 
 R-36 (17 §3) adds the fields `role` (trigger, manipulator, provider), `stage`, `compose` (replacing `fanout`, adding `deny_wins` and `merge`), `background_only`, `request_chain`, `writes`, `cacheable`, `groupable` and `example`, and plans 82 more families across every subsystem (17 §5); a planned family joins this catalog and the §6.2 table when its row is built.
 
-Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `ai.provider.convertRequest:<slug>` (and `convertResponse`, `convertStream`, `convertError`), `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.step:<journey>:<node>`, `insights.transform:<name>`, `policies.target:<policy>`, `policies.decide:<policy>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
+Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `ai.provider.convertRequest:<slug>` (and `convertResponse`, `convertStream`, `convertError`), `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.node:<slug>`, `messaging.provider.send:<slug>`, `messaging.provider.callback:<slug>`, `insights.transform:<name>`, `policies.target:<policy>`, `policies.decide:<policy>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
 
 ### 6.2 Catalog
 
-Every hook path has two variants (R-5), with one exception: the four `ai.provider.*` conversion hooks and `insights.transform:<name>` have only the sync variant (the call site cannot proceed without the result), and registering `.background` on one is a deploy-time error (`effect_rejected`-style `invalid_input:no_background_variant`). Their catalog entries set `no_background: true`.
+Every hook path has two variants (R-5), with one exception: the four `ai.provider.*` conversion hooks, `insights.transform:<name>`, `journeys.node:<slug>` and the two `messaging.provider.*` hooks (R-28) have only the sync variant (the call site cannot proceed without the result), and registering `.background` on one is a deploy-time error (`effect_rejected`-style `invalid_input:no_background_variant`). Their catalog entries set `no_background: true`. `journeys.node`, `messaging.provider.*` and `schedules.cron` take a definition argument in the script API (`journeys.node(slug, def)`, `messaging.provider(slug, def)`); manifest extraction stores it with the handler (05 §11.1.1, §11.4.1), and one slug has at most one handler per env (`max_handlers` 1; a second deployment registering it is `conflict`).
 - **Sync** — the plain path (`crash.report = …`, id `crash.report`). **Awaited**: the call site waits for the handler, bounded by the sync timeout, and uses its result and effects before the step named in the column "Sync: call site waits before". The handler may pull data (KV, connectors, `fetch`) within that budget. On request-path hooks (§5.4) that wait is on the app's request. Post-ack hooks never hold the SDK or app request (ingest acks at WAL fsync, ADR-06); they hold only the named next step.
 - **`.background`** — the path plus `.background` (`crash.report.background = …`; ids `crash.report.background`, `events.trigger.background:<name>`). **Never awaited.** At-most-once by default; `hook({durable: true}, fn)` makes it durable (at-least-once with retries, §10). Timeout 5 s / 30 s, durable 30 s / 15 min. The return value is ignored. Effects are applied to the stored object when they arrive. Effects that only mean something before the call site moves on are rejected with `effect_rejected`: `crash.skip_alerts`, `crash.set_fingerprint`, `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `messaging.*`. `ai.conversation.*` effects from a background AI hook apply from the next request (04 §9.3). Background invocations are shed first under load (§6.3).
 - Families marked **always durable** already run inside a job, so there is nothing to wait for: the plain path is durable and `.background` is accepted as an alias with the same behaviour.
@@ -588,7 +591,9 @@ Timeouts are default / max and apply to the sync variant.
 | `http.route:<M> <path>` | `http.route("GET /x/:id").handle` | `/c/v1/fn/<script>/<path>` (computed edge) | the response | 1 s / 10 s | 500 problem+json `script_error` (**fail-closed**) | returns `Response \| JsonValue` | v1 |
 | `webhooks.receive:<name>` | `webhooks.incoming(n).receive` | `POST /i/v1/hooks/<whk_id>` after signature verified in Elixir; request persisted then 202 (pipelines) | the job finishes (**always durable**) | 30 s / 15 min | retried → dead letter | — | v1 |
 | `messaging.beforeSend` | `messaging.beforeSend` | before each message delivery (messaging send pipeline, 05 §11.3) | the delivery | 50 ms / 200 ms | **fail-open**: send unchanged | effects `messaging.cancel`, `messaging.set_var` | v1 |
-| `journeys.step:<jrn>:<node>` | `journeys.journey(k).step(n).run` | a journey reaches a `script` node (05 §11.2) | the journey advances (**always durable**) | 30 s / 15 min | retried → node error branch | effects `journeys.next`, `journeys.set_var` | v1 |
+| `messaging.provider.send:<slug>` | `messaging.provider(slug, def).send` | step 11 of the send pipeline for a channel connection with `provider = 'script:<slug>'` (05 §11.4.1), inside the delivery job | the delivery status | 10 s / 30 s | **fail-closed**: counts as `retry` (Oban backoff, ≤ 5 attempts, then `failed:provider_error`); never reported sent | returns `ProviderSendResult` (`sent` / `rejected` / `retry`); no effects. Single handler per slug. No `.background` (R-28) | v1 |
+| `messaging.provider.callback:<slug>` | `messaging.provider(slug, def).callback` | `POST /api/v1/messaging/callbacks/script/<chn_id>` for a script-provider connection (05 §11.4.1) | the HTTP answer to the provider | 2 s / 10 s | **fail-closed**: 500, so the provider retries | returns `ProviderCallbackResult` (delivery events, optional response); no effects. Optional. No `.background` (R-28) | v1 |
+| `journeys.node:<slug>` | `journeys.node(slug, def).run` | a journey reaches a `custom` node using this slug (05 §11.1.1); replaces the per-journey step hook (R-28) | the enrollment advances on the returned port; `execution: "sync"` in the step job, `"durable"` (default) in its own job (**always durable** then) | sync 5 s / 30 s; durable 30 s / 15 min, `maxAttempts` 1..20 (default 3) with backoff | the node's `error` port if declared, else the journey's `on_error` (`fail` / `exit`) | returns `{port, data?}`, validated against the definition (`outputs`, `output` schema ≤ 4 KB); effect `journeys.set_var`. Single handler per slug. No `.background` | v1 |
 | `insights.transform:<name>` | `insights.transform(name).run` | an SQL insight or view tile using that transform renders, or `insights.transforms.test` (02 §10.9); runs on the **sandbox pool** | the tile result | 2 s / 10 s | tile shows the untransformed table plus the error | returns `InsightTransformResult` (a table, or tables + blocks); no effects, no bridge ops, no `net.fetch`; transform scripts declare no capabilities. No `.background` | v1 |
 | `policies.target:<policy>` | `policies.policy(k).target` | each fit of the policy, for its targets of kind `script` (05 §8.6) | the fit uses the target (**always durable**) | 30 s / 15 min | retried; then the last target is kept | returns `{dims}` or `{cohort}` | v1 |
 | `policies.decide:<policy>` | `policies.policy(k).decide` | each assignment batch of ≤ 1000 users (05 §8.6) | the batch is written (**always durable**) | 30 s / 15 min | retried; then the model's choice stands | returns overrides `{userId: assignment \| null}`, validated against the candidates and caps | v1 |
@@ -801,7 +806,8 @@ declare global {
       ai?: ReadonlyArray<"decide" | "complete" | "prompts">;
       flags?: "read" | "override" | "write";
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
-      journeys?: boolean;                                     // journeys.enroll
+      journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)
+      messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
       experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
@@ -843,6 +849,59 @@ declare global {
       waitUntil(p: Promise<unknown>): void;
       /** Serializable snapshot (what events.trigger(name, ctx) forwards as data). Excludes config and secrets. */
       toJSON(): JsonObject;
+      /** Direct chat inference through the Ket AI proxy (R-29, 04 §16.1): a full OpenAI Chat Completions body in, the full
+       *  chat.completion object out. Routing, budgets, guardrails and logging (origin "script") apply; no streaming
+       *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped per 04 §5.3 and listed in `ket.droppedParams`. */
+      textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>;
+      /** Embeddings through the Ket AI proxy (R-29): OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: ["complete"]`. */
+      embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>;
+    }
+
+    // ───────── Direct model inference (R-29): OpenAI wire shapes, snake_case as on the wire ─────────
+    type ChatContentPart =
+      | { readonly type: "text"; readonly text: string }
+      | { readonly type: "image_url"; readonly image_url: { readonly url: string; readonly detail?: "auto" | "low" | "high" } }
+      | { readonly type: "input_audio"; readonly input_audio: { readonly data: string; readonly format: "wav" | "mp3" } }
+      | { readonly type: "file"; readonly file: { readonly file_data?: string; readonly filename?: string } };
+    interface ChatToolCall { readonly id: string; readonly type: "function"; readonly function: { readonly name: string; readonly arguments: string } }
+    type ChatMessage =
+      | { readonly role: "system" | "developer"; readonly content: string | ReadonlyArray<{ readonly type: "text"; readonly text: string }>; readonly name?: string }
+      | { readonly role: "user"; readonly content: string | ReadonlyArray<ChatContentPart>; readonly name?: string }
+      | { readonly role: "assistant"; readonly content: string | null; readonly tool_calls?: ReadonlyArray<ChatToolCall>; readonly name?: string }
+      | { readonly role: "tool"; readonly content: string; readonly tool_call_id: string };
+    interface ChatCompletionRequest {
+      readonly messages: ReadonlyArray<ChatMessage>;
+      readonly tools?: ReadonlyArray<{ readonly type: "function"; readonly function: { readonly name: string; readonly description?: string; readonly parameters?: JsonObject; readonly strict?: boolean } }>;
+      readonly tool_choice?: "auto" | "none" | "required" | { readonly type: "function"; readonly function: { readonly name: string } };
+      readonly parallel_tool_calls?: boolean;
+      readonly response_format?: { readonly type: "text" | "json_object" } | { readonly type: "json_schema"; readonly json_schema: { readonly name: string; readonly schema: JsonObject; readonly strict?: boolean } };
+      readonly temperature?: number; readonly top_p?: number; readonly max_tokens?: number; readonly max_completion_tokens?: number;
+      readonly stop?: string | ReadonlyArray<string>; readonly seed?: number; readonly frequency_penalty?: number; readonly presence_penalty?: number;
+      readonly reasoning_effort?: ReasoningEffort; readonly logprobs?: boolean; readonly top_logprobs?: number; readonly n?: number;
+      readonly stream?: false;
+      /** Any other Chat Completions field passes through (dropped with a warning where the target lacks it, 04 §5.3). */
+      readonly [param: string]: unknown;
+    }
+    /** What Ket adds to an inference result (not part of the OpenAI shape). */
+    interface InferenceMeta { readonly requestId: string; readonly model: string; readonly provider: string; readonly costMicros: number; readonly droppedParams: ReadonlyArray<string>; readonly clampedParams: ReadonlyArray<string> }
+    interface ChatCompletion {
+      readonly id: string; readonly object: "chat.completion"; readonly created: number; readonly model: string;
+      readonly choices: ReadonlyArray<{
+        readonly index: number;
+        readonly message: { readonly role: "assistant"; readonly content: string | null; readonly refusal?: string | null; readonly tool_calls?: ReadonlyArray<ChatToolCall>; readonly reasoning?: string | null };
+        readonly finish_reason: "stop" | "length" | "tool_calls" | "content_filter" | null;
+        readonly logprobs?: JsonValue;
+      }>;
+      readonly usage: { readonly prompt_tokens: number; readonly completion_tokens: number; readonly total_tokens: number;
+                        readonly prompt_tokens_details?: { readonly cached_tokens?: number }; readonly completion_tokens_details?: { readonly reasoning_tokens?: number } };
+      readonly ket: InferenceMeta;
+    }
+    interface EmbeddingRequest { readonly input: string | ReadonlyArray<string>; readonly dimensions?: number; readonly encoding_format?: "float"; readonly [param: string]: unknown }
+    interface EmbeddingResult {
+      readonly object: "list"; readonly model: string;
+      readonly data: ReadonlyArray<{ readonly object: "embedding"; readonly index: number; readonly embedding: ReadonlyArray<number> }>;
+      readonly usage: { readonly prompt_tokens: number; readonly total_tokens: number };
+      readonly ket: InferenceMeta;
     }
 
     // ───────── Registries ─────────
@@ -1538,27 +1597,96 @@ declare global {
     }
 
     // ───────── Journeys & messaging (05 §11) ─────────
-    interface JourneyStepContext extends BaseContext {
+    /** A custom journey node type (05 §11.1.1, R-28): shown in the builder palette; settings form from `input`, one branch per output port. */
+    interface JourneyNodeDef {
+      name: string;
+      description?: string;
+      /** Icon name from the dashboard icon set. */
+      icon?: string;
+      /** JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace (05 §11.5.2). */
+      input?: JsonObject;
+      /** Named output ports; "error" receives failures when declared. */
+      outputs: ReadonlyArray<string>;
+      /** JSON Schema of `data` (≤ 4 KB), readable downstream as nodes.<nodeId>.output. */
+      output?: JsonObject;
+      /** "sync": in the step job, deadline default 5 s / max 30 s, no retries. "durable" (default): own job, timeout 30 s / 15 min, retried with backoff. */
+      execution?: "sync" | "durable";
+      timeoutMs?: number;
+      /** durable only, 1..20, default 3 */
+      maxAttempts?: number;
+    }
+    interface JourneyNodeContext extends BaseContext {
       readonly user: HookUser;
-      readonly journey: { readonly key: string; readonly version: number; readonly node: string };
+      readonly journey: { readonly key: string; readonly version: number; readonly node: string; readonly enrollmentId: string };
+      /** The node's settings with bindings resolved, validated against `input`. */
+      readonly input: Readonly<JsonObject>;
       readonly vars: Readonly<JsonObject>;
-      next(nodeId: string): void;                // effect journeys.next
+      /** Outputs of earlier custom nodes in this enrollment. */
+      readonly nodes: Readonly<Record<string, { readonly output: Readonly<JsonObject> }>>;
+      /** True in journeys.test runs (sends go only to the member's own address). */
+      readonly testMode: boolean;
       setVar(key: string, value: JsonValue): void;   // effect journeys.set_var
     }
+    interface JourneyNodeResult { port: string; data?: JsonObject }
     interface JourneysApi {
-      /** Hook id journeys.step:<journey>:<node> (durable). */
-      journey(key: string): { step(nodeId: string): { get run(): HookPoint<JourneyStepContext>; set run(h: HookSlot<JourneyStepContext>) } };
+      /** Hook id journeys.node:<slug>; always awaited by the enrollment, no `.background` variant. */
+      node(slug: string, def: JourneyNodeDef): { get run(): HookPoint<JourneyNodeContext>; set run(h: HookSlot<JourneyNodeContext, JourneyNodeResult>) };
       enroll(journeyKey: string, user: UserRef, vars?: JsonObject): Promise<"enrolled" | "already_enrolled" | "ineligible">;
     }
+    /** v1 channels (R-28); push and SMS join when they ship. */
+    type MessageChannel = Open<"email" | "in_app" | "webhook" | "slack" | "discord">;
     interface MessageBeforeSendContext extends BaseContext {
       readonly user: HookUser;
-      readonly channel: "email" | "in_app" | "push" | "sms" | "webhook";
+      readonly channel: MessageChannel;
       readonly template: { readonly key: string; readonly version: number };
       readonly vars: Readonly<JsonObject>;
       cancel(reason: string): void;              // effect messaging.cancel
       setVar(key: string, value: JsonValue): void;   // effect messaging.set_var
     }
-    interface MessagingApi { get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>) }
+    /** An email provider implemented by a script (05 §11.4.1, R-28). */
+    interface MessagingProviderDef {
+      label: string;
+      /** JSON Schema of the channel connection's config; `format: "ket-secret"` fields hold a project secret name and reach the script as a secrets.ref URL. */
+      configSchema?: JsonObject;
+    }
+    interface ProviderConnection { readonly id: string; readonly name: string; readonly config: Readonly<JsonObject> }
+    interface EmailAddress { readonly email: string; readonly name?: string }
+    interface ProviderSendContext extends BaseContext {
+      readonly user: HookUser;
+      readonly connection: ProviderConnection;
+      readonly message: {
+        readonly deliveryId: string; readonly to: EmailAddress; readonly from: EmailAddress; readonly replyTo: EmailAddress | null;
+        readonly subject: string; readonly html: string | null; readonly text: string | null;
+        readonly headers: Readonly<Record<string, string>>;
+        readonly category: "marketing" | "transactional" | "operational"; readonly topic: string | null; readonly tags: ReadonlyArray<string>;
+      };
+    }
+    type ProviderSendResult =
+      | { status: "sent"; providerMessageId?: string; costMicros?: number }
+      | { status: "rejected"; reason: string; suppress?: "hard_bounce" | "invalid" }
+      | { status: "retry"; retryAfterMs?: number; reason?: string };
+    interface ProviderCallbackContext extends BaseContext {
+      readonly connection: ProviderConnection;
+      readonly request: { readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly query: Readonly<Record<string, string>>; readonly body: string };
+    }
+    interface ProviderCallbackResult {
+      events: ReadonlyArray<{ providerMessageId: string; status: "delivered" | "bounced" | "complained" | "opened" | "clicked" | "unsubscribed"; ts?: EpochMs; bounce?: "hard" | "soft" }>;
+      response?: { status: number; body?: string };
+    }
+    interface MessagingProviderHooks {
+      /** Hook id messaging.provider.send:<slug> (required). No `.background` variant. */
+      get send(): HookPoint<ProviderSendContext>; set send(h: HookSlot<ProviderSendContext, ProviderSendResult>);
+      /** Hook id messaging.provider.callback:<slug> (optional). No `.background` variant. */
+      get callback(): HookPoint<ProviderCallbackContext>; set callback(h: HookSlot<ProviderCallbackContext, ProviderCallbackResult>);
+    }
+    interface MessagingApi {
+      get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);
+      provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
+      /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.
+       *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */
+      send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):
+        Promise<{ deliveryId: string; status: "queued" | "suppressed" | "deferred"; reason?: string; replayed: boolean }>;
+    }
 
     // ───────── Schedules, jobs, computed, http, webhooks ─────────
     interface ScheduleContext extends BaseContext { readonly user: null; readonly schedule: { readonly name: string; readonly cron: string; readonly scheduledAt: EpochMs } }
@@ -2140,10 +2268,22 @@ CI for the types: `packages/script-types/test/*.test-d.ts` (expect-type assertio
 | `ai.conversation.set_model_reasoning_effort` | effort \| `null` | `conversation.setModelReasoningEffort` | same |
 | `ai.conversation.set_metadata` | `{"k","v"}` (accumulated) | `conversation.setMetadata` | same |
 | `ai.conversation.clear_overrides` | `true` | `conversation.clearOverrides` | same |
-| `journeys.next` / `journeys.set_var` | `"node"` / `{"k","v"}` | `ctx.next`, `ctx.setVar` | journeys.step |
+| `journeys.set_var` | `{"k","v"}` | `ctx.setVar` | journeys.node (R-28; `journeys.next` is gone: the node returns a port) |
 | `messaging.cancel` / `messaging.set_var` | `{"reason"}` / `{"k","v"}` | `ctx.cancel`, `ctx.setVar` | messaging.beforeSend |
 
-`result` shapes: `initialPickModel`/`onError` → `{"model":"mdl_…"}` or `{"chain":["mdl_…",…]}` or `null`; `flags.evaluate:*` → `{"variant":"…"}` or `null`; `computed.compute:*` → JSON value; `http.route:*` → `{"status","headers","body"}`.
+`result` shapes: `initialPickModel`/`onError` → `{"model":"mdl_…"}` or `{"chain":["mdl_…",…]}` or `null`; `flags.evaluate:*` → `{"variant":"…"}` or `null`; `computed.compute:*` → JSON value; `http.route:*` → `{"status","headers","body"}`; `journeys.node:*` → `{"port","data"}`; `messaging.provider.send:*` → `{"status", …}`; `messaging.provider.callback:*` → `{"events", "response"}`.
+
+**Template variables (R-28).** Message templates and custom-node bindings read a subset of this ctx about the recipient (`user`, the trigger `event`, journey `vars` and `nodes`, `flags`, `offers`, `project`, `env`, `config`, `locale`, `now`, `tz` and `ket.*` link helpers), built by the same ctx builder (`Ket.Scripts.HookUser` and the dispatch ctx assembly) with the same names; secrets, other users, connectors and AI are not exposed. The namespace, filters and escaping rules are specified once, in 05 §11.5.2.
+
+**Direct model inference (R-29).** `ctx.textModelInference(model, request)` and `ctx.embeddingModelInference(model, request)` (bridge op #27) send a full OpenAI Chat Completions / embeddings body through the AI proxy and return the full response object plus `ket` meta (`requestId`, resolved `model`, `provider`, `costMicros`, `droppedParams`, `clampedParams`). `ai.complete` stays the simple form and is built on the same path.
+- `model`: a raw `<provider>/<model>` id (direct access on), an alias, a `ModelRef`, or an alias placeholder (R-27, resolved at stage 4b).
+- **No streaming in v1**: the bridge is request/response and every hook needs the whole object; `stream: true` is `invalid_input`. Images, audio and video generation are not included (large binary or async outputs); they stay on the proxy API.
+- **Pipeline**: 04 §16.1. Routing (stages 1, 2, 4b–7), budgets, rate limits, guardrails, logging (`origin: script`, `script_version`, `invocation_id`, `purpose` = hook id) and spending apply; the script hook stages do not (below).
+- **Recursion**: a script-origin request never runs AI script hooks (`ai.conversation.*`, `ai.onRequest.*`, `ai.onResponse`); a `custom` provider's conversion hooks still run, because they are the transport. Inside `ai.provider.*` hooks the op is refused (`forbidden_capability`, reason `recursion`). So calling inference from `ai.onRequest.beforeSend` (for example a guard model) is allowed and cannot loop.
+- **Cached hooks** (R-27 `deps`): allowed, exactly like `ai.complete` there. The call itself is never cached; on a cache miss it runs and the hook's output (which may derive from it) is cached under the declared deps, so authors declare every input that should change the answer.
+- **Capability**: `ai: ["complete"]` (no new level: the cost and data exposure are those of `ai.complete`).
+- **Timeout**: `opts.timeoutMs`, capped by the invocation's remaining deadline minus 10 ms; default that remaining deadline (max 120 s, durable hooks max 10 min). The proxy cancels the upstream call at the timeout and records partial usage (04 §3.5). Request-path sync hooks rarely have the budget; their deploy diff warns when one calls inference.
+- **Errors** → `KetError`: unknown model `unknown_model`; bad body, `stream: true`, `n > 1` where unsupported, or strict-mode unsupported params `invalid_input` (`details.reason`, e.g. `unsupported_feature`); budget exhausted `quota_exceeded` (`details.reason: "budget"`); rate limited `rate_limited` (`details.retryAfterMs`); guardrail block `invalid_input` (`details.reason: "guardrail_blocked"`); no healthy target `unavailable`; upstream failure after fallbacks `upstream_error` (`details.status`, `provider`); timeout `deadline_exceeded`. Unsupported params are dropped per 04 §5.3, listed in `ket.droppedParams` and logged as a `warn` line.
 
 Open questions — none. Resolved: `ctx.spending` is always the environment; per-user spending is `ctx.user.spending` (OD-04). `utils.today()` uses the project timezone (OD-07).
 
@@ -2411,7 +2551,8 @@ As built (Milestone B, #52, `Ket.Scripts.Deployments`): the escalation is comput
 - Bridge op bits and fine-grained grants come from `granted_caps` ∩ the hook variant's allowlist. For example, `flags.set_state` is denied in request-path sync hooks.
 - Escalation requires `scripts:grant`. Holders by default: `project_admin`, org `owner` and `admin`.
 - Removing capabilities needs no approval.
-- `capabilities("all")` is stored as `{"all": true}` in the manifest and in `granted_caps`. Every fine-grained check passes for it (events `"*"`, every connector `"write"`, `flags: "write"`, both AI modes, `jobs`, `offers`, `journeys`, raw PII), and so does any capability a later Ket version adds; the hook-variant allowlist still narrows it. Going from any object to `"all"` is an escalation shown as "+ all capabilities (current and future)"; going from `"all"` to an object is a removal (R-26).
+- Coarse permissions per capability: `kv`/`users`/`computed`/`flags`/`experiments`/`policies` at their level, `events` → `events:write`, `connectors` → `connectors:read|write`, `ai: decide` → `ai:read`, `ai: complete` → `ai:write` (also covers `textModelInference`/`embeddingModelInference`, R-29), `jobs` → `jobs:write`, `offers` → `offers:write`, `journeys` and `messaging` → **`messaging:send`** (R-28; was `messaging:write`: enrolling or messaging an end user is a send), `pii` → `pii:read`.
+- `capabilities("all")` is stored as `{"all": true}` in the manifest and in `granted_caps`. Every fine-grained check passes for it (events `"*"`, every connector `"write"`, `flags: "write"`, both AI modes, `jobs`, `offers`, `journeys`, `messaging`, raw PII), and so does any capability a later Ket version adds; the hook-variant allowlist still narrows it. Going from any object to `"all"` is an escalation shown as "+ all capabilities (current and future)"; going from `"all"` to an object is a removal (R-26).
   - As built (Milestone F, #208): the shim's `capabilities("all")` stores `{all: true}`; `Ket.Scripts.Capabilities.validate/1` takes `"all"` or `{all: true}` alone (any other key next to `all`, `all: false` or another string is an error). `escalation/2` labels it `all capabilities (current and future)` (the dashboard prefixes `+ ` / `- ` like every diff line), `grants/1` gives every coarse permission of the bridge catalog plus each capability's widest grant (`connectors:write`, `pii:read`, both AI modes, ...), `decide?/1` counts it as `ai: ["decide"]` (manifest timeouts and the registry's `decide`), and `Bridge.Grants` passes every check and gives write on every connector (still `:read` in `scripts.test` and read-only scratch). The local runtime of `@ket/script-test` honours it the same way. The dashboard shows an "all capabilities" tag on the script list, the script header and the version page.
 - The dashboard shows the diff ("+ connectors.main: write, + ai: decide").
 - Capabilities are least privilege for a trusted team (R-1): they catch a script that touches more than its author meant, and make agent-written deploys reviewable. Hosts and secrets are not capabilities (§5.5, §11).
@@ -2705,7 +2846,7 @@ end
   - Same variants, fail modes, effects validation and observability rows (`runtime = 'elixir'`).
   - `Ket.Hooks.API` offers the same operations as the bridge (KV, events, connectors, …) as direct function calls, bound to the invocation's env, with the same per-invocation limits. Declared capabilities are shown in the deploy diff, but the BEAM cannot enforce them; the module could call any Ket function. That is accepted under R-1 and stated in the docs.
 - **Compiled plugins** with NIFs or Hex dependencies cannot be built from source on the server. They go in `KET_PLUGINS_DIR` as compiled OTP apps (same OTP/Elixir as the release, checked via the `.app` `ket_plugin_api` key), load at boot with `:code.add_patha` + `Application.load`, implement the same `Ket.Hooks` behaviour, and are reloaded by Op `plugins.reload` (org owner, audited). They run one version at a time, so they deploy on the `stable` track only.
-- **Use cases**: on-prem integrations (LDAP, internal services), logic that wants in-BEAM speed (R13: 20 µs invoke), and custom `utils.ext.*` functions for JS scripts.
+- **Use cases**: on-prem integrations (LDAP, internal services), logic that wants in-BEAM speed (R13: 20 µs invoke), custom `utils.ext.*` functions for JS scripts, email providers (`messaging.provider.send:<slug>`, which may call a Swoosh adapter or Finch directly) and custom journey nodes (`journeys.node:<slug>`) (R-28). Their definitions go in the `hooks/0` options (`provider: %{label, config_schema}`, `node: %{name, icon, input, outputs, output, execution}`), and `handle/3` returns the same result maps as JS (`%{"status" => "sent", ...}`, `%{"port" => "hot", "data" => %{...}}`).
 - **Testing**: `scripts.test` runs Elixir hooks in a Task with a dry-run `Ket.Hooks.API` (writes captured as `would_do`). `ket dev` runs JS only.
 - **As built (Milestone B, #60)**: `Ket.Scripts.ElixirHooks`. Until the scripts tables of #52 exist, Elixir versions live in their own table `elixir_hook_versions` (`scv_` ids, slug, number, status, `elixir_module`, `bundle_sha256`, manifest, diagnostics, a `loaded` flag) with the Ops `elixir_hooks.create|list|get|load|unload|delete|test` and `plugins.list|reload`, all `instance:admin` (org owner/admin only: ADR-46 "operator-only"; never a script, API key or project admin). Decisions the section leaves open:
   - Namespacing is an AST rewrite, not a textual wrapper: every top-level `defmodule X…` and every alias whose first segment is such an `X` becomes `KetHooks.V<16 hex of sha256(scv id)>.X…`, so references between files resolve in any order (multi-segment and nested names tested). Files compile sorted by name with `hooks.ex` last; a top-level name may not shadow `Ket`, `KetWeb`, `KetHooks`, `Elixir`, `Kernel` or any loaded module.

@@ -1237,6 +1237,17 @@ The only script-API declaration is 03 §7 (`@ket/script-types`). This plan publi
 | smartDecide `deadlineMs` | `timeoutMs`; resolves `undefined` on timeout everywhere (= keep requested model) |
 | smartDecide `classify` `options` | `labels`; `boolean` mode also exists |
 
+### 16.1 Direct inference from scripts (R-29)
+
+`ctx.textModelInference(model, request)` and `ctx.embeddingModelInference(model, request)` (03 §7, bridge op `ai.inference`) and `ai.complete` (now a thin wrapper that builds a Chat Completions body and returns `{text, usage}`) all run `Ket.AI.Internal.infer(who, kind, body)`:
+
+1. `who` = `%{org_id, env_id, origin: :script, purpose: <hook id>, script_version: scv, invocation_id: inv, user: <ctx.user id or nil>, deadline}`; the env's internal sk rights apply (aliases, or `<provider>/<model>` when direct access is on).
+2. The body is validated as an OpenAI Chat Completions request (multimodal parts, `tools`/`tool_choice`, `response_format` with `json_schema`, sampling, `max_tokens`, `stop`, `seed`, `reasoning_effort`, …) or an embeddings request; `stream: true` is rejected (no streaming in v1).
+3. Pipeline §7.1: stage 1 (resolve), 2 (env routing rules) and 4b (alias placeholder resolution, R-27) run; **stages 3, 3b and 4 and every AI script hook (`ai.conversation.*`, `ai.onRequest.*`, `ai.onResponse`) are skipped** for `origin: script`, so a hook that calls inference cannot re-enter itself; conversion hooks of a `custom` provider still run (they are the transport), and the bridge refuses `ai.inference` inside them. Then stages 5–7 (targets, ordering, attempts and fallbacks) as for any request.
+4. Budgets and rate limits (§10) count the call against the env and, when the invocation has a user, that user (`ctx.user.spending`); guardrails (§14) run pre and post; translation (§5) drops or clamps unsupported params per §5.3 and the result lists them in `ket.droppedParams` / `ket.clampedParams`.
+5. The response is the target's answer translated to the OpenAI `chat.completion` (or embeddings list) object, non-streamed, plus `ket` meta. The request is logged in `ai_requests` with `origin = 'script'`, `purpose` = the hook id, and the new columns `script_version` (UUID, zero when none) and `invocation_id`; bodies follow the env's log level (§12).
+6. Timeouts come from the invocation deadline (03 §7 note); at the timeout the upstream call is cancelled and partial usage recorded (§3.5).
+
 Effects this plan applies (`Ket.AI.Hooks.apply_effects/2`), in the wire shape `{"t":"<family>.<snake_verb>","v":…}` (03 §7 effect table): `ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides`. The routing choice is the hook's `result` (`{"model":"mdl_…"}` or `{"chain":[…]}`), not an effect.
 
 The owner's examples in the final API, with their CI fixtures, are in 03 §8 (single copy).
@@ -1463,8 +1474,8 @@ CREATE TABLE IF NOT EXISTS ket.ai_requests {on_cluster}
   ts                   DateTime64(3, 'UTC'),            -- request received
   request_id           UUID,                            -- air_
   parent_request_id    Nullable(UUID),                  -- decision/judge calls
-  origin               LowCardinality(String),          -- 'app'|'ket_agent'|'ket_feature'; customer dashboards filter origin='app' by default
-  purpose              LowCardinality(String),          -- sub-field: app→'' ; ket_feature→'decision'|'judge'|'playground'|'eval'|'guardrail'|'digest'; ket_agent→'smart'|'fast' (OD-66, 07)
+  origin               LowCardinality(String),          -- 'app'|'ket_agent'|'ket_feature'|'script' (R-29); customer dashboards filter origin='app' by default
+  purpose              LowCardinality(String),          -- sub-field: app→'' ; ket_feature→'decision'|'judge'|'playground'|'eval'|'guardrail'|'digest'; ket_agent→'smart'|'fast' (OD-66, 07); script→ the hook id (R-29)
   conversation_id      Nullable(UUID),
   message_id           UUID,
   user_id              Nullable(UUID),
