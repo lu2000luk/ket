@@ -1,4 +1,4 @@
-SELECT toString(env_id) AS g0, count(DISTINCT user_id) AS v
+SELECT toString(env_id) AS g0, uniq(user_id) AS v
 FROM ket.events
 WHERE env_id IN ({e0:UUID}, {e1:UUID})
   AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
