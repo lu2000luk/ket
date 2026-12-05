@@ -82,6 +82,7 @@ endpoints.
 | `flags.rules_changed` | yes | The flag rules of an environment changed (at most one per environment and second, carrying the newest rules): `payload` is the SDK rule payload `GET /f/v1/rules` serves, `etag` its ETag, so an edge deployment can store it in its KV (`@ket/js/edge` handleRulesWebhook). Above 256 KiB `payload` is null and `payload_omitted` true: fetch /f/v1/rules. |
 | `git_remote.failing` | yes | A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying. |
 | `git_remote.recovered` | yes | A failing linked git remote synced again. |
+| `message.sent` | yes | A message to a user through a `webhook` channel connection (channels.connect): the rendered content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like payloads. Only the endpoint the connection names receives it, subscribed or not. |
 | `policy.halted` | yes | A behavior policy halted: its guardrails found harm in the policy arm of its experiment (`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it (`manual`). Every user of its flags' policy rules gets the fallback until policies.resume. |
 | `script.canary_promoted` | yes | The canary monitor promoted a healthy canary at its last step: it is now the stable deployment. |
 | `script.canary_rolled_back` | yes | The canary monitor rolled a script's canary back: its error rate or p99 crossed the policy limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary without an active stable leaves the script unserved. |
@@ -735,6 +736,23 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "name": "Ada",
   "project_id": null,
   "role": "developer"
+}
+```
+
+### `message.sent`
+
+```json
+{
+  "category": "marketing",
+  "channel": "webhook",
+  "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+  "subject": "New in March",
+  "text": "Three things shipped this month.",
+  "topic": "product_updates",
+  "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+  "vars": {
+    "plan": "pro"
+  }
 }
 ```
 

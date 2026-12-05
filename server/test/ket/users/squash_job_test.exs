@@ -38,7 +38,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              symbolicate: 2,
              agent: 2,
              integrations: 5,
-             backups: 1
+             backups: 1,
+             messaging: 20
            ]
 
     assert [

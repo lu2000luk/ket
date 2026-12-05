@@ -1,0 +1,82 @@
+defmodule Ket.Messaging do
+  @moduledoc """
+  Messaging core (05 §11.3–§11.4, §12, R-28, roadmap #116): channel connections, the send pipeline and provider
+  callbacks. Journeys, templates, in-app, offers and CRM sync build on it.
+
+    * `Ket.Messaging.Connections`: `channel_connections` (`chn_`, env level): email through Swoosh (SES, Postmark,
+      Resend, SendGrid, Mailgun, SMTP), webhook through a `Ket.Webhooks` endpoint, Slack and Discord through
+      `Ket.Alerts.Channels`; credentials in `Ket.Vault`. `Ket.Messaging.Providers` is the provider catalog.
+    * `Ket.Messaging.Send.deliver/2`: the §11.3 pipeline (dedupe, address, consent, topic, suppression, frequency
+      cap, quiet hours, `messaging.beforeSend`), then `Ket.Messaging.Jobs.Deliver` sends through the provider with
+      retries. `Ket.Messaging.Caps` (per-user counters at the `Ket.Shard` owner), `Ket.Messaging.QuietHours`,
+      `Ket.Messaging.Settings` (env `settings["messaging"]`).
+    * `Ket.Messaging.Subscriptions` (topics and per-user opt-ins), `Ket.Messaging.Suppressions` (hashed addresses).
+    * `Ket.Messaging.Callbacks`: signed provider callbacks (`/api/v1/messaging/callbacks/<provider>/<chn_id>`) to
+      delivery statuses and suppressions.
+    * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
+      `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
+  """
+  use Boundary,
+    deps: [
+      Ket.Actor,
+      Ket.Alerts,
+      Ket.Analytics,
+      Ket.Compliance,
+      Ket.Egress,
+      Ket.Error,
+      Ket.ID,
+      Ket.Ingest,
+      Ket.Repo,
+      Ket.Scripts,
+      Ket.Shard,
+      Ket.Tenancy,
+      Ket.Types.JSON,
+      Ket.Users,
+      Ket.Vault,
+      Ket.Webhooks
+    ],
+    exports: [
+      Callbacks,
+      Caps,
+      Channels,
+      Connection,
+      Connections,
+      Deliveries,
+      Delivery,
+      Email.ApiClient,
+      Jobs.Deliver,
+      Log,
+      Providers,
+      QuietHours,
+      Send,
+      Settings,
+      Subscription,
+      Subscriptions,
+      Suppression,
+      Suppressions,
+      Topic
+    ]
+
+  @doc "This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends)."
+  def jobs, do: [queues: [messaging: 20], crontab: []]
+
+  @doc "Egress options of provider calls: admin-configured targets on a trusted install (private allowed, 01 §13)."
+  @spec egress_opts() :: keyword()
+  def egress_opts do
+    cfg = Application.get_env(:ket, __MODULE__, [])
+
+    [
+      timeout: Keyword.get(cfg, :timeout, 15_000),
+      allow_private: Keyword.get(cfg, :allow_private, true),
+      allow_hosts: Keyword.get(cfg, :allow_hosts, [])
+    ]
+  end
+
+  @doc "`sha256` of a normalized address (suppressions, delivery rows)."
+  @spec address_hash(String.t()) :: binary()
+  def address_hash(address), do: :crypto.hash(:sha256, normalize(address))
+
+  @doc "A trimmed, lowercased address."
+  @spec normalize(String.t()) :: String.t()
+  def normalize(address), do: address |> String.trim() |> String.downcase()
+end
