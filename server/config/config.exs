@@ -35,6 +35,8 @@ config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
 # a custom AI provider's conversion script must register both directions (04 §4.4)
 config :ket, Ket.Scripts.Deployments, deploy_checks: [Ket.AI.Adapter.Custom]
+# a push that moves an env's deployed commit validates the repo templates it changes (05 §11.5.1)
+config :ket, Ket.Scripts.GitDeploy, tree_checks: [Ket.Messaging.Templates.RepoSource]
 
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)
 config :ket, Ket.Flags.Store, branch_routing: Ket.Scripts.BranchRouting

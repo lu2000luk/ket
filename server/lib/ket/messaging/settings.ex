@@ -7,6 +7,7 @@ defmodule Ket.Messaging.Settings do
       (sent when the cap allows).
     * `quiet_hours` (§12.2): `{channels, from "HH:MM", to "HH:MM", fallback_tz}`; email has none by default.
     * `opt_in_everywhere` (§12.3): topics default to `opted_out` for every user until an explicit opt-in.
+    * `postal_address` (§11.4, CAN-SPAM): the sender's postal address, `{{ ket.postal_address }}` in templates.
 
   Unset keys take `defaults/0`.
   """
@@ -22,7 +23,8 @@ defmodule Ket.Messaging.Settings do
     "caps" => [],
     "on_cap" => "drop",
     "quiet_hours" => %{"channels" => [], "from" => "21:00", "to" => "08:00", "fallback_tz" => nil},
-    "opt_in_everywhere" => false
+    "opt_in_everywhere" => false,
+    "postal_address" => nil
   }
 
   @doc "The defaults."
@@ -52,7 +54,7 @@ defmodule Ket.Messaging.Settings do
       if(is_boolean(s["opt_in_everywhere"]),
         do: [],
         else: [err("opt_in_everywhere", "a boolean")]
-      )
+      ) ++ postal_errors(s["postal_address"])
   end
 
   defp cap_errors(caps) when is_list(caps) and length(caps) <= @max_caps do
@@ -91,6 +93,10 @@ defmodule Ket.Messaging.Settings do
   end
 
   defp quiet_errors(_), do: [err("quiet_hours", "{channels, from, to, fallback_tz}")]
+
+  defp postal_errors(nil), do: []
+  defp postal_errors(a) when is_binary(a) and byte_size(a) <= 500, do: []
+  defp postal_errors(_), do: [err("postal_address", "a string of at most 500 bytes")]
 
   defp time?(t), do: is_binary(t) and Regex.match?(@time, t)
 

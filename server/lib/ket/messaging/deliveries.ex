@@ -37,6 +37,20 @@ defmodule Ket.Messaging.Deliveries do
     d
   end
 
+  @doc "A tracked link of delivery `id` was clicked: `clicked` once the message was sent; anything else is a no-op."
+  @spec clicked(String.t()) :: :ok
+  def clicked(id) do
+    case Repo.get(Delivery, id) do
+      %Delivery{status: s} = d when s in ["sent", "delivered", "opened"] ->
+        transition(d, "clicked")
+
+      _ ->
+        :ok
+    end
+
+    :ok
+  end
+
   @doc "A page of the env's deliveries, newest first; filters `user_id`, `status`, `channel`, `source`, `connection_id`."
   @spec page(String.t(), map(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
   def page(env_id, filters, opts) do

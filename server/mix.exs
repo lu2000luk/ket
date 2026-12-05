@@ -68,6 +68,12 @@ defmodule Ket.MixProject do
       {:swoosh, "~> 1.30.0"},
       {:gen_smtp, "~> 1.3.0"},
       {:multipart, "~> 0.6.1"},
+      # message templates (05 §11.5, roadmap #211): Liquid (strict parsing) and MJML through the mrml NIF (precompiled;
+      # when it cannot load, MJML templates are refused and raw HTML still works)
+      {:solid, "~> 1.4.0"},
+      {:mjml, "~> 6.0.0"},
+      # mjml 6.0 asks for rustler_precompiled ~> 0.9.0; the lock already has 0.10.1 (ecto_libsql), same `use` API
+      {:rustler_precompiled, "~> 0.10.1", override: true},
       # the AI relay and Ket.Egress speak HTTP/1.1 on Mint directly (04 §3.3); already locked through finch
       {:mint, "~> 1.11.0"},
       # realtime WebSocket passthrough to the provider (04 §25.7): the upstream client on the same Mint connection
