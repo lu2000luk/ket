@@ -556,6 +556,23 @@ export const OPS = {
   "issues.tags": ["GET", "/environments/{env_id}/issues/{id}/tags", "Tag distribution of a crash issue"],
   "issues.trends": ["POST", "/environments/{env_id}/issues/trends", "Occurrence trends of crash issues"],
   "issues.update": ["PATCH", "/environments/{env_id}/issues/{id}", "Change a crash issue's status, assignee or priority"],
+  "journeys.archive": ["POST", "/environments/{env_id}/journeys/{id}/archive", "Archive a journey"],
+  "journeys.create": ["POST", "/environments/{env_id}/journeys", "Create a journey"],
+  "journeys.enroll": ["POST", "/environments/{env_id}/journeys/{journey}/enrollments", "Enroll a user in a journey"],
+  "journeys.enrollments": ["GET", "/environments/{env_id}/journeys/{id}/enrollments", "List a journey's enrollments"],
+  "journeys.estimate_audience": ["GET", "/environments/{env_id}/journeys/{id}/estimate", "Estimate a journey's audience"],
+  "journeys.get": ["GET", "/environments/{env_id}/journeys/{id}", "Read a journey"],
+  "journeys.list": ["GET", "/environments/{env_id}/journeys", "List journeys"],
+  "journeys.node_types": ["GET", "/environments/{env_id}/journey_node_types", "List journey node types"],
+  "journeys.pause": ["POST", "/environments/{env_id}/journeys/{id}/pause", "Pause a journey"],
+  "journeys.publish": ["POST", "/environments/{env_id}/journeys/{id}/publish", "Publish a journey"],
+  "journeys.resume": ["POST", "/environments/{env_id}/journeys/{id}/resume", "Resume a paused journey"],
+  "journeys.stats": ["GET", "/environments/{env_id}/journeys/{id}/stats", "Per-node journey stats"],
+  "journeys.test": ["POST", "/environments/{env_id}/journeys/{id}/test", "Test a journey with one user"],
+  "journeys.test_run": ["GET", "/environments/{env_id}/journey_test_runs/{id}", "Read a journey test run"],
+  "journeys.update_draft": ["PATCH", "/environments/{env_id}/journeys/{id}", "Save a journey's draft"],
+  "journeys.validate": ["POST", "/environments/{env_id}/journeys/{id}/validate", "Check a journey graph"],
+  "journeys.versions": ["GET", "/environments/{env_id}/journeys/{id}/versions", "List a journey's published versions"],
   "keys.audit": ["GET", "/orgs/{org_id}/keys/{key_id}/audit", "Show an API key's audit trail"],
   "keys.check": ["POST", "/orgs/{org_id}/keys/{key_id}/check", "Check what an API key may do"],
   "keys.create": ["POST", "/orgs/{org_id}/keys", "Create an API key"],
@@ -820,4 +837,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:send","messaging:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;

@@ -63,6 +63,14 @@ defmodule Ket.MCP.Resources do
       mime: "text/markdown"
     },
     %{
+      uri: "ket://env/{env_id}/journeys/{id}",
+      name: "journey",
+      title: "Journey",
+      description: "A journey (by jrn_ id or key) with its status and draft graph",
+      op: "journeys.get",
+      mime: "application/json"
+    },
+    %{
       uri: "ket://docs/{+path}",
       name: "docs",
       title: "Ket docs page",

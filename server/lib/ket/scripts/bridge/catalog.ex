@@ -113,7 +113,7 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},
     "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},
     "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},
-    "journeys.enroll" => {"messaging:write", {:unavailable, "journeys, #117"}},
+    "journeys.enroll" => {"messaging:write", {:op, "journeys.enroll", "messaging:send"}},
     "log.flush" => {nil, {H, :log_flush}},
     # utils.notify (12 §2.5): per-integration grants and the request-path refusal are the handler's
     "notify.send" => {nil, {Ket.Scripts.Bridge.Notify, :send}},

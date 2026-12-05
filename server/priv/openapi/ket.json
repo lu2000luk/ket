@@ -1964,6 +1964,37 @@
         "x-struct": "Elixir.Ket.Ops.Findings.Scan.Output",
         "x-validate": null
       },
+      "JourneysEnrollOutput": {
+        "properties": {
+          "enrollment_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "description": "reentry, concurrency, cooldown, audience, consent or duplicate",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "enrolled",
+              "already_enrolled",
+              "ineligible"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysEnrollOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysEnroll.Output",
+        "x-validate": null
+      },
       "AiConversationsListOutput": {
         "properties": {
           "conversations": {
@@ -2373,6 +2404,29 @@
         "title": "KeysCheckOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Keys.Check.Output",
+        "x-validate": null
+      },
+      "JourneysListOutput": {
+        "properties": {
+          "journeys": {
+            "items": {
+              "$ref": "#/components/schemas/Journey"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysList.Output",
         "x-validate": null
       },
       "AiSpendCacheOutput": {
@@ -7908,6 +7962,122 @@
         "x-struct": "Elixir.Ket.Query.Ast.Filter",
         "x-validate": null
       },
+      "JourneyEnrollment": {
+        "properties": {
+          "app_user_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "goal_reached_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`enr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "journey_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node": {
+            "description": "the current node",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "enum": [
+              "active",
+              "waiting",
+              "completed",
+              "exited",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_seq": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "test": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace": {
+            "description": "test mode: one entry per node run (node, type, port, status, at, duration_ms, details)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vars": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "negative: a test-mode snapshot of the draft",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "waiting_for": {
+            "description": "an event name, or $resume while the journey is paused",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneyEnrollment",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.EnrollmentView",
+        "x-validate": null
+      },
       "ScriptSchedule": {
         "properties": {
           "catch_up": {
@@ -11783,6 +11953,84 @@
         "title": "AiGuardrail",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Guardrail",
+        "x-validate": null
+      },
+      "JourneysValidateOutput": {
+        "properties": {
+          "errors": {
+            "items": {
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "node id; null for the journey",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "events": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "valid": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "node id; null for the journey",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysValidateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysValidate.Output",
         "x-validate": null
       },
       "AiPresetsListOutput": {
@@ -15765,6 +16013,44 @@
         "title": "VaultStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Vault.Status.Output",
+        "x-validate": null
+      },
+      "JourneyVersion": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "events": {
+            "additionalProperties": true,
+            "description": "event names it watches: start, wait, exit, goal",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "graph": {
+            "additionalProperties": true,
+            "description": "the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "published_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneyVersion",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneyVersionView",
         "x-validate": null
       },
       "FindingsSettings": {
@@ -20374,6 +20660,29 @@
         "x-struct": "Elixir.Ket.Ops.Findings.List.Output",
         "x-validate": null
       },
+      "JourneysEnrollmentsOutput": {
+        "properties": {
+          "enrollments": {
+            "items": {
+              "$ref": "#/components/schemas/JourneyEnrollment"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysEnrollmentsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysEnrollments.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesRecomputeOutput": {
         "properties": {
           "env_id": {
@@ -21487,6 +21796,33 @@
         "title": "ComputedDefinition",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Computed.Definition",
+        "x-validate": null
+      },
+      "JourneysTestOutput": {
+        "properties": {
+          "enrollment_id": {
+            "description": "read it with journeys.test_run",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "description": "where test emails go",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "negative: a snapshot of the draft",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysTest.Output",
         "x-validate": null
       },
       "AiSpendCurrentOutput": {
@@ -27407,6 +27743,49 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Status.Output",
         "x-validate": null
       },
+      "JourneyAudienceEstimate": {
+        "properties": {
+          "audience": {
+            "description": "cohort members now",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "basis": {
+            "enum": [
+              "cohort",
+              "event",
+              "api"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "entries_per_day": {
+            "description": "trigger events per day (30-day average)",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample": {
+            "description": "up to 10 usr_ ids",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneyAudienceEstimate",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneyEstimate",
+        "x-validate": null
+      },
       "AnalyticsFreezeOutput": {
         "properties": {
           "by": {
@@ -30971,6 +31350,29 @@
         "x-struct": "Elixir.Ket.Ops.ScriptCache.Clear.Output",
         "x-validate": null
       },
+      "JourneysVersionsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/JourneyVersion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysVersionsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysVersions.Output",
+        "x-validate": null
+      },
       "FlagScheduledChange": {
         "properties": {
           "applied_at": {
@@ -31095,6 +31497,35 @@
         "title": "FlagsListRolloutPlansOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ListRolloutPlans.Output",
+        "x-validate": null
+      },
+      "JourneysPublishOutput": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/JourneyAudienceEstimate"
+          },
+          "journey": {
+            "$ref": "#/components/schemas/Journey"
+          },
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JourneyVersion"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysPublishOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysPublish.Output",
         "x-validate": null
       },
       "ArtifactsListUploadsOutput": {
@@ -31374,6 +31805,93 @@
         "title": "ExperimentLayer",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.Layer",
+        "x-validate": null
+      },
+      "Journey": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "draft": {
+            "additionalProperties": true,
+            "description": "the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "draft_rev": {
+            "description": "pass as expected_rev to journeys.update_draft",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`jrn_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "triggered",
+              "broadcast"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live_version": {
+            "description": "the version new enrollments use",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "live",
+              "paused",
+              "archived"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Journey",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneyView",
         "x-validate": null
       },
       "GitRemote": {
@@ -33162,6 +33680,95 @@
         "title": "ScriptBreakersListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptBreakers.List.Output",
+        "x-validate": null
+      },
+      "JourneysStatsOutput": {
+        "properties": {
+          "nodes": {
+            "additionalProperties": {
+              "properties": {
+                "active": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "entered": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "errors": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ports": {
+                  "additionalProperties": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sends": {
+                  "additionalProperties": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "deliveries of a send node by current status",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "waiting": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "node id -> stats",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "totals": {
+            "properties": {
+              "by_state": {
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enrolled": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "goal_reached": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysStatsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysStats.Output",
         "x-validate": null
       },
       "AiSettings": {
@@ -35675,6 +36282,66 @@
         "title": "ExperimentsConcludeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.Conclude.Output",
+        "x-validate": null
+      },
+      "JourneysNodeTypesOutput": {
+        "properties": {
+          "node_types": {
+            "items": {
+              "properties": {
+                "custom": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "fields": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "icon": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "outputs": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "JourneysNodeTypesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.JourneysNodeTypes.Output",
         "x-validate": null
       },
       "DsrListOutput": {
@@ -45974,6 +46641,140 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/journeys/{id}/validate": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the publish checks on the saved draft (or on graph, unsaved): trigger, entry rules, exit_on, goal, every\nnode's fields (templates and their channel, flags, connections, KEX conditions), that every next/case/arm/port\ntarget exists, that loops pass through a wait of at least 1 h, at most 200 nodes. errors carry the node and\nfield they concern (node null for journey-level ones); warnings (unreachable nodes) do not block a publish.\nevents lists the event names the journey would watch. Changes nothing.\n",
+        "operationId": "journeys.validate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "graph": {
+                    "allOf": [
+                      {
+                        "additionalProperties": true,
+                        "description": "the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node}",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    ],
+                    "description": "an unsaved graph to check instead of the saved draft",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.JourneysValidate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a send node names a missing template",
+                    "value": {
+                      "errors": [
+                        {
+                          "field": "template",
+                          "message": "template \"welcome\" not found",
+                          "node": "n2"
+                        }
+                      ],
+                      "events": {
+                        "exit": [],
+                        "goal": [],
+                        "start": [
+                          "signup_completed"
+                        ],
+                        "wait": []
+                      },
+                      "valid": false,
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysValidateOutput"
+                }
+              }
+            },
+            "description": "Check a journey graph"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check a journey graph",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "a send node names a missing template"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/git/log": {
       "get": {
         "callbacks": {},
@@ -48350,7 +49151,7 @@
     "/api/v1/environments/{env_id}/templates/{key}/preview": {
       "post": {
         "callbacks": {},
-        "description": "Renders a template as one user of the environment would get it (user_id or app_id; else a sample user with\r\nno data), with sample vars and event, in a locale (default: the user's $locale, else the template default).\r\nDefault: the version the env sends; version picks one; ref renders a repo template from a branch, tag or\r\ncommit; content renders unsaved content. Unknown variables are errors here (in sends they render empty).\r\nClick tracking is not applied. Nothing is sent or recorded.\r\n",
+        "description": "Renders a template as one user of the environment would get it (user_id or app_id; else a sample user with\nno data), with sample vars and event, in a locale (default: the user's $locale, else the template default).\nDefault: the version the env sends; version picks one; ref renders a repo template from a branch, tag or\ncommit; content renders unsaved content. Unknown variables are errors here (in sends they render empty).\nClick tracking is not applied. Nothing is sent or recorded.\n",
         "operationId": "templates.render_preview",
         "parameters": [
           {
@@ -48512,6 +49313,160 @@
         ],
         "x-ket-permission": "messaging:write",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/journeys/{journey}/enrollments": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts a live journey for one user (a usr_ id or {app_id}) with optional vars, as its trigger would. The\njourney's entry rules apply: already_enrolled (reentry or concurrency rule), ineligible (audience condition,\nmarketing consent, reentry cooldown). The user starts at the journey's start node of its live version and gets\nreal messages.\n",
+        "operationId": "journeys.enroll",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "journey",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "user": {
+                    "description": "a `usr_` id or {app_id}",
+                    "oneOf": [
+                      {
+                        "description": "`usr_` id",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      {
+                        "properties": {
+                          "app_id": {
+                            "maxLength": 256,
+                            "minLength": 1,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "required": [
+                          "app_id"
+                        ],
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    ],
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "enrollment vars (templates read vars.*), at most 16 KB",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "user"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.JourneysEnroll.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "start onboarding for a user",
+                    "value": {
+                      "enrollment_id": "enr_01h455vb4pex5vsknk084sn02q",
+                      "reason": null,
+                      "status": "enrolled"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysEnrollOutput"
+                }
+              }
+            },
+            "description": "Enroll a user in a journey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Enroll a user in a journey",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "journey": "onboarding",
+              "user": {
+                "app_id": "user-42"
+              },
+              "vars": {
+                "plan": "pro"
+              }
+            },
+            "note": "start onboarding for a user"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -49010,7 +49965,7 @@
     "/api/v1/environments/{env_id}/templates/{key}/test": {
       "post": {
         "callbacks": {},
-        "description": "Renders the template like templates.render_preview (same inputs; unknown variables refuse the send) and sends\r\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to\r\nthe connection's target. Outside the send pipeline and the delivery log; in_app templates have no test send.\r\nNeeds a member (or an agent acting for one).\r\n",
+        "description": "Renders the template like templates.render_preview (same inputs; unknown variables refuse the send) and sends\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to\nthe connection's target. Outside the send pipeline and the delivery log; in_app templates have no test send.\nNeeds a member (or an agent acting for one).\n",
         "operationId": "templates.send_test",
         "parameters": [
           {
@@ -52934,6 +53889,139 @@
           }
         ],
         "x-ket-permission": "scripts:deploy",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/journeys/{id}/archive": {
+      "post": {
+        "callbacks": {},
+        "description": "Archives a journey: its trigger stops and every enrolled user exits now (nothing more is sent). The journey,\nits versions and enrollments stay readable; an archived journey cannot be edited, published or resumed.\n",
+        "operationId": "journeys.archive",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "retire the journey",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "entry": {
+                          "reentry": "never"
+                        },
+                        "exit_on": [
+                          {
+                            "event": "subscription_started"
+                          }
+                        ],
+                        "nodes": {
+                          "n1": {
+                            "duration_ms": 86400000,
+                            "next": "n2",
+                            "type": "wait"
+                          },
+                          "n2": {
+                            "channel": "email",
+                            "next": "n3",
+                            "template": "welcome",
+                            "type": "send"
+                          },
+                          "n3": {
+                            "type": "exit"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "n1",
+                        "trigger": {
+                          "event": "signup_completed",
+                          "type": "event"
+                        }
+                      },
+                      "draft_rev": 3,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "onboarding",
+                      "kind": "triggered",
+                      "live_version": 1,
+                      "name": "Onboarding",
+                      "status": "archived",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Journey"
+                }
+              }
+            },
+            "description": "Archive a journey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Archive a journey",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "retire the journey"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -57719,7 +58807,7 @@
     "/api/v1/projects/{project_id}/template-validations": {
       "post": {
         "callbacks": {},
-        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\r\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\r\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\r\nlocale and part, warnings (raw output of end-user data) and the flags read.\r\n",
+        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\nlocale and part, warnings (raw output of end-user data) and the flags read.\n",
         "operationId": "templates.validate",
         "parameters": [
           {
@@ -63911,7 +64999,7 @@
     "/api/v1/projects/{project_id}/template-capabilities": {
       "get": {
         "callbacks": {},
-        "description": "What template content may use on this server: whether MJML is available (else only raw HTML email bodies),\r\nthe Liquid filters (Ket's date, money, number, json, utm, track_link, notrack, raw plus the standard ones),\r\nthe variable namespace with its known keys (for completion) and the content parts per channel.\r\n",
+        "description": "What template content may use on this server: whether MJML is available (else only raw HTML email bodies),\nthe Liquid filters (Ket's date, money, number, json, utm, track_link, notrack, raw plus the standard ones),\nthe variable namespace with its known keys (for completion) and the content parts per channel.\n",
         "operationId": "templates.capabilities",
         "parameters": [
           {
@@ -64020,6 +65108,95 @@
         "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/journey_node_types": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the node types a journey graph can use in this environment (the builder's palette): type, display name,\nicon, the node's fields and its outgoing edges (outputs).\n",
+        "operationId": "journeys.node_types",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the palette (first entry shown)",
+                    "value": {
+                      "node_types": [
+                        {
+                          "custom": false,
+                          "fields": [
+                            "duration_ms",
+                            "until_local_time"
+                          ],
+                          "icon": "clock",
+                          "name": "Wait",
+                          "outputs": [
+                            "next"
+                          ],
+                          "type": "wait"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysNodeTypesOutput"
+                }
+              }
+            },
+            "description": "List journey node types"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List journey node types",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the palette (first entry shown)"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/experiments/{id}/stop": {
@@ -65472,6 +66649,343 @@
           }
         ],
         "x-ket-permission": "agent:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/journeys/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one journey (by jrn_ id or key) with its status, live version and draft graph (with canvas positions).",
+        "operationId": "journeys.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a live journey",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "entry": {
+                          "reentry": "never"
+                        },
+                        "exit_on": [
+                          {
+                            "event": "subscription_started"
+                          }
+                        ],
+                        "nodes": {
+                          "n1": {
+                            "duration_ms": 86400000,
+                            "next": "n2",
+                            "type": "wait"
+                          },
+                          "n2": {
+                            "channel": "email",
+                            "next": "n3",
+                            "template": "welcome",
+                            "type": "send"
+                          },
+                          "n3": {
+                            "type": "exit"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "n1",
+                        "trigger": {
+                          "event": "signup_completed",
+                          "type": "event"
+                        }
+                      },
+                      "draft_rev": 3,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "onboarding",
+                      "kind": "triggered",
+                      "live_version": 1,
+                      "name": "Onboarding",
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Journey"
+                }
+              }
+            },
+            "description": "Read a journey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a journey",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "a live journey"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Saves a journey's draft graph (replaced whole) and/or its name and description. The live version keeps running\nuntil the next journeys.publish. Pass expected_rev (the draft_rev you read) to fail with conflict instead of\noverwriting someone else's save. The draft is not validated here (journeys.validate does that); it must be a\nJSON object of at most 256 KB. Node canvas positions ({x, y} under canvas) are kept as given.\n",
+        "operationId": "journeys.update_draft",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "draft": {
+                    "additionalProperties": true,
+                    "description": "the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected_rev": {
+                    "description": "the draft_rev you edited; a newer saved draft is a conflict",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.JourneysUpdateDraft.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "save the edited graph",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "entry": {
+                          "reentry": "never"
+                        },
+                        "exit_on": [
+                          {
+                            "event": "subscription_started"
+                          }
+                        ],
+                        "nodes": {
+                          "n1": {
+                            "duration_ms": 86400000,
+                            "next": "n2",
+                            "type": "wait"
+                          },
+                          "n2": {
+                            "channel": "email",
+                            "next": "n3",
+                            "template": "welcome",
+                            "type": "send"
+                          },
+                          "n3": {
+                            "type": "exit"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "n1",
+                        "trigger": {
+                          "event": "signup_completed",
+                          "type": "event"
+                        }
+                      },
+                      "draft_rev": 3,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "onboarding",
+                      "kind": "triggered",
+                      "live_version": 1,
+                      "name": "Onboarding",
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Journey"
+                }
+              }
+            },
+            "description": "Save a journey's draft"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Save a journey's draft",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "draft": {
+                "entry": {
+                  "reentry": "never"
+                },
+                "exit_on": [
+                  {
+                    "event": "subscription_started"
+                  }
+                ],
+                "nodes": {
+                  "n1": {
+                    "duration_ms": 86400000,
+                    "next": "n2",
+                    "type": "wait"
+                  },
+                  "n2": {
+                    "channel": "email",
+                    "next": "n3",
+                    "template": "welcome",
+                    "type": "send"
+                  },
+                  "n3": {
+                    "type": "exit"
+                  }
+                },
+                "schema": 1,
+                "start": "n1",
+                "trigger": {
+                  "event": "signup_completed",
+                  "type": "event"
+                }
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "expected_rev": 2,
+              "id": "onboarding"
+            },
+            "note": "save the edited graph"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -70502,7 +72016,7 @@
     "/api/v1/projects/{project_id}/templates/{key}/versions": {
       "get": {
         "callbacks": {},
-        "description": "Lists a template's immutable versions, newest first: who saved them (a member, or git:<commit> for repo\r\ntemplates, one version per distinct set of files an env deployed), the commit, save-time warnings. Read one\r\nwith templates.get version. limit per page (default 50, max 100; pass next as after).\r\n",
+        "description": "Lists a template's immutable versions, newest first: who saved them (a member, or git:<commit> for repo\ntemplates, one version per distinct set of files an env deployed), the commit, save-time warnings. Read one\nwith templates.get version. limit per page (default 50, max 100; pass next as after).\n",
         "operationId": "templates.versions",
         "parameters": [
           {
@@ -76616,6 +78130,188 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/journeys/{id}/enrollments": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the users in a journey, newest first: each one's version, current node, state (active, waiting, completed, exited, failed), what it waits for and its vars. Filters state, user_id, test (test-mode runs). limit per page (default 50; pass next as after).",
+        "operationId": "journeys.enrollments",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "waiting",
+                "completed",
+                "exited",
+                "failed"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: test-mode runs instead",
+            "in": "query",
+            "name": "test",
+            "required": false,
+            "schema": {
+              "description": "true: test-mode runs instead",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "users waiting in a journey",
+                    "value": {
+                      "enrollments": [
+                        {
+                          "app_user_id": "user-42",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "goal_reached_at": null,
+                          "id": "enr_01h455vb4pex5vsknk084sn02q",
+                          "journey_id": "jrn_01h455vb4pex5vsknk084sn02q",
+                          "next_at": "2026-03-02T10:00:00.000Z",
+                          "node": "n1",
+                          "state": "waiting",
+                          "step_seq": 1,
+                          "test": false,
+                          "trace": null,
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                          "vars": {
+                            "plan": "free"
+                          },
+                          "version": 1,
+                          "waiting_for": null
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysEnrollmentsOutput"
+                }
+              }
+            },
+            "description": "List a journey's enrollments"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a journey's enrollments",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding",
+              "state": "waiting"
+            },
+            "note": "users waiting in a journey"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "enrollments"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/request-traces": {
       "get": {
         "callbacks": {},
@@ -81034,6 +82730,139 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/journeys/{id}/pause": {
+      "post": {
+        "callbacks": {},
+        "description": "Pauses a live journey: no new enrollments, and every enrolled user stops at their next step (nothing is sent)\nuntil journeys.resume. Waits keep counting; a user whose wait ended while paused continues on resume.\n",
+        "operationId": "journeys.pause",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop sending for now",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "entry": {
+                          "reentry": "never"
+                        },
+                        "exit_on": [
+                          {
+                            "event": "subscription_started"
+                          }
+                        ],
+                        "nodes": {
+                          "n1": {
+                            "duration_ms": 86400000,
+                            "next": "n2",
+                            "type": "wait"
+                          },
+                          "n2": {
+                            "channel": "email",
+                            "next": "n3",
+                            "template": "welcome",
+                            "type": "send"
+                          },
+                          "n3": {
+                            "type": "exit"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "n1",
+                        "trigger": {
+                          "event": "signup_completed",
+                          "type": "event"
+                        }
+                      },
+                      "draft_rev": 3,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "onboarding",
+                      "kind": "triggered",
+                      "live_version": 1,
+                      "name": "Onboarding",
+                      "status": "paused",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Journey"
+                }
+              }
+            },
+            "description": "Pause a journey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a journey",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "stop sending for now"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/flag_lifecycle/check": {
       "post": {
         "callbacks": {},
@@ -82763,7 +84592,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a cohort's name, description, definition, key or emit_events (the kind is fixed, as is a built-in\r\nlifecycle cohort's $ key); fields not passed are kept, key null removes the key. A new definition is materialized again in every\r\nenvironment in the background.\r\n",
+        "description": "Changes a cohort's name, description, definition, key or emit_events (the kind is fixed, as is a built-in\nlifecycle cohort's $ key); fields not passed are kept, key null removes the key. A new definition is materialized again in every\nenvironment in the background.\n",
         "operationId": "cohorts.update",
         "parameters": [
           {
@@ -82798,7 +84627,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "definition": {
-                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\r\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\r\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\r\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\r\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days) or {\"scope\": \"behavior\", \"event\", \"op\":\r\n\"first_seen_within\", \"within_days\"} or {\"scope\": \"activity\", \"op\": \"gte\"|..., \"value\": active days, \"days\",\r\n\"offset_days\"} (distinct days with any event in the D days ending offset_days ago) or {\"scope\": \"activity\",\r\n\"op\": \"first\", \"days\"} (first seen in the last D days). static: {\"id_type\":\r\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\r\n",
+                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days) or {\"scope\": \"behavior\", \"event\", \"op\":\n\"first_seen_within\", \"within_days\"} or {\"scope\": \"activity\", \"op\": \"gte\"|..., \"value\": active days, \"days\",\n\"offset_days\"} (distinct days with any event in the D days ending offset_days ago) or {\"scope\": \"activity\",\n\"op\": \"first\", \"days\"} (first seen in the last D days). static: {\"id_type\":\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -83361,6 +85190,385 @@
           }
         ],
         "x-ket-permission": "experiments:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/journeys": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's journeys by key, with their status, live version and draft; filter status, search q (key or name); limit per page (default 50; pass next as after).",
+        "operationId": "journeys.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the key or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the key or name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "draft",
+                "live",
+                "paused",
+                "archived"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "live journeys",
+                    "value": {
+                      "journeys": [
+                        {
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "description": null,
+                          "draft": {
+                            "entry": {
+                              "reentry": "never"
+                            },
+                            "exit_on": [
+                              {
+                                "event": "subscription_started"
+                              }
+                            ],
+                            "nodes": {
+                              "n1": {
+                                "duration_ms": 86400000,
+                                "next": "n2",
+                                "type": "wait"
+                              },
+                              "n2": {
+                                "channel": "email",
+                                "next": "n3",
+                                "template": "welcome",
+                                "type": "send"
+                              },
+                              "n3": {
+                                "type": "exit"
+                              }
+                            },
+                            "schema": 1,
+                            "start": "n1",
+                            "trigger": {
+                              "event": "signup_completed",
+                              "type": "event"
+                            }
+                          },
+                          "draft_rev": 3,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                          "key": "onboarding",
+                          "kind": "triggered",
+                          "live_version": 1,
+                          "name": "Onboarding",
+                          "status": "live",
+                          "updated_at": "2026-03-01T10:00:00.000Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysListOutput"
+                }
+              }
+            },
+            "description": "List journeys"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List journeys",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "status": "live"
+            },
+            "note": "live journeys"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "journeys"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a journey (a multi-step flow per user: waits, branches, A/B splits, sends, in-app messages, actions,\noffers) in the environment, as a draft. draft is the graph (default: an api trigger and one exit node); edit it\nwith journeys.update_draft, check it with journeys.validate, then journeys.publish. Nothing runs before a\npublish. The key is fixed after creation and unique in the environment.\n",
+        "operationId": "journeys.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "draft": {
+                    "additionalProperties": true,
+                    "description": "the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.JourneysCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a welcome email a day after signup",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "entry": {
+                          "reentry": "never"
+                        },
+                        "exit_on": [
+                          {
+                            "event": "subscription_started"
+                          }
+                        ],
+                        "nodes": {
+                          "n1": {
+                            "duration_ms": 86400000,
+                            "next": "n2",
+                            "type": "wait"
+                          },
+                          "n2": {
+                            "channel": "email",
+                            "next": "n3",
+                            "template": "welcome",
+                            "type": "send"
+                          },
+                          "n3": {
+                            "type": "exit"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "n1",
+                        "trigger": {
+                          "event": "signup_completed",
+                          "type": "event"
+                        }
+                      },
+                      "draft_rev": 1,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "onboarding",
+                      "kind": "triggered",
+                      "live_version": null,
+                      "name": "Onboarding",
+                      "status": "draft",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Journey"
+                }
+              }
+            },
+            "description": "Create a journey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a journey",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "draft": {
+                "entry": {
+                  "reentry": "never"
+                },
+                "exit_on": [
+                  {
+                    "event": "subscription_started"
+                  }
+                ],
+                "nodes": {
+                  "n1": {
+                    "duration_ms": 86400000,
+                    "next": "n2",
+                    "type": "wait"
+                  },
+                  "n2": {
+                    "channel": "email",
+                    "next": "n3",
+                    "template": "welcome",
+                    "type": "send"
+                  },
+                  "n3": {
+                    "type": "exit"
+                  }
+                },
+                "schema": 1,
+                "start": "n1",
+                "trigger": {
+                  "event": "signup_completed",
+                  "type": "event"
+                }
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "onboarding",
+              "name": "Onboarding"
+            },
+            "note": "a welcome email a day after signup"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -92334,6 +94542,139 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/journeys/{id}/resume": {
+      "post": {
+        "callbacks": {},
+        "description": "Resumes a paused journey: new enrollments start again and every user held at a step continues from there\n(their messages go out now).\n",
+        "operationId": "journeys.resume",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "continue",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "entry": {
+                          "reentry": "never"
+                        },
+                        "exit_on": [
+                          {
+                            "event": "subscription_started"
+                          }
+                        ],
+                        "nodes": {
+                          "n1": {
+                            "duration_ms": 86400000,
+                            "next": "n2",
+                            "type": "wait"
+                          },
+                          "n2": {
+                            "channel": "email",
+                            "next": "n3",
+                            "template": "welcome",
+                            "type": "send"
+                          },
+                          "n3": {
+                            "type": "exit"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "n1",
+                        "trigger": {
+                          "event": "signup_completed",
+                          "type": "event"
+                        }
+                      },
+                      "draft_rev": 3,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "onboarding",
+                      "kind": "triggered",
+                      "live_version": 1,
+                      "name": "Onboarding",
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Journey"
+                }
+              }
+            },
+            "description": "Resume a paused journey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a paused journey",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "continue"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/admin/network": {
       "get": {
         "callbacks": {},
@@ -93111,6 +95452,130 @@
         "x-ket-sensitive": true
       }
     },
+    "/api/v1/environments/{env_id}/journeys/{id}/stats": {
+      "get": {
+        "callbacks": {},
+        "description": "Per-node stats of a journey (every published version, or one): entered (node runs), errors, ports (how often\neach outgoing edge was taken: branch case_<i>/else, split arm keys, send decisions, wait_until event/timeout),\nactive/waiting (users there now) and sends (deliveries by current status); totals has enrollments by state and\ngoals reached. Test runs are not counted. Analyze further with $journey_step events in insights.\n",
+        "operationId": "journeys.stats",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one version (default: all)",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "one version (default: all)",
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the send node of an onboarding journey",
+                    "value": {
+                      "nodes": {
+                        "n2": {
+                          "active": 0,
+                          "entered": 120,
+                          "errors": 0,
+                          "ports": {
+                            "queued": 110,
+                            "suppressed": 10
+                          },
+                          "sends": {
+                            "bounced": 6,
+                            "delivered": 104
+                          },
+                          "waiting": 0
+                        }
+                      },
+                      "totals": {
+                        "by_state": {
+                          "completed": 120,
+                          "waiting": 10
+                        },
+                        "enrolled": 130,
+                        "goal_reached": 31
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysStatsOutput"
+                }
+              }
+            },
+            "description": "Per-node journey stats"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Per-node journey stats",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "the send node of an onboarding journey"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/cache/stats": {
       "get": {
         "callbacks": {},
@@ -93339,7 +95804,7 @@
     "/api/v1/projects/{project_id}/templates/{key}": {
       "delete": {
         "callbacks": {},
-        "description": "Archives a template: it no longer sends (journeys, broadcasts and messages.send using it fail with\r\nnot_found) and leaves templates.list; its versions stay for the delivery log. The key becomes free for a new\r\ntemplate.\r\n",
+        "description": "Archives a template: it no longer sends (journeys, broadcasts and messages.send using it fail with\nnot_found) and leaves templates.list; its versions stay for the delivery log. The key becomes free for a new\ntemplate.\n",
         "operationId": "templates.archive",
         "parameters": [
           {
@@ -93450,7 +95915,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Reads a template and one version: its content (stored: the editable parts per locale; repo: the commit and\r\nblob ids) and compiled parts (MJML already HTML, Liquid kept; what is sent), the flags it reads and save-time\r\nwarnings. Default: the current version; version picks another; for a repo template env_id picks the version\r\nthat env's deployed commit holds. version is null before a stored template's first save.\r\n",
+        "description": "Reads a template and one version: its content (stored: the editable parts per locale; repo: the commit and\nblob ids) and compiled parts (MJML already HTML, Liquid kept; what is sent), the flags it reads and save-time\nwarnings. Default: the current version; version picks another; for a repo template env_id picks the version\nthat env's deployed commit holds. version is null before a stored template's first save.\n",
         "operationId": "templates.get",
         "parameters": [
           {
@@ -93611,7 +96076,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a template's name, category, topic, vars_schema or (repo) repo_paths; content (stored templates)\r\nsaves a new immutable version that becomes current. Omitted fields are kept; key, channel and source are\r\nfixed. Every change is validated like templates.validate (template_invalid with the errors per locale and\r\npart). Journeys pin a stored version at publish; repo templates change with the env's deploys instead.\r\n",
+        "description": "Changes a template's name, category, topic, vars_schema or (repo) repo_paths; content (stored templates)\nsaves a new immutable version that becomes current. Omitted fields are kept; key, channel and source are\nfixed. Every change is validated like templates.validate (template_invalid with the errors per locale and\npart). Journeys pin a stored version at publish; repo templates change with the env's deploys instead.\n",
         "operationId": "templates.update",
         "parameters": [
           {
@@ -108830,6 +111295,173 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/journeys/{id}/versions": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a journey's published versions, newest first, each with its frozen graph, the events it watches, who published it and when; limit per page (default 50; pass next as after).",
+        "operationId": "journeys.versions",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one published version",
+                    "value": {
+                      "next": null,
+                      "versions": [
+                        {
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "events": {
+                            "exit": [
+                              "subscription_started"
+                            ],
+                            "goal": [],
+                            "start": [
+                              "signup_completed"
+                            ],
+                            "wait": []
+                          },
+                          "graph": {
+                            "entry": {
+                              "reentry": "never"
+                            },
+                            "exit_on": [
+                              {
+                                "event": "subscription_started"
+                              }
+                            ],
+                            "nodes": {
+                              "n1": {
+                                "duration_ms": 86400000,
+                                "next": "n2",
+                                "type": "wait"
+                              },
+                              "n2": {
+                                "channel": "email",
+                                "next": "n3",
+                                "template": "welcome",
+                                "type": "send"
+                              },
+                              "n3": {
+                                "type": "exit"
+                              }
+                            },
+                            "schema": 1,
+                            "start": "n1",
+                            "trigger": {
+                              "event": "signup_completed",
+                              "type": "event"
+                            }
+                          },
+                          "published_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "version": 1
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysVersionsOutput"
+                }
+              }
+            },
+            "description": "List a journey's published versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a journey's published versions",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "one published version"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "versions"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/sql/assist": {
       "post": {
         "callbacks": {},
@@ -119070,6 +121702,219 @@
         "x-ket-sensitive": true
       }
     },
+    "/api/v1/environments/{env_id}/journeys/{id}/publish": {
+      "post": {
+        "callbacks": {},
+        "description": "Publishes the draft as the journey's next version and makes the journey live: its trigger starts enrolling\nreal users and its nodes message them. The draft must pass journeys.validate (else invalid_input with\ndetails.errors). Users already enrolled stay on their version; a paused journey stays paused. Stored templates\nare pinned to their current version; repo templates follow the environment's deployed commit. dry_run: true\nvalidates and returns the audience estimate (size and a sample of up to 10 users) without publishing.\n",
+        "operationId": "journeys.publish",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "description": "true: validate and estimate the audience only; nothing is published",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.JourneysPublish.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "go live",
+                    "value": {
+                      "dry_run": false,
+                      "estimate": {
+                        "audience": null,
+                        "basis": "event",
+                        "entries_per_day": 42.5,
+                        "sample": []
+                      },
+                      "journey": {
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "description": null,
+                        "draft": {
+                          "entry": {
+                            "reentry": "never"
+                          },
+                          "exit_on": [
+                            {
+                              "event": "subscription_started"
+                            }
+                          ],
+                          "nodes": {
+                            "n1": {
+                              "duration_ms": 86400000,
+                              "next": "n2",
+                              "type": "wait"
+                            },
+                            "n2": {
+                              "channel": "email",
+                              "next": "n3",
+                              "template": "welcome",
+                              "type": "send"
+                            },
+                            "n3": {
+                              "type": "exit"
+                            }
+                          },
+                          "schema": 1,
+                          "start": "n1",
+                          "trigger": {
+                            "event": "signup_completed",
+                            "type": "event"
+                          }
+                        },
+                        "draft_rev": 3,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                        "key": "onboarding",
+                        "kind": "triggered",
+                        "live_version": 1,
+                        "name": "Onboarding",
+                        "status": "live",
+                        "updated_at": "2026-03-01T10:00:00.000Z"
+                      },
+                      "version": {
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "events": {
+                          "exit": [
+                            "subscription_started"
+                          ],
+                          "goal": [],
+                          "start": [
+                            "signup_completed"
+                          ],
+                          "wait": []
+                        },
+                        "graph": {
+                          "entry": {
+                            "reentry": "never"
+                          },
+                          "exit_on": [
+                            {
+                              "event": "subscription_started"
+                            }
+                          ],
+                          "nodes": {
+                            "n1": {
+                              "duration_ms": 86400000,
+                              "next": "n2",
+                              "type": "wait"
+                            },
+                            "n2": {
+                              "channel": "email",
+                              "next": "n3",
+                              "template": "welcome",
+                              "type": "send"
+                            },
+                            "n3": {
+                              "type": "exit"
+                            }
+                          },
+                          "schema": 1,
+                          "start": "n1",
+                          "trigger": {
+                            "event": "signup_completed",
+                            "type": "event"
+                          }
+                        },
+                        "published_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "version": 1
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysPublishOutput"
+                }
+              }
+            },
+            "description": "Publish a journey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Publish a journey",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-approval": true,
+        "x-ket-confirm": "always",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "approval_required",
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "go live"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/restores/{restore_id}/cancel": {
       "post": {
         "callbacks": {},
@@ -120588,7 +123433,7 @@
     "/api/v1/projects/{project_id}/templates": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's live message templates by key (without content; templates.get reads a version). Filters:\r\nchannel, category, source (stored or repo). limit per page (default 50; pass next as after).\r\n",
+        "description": "Lists the project's live message templates by key (without content; templates.get reads a version). Filters:\nchannel, category, source (stored or repo). limit per page (default 50; pass next as after).\n",
         "operationId": "templates.list",
         "parameters": [
           {
@@ -120766,7 +123611,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\r\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\r\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\r\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\r\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\r\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\r\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\r\n{{ ket.postal_address }}.\r\n",
+        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\n{{ ket.postal_address }}.\n",
         "operationId": "templates.create",
         "parameters": [
           {
@@ -128153,7 +130998,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a cohort of the project. A dynamic cohort's rules (user properties, behavior such as \"did event N\r\ntimes in the last D days\", nested cohorts) are re-evaluated every 15 minutes in every environment; a static\r\ncohort is a list of app user ids or distinct ids. Members are materialized in the background (cohorts.get shows\r\neach environment's last materialization); insight queries filter on it with\r\n{\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}. With emit_events, users who enter or leave a dynamic\r\ncohort get $cohort_entered / $cohort_exited events (journey triggers); key names it for those and for script\r\nhooks. Every project also has seven built-in lifecycle cohorts ($new, $activated, $engaged, $at_risk, $dormant,\r\n$resurrected, $churned) that set the $lifecycle user property.\r\n",
+        "description": "Creates a cohort of the project. A dynamic cohort's rules (user properties, behavior such as \"did event N\ntimes in the last D days\", nested cohorts) are re-evaluated every 15 minutes in every environment; a static\ncohort is a list of app user ids or distinct ids. Members are materialized in the background (cohorts.get shows\neach environment's last materialization); insight queries filter on it with\n{\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}. With emit_events, users who enter or leave a dynamic\ncohort get $cohort_entered / $cohort_exited events (journey triggers); key names it for those and for script\nhooks. Every project also has seven built-in lifecycle cohorts ($new, $activated, $engaged, $at_risk, $dormant,\n$resurrected, $churned) that set the $lifecycle user property.\n",
         "operationId": "cohorts.create",
         "parameters": [
           {
@@ -128176,7 +131021,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "definition": {
-                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\r\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\r\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\r\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\r\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days) or {\"scope\": \"behavior\", \"event\", \"op\":\r\n\"first_seen_within\", \"within_days\"} or {\"scope\": \"activity\", \"op\": \"gte\"|..., \"value\": active days, \"days\",\r\n\"offset_days\"} (distinct days with any event in the D days ending offset_days ago) or {\"scope\": \"activity\",\r\n\"op\": \"first\", \"days\"} (first seen in the last D days). static: {\"id_type\":\r\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\r\n",
+                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days) or {\"scope\": \"behavior\", \"event\", \"op\":\n\"first_seen_within\", \"within_days\"} or {\"scope\": \"activity\", \"op\": \"gte\"|..., \"value\": active days, \"days\",\n\"offset_days\"} (distinct days with any event in the D days ending offset_days ago) or {\"scope\": \"activity\",\n\"op\": \"first\", \"days\"} (first seen in the last D days). static: {\"id_type\":\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -130382,6 +133227,97 @@
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/journeys/{id}/estimate": {
+      "get": {
+        "callbacks": {},
+        "description": "Estimates who the draft's trigger would reach: for a cohort trigger the cohort's latest size and up to 10\nsample members (usr_ ids); for an event trigger the event's 30-day volume per day (an upper bound on entries\nper day, before entry rules); for an api trigger nothing (callers decide). Use it before journeys.publish.\n",
+        "operationId": "journeys.estimate_audience",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an event-triggered journey",
+                    "value": {
+                      "audience": null,
+                      "basis": "event",
+                      "entries_per_day": 42.5,
+                      "sample": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneyAudienceEstimate"
+                }
+              }
+            },
+            "description": "Estimate a journey's audience"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Estimate a journey's audience",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding"
+            },
+            "note": "an event-triggered journey"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/git/branches/{name}": {
@@ -135811,6 +138747,121 @@
         "x-ket-risk": "write",
         "x-ket-scope": "environment",
         "x-ket-secret-output": true
+      }
+    },
+    "/api/v1/environments/{env_id}/journey_test_runs/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads a test-mode run (journeys.test): where the test user is now and trace, one entry per node run with its\nnode, type, port taken, status (ok or error), time, duration and details (delivery_id of a send, error message,\nskipped reason). Kept 7 days.\n",
+        "operationId": "journeys.test_run",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`enr_` id from journeys.test",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`enr_` id from journeys.test",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a finished test run",
+                    "value": {
+                      "app_user_id": "user-42",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "goal_reached_at": null,
+                      "id": "enr_01h455vb4pex5vsknk084sn02q",
+                      "journey_id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "next_at": null,
+                      "node": "n3",
+                      "state": "completed",
+                      "step_seq": 1,
+                      "test": true,
+                      "trace": [
+                        {
+                          "at": "2026-03-01T10:00:00.000Z",
+                          "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+                          "duration_ms": 12,
+                          "node": "n1",
+                          "port": "queued",
+                          "status": "ok",
+                          "type": "send"
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                      "vars": {
+                        "plan": "free"
+                      },
+                      "version": -1,
+                      "waiting_for": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneyEnrollment"
+                }
+              }
+            },
+            "description": "Read a journey test run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a journey test run",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "enr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a finished test run"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/orgs/{org_id}/ops/describe": {
@@ -149041,6 +152092,173 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/journeys/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs one chosen user through the journey's draft (or version: live) in test mode: entry rules are skipped,\nwaits are compressed 1000x (at least 1 s), email goes only to the calling member's own address and other\nchannels are skipped; actions (User Store, flag overrides, offers, in-app inbox) apply to that user. Each node\nrun is recorded (journeys.test_run, kept 7 days). The draft must validate. Needs a member (or an agent acting\nfor one).\n",
+        "operationId": "journeys.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "event": {
+                    "additionalProperties": true,
+                    "description": "a trigger event to simulate: {name, props}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user": {
+                    "description": "a `usr_` id or {app_id}",
+                    "oneOf": [
+                      {
+                        "description": "`usr_` id",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      {
+                        "properties": {
+                          "app_id": {
+                            "maxLength": 256,
+                            "minLength": 1,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "required": [
+                          "app_id"
+                        ],
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    ],
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "description": "default draft",
+                    "enum": [
+                      "draft",
+                      "live"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "user"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.JourneysTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "dry-run the draft on one user",
+                    "value": {
+                      "enrollment_id": "enr_01h455vb4pex5vsknk084sn02q",
+                      "to": "me@example.com",
+                      "version": -1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/JourneysTestOutput"
+                }
+              }
+            },
+            "description": "Test a journey with one user"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test a journey with one user",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "onboarding",
+              "user": {
+                "app_id": "user-42"
+              }
+            },
+            "note": "dry-run the draft on one user"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/revisions/{version}/restore": {
