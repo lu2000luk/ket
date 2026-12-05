@@ -13,6 +13,8 @@ defmodule Ket.Messaging do
     * `Ket.Messaging.Subscriptions` (topics and per-user opt-ins), `Ket.Messaging.Suppressions` (hashed addresses).
     * `Ket.Messaging.Callbacks`: signed provider callbacks (`/api/v1/messaging/callbacks/<provider>/<chn_id>`) to
       delivery statuses and suppressions.
+    * `Ket.Messaging.InApp`: in-app messages (05 §11.6): definitions, eligibility for `/f/v1/evaluate` and the
+      client flag stream, the per-user inbox and the `$message_*` events (an ingest fan-out observer).
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
   """
@@ -24,6 +26,8 @@ defmodule Ket.Messaging do
       Ket.Compliance,
       Ket.Egress,
       Ket.Error,
+      Ket.Feedback,
+      Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Repo,
@@ -31,6 +35,7 @@ defmodule Ket.Messaging do
       Ket.Shard,
       Ket.Tenancy,
       Ket.Types.JSON,
+      Ket.UserKV,
       Ket.Users,
       Ket.Vault,
       Ket.Webhooks
@@ -44,6 +49,9 @@ defmodule Ket.Messaging do
       Deliveries,
       Delivery,
       Email.ApiClient,
+      InApp,
+      InApp.Spec,
+      InAppMessage,
       Jobs.Deliver,
       Log,
       Providers,

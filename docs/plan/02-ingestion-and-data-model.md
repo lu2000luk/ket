@@ -122,7 +122,7 @@ Risks
 | `set` / `set_once` / `unset` | map / map / list | no | caller | user-property ops; allowed on any event |
 | `groups` | map type→key | no | caller | v1 |
 
-Built-in event names (all `$`-prefixed snake_case; registry in `Ket.Events.Builtin`): `$pageview`, `$pageleave`, `$screen`, `$identify`, `$create_alias`, `$groupidentify`, `$set` (property-only event), `$autocapture`, `$rageclick`, `$heatmap` (stored in `heatmap_points`, not `events`; §3.1), `$web_vitals`, `$app_installed`, `$app_updated`, `$app_opened`, `$app_backgrounded`, `$deep_link_opened`, `$session_start` (synthetic, never stored, query-time only), `$crash` (crash plan), `$feedback` (feedback plan), `$ai_request` / `$ai_interaction` (AI plan / §3.7), `$flag_exposure` (flags plan; stored in `flag_exposures`, not `events`), `$survey_shown` / `$survey_response`, `$opt_in`, `$consent`.
+Built-in event names (all `$`-prefixed snake_case; registry in `Ket.Events.Builtin`): `$pageview`, `$pageleave`, `$screen`, `$identify`, `$create_alias`, `$groupidentify`, `$set` (property-only event), `$autocapture`, `$rageclick`, `$heatmap` (stored in `heatmap_points`, not `events`; §3.1), `$web_vitals`, `$app_installed`, `$app_updated`, `$app_opened`, `$app_backgrounded`, `$deep_link_opened`, `$session_start` (synthetic, never stored, query-time only), `$crash` (crash plan), `$feedback` (feedback plan), `$ai_request` / `$ai_interaction` (AI plan / §3.7), `$flag_exposure` (flags plan; stored in `flag_exposures`, not `events`), `$survey_shown` / `$survey_response`, `$message_shown` / `$message_clicked` / `$message_dismissed` (in-app messages, 05 §11.6; `$message_key` required), `$opt_in`, `$consent`.
 
 Call → normalized event mapping:
 
