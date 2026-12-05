@@ -11,6 +11,10 @@ defmodule Ket.Events do
   `{:cfg_changed, :events, version}` on `cfg:<env_id>` after commit (01 §5.5), so the edge reloads at once.
 
   Bounds: at most 10,000 event and 10,000 property definitions per project; discovery skips new names past them.
+
+  Send permissions (owner feedback 2026-12-05, R-45; `Ket.Events.EventPermission`): per event name or glob, the
+  sender types, an allowlist, a property schema and a rate limit, at most 500 per project. A change reloads the
+  edge like a curation change; `Ket.Ingest.EventRules` enforces them.
   """
   use Boundary,
     deps: [
@@ -22,14 +26,15 @@ defmodule Ket.Events do
       Ket.Types.Icon,
       Ket.Types.JSON
     ],
-    exports: [Builtin, EventDefinition, PropertyDefinition, Jobs.Discover]
+    exports: [Builtin, EventDefinition, EventPermission, PropertyDefinition, Jobs.Discover]
 
   import Ecto.Query
 
   alias Ket.{Error, Repo, Tenancy}
-  alias Ket.Events.{Builtin, EventDefinition, PropertyDefinition}
+  alias Ket.Events.{Builtin, EventDefinition, EventPermission, PropertyDefinition}
 
   @max_defs 10_000
+  @max_permissions 500
   @max_name 200
   @max_tags 20
   @max_tag 50
@@ -209,6 +214,74 @@ defmodule Ket.Events do
          do: [],
          else: [tags: "at most #{@max_tags} tags of 1 to #{@max_tag} bytes"]
     end)
+  end
+
+  # --- send permissions -------------------------------------------------------------------------------------------
+
+  @doc "The project's send permissions by pattern (enabled ones only with `enabled_only: true`)."
+  @spec list_permissions(String.t(), keyword()) :: [EventPermission.t()]
+  def list_permissions(project_id, opts \\ []) do
+    q = from(p in EventPermission, where: p.project_id == ^project_id, order_by: p.pattern)
+    q = if opts[:enabled_only], do: where(q, [p], p.enabled), else: q
+    Repo.all(q)
+  end
+
+  @doc "One send permission by pattern."
+  @spec get_permission(String.t(), String.t()) :: {:ok, EventPermission.t()} | {:error, Error.t()}
+  def get_permission(project_id, pattern) do
+    case Repo.get_by(EventPermission, project_id: project_id, pattern: pattern) do
+      nil -> {:error, Error.new(:not_found, "no send permission for #{pattern}")}
+      p -> {:ok, p}
+    end
+  end
+
+  @doc """
+  Creates or replaces the send permission of `pattern` (fields not in `attrs` keep their value; a new one starts
+  with any sender, an empty allowlist, no schema and no rate limit). Call it inside a write transaction (an Op).
+  Returns the permission and its previous version (nil when new).
+  """
+  @spec put_permission(String.t(), String.t(), map()) ::
+          {:ok, EventPermission.t(), EventPermission.t() | nil} | {:error, term()}
+  def put_permission(project_id, pattern, attrs) do
+    with :ok <- valid_name(pattern),
+         {:ok, old} <- permission_or_new(project_id, pattern),
+         {:ok, p} <- save(old, EventPermission.changeset(old, attrs)) do
+      changed(project_id)
+      {:ok, p, if(old.inserted_at, do: old)}
+    end
+  end
+
+  @doc "Deletes the send permission of `pattern`; returns the deleted row."
+  @spec delete_permission(String.t(), String.t()) ::
+          {:ok, EventPermission.t()} | {:error, Error.t()}
+  def delete_permission(project_id, pattern) do
+    with {:ok, p} <- get_permission(project_id, pattern),
+         {:ok, p} <- Repo.delete(p) do
+      changed(project_id)
+      {:ok, p}
+    end
+  end
+
+  defp permission_or_new(project_id, pattern) do
+    case Repo.get_by(EventPermission, project_id: project_id, pattern: pattern) do
+      nil ->
+        n =
+          Repo.one(
+            from(p in EventPermission, where: p.project_id == ^project_id, select: count())
+          )
+
+        if n >= @max_permissions,
+          do:
+            {:error,
+             Error.new(
+               :limit_exceeded,
+               "at most #{@max_permissions} send permissions per project"
+             )},
+          else: {:ok, %EventPermission{project_id: project_id, pattern: pattern}}
+
+      p ->
+        {:ok, p}
+    end
   end
 
   # 01 §5.5: the edge (`Ket.Ingest.EnvConfig`) reloads the env on this message
