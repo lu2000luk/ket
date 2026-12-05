@@ -14428,8 +14428,21 @@
             "x-struct": null,
             "x-validate": null
           },
+          "emit_events": {
+            "description": "emits $cohort_entered / $cohort_exited",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "id": {
             "description": "`coh_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "`$cohort_key` and the cohorts.entered/left hook key; `$...` = built-in lifecycle",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -80108,7 +80121,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a cohort's name, description or definition (the kind is fixed); fields not passed are kept. A new\ndefinition is materialized again in every environment in the background.\n",
+        "description": "Changes a cohort's name, description, definition, key or emit_events (the kind is fixed, as is a built-in\r\nlifecycle cohort's $ key); fields not passed are kept, key null removes the key. A new definition is materialized again in every\r\nenvironment in the background.\r\n",
         "operationId": "cohorts.update",
         "parameters": [
           {
@@ -80143,13 +80156,27 @@
                 "additionalProperties": false,
                 "properties": {
                   "definition": {
-                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days). static: {\"id_type\":\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\n",
+                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\r\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\r\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\r\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\r\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days) or {\"scope\": \"behavior\", \"event\", \"op\":\r\n\"first_seen_within\", \"within_days\"} or {\"scope\": \"activity\", \"op\": \"gte\"|..., \"value\": active days, \"days\",\r\n\"offset_days\"} (distinct days with any event in the D days ending offset_days ago) or {\"scope\": \"activity\",\r\n\"op\": \"first\", \"days\"} (first seen in the last D days). static: {\"id_type\":\r\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\r\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
                   "description": {
                     "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "emit_events": {
+                    "description": "emit $cohort_entered / $cohort_exited events ($cohort, $cohort_key) for users who enter or leave",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "unique in the project: $cohort_key and the cohorts.entered/left hook key",
+                    "nullable": true,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -123379,7 +123406,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a cohort of the project. A dynamic cohort's rules (user properties, behavior such as \"did event N\ntimes in the last D days\", nested cohorts) are re-evaluated every 15 minutes in every environment; a static\ncohort is a list of app user ids or distinct ids. Members are materialized in the background (cohorts.get shows\neach environment's last materialization); insight queries filter on it with\n{\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}.\n",
+        "description": "Creates a cohort of the project. A dynamic cohort's rules (user properties, behavior such as \"did event N\r\ntimes in the last D days\", nested cohorts) are re-evaluated every 15 minutes in every environment; a static\r\ncohort is a list of app user ids or distinct ids. Members are materialized in the background (cohorts.get shows\r\neach environment's last materialization); insight queries filter on it with\r\n{\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}. With emit_events, users who enter or leave a dynamic\r\ncohort get $cohort_entered / $cohort_exited events (journey triggers); key names it for those and for script\r\nhooks. Every project also has seven built-in lifecycle cohorts ($new, $activated, $engaged, $at_risk, $dormant,\r\n$resurrected, $churned) that set the $lifecycle user property.\r\n",
         "operationId": "cohorts.create",
         "parameters": [
           {
@@ -123402,13 +123429,26 @@
                 "additionalProperties": false,
                 "properties": {
                   "definition": {
-                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days). static: {\"id_type\":\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\n",
+                    "description": "dynamic: {\"match\": \"all\"|\"any\", \"rules\": [rule, ...]} with rules {\"scope\": \"user\", \"prop\", \"op\", \"value\"}\r\n(a user property, any insight filter operator), {\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}\r\n(nesting depth <= 3) or {\"scope\": \"behavior\", \"event\", \"op\": \"gte\"|\"gt\"|\"lt\"|\"lte\"|\"eq\", \"value\": count,\r\n\"days\": 1..1100} (\"did event N times in the last D days\"; lt 1 = did not do) or {\"scope\": \"behavior\",\r\n\"event\", \"op\": \"first\", \"days\"} (first did it in the last D days) or {\"scope\": \"behavior\", \"event\", \"op\":\r\n\"first_seen_within\", \"within_days\"} or {\"scope\": \"activity\", \"op\": \"gte\"|..., \"value\": active days, \"days\",\r\n\"offset_days\"} (distinct days with any event in the D days ending offset_days ago) or {\"scope\": \"activity\",\r\n\"op\": \"first\", \"days\"} (first seen in the last D days). static: {\"id_type\":\r\n\"app_user_id\"|\"distinct_id\", \"ids\": [...]} (up to 100000).\r\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
                   "description": {
                     "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "emit_events": {
+                    "description": "emit $cohort_entered / $cohort_exited events ($cohort, $cohort_key) for users who enter or leave",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "unique in the project: $cohort_key and the cohorts.entered/left hook key",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -123465,7 +123505,9 @@
                         ]
                       },
                       "description": null,
+                      "emit_events": false,
                       "id": "coh_01h455vb4pex5vsknk084sn02q",
+                      "key": null,
                       "kind": "dynamic",
                       "name": "Power users",
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",

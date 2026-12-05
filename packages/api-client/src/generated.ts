@@ -2586,8 +2586,12 @@ export interface Schemas {
     /** the stored definition; in lists a static one shows `id_count` instead of `ids` */
     definition?: { [key: string]: unknown };
     description?: string | null;
+    /** emits $cohort_entered / $cohort_exited */
+    emit_events?: boolean;
     /** `coh_` id */
     id?: string;
+    /** `$cohort_key` and the cohorts.entered/left hook key; `$...` = built-in lifecycle */
+    key?: string | null;
     kind?: "dynamic" | "static";
     /** per env (cohorts.get only): version, size, materialized_at, attempted_at, last_error */
     materializations?: Array<{ [key: string]: unknown }>;
@@ -11639,9 +11643,13 @@ export interface Ops {
   /** Create a cohort */
   "cohorts.create": {
     input: {
-      /** dynamic: {"match": "all"|"any", "rules": [rule, ...]} with rules {"scope": "user", "prop", "op", "value"} (a user property, any insight filter operator), {"scope": "cohort", "op": "in"|"nin", "value": "coh_..."} (nesting depth <= 3) or {"scope": "behavior", "event", "op": "gte"|"gt"|"lt"|"lte"|"eq", "value": count, "days": 1..1100} ("did event N times in the last D days"; lt 1 = did not do) or {"scope": "behavior", "event", "op": "first", "days"} (first did it in the last D days). static: {"id_type": "app_user_id"|"distinct_id", "ids": [...]} (up to 100000). */
+      /** dynamic: {"match": "all"|"any", "rules": [rule, ...]} with rules {"scope": "user", "prop", "op", "value"} (a user property, any insight filter operator), {"scope": "cohort", "op": "in"|"nin", "value": "coh_..."} (nesting depth <= 3) or {"scope": "behavior", "event", "op": "gte"|"gt"|"lt"|"lte"|"eq", "value": count, "days": 1..1100} ("did event N times in the last D days"; lt 1 = did not do) or {"scope": "behavior", "event", "op": "first", "days"} (first did it in the last D days) or {"scope": "behavior", "event", "op": "first_seen_within", "within_days"} or {"scope": "activity", "op": "gte"|..., "value": active days, "days", "offset_days"} (distinct days with any event in the D days ending offset_days ago) or {"scope": "activity", "op": "first", "days"} (first seen in the last D days). static: {"id_type": "app_user_id"|"distinct_id", "ids": [...]} (up to 100000). */
       definition: { [key: string]: unknown };
       description?: string;
+      /** emit $cohort_entered / $cohort_exited events ($cohort, $cohort_key) for users who enter or leave */
+      emit_events?: boolean;
+      /** unique in the project: $cohort_key and the cohorts.entered/left hook key */
+      key?: string;
       kind?: "dynamic" | "static";
       name: string;
       /** Project id (`prj_...`) */
@@ -11793,11 +11801,15 @@ export interface Ops {
   /** Update a cohort */
   "cohorts.update": {
     input: {
-      /** dynamic: {"match": "all"|"any", "rules": [rule, ...]} with rules {"scope": "user", "prop", "op", "value"} (a user property, any insight filter operator), {"scope": "cohort", "op": "in"|"nin", "value": "coh_..."} (nesting depth <= 3) or {"scope": "behavior", "event", "op": "gte"|"gt"|"lt"|"lte"|"eq", "value": count, "days": 1..1100} ("did event N times in the last D days"; lt 1 = did not do) or {"scope": "behavior", "event", "op": "first", "days"} (first did it in the last D days). static: {"id_type": "app_user_id"|"distinct_id", "ids": [...]} (up to 100000). */
+      /** dynamic: {"match": "all"|"any", "rules": [rule, ...]} with rules {"scope": "user", "prop", "op", "value"} (a user property, any insight filter operator), {"scope": "cohort", "op": "in"|"nin", "value": "coh_..."} (nesting depth <= 3) or {"scope": "behavior", "event", "op": "gte"|"gt"|"lt"|"lte"|"eq", "value": count, "days": 1..1100} ("did event N times in the last D days"; lt 1 = did not do) or {"scope": "behavior", "event", "op": "first", "days"} (first did it in the last D days) or {"scope": "behavior", "event", "op": "first_seen_within", "within_days"} or {"scope": "activity", "op": "gte"|..., "value": active days, "days", "offset_days"} (distinct days with any event in the D days ending offset_days ago) or {"scope": "activity", "op": "first", "days"} (first seen in the last D days). static: {"id_type": "app_user_id"|"distinct_id", "ids": [...]} (up to 100000). */
       definition?: { [key: string]: unknown };
       description?: string;
+      /** emit $cohort_entered / $cohort_exited events ($cohort, $cohort_key) for users who enter or leave */
+      emit_events?: boolean;
       /** `coh_` id */
       id: string;
+      /** unique in the project: $cohort_key and the cohorts.entered/left hook key */
+      key?: string | null;
       name?: string;
       /** Project id (`prj_...`) */
       project_id: string;
