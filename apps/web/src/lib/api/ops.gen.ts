@@ -209,6 +209,16 @@ export const OPS = {
   "artifacts.list": ["GET", "/projects/{project_id}/artifacts", "List debug artifacts"],
   "artifacts.list_uploads": ["GET", "/projects/{project_id}/artifacts/uploads", "List debug artifact uploads"],
   "attachments.get": ["GET", "/environments/{env_id}/crashes/{crash_id}/attachments/{id}", "Get a download link for a crash attachment"],
+  "audiences.create_sync": ["POST", "/environments/{env_id}/audience_syncs", "Sync a cohort to a CRM"],
+  "audiences.delete_sync": ["DELETE", "/environments/{env_id}/audience_syncs/{id}", "Delete a CRM sync"],
+  "audiences.get_sync": ["GET", "/environments/{env_id}/audience_syncs/{id}", "Get a CRM sync"],
+  "audiences.list_sync_members": ["GET", "/environments/{env_id}/audience_syncs/{id}/members", "List the users a CRM sync wrote"],
+  "audiences.list_syncs": ["GET", "/environments/{env_id}/audience_syncs", "List CRM syncs"],
+  "audiences.pause_sync": ["POST", "/environments/{env_id}/audience_syncs/{id}/pause", "Pause a CRM sync"],
+  "audiences.preview_sync": ["GET", "/environments/{env_id}/audience_syncs/{id}/preview", "Preview a CRM sync run"],
+  "audiences.resume_sync": ["POST", "/environments/{env_id}/audience_syncs/{id}/resume", "Resume a CRM sync"],
+  "audiences.run_sync": ["POST", "/environments/{env_id}/audience_syncs/{id}/run", "Run a CRM sync now"],
+  "audiences.update_sync": ["PATCH", "/environments/{env_id}/audience_syncs/{id}", "Update a CRM sync"],
   "audit_sinks.create": ["POST", "/orgs/{org_id}/audit_sinks", "Create an audit sink"],
   "audit_sinks.delete": ["DELETE", "/orgs/{org_id}/audit_sinks/{id}", "Delete an audit sink"],
   "audit_sinks.get": ["GET", "/orgs/{org_id}/audit_sinks/{id}", "Get an audit sink"],
@@ -758,6 +768,12 @@ export const OPS = {
   "surveys.set_state": ["PUT", "/environments/{env_id}/surveys/{survey_id}/state", "Run or target a survey in an environment"],
   "surveys.submit_test": ["POST", "/environments/{env_id}/surveys/{survey_id}/test_responses", "Send a test response to a survey"],
   "surveys.update": ["PATCH", "/projects/{project_id}/surveys/{id}", "Change a survey"],
+  "sync_destinations.create": ["POST", "/environments/{env_id}/sync_destinations", "Connect a CRM or webhook for CRM sync"],
+  "sync_destinations.get": ["GET", "/environments/{env_id}/sync_destinations/{id}", "Get a CRM sync destination"],
+  "sync_destinations.list": ["GET", "/environments/{env_id}/sync_destinations", "List CRM sync destinations"],
+  "sync_destinations.remove": ["DELETE", "/environments/{env_id}/sync_destinations/{id}", "Remove a CRM sync destination"],
+  "sync_destinations.test": ["POST", "/environments/{env_id}/sync_destinations/{id}/test", "Test a CRM sync destination"],
+  "sync_destinations.update": ["PATCH", "/environments/{env_id}/sync_destinations/{id}", "Update a CRM sync destination"],
   "users.devices": ["GET", "/environments/{env_id}/users/{user_id}/devices", "List a user's devices"],
   "users.event_counts": ["GET", "/environments/{env_id}/users/{user_id}/event_counts", "Count a user's events"],
   "users.get": ["GET", "/environments/{env_id}/users/{user_id}", "Get a user's profile"],
@@ -790,4 +806,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audiences:sync","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","messaging:admin","messaging:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
