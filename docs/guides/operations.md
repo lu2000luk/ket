@@ -42,8 +42,9 @@ These boot settings can also be stored in the instance (app DB) from the dashboa
 `KET_WORKERD_PROCS`, `KET_WORKERD_MEMORY_MAX`, `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK`,
 `KET_EXPORTS_ALLOW_PRIVATE_NETWORK`, `KET_SYMBOLIZER_THREADS`, `KET_WAL_MAX_BYTES`, `KET_SCRIPTS_WAL_HOOK_MAX_BYTES`,
 `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S`, `KET_SCRIPTS_SANDBOX_PROCS`, `KET_SCRIPTS_MAX_INFLIGHT`, `KET_SCRIPTS_ALLOW_HTTP`,
-`KET_PUBLIC_URL`, `KET_PLUGINS_ENABLED`, `KET_MCP_PUBLIC_DOCS`, `KET_MCP_PROFILE`, `KET_INGEST_TRUSTED_PROXIES`,
-`KET_INGEST_REGION_HEADER`, `KET_INGEST_REGION_SUBDIVISION_HEADER`, `KET_INGEST_SYNC_HOOK_MAX_MS`,
+`KET_PUBLIC_URL`, `KET_PLUGINS_ENABLED`, `KET_MCP_PUBLIC_DOCS`, `KET_MCP_PROFILE`, `KET_TRUSTED_PROXIES`,
+`KET_CLIENT_IP_HEADERS`, `KET_GEO_HEADERS`, `KET_GEO_SOURCE`, `KET_GEO_CUSTOM_HEADERS`,
+`KET_PROXY_RANGES_AUTO_UPDATE`, `KET_INGEST_TRUSTED_PROXIES`, `KET_INGEST_REGION_HEADER`, `KET_INGEST_REGION_SUBDIVISION_HEADER`, `KET_INGEST_SYNC_HOOK_MAX_MS`,
 `KET_INGEST_SKEW_THRESHOLD_MS`, `KET_ESM_URL`, `KET_CRASH_SPOOL_RETENTION_S`, `KET_CRASH_SPOOL_MAX_BYTES`,
 `KET_CONNECTORS_ALLOW_LOCAL_FILES`. A set env var wins (the dashboard shows it read-only), then the stored value,
 then the default. Stored values are validated like the env var and loaded at boot right after the migrations. A change
@@ -88,18 +89,14 @@ At run time a batcher that meets a damaged record in a sealed segment skips the 
 It writes an `ingest_warnings` row with code `wal_corrupt` and counts `ket_ingest_batcher_dropped_rows_total` with
 `reason="wal_corrupt"`. A damaged record in the open segment is read again later.
 
-## Trusted proxies (`KET_INGEST_TRUSTED_PROXIES`)
+## Trusted proxies (`KET_TRUSTED_PROXIES`)
 
-A comma list of IPs or CIDRs (`10.0.0.0/8,2001:db8::/32`). Ket reads `X-Forwarded-For` only when the TCP peer is
-in that list. It walks the header from right to left past addresses that are themselves trusted and takes the
-first one that is not, so a CDN in front of a load balancer works when both ranges are listed. Entries to the left
-of that address are client supplied and never used. If every hop is trusted, the leftmost one is used.
-
-The client address feeds the per-IP rate limit of public-key traffic, GeoIP enrichment, and the consent region
-headers (`KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` are also read only from trusted
-peers; without such a header the consent region comes from the GeoIP city database). Behind a load balancer without this setting every client shares the load balancer's address: one rate
-bucket for everyone and the load balancer's country for every event. Do not list ranges that end users can send
-from.
+A comma list of IPs, CIDRs and presets (`cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `private`).
+Ket reads forwarding headers (`X-Forwarded-For`, `Forwarded`, and each CDN's own client IP and geo headers) only
+when the TCP peer is in that list, on every path of the public listener. The client address feeds rate limits,
+API-key IP allowlists, sessions, audit entries, GeoIP enrichment and the consent region. Behind a load balancer
+without this setting every client shares the load balancer's address. `KET_INGEST_TRUSTED_PROXIES` is the
+deprecated older name. Setup per proxy, the header rules and `GET /_ket/whoami`: [reverse-proxy.md](reverse-proxy.md).
 
 ## GeoIP files
 
@@ -174,4 +171,6 @@ Rotating the keyring (or moving to a KMS):
    values, then drop the old key and restart.
 
 `unreadable` above 0 means a key was removed while values still used it: put it back. Store the keys outside the
-backup set; a database backup is useless without them.
+backup set; a database backup is useless without them. Ket's own `.ketbak` backups with keyring encryption are
+wrapped by the key that was active when they were written: keep an old key listed until those backups have expired
+([Backups and restore](self-hosting/backups.md#lost-keys)).

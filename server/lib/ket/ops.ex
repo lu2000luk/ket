@@ -6,7 +6,8 @@ defmodule Ket.Ops do
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
   2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
      `:org` Op whose input also has `env_id` (or `project_id`) set targets that environment (or project) of the org
-     instead
+     instead; while the instance or that environment is in maintenance mode (`Ket.Maintenance`, 13 §8.6) the call
+     answers `maintenance` (503) unless the Op is `maintenance_ok`
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited); an Op's `resource_key` adds the name a key grant's `match`
      is checked against (R-19); a member actor without `org_id` and `key_id` (a dashboard session) acts in the
      target's org
@@ -42,9 +43,11 @@ defmodule Ket.Ops do
       Ket.Actor,
       Ket.Agent,
       Ket.AI,
+      Ket.AlertRules,
       Ket.Alerts,
       Ket.Audit,
       Ket.Authz,
+      Ket.Backups,
       Ket.Behavior,
       Ket.Cluster,
       Ket.Cohorts,
@@ -68,11 +71,15 @@ defmodule Ket.Ops do
       Ket.Icons,
       Ket.Ingest,
       Ket.Insights,
+      Ket.Integrations,
       Ket.Keys,
+      Ket.Maintenance,
       Ket.OAuth,
       Ket.Op,
+      Ket.Otel,
       Ket.Pipelines,
       Ket.Policies,
+      Ket.Proxy,
       Ket.Query,
       Ket.Repo,
       Ket.Roles,
@@ -81,6 +88,8 @@ defmodule Ket.Ops do
       Ket.Revenue,
       Ket.Storage,
       Ket.Tenancy,
+      Ket.Trace,
+      Ket.Traces,
       Ket.Types.Icon,
       Ket.UserKV,
       Ket.Users,
@@ -208,6 +217,9 @@ defmodule Ket.Ops do
     Ket.Ops.Admin.AnalyticsInfo,
     Ket.Ops.Admin.Config,
     Ket.Ops.Admin.Health,
+    Ket.Ops.Admin.ProxyGet,
+    Ket.Ops.Admin.ProxyRefresh,
+    Ket.Ops.Admin.ProxyUpdate,
     Ket.Ops.Admin.Restart,
     Ket.Ops.Admin.SettingsGet,
     Ket.Ops.Admin.SettingsUpdate,
@@ -224,6 +236,21 @@ defmodule Ket.Ops do
     Ket.Ops.Agent.RunsUpdate,
     Ket.Ops.Agent.SettingsGet,
     Ket.Ops.Agent.SettingsUpdate,
+    Ket.Ops.AlertIncidents.Ack,
+    Ket.Ops.AlertIncidents.Get,
+    Ket.Ops.AlertIncidents.List,
+    Ket.Ops.AlertIncidents.NotifyTest,
+    Ket.Ops.AlertIncidents.Resolve,
+    Ket.Ops.AlertRules.Create,
+    Ket.Ops.AlertRules.Delete,
+    Ket.Ops.AlertRules.Get,
+    Ket.Ops.AlertRules.List,
+    Ket.Ops.AlertRules.Metrics,
+    Ket.Ops.AlertRules.Mute,
+    Ket.Ops.AlertRules.Test,
+    Ket.Ops.AlertRules.Update,
+    Ket.Ops.AlertSettings.Get,
+    Ket.Ops.AlertSettings.Update,
     Ket.Ops.Analytics.Freeze,
     Ket.Ops.Analytics.FreezeStatus,
     Ket.Ops.Analytics.Unfreeze,
@@ -241,6 +268,27 @@ defmodule Ket.Ops do
     Ket.Ops.AuditSinks.List,
     Ket.Ops.AuditSinks.Test,
     Ket.Ops.AuditSinks.Update,
+    Ket.Ops.Backups.Create,
+    Ket.Ops.Backups.Delete,
+    Ket.Ops.Backups.Download,
+    Ket.Ops.Backups.Get,
+    Ket.Ops.Backups.Inspect,
+    Ket.Ops.Backups.List,
+    Ket.Ops.Backups.UploadUrl,
+    Ket.Ops.Backups.Verify,
+    Ket.Ops.BackupPlans.Create,
+    Ket.Ops.BackupPlans.Delete,
+    Ket.Ops.BackupPlans.Get,
+    Ket.Ops.BackupPlans.List,
+    Ket.Ops.BackupPlans.Rescan,
+    Ket.Ops.BackupPlans.RunNow,
+    Ket.Ops.BackupPlans.Update,
+    Ket.Ops.Restores.Cancel,
+    Ket.Ops.Restores.Create,
+    Ket.Ops.Restores.Get,
+    Ket.Ops.Restores.List,
+    Ket.Ops.Maintenance.Get,
+    Ket.Ops.Maintenance.Set,
     Ket.Ops.AI.Requests.Get,
     Ket.Ops.AI.Requests.GetBody,
     Ket.Ops.AI.Requests.List,
@@ -334,6 +382,13 @@ defmodule Ket.Ops do
     Ket.Ops.ConsentConfigs.Get,
     Ket.Ops.CrashSettings.Get,
     Ket.Ops.CrashSettings.Update,
+    Ket.Ops.OtelSettings.Get,
+    Ket.Ops.OtelSettings.Update,
+    Ket.Ops.Otel.LogsSearch,
+    Ket.Ops.Otel.MetricsNames,
+    Ket.Ops.Otel.MetricsQuery,
+    Ket.Ops.Otel.TracesGet,
+    Ket.Ops.Otel.TracesList,
     Ket.Ops.CrashAlertRules.Create,
     Ket.Ops.CrashAlertRules.Delete,
     Ket.Ops.CrashAlertRules.Deliveries,
@@ -368,6 +423,16 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.Views,
     Ket.Ops.Dashboards.ViewSave,
     Ket.Ops.Dashboards.Widgets,
+    Ket.Ops.RequestTraces.Get,
+    Ket.Ops.RequestTraces.GetInstance,
+    Ket.Ops.RequestTraces.InstanceGet,
+    Ket.Ops.RequestTraces.InstanceUpdate,
+    Ket.Ops.RequestTraces.List,
+    Ket.Ops.RequestTraces.ListInstance,
+    Ket.Ops.RequestTraces.SettingsGet,
+    Ket.Ops.RequestTraces.SettingsUpdate,
+    Ket.Ops.RequestTraces.Test,
+    Ket.Ops.RequestTraces.Variables,
     Ket.Ops.Reports.Create,
     Ket.Ops.Reports.Delete,
     Ket.Ops.Reports.Export,
@@ -606,6 +671,22 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.Update,
     Ket.Ops.Insights.Web,
     Ket.Ops.Insights.WebLive,
+    Ket.Ops.Integrations.Backfill,
+    Ket.Ops.Integrations.CancelRun,
+    Ket.Ops.Integrations.CheckNow,
+    Ket.Ops.Integrations.Create,
+    Ket.Ops.Integrations.Delete,
+    Ket.Ops.Integrations.Get,
+    Ket.Ops.Integrations.Health,
+    Ket.Ops.Integrations.Kinds,
+    Ket.Ops.Integrations.List,
+    Ket.Ops.Integrations.Notify,
+    Ket.Ops.Integrations.Query,
+    Ket.Ops.Integrations.RotateInboundSecret,
+    Ket.Ops.Integrations.Runs,
+    Ket.Ops.Integrations.SyncNow,
+    Ket.Ops.Integrations.Test,
+    Ket.Ops.Integrations.Update,
     Ket.Ops.Keys.Audit,
     Ket.Ops.Keys.Check,
     Ket.Ops.Keys.Create,
@@ -836,6 +917,10 @@ defmodule Ket.Ops do
     do: {:error, Error.new(:not_found, "unknown op #{inspect(name)}")}
 
   defp execute(op, actor, params, opts) do
+    # the request trace's variables (13 §16.2): the first Op of a request names it
+    Ket.Trace.actor(actor, op.name)
+    Ket.Trace.vars(%{"request.route" => elem(op.http, 1)}, put_new: true)
+
     :telemetry.span([:ket, :op], %{op: op.name, actor_kind: actor.kind}, fn ->
       result =
         with :ok <- check_exposure(actor, op),
@@ -845,11 +930,17 @@ defmodule Ket.Ops do
              do: dispatch(op, actor, input, Keyword.put(opts, :nulls, nulls(params, input)))
 
       ok = match?({:ok, _}, result)
+      if ok, do: trace_env(params)
       # #146 keys.usage: every call over a key, allowed or not
       Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
       {result, %{op: op.name, actor_kind: actor.kind, ok: ok}}
     end)
   end
+
+  # an authorized call names the request's env (a session or an org key has no env of its own)
+  defp trace_env(%{"env_id" => env}), do: Ket.Trace.env(env)
+  defp trace_env(%{env_id: env}), do: Ket.Trace.env(env)
+  defp trace_env(_), do: :ok
 
   defp dispatch(%{risk: :read} = op, actor, input, opts), do: call(op, actor, input, opts)
 
@@ -947,17 +1038,32 @@ defmodule Ket.Ops do
     end
   end
 
+  # 13 §15.2: `ops.authz` (target, permission, confirmation), `ops.run <op>` (app-DB queries inside as `db.query`)
+  # and `audit.write`
   defp call(op, actor, input, opts) do
-    with {:ok, target} <- resolve(op.scope, input),
-         actor = in_org(actor, target),
-         :ok <- authorize(actor, op, target, input),
-         :ok <- confirm(actor, op, target, input, opts),
+    with {:ok, target, actor} <-
+           Ket.Trace.span("ops.authz", fn -> authz(op, actor, input, opts) end),
          opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
-         {:ok, result, changes} <- run_op(op, actor, input, opts),
-         :ok <- audit(op, actor, target, result, changes, opts) do
+         {:ok, result, changes} <-
+           Ket.Trace.span("ops.run " <> op.name, fn -> run_op(op, actor, input, opts) end),
+         :ok <-
+           Ket.Trace.span("audit.write", fn -> audit(op, actor, target, result, changes, opts) end) do
       {:ok, result}
     end
   end
+
+  defp authz(op, actor, input, opts) do
+    with {:ok, target} <- resolve(op.scope, input),
+         :ok <- maintenance(op, target),
+         actor = in_org(actor, target),
+         :ok <- authorize(actor, op, target, input),
+         :ok <- confirm(actor, op, target, input, opts),
+         do: {:ok, target, actor}
+  end
+
+  # 13 §8.6: an Op whose instance or target environment is in maintenance answers 503, unless it is maintenance_ok
+  defp maintenance(%{maintenance_ok: true}, _target), do: :ok
+  defp maintenance(_op, target), do: Ket.Maintenance.check([target.env_id])
 
   # a dashboard session (a member actor with no org and no key, `KetWeb.OpsRouter`) acts in the target's org; its
   # roles there decide (`Ket.Authz` reads them per call)

@@ -45,6 +45,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Flags.Snapshot
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
   alias Ket.Scripts.FlagHook
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @max_body 262_144
@@ -195,6 +196,25 @@ defmodule KetWeb.Edge.Flags do
   `Ket.Scripts.FlagHook`). Shared with `KetWeb.Edge.OFREP`.
   """
   def run(conn, a, ctx, keys, client_only \\ false) do
+    # 13 §15.2: `flags.snapshot` (the env's compiled flags, always a cache read) and one `flags.evaluate` for the
+    # request's flags, linked to each flag's explain view (13 §15.5)
+    Ket.Trace.span("flags.snapshot", fn -> Ket.Trace.cache_hit("flags_snapshot") end)
+
+    Ket.Trace.span("flags.evaluate", fn ->
+      result = evaluate(conn, a, ctx, keys, client_only)
+      trace_flags(result)
+      result
+    end)
+  end
+
+  defp trace_flags({:ok, _v, results}) when is_map(results) do
+    Ket.Trace.set(%{"ket.aggregate.count" => map_size(results)})
+    Ket.Trace.link_ids("flag_explain", Map.keys(results))
+  end
+
+  defp trace_flags(_), do: :ok
+
+  defp evaluate(conn, a, ctx, keys, client_only) do
     Snapshot.evaluate_all(a.env_id, ctx,
       client_only: a.kind == :pk or client_only,
       trusted: a.kind == :sk,
@@ -203,7 +223,8 @@ defmodule KetWeb.Edge.Flags do
       request: facts(conn),
       hook:
         FlagHook.fun(a.env_id,
-          request_id: conn |> get_resp_header("x-request-id") |> List.first()
+          request_id:
+            KetWeb.RequestId.id(conn) || conn |> get_resp_header("x-request-id") |> List.first()
         )
     )
   end
@@ -540,7 +561,7 @@ defmodule KetWeb.Edge.Flags do
       user_agent: header(conn, "user-agent")
     }
 
-  defp region(conn), do: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, client_ip(conn))
+  defp region(conn), do: ClientIP.region(conn)
 
   # --- plumbing ---
 
@@ -575,7 +596,7 @@ defmodule KetWeb.Edge.Flags do
 
   defp invalid(msg), do: Error.new(:invalid_input, msg)
 
-  defp client_ip(conn), do: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+  defp client_ip(conn), do: ClientIP.ip(conn)
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 

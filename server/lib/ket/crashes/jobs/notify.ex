@@ -7,7 +7,8 @@ defmodule Ket.Crashes.Jobs.Notify do
   `culprit`, `level`, `priority`, `release`, `client`, `crash_id`, `reasons`, `occurrences_24h`, `users_24h`,
   `link`, `content`: the crash's fullContent cut to 64 KiB, attached to Discord as `crash.txt`; only Discord actions
   without `attach: false` carry it, as job args outlive erasure and retention). The rule is re-read: a deleted or disabled rule, or a removed action, cancels the job.
-  `*_secret` fields are resolved from the env's secret values when the job runs. A `script` action runs the
+  `*_secret` fields are resolved from the env's secret values when the job runs. An `integration` action sends
+  through that integration (`Ket.Integrations.deliver/3`). A `script` action runs the
   script's `jobs.run:<job>` handler from inside this job (12 §4.3 `script_job`, `Ket.Scripts.Dispatch.run_job/4`,
   logged as an invocation) with ctx `{user: null, job: {id, name, args: <the alert's data>, enqueuedAt},
   invocation: {attempt}}`; a failed or missing handler fails the job, so it retries and shows in the rule's
@@ -54,6 +55,22 @@ defmodule Ket.Crashes.Jobs.Notify do
 
   def deliver(%{"type" => "script"} = a, _project_id, env_id, msg, opts),
     do: script(a, env_id, msg, opts)
+
+  # 12 §4.1: a notification_channel integration visible in the env (env, project or org install)
+  def deliver(%{"type" => "integration", "integration" => name}, project_id, env_id, msg, _opts) do
+    with %{} = p <- Ket.Tenancy.get_project(project_id),
+         :ok <-
+           Ket.Integrations.deliver(
+             %{org_id: p.org_id, project_id: project_id, env_id: env_id},
+             name,
+             msg
+           ) do
+      :ok
+    else
+      nil -> {:error, "the project is gone"}
+      {:error, %{message: m}} -> {:error, m}
+    end
+  end
 
   def deliver(action, project_id, env_id, msg, _opts) do
     with {:ok, a} <- resolve(action, project_id, env_id), do: Channels.deliver(a, msg)

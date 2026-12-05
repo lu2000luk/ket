@@ -11,6 +11,9 @@ machine without Docker, and with `ket-setup`, a host-side installer that builds 
 - [The `ket` command](cli.md): `doctor`, `schema`, `secrets`, `admin`, `analytics freeze`, and running commands in
   Docker
 - [Moving data with `ket migrate`](migrate.md): between SQLite, Turso and Postgres, or ClickHouse, DuckDB and Doris
+- [Backups and restore](backups.md): plans, S3/R2/Hugging Face destinations, encryption and lost keys, retention,
+  verification, restore (API, `ket backup`, `ket-setup restore`), maintenance mode
+- [`.ketbak` format](../../reference/backup-format.md): the backup file at byte level, with the version rules
 - [Operating Ket](../operations.md): health, metrics, role restarts, WAL recovery
 - [Profiling a node and deciding native offloads](profiling.md)
 

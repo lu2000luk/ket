@@ -184,9 +184,11 @@ defmodule Ket.Scripts.Runtime do
   defp dispatch(%{pool: pool, version_key: key, hook: hook}, body, deadline_ms, opts) do
     request_id = opts[:request_id]
 
+    pick = fn -> Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})) end
+
     with :ok <- not_quarantined(key),
-         {:ok, id, sock, boot} <-
-           Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})),
+         # 13 §15.1 `script.isolate`: the process pick and its in-flight slot
+         {:ok, id, sock, boot} <- Ket.Trace.span("script.isolate", pick),
          {:ok, json} <-
            picked(
              encode(with_config(body, id, boot, opts[:config]), opts[:max_body] || @max_body),
@@ -203,6 +205,7 @@ defmodule Ket.Scripts.Runtime do
           {"ket-hook", hook}
         ] ++
           if(request_id, do: [{"x-request-id", request_id}], else: []) ++
+          traceparent_header() ++
           idempotency_header(hook, opts)
 
       # everything after Router.pick sits in the try, so a raise (e.g. a malformed bridge context) frees the slot
@@ -212,11 +215,16 @@ defmodule Ket.Scripts.Runtime do
         :ets.insert(@inflight, {inv, id, boot, now_ms() + deadline_ms, key, :running})
 
         res =
-          sock
-          |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
-          |> reply(inv, id, key, boot)
-          |> scrub(inv)
-          |> with_proc(id)
+          Ket.Trace.span("script.invoke", fn ->
+            at = Ket.Trace.offset()
+
+            sock
+            |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
+            |> reply(inv, id, key, boot)
+            |> scrub(inv)
+            |> with_proc(id)
+            |> trace_spans(at)
+          end)
 
         finish(inv, res)
         res
@@ -229,6 +237,65 @@ defmodule Ket.Scripts.Runtime do
       end
     end
   end
+
+  defp traceparent_header do
+    case Ket.Trace.traceparent() do
+      nil -> []
+      tp -> [{"traceparent", tp}]
+    end
+  end
+
+  # 13 §15.1, §23: the shim's spans (bridge ops and the script's own `utils.trace` spans, µs offsets from the
+  # invocation start) become children of `script.invoke`; log lines are its events when `capture.script_logs` is on
+  defp trace_spans({:ok, resp} = res, at) when is_integer(at) do
+    if resp["cold"] == true, do: Ket.Trace.set(%{"ket.script.cold" => true})
+
+    for s <- List.wrap(resp["spans"]),
+        is_map(s),
+        is_integer(s["start_offset_us"]),
+        is_integer(s["dur_us"]) do
+      start = at + s["start_offset_us"] * 1000
+
+      Ket.Trace.record(span_name(s), start, start + s["dur_us"] * 1000, span_attrs(s),
+        events: span_events(s, start)
+      )
+    end
+
+    if Ket.Trace.capture?("script_logs") do
+      for l <- resp |> Map.get("logs", []) |> List.wrap() |> Enum.take(16),
+          is_map(l),
+          do: Ket.Trace.event("log", %{"log.level" => l["lvl"], "log.message" => l["msg"]})
+    end
+
+    res
+  end
+
+  defp trace_spans(res, _at), do: res
+
+  defp span_name(%{"kind" => "user", "op" => name}), do: to_string(name)
+  defp span_name(%{"op" => op}), do: "bridge " <> to_string(op)
+
+  defp span_attrs(s) do
+    attrs = if is_map(s["attrs"]), do: s["attrs"], else: %{}
+    attrs = if s["kind"] == "user", do: attrs, else: Map.put(attrs, "ket.bridge.op", s["op"])
+
+    if s["status"] in [nil, "ok"],
+      do: attrs,
+      else: Map.put(attrs, "error", to_string(s["status"]))
+  end
+
+  defp span_events(%{"events" => evs}, start) when is_list(evs) do
+    for e <- Enum.take(evs, 16),
+        is_map(e),
+        is_integer(e["offset_us"] || 0),
+        do: %{
+          name: to_string(e["name"]),
+          at: start + (e["offset_us"] || 0) * 1000,
+          attrs: if(is_map(e["attrs"]), do: e["attrs"], else: %{})
+        }
+  end
+
+  defp span_events(_, _start), do: []
 
   # a body that cannot be sent gives the picked process's slot back
   defp picked({:ok, _} = ok, _id), do: ok

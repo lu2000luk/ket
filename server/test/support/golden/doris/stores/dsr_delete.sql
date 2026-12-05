@@ -62,6 +62,22 @@ SELECT DISTINCT `env_id`, `kind`, `user_id`, `app_user_id`, `anonymous_id`, `ts`
 
 DELETE FROM object_refs WHERE `env_id` = 'v_env_id' AND `kind` = 'v_kind' AND `user_id` = 'v_user_id' AND `app_user_id` = 'v_app_user_id' AND `anonymous_id` = 'v_anonymous_id' AND `ts` IN ('v_ts');
 
+SELECT count(*) FROM otel_logs WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id));
+
+SELECT DISTINCT `env_id`, `service_name`, `user_id`, `distinct_id`, `ts` FROM otel_logs WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id)) LIMIT 10000;
+
+DELETE FROM otel_logs WHERE `env_id` = 'v_env_id' AND `service_name` = 'v_service_name' AND `user_id` = 'v_user_id' AND `distinct_id` = 'v_distinct_id' AND `ts` IN ('v_ts');
+
+SELECT count(*) FROM otel_spans WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id));
+
+SELECT DISTINCT `env_id`, `service_name`, `user_id`, `distinct_id`, `ts` FROM otel_spans WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id)) LIMIT 10000;
+
+DELETE FROM otel_spans WHERE `env_id` = 'v_env_id' AND `service_name` = 'v_service_name' AND `user_id` = 'v_user_id' AND `distinct_id` = 'v_distinct_id' AND `ts` IN ('v_ts');
+
+SELECT count(*) FROM otel_traces WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
+
+DELETE FROM otel_traces WHERE `env_id` = '00000000-0000-0000-0000-000000000001' AND `user_id` IN ('e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353');
+
 SELECT count(*) FROM policy_assignments WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
 
 DELETE FROM policy_assignments WHERE `env_id` = '00000000-0000-0000-0000-000000000001' AND `user_id` IN ('e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353');
@@ -69,6 +85,12 @@ DELETE FROM policy_assignments WHERE `env_id` = '00000000-0000-0000-0000-0000000
 SELECT count(*) FROM release_sessions WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
 
 DELETE FROM release_sessions WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
+
+SELECT count(*) FROM request_traces WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id));
+
+SELECT DISTINCT `env_id`, `user_id`, `distinct_id`, `ts` FROM request_traces WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id)) LIMIT 10000;
+
+DELETE FROM request_traces WHERE `env_id` = 'v_env_id' AND `user_id` = 'v_user_id' AND `distinct_id` = 'v_distinct_id' AND `ts` IN ('v_ts');
 
 SELECT count(*) FROM revenue_events WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1', 'a_1'], distinct_id));
 

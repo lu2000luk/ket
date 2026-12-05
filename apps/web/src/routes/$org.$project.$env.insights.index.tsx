@@ -161,7 +161,15 @@ function InsightsList() {
       <PageHeader
         title={t("insights.title")}
         tabs={areaTabs(base)}
-        actions={canWrite && <NewInsightMenu base={base} canSql={can(project, "sql:read")} />}
+        actions={
+          canWrite && (
+            <NewInsightMenu
+              base={base}
+              canSql={can(project, "sql:read")}
+              canMetric={can(project, "analytics:read")}
+            />
+          )
+        }
       />
 
       {list.isError ? (
@@ -223,6 +231,7 @@ function InsightsList() {
                     <NewInsightMenu
                       base={base}
                       canSql={can(project, "sql:read")}
+                      canMetric={can(project, "analytics:read")}
                       variant="outline"
                     />
                   )

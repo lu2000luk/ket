@@ -30,7 +30,12 @@ defmodule Ket.Ops.Crashes.Occurrence do
       nullable: true,
       description: "`iss_` id; null for occurrences ingested before grouping"
     },
-    priority: %Schema{type: :integer, description: "occurrence priority 1..5 (0 before grouping)"}
+    priority: %Schema{type: :integer, description: "occurrence priority 1..5 (0 before grouping)"},
+    trace_id: %Schema{
+      type: :string,
+      nullable: true,
+      description: "the OpenTelemetry trace id the SDK sent (otel_traces.get)"
+    }
   }
 
   @doc false

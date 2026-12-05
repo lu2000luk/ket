@@ -2,6 +2,7 @@
 import { agentEn } from "./agent";
 import { aiConfigEn } from "./ai-config";
 import { aiObsEn } from "./ai-obs";
+import { backupsEn } from "./backups";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
@@ -14,11 +15,15 @@ import { flagsF } from "./flags-f";
 import { gitBrowser } from "./git";
 import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
+import { integrationsEn } from "./integrations";
 import { issuesEn } from "./issues";
 import { mcpEn } from "./mcp";
+import { opsAlertsEn } from "./ops-alerts";
+import { otelEn } from "./otel";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
 import { reportsEn } from "./reports";
+import { requestsEn } from "./requests";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
@@ -30,7 +35,9 @@ import { viewsEn } from "./views";
 import { widgetsEn } from "./widgets";
 
 export const en = {
+  ...otelEn,
   ...widgetsEn,
+  ...backupsEn,
   ...timeHeatmapEn,
   ...exportUiEn,
   ...iconsEn,
@@ -47,13 +54,16 @@ export const en = {
   ...flagsF,
   ...gitBrowser,
   ...insightsEn,
+  ...integrationsEn,
   ...sqlChartEn,
   ...sqlAssistEn,
   ...queryBuilderEn,
   ...issuesEn,
   ...mcpEn,
+  ...opsAlertsEn,
   ...peopleEn,
   ...reportsEn,
+  ...requestsEn,
   ...scripts,
   ...settingsF,
   ...scratchpad,

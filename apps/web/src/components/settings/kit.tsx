@@ -496,11 +496,14 @@ export function SettingsForm({
     onSave(changes);
   }
 
+  // an optional field that already had a value takes its place in the field grid; the chips hold only the unset ones
+  const rare = (f: FieldSpec) =>
+    f.optional && (initial[f.name] === "" || initial[f.name] === false);
   const inputs = (
     <>
       {children}
       {fields
-        .filter((f) => !f.optional && (f.visible?.(draft) ?? true))
+        .filter((f) => !rare(f) && (f.visible?.(draft) ?? true))
         .map((f) => (
           <FieldInput
             key={`${f.name}-${resets}`}
@@ -511,27 +514,25 @@ export function SettingsForm({
             onChange={(v) => set(f.name, v)}
           />
         ))}
-      {fields.some((f) => f.optional) && (
+      {fields.some(rare) && (
         <div className="col-span-full">
           <OptionalFields>
-            {fields
-              .filter((f) => f.optional)
-              .map((f) => (
-                <OptionalField
-                  key={f.name}
-                  label={f.label}
-                  set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
-                  onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
-                >
-                  <FieldInput
-                    spec={f}
-                    value={draft[f.name]}
-                    error={errors[f.name]}
-                    disabled={disabled}
-                    onChange={(v) => set(f.name, v)}
-                  />
-                </OptionalField>
-              ))}
+            {fields.filter(rare).map((f) => (
+              <OptionalField
+                key={f.name}
+                label={f.label}
+                set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
+                onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
+              >
+                <FieldInput
+                  spec={f}
+                  value={draft[f.name]}
+                  error={errors[f.name]}
+                  disabled={disabled}
+                  onChange={(v) => set(f.name, v)}
+                />
+              </OptionalField>
+            ))}
           </OptionalFields>
         </div>
       )}
@@ -750,7 +751,9 @@ function FieldInput({
           max={f.max}
           step={f.kind === "number" ? (f.step ?? "any") : undefined}
           required={f.required}
-          placeholder={f.kind === "secret" ? t("settings.secret_unchanged") : f.placeholder}
+          placeholder={
+            f.kind === "secret" ? (f.placeholder ?? t("settings.secret_unchanged")) : f.placeholder
+          }
           disabled={disabled}
           className={f.kind === "number" ? "max-w-48" : undefined}
           aria-invalid={!!error || undefined}
@@ -810,6 +813,7 @@ export function ConfirmDialog({
   pending,
   destructive = true,
   typed,
+  extra,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -820,6 +824,8 @@ export function ConfirmDialog({
   pending?: boolean;
   destructive?: boolean;
   typed?: string;
+  /** a field the action takes (a reason), above the typed confirmation */
+  extra?: ReactNode;
 }) {
   const [text, setText] = useState("");
   const typedId = useId();
@@ -836,6 +842,7 @@ export function ConfirmDialog({
           <AlertDialogTitle className="[overflow-wrap:anywhere]">{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {extra && <div className="px-6 pb-2">{extra}</div>}
         {typed && (
           <div className="flex flex-col gap-2 px-6 pb-2">
             <label htmlFor={typedId} className="text-body">

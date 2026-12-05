@@ -22,7 +22,7 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} {on_cluster} ON {database}.eve
   {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
   {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures,
   {database}.heatmap_points, {database}.revenue_events, {database}.user_behavior_vectors,
-  {database}.policy_assignments{dist_policy}
+  {database}.policy_assignments, {database}.request_traces{dist_policy}
   USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
@@ -42,6 +42,7 @@ GRANT {on_cluster} SELECT ON {database}.heatmap_points TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.revenue_events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_behavior_vectors TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.policy_assignments TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.request_traces TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.{events} TO ket_sqld_{env_hex};
 
 CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} {on_cluster} COMMENT '{version}';
@@ -280,6 +281,25 @@ SELECT a.policy_id AS policy_id, a.model_version AS model_version, a.ts AS times
   a.since AS since
 FROM {database}.policy_assignments AS a
 WHERE a.env_id = toUUID('{env_id}');
+
+-- kept request traces (13 §17.1): one row per kept request, its spans are Ket's in otel_spans (not exposed); the
+-- client IP is left out (ip_mode decides whether it is stored at all)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.request_traces {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT r.request_id AS request_id, r.ts AS timestamp, r.trace_id AS trace_id, r.root_span_id AS root_span_id,
+  r.client_request_id AS client_request_id, CAST(r.type, 'String') AS type, r.route AS route,
+  CAST(r.method, 'String') AS method, CAST(r.op, 'String') AS op, CAST(r.listener, 'String') AS listener,
+  r.status AS status, CAST(r.error_code, 'String') AS error_code, r.duration_us AS duration_us,
+  r.ttfb_us AS ttfb_us, r.post_us AS post_us, r.bytes_in AS bytes_in, r.bytes_out AS bytes_out,
+  CAST(r.country, 'String') AS country, r.region AS region, r.city AS city, r.asn AS asn, r.user_agent AS user_agent,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), r.user_id, o.to_user_id) AS user_id,
+  r.distinct_id AS distinct_id, r.key_id AS key_id, r.member_id AS member_id, r.ai_request_id AS ai_request_id,
+  CAST(r.model, 'String') AS model, CAST(r.alias, 'String') AS alias, CAST(r.provider, 'String') AS provider,
+  CAST(r.ai_cache, 'String') AS ai_cache, r.script_ids AS script_ids, r.invocation_ids AS invocation_ids,
+  r.cache_hits AS cache_hits, r.links AS links, r.span_count AS span_count, r.error_count AS error_count,
+  CAST(r.keep_reason, 'String') AS keep_reason, r.partial AS partial
+FROM {database}.request_traces AS r
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = r.user_id
+WHERE r.env_id = toUUID('{env_id}');
 
 CREATE USER IF NOT EXISTS ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';

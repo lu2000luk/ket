@@ -60,6 +60,8 @@ defmodule Ket.Ingest.WAL.Log do
   @header 8
   @commit_bytes 256 * 1024
   @gate 0.8
+  # 13 §20.3: request traces stop at half the budget, long before ingest sheds
+  @half 0.5
   # half the default ingest_max_inflight (4096): appends are calls bounded by it, so 10k was never reached
   @max_mailbox 2048
   @disk_check_ms 5_000
@@ -197,6 +199,15 @@ defmodule Ket.Ingest.WAL.Log do
       :ok
     else
       _ -> :high
+    end
+  end
+
+  @doc "`:high` as `pressure/0`, else `:half` while the bytes behind the slowest checkpoint reach 50 % of `max_bytes`."
+  @spec level() :: :ok | :half | :high
+  def level do
+    case pressure() do
+      :high -> :high
+      :ok -> if lookup(:half) == {:ok, true}, do: :half, else: :ok
     end
   end
 
@@ -625,7 +636,9 @@ defmodule Ket.Ingest.WAL.Log do
 
     pressure = if high?, do: :high, else: :ok
     if pressure != st.pressure, do: :ets.insert(__MODULE__, {:pressure, pressure})
-    %{st | pressure: pressure}
+    half? = st.total - st.behind >= st.max_bytes * @half
+    if half? != Map.get(st, :half), do: :ets.insert(__MODULE__, {:half, half?})
+    st |> Map.put(:pressure, pressure) |> Map.put(:half, half?)
   end
 
   defp put_info(st),

@@ -31,6 +31,7 @@ defmodule KetWeb.Session do
 
   alias Ket.{Accounts, Error, Keys}
   alias KetWeb.{EventsTail, Problem}
+  alias KetWeb.Plugs.ClientIP
 
   @cookie "ket_session"
   @max_age 14 * 86_400
@@ -295,11 +296,7 @@ defmodule KetWeb.Session do
 
   defp meta(conn) do
     %{
-      ip:
-        Ket.Ingest.client_ip(
-          conn.remote_ip,
-          conn |> get_req_header("x-forwarded-for") |> List.first()
-        ),
+      ip: ClientIP.ip(conn),
       user_agent: conn |> get_req_header("user-agent") |> List.first()
     }
   end

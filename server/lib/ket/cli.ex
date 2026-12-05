@@ -5,7 +5,7 @@ defmodule Ket.CLI do
   `bin/ket eval 'Ket.CLI.main(System.argv())' <args>`, so `docker run <image> doctor` works like `ket doctor`.
 
   Commands: `migrate` (`Ket.CLI.Migrate`), `schema up|status`, `doctor` (`Ket.CLI.Doctor`), `secrets put|list|rm`
-  (`Ket.CLI.Secrets`), `admin create <email>`, `analytics freeze|unfreeze|status` (through the running node,
+  (`Ket.CLI.Secrets`), `backup create|list|inspect|verify|restore` (`Ket.CLI.Backup`), `admin create <email>`, `analytics freeze|unfreeze|status` (through the running node,
   `Ket.CLI.Remote`), `setup`, `version`, `help [command]`.
 
   A command starts only what it needs (the app DB repo, the analytics client), never the `:ket` application, its
@@ -15,10 +15,20 @@ defmodule Ket.CLI do
   Exit codes: 0 ok, 1 failed, 2 usage error.
   """
   use Boundary,
-    deps: [Ket.Accounts, Ket.Analytics, Ket.Boot, Ket.Config, Ket.Repo],
+    deps: [
+      Ket.Accounts,
+      Ket.Analytics,
+      Ket.Backups,
+      Ket.Boot,
+      Ket.Config,
+      Ket.Error,
+      Ket.ID,
+      Ket.ObjectStore,
+      Ket.Repo
+    ],
     exports: [Prompt, Standalone]
 
-  alias Ket.CLI.{Doctor, Migrate, Prompt, Remote, Secrets}
+  alias Ket.CLI.{Backup, Doctor, Migrate, Prompt, Remote, Secrets}
 
   @commands [
     {"migrate", "<from> <to> [flags]",
@@ -31,6 +41,10 @@ defmodule Ket.CLI do
     {"admin", "create <email> [--org SLUG] [--name NAME] [--password-file F] [--reset]",
      "create an org owner (password prompted, or read from a file)"},
     {"analytics", "freeze | unfreeze | status", "the analytics write freeze of the running node"},
+    {"backup",
+     "create [--scope S] [--to URL] | list [--from URL] | inspect <file> | verify <file> [--deep] | " <>
+       "restore <file|url> [--mode dry_run|empty|replace] [--scope S] [--resume RST] [--yes]",
+     "back up (stopped instance or through the node), list a destination, read or check a .ketbak file, restore it"},
     {"setup", "", "where the setup CLI is and how to run it"},
     {"version", "", "print the Ket version"},
     {"help", "[command]", "this help"}
@@ -67,6 +81,7 @@ defmodule Ket.CLI do
   defp dispatch(["secrets" | rest], opts), do: Secrets.run(rest, secrets_env(opts), opts)
   defp dispatch(["doctor" | rest], opts), do: Doctor.run(rest, opts)
   defp dispatch(["migrate" | rest], opts), do: Migrate.run(rest, opts)
+  defp dispatch(["backup" | rest], opts), do: backup(rest, opts)
 
   defp dispatch([cmd | _], opts) when cmd in @builtins do
     Prompt.status(
@@ -95,6 +110,14 @@ defmodule Ket.CLI do
     case opts[:boot][:secrets_dir] do
       nil -> opts[:env]
       dir -> Map.put(opts[:env], "KET_SECRETS_DIR", dir)
+    end
+  end
+
+  # KET_BACKUP_PASSPHRASE may come from KET_SECRETS_DIR (13 §9)
+  defp backup(args, opts) do
+    case Ket.Config.with_secrets_dir(secrets_env(opts)) do
+      {:ok, env} -> Backup.run(args, env, opts)
+      {:error, message} -> config_failed(message, opts)
     end
   end
 

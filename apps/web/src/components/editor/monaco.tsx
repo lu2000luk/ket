@@ -12,8 +12,9 @@ env.MonacoEnvironment ??= {
   getWorker: (_id, label) => (label === "json" ? new JsonWorker() : new EditorWorker()),
 };
 
-// KEX (05 §3.2): CEL-syntax subset; tokens only.
-// shortcut: no completions from the schema endpoint yet; add them with the SQL editor's schema completion
+// KEX (05 §3.2): CEL-syntax subset. Completions come per editor (`completions`, e.g. the request trace variables),
+// looked up by model in one provider registered with the language.
+const KEX_COMPLETIONS = new Map<string, KexCompletion[]>();
 if (!monaco.languages.getLanguages().some((l) => l.id === "kex")) {
   monaco.languages.register({ id: "kex" });
   monaco.languages.setMonarchTokensProvider("kex", {
@@ -28,6 +29,44 @@ if (!monaco.languages.getLanguages().some((l) => l.id === "kex")) {
       ],
     },
   });
+  monaco.languages.registerCompletionItemProvider("kex", {
+    triggerCharacters: ["."],
+    provideCompletionItems: (model, pos) => {
+      const list = KEX_COMPLETIONS.get(model.uri.toString()) ?? [];
+      // the dotted name before the cursor (`request.ty`) is replaced as a whole
+      const before = model.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
+      const typed = /[A-Za-z_][\w.]*$/.exec(before)?.[0] ?? "";
+      const range = new monaco.Range(
+        pos.lineNumber,
+        pos.column - typed.length,
+        pos.lineNumber,
+        pos.column,
+      );
+      return {
+        suggestions: list.map((c) => ({
+          label: c.label,
+          kind: monaco.languages.CompletionItemKind.Variable,
+          insertText: c.label,
+          detail: c.detail,
+          documentation: c.documentation,
+          range,
+        })),
+      };
+    },
+  });
+}
+
+export interface KexCompletion {
+  label: string;
+  detail?: string;
+  documentation?: string;
+}
+
+/** A compile error at a 1-based line and column. */
+export interface EditorMarker {
+  line: number;
+  col: number;
+  message: string;
 }
 
 export interface CodeEditorProps {
@@ -40,6 +79,10 @@ export interface CodeEditorProps {
   grow?: { min: number; max: number };
   /** no border or radius: the caller frames the editor (a header above it) */
   bare?: boolean;
+  /** kex: names offered by autocomplete */
+  completions?: KexCompletion[];
+  /** errors underlined in the text */
+  markers?: EditorMarker[];
 }
 
 export default function MonacoEditor({
@@ -50,6 +93,8 @@ export default function MonacoEditor({
   height = 240,
   grow,
   bare,
+  completions,
+  markers,
 }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -92,6 +137,39 @@ export default function MonacoEditor({
     const e = editor.current;
     if (e && e.getValue() !== value) e.setValue(value);
   }, [value]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-keyed when the editor is recreated
+  useEffect(() => {
+    const uri = editor.current?.getModel()?.uri.toString();
+    if (!uri || !completions) return;
+    KEX_COMPLETIONS.set(uri, completions);
+    return () => void KEX_COMPLETIONS.delete(uri);
+  }, [completions, language, label]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-keyed when the editor is recreated
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (!model) return;
+    monaco.editor.setModelMarkers(
+      model,
+      "ket",
+      (markers ?? []).map((m) => {
+        const line = Math.min(Math.max(1, m.line), model.getLineCount());
+        const col = Math.max(1, m.col);
+        return {
+          severity: monaco.MarkerSeverity.Error,
+          message: m.message,
+          startLineNumber: line,
+          startColumn: col,
+          endLineNumber: line,
+          endColumn: Math.max(
+            col + 1,
+            model.getWordAtPosition({ lineNumber: line, column: col })?.endColumn ?? col + 1,
+          ),
+        };
+      }),
+    );
+  }, [markers, language, label]);
 
   return (
     <div

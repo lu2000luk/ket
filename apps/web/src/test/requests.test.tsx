@@ -1,0 +1,313 @@
+// Request analysis pages (13 §19, #259) against the mocked API, with the screenshot harness' fixtures: the list's
+// filters and id box, a request's flamegraph (aggregate labels, post-response marks, keyboard), link chips only for
+// links the API resolved, follow-up work, the settings tab, and the reverse "Request trace" link of a handler view.
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { CodeEditorProps } from "@/components/editor/monaco";
+import { ApiError, type OpInput, type OpName } from "@/lib/api";
+import { t } from "@/lib/i18n";
+import { env, me, mockApi, org, project, signedIn } from "@/test/api";
+import { renderRoute } from "@/test/render";
+import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
+import { requestOps } from "../../e2e/shots.requests";
+
+// Monaco needs a real browser: the KEX editor is a textarea speaking the same props
+vi.mock("@/components/editor", () => ({
+  CodeEditor: (p: CodeEditorProps) => (
+    <textarea
+      aria-label={p.label}
+      data-markers={JSON.stringify(p.markers ?? [])}
+      data-completions={(p.completions ?? []).length}
+      value={p.value}
+      onChange={(e) => p.onChange(e.target.value)}
+    />
+  ),
+}));
+
+const BASE = "/acme/app/production";
+const PERMS = ["analytics:read", "analytics:write", "ai:read", "scripts:read"];
+
+type Ops = Record<string, unknown>;
+const call = (f: unknown, i: OpInput) => (typeof f === "function" ? f(i) : f);
+
+function api(over: Ops = {}, perms = PERMS) {
+  const m = me({
+    orgs: [
+      {
+        ...org("acme", [project("app", [env("production", "production")], perms)], "owner"),
+        permissions: ["instance:admin"],
+      },
+    ],
+  });
+  const all: Ops = { ...requestOps, ...over };
+  return mockApi({
+    requests: signedIn(m),
+    ops: Object.fromEntries(
+      Object.entries(all).map(([k, v]) => [k, (i: OpInput) => call(v, i)]),
+    ) as Partial<Record<OpName, (i: OpInput) => unknown>>,
+  });
+}
+
+const detail = () =>
+  structuredClone(
+    (requestOps["request_traces.get"] as Record<string, unknown>) ?? {},
+  ) as unknown as {
+    trace: { request_id: string };
+    links: { kind: string }[];
+    spans: { span_id: string; name: string; attributes: Record<string, unknown> }[];
+  };
+
+describe("requests list", () => {
+  it("maps URL filters to request_traces.list and opens a pasted id", async () => {
+    const r = renderRoute(`${BASE}/requests?type=ai&errors=1&min_ms=3000&keep_reason=slow`, {
+      api: api(),
+    });
+    const grid = await r.findByRole("table", { name: t("reqtrace.title") });
+    await waitFor(() =>
+      expect(within(grid).getAllByText("/ai/v1/chat/completions").length).toBeGreaterThan(0),
+    );
+    const input = r.api.calls.find((c) => c.name === "request_traces.list")?.input as OpInput;
+    expect(input).toMatchObject({
+      env_id: "env_production",
+      type: "ai",
+      has_error: true,
+      min_duration_ms: 3000,
+      keep_reason: "slow",
+      limit: 50,
+    });
+
+    const box = r.getByLabelText(t("reqtrace.open_id"));
+    await r.user.type(box, "not an id{Enter}");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    await r.user.clear(box);
+    await r.user.type(box, "0193A1B2C3D4E5F60718293A4B5C6D7E{Enter}");
+    await waitFor(() =>
+      expect(r.router.state.location.pathname).toBe(
+        `${BASE}/requests/0193a1b2c3d4e5f60718293a4b5c6d7e`,
+      ),
+    );
+  });
+
+  it("the instance list reads request_traces.list_instance", async () => {
+    const r = renderRoute("/admin/requests", { api: api() });
+    expect(await r.findByText("/oauth/token")).toBeTruthy();
+    expect(r.api.calls.some((c) => c.name === "request_traces.list_instance")).toBe(true);
+  });
+});
+
+describe("request detail", () => {
+  it("draws the flamegraph with aggregate counts, post-response marks and the critical path", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, { api: api() });
+    const flame = await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    const stream = within(flame).getByRole("option", { name: /^ai\.stream ×412/ });
+    expect(stream).toBeTruthy();
+    expect(within(flame).getByRole("option", { name: /^ai\.observe/ }).dataset.phase).toBe(
+      "post_response",
+    );
+    expect(within(flame).getByRole("option", { name: /^ai\.handle/ }).dataset.critical).toBe(
+      "true",
+    );
+    // the stream overlaps the forward that ends after it: not on the path
+    expect(
+      within(flame).getByRole("option", { name: /^ai\.stream/ }).dataset.critical,
+    ).toBeUndefined();
+    expect(within(flame).getByRole("option", { name: /^kex\.compile/ }).dataset.cached).toBe(
+      "true",
+    );
+    // follow-up work lists only what ran after the request
+    const follow = r.getByRole("region", { name: t("reqtrace.follow_up") });
+    expect(within(follow).getByText("ai.onResponse.durable")).toBeTruthy();
+    expect(within(follow).queryByText("ai.onRequest.initialPickModel")).toBeNull();
+  });
+
+  it("shows one chip per resolved link, with the env prefix", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, { api: api() });
+    await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    const chips = r.getByLabelText(t("reqtrace.linked"));
+    const ai = within(chips).getByRole("link", { name: /AI request/ });
+    expect(ai.getAttribute("href")).toBe(`${BASE}/ai/requests/air_01jf8x2m4kq7w3v9b5n6t0r1yz`);
+    expect(
+      within(chips)
+        .getByRole("link", { name: /Script run/ })
+        .getAttribute("href"),
+    ).toContain("/scripts/scr_01h455vb4pex5vsknk084sn02s/invocations?inv=");
+  });
+
+  it("renders no chip for a link the API left out (a viewer without access)", async () => {
+    const d = detail();
+    // the server dropped the denied kinds and stripped their attributes; one stray attribute must not make a chip
+    d.links = d.links.filter((l) => l.kind !== "ai_request");
+    const handle = d.spans.find((s) => s.name === "ai.handle");
+    if (handle) handle.attributes = { ...handle.attributes, "ket.link.kind": "ai_request" };
+    const r = renderRoute(`${BASE}/requests/${d.trace.request_id}`, {
+      api: api({ "request_traces.get": d }),
+    });
+    await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    expect(r.container.querySelector('[data-link-kind="ai_request"]')).toBeNull();
+    expect(r.container.querySelector('[data-link-kind="script_invocation"]')).not.toBeNull();
+  });
+
+  it("says '1 error', lists Error in the legend and drops the Route fact the title already shows", async () => {
+    const d = detail() as ReturnType<typeof detail> & {
+      trace: { error_count: number; op: string | null; route: string };
+    };
+    d.trace.error_count = 1;
+    d.trace.op = null;
+    const r = renderRoute(`${BASE}/requests/${d.trace.request_id}`, {
+      api: api({ "request_traces.get": d }),
+    });
+    await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    expect(r.getAllByText(/· 1 error$/).length).toBeGreaterThan(0);
+    expect(r.queryByText(/1 errors/)).toBeNull();
+    expect(r.getAllByText(t("reqtrace.error")).length).toBeGreaterThan(0);
+    expect(r.queryByText(t("reqtrace.route"))).toBeNull();
+  });
+
+  it("renders no chips at all when the API resolved no link", async () => {
+    const none = detail();
+    none.links = [];
+    const r = renderRoute(`${BASE}/requests/${none.trace.request_id}`, {
+      api: api({ "request_traces.get": none }),
+    });
+    await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    expect(r.container.querySelector("[data-link-kind]")).toBeNull();
+    expect(r.queryByLabelText(t("reqtrace.linked"))).toBeNull();
+  });
+
+  it("moves with j/k, opens the drawer with Enter, zooms with z and fits with f", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, { api: api() });
+    const flame = await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    flame.focus();
+    const active = () => document.getElementById(flame.getAttribute("aria-activedescendant") ?? "");
+    await waitFor(() => expect(active()?.getAttribute("aria-label")).toMatch(/^POST \/ai/));
+    fireEvent.keyDown(flame, { key: "j" });
+    expect(active()?.getAttribute("aria-label")).toMatch(/^ket\.route/);
+    fireEvent.keyDown(flame, { key: "j" });
+    fireEvent.keyDown(flame, { key: "k" });
+    expect(active()?.getAttribute("aria-label")).toMatch(/^ket\.route/);
+    fireEvent.keyDown(flame, { key: "z" });
+    // zoomed to ket.route (40-380 µs): the long upstream span leaves the view
+    expect(within(flame).queryByRole("option", { name: /^ai\.upstream/ })).toBeNull();
+    fireEvent.keyDown(flame, { key: "f" });
+    expect(within(flame).getByRole("option", { name: /^ai\.upstream/ })).toBeTruthy();
+    fireEvent.keyDown(flame, { key: "Enter" });
+    const drawer = await r.findByRole("dialog");
+    expect(within(drawer).getByText("ket.route")).toBeTruthy();
+    expect(within(drawer).getByText(t("reqtrace.self_time"))).toBeTruthy();
+  });
+
+  it("says when a request was not kept", async () => {
+    const r = renderRoute(`${BASE}/requests/req_gone0000000000000000`, {
+      api: api({
+        "request_traces.get": () => {
+          throw new ApiError(404, "not_found", "request trace not found");
+        },
+      }),
+    });
+    expect(await r.findByText(t("reqtrace.missing"))).toBeTruthy();
+  });
+
+  it("switches to the waterfall, which still marks cached spans", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz?view=waterfall`, {
+      api: api(),
+    });
+    const tree = await r.findByRole("tree", { name: t("otel.waterfall") });
+    expect(within(tree).getAllByText(t("reqtrace.cached")).length).toBe(3);
+  });
+});
+
+describe("request settings", () => {
+  it("offers the variables, underlines compile errors and tests against stored requests", async () => {
+    const r = renderRoute(`${BASE}/requests/settings`, {
+      api: api({
+        "request_trace_settings.test": (i: OpInput) =>
+          i.samples
+            ? {
+                expression: i.expression,
+                error: String(i.expression).includes("==")
+                  ? null
+                  : { line: 1, col: 14, message: "unexpected token", hint: null },
+                matches: 0,
+                results: [],
+              }
+            : call(requestOps["request_trace_settings.test"], i),
+      }),
+    });
+    const editor = (await r.findByRole("textbox", {
+      name: t("reqtrace.expression"),
+    })) as HTMLTextAreaElement;
+    await waitFor(() => expect(Number(editor.dataset.completions)).toBeGreaterThan(5));
+    fireEvent.change(editor, { target: { value: "request.type ~ 1" } });
+    await waitFor(() => expect(JSON.parse(editor.dataset.markers ?? "[]")).toHaveLength(1), {
+      timeout: 2000,
+    });
+    const saveExpr = r.getByRole("button", { name: t("reqtrace.save_expression") });
+    expect(saveExpr.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.change(editor, { target: { value: 'request.type == "ai"' } });
+    await r.user.click(r.getByRole("button", { name: t("reqtrace.test") }));
+    expect(await r.findByText(/recent requests match/)).toBeTruthy();
+    const testCall = r.api.calls
+      .filter((c) => c.name === "request_trace_settings.test" && !(c.input as OpInput).samples)
+      .at(-1);
+    expect(testCall?.input).toEqual({
+      env_id: "env_production",
+      expression: 'request.type == "ai"',
+      limit: 50,
+    });
+  });
+
+  it("saves the capture switches as one capture object", async () => {
+    const r = renderRoute(`${BASE}/requests/settings`, {
+      api: api({ "request_trace_settings.update": (i: OpInput) => i }),
+    });
+    const logs = await r.findByRole("switch", { name: t("reqtrace.set.script_logs") });
+    await r.user.click(logs);
+    const form = logs.closest("form") as HTMLFormElement;
+    await r.user.click(within(form).getByRole("button", { name: t("common.save") }));
+    await waitFor(() =>
+      expect(r.api.calls.find((c) => c.name === "request_trace_settings.update")?.input).toEqual({
+        env_id: "env_production",
+        capture: { db_statements: true, script_logs: false },
+      }),
+    );
+  });
+});
+
+describe("reverse links", () => {
+  const ai = (over: Ops) =>
+    api({ ...(aiObsOps as Ops), ...over }, [...PERMS, "ai:write", "pii:read"]);
+
+  it("the AI request page links to its kept request trace", async () => {
+    const id = REQUESTS[0].id;
+    const r = renderRoute(`${BASE}/ai/requests/${id}`, {
+      api: ai({
+        "request_traces.get": (i: OpInput) => ({
+          ...(requestOps["request_traces.get"] as object),
+          trace: { request_id: String(i.id).replace(/^air_/, "req_") },
+        }),
+      }),
+    });
+    const link = await r.findByRole("link", { name: t("reqtrace.trace_link") });
+    expect(link.getAttribute("href")).toBe(`${BASE}/requests/${id.replace(/^air_/, "req_")}`);
+    expect(r.api.calls.find((c) => c.name === "request_traces.get")?.input).toMatchObject({
+      id,
+      format: "tree",
+    });
+  });
+
+  it("shows nothing when the request was not kept", async () => {
+    const r = renderRoute(`${BASE}/ai/requests/${REQUESTS[0].id}`, {
+      api: ai({
+        "request_traces.get": () => {
+          throw new ApiError(404, "not_found", "request trace not found");
+        },
+      }),
+    });
+    await r.findByRole("heading", { level: 1, name: REQUESTS[0].requested_model });
+    await waitFor(() =>
+      expect(r.api.calls.some((c) => c.name === "request_traces.get")).toBe(true),
+    );
+    expect(r.queryByRole("link", { name: t("reqtrace.trace_link") })).toBeNull();
+  });
+});

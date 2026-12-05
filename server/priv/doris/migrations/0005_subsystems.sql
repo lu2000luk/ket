@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS {database}.crash_occurrences
   `received_at`       DATETIME(3),
   `retention_days`    INT,
   `payload`           STRING,
-  `identity_verified` SMALLINT
+  `identity_verified` SMALLINT,
+  `trace_id`          STRING
 )
 UNIQUE KEY (`env_id`, `ts`, `uuid`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
@@ -154,7 +155,8 @@ CREATE TABLE IF NOT EXISTS {database}.ai_requests
   `provider_cost_micros`   BIGINT,
   `error_message`          STRING,
   `conv_source`            STRING,
-  `cache_savings_micros`   BIGINT
+  `cache_savings_micros`   BIGINT,
+  `span_id`                STRING
 )
 UNIQUE KEY (`env_id`, `ts`, `uuid`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
@@ -241,7 +243,8 @@ CREATE TABLE IF NOT EXISTS {database}.stage_ai_requests
   `provider_cost_micros`   BIGINT,
   `error_message`          STRING,
   `conv_source`            STRING,
-  `cache_savings_micros`   BIGINT
+  `cache_savings_micros`   BIGINT,
+  `span_id`                STRING
 )
 DUPLICATE KEY (`_batch`, `_at`)
 PARTITION BY RANGE (`_at`) ()

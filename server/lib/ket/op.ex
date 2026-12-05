@@ -88,6 +88,12 @@ defmodule Ket.Op do
                 "08 §2.8 sudo mode: a browser session gets `403 reauth_required` unless it re-entered its password in the last 10 minutes"
             ],
             long_running: [type: :boolean, default: false],
+            maintenance_ok: [
+              type: :boolean,
+              default: false,
+              doc:
+                "runs while its scope is in maintenance mode (13 §8.6): restore status, maintenance, health"
+            ],
             page_items: [
               type: :atom,
               default: nil,

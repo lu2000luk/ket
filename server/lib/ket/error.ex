@@ -92,7 +92,18 @@ defmodule Ket.Error do
     # an agent guard (07 §5.9): the step the call needs first has not happened in this run
     precondition_failed: 412,
     # a write from a script hook with deps, whose result is cached (03 §6.4)
-    read_only_cached_hook: 403
+    read_only_cached_hook: 403,
+    # `.ketbak` backups (13 §5.3, §8.2, §8.4): refused versions, keys that do not open the file, changed bytes
+    backup_format_too_new: 422,
+    backup_format_unknown: 422,
+    backup_critical_unknown: 422,
+    backup_schema_too_new: 422,
+    backup_key_failed: 422,
+    backup_hash_mismatch: 422,
+    # restore (13 §8.5): the restored rows do not match the backup's manifest (nothing is rolled back)
+    restore_mismatch: 422,
+    # maintenance mode (13 §8.6): `details.retry_after` becomes the `Retry-After` header
+    maintenance: 503
   }
 
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."

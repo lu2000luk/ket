@@ -825,6 +825,108 @@ describe("instance settings and plugin sources (/admin/settings)", () => {
   });
 });
 
+describe("network (/admin/network, 12 §3.5)", () => {
+  const view = (over: Record<string, unknown> = {}) => ({
+    settings: [
+      {
+        key: "trusted_proxies",
+        env_var: "KET_TRUSTED_PROXIES",
+        type: "list",
+        value: ["cloudflare"],
+        default: [],
+        source: "instance",
+        restart: false,
+      },
+      {
+        key: "geo_source",
+        env_var: "KET_GEO_SOURCE",
+        type: "enum",
+        options: ["headers_then_geoip", "geoip", "headers"],
+        value: "headers_then_geoip",
+        default: "headers_then_geoip",
+        source: "env",
+        restart: false,
+      },
+    ],
+    trusted_cidrs: [],
+    presets: [
+      {
+        name: "cloudflare",
+        active: true,
+        ranges: 22,
+        source: "fetched",
+        fetched_at: "2026-12-03T04:29:00Z",
+        error: null,
+        headers: ["cf-connecting-ip"],
+        geo: "cloudflare",
+      },
+      {
+        name: "fastly",
+        active: false,
+        ranges: 24,
+        source: "bundled",
+        fetched_at: null,
+        error: "HTTP 503",
+        headers: ["fastly-client-ip"],
+        geo: "fastly",
+      },
+    ],
+    client_ip_headers: ["cf-connecting-ip", "forwarded", "x-forwarded-for"],
+    geo_headers: "auto",
+    geo_source: "headers_then_geoip",
+    auto_update: true,
+    deprecated_alias: true,
+    request: {
+      peer: "172.70.1.9",
+      trusted: true,
+      preset: "cloudflare",
+      presets: ["cloudflare"],
+      header: "cf-connecting-ip",
+      client_ip: "203.0.113.7",
+      scheme: "https",
+      geo: { country_code: "DE", city: "Berlin" },
+    },
+    ...over,
+  });
+  const admin = () => adminMe(ADMIN, ["instance:admin", "projects:read"]);
+
+  it("shows the request, presets and settings; saves and refreshes through the Ops", async () => {
+    const a = api(admin(), {
+      "proxy_settings.get": () => view(),
+      "proxy_settings.update": () => view(),
+      "proxy_settings.refresh_ranges": () => view(),
+    });
+    const r = renderRoute("/admin/network", { api: a });
+    expect(await r.findByText("203.0.113.7")).toBeTruthy();
+    expect(r.getByText("172.70.1.9")).toBeTruthy();
+    expect(r.getByText("Berlin")).toBeTruthy();
+    expect(r.getByText(/rename it to KET_TRUSTED_PROXIES/)).toBeTruthy();
+    const presets = r.getByRole("table", { name: "CDN and proxy presets" });
+    expect(within(presets).getByText("cloudflare")).toBeTruthy();
+    expect(within(presets).getByText("HTTP 503")).toBeTruthy();
+    expect(r.getByText("Set by KET_GEO_SOURCE")).toBeTruthy();
+
+    await r.user.click(r.getByRole("button", { name: "Refresh ranges" }));
+    const dialog = await r.findByRole("alertdialog");
+    await r.user.click(within(dialog).getByRole("button", { name: "Refresh ranges" }));
+    await waitFor(() =>
+      expect(opCalls(a, "proxy_settings.refresh_ranges")).toEqual([{ org_id: "org_acme" }]),
+    );
+  });
+
+  it("hides the refresh without auto-update and the request outside HTTP", async () => {
+    const a = api(admin(), {
+      "proxy_settings.get": () =>
+        view({ auto_update: false, request: null, deprecated_alias: false }),
+    });
+    const r = renderRoute("/admin/network", { api: a });
+    expect(await r.findByRole("table", { name: "CDN and proxy presets" })).toBeTruthy();
+    expect(r.queryByRole("button", { name: "Refresh ranges" })).toBeNull();
+    expect(r.queryByText("Your request")).toBeNull();
+    expect(r.queryByText(/rename it/)).toBeNull();
+  });
+});
+
 describe("analytics backend (11 §13)", () => {
   const CAPS = {
     clickhouse: { cluster: false, native_ttl: true, rollups: "mv", server_export: ["s3", "file"] },

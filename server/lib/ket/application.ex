@@ -10,9 +10,11 @@ defmodule Ket.Application do
     deps: [
       Ket.AI,
       Ket.Accounts,
+      Ket.AlertRules,
       Ket.Agent,
       Ket.Analytics,
       Ket.Audit,
+      Ket.Backups,
       Ket.Behavior,
       Ket.Boot,
       Ket.CLI,
@@ -29,16 +31,21 @@ defmodule Ket.Application do
       Ket.Idempotency,
       Ket.Ingest,
       Ket.Insights,
+      Ket.Integrations,
       Ket.Jobs,
       Ket.Keys,
+      Ket.Maintenance,
       Ket.Ops,
+      Ket.Otel,
       Ket.Pipelines,
       Ket.Policies,
+      Ket.Proxy,
       Ket.Revenue,
       Ket.Roles,
       Ket.Scripts,
       Ket.Secrets,
       Ket.Telemetry,
+      Ket.Traces,
       Ket.Users,
       Ket.Vault,
       Ket.Webhooks,
@@ -46,6 +53,7 @@ defmodule Ket.Application do
     ]
 
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
+  alias Ket.Otel.Export, as: OtlpExport
 
   @impl true
   def start(_type, _args) do
@@ -120,9 +128,15 @@ defmodule Ket.Application do
   # every role authenticates keys, so the cache is per node, not per role subtree; it loads after migrations
   defp keys(boot) do
     # agent runs live on the node that started them (07 §5.1)
+    # alert node metrics: every node publishes and keeps every node's (12 §4.2)
+    # per-env OTLP export: scripts, the AI proxy and the crash pipeline report on any node (12 §6.3)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
+      # request trace settings cache, expression error counters and write budgets (13 §16)
+      Ket.Traces,
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
+      # maintenance mode (13 §8.6): the stored state and KET_MAINTENANCE, read on every request
+      {Ket.Maintenance, load: boot[:app_db_url] != nil},
       # dashboard login rate limits and Argon2 slots (01 §4.4)
       Ket.Accounts,
       # decrypted secret values for the scripts bridge, 60 s (03 §11)
@@ -154,7 +168,9 @@ defmodule Ket.Application do
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
         Ket.Ingest.Tail
       ] ++
-      Ket.Agent.child_specs()
+      if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
+      Ket.Agent.child_specs() ++
+      Ket.AlertRules.child_specs()
   end
 
   @doc false
@@ -182,7 +198,11 @@ defmodule Ket.Application do
       Ket.Audit.jobs(),
       Ket.Agent.jobs(),
       ReportsRunner.jobs(),
-      Ket.Analytics.jobs()
+      Ket.Analytics.jobs(),
+      Ket.Integrations.jobs(),
+      Ket.Proxy.jobs(),
+      Ket.AlertRules.jobs(),
+      Ket.Backups.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

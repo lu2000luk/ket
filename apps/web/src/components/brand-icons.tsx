@@ -1,12 +1,16 @@
 // Brand logos for select options and lists of known products (DESIGN.md "Icons": logos of known products).
 // Paths from simple-icons 16.38.0 (CC0-1.0, https://simpleicons.org), copied so the bundle only carries these
 // few; monochrome (currentColor) by default, `brand` paints the official color where it helps recognition.
-// Brands simple-icons does not carry (AWS S3/Bedrock, Azure, Slack, Microsoft Teams, OpenAI, xAI, Groq, Together, Fireworks, Twilio, Standard Webhooks,
+// Brands simple-icons does not carry (AWS S3/Bedrock, Azure, Slack, Microsoft Teams, OpenAI, xAI, Groq, Together, Fireworks, Twilio, Standard Webhooks, Grafana, Cap,
 // Exa, Tavily, Serper, KetQL) use a neutral Lucide icon in `kindIcon`. Labels: components/kind-label.tsx.
 import {
+  Activity,
+  Bell,
+  BellRing,
   Binary,
   Bot,
   Braces,
+  Cable,
   Cloud,
   Code,
   Fingerprint,
@@ -17,9 +21,13 @@ import {
   Lock,
   Mail,
   MessageSquare,
+  MessagesSquare,
   Phone,
   Search,
+  Send,
+  ShieldCheck,
   ShieldOff,
+  Siren,
   ToggleLeft,
   Type,
   Users,
@@ -247,6 +255,8 @@ export function kindIcon(value: string): ReactNode {
     http: Globe,
     webhook: Webhook,
     s3: Cloud,
+    r2: Cloud,
+    hf_bucket: Cloud,
     azure: Cloud,
     slack: Hash,
     teams: Users,
@@ -279,6 +289,20 @@ export function kindIcon(value: string): ReactNode {
     jwt: KeyRound,
     basic: Lock,
     hmac: Fingerprint,
+    bearer: KeyRound,
+    grafana: Activity,
+    otlp: Activity,
+    cap: ShieldCheck,
+    // ops alert channels (12 §4.3)
+    ntfy: Bell,
+    gotify: BellRing,
+    matrix: MessagesSquare,
+    mattermost: MessageSquare,
+    telegram: Send,
+    grafana_irm: Siren,
+    alertmanager: Siren,
+    script_job: Code,
+    integration: Cable,
   };
   // no verification: a warning tone, it accepts anything
   if (value === "none") return <ShieldOff aria-hidden className="text-warning-foreground" />;

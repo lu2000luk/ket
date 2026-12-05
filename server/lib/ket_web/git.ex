@@ -23,9 +23,10 @@ defmodule KetWeb.Git do
 
   require Logger
 
-  alias Ket.{Error, Git, Ingest, Ops}
+  alias Ket.{Error, Git, Ops}
   alias Ket.Git.{Auth, Object, PktLine, ReceivePack, UploadPack}
   alias Ket.Scripts.GitDeploy
+  alias KetWeb.Plugs.ClientIP
 
   @defaults [
     max_pack_bytes: 50 * 1024 * 1024,
@@ -82,11 +83,15 @@ defmodule KetWeb.Git do
 
     with {:header, true} <- {:header, header != nil},
          {:auth, %{} = org} <- {:auth, Git.lookup_org(org_slug)},
-         {:auth, {:ok, actor}} <- {:auth, Auth.authenticate(header, org, ip(conn))},
+         {:auth, {:ok, actor}} <-
+           {:auth, Ket.Trace.span("git.auth", fn -> Auth.authenticate(header, org, ip(conn)) end)},
          {:repo, {:ok, _org, project}} <- {:repo, Git.lookup(org_slug, slug)},
          {:perm, true} <- {:perm, allowed?(service, actor, project)} do
       actor = %{actor | request_id: request_id(conn)}
-      fun.(conn, %{actor: actor, project: project, repo: GitDeploy.repo(project.id)})
+      # 13 §15.2 `git.upload_pack` / `git.receive_pack` (the deploy gates inside it)
+      name = "git." <> (service |> String.replace_prefix("git-", "") |> String.replace("-", "_"))
+      repo = %{actor: actor, project: project, repo: GitDeploy.repo(project.id)}
+      Ket.Trace.span(name, fn -> fun.(conn, repo) end)
     else
       {:header, false} ->
         challenge(conn, "authentication required\n")
@@ -119,10 +124,10 @@ defmodule KetWeb.Git do
   defp allowed?(_service, actor, project), do: Git.can_read?(actor, project)
 
   defp ip(conn),
-    do:
-      Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
+    do: ClientIP.ip(conn)
 
-  defp request_id(conn), do: conn |> get_req_header("x-request-id") |> List.first()
+  defp request_id(conn),
+    do: KetWeb.RequestId.id(conn) || conn |> get_req_header("x-request-id") |> List.first()
 
   defp v2?(conn),
     do: Enum.any?(get_req_header(conn, "git-protocol"), &String.contains?(&1, "version=2"))

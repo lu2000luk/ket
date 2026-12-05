@@ -32,6 +32,7 @@ defmodule KetWeb.Edge.FlagStream do
   alias Ket.Flags.{Snapshot, StreamHub}
   alias Ket.Scripts.FlagHook
   alias KetWeb.Edge.{ComputedSubscriptions, Flags}
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @max_body 4_096
@@ -74,7 +75,7 @@ defmodule KetWeb.Edge.FlagStream do
   end
 
   defp authenticate(conn) do
-    ip = Ket.Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+    ip = ClientIP.ip(conn)
 
     with "Bearer " <> token <- header(conn, "authorization"),
          {:ok, key} <- Keys.authenticate_public(token, ip) do
@@ -173,11 +174,7 @@ defmodule KetWeb.Edge.FlagStream do
   end
 
   defp ip_key(conn, %{kind: :pk, key_id: key_id}),
-    do:
-      {key_id,
-       ComputedSubscriptions.prefix(
-         Ket.Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
-       )}
+    do: {key_id, ComputedSubscriptions.prefix(ClientIP.ip(conn))}
 
   defp ip_key(_conn, _auth), do: nil
 

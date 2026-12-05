@@ -32,6 +32,12 @@ config :ket, Ket.Scripts.Observe, writer: false
 # tests that need the ai_requests / ai_bodies writer start their own (KetWeb.AIObserveTest)
 config :ket, Ket.AI.Observe, writer: false
 
+# the per-env OTLP exporter: Ket.Otel.ExportTest starts its own
+config :ket, Ket.Otel.Export, enabled: false
+
+# kept request traces stay out of the memory WAL other tests read; the trace store tests turn it on
+config :ket, Ket.Traces.Store, enabled: false
+
 # the satisfaction writer (04 §13.3) is started by the tests that need it (Ket.AI.SatisfactionStoreTest)
 config :ket, Ket.AI.Satisfaction, writer: false
 
@@ -47,3 +53,6 @@ config :argon2_elixir, t_cost: 1, m_cost: 8
 # git pushes build their script dirs (Ket.Scripts.GitDeploy.prebuild/3) with a stand-in that reads the manifest
 # from comments; Ket.Scripts.GitDeployTest's real-build test switches to Ket.Scripts.Build
 config :ket, Ket.Scripts.GitDeploy, builder: Ket.Test.FakeBuilder
+
+# alert node metrics (12 §4.2): tests record snapshots themselves; no 15 s publisher
+config :ket, Ket.AlertRules, node_metrics_ms: false

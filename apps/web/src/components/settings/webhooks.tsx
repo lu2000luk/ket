@@ -5,11 +5,13 @@
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Webhook } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { useUrlFilter } from "@/components/filter-bar";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel } from "@/components/page";
+import { RequestTraceLink } from "@/components/requests/parts";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -503,6 +505,13 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
   );
   const redeliver = useSave("webhooks.redeliver", undefined, t("settings.queued"));
   const [open, setOpen] = useState<Schemas["WebhookDelivery"] | null>(null);
+  // `?delivery=wdl_…` (a request trace's link) opens that delivery once the log has it
+  const [deep] = useUrlFilter("delivery");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per id, when the rows arrive
+  useEffect(() => {
+    const hit = deep ? q.data?.deliveries?.find((d) => d.id === deep) : undefined;
+    if (hit) setOpen(hit);
+  }, [deep, !!q.data]);
   const columns: Column<Schemas["WebhookDelivery"]>[] = [
     {
       id: "type",
@@ -595,6 +604,11 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
                   ...(open.error ? [[t("webhooks.error"), open.error] as [string, string]] : []),
                 ]}
               />
+              {open.request_id && (
+                <div className="flex">
+                  <RequestTraceLink requestId={open.request_id} />
+                </div>
+              )}
               {open.response_body && (
                 <JsonView label={t("webhooks.response_body")} value={open.response_body} />
               )}
@@ -629,6 +643,13 @@ const incomingFields = (create: boolean): FieldSpec[] => [
     help: t(create ? "webhooks.incoming_secret_help" : "webhooks.incoming_rotate_help"),
   },
   { name: "signature_header", label: t("webhooks.signature_header"), kind: "text", optional: true },
+  {
+    name: "timestamp_header",
+    label: t("webhooks.timestamp_header"),
+    kind: "text",
+    optional: true,
+    help: t("webhooks.timestamp_header_help"),
+  },
   {
     name: "handlers",
     label: t("webhooks.handlers"),

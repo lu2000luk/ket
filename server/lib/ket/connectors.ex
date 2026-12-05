@@ -53,6 +53,7 @@ defmodule Ket.Connectors do
       Ket.Repo,
       Ket.Secrets,
       Ket.Tenancy,
+      Ket.Trace,
       Ket.Types.JSON,
       Ket.Vault,
       Ket.Webhooks
@@ -909,14 +910,21 @@ defmodule Ket.Connectors do
     result
   end
 
+  defp run_query(c, e, entry, driver, op, payload, qopts),
+    do:
+      traced_run(c, op, fn ->
+        Pool.run(entry, e.max_concurrency, &driver.query(&1, op, payload, qopts))
+      end)
+
   defp execute(c, e, driver, op, payload, qopts, on_secrets, retry? \\ true) do
     key = {c.id, e.env_id, e.version}
 
+    # 13 §15.1: `connector.checkout` (the pool), then `connector.query` (a client span: kind, op, rows)
     with :ok <- breaker_closed(c, e),
-         {:ok, entry} <- pool(key, driver, c, e) do
+         {:ok, entry} <- Ket.Trace.span("connector.checkout", fn -> pool(key, driver, c, e) end) do
       if on_secrets, do: on_secrets.(Pool.secrets(entry))
 
-      case Pool.run(entry, e.max_concurrency, &driver.query(&1, op, payload, qopts)) do
+      case run_query(c, e, entry, driver, op, payload, qopts) do
         # the pool stopped between lookup and call (idle or drained): once more with a fresh pool
         {:error, :gone} when retry? ->
           execute(c, e, driver, op, payload, qopts, on_secrets, false)
@@ -932,6 +940,25 @@ defmodule Ket.Connectors do
       {:error, %Error{}} = err -> err
     end
   end
+
+  defp traced_run(c, op, fun) do
+    span =
+      Ket.Trace.start_span(
+        "connector.query",
+        %{"db.system.name" => to_string(c.kind), "ket.connector.op" => op},
+        :client
+      )
+
+    result = fun.()
+    Ket.Trace.end_span(span, query_outcome(result))
+    result
+  end
+
+  defp query_outcome({:ok, %{rows: rows}}) when is_list(rows),
+    do: %{"db.response.returned_rows" => length(rows)}
+
+  defp query_outcome({:ok, _}), do: %{}
+  defp query_outcome(_), do: %{error: "connector query failed"}
 
   defp pool(key, driver, c, e) do
     case Pool.lookup(key) do

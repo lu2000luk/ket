@@ -457,9 +457,16 @@ samp {
 :root {
   --env-accent: var(--color-neutral-300);
   --row-h: 36px;
+  color-scheme: light;
 }
 .dark {
   --env-accent: var(--color-neutral-700);
+  /* native parts (time/date picker icons, autofill) follow the theme */
+  color-scheme: dark;
+}
+/* DESIGN.md "Page header": tabs sit 16 below the header, also when a page puts <Tabs> after it (Page gaps 24) */
+[data-slot="page"] > header + [data-slot="tabs"] {
+  margin-top: calc(var(--spacing) * -2);
 }
 [data-env-kind="production"] {
   --env-accent: var(--color-red-600);

@@ -95,16 +95,16 @@ function HooksPage() {
           <TabsTab value="breakers">{t("hooks.breakers")}</TabsTab>
           {can(project, "scripts:read") && <TabsTab value="elixir">{t("hooks.elixir")}</TabsTab>}
         </TabsList>
-        <TabsPanel value="registry" className="mt-4">
+        <TabsPanel value="registry">
           <Registry />
         </TabsPanel>
-        <TabsPanel value="list" className="mt-4">
+        <TabsPanel value="list">
           <HooksList />
         </TabsPanel>
-        <TabsPanel value="breakers" className="mt-4">
+        <TabsPanel value="breakers">
           <Breakers />
         </TabsPanel>
-        <TabsPanel value="elixir" className="mt-4">
+        <TabsPanel value="elixir">
           <ElixirHooks />
         </TabsPanel>
       </Tabs>

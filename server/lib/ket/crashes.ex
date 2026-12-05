@@ -34,6 +34,7 @@ defmodule Ket.Crashes do
   use Boundary,
     deps: [
       Ket.Analytics,
+      Ket.AlertRules,
       Ket.Alerts,
       Ket.Cluster,
       Ket.Compliance,
@@ -43,7 +44,9 @@ defmodule Ket.Crashes do
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
+      Ket.Integrations,
       Ket.Keys,
+      Ket.Otel,
       Ket.Repo,
       Ket.Scripts,
       Ket.Secrets,

@@ -31,6 +31,7 @@ __export(api_exports, {
   secretsApi: () => secretsApi,
   sessions: () => sessions,
   toResult: () => toResult,
+  trace: () => trace,
   uref: () => uref,
   users: () => users,
   utils: () => utils,
@@ -81,6 +82,7 @@ var MAX_EFFECTS = 100;
 var MAX_LOG_LINES = 256;
 var MAX_LOG_BYTES = 64 * 1024;
 var MAX_ERRORS = 32;
+var MAX_SPAN_EVENTS = 16;
 var utf82 = new TextEncoder();
 var KetError = class extends Error {
   code;
@@ -124,6 +126,50 @@ var Inv = class {
     this.deadline = deadline;
     this.rid = rid2;
     this.idempotencyKey = id;
+  }
+  /** `utils.trace` spans still running, innermost last: `event` goes to the last one. */
+  openSpans = [];
+  /** Times `fn` as a script span of this invocation (13 §23); its status is `error` when `fn` throws. */
+  async userSpan(name, fn, attrs) {
+    const t0 = performance.now();
+    const s = {
+      op: name,
+      kind: "user",
+      start_offset_us: Math.round((t0 - this.t0) * 1e3),
+      dur_us: 0,
+      status: "ok",
+      ...attrs ? { attrs } : {}
+    };
+    if (this.spans.length < MAX_SPANS) this.spans.push(s);
+    this.openSpans.push(s);
+    try {
+      return await fn();
+    } catch (e) {
+      s.status = "error";
+      throw e;
+    } finally {
+      s.dur_us = Math.round((performance.now() - t0) * 1e3);
+      this.openSpans.splice(this.openSpans.lastIndexOf(s), 1);
+    }
+  }
+  /** An event on the innermost open script span; without one, a zero-length span of its own. */
+  userEvent(name, attrs) {
+    const at = Math.round((performance.now() - this.t0) * 1e3);
+    const s = this.openSpans[this.openSpans.length - 1];
+    if (s) {
+      s.events ??= [];
+      if (s.events.length < MAX_SPAN_EVENTS)
+        s.events.push({ name, offset_us: at - s.start_offset_us, ...attrs ? { attrs } : {} });
+    } else if (this.spans.length < MAX_SPANS) {
+      this.spans.push({
+        op: name,
+        kind: "user",
+        start_offset_us: at,
+        dur_us: 0,
+        status: "ok",
+        ...attrs ? { attrs } : {}
+      });
+    }
   }
   /** Queue one bridge op. Ops queued in the same microtask turn go out as one `batch` call (DataLoader pattern). */
   call(op, args) {
@@ -816,8 +862,36 @@ var scratchpad = {
   session: loader("session"),
   dataset: loader("dataset")
 };
+var MAX_TRACE_ATTRS = 16;
+var MAX_TRACE_VALUE = 1024;
+function traceAttrs(a) {
+  if (!a || typeof a !== "object") return void 0;
+  const out = {};
+  for (const [k, v] of Object.entries(a).slice(0, MAX_TRACE_ATTRS)) {
+    if (typeof v === "string") out[k] = v.slice(0, MAX_TRACE_VALUE);
+    else if (typeof v === "number" || typeof v === "boolean") out[k] = v;
+  }
+  return out;
+}
+var trace = {
+  /** Times `fn` as a child span of the current hook invocation; outside an invocation it just runs `fn`. */
+  async span(name, fn, attrs) {
+    const inv = curOrNull();
+    return inv ? inv.userSpan(String(name), fn, traceAttrs(attrs)) : await fn();
+  },
+  /** Adds an event (a log point) to the current span. */
+  event(name, attrs) {
+    curOrNull()?.userEvent(String(name), traceAttrs(attrs));
+  },
+  /** The request id (`req_…`) when the hook runs on a request, else null. */
+  get requestId() {
+    const rid2 = curOrNull()?.rid;
+    return typeof rid2 === "string" && rid2.startsWith("req_") ? rid2 : null;
+  }
+};
 var duration = (ms) => (n) => n * ms;
 var utils = {
+  trace,
   now: () => Date.now(),
   today: () => startOfToday(cur().timezone),
   days: duration(864e5),
@@ -851,6 +925,15 @@ var utils = {
   webhook: (url, body, o = {}) => hook2result(
     netFetch(url, { method: o.method ?? "POST", headers: o.headers, json: body, sign: o.sign })
   ),
+  // 12 §2.5: sends through a notification_channel integration; the bridge refuses it on the request path
+  notify: (integration, m) => cur().call("notify.send", {
+    integration,
+    title: m.title,
+    text: m.text,
+    severity: m.severity,
+    url: m.url,
+    dedup_key: m.dedupKey
+  }),
   file: (name, content, contentType = "application/octet-stream") => ({
     name,
     contentType,

@@ -14,6 +14,9 @@ defmodule KetWeb.Edge.Hooks do
   6. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`.
      A replayed or redelivered request within the scheme's window gets the same 202 and no second job.
 
+  An integration's inbound endpoint (12 §2.1, `Ket.Integrations.for_webhook/1`) is verified the same way and queues a
+  `Ket.Integrations.Jobs.Receive` for the kind instead of the scripts job.
+
   An endpoint a linked git remote owns (03 §21.6) is verified the same way (`Ket.Webhooks.verify_incoming/4`: no
   48 KiB or UTF-8 limit, nothing stored) and queues a `Ket.Scripts.Jobs.SyncRemote` instead; a delivery while a
   sync already waits is logged `duplicate` (one sync covers both).
@@ -31,9 +34,11 @@ defmodule KetWeb.Edge.Hooks do
   alias Ket.Error
   alias Ket.Git.Remotes
   alias Ket.Ingest.{Inflight, RateLimit}
+  alias Ket.Integrations
   alias Ket.Revenue
   alias Ket.Scripts.Jobs.{SyncRemote, WebhookReceive}
   alias Ket.Webhooks
+  alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
   @max_body 1_048_576
@@ -87,15 +92,20 @@ defmodule KetWeb.Edge.Hooks do
   defp accept(e, conn, body, ip) do
     opts = [url: signed_url(conn, e), ip: ip]
 
-    case Remotes.for_webhook(e.id) do
-      nil ->
+    cond do
+      # an integration's inbound endpoint (12 §2.1): the kind's receive/3 handles it, not scripts
+      install = Integrations.for_webhook(e.id) ->
         with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
-             do: WebhookReceive.enqueue(args, period)
+             do: Integrations.enqueue_receive(install, args, period)
 
       # a linked git remote's endpoint: the verified payload only triggers a sync (03 §21.6)
-      remote ->
+      remote = Remotes.for_webhook(e.id) ->
         with :ok <- Webhooks.verify_incoming(e, conn.req_headers, body, opts),
              do: SyncRemote.enqueue(remote.id, "webhook")
+
+      true ->
+        with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
+             do: WebhookReceive.enqueue(args, period)
     end
   end
 
@@ -126,11 +136,7 @@ defmodule KetWeb.Edge.Hooks do
     do: Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})
 
   defp client_ip(conn),
-    do:
-      Ket.Ingest.client_ip(
-        conn.remote_ip,
-        conn |> get_req_header("x-forwarded-for") |> List.first()
-      )
+    do: ClientIP.ip(conn)
 
   # what the sender signed (Twilio): the public URL when configured, else the URL this request came to
   defp signed_url(conn, e) do
@@ -153,10 +159,14 @@ defmodule KetWeb.Edge.Hooks do
     end
   end
 
+  defp enqueue(e, conn, body, ip),
+    do: Ket.Trace.span("webhooks.enqueue", fn -> accept(e, conn, body, ip) |> trace_job() end)
+
   defp receive_body(conn, e, ip) do
     case Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
-        case accept(e, conn, body, ip) do
+        # 13 §15.2: the signature check and the job that carries the request (13 §15.5 `job`)
+        case enqueue(e, conn, body, ip) do
           {:ok, :ignored} ->
             accepted_resp(conn)
 
@@ -174,6 +184,13 @@ defmodule KetWeb.Edge.Hooks do
         close(conn, err)
     end
   end
+
+  defp trace_job({:ok, %Oban.Job{id: id}} = ok) when is_integer(id) do
+    Ket.Trace.link("job", Integer.to_string(id))
+    ok
+  end
+
+  defp trace_job(other), do: other
 
   # a duplicate (inside the scheme's replay window) shares the first request's job
   defp accepted(conn, %Revenue.Source{}, _job, _log), do: accepted_resp(conn)

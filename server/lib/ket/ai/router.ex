@@ -298,13 +298,21 @@ defmodule Ket.AI.Router do
            timed("conversation", fn -> run_conversation(snap, input, f.conv_hook?, st) end),
          {:ok, st} <-
            timed("hook", fn -> run_hook(snap, %{input | conversation: st.conv}, f.hook?, st) end),
-         {:ok, targets, st} <- order_all(snap, input, st) do
+         {:ok, targets, st} <-
+           Ket.Trace.span("ai.route.targets", fn -> order_all(snap, input, st) end) do
       {:ok, stage_result(snap, input, pre, st, targets, f.bg?)}
     end
   end
 
   defp stage_flags(snap, input) do
-    hook? = Hooks.installed?(input.env_id)
+    # 13 §15.1 `ai.hooks.check`: the deployment bitmap; no AI hook deployed is a skipped (zero-length) check
+    hook? =
+      Ket.Trace.span("ai.hooks.check", fn ->
+        installed = Hooks.installed?(input.env_id)
+        unless installed, do: Ket.Trace.set(%{"ket.skipped" => true})
+        installed
+      end)
+
     conv = open_conversation(snap, input)
 
     %{
@@ -378,10 +386,11 @@ defmodule Ket.AI.Router do
     })
   end
 
+  # each 04 §7.1 stage is also a child span of `ai.route` (13 §15.1)
   defp timed(stage, fun) do
     t0 = System.monotonic_time(:microsecond)
 
-    case fun.() do
+    case Ket.Trace.span("ai.route." <> stage, fun) do
       {:ok, st, decision} ->
         {:ok, trace(st, stage, decision, System.monotonic_time(:microsecond) - t0)}
 
@@ -506,9 +515,11 @@ defmodule Ket.AI.Router do
   defp apply_rules(_snap, _input, [], st), do: {:ok, st, "none"}
 
   defp apply_rules(snap, input, rules, st) do
-    ctx = rule_ctx(input, st, rules)
+    # 13 §15.1: the rules' KEX comes compiled in the snapshot (`kex.compile` cached), then its variables and eval
+    Ket.Trace.span("kex.compile", fn -> Ket.Trace.cache_hit("kex") end)
+    ctx = Ket.Trace.span("kex.vars", fn -> rule_ctx(input, st, rules) end)
 
-    case RoutingRules.match(rules, ctx) do
+    case Ket.Trace.span("kex.eval", fn -> RoutingRules.match(rules, ctx) end) do
       nil ->
         {:ok, st, "no match"}
 

@@ -580,7 +580,10 @@ defmodule Ket.Analytics.Migrate do
   # rows in the logical (insert) form, ordered by the key
   defp select(s, plan, {pred, params}, tail) do
     exprs = Enum.zip_with(plan.cols, plan.types, &select_expr(s, &1, &2))
-    where = Enum.reject([pred, live_pred(plan.table)], &(&1 == ""))
+    # a backup's environment filter (`pages/3`)
+    {fpred, fparams} = Map.get(plan, :filter, {"", %{}})
+    params = Map.merge(params, fparams)
+    where = Enum.reject([pred, fpred, live_pred(plan.table)], &(&1 == ""))
     where = if where == [], do: "", else: " WHERE " <> Enum.join(where, " AND ")
     order = Enum.map_join(plan.key, ", ", &quote_ident(s, &1))
 
@@ -662,6 +665,205 @@ defmodule Ket.Analytics.Migrate do
   end
 
   defp insert_settings(_to, _table), do: []
+
+  # ---- backup reads (13 §3.2, #251) -------------------------------------------------------------------------------
+
+  @doc """
+  A source side over connections that are already open, nothing started or stopped: `conn: :read` reads through
+  the node's own pools (a live backup), a fixture's connection in tests.
+  """
+  @spec side(atom, term, keyword) :: side
+  def side(kind, conn, boot \\ []),
+    do: %__MODULE__{
+      kind: kind,
+      backend: Map.fetch!(@backends, kind),
+      boot: boot,
+      conn: conn,
+      stop: fn -> :ok end,
+      role: :source
+    }
+
+  @doc """
+  The rows of a base table in key order, as a lazy stream of pages (lists of rows in the logical insert form of
+  `Schema.columns/1`), without tombstones; `:env_ids` (raw 16-byte ids) limits it to those environments' rows,
+  `:batch_rows` sets the page size.
+  """
+  @spec pages(side, String.t(), keyword) :: Enumerable.t()
+  def pages(%__MODULE__{} = s, table, opts \\ []) do
+    cols = Schema.columns(table)
+    key = key_columns(table)
+    n = Keyword.get(opts, :batch_rows, @batch_rows)
+
+    plan = %{
+      table: table,
+      cols: cols,
+      types: Schema.types(table),
+      key: key,
+      key_idx: key_idx(cols, key),
+      filter: env_filter(s, opts[:env_ids])
+    }
+
+    Stream.unfold({:next, nil}, fn
+      :done ->
+        nil
+
+      {:next, last} ->
+        case next_batch(s, plan, last, n) do
+          {[], _} -> nil
+          {rows, k} -> {rows, if(length(rows) < n, do: :done, else: {:next, k})}
+        end
+    end)
+  end
+
+  @doc "Rows `pages/3` yields for the same `env_ids`."
+  @spec rows(side, String.t(), [binary] | nil) :: non_neg_integer
+  def rows(%__MODULE__{} = s, table, env_ids) do
+    {pred, params} = env_filter(s, env_ids)
+    where = Enum.reject([pred, live_pred(table)], &(&1 == ""))
+    where = if where == [], do: "", else: " WHERE " <> Enum.join(where, " AND ")
+    %Result{rows: [[n]]} = query!(s, "SELECT count(*) FROM #{from(s, table)}#{where}", params)
+    to_int(n)
+  end
+
+  @doc """
+  The finalized rows of a rollup (one per logical key: the keys, then per aggregate its value, and its key for
+  `arg_*`, uniq as counts; the 11 §10.4 reseed form), in key order, as a lazy stream of pages; `:env_ids` as
+  `pages/3`. `final_columns/1` names the columns.
+  """
+  @spec final_pages(side, String.t(), keyword) :: Enumerable.t()
+  def final_pages(%__MODULE__{} = s, target, opts \\ []) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+    n = Keyword.get(opts, :batch_rows, @batch_rows)
+    {fpred, fparams} = env_filter(s, opts[:env_ids])
+    nk = length(plan.keys)
+
+    Stream.unfold({:next, nil}, fn
+      :done ->
+        nil
+
+      {:next, last} ->
+        {pred, params} = if last, do: after_keys(s, plan, last), else: {"", %{}}
+        pred = [fpred, pred] |> Enum.reject(&(&1 == "")) |> Enum.join(" AND ")
+
+        case finals(s, plan, {pred, Map.merge(fparams, params)}, "LIMIT #{n}") do
+          [] ->
+            nil
+
+          rows ->
+            {rows, if(length(rows) < n, do: :done, else: {:next, Enum.take(List.last(rows), nk)})}
+        end
+    end)
+  end
+
+  @doc "Finalized keys `final_pages/3` yields for the same `env_ids`."
+  @spec final_rows(side, String.t(), [binary] | nil) :: non_neg_integer
+  def final_rows(%__MODULE__{} = s, target, env_ids) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+    {pred, params} = env_filter(s, env_ids)
+    where = if pred == "", do: "", else: " WHERE " <> pred
+    keys = Enum.map_join(plan.keys, ", ", &quote_ident(s, &1))
+
+    sql =
+      "SELECT count(*) FROM (SELECT #{keys} FROM #{quote_ident(s, target)}#{where} GROUP BY #{keys}) AS k"
+
+    %Result{rows: [[n]]} = query!(s, sql, params)
+    to_int(n)
+  end
+
+  @doc "The column names of `final_pages/3` rows: keys, then per aggregate its value (and `<c>__k` for `arg_*`)."
+  @spec final_columns(String.t()) :: [String.t()]
+  def final_columns(target) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+
+    plan.keys ++
+      Enum.flat_map(plan.spec.aggs, fn {c, agg} ->
+        if elem(agg, 0) in [:arg_max, :arg_min, :arg_max_if, :arg_min_if],
+          do: [to_string(c), "#{c}__k"],
+          else: [to_string(c)]
+      end)
+  end
+
+  defp env_filter(_s, nil), do: {"", %{}}
+  defp env_filter(_s, []), do: {"1 = 0", %{}}
+
+  defp env_filter(s, env_ids) do
+    {terms, params} =
+      env_ids
+      |> Enum.with_index()
+      |> Enum.map_reduce(%{}, fn {id, i}, acc ->
+        {"{e#{i}:UUID}", Map.put(acc, "e#{i}", param(id, "UUID"))}
+      end)
+
+    {"#{quote_ident(s, "env_id")} IN (#{Enum.join(terms, ", ")})", params}
+  end
+
+  # ---- restore writes (13 §8.3, §8.5, #253) ------------------------------------------------------------------------
+
+  @doc """
+  A target side over connections that are already open (a restore into the node's own pools, `conn: :write`, or a
+  fixture's connection in tests); nothing started or stopped.
+  """
+  @spec target(atom, term, keyword) :: side
+  def target(kind, conn, boot \\ []), do: %{side(kind, conn, boot) | role: :target}
+
+  @doc """
+  Writes `rows` of base table `table` (logical insert form, `columns` a subset of `Schema.columns/1` in row order)
+  through the target backend's bulk path with `token`, so a batch written again after an interruption is a no-op.
+  The target's write path rebuilds the rollups.
+  """
+  @spec write_rows(side, String.t(), [String.t()], [list], String.t()) :: :ok
+  def write_rows(%__MODULE__{} = to, table, columns, rows, token) do
+    types = Map.new(Enum.zip(Schema.columns(table), Schema.types(table)))
+    plan = %{table: table, cols: columns, types: Enum.map(columns, &types[&1])}
+    write(to, plan, rows, token)
+  end
+
+  @doc """
+  Merges finalized rollup rows (the `final_pages/3` form a backup holds) into a DuckDB target, as `reseed/4` does
+  from a live source: per key, what the rebuilt rollup lacks. Returns the keys merged; other targets keep the
+  rollups rebuilt from the restored base rows (0).
+  """
+  @spec merge_finals(side, String.t(), [list], String.t()) :: non_neg_integer
+  def merge_finals(%__MODULE__{kind: :duckdb} = to, target, [_ | _] = finals, token) do
+    plan = rollup_plan(Enum.find(Rollups.specs(), &(&1.target == target)))
+    nk = length(plan.keys)
+    first = Enum.take(hd(finals), nk)
+    last = Enum.take(List.last(finals), nk)
+
+    have =
+      Map.new(finals(to, plan, between_keys(to, plan, first, last), ""), fn row ->
+        {key_norm(Enum.take(row, nk)), row}
+      end)
+
+    seeds =
+      finals
+      |> Enum.map(&delta(plan, &1, Map.get(have, key_norm(Enum.take(&1, nk)))))
+      |> Enum.reject(&is_nil/1)
+
+    if seeds != [], do: write_seeds(to, plan, seeds, token)
+    length(seeds)
+  end
+
+  def merge_finals(_to, _target, _finals, _token), do: 0
+
+  @doc """
+  Deletes the rows of `env_ids` (raw 16-byte ids) from every table of `tables` that has `env_id`, waited for (the
+  scoped delete of a `replace` restore, 13 §8.3).
+  """
+  @spec delete_envs(side, [String.t()], [binary]) :: :ok
+  def delete_envs(%__MODULE__{} = s, tables, env_ids) do
+    {pred, params} = env_filter(s, env_ids)
+
+    for t <- tables, "env_id" in Schema.columns(t) do
+      case s.backend.delete(t, {pred, params}, conn: s.conn, timeout: @timeout) do
+        :ok -> :ok
+        {:error, e} when is_exception(e) -> raise e
+        {:error, e} -> raise RuntimeError, "delete from #{t} failed: #{inspect(e)}"
+      end
+    end
+
+    :ok
+  end
 
   # ---- rollup reseed (DuckDB targets) -----------------------------------------------------------------------------
 

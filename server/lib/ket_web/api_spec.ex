@@ -14,7 +14,7 @@ defmodule KetWeb.ApiSpec do
   - `api_routes/0`: `POST /api/v1/batch` (`api.batch`), `GET /api/v1/openapi.json` (`api.openapi`) and
     `GET /api/v1/ops` (`api.ops`) of `KetWeb.OpsRouter`, plus the dashboard sign-in and bootstrap routes of
     `KetWeb.Session` (`api.instance`, `api.me`, `api.session.*`, `api.me.*`).
-  - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
+  - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/otlp/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
     and its sub-routers, bodies described loosely (they are SDK wire formats, documented in their modules).
 
   Regenerate the committed file (CI job `openapi` fails when it is stale):
@@ -479,6 +479,14 @@ defmodule KetWeb.ApiSpec do
      "OpenFeature Remote Evaluation Protocol 0.4.0."},
     {:post, "/ofrep/v1/evaluate/flags/{key}", "OFREP single flag evaluation", @json,
      "application/json", "OpenFeature Remote Evaluation Protocol 0.4.0."},
+    {:post, "/otlp/v1/traces", "OTLP/HTTP traces", ["application/x-protobuf", "application/json"],
+     "application/x-protobuf",
+     "OpenTelemetry ExportTraceServiceRequest; gzip, deflate or zstd; public or secret key (12 §6.2)."},
+    {:post, "/otlp/v1/logs", "OTLP/HTTP logs", ["application/x-protobuf", "application/json"],
+     "application/x-protobuf", "OpenTelemetry ExportLogsServiceRequest; public or secret key."},
+    {:post, "/otlp/v1/metrics", "OTLP/HTTP metrics",
+     ["application/x-protobuf", "application/json"], "application/x-protobuf",
+     "OpenTelemetry ExportMetricsServiceRequest; secret key only."},
     {:get, "/c/v1/values/{key}", "Read a global computed value", nil, "application/json",
      "`{key, value, version, updated_at, expires_at}`; ETag / If-None-Match."},
     {:get, "/c/v1/users/{app_user_id}/values", "Read a user's computed values", nil,

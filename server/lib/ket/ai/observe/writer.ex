@@ -30,6 +30,7 @@ defmodule Ket.AI.Observe.Writer do
   alias Ket.AI.Redact
   alias Ket.Analytics.Error, as: AnalyticsError
   alias Ket.Analytics.Freeze
+  alias Ket.Otel.Export
 
   @zero <<0::128>>
   @inline_max 65_536
@@ -42,7 +43,7 @@ defmodule Ket.AI.Observe.Writer do
     ingress_format egress_format translated attempts abort_action finish_reason ket_overhead_us
     tokens_cache_write_5m tokens_cache_write_1h usage_estimated upstream_cost_micros client trace_id log_level
     log_level_source model_kind units_audio_s_in units_audio_s_out app insured provider_cost_micros origin purpose
-    error_message conv_source cache_savings_micros)
+    error_message conv_source cache_savings_micros span_id)
   @req_types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -105,7 +106,8 @@ defmodule Ket.AI.Observe.Writer do
     "LowCardinality(String)",
     "String",
     "LowCardinality(String)",
-    "Int64"
+    "Int64",
+    "String"
   ]
   @body_columns ~w(env_id ts request_id user_id request response request_ref response_ref response_kind redactions
     body_retention_days)
@@ -232,6 +234,10 @@ defmodule Ket.AI.Observe.Writer do
         # a body that could not be prepared in time is not stored; the row still is
         {_, {row, _}} -> {row, nil}
       end)
+
+    # after opt-out and redaction: only what Ket stores may leave it (12 §6.3); bodies kept out of line are not sent
+    for {row, body} <- prepared,
+        do: Export.ai(row, body && %{request: body.request, response: body.response})
 
     reqs =
       Enum.reduce(prepared, st.reqs, fn {row, _}, acc ->
@@ -560,7 +566,8 @@ defmodule Ket.AI.Observe.Writer do
       Map.get(r, :purpose, ""),
       Map.get(r, :error_message, ""),
       Map.get(r, :conv_source, ""),
-      Map.get(r, :cache_savings_micros, 0)
+      Map.get(r, :cache_savings_micros, 0),
+      binary_slice(Map.get(r, :span_id, ""), 0, 16)
     ]
   end
 

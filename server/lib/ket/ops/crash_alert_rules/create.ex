@@ -28,9 +28,9 @@ defmodule Ket.Ops.CrashAlertRules.Create do
     Adds a crash alert rule to the environment (at most 200). It fires when its occurrence filters all hold and any
     (or all, match: all) of its conditions hold: new_issue, regression, frequency {count, window_s}, users {count,
     window_s}, priority_at_least {priority} (after crash.report hooks set it), issue_escalating. Each action
-    (Discord, Slack, email, signed webhook, PagerDuty, Teams; URLs and keys can name project secrets) sends at most
-    once per issue per action_interval_s (default 30 min). digest: hour, day or week turns the email actions into a
-    digest of new issues. A crash.report script can call ctx.skipAlerts() to replace these alerts.
+    (Discord, Slack, email, signed webhook, PagerDuty, Teams, an integration by name; URLs and keys can name
+    project secrets) sends at most once per issue per action_interval_s (default 30 min). digest: hour, day or week
+    turns the email actions into a digest of new issues. A crash.report script can call ctx.skipAlerts() to replace these alerts.
     """,
     permission: "alerts:write",
     scope: :environment,

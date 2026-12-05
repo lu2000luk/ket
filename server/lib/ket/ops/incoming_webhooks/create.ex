@@ -23,6 +23,7 @@ defmodule Ket.Ops.IncomingWebhooks.Create do
               "standard_webhooks: whsec_<base64>; stripe, slack, shopify, twilio: required; basic: user:password; generated when absent"
           },
           signature_header: %Schema{type: :string, maxLength: 100},
+          timestamp_header: %Schema{type: :string, maxLength: 100},
           description: %Schema{type: :string, maxLength: 1000}
         }),
       required: [:env_id, :name, :scheme],
@@ -36,7 +37,7 @@ defmodule Ket.Ops.IncomingWebhooks.Create do
     description: """
     Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw
     body by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,
-    or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers
+    bearer, grafana, cap or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers
     as a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one
     when absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is
     returned only here, and never to an agent or MCP caller (they may create endpoints that generate one).

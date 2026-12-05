@@ -3,15 +3,17 @@ defmodule KetWeb.Edge.Router do
   The edge router (01 §2.3, 02 §6.1): plain `Plug.Router`, no sessions, CSRF or parsers. Ingest endpoints
   (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
   `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`, the two `/ofrep/v1` evaluate routes
-  `KetWeb.Edge.OFREP`.
+  `KetWeb.Edge.OFREP`, `/otlp/v1/{traces,logs,metrics}` `KetWeb.Edge.Otlp`.
 
-  Every response carries `x-request-id`: the client's own (1 to 128 characters of `A-Za-z0-9._:-`) or a new one.
+  Every response carries `ket-request-id`, `x-request-id` and `traceresponse` (`KetWeb.RequestId`, 13 §12.1), and
+  CORS exposes them.
   """
   use Plug.Router
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
-  alias KetWeb.Edge.{Computed, Envelope, Feedback, Flags, FlagStream, Hooks, OFREP}
+  alias KetWeb.Edge.{Computed, Envelope, Feedback, Flags, FlagStream, Hooks, OFREP, Otlp}
+  alias KetWeb.Plugs.ClientIP
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -86,6 +88,9 @@ defmodule KetWeb.Edge.Router do
   post("/i/v1/hooks/:id", do: Hooks.call(conn, id))
   get("/i/v1/feedback/config", do: Feedback.config(conn))
 
+  # OpenTelemetry OTLP/HTTP (12 §6.2): protobuf or JSON, its own body limits
+  post("/otlp/v1/:signal" when signal in ~w(traces logs metrics), do: Otlp.call(conn, signal))
+
   post("/ofrep/v1/evaluate/flags", do: OFREP.call(conn, nil))
   post("/ofrep/v1/evaluate/flags/:key", do: OFREP.call(conn, key))
 
@@ -103,11 +108,11 @@ defmodule KetWeb.Edge.Router do
     |> put_resp_header(
       "access-control-allow-headers",
       "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id, " <>
-        "x-sentry-auth, sentry-trace, baggage, x-request-id"
+        "x-sentry-auth, sentry-trace, baggage, x-request-id, traceparent, tracestate, ket-trace"
     )
     |> put_resp_header(
       "access-control-expose-headers",
-      "etag, retry-after, x-sentry-rate-limits, x-request-id"
+      "etag, retry-after, x-sentry-rate-limits, x-request-id, ket-request-id, traceresponse"
     )
     |> put_resp_header("access-control-max-age", "86400")
   end
@@ -142,7 +147,9 @@ defmodule KetWeb.Edge.Router do
 
     with {:ok, auth} <- Ingest.early_auth(token, endpoint, client_ip(conn)),
          {conn, after_ack} <- Inflight.run(fn -> do_ingest(conn, endpoint, token, auth) end) do
-      after_ack.()
+      # the answer is out: identity, the live tail and the rest of the fan-out are post-response work (13 §15.4)
+      Ket.Trace.phase(:post_response)
+      Ket.Trace.span("ingest.fan_out", after_ack)
       conn
     else
       :full ->
@@ -159,8 +166,11 @@ defmodule KetWeb.Edge.Router do
   # Bandit's read_timeout is per receive; this bounds the whole body (a content-length body already needs each
   # 256 KiB read within 5 s, so 20 s rejects nothing that would otherwise pass)
   defp do_ingest(conn, endpoint, token, auth) do
-    case Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) do
+    read = fn -> Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) end
+
+    case Ket.Trace.span("ingest.read", read) do
       {:ok, body, conn} ->
+        Ket.Trace.var("request.bytes_in", byte_size(body))
         conn |> request(endpoint, body, token, auth) |> Ingest.ingest() |> respond(conn)
 
       {:error, %Error{} = e, conn} ->
@@ -169,7 +179,7 @@ defmodule KetWeb.Edge.Router do
   end
 
   defp request(conn, endpoint, body, token, auth) do
-    ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+    ip = ClientIP.ip(conn)
 
     %{
       endpoint: endpoint,
@@ -180,7 +190,8 @@ defmodule KetWeb.Edge.Router do
       encoding: encoding(conn, endpoint),
       body: body,
       user_token: header(conn, "ket-user-token"),
-      region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
+      region: ClientIP.region(conn),
+      geo: ClientIP.geo(conn),
       user_agent: header(conn, "user-agent"),
       gpc: header(conn, "sec-gpc") == "1",
       origin: header(conn, "origin"),
@@ -251,7 +262,7 @@ defmodule KetWeb.Edge.Router do
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 
-  defp client_ip(conn), do: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+  defp client_ip(conn), do: ClientIP.ip(conn)
 
   defp json(conn, status, body) do
     conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))

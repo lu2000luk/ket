@@ -28,6 +28,7 @@ defmodule KetWeb.MCP do
   alias Ket.MCP.Session
   alias Ket.OAuth.Scopes
   alias KetWeb.{EventsTail, RequestId}
+  alias KetWeb.Plugs.ClientIP
 
   @max_body 1_048_576
   @default_rate {20, 60}
@@ -266,5 +267,5 @@ defmodule KetWeb.MCP do
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 
-  defp client_ip(conn), do: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+  defp client_ip(conn), do: ClientIP.ip(conn)
 end

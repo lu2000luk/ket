@@ -85,6 +85,19 @@ defmodule Ket.Ingest.Batcher do
     ArgumentError -> :ok
   end
 
+  @doc "Milliseconds since the oldest pending batch of any table started waiting (0 when every table is flushed)."
+  @spec lag_ms() :: non_neg_integer()
+  def lag_ms do
+    now = System.monotonic_time(:millisecond)
+
+    case for({_t, since} <- :ets.tab2list(@health), since != nil, do: now - since) do
+      [] -> 0
+      ages -> Enum.max(ages)
+    end
+  rescue
+    ArgumentError -> 0
+  end
+
   @doc """
   Options: `:table` (required, `t:Ket.Ingest.Rows.table/0`), `:consumer` (checkpoint name, default
   `:"ch_<table>"`), `:log` (WAL module, default `Ket.Ingest.WAL.Log`), `:conn` (default `:write`),

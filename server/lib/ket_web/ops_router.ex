@@ -48,6 +48,7 @@ defmodule KetWeb.OpsRouter do
   alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias Ket.Insights.Shares
   alias KetWeb.{EventsTail, PlaygroundStream, Problem, RequestId, ScratchStream, Session}
+  alias KetWeb.Plugs.ClientIP
 
   @max_body 8 * 1024 * 1024
   @max_batch 50
@@ -415,8 +416,7 @@ defmodule KetWeb.OpsRouter do
   end
 
   defp client_ip(conn),
-    do:
-      Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
+    do: ClientIP.ip(conn)
 
   defp read_json(conn, max \\ @max_body)
 
@@ -583,7 +583,8 @@ defmodule KetWeb.OpsRouter do
     conn |> put_resp_content_type(type) |> send_resp(status, body)
   end
 
-  defp request_id(conn), do: conn |> get_resp_header("x-request-id") |> List.first()
+  defp request_id(conn),
+    do: RequestId.id(conn) || conn |> get_resp_header("x-request-id") |> List.first()
 
   # --- one Op ---------------------------------------------------------------------------------------------------
 
@@ -615,8 +616,13 @@ defmodule KetWeb.OpsRouter do
     ArgumentError -> {:error, Error.new(:invalid_input, "malformed percent-encoding in the path")}
   end
 
+  # `proxy`: how the request reached Ket (`proxy_settings.get` shows it to the caller)
   defp audit_opts(conn),
-    do: [ip: client_ip(conn), user_agent: conn |> get_req_header("user-agent") |> List.first()]
+    do: [
+      ip: client_ip(conn),
+      user_agent: conn |> get_req_header("user-agent") |> List.first(),
+      proxy: ClientIP.result(conn)
+    ]
 
   @doc false
   # query strings carry text: array and object fields may come as JSON text, arrays also comma-separated

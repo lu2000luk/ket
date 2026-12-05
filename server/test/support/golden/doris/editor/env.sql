@@ -235,6 +235,21 @@ SELECT a.policy_id AS policy_id, a.model_version AS model_version, a.ts AS `time
 FROM ket.policy_assignments AS a
 WHERE a.env_id = '00000000-0000-0000-0000-0000000000e1';
 
+CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.request_traces AS
+SELECT r.request_id AS request_id, r.ts AS `timestamp`, r.trace_id AS trace_id, r.root_span_id AS root_span_id,
+  r.client_request_id AS client_request_id, r.type AS type, r.route AS route, r.method AS method, r.op AS op,
+  r.listener AS listener, r.status AS status, r.error_code AS error_code, r.duration_us AS duration_us,
+  r.ttfb_us AS ttfb_us, r.post_us AS post_us, r.bytes_in AS bytes_in, r.bytes_out AS bytes_out,
+  r.country AS country, r.region AS region, r.city AS city, r.asn AS asn, r.user_agent AS user_agent,
+  coalesce(o.to_user_id, r.user_id) AS user_id,
+  r.distinct_id AS distinct_id, r.key_id AS key_id, r.member_id AS member_id, r.ai_request_id AS ai_request_id,
+  r.model AS model, r.alias AS alias, r.provider AS provider, r.ai_cache AS ai_cache, r.script_ids AS script_ids,
+  r.invocation_ids AS invocation_ids, r.cache_hits AS cache_hits, r.links AS links, r.span_count AS span_count,
+  r.error_count AS error_count, r.keep_reason AS keep_reason, r.partial AS partial
+FROM ket.request_traces AS r
+LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = r.user_id
+WHERE r.env_id = '00000000-0000-0000-0000-0000000000e1';
+
 CREATE USER IF NOT EXISTS 'ket_sql_000000000000000000000000000000e1'@'%' IDENTIFIED BY 'x';
 
 SET PASSWORD FOR 'ket_sql_000000000000000000000000000000e1'@'%' = PASSWORD('x');
@@ -321,6 +336,9 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.
 CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.policy_assignments AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
+CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.request_traces AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.events AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
@@ -375,4 +393,7 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.policy_assignments AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
-INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '34d148a13220f6d6');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.request_traces AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
+INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '9af2541bc1380850');

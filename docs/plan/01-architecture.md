@@ -570,6 +570,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `rpl` | replay recording: one tab or app process of a session (24 §3.1, R-43) | `rcm` | replay comment at a timestamp (24 §7) |
 | `wsc` | web script (24 §11.1) | `wsv` | web script version (24 §11.1) |
 | `wsp` | web script preview link token (24 §12.4) | `eaf` | early access feature (24 §15) |
+| `ald` | alert delivery: one notification of an incident through one route, sent, failed, suppressed or deferred (12 §4.4, added #232) | `als` | alert settings: default routes and quiet hours of an org, project or env (12 §4.4, added #232) |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -1269,6 +1270,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5; `KET_INGEST_TRUSTED_PROXIES` is a deprecated alias of `KET_TRUSTED_PROXIES` (R-30) |
 | `KET_TRUSTED_PROXIES` | — | CIDRs and presets (`cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `private`) whose forwarding headers the whole public listener honours; the admin setting `proxy` adds to it with hot reload (12 §3) |
 | `KET_CLIENT_IP_HEADERS` / `KET_GEO_HEADERS` / `KET_GEO_SOURCE` | `auto` / `auto` / `headers_then_geoip` | client IP header order; CDN geo header mapping (`off`, `cloudflare`, `vercel`, `cloudfront`, `fastly`, `custom`); geo precedence (`geoip`, `headers`) (12 §3.3–§3.4) |
+| `KET_GEO_CUSTOM_HEADERS` | — | the `custom` geo mapping: `field=header` pairs (`country_code`, `region_code`, `region`, `city`, …); `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` stay its country and subdivision (12 §3.4, added in #231) |
 | `KET_PROXY_RANGES_AUTO_UPDATE` | `true` | daily refresh of the preset IP ranges from Cloudflare, Fastly and AWS; `false` uses the bundled snapshot (12 §3.2) |
 | `KET_BACKUP_STAGING_DIR` / `KET_BACKUP_TARGET` | `<KET_DATA_DIR>/backups` / — | backup staging (download and local backups, deferred first parts, `VACUUM INTO` copies); default destination URL of `ket backup` (13 §9, §22) |
 | `KET_BACKUP_ACCESS_KEY_ID` / `KET_BACKUP_SECRET_ACCESS_KEY` / `KET_BACKUP_PASSPHRASE` | — | credentials and passphrase for the `ket backup` commands on a stopped instance (env or `KET_SECRETS_DIR`, never argv; 13 §9) |

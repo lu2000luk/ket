@@ -6,11 +6,12 @@ defmodule Ket.ID do
   """
   use Boundary, deps: [], exports: [Type, Schema]
 
-  @prefixes ~w(agr air alr amm apr art asi asy att aud aup aut batch bdg bkp bpl bsp cfg chn cli cmp cnn cnv coh crs dev
-    dig dlv dom dpl dpr dsf dsh dsi dsr dss dst enr env evl evo evr evt exp exr fbk fcl file flg fnd fpr frp fsc
-    grd iam inc ins int inv isr iss job jrn key kvk lnk lyr mdl mem met msg mss oac ofr org pif plm pmv pol prj
-    prm prp prv pst ref rel repo req res rev rfp rmt rpr rpt rst rtl rtr scr scv sec ses shl sqh srv ssc sso stm
-    sub tea tpl uik uip uiv usr vk wdl whk)
+  @prefixes ~w(acm acr act ads agr aic air ald alr als amm ann apr art asi asy att aud aul aup aut batch bcr bdg bhr bkp
+    bpl bsp cfg chn cli cmp cnn cnr cnv coh crs ctc dev dig dlq dlv dom dpl dpr drp dsf dsh dsi dsn dsr dss dst eaf enr
+    env ept epv evl evo evr evt exp exr fbk fcl file flg fnd fpr frp fsc fwr grd hca hcc hlp iam inc ins int inv isr iss
+    job jrn kbc kbd kbl kbq kbs key kpr ksh kvk ldv lgd lge lgp lgs lgt lnk lrp lrq lyr mcs mdl mem met msg mss oac ofr
+    org pdm pif plm pmv pol prj prm prp prv pst rcm ref rel repo req res rev rfp rmt rpl rpr rpt rst rtl rtr scr scv sec
+    ses shl sla spc sps sqh srr srv ssc sso stm sub tea tfm tkm tkt tpl uik uip uiv usr vk wdl whk wsc wsp wst wsv)
 
   @alphabet ~c"0123456789abcdefghjkmnpqrstvwxyz"
   @encode @alphabet |> Enum.with_index() |> Map.new(fn {c, i} -> {i, c} end)

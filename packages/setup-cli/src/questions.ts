@@ -46,6 +46,8 @@ export interface AskCtx {
   check: (c: ConnCheck) => Promise<string | null>;
   /** `vm.max_map_count` as a container sees it (null when unknown). */
   mapCount: () => Promise<number | null>;
+  /** `ket-setup restore`: no owner account question (the backup has its members). */
+  restore?: boolean;
 }
 
 /** Settings ket-setup itself decides; expert mode does not offer them. */
@@ -351,7 +353,7 @@ export async function ask(ctx: AskCtx): Promise<Answers> {
   const expert = ctx.expert || (await ui.confirm("Expert settings?", false));
   const env = expert ? await askExpert(ui, analytics.kind, secrets) : {};
   let admin: Answers["admin"] = null;
-  if (await ui.confirm("Create the first owner account once Ket is up?", true)) {
+  if (!ctx.restore && (await ui.confirm("Create the first owner account once Ket is up?", true))) {
     const email = await ui.text("Owner email", { validate: validEmail });
     const password = await ui.password("Owner password (12+ characters)", {
       validate: (v) => (v.length >= 12 ? null : "12 or more characters"),

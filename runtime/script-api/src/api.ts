@@ -5,12 +5,14 @@ import { createHash } from "node:crypto";
 import { bucket, murmur3 } from "@ket/flags-core";
 import {
   cur,
+  curOrNull,
   defs,
   type Effect,
   type Inv,
   type Json,
   KetError,
   schedules as schedulesList,
+  type TraceAttrs,
 } from "./core.ts";
 
 type Obj = Record<string, unknown>;
@@ -652,8 +654,42 @@ export const scratchpad = {
   dataset: loader("dataset"),
 };
 
+// ───────── utils.trace (13 §23): the script's own spans inside its invocation's trace ─────────
+const MAX_TRACE_ATTRS = 16;
+const MAX_TRACE_VALUE = 1024;
+function traceAttrs(a?: Record<string, unknown>): TraceAttrs | undefined {
+  if (!a || typeof a !== "object") return undefined;
+  const out: TraceAttrs = {};
+  for (const [k, v] of Object.entries(a).slice(0, MAX_TRACE_ATTRS)) {
+    if (typeof v === "string") out[k] = v.slice(0, MAX_TRACE_VALUE);
+    else if (typeof v === "number" || typeof v === "boolean") out[k] = v;
+  }
+  return out;
+}
+export const trace = {
+  /** Times `fn` as a child span of the current hook invocation; outside an invocation it just runs `fn`. */
+  async span<T>(
+    name: string,
+    fn: () => T | Promise<T>,
+    attrs?: Record<string, string | number | boolean>,
+  ): Promise<T> {
+    const inv = curOrNull();
+    return inv ? inv.userSpan(String(name), fn, traceAttrs(attrs)) : await fn();
+  },
+  /** Adds an event (a log point) to the current span. */
+  event(name: string, attrs?: Record<string, string | number | boolean>): void {
+    curOrNull()?.userEvent(String(name), traceAttrs(attrs));
+  },
+  /** The request id (`req_…`) when the hook runs on a request, else null. */
+  get requestId(): string | null {
+    const rid = curOrNull()?.rid;
+    return typeof rid === "string" && rid.startsWith("req_") ? rid : null;
+  },
+};
+
 const duration = (ms: number) => (n: number) => n * ms;
 export const utils = {
+  trace,
   now: () => Date.now(),
   today: () => startOfToday(cur().timezone),
   days: duration(86_400_000),
@@ -697,6 +733,19 @@ export const utils = {
     hook2result(
       netFetch(url, { method: o.method ?? "POST", headers: o.headers, json: body, sign: o.sign }),
     ),
+  // 12 §2.5: sends through a notification_channel integration; the bridge refuses it on the request path
+  notify: (
+    integration: string,
+    m: { title: string; text: string; severity?: string; url?: string; dedupKey?: string },
+  ) =>
+    cur().call("notify.send", {
+      integration,
+      title: m.title,
+      text: m.text,
+      severity: m.severity,
+      url: m.url,
+      dedup_key: m.dedupKey,
+    }),
   file: (name: string, content: Body, contentType = "application/octet-stream") => ({
     name,
     contentType,

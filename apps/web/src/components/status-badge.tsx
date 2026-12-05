@@ -101,6 +101,7 @@ export function StatusBadge({
   label,
   title,
   className,
+  plain = false,
 }: {
   status?: string | null;
   tone?: Tone;
@@ -108,20 +109,28 @@ export function StatusBadge({
   label?: ReactNode;
   title?: string;
   className?: string;
+  /** dot + text without the badge frame: a level or priority next to the row's one status badge */
+  plain?: boolean;
 }) {
   if (!status && label === undefined) return <span className="text-muted-foreground">—</span>;
   const tn = tone ?? toneOf(status);
+  const raw = label === undefined || label === status;
   const badge = (
     <span
       data-slot="status-badge"
       data-tone={tn}
       className={cn(
-        "inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro text-foreground",
+        plain
+          ? "inline-flex max-w-full shrink-0 items-center gap-1.5 text-foreground"
+          : "inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro text-foreground",
         className,
       )}
     >
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[tn])} />
-      <span className="truncate">{label ?? status?.replace(/_/g, " ")}</span>
+      {/* a status shown as is reads in sentence case, like every passed label ("failing" → "Failing", "ok" → "OK") */}
+      <span className={cn("truncate", raw && "first-letter:uppercase")}>
+        {raw && status === "ok" ? "OK" : (label ?? status?.replace(/_/g, " "))}
+      </span>
     </span>
   );
   return title ? <Tip label={title}>{badge}</Tip> : badge;

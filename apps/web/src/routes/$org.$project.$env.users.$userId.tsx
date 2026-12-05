@@ -19,6 +19,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { FeedbackList } from "@/components/feedback/parts";
 import { useUrlFilter } from "@/components/filter-bar";
 import { EntityIcon, type IconSpec } from "@/components/icons/entity-icon";
+import { UserTraces } from "@/components/otel/parts";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import {
@@ -111,6 +112,7 @@ function UserPage() {
     ["ai", t("user.tab_ai"), can(project, "ai:read")],
     ["feedback", t("fb.title"), pii && can(project, "feedback:read")],
     ["crashes", t("user.tab_crashes"), can(project, "crashes:read")],
+    ["traces", t("user.tab_traces"), can(project, "analytics:read")],
     [
       "privacy",
       t("user.tab_privacy"),
@@ -206,6 +208,9 @@ function UserPage() {
         )}
         <TabsPanel value="crashes" className="pt-6">
           <UserCrashes ctx={ctx} userId={id} />
+        </TabsPanel>
+        <TabsPanel value="traces" className="pt-6">
+          <UserTraces envId={env.id} userId={id} />
         </TabsPanel>
         <TabsPanel value="privacy" className="pt-6">
           <UserPrivacy ctx={ctx} user={user} userId={id} label={label} />

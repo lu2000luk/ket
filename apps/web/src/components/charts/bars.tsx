@@ -71,6 +71,8 @@ export function Bars({
   const span = hi - lo || 1;
   const y = (v: number) => top + ((hi - v) / span) * plotH;
   const slot = W / Math.max(n, 1);
+  // the rest keep their bar's tooltip and the live caption
+  const labelEvery = Math.ceil(n / 7) || 1;
   const groupW = slot * 0.75;
   const barW = stacked ? groupW : groupW / Math.max(series.length, 1);
 
@@ -156,7 +158,7 @@ export function Bars({
           })}
         </svg>
         {/* category labels in HTML, not SVG text: the stretched viewBox would scale them off the type scale */}
-        {n <= 40 && (
+        {n <= 7 ? (
           <div
             className="grid pt-1 text-center text-meta tabular-nums"
             style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
@@ -167,6 +169,23 @@ export function Bars({
                 {cat}
               </span>
             ))}
+          </div>
+        ) : (
+          // DESIGN.md "Charts": at most 7 x labels, each centred on its bar with the room of the skipped ones
+          <div className="relative h-5 text-meta tabular-nums">
+            {categories
+              .map((cat, c) => ({ cat, c }))
+              .filter(({ c }) => c % labelEvery === 0)
+              .map(({ cat, c }) => (
+                <span
+                  key={`${c}:${cat}`}
+                  className="-translate-x-1/2 absolute top-1 whitespace-nowrap"
+                  style={{ left: `${((c + 0.5) / n) * 100}%` }}
+                  title={cat}
+                >
+                  {cat}
+                </span>
+              ))}
           </div>
         )}
       </div>

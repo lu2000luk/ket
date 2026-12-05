@@ -34,6 +34,9 @@ export const ACTIONS: Action[] = [
   // bound by the query builder's sections and chips (components/sql/query-builder.tsx)
   { id: "builder:add", label: "qb.shortcut_add", keys: ["+"], local: true },
   { id: "builder:remove", label: "qb.shortcut_remove", keys: ["Backspace"], local: true },
+  // bound by the request flamegraph (components/requests/flamegraph.tsx)
+  { id: "flame:fit", label: "reqtrace.fit", keys: ["F"], local: true },
+  { id: "flame:zoom", label: "reqtrace.zoom", keys: ["Z"], local: true },
   { id: "go:/", label: "nav.overview", keys: ["G", "H"] },
   ...NAV_ITEMS.filter((i) => i.key).map((i) => ({
     id: `go:${i.to}`,

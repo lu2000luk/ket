@@ -30,11 +30,23 @@ defmodule Ket.Webhooks.Dispatch do
   defp dispatch(%{"type" => type} = args, org_id, env_id, ids, data) do
     envelope = Webhooks.envelope(type, args["created_at"], ids, args["actor"], data)
     endpoints = Webhooks.subscribed(org_id, env_id, type)
-    Repo.transact_write(fn -> fan_out(endpoints, args["event_id"], type, envelope) end)
+
+    rid = args["request_id"]
+
+    {:ok, :ok} =
+      Repo.transact_write(fn -> fan_out(endpoints, args["event_id"], type, {envelope, rid}) end)
+
+    # the internal event bus: event alert rules listen here (12 §4.2, `Ket.AlertRules.on_event/1`);
+    # emitted only after the fan-out committed, so a retried job does not count the event twice
+    :telemetry.execute(
+      [:ket, :webhooks, :event],
+      %{count: 1},
+      Map.merge(ids, %{type: type, object: data.object})
+    )
   end
 
-  defp fan_out(endpoints, event_id, type, envelope) do
-    for e <- endpoints, do: {:ok, _} = Webhooks.create_delivery(e, event_id, type, envelope)
+  defp fan_out(endpoints, event_id, type, {envelope, rid}) do
+    for e <- endpoints, do: {:ok, _} = Webhooks.create_delivery(e, event_id, type, envelope, rid)
     {:ok, :ok}
   end
 end

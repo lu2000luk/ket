@@ -43,7 +43,16 @@ defmodule Ket.Webhooks do
   for 24 h.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [
+      Ket.Actor,
+      Ket.Egress,
+      Ket.Error,
+      Ket.ID,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Trace,
+      Ket.Types.JSON
+    ],
     exports: [Delivery, Endpoint, Incoming, IncomingDelivery, Maintenance, Verify]
 
   import Ecto.Query, only: [from: 2]
@@ -78,7 +87,9 @@ defmodule Ket.Webhooks do
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
-                      environment.created environment.deleted sso.connection_changed)
+                      environment.created environment.deleted sso.connection_changed integration.failing
+                      integration.recovered backup.succeeded backup.failed backup.verify_failed
+                      restore.started restore.finished restore.failed)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -108,7 +119,106 @@ defmodule Ket.Webhooks do
   @unsent_org_events ~w(member.added member.removed member.role_changed project.created project.deleted
                         environment.deleted sso.connection_changed)
 
+  @integration_example %{
+    integration_id: "int_01h455vb4pex5vsknk084sn02q",
+    name: "ops-slack",
+    kind: "slack",
+    project_id: nil,
+    env_id: nil,
+    status: "failing",
+    failures: 3,
+    error: "HTTP 404"
+  }
+
+  @backup_example %{
+    backup_id: "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    plan_id: "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    name: "Nightly instance backup",
+    scope: "instance",
+    project_id: nil,
+    env_id: nil,
+    status: "ok",
+    location: "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+    processed_bytes: 18_204_113,
+    raw_bytes: 96_112_933,
+    verify_level: "header",
+    verify_status: "ok",
+    error: nil
+  }
+
+  @restore_example %{
+    restore_id: "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    backup_id: "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+    mode: "replace",
+    scope: "env",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    env_id: "env_01h455vb4pex5vsknk084sn02q",
+    status: "running",
+    pre_restore_backup_id: "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+    error: nil
+  }
+
   @org_catalog %{
+    "restore.started" => %{
+      description:
+        "A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is " <>
+          "in maintenance mode. Dry runs send no events.",
+      example: @restore_example
+    },
+    "restore.finished" => %{
+      description:
+        "A restore finished: its rows were loaded and verified against the backup's manifest, caches " <>
+          "invalidated and maintenance mode left.",
+      example: %{@restore_example | status: "ok"}
+    },
+    "restore.failed" => %{
+      description:
+        "A restore failed or its verification found a mismatch (`error` says why); nothing is rolled back " <>
+          "automatically: the `pre_restore_backup_id` backup is the undo, and a resumable run continues with " <>
+          "restores.create `resume`.",
+      example: %{
+        @restore_example
+        | status: "failed",
+          error: "app_db/flags: 120 rows in the backup, 118 restored"
+      }
+    },
+    "backup.succeeded" => %{
+      description:
+        "A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); " <>
+          "`name` is its plan's name (the backup id without a plan).",
+      example: @backup_example
+    },
+    "backup.failed" => %{
+      description:
+        "A backup run or its upload failed; `error` says why. Retention never runs after one.",
+      example: %{
+        @backup_example
+        | status: "failed",
+          location: nil,
+          error: "object store: HTTP 403"
+      }
+    },
+    "backup.verify_failed" => %{
+      description:
+        "A backup failed its verification (after upload, the weekly deep check or backups.verify): the " <>
+          "stored file does not match what was written or does not decode.",
+      example: %{
+        @backup_example
+        | verify_level: "deep",
+          verify_status: "failed",
+          error: "verification (deep): rawHash does not match the payload"
+      }
+    },
+    "integration.failing" => %{
+      description:
+        "An integration failed 3 health checks in a row; `error` is the last failure, " <>
+          "`project_id`/`env_id` its scope (null for an org integration).",
+      example: @integration_example
+    },
+    "integration.recovered" => %{
+      description: "A failing integration passed its health check again.",
+      example: %{@integration_example | status: "ok", failures: 0, error: nil}
+    },
     "member.added" => %{
       description:
         "A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is " <>
@@ -1101,7 +1211,9 @@ defmodule Ket.Webhooks do
       object: object,
       event_id: Ecto.UUID.generate(),
       created_at: DateTime.utc_now(),
-      coalesce: opts[:coalesce]
+      coalesce: opts[:coalesce],
+      # the request whose change this is: its deliveries point back at its trace (13 §15.5)
+      request_id: Ket.Trace.request_id()
     }
 
     args = if opts[:dedupe], do: Map.put(args, :dedupe, opts[:dedupe]), else: args
@@ -1122,7 +1234,10 @@ defmodule Ket.Webhooks do
           Dispatch.new(args)
       end
 
-    {:ok, _} = Oban.insert(job)
+    {:ok, job} = Oban.insert(job)
+
+    # 13 §15.5 `job`: the dispatch job this request enqueued (a coalesced or deduped insert names the kept one)
+    if is_integer(job.id), do: Ket.Trace.link("job", Integer.to_string(job.id))
     :ok
   end
 
@@ -1172,9 +1287,10 @@ defmodule Ket.Webhooks do
 
   @doc false
   # one delivery row and its Deliver job; nothing when this event already has a delivery to the endpoint
-  def create_delivery(%Endpoint{} = e, event_id, type, envelope) do
+  def create_delivery(%Endpoint{} = e, event_id, type, envelope, request_id \\ nil) do
     id = Ket.ID.generate("wdl")
     now = DateTime.utc_now()
+    request_id = request_id || Ket.Trace.request_id()
 
     row = %{
       id: id,
@@ -1184,6 +1300,7 @@ defmodule Ket.Webhooks do
       body: Jason.encode!(Map.put(envelope, :id, id)),
       status: :pending,
       attempts: 0,
+      request_id: request_id,
       inserted_at: now,
       updated_at: now
     }
@@ -1194,6 +1311,9 @@ defmodule Ket.Webhooks do
          ) do
       {1, _} ->
         {:ok, _} = Oban.insert(Deliver.new(%{delivery_id: id}))
+
+        # 13 §15.5 `webhook_delivery`: a delivery made while a request runs (a test send, a redelivery)
+        Ket.Trace.link("webhook_delivery", id, parent: e.id)
         {:ok, id}
 
       {0, _} ->
@@ -1532,6 +1652,13 @@ defmodule Ket.Webhooks do
         {:error, Error.new(:not_found, "no received delivery #{delivery_id} for this endpoint")}
     end
   end
+
+  # an org or project integration's endpoint has no environment (`Ket.Integrations`): found by its org
+  defp live_incoming(%{org_id: org_id, env_id: nil}),
+    do:
+      from(e in Incoming,
+        where: e.org_id == ^org_id and is_nil(e.env_id) and is_nil(e.deleted_at)
+      )
 
   defp live_incoming(%{env_id: env_id}),
     do: from(e in Incoming, where: e.env_id == ^env_id and is_nil(e.deleted_at))

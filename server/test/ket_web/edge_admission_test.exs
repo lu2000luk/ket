@@ -108,7 +108,11 @@ defmodule KetWeb.Edge.AdmissionTest do
 
     test "a handler that raises inside the router releases its slot", %{sk: sk} do
       put_ingest(:wal, RaisingWAL)
-      assert_raise Plug.Conn.WrapperError, fn -> send_batch(sk) end
+      # the listener answers the crash itself, with the request id (13 §12.1)
+      {conn, log} = ExUnit.CaptureLog.with_log(fn -> send_batch(sk) end)
+      assert {conn.status, code(conn)} == {500, "internal"}
+      assert [rid] = get_resp_header(conn, "ket-request-id")
+      assert log =~ "request #{rid} crashed"
       assert Inflight.inflight() == 0
     end
 

@@ -64,6 +64,7 @@ defmodule Ket.Query.KetQL do
     "revenue" => [:user],
     "behavior_vectors" => [:user],
     "policy_assignments" => [:user],
+    "request_traces" => [:user],
     "groups" => [],
     "user_id_overrides" => []
   }

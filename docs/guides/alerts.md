@@ -1,0 +1,87 @@
+# Alerts
+
+Ket watches its own health and your apps' numbers every minute and notifies the chat apps and incident tools you
+installed as [integrations](integrations/README.md). Two kinds of rules feed one incident list:
+
+- **Ops alert rules** (this guide): a metric over a window (`script.error_rate > 5 % over 5 min`), or an event
+  (`export.failed`).
+- **Crash alert rules** (`/settings/crash-alerts`): new and regressed issues, frequency, users. Their actions can be
+  inline (Discord URL, email recipients, ...) or `{"integration": "<name>"}` to send through an install.
+
+Pages: `/alerts` in an environment (its rules plus the project rules it inherits, its incidents, its settings) and
+`/admin/alerts` for instance admins (the org-level rules: node, jobs and app database health).
+
+## Rules
+
+A threshold rule reads one metric, aggregates it over `window_s` (60 s .. 1 day) and compares it with a threshold.
+`alert_rules.metrics` lists the catalog:
+
+| Metric | Where it comes from | Level |
+|---|---|---|
+| `script.duration`, `script.errors`, `script.error_rate`, `script.timeouts`, `script.circuit_open` | script invocations (analytics) | env, project |
+| `ai.error_rate`, `ai.latency` (`measure: ttft` for time to first token), `ai.spend` (USD) | AI requests (analytics) | env, project |
+| `ingest.warnings` | ingestion warnings (analytics) | env, project |
+| `ingest.wal_fill`, `ingest.flush_lag`, `disk.free_ratio`, `health.unready`, `analytics.errors`, `scripts.restarts`, `vm.memory` | every node's metrics, sampled every 15 s | org |
+| `jobs.backlog`, `jobs.oldest_age` | the job queues | org |
+| `appdb.size` | the app database | org |
+| `integration.failing` | integration health checks | any |
+
+Analytics metrics work the same on ClickHouse, DuckDB and Doris. Filters take a value, a list, or a `*` glob
+(`script: "checkout-*"`); `group_by` opens one incident per group (`script`, `provider`, `queue`, `node`, ...).
+A project rule watches every environment of the project and opens one incident per environment.
+
+Event rules (`kind: "event"`) fire on each event of their type: `export.failed`, `connector.failing`,
+`git_remote.failing`, `integration.failing`, `dsr.failed`, `script.quarantined`, `script.canary_rolled_back`,
+`flag.rollout_halted`, `flag.scheduled_change_failed`, `experiment.guardrail_breached`, `policy.halted`,
+`ai.budget.threshold`. The ones with a recovery event (`export.succeeded`, `connector.recovered`, ...) resolve on it.
+
+Each new org gets default rules at org level (WAL filling, analytics inserts failing, job backlog, script runtime
+restarts, disk low, node not ready, script and AI error rates, integration failing). They have no routes: they show
+incidents on `/admin/alerts` and notify only once you set default routes.
+
+Before saving, **Preview** (`alert_rules.test`) evaluates the rule now and for the last 12 windows, and shows the
+state each group would be in.
+
+### States
+
+`pending` while the condition holds for less than `for_s`, then `firing`. A firing incident resolves after
+`resolve_after` clean evaluations (default 2). A window without data follows `no_data`: `keep` the state, count as
+`ok`, or `alert`. A rule that fires again within 5 minutes of resolving reopens the same incident. More than 4
+transitions in an hour mark the incident **flapping**: it notifies once, then again only when it has been stable
+for 30 minutes.
+
+## Routes and quiet hours
+
+A rule's `routes` name integrations with `notification_channel`; with none, the scope's **default routes**
+(`alert_settings`: env, then project, then org) get it. A route has `min_severity` (default `warning`),
+`notify_resolved` (default: only channels that resolve natively, such as PagerDuty, Grafana IRM and Alertmanager)
+and optional own quiet hours.
+
+Quiet hours are `{from: "22:00", to: "07:00", tz, days, mode, except_severity}`. `suppress` records the notification
+as suppressed and sends nothing; `defer` sends one summary per route when the window ends. Severities in
+`except_severity` (default `critical`) always go out.
+
+`repeat_interval_s` (default 4 h, 0 never) re-notifies a firing incident nobody acknowledged. Acknowledging stops
+repeats; resolve notices still go out. `alert_rules.mute` silences a rule for some minutes.
+
+A channel answering HTTP 429 is retried after its `Retry-After`; the incident's notifications list shows every
+delivery with its status and last error. **Send test** on an incident sends one test message through its routes.
+
+## From scripts
+
+`utils.notify(integration, {title, text, severity?, url?, dedupKey?})` sends through an install visible in the
+script's environment, from background and durable hooks (not from a request's sync hooks). The script must
+declare it (`"*"` allows every install, `capabilities("all")` too):
+
+```ts
+capabilities({ notify: ["ops-ntfy"] });
+await utils.notify("ops-ntfy", { title: "Import done", text: "42 rows", severity: "info" });
+```
+
+It resolves to `{ok: true}` or `{ok: false, error}`. The same send is the Op `integrations.notify`.
+
+## API
+
+`alert_rules.{metrics,list,get,create,update,delete,mute,test}`, `alert_incidents.{list,get,ack,resolve,notify_test}`
+and `alert_settings.{get,update}` (`alerts:read` / `alerts:write`; org-level rules need `instance:admin`). All are
+REST (`/api/v1/orgs/:org_id/alert-rules...`), MCP tools and agent tools.

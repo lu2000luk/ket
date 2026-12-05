@@ -96,13 +96,21 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 
 | Type | Subscribable | Description |
 |---|---|---|
+| `backup.failed` | yes | A backup run or its upload failed; `error` says why. Retention never runs after one. |
+| `backup.succeeded` | yes | A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); `name` is its plan's name (the backup id without a plan). |
+| `backup.verify_failed` | yes | A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode. |
 | `environment.created` | yes | An environment was created in one of the org's projects. |
 | `environment.deleted` | yes | Not sent yet (no Op emits it in this version). An environment was deleted with its data (shredded). |
+| `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
+| `integration.recovered` | yes | A failing integration passed its health check again. |
 | `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
 | `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
 | `project.created` | yes | Not sent yet (no Op emits it in this version). A project was created in the org. |
 | `project.deleted` | yes | Not sent yet (no Op emits it in this version). A project was deleted, with its environments and their data (shredded). |
+| `restore.failed` | yes | A restore failed or its verification found a mismatch (`error` says why); nothing is rolled back automatically: the `pre_restore_backup_id` backup is the undo, and a resumable run continues with restores.create `resume`. |
+| `restore.finished` | yes | A restore finished: its rows were loaded and verified against the backup's manifest, caches invalidated and maintenance mode left. |
+| `restore.started` | yes | A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events. |
 | `sso.connection_changed` | yes | Not sent yet (no Op emits it in this version). An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included. |
 
 ## Examples (`data.object`)
@@ -154,6 +162,66 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "op": "flags.update",
   "requested_by": "mem_01h455vb4pex5vsknk084sn02q",
   "subject": "new-checkout"
+}
+```
+
+### `backup.failed`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": null,
+  "error": "object store: HTTP 403",
+  "location": null,
+  "name": "Nightly instance backup",
+  "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "processed_bytes": 18204113,
+  "project_id": null,
+  "raw_bytes": 96112933,
+  "scope": "instance",
+  "status": "failed",
+  "verify_level": "header",
+  "verify_status": "ok"
+}
+```
+
+### `backup.succeeded`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": null,
+  "error": null,
+  "location": "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+  "name": "Nightly instance backup",
+  "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "processed_bytes": 18204113,
+  "project_id": null,
+  "raw_bytes": 96112933,
+  "scope": "instance",
+  "status": "ok",
+  "verify_level": "header",
+  "verify_status": "ok"
+}
+```
+
+### `backup.verify_failed`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": null,
+  "error": "verification (deep): rawHash does not match the payload",
+  "location": "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+  "name": "Nightly instance backup",
+  "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "processed_bytes": 18204113,
+  "project_id": null,
+  "raw_bytes": 96112933,
+  "scope": "instance",
+  "status": "ok",
+  "verify_level": "deep",
+  "verify_status": "failed"
 }
 ```
 
@@ -604,6 +672,36 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `integration.failing`
+
+```json
+{
+  "env_id": null,
+  "error": "HTTP 404",
+  "failures": 3,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "kind": "slack",
+  "name": "ops-slack",
+  "project_id": null,
+  "status": "failing"
+}
+```
+
+### `integration.recovered`
+
+```json
+{
+  "env_id": null,
+  "error": null,
+  "failures": 0,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "kind": "slack",
+  "name": "ops-slack",
+  "project_id": null,
+  "status": "ok"
+}
+```
+
 ### `member.added`
 
 ```json
@@ -684,6 +782,54 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "org_id": "org_01h455vb4pex5vsknk084sn02q",
   "slug": "app",
   "timezone": "UTC"
+}
+```
+
+### `restore.failed`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "error": "app_db/flags: 120 rows in the backup, 118 restored",
+  "mode": "replace",
+  "pre_restore_backup_id": "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "restore_id": "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "scope": "env",
+  "status": "failed"
+}
+```
+
+### `restore.finished`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "error": null,
+  "mode": "replace",
+  "pre_restore_backup_id": "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "restore_id": "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "scope": "env",
+  "status": "ok"
+}
+```
+
+### `restore.started`
+
+```json
+{
+  "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "error": null,
+  "mode": "replace",
+  "pre_restore_backup_id": "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "restore_id": "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+  "scope": "env",
+  "status": "running"
 }
 ```
 

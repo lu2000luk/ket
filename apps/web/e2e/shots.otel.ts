@@ -1,0 +1,496 @@
+// Screenshot fixtures of the OpenTelemetry views (12 §6.4, #237): traces list, a trace's waterfall and span drawer,
+// logs, the user page's Traces tab and an `otel_metric` insight. Deterministic, realistic data keyed by Op name,
+// spread into SHOTS by shots.manifest.ts.
+import { peopleOps } from "./people.fixtures";
+import type { Fixture, Shot } from "./shots.manifest";
+
+const NOW = Math.floor(Date.now() / 60_000) * 60_000;
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+const MS = 1_000_000;
+const TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";
+const USER = "usr_01jada";
+
+const ROOTS: [string, string, number, number, number][] = [
+  ["POST /api/checkout", "storefront", 1840, 23, 1],
+  ["GET /api/products", "storefront", 86, 6, 0],
+  ["GET /api/cart", "storefront", 142, 9, 0],
+  ["POST /api/payments/intent", "payments", 612, 14, 0],
+  ["GET /api/search", "search", 238, 11, 0],
+  ["process order.created", "orders-worker", 3120, 31, 2],
+  ["GET /health", "storefront", 2.4, 1, 0],
+  ["POST /api/login", "auth", 410, 8, 0],
+  ["GET /api/recommendations", "recs", 920, 17, 0],
+  ["POST /api/cart/items", "storefront", 188, 10, 0],
+  ["GET /api/orders/:id", "orders", 64, 5, 0],
+  ["sync inventory", "inventory-cron", 12_400, 140, 0],
+];
+
+const traces = ROOTS.map(([root_name, root_service, duration_ms, span_count, error_count], i) => ({
+  // a 32-hex id per trace, the first one the trace of the detail shots
+  trace_id:
+    i === 0
+      ? TRACE
+      : `${(0x5a3c91d2 + i * 0x1f3b7).toString(16)}e1c04b7d9a2f63${String(i).padStart(10, "0")}`,
+  start: ago(i * 47_000 + 12_000),
+  duration_ms,
+  root_service,
+  root_name,
+  span_count,
+  error_count,
+  user_id: i % 3 === 0 ? USER : null,
+}));
+
+const HISTOGRAM = [
+  [1, 2, 4],
+  [2, 4, 18],
+  [32, 64, 96],
+  [64, 128, 212],
+  [128, 256, 340],
+  [256, 512, 188],
+  [512, 1024, 74],
+  [1024, 2048, 31],
+  [2048, 4096, 9],
+  [8192, 16384, 2],
+].map(([min_ms, max_ms, count]) => ({ min_ms, max_ms, count }));
+
+type SpanSeed = [
+  id: string,
+  parent: string | null,
+  name: string,
+  service: string,
+  kind: string,
+  startMs: number,
+  durMs: number,
+  status?: string,
+];
+const SEEDS: SpanSeed[] = [
+  ["a1", null, "POST /api/checkout", "storefront", "server", 0, 1840],
+  ["a2", "a1", "auth.verify_session", "storefront", "internal", 4, 22],
+  ["a3", "a2", "GET session:{id}", "redis", "client", 6, 3.1],
+  ["a4", "a1", "GET /api/cart", "storefront", "client", 30, 118],
+  ["a5", "a4", "GET /api/cart", "cart", "server", 34, 108],
+  ["a6", "a5", "SELECT cart_items", "postgres", "client", 40, 61],
+  ["a7", "a1", "POST /api/payments/intent", "storefront", "client", 160, 1240, "error"],
+  ["a8", "a7", "POST /api/payments/intent", "payments", "server", 166, 1228, "error"],
+  ["a9", "a8", "POST https://api.stripe.com/v1/payment_intents", "payments", "client", 180, 640],
+  [
+    "a10",
+    "a8",
+    "retry POST https://api.stripe.com/v1/payment_intents",
+    "payments",
+    "client",
+    840,
+    520,
+    "error",
+  ],
+  ["a11", "a8", "INSERT payment_attempts", "postgres", "client", 1370, 18],
+  ["a12", "a1", "chat.completions gpt-5-mini", "storefront", "client", 1410, 360],
+  ["a13", "a1", "INSERT orders", "postgres", "client", 1780, 34],
+  ["a14", "a1", "publish order.created", "storefront", "producer", 1818, 9],
+];
+
+// a 16-hex span id from the seed's number (a1 -> 00b7ad6b71000001)
+const sid = (seed: string) => `00b7ad6b71${seed.slice(1).padStart(6, "0")}`;
+const spans = SEEDS.map(([span_id, parent, name, service, kind, start, dur, status]) => ({
+  span_id: sid(span_id),
+  parent_span_id: parent ? sid(parent) : null,
+  name,
+  kind,
+  status: status ?? (kind === "server" ? "ok" : "unset"),
+  status_message: status === "error" ? "card_declined: insufficient_funds" : null,
+  service,
+  scope:
+    service === "postgres"
+      ? "@opentelemetry/instrumentation-pg"
+      : "@opentelemetry/instrumentation-http",
+  ts: new Date(NOW - 12_000 + start).toISOString(),
+  offset_ns: Math.round(start * MS),
+  duration_ns: Math.round(dur * MS),
+  attributes:
+    service === "postgres"
+      ? {
+          "db.system": "postgresql",
+          "db.statement": `${name} WHERE cart_id = $1`,
+          "db.name": "shop",
+        }
+      : name.startsWith("POST https")
+        ? {
+            "http.request.method": "POST",
+            "url.full": name.slice(5),
+            "http.response.status_code": status ? 402 : 200,
+          }
+        : { "http.route": name.split(" ")[1] ?? name, "app.cart_items": 3, "app.currency": "EUR" },
+  resource: {
+    "service.name": service,
+    "service.version": "2.14.1",
+    "deployment.environment": "production",
+    "host.name": `${service}-7c9f4d-x2k8p`,
+    "telemetry.sdk.language": "nodejs",
+  },
+  events:
+    status === "error"
+      ? [
+          {
+            name: "exception",
+            offset_ns: Math.round((start + dur - 2) * MS),
+            attributes: {
+              "exception.type": "StripeCardError",
+              "exception.message": "Your card has insufficient funds.",
+            },
+          },
+        ]
+      : [],
+  links: [],
+  user_id: USER,
+  distinct_id: "user-42",
+  session_id: "ses_7b1e0c",
+}));
+
+const trace = {
+  trace_id: TRACE,
+  start: ago(12_000),
+  duration_ms: 1840,
+  span_count: spans.length,
+  error_count: 3,
+  services: ["storefront", "redis", "cart", "postgres", "payments"],
+  spans,
+  truncated: false,
+  ai_requests: [
+    {
+      id: "req_01jbx4q7m2",
+      ts: ago(10_590),
+      span_id: spans[11].span_id,
+      model: "gpt-5-mini",
+      status: "success",
+      latency_ms: 352,
+    },
+  ],
+  crashes: [
+    {
+      id: "crs_01jbx4q8a1",
+      ts: ago(10_700),
+      level: "error",
+      exception_type: "StripeCardError",
+      message: "Your card has insufficient funds.",
+      issue_id: "iss_2",
+    },
+  ],
+};
+
+const LOGS: [number, string, string, string, Record<string, unknown>, boolean][] = [
+  [
+    17,
+    "payments",
+    "payment intent failed: card_declined (insufficient_funds)",
+    "payment.failed",
+    { "payment.provider": "stripe", "http.status_code": 402 },
+    true,
+  ],
+  [13, "payments", "retrying payment intent after 402 (attempt 2/3)", "", { attempt: 2 }, true],
+  [
+    9,
+    "storefront",
+    "checkout started cart=crt_8f21 items=3 total=129.90 EUR",
+    "checkout.started",
+    { "cart.id": "crt_8f21", "cart.items": 3 },
+    true,
+  ],
+  [9, "cart", "loaded cart crt_8f21 in 61ms", "", { "cart.id": "crt_8f21" }, true],
+  [5, "storefront", "session verified from redis cache", "", { cache: "hit" }, true],
+  [
+    9,
+    "orders-worker",
+    "order ord_31c9 created, 3 line items",
+    "order.created",
+    { "order.id": "ord_31c9" },
+    false,
+  ],
+  [
+    13,
+    "inventory-cron",
+    "SKU sk_1182 below reorder threshold (4 < 10)",
+    "",
+    { sku: "sk_1182", stock: 4 },
+    false,
+  ],
+  [9, "auth", "login succeeded via password", "auth.login", { "auth.method": "password" }, false],
+  [
+    21,
+    "recs",
+    "model server unreachable: connect ECONNREFUSED 10.0.4.17:8500",
+    "",
+    { "net.peer.name": "10.0.4.17" },
+    false,
+  ],
+  [
+    9,
+    "search",
+    'query "running shoes" returned 248 hits in 31ms',
+    "",
+    { "search.hits": 248 },
+    false,
+  ],
+  [1, "storefront", "GET /health 200 2ms", "", {}, false],
+  [9, "orders", "fetched order ord_2b71", "", { "order.id": "ord_2b71" }, false],
+  [
+    13,
+    "storefront",
+    "slow request: GET /api/recommendations took 920ms",
+    "",
+    { "http.route": "/api/recommendations" },
+    false,
+  ],
+  [
+    9,
+    "payments",
+    "webhook payment_intent.succeeded pi_3QX for ord_2b71",
+    "stripe.webhook",
+    { "stripe.event": "payment_intent.succeeded" },
+    false,
+  ],
+  [
+    5,
+    "cart",
+    "cache miss for cart crt_77aa, loading from postgres",
+    "",
+    { "cart.id": "crt_77aa" },
+    false,
+  ],
+  [
+    17,
+    "orders-worker",
+    "failed to send confirmation email: SMTP 451 4.7.1 try again later",
+    "",
+    { "smtp.code": 451 },
+    false,
+  ],
+];
+const SEV = (n: number) =>
+  n >= 21
+    ? "fatal"
+    : n >= 17
+      ? "error"
+      : n >= 13
+        ? "warn"
+        : n >= 9
+          ? "info"
+          : n >= 5
+            ? "debug"
+            : "trace";
+
+const logs = LOGS.map(([sev, service, body, event, attributes, inTrace], i) => ({
+  ts: ago(i * 23_000 + 9_000 + (i % 3) * 137),
+  severity_number: sev,
+  severity: SEV(sev),
+  body,
+  event_name: event || null,
+  service,
+  trace_id: inTrace ? TRACE : null,
+  span_id: inTrace ? spans[Math.min(i * 2 + 6, spans.length - 1)].span_id : null,
+  scope: "pino",
+  attributes,
+  resource: {
+    "service.name": service,
+    "service.version": "2.14.1",
+    "deployment.environment": "production",
+  },
+  user_id: inTrace ? USER : null,
+  distinct_id: inTrace ? "user-42" : null,
+}));
+
+const METRICS = [
+  [
+    "http.server.request.duration",
+    "histogram",
+    "s",
+    "delta",
+    48,
+    ["http.route", "http.request.method", "http.response.status_code"],
+  ],
+  ["http.server.active_requests", "sum", "{request}", "cumulative", 6, ["http.route"]],
+  [
+    "db.client.connection.count",
+    "gauge",
+    "{connection}",
+    null,
+    4,
+    ["db.client.connection.state", "db.client.connection.pool.name"],
+  ],
+  ["process.cpu.utilization", "gauge", "1", null, 5, ["process.cpu.state"]],
+  ["orders.created", "sum", "{order}", "delta", 3, ["channel"]],
+  ["payments.failed", "sum", "{payment}", "delta", 4, ["payment.provider", "decline_code"]],
+] as const;
+
+const names = {
+  metrics: METRICS.map(([name, kind, unit, temporality, series, keys]) => ({
+    name,
+    kind,
+    unit,
+    temporality,
+    monotonic: kind === "sum",
+    services: ["storefront", "payments", "orders"],
+    series,
+    last_seen: ago(30_000),
+    attribute_keys: keys,
+  })),
+};
+
+// p95 request duration per route, hourly over the last day: a smooth daily shape with a payments incident
+const HOURS = 24;
+const series = (
+  [
+    ["/api/checkout", 0.42],
+    ["/api/products", 0.08],
+    ["/api/cart", 0.13],
+    ["/api/search", 0.21],
+  ] as const
+).map(([route, base], s) => {
+  const data = Array.from({ length: HOURS }, (_, h) => {
+    const ts = new Date(NOW - (HOURS - h) * 3_600_000);
+    ts.setUTCMinutes(0, 0, 0);
+    const daily = 1 + 0.35 * Math.sin(((h + s) / HOURS) * Math.PI * 2);
+    const spike = s === 0 && (h === 17 || h === 18) ? 2.6 : 1;
+    const value = Number((base * daily * spike).toFixed(3));
+    return { bucket: ts.toISOString(), ts: ts.getTime() / 1000, value };
+  });
+  return {
+    series: 0,
+    label: route,
+    event: "http.server.request.duration",
+    math: "avg",
+    breakdown: route,
+    total: Number((data.reduce((a, b) => a + b.value, 0) / data.length).toFixed(3)),
+    data,
+  };
+});
+
+const metricResult = {
+  kind: "trends",
+  interval: "hour",
+  timezone: "UTC",
+  series,
+  formula: null,
+  compare: null,
+  meta: { cached: false, computed_at: ago(0), took_ms: 41 },
+};
+
+const metricInsight = {
+  id: "ins_otel1",
+  project_id: "prj_app",
+  name: "Request duration by route",
+  description: null,
+  query: {
+    kind: "otel_metric",
+    name: "http.server.request.duration",
+    aggregation: "avg",
+    group_by: "http.route",
+    range: "24h",
+    viz: { type: "line" },
+  },
+  view_name: null,
+  icon: null,
+  created_by: "mem_1",
+  created_at: ago(86_400_000 * 3),
+  updated_at: ago(3_600_000 * 2),
+};
+
+const MIN_SEV: Record<string, number> = {
+  trace: 1,
+  debug: 5,
+  info: 9,
+  warn: 13,
+  error: 17,
+  fatal: 21,
+};
+const listTraces = (input: Record<string, unknown>) => ({
+  traces: traces.filter(
+    (t) =>
+      (!input.service || t.root_service === input.service) && (!input.errors || t.error_count > 0),
+  ),
+  next: null,
+  histogram: HISTOGRAM,
+  services: [...new Set(traces.map((t) => t.root_service))].sort(),
+});
+const searchLogs = (input: Record<string, unknown>) => ({
+  logs: logs.filter(
+    (l) =>
+      (!input.trace_id || l.trace_id === input.trace_id) &&
+      (!input.service || l.service === input.service) &&
+      l.severity_number >= (MIN_SEV[String(input.severity)] ?? 0),
+  ),
+  next: null,
+});
+
+export const otelOps: Record<string, Fixture> = {
+  "otel_traces.list": listTraces,
+  "otel_traces.get": trace,
+  "otel_logs.search": searchLogs,
+  "otel_metrics.names": names,
+  "otel_metrics.query": metricResult,
+  "insights.get": metricInsight,
+};
+
+const p = "/acme/app/production";
+const area = "otel";
+export const OTEL_SHOTS: Shot[] = [
+  { area, name: "traces", route: `${p}/traces`, ops: otelOps },
+  { area, name: "traces-errors", route: `${p}/traces?errors=1`, ops: otelOps },
+  {
+    area,
+    name: "traces-empty",
+    route: `${p}/traces`,
+    ops: {
+      ...otelOps,
+      "otel_traces.list": { traces: [], next: null, histogram: [], services: [] },
+    },
+  },
+  { area, name: "trace", route: `${p}/traces/${TRACE}`, ops: otelOps },
+  {
+    area,
+    name: "trace-span",
+    route: `${p}/traces/${TRACE}`,
+    ops: otelOps,
+    play: async (page) => {
+      // the payments service span (tree order: a1..a8)
+      await page.getByRole("treeitem").nth(7).click();
+      await page.getByRole("dialog").first().waitFor();
+    },
+  },
+  { area, name: "logs", route: `${p}/logs`, ops: otelOps },
+  { area, name: "logs-trace", route: `${p}/logs?trace_id=${TRACE}&severity=warn`, ops: otelOps },
+  {
+    area,
+    name: "log-drawer",
+    route: `${p}/logs`,
+    ops: otelOps,
+    play: async (page) => {
+      await page.getByText("payment intent failed").first().click();
+      await page.getByRole("dialog").first().waitFor();
+    },
+  },
+  {
+    area,
+    name: "logs-empty",
+    route: `${p}/logs`,
+    ops: { ...otelOps, "otel_logs.search": { logs: [], next: null } },
+  },
+  {
+    area,
+    name: "user-traces",
+    route: `${p}/users/${USER}?tab=traces`,
+    ops: { ...peopleOps, ...otelOps },
+  },
+  {
+    area,
+    name: "metric-insight",
+    route: `${p}/insights/ins_otel1`,
+    ops: otelOps,
+    waitFor: "Request duration by route",
+  },
+  {
+    area,
+    name: "metric-insight-new",
+    route: `${p}/insights/new?kind=otel_metric`,
+    ops: otelOps,
+  },
+];

@@ -20,6 +20,7 @@ export default defineConfig({
             "/f",
             "/c",
             "/ofrep",
+            "/otlp",
             "/ai",
             "/mcp",
             "/.well-known",

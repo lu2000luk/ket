@@ -113,6 +113,7 @@ defmodule Ket.Ops.Admin.Health do
     input: Input,
     output: Output,
     http: {:get, "/api/v1/orgs/:org_id/admin/health"},
+    maintenance_ok: true,
     risk: :read,
     exposure: [:rest],
     toolset: :projects,

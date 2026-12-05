@@ -14,7 +14,7 @@ defmodule Ket.Analytics do
   `Ket.Analytics.Capabilities` says what the backend can do. Code branches on capabilities, never on `name/0`.
   """
   use Boundary,
-    deps: [Ket.CH, Ket.Cluster, Ket.Config, Ket.Error, Ket.Repo],
+    deps: [Ket.CH, Ket.Cluster, Ket.Config, Ket.Error, Ket.Repo, Ket.Trace],
     exports: [
       Backend,
       Capabilities,
@@ -30,6 +30,7 @@ defmodule Ket.Analytics do
     ]
 
   alias Ket.Analytics.{Capabilities, Error, Freeze, Janitor, Result}
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Analytics.Jobs.Backup
 
   @backends %{
@@ -159,6 +160,10 @@ defmodule Ket.Analytics do
   @spec running?() :: boolean
   def running?, do: backend().running?()
 
+  @doc "The newest analytics schema version this build ships (every backend has the same versions, 11 §6.2)."
+  @spec schema_version() :: pos_integer | nil
+  def schema_version, do: List.last(Migrator.versions())
+
   @doc "`:ok` when `conn` (`:read` or `:write`) answers within `timeout` ms."
   @spec ping(Ket.Analytics.Backend.conn(), timeout) :: :ok | {:error, term}
   def ping(conn, timeout \\ 5_000), do: backend().ping(conn, timeout)
@@ -255,7 +260,27 @@ defmodule Ket.Analytics do
 
   @doc "Runs one statement. Options: `:conn` (default `:read`), `:settings`, `:timeout`, backend options."
   @spec query(Ket.Analytics.Backend.stmt(), keyword) :: {:ok, Result.t()} | {:error, term}
-  def query(stmt, opts \\ []), do: backend().query(stmt, opts)
+  def query(stmt, opts \\ []) do
+    # 13 §15.2 `analytics.query`: a client span with the backend and the ClickHouse query id when one is set
+    span = Ket.Trace.start_span("analytics.query", query_attrs(opts), :client)
+    result = backend().query(stmt, opts)
+    Ket.Trace.end_span(span, if(match?({:ok, _}, result), do: [], else: [error: "query failed"]))
+    result
+  end
+
+  defp query_attrs(opts) do
+    query_id = opts |> Keyword.get(:settings, []) |> settings_query_id()
+
+    %{"db.system.name" => backend_name(), "ket.query_id" => query_id}
+    |> Map.reject(fn {_, v} -> is_nil(v) end)
+  end
+
+  defp settings_query_id(settings) when is_list(settings) or is_map(settings),
+    do: settings[:query_id]
+
+  defp settings_query_id(_), do: nil
+
+  defp backend_name, do: backend() |> Module.split() |> List.last() |> String.downcase()
 
   @doc "Like `query/2`, raising the error."
   @spec query!(Ket.Analytics.Backend.stmt(), keyword) :: Result.t()
