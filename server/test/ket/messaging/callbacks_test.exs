@@ -103,6 +103,17 @@ defmodule Ket.Messaging.CallbacksTest do
              Callbacks.handle("resend", conn.id, %{headers: auth, body: body})
   end
 
+  test "ses without a topic_arn refuses callbacks", c do
+    conn =
+      conn!(c, "ses", %{"from" => "a@example.com", "region" => "eu-west-1"}, %{
+        "access_key" => "AKID",
+        "secret" => "s"
+      })
+
+    assert {:error, %{code: :unauthenticated}} =
+             Callbacks.handle("ses", conn.id, %{headers: %{}, body: "{}"})
+  end
+
   test "postmark without webhook credentials refuses callbacks", c do
     conn = conn!(c, "postmark", %{"from" => "a@example.com"}, %{"api_key" => "k"})
 

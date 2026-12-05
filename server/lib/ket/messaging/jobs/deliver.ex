@@ -1,6 +1,8 @@
 defmodule Ket.Messaging.Jobs.Deliver do
   @moduledoc """
-  Steps 11–12 of the send pipeline (05 §11.3) for one `queued` or `deferred` delivery: a cap-deferred delivery
+  Steps 11–12 of the send pipeline (05 §11.3) for one `queued` or `deferred` delivery: a deferred or retried
+  delivery re-runs consent, topic and suppression (`Ket.Messaging.Send.recheck/1`; blocked: `suppressed`), a
+  cap-deferred delivery
   re-checks its caps (still capped: snoozed until they allow), the connection's `rate_per_s` token bucket (empty:
   snoozed), then `Ket.Messaging.Channels.send/3`. `sent` stores the provider message id and drops the message body;
   a retryable failure (429, 5xx, transport) is retried with backoff up to 5 attempts, then `failed:provider_error`;
@@ -11,7 +13,7 @@ defmodule Ket.Messaging.Jobs.Deliver do
   require Logger
 
   alias Ket.Ingest.RateLimit
-  alias Ket.Messaging.{Caps, Channels, Connections, Deliveries, Delivery, Settings}
+  alias Ket.Messaging.{Caps, Channels, Connections, Deliveries, Delivery, Send, Settings}
 
   # retry delays in seconds after attempt 1, 2, …
   @schedule [10, 60, 300, 1_800]
@@ -32,7 +34,8 @@ defmodule Ket.Messaging.Jobs.Deliver do
   end
 
   defp run(d, job) do
-    with {:ok, d} <- recheck_cap(d),
+    with :ok <- recheck(d, job),
+         {:ok, d} <- recheck_cap(d),
          {:ok, c} <- connection(d),
          :ok <- rate(c),
          {:ok, secrets} <- Connections.secrets(c) do
@@ -49,9 +52,21 @@ defmodule Ket.Messaging.Jobs.Deliver do
       result(d, Channels.send(c, secrets, msg), job)
     else
       {:snooze, _} = snooze -> snooze
+      {:suppressed, reason} -> suppress(d, reason)
       {:failed, reason} -> fail(d, reason)
       {:error, %Ket.Error{} = e} -> retry(d, e.message, job)
     end
+  end
+
+  # consent, topic and suppression list again for a send that waited (deferred) or is retried
+  defp recheck(%Delivery{status: "deferred"} = d, _job), do: Send.recheck(d)
+  defp recheck(d, %{attempt: a}) when a > 1, do: Send.recheck(d)
+  defp recheck(_d, _job), do: :ok
+
+  defp suppress(d, reason) do
+    release(d)
+    Deliveries.transition(d, "suppressed", reason, %{message: nil})
+    :ok
   end
 
   defp recheck_cap(%Delivery{status: "deferred", reason: "cap"} = d) do

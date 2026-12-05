@@ -428,10 +428,12 @@ defmodule Ket.Messaging.Send do
   defp release_cap(_s, %{cap_at: nil}), do: :ok
   defp release_cap(s, st), do: Caps.release(s.env_id, s.user_id, s.channel, s.category, st.cap_at)
 
-  # what the delivery job sends: the message with the final vars, the resolved address and the cap slot
+  # what the delivery job sends: the message with the final vars, the resolved address, the cap slot and the
+  # profile country (the job's consent recheck needs it when the caller passed the profile)
   defp stored_message(s, st) do
     s.message
     |> Map.put("vars", st.vars)
+    |> then(&if(st.profile.country, do: Map.put(&1, "country", st.profile.country), else: &1))
     |> put_to(st[:to])
     |> then(&if(st.cap_at, do: Map.put(&1, "cap_at", st.cap_at), else: &1))
   end
@@ -468,6 +470,54 @@ defmodule Ket.Messaging.Send do
       {:ok, _} -> :ok
       {:error, _} -> {:error, Error.new(:unavailable, "the delivery could not be queued")}
     end
+  end
+
+  @doc """
+  Steps 3–5 again for a `queued` or `deferred` delivery about to be sent late (deferred or retried): a user who
+  withdrew consent, left the topic or joined the suppression list meanwhile is not sent to. Consent is re-read only
+  when the analytics store has the profile (else the decision at enqueue stands); the topic check uses the fresh
+  country, else the one recorded at enqueue. `:ok` or `{:suppressed, reason}`.
+  """
+  @spec recheck(Delivery.t()) :: :ok | {:suppressed, String.t()}
+  def recheck(%Delivery{category: "operational"}), do: :ok
+
+  def recheck(%Delivery{} = d) do
+    env = Ket.Tenancy.get_environment(d.env_id)
+    message = d.message || %{}
+    fresh = fresh_profile(d)
+    profile = fresh || normalize_profile(%{})
+    profile = %{profile | country: profile.country || message["country"]}
+
+    s = %{
+      category: d.category,
+      topic: d.topic,
+      channel: d.channel,
+      env_id: d.env_id,
+      user_id: d.user_id
+    }
+
+    st = %{
+      env_id: d.env_id,
+      settings: Settings.get(env),
+      profile: profile,
+      to: get_in(message, ["to", "email"])
+    }
+
+    with :ok <- if(fresh, do: consent(s, st), else: :ok),
+         :ok <- topic(s, env, st) do
+      if st.to, do: suppression(s, st), else: :ok
+    end
+  end
+
+  defp fresh_profile(d) do
+    case UsersRead.get(d.env_id, d.user_id, op: "messaging.send") do
+      {:ok, p} -> normalize_profile(p)
+      _ -> nil
+    end
+  rescue
+    _ -> nil
+  catch
+    :exit, _ -> nil
   end
 
   defp profile(%{profile: %{} = p}), do: normalize_profile(p)

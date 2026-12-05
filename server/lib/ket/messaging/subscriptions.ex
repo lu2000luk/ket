@@ -133,13 +133,16 @@ defmodule Ket.Messaging.Subscriptions do
   defp channels(t, nil), do: t.channels
   defp channels(t, ch), do: if(ch in t.channels, do: [ch], else: [:invalid])
 
-  @doc "Whether the user may receive `topic` (a key) on `channel`; `true` for a topic the project lacks."
+  @doc """
+  Whether the user may receive `topic` (a key) on `channel`; `false` for a topic the project lacks (a deleted
+  topic took its opt-outs with it, and a typo must not skip the check).
+  """
   @spec allowed?(String.t(), String.t(), String.t(), String.t(), String.t(), boolean()) ::
           boolean()
   def allowed?(project_id, env_id, user_id, topic, channel, opt_in?) do
     case get_topic(project_id, topic) do
       {:error, _} ->
-        true
+        false
 
       {:ok, t} ->
         q =

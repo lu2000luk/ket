@@ -439,6 +439,74 @@ defmodule Ket.MessagingTest do
                })
     end
 
+    test "an unknown topic suppresses a marketing send", c do
+      us = %{props: %{"$email" => "u@example.com", "$marketing_opt_out" => false}, country: "US"}
+
+      assert {:ok, %{status: "suppressed", reason: "topic"}} =
+               deliver(c, %{category: "marketing", topic: "gone", profile: us})
+    end
+
+    test "a deferred send re-checks topic and suppression list when its job runs", c do
+      settings(c, %{
+        "quiet_hours" => %{
+          "channels" => ["email"],
+          "from" => "00:00",
+          "to" => "23:59",
+          "fallback_tz" => nil
+        }
+      })
+
+      {:ok, _} =
+        Ops.run("topics.create", c.admin, %{
+          project_id: c.project,
+          key: "news",
+          name: "News",
+          channels: ["email"]
+        })
+
+      us = %{props: %{"$email" => "u@example.com", "$marketing_opt_out" => false}, country: "US"}
+      send = %{category: "marketing", topic: "news", profile: us}
+      at = ~U[2026-03-01 12:00:00Z]
+
+      assert {:ok, %{status: "deferred", delivery_id: opted_out}} =
+               deliver(c, send, now: at, jitter: false)
+
+      {:ok, _} =
+        Ops.run("subscriptions.set_user", c.admin, %{
+          env_id: c.env,
+          user_id: c.user,
+          choices: [%{topic: "news", status: "opted_out"}]
+        })
+
+      drain()
+      assert %{status: "suppressed", reason: "topic", message: nil} = delivery(opted_out)
+
+      {:ok, _} =
+        Ops.run("subscriptions.set_user", c.admin, %{
+          env_id: c.env,
+          user_id: c.user,
+          choices: [%{topic: "news", status: "opted_in"}]
+        })
+
+      assert {:ok, %{status: "deferred", delivery_id: listed}} =
+               deliver(c, send, now: at, jitter: false)
+
+      assert {:ok, %{status: "deferred", delivery_id: sent}} =
+               deliver(c, send, now: at, jitter: false)
+
+      :ok = Suppressions.add(c.env, "email", "u@example.com", "manual")
+      # another address: not on the list, so the recheck passes and it is sent
+      d = delivery(sent)
+
+      Repo.update!(
+        Ecto.Changeset.change(d, message: put_in(d.message, ["to", "email"], "v@example.com"))
+      )
+
+      drain()
+      assert %{status: "suppressed", reason: "list"} = delivery(listed)
+      assert %{status: "sent"} = delivery(sent)
+    end
+
     test "suppression list by category", c do
       :ok = Suppressions.add(c.env, "email", " U@Example.com ", "manual")
       assert {:ok, %{status: "suppressed", reason: "list"}} = deliver(c, %{category: "marketing"})
