@@ -12,7 +12,8 @@ defmodule KetWeb.PathDispatch do
   `/i/ /f/ /c/ /ofrep/ /otlp/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
-  `GET /api/v1/icons/<file>` (`KetWeb.Icons`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
+  `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
+  (`KetWeb.MessagingCallbacks`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
   banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
@@ -32,6 +33,7 @@ defmodule KetWeb.PathDispatch do
     Icons,
     MaintenanceGate,
     MCP,
+    MessagingCallbacks,
     OAuth,
     Objects,
     OpsRouter,
@@ -160,6 +162,10 @@ defmodule KetWeb.PathDispatch do
   # the consent screen's session routes (07 §4.10)
   defp route(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
+
+  # messaging provider callbacks (05 §11.4): the connection's callback credentials authenticate them
+  defp route(%{path_info: ["api", "v1", "messaging", "callbacks", provider, id]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> MessagingCallbacks.call(conn, provider, id) end)
 
   # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
   defp route(%{path_info: ["api", "v1", top | _] = path} = conn, roles)

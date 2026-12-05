@@ -29,6 +29,7 @@ defmodule KetWeb do
       Ket.Keys,
       Ket.Maintenance,
       Ket.MCP,
+      Ket.Messaging,
       Ket.OAuth,
       Ket.Ops,
       Ket.Otel,
