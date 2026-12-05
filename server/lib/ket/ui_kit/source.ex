@@ -1,0 +1,372 @@
+defmodule Ket.UiKit.Source do
+  @moduledoc """
+  UI Kit items in the project repo (19 §4.1–§4.2): `ui/<kind>/<name>/` directories and `templates/<key>/email.tsx`
+  React emails, read from git commits.
+
+  - `scan/2`: the items of a commit (`%{path => %{kind, name, sha, type}}`) and the misplaced entries under `ui/`.
+  - `ensure/4`: the `Ket.UiKit.Version` of an item at a commit, validated by `Ket.UiKit.Manifest` and inserted on
+    first sight; keyed by the item's tree id plus the trees of the components and kit it imports (transitively),
+    so identical trees across branches and envs share one version.
+  - `check_tree/3`: a `Ket.Scripts.GitDeploy` tree check run on every pushed branch (env branches and free ones):
+    the first error of the first broken item refuses the ref update (`ui invalid: <file>:<line>: <message>`).
+  - `deploy_gate/4`: a GitDeploy deploy gate: on an env whose `require_approval` lists `ui:deploy` or
+    `scripts:deploy`, or for a pusher without `ui:deploy`, a push that changes UI items becomes a deploy request.
+  - `deployed/2`: a GitDeploy deploy hook: when `refs/ket/deployed/<env>` moves, the env's `ui_env_versions` become
+    the items of that commit.
+  """
+  import Ecto.Query, only: [from: 2]
+
+  alias Ket.{Authz, Git, Repo}
+  alias Ket.Git.{Object, Store}
+  alias Ket.UiKit.{EnvVersion, Item, Manifest, Version}
+
+  @slug ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/
+  @web_kinds Manifest.kinds() -- ["email"]
+  # reading stops past these (the manifest check reports the item limits)
+  @max_read_files 201
+  @max_read_bytes 8 * 1024 * 1024
+  @max_depth 8
+
+  @type item :: %{kind: String.t(), name: String.t(), sha: binary(), type: :tree | :blob}
+
+  @doc "The root tree of `commit`."
+  @spec root(String.t(), binary()) :: {:ok, binary()} | :error
+  def root(pid, commit) do
+    with {:ok, :commit, body} <- Store.body(pid, commit),
+         {:ok, c} <- Object.parse_commit(body) do
+      {:ok, c.tree}
+    else
+      _ -> :error
+    end
+  end
+
+  @doc """
+  The items of `commit`: `{items, problems}`, `problems` being `[{path, message}]` for unknown kind directories
+  and badly named items under `ui/`.
+  """
+  @spec scan(String.t(), binary() | nil) :: {%{String.t() => item()}, [{String.t(), String.t()}]}
+  def scan(_pid, nil), do: {%{}, []}
+
+  def scan(pid, commit) do
+    case root(pid, commit) do
+      {:ok, root} ->
+        top = entries(pid, root)
+        {ui, problems} = ui_items(pid, tree_of(top, "ui"))
+        {Map.merge(ui, emails(pid, tree_of(top, "templates"))), problems}
+
+      :error ->
+        {%{}, []}
+    end
+  end
+
+  defp ui_items(_pid, nil), do: {%{}, []}
+
+  defp ui_items(pid, ui) do
+    Enum.reduce(entries(pid, ui), {%{}, []}, fn
+      {"40000", kind, ksha}, acc when kind in @web_kinds ->
+        Enum.reduce(entries(pid, ksha), acc, &ui_item(kind, &1, &2))
+
+      {"40000", kind, _}, {items, problems} ->
+        {items,
+         [{"ui/#{kind}", "unknown kind #{kind} (#{Enum.join(@web_kinds, ", ")})"} | problems]}
+
+      _file, acc ->
+        acc
+    end)
+  end
+
+  defp ui_item(kind, {"40000", name, sha}, {items, problems}) do
+    path = "ui/#{kind}/#{name}"
+
+    if Regex.match?(@slug, name),
+      do: {Map.put(items, path, %{kind: kind, name: name, sha: sha, type: :tree}), problems},
+      else:
+        {items,
+         [{path, "an item is named like a slug (lowercase letters, digits, - and _)"} | problems]}
+  end
+
+  defp ui_item(_kind, _file, acc), do: acc
+
+  defp emails(_pid, nil), do: %{}
+
+  defp emails(pid, templates) do
+    for {"40000", key, ksha} <- entries(pid, templates),
+        {mode, "email.tsx", sha} <- entries(pid, ksha),
+        mode != "40000",
+        into: %{},
+        do: {"templates/#{key}/email.tsx", %{kind: "email", name: key, sha: sha, type: :blob}}
+  end
+
+  defp tree_of(entries, name) do
+    Enum.find_value(entries, fn
+      {"40000", ^name, sha} -> sha
+      _ -> nil
+    end)
+  end
+
+  defp entries(pid, tree) do
+    with {:ok, :tree, body} <- Store.body(pid, tree),
+         {:ok, es} <- Object.parse_tree(body) do
+      es
+    else
+      _ -> []
+    end
+  end
+
+  @doc "The files of `item`: `%{relative path => {blob sha hex, bytes}}` (emails: `email.tsx`)."
+  @spec files(String.t(), item()) :: %{String.t() => {String.t(), binary()}}
+  def files(pid, %{type: :blob, sha: sha}) do
+    case Store.body(pid, sha) do
+      {:ok, :blob, body} -> %{"email.tsx" => {Object.hex(sha), body}}
+      _ -> %{}
+    end
+  end
+
+  def files(pid, %{type: :tree, sha: sha}) do
+    blobs = walk(pid, sha, "", 0, [])
+    bodies = Store.bodies(pid, Enum.map(blobs, &elem(&1, 1)))
+
+    {files, _} =
+      Enum.reduce(blobs, {%{}, 0}, fn {path, sha}, {acc, total} ->
+        case bodies[sha] do
+          {:blob, body} when total + byte_size(body) <= @max_read_bytes ->
+            {Map.put(acc, path, {Object.hex(sha), body}), total + byte_size(body)}
+
+          _ ->
+            {acc, total}
+        end
+      end)
+
+    files
+  end
+
+  # [{relative path, blob sha}], at most @max_read_files
+  defp walk(_pid, _tree, _prefix, depth, acc) when depth > @max_depth, do: acc
+
+  defp walk(pid, tree, prefix, depth, acc) do
+    Enum.reduce(entries(pid, tree), acc, fn
+      _, acc when length(acc) >= @max_read_files -> acc
+      {"40000", name, sha}, acc -> walk(pid, sha, prefix <> name <> "/", depth + 1, acc)
+      {"160000", _, _}, acc -> acc
+      {_mode, name, sha}, acc -> [{prefix <> name, sha} | acc]
+    end)
+  end
+
+  # --- versions ----------------------------------------------------------------------------------------------
+
+  @doc """
+  The version of item `path` (in `items`, the scan of `commit`): found by its key or validated and inserted.
+  `{:ok, item_row, version}` or `{:error, diagnostics}`. Runs in the caller's transaction.
+  """
+  @spec ensure(String.t(), binary(), String.t(), map()) ::
+          {:ok, Item.t(), Version.t()} | {:error, [map()]}
+  def ensure(pid, commit, path, items) do
+    it = Map.fetch!(items, path)
+    key = key(pid, it, items)
+    row = item_row(pid, path, it.kind)
+
+    case Repo.get_by(Version, item_id: row.id, tree_sha: key) do
+      %Version{} = v -> {:ok, row, v}
+      nil -> validate(pid, commit, row, it, items, key)
+    end
+  end
+
+  defp validate(pid, commit, row, it, items, key) do
+    files = files(pid, it)
+    ctx = %{components: names(items, "component"), kits: kits(items)}
+
+    case Manifest.check(it.kind, row.path, Map.new(files, fn {p, {_, b}} -> {p, b} end), ctx) do
+      {:ok, out, warnings} ->
+        listing =
+          files
+          |> Enum.sort()
+          |> Enum.map(fn {p, {sha, b}} -> %{"path" => p, "sha" => sha, "bytes" => byte_size(b)} end)
+
+        row = retitle(row, out["manifest"]["title"])
+
+        attrs = %{
+          id: Ket.ID.generate("uiv"),
+          item_id: row.id,
+          tree_sha: key,
+          commit_sha: Object.hex(commit),
+          status: "ready",
+          runtime: Manifest.runtime(it.kind, out["manifest"]),
+          output: Map.put(out, "files", listing),
+          diagnostics: warnings,
+          inserted_at: DateTime.utc_now()
+        }
+
+        Repo.insert(struct(Version, attrs), on_conflict: :nothing, conflict_target: [:item_id, :tree_sha])
+        {:ok, row, Repo.get_by!(Version, item_id: row.id, tree_sha: key)}
+
+      {:error, diags} ->
+        {:error, diags}
+    end
+  end
+
+  defp names(items, kind), do: for({_, %{kind: ^kind, name: n}} <- items, into: MapSet.new(), do: n)
+  defp kits(items), do: for({p, %{kind: "survey_kit"}} <- items, into: MapSet.new(), do: p)
+
+  defp item_row(pid, path, kind) do
+    case Repo.get_by(Item, project_id: pid, path: path) do
+      %Item{} = i ->
+        i
+
+      nil ->
+        now = DateTime.utc_now()
+
+        Repo.insert(
+          %Item{project_id: pid, path: path, kind: kind, inserted_at: now, updated_at: now},
+          on_conflict: :nothing,
+          conflict_target: [:project_id, :path]
+        )
+
+        Repo.get_by!(Item, project_id: pid, path: path)
+    end
+  end
+
+  defp retitle(%Item{title: t} = row, t), do: row
+  defp retitle(row, nil), do: row
+
+  defp retitle(row, title),
+    do: row |> Ecto.Changeset.change(title: title) |> Repo.update!()
+
+  @doc """
+  The version key of `it` in `items`: its tree id, or a sha1 over it and the ids of the components and kit it
+  imports (transitively) when it has any.
+  """
+  @spec key(String.t(), item(), map()) :: String.t()
+  def key(pid, it, items) do
+    case it |> deps(pid, items) |> Enum.sort() do
+      [] ->
+        Object.hex(it.sha)
+
+      deps ->
+        text = Enum.map_join(deps, "\n", fn p -> p <> ":" <> dep_sha(items, p) end)
+        Base.encode16(:crypto.hash(:sha, Object.hex(it.sha) <> "\n" <> text), case: :lower)
+    end
+  end
+
+  defp dep_sha(items, p) do
+    case items[p] do
+      %{sha: s} -> Object.hex(s)
+      nil -> "missing"
+    end
+  end
+
+  defp deps(it, pid, items), do: closure(pid, items, refs(pid, it), MapSet.new())
+
+  defp closure(_pid, _items, [], seen), do: MapSet.to_list(seen)
+
+  defp closure(pid, items, [p | rest], seen) do
+    if MapSet.member?(seen, p) do
+      closure(pid, items, rest, seen)
+    else
+      more = if it = items[p], do: refs(pid, it), else: []
+      closure(pid, items, more ++ rest, MapSet.put(seen, p))
+    end
+  end
+
+  @ui_import ~r/["']@ui\/([a-z0-9][a-z0-9_-]{0,63})/
+  @kit_ref ~r/"kit"\s*:\s*"(ui\/survey_kit\/[a-z0-9][a-z0-9_-]{0,63})"/
+
+  # the component and kit paths an item's files name, cached per tree id
+  defp refs(pid, it) do
+    Git.cached({:ui_refs, pid, it.sha}, fn ->
+      pid
+      |> files(it)
+      |> Enum.flat_map(fn {p, {_, body}} ->
+        comps = for [_, n] <- Regex.scan(@ui_import, body), do: "ui/component/" <> n
+        kit = if p == "ui.json", do: for([_, k] <- Regex.scan(@kit_ref, body), do: k), else: []
+        comps ++ kit
+      end)
+      |> Enum.uniq()
+    end)
+  end
+
+  @doc "Validates every item of `commit` (versions made as a side effect): `{:ok, %{path => {item, version}}}`."
+  @spec validate_commit(String.t(), binary()) :: {:ok, map()} | {:error, String.t()}
+  def validate_commit(pid, commit) do
+    case scan(pid, commit) do
+      {_items, [{path, msg} | _]} ->
+        {:error, "#{path}: #{msg}"}
+
+      {items, []} ->
+        items
+        |> Map.keys()
+        |> Enum.sort()
+        |> Enum.reduce_while({:ok, %{}}, fn path, {:ok, acc} ->
+          case ensure(pid, commit, path, items) do
+            {:ok, row, v} -> {:cont, {:ok, Map.put(acc, path, {row, v})}}
+            {:error, [d | _]} -> {:halt, {:error, first(d)}}
+          end
+        end)
+    end
+  end
+
+  @doc "`<file>:<line>: <message>` of a diagnostic."
+  def first(d), do: "#{d["file"]}:#{d["line"]}: #{d["message"]}"
+
+  # --- Ket.Scripts.GitDeploy plug-ins ------------------------------------------------------------------------
+
+  @doc "GitDeploy tree check: `:ok` or `{:ng, \"ui invalid: <file>:<line>: <first error>\"}`."
+  @spec check_tree(String.t(), map() | nil, binary()) :: :ok | {:ng, String.t()}
+  def check_tree(pid, _env, commit) do
+    case validate_commit(pid, commit) do
+      {:ok, _} -> :ok
+      {:error, msg} -> {:ng, "ui invalid: " <> msg}
+    end
+  end
+
+  @doc """
+  GitDeploy deploy gate: `{:request, why}` when the push to `env` changes UI items (`from` the deployed commit,
+  `to` the new one) and the env is protected or the pusher lacks `ui:deploy`; nil otherwise.
+  """
+  @spec deploy_gate(map(), map(), binary() | nil, binary()) :: {:request, String.t()} | nil
+  def deploy_gate(ctx, env, from, to) do
+    pid = ctx.project.id
+
+    cond do
+      shas(pid, from) == shas(pid, to) ->
+        nil
+
+      protected?(env) ->
+        {:request, "#{env.slug} requires approval for UI changes"}
+
+      not Authz.can?(ctx.actor, "ui:deploy", Git.resource(ctx.project, env.id)) ->
+        {:request, "the pusher lacks ui:deploy on #{env.slug}"}
+
+      true ->
+        nil
+    end
+  end
+
+  defp shas(pid, commit) do
+    {items, _} = scan(pid, commit)
+    Map.new(items, fn {p, i} -> {p, i.sha} end)
+  end
+
+  @doc "Whether UI changes to `env` wait for approval (`ui:deploy` or `scripts:deploy` in `require_approval`)."
+  def protected?(%{settings: %{} = st}),
+    do: Enum.any?(List.wrap(st["require_approval"]), &(&1 in ["ui:deploy", "scripts:deploy"]))
+
+  def protected?(_), do: false
+
+  @doc "GitDeploy deploy hook: the env's `ui_env_versions` become the valid items of its deployed `commit`."
+  @spec deployed(map(), binary()) :: :ok
+  def deployed(env, commit) do
+    pid = env.project_id
+    {items, _} = scan(pid, commit)
+    hex = Object.hex(commit)
+    now = DateTime.utc_now()
+
+    rows =
+      for path <- Enum.sort(Map.keys(items)),
+          {:ok, row, v} <- [ensure(pid, commit, path, items)],
+          do: %{env_id: env.id, item_id: row.id, version_id: v.id, commit_sha: hex, updated_at: now}
+
+    Repo.delete_all(from(e in EnvVersion, where: e.env_id == ^env.id))
+    if rows != [], do: Repo.insert_all(EnvVersion, rows)
+    :ok
+  end
+end

@@ -34,7 +34,7 @@ defmodule Ket.Authz do
   # `integrations` (12 §2.4); later plans register theirs with their Ops
   @resources ~w(analytics insights cohorts sql events users computed crashes feedback surveys flags experiments scripts
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
-    agent mcp projects keys artifacts issues releases dsr integrations backups)
+    agent mcp projects keys artifacts issues releases dsr integrations backups ui)
   @actions ~w(read write delete deploy admin)
   # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19); `dashboards:share`: public links and
   # embeds (08 §2.14)
@@ -247,6 +247,9 @@ defmodule Ket.Authz do
   def role_grants?(role, "mcp:connect") when role in @roles, do: true
   def role_grants?("project_admin", perm), do: not org_only?(perm)
 
+  # 19 §14: UI Kit bindings and UI deploys are project_admin's (developers read and write UI items)
+  def role_grants?("developer", "ui:deploy"), do: false
+
   def role_grants?("developer", perm),
     do: plain_action(perm) in ~w(read write deploy) and not restricted?(perm)
 
@@ -292,7 +295,7 @@ defmodule Ket.Authz do
       end
   end
 
-  defp implied(r, "deploy") when r in ["scripts", "flags"], do: ~w(deploy write read)
+  defp implied(r, "deploy") when r in ["scripts", "flags", "ui"], do: ~w(deploy write read)
 
   defp implied(r, admin) when admin in ["admin", "*"] do
     ~w(admin delete write read deploy) ++

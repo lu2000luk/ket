@@ -311,7 +311,10 @@ defmodule Ket.Messaging.Templates.RepoSource do
   Validates every repo template of project `pid` at `commit` (versions are made as a side effect). `:ok` or
   `{:ng, "template invalid: <path>: <first error>"}`.
   """
-  @spec check_tree(String.t(), map(), binary()) :: :ok | {:ng, String.t()}
+  @spec check_tree(String.t(), map() | nil, binary()) :: :ok | {:ng, String.t()}
+  # free branches (env nil) are not checked: templates send from env deploys only
+  def check_tree(_pid, nil, _commit), do: :ok
+
   def check_tree(pid, _env, commit) do
     from(t in Template,
       where: t.project_id == ^pid and t.source == "repo" and is_nil(t.deleted_at)
