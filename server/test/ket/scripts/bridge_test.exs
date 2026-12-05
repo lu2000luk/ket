@@ -427,7 +427,7 @@ defmodule Ket.Scripts.BridgeTest do
     inv =
       invocation(
         capabilities:
-          ~w(kv:write users:write events:write connectors:write computed:write jobs:write ai:write flags:write offers:write messaging:write)
+          ~w(kv:write users:write events:write connectors:write computed:write jobs:write ai:write flags:write offers:write messaging:send)
       )
 
     for name <-
@@ -1704,7 +1704,7 @@ defmodule Ket.Scripts.BridgeTest do
 
   describe "grants" do
     test "the approved manifest narrows the coarse permission on every call", %{sock: sock} do
-      caps = ~w(events:write flags:write ai:write jobs:write offers:write messaging:write)
+      caps = ~w(events:write flags:write ai:write jobs:write offers:write messaging:send)
 
       inv =
         invocation(
@@ -1721,14 +1721,14 @@ defmodule Ket.Scripts.BridgeTest do
       assert {403, _, %{"details" => %{"capability" => "flags: write"}}} =
                op(sock, inv, "flags.set_state", %{})
 
-      # ai: decide only; jobs/offers/journeys not granted at all
+      # ai: decide only; jobs/offers/journeys/messaging not granted at all
       assert {403, _, %{"details" => %{"capability" => "ai: complete"}}} =
                op(sock, inv, "ai.complete", %{})
 
       # past the grant check: smartDecide itself (#76) refuses the empty input
       assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "ai.smart_decide", %{})
 
-      for name <- ~w(jobs.enqueue offers.grant journeys.enroll),
+      for name <- ~w(jobs.enqueue offers.grant journeys.enroll messages.send),
           do: assert({403, _, %{"code" => "forbidden_capability"}} = op(sock, inv, name, %{}))
 
       # without grants in the context only the coarse permission applies
