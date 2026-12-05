@@ -29,7 +29,8 @@ defmodule Ket.Compliance.DSR.Registry do
     Stores.Otel,
     Ket.Feedback.DSRStore,
     Ket.AI.DSRStore,
-    Ket.Revenue.DSRStore
+    Ket.Revenue.DSRStore,
+    Ket.Messaging.Sync.DSRStore
   ]
 
   @doc "The registered store modules (`config :ket, Ket.Compliance.DSR, stores:` replaces them in tests)."
