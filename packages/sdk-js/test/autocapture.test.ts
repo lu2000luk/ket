@@ -93,6 +93,13 @@ describe("pageviews", () => {
     off();
   });
 
+  test("a referral share link's ket_ref is the set-once $referred_by", () => {
+    history.replaceState(null, "", "http://localhost:3000/signup?ket_ref=7kq2m9xa");
+    const { calls, off } = install({ pageviews: true });
+    expect(calls[0]?.opts?.setOnce?.$referred_by).toBe("7KQ2M9XA");
+    off();
+  });
+
   test("SPA navigation: pushState, replaceState and popstate each leave, then view", () => {
     fake();
     const { calls, off } = install({ pageviews: true });
