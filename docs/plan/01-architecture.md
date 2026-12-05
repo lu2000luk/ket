@@ -1272,6 +1272,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_VALKEY_URL` | — | optional |
 | `KET_AI_RESP_CACHE_MB` | 256 | AI exact-match response cache (L1) size per node (04 §8.7) |
 | `KET_CLUSTER_STRATEGY` / `KET_CLUSTER_QUERY` / `KET_ERLANG_COOKIE` | `none` (`railway` when Railway is detected and the backends allow several nodes) | `gossip`, `k8s_dns`, `epmd`, `railway` (27 §12); on Railway an unset cookie is derived from `KET_SECRET_KEY_BASE` |
+| `KET_SETUP_TOKEN` / `KET_RAILWAY_TEMPLATE` | — / — | a preset one-time setup token, valid until the first admin exists (the Railway template generates it; 27 §28.5); the Railway template and revision an install was deployed from (27 §28.7) |
 | `KET_DIST_PORT` | — (OTP default range); 9100 with the `railway` strategy | fixed Erlang distribution listen port (27 §12.3) |
 | `KET_RAILWAY` / `KET_RAILWAY_TOKEN` / `KET_RAILWAY_API_URL` | `auto` / — / `https://backboard.railway.com/graphql/v2` | Railway detection (`off` disables it), bootstrap token stored as the instance connection on first boot (env or `KET_SECRETS_DIR`), the Railway GraphQL endpoint (27 §4, §5, §21) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |

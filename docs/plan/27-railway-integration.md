@@ -1,6 +1,6 @@
 # 27 — Railway integration
 
-Status: v1 plan · 2026-12-05. Owner ruling R-46 (10-decisions Part 2). Roadmap **Milestone I** (09, #563–#577). This file is binding for running Ket on Railway: detecting Railway, the guided connect flow and its token, Railway service and replica metrics stored as KRM metrics, edge data on Ket's request traces, automatic BEAM clustering over Railway private networking, multi-region role placement, scaling Ket from its own instance settings, and the per-replica view on the Nodes page and in request traces. It extends plan 26 (KRM): Railway metrics use the KRM monitors, tables, rollups, alerts, query APIs, live boards and Nodes page as they are. Where it disagrees with 01 §7.1 ("one region per install") or 26 §9.1 (monitor states and sources), this file wins for Railway; those sections stay valid for everything else.
+Status: v1 plan · 2026-12-05. Owner ruling R-46 (10-decisions Part 2). Roadmap **Milestone I** (09, #563–#577). This file is binding for running Ket on Railway: detecting Railway, the guided connect flow and its token, Railway service and replica metrics stored as KRM metrics, edge data on Ket's request traces, automatic BEAM clustering over Railway private networking, multi-region role placement, scaling Ket from its own instance settings, the per-replica view on the Nodes page and in request traces, and the Railway template (§28, built later as roadmap row #578). It extends plan 26 (KRM): Railway metrics use the KRM monitors, tables, rollups, alerts, query APIs, live boards and Nodes page as they are. Where it disagrees with 01 §7.1 ("one region per install") or 26 §9.1 (monitor states and sources), this file wins for Railway; those sections stay valid for everything else.
 
 Why a new file: plan 26 measures machines through an agent Ket ships. On Railway the platform already measures every service and replica, its edge already sees every request before Ket does, and its API can change how many replicas run and where. None of that needs an agent, but all of it needs a GraphQL client, a token model, a rate-limit budget, cluster discovery that fits Railway's network, and a way to change Ket's own deployment safely.
 
@@ -23,7 +23,7 @@ Goals
 
 Non-goals
 
-- No Railway template or deploy button (not chosen by the owner; listed in §16 for a later ruling).
+- The Railway template and deploy button are not built in Milestone I: the owner added them as a Later row (#578), designed in §28.
 - No other hosting platforms in R-46. The columns and integration capabilities are named generically (`edge_*`, `platform_*`) so a later ruling can add Fly.io, Render or Kubernetes without a migration of their names.
 - No changes to services Ket was not asked to touch: Ket reads every tracked service, and writes (scale, limits, settings) only to Ket's own service unless the admin turns on writes for another tracked service (§16 idea 8).
 - No live Railway account in tests: a fake Railway GraphQL server and fixtures only (§25). No benchmarks run by agents (owner rule).
@@ -124,6 +124,7 @@ Non-goals
   - `KET_CLUSTER_STRATEGY` unset: the effective strategy is `railway` when the backends allow more than one node, else `none` with a dashboard warning (§12.1).
   - `KET_TRUSTED_PROXIES` gains the `railway` preset (§9.1).
   - `KET_TELEMETRY_OTLP_ENDPOINT` unset and Railway tracing on: Ket's own traces (#125) go to Railway's receiver (§16 idea 4).
+  - The public listener also answers `/_health/live` and `/_health/ready` (status only, no details), because Railway's healthcheck can only reach the service port; the admin port keeps the detailed answers.
 - `Ket.Railway.Env` is read-only and works without a token; everything that calls the API needs the connection (§5).
 - **`railway.status`** (Op) returns the detection struct, the adaptations, the effective cluster strategy and its peers, the connection state and the preflight list of §14.2. The instance health page and `ket doctor` show the same (§16 idea 13).
 
@@ -388,7 +389,7 @@ Each is **included by default** (owner rule: features default yes) unless marked
 2. **Usage and cost.** `estimatedUsage` and `usage` per project (and workspace with a bearer token) hourly into `railway.cost.estimated` and `railway.usage.*` series on the service monitors and a project monitor; a cost card on the Railway page; the `railway.cost` alert metric ("estimated month > $X"). Included.
 3. **Railway logs import.** Deploy logs (and optionally build logs) of tracked services into `otel_logs` with `source = 'railway'` and the replica labels, through `deploymentLogs` paging or the `environmentLogs` subscription **[verify]**; off by default per service (volume), one toggle. Logs pass the env's PII policy at ingest. Included (off by default).
 4. **Ket's own telemetry to Railway.** When Railway tracing is on, Ket's own traces (#125) default to Railway's OTLP receiver (§4), and an `otlp` integration preset "Railway tracing" exports kept request traces there (#401 path) so Railway's trace view shows Ket's spans. Traces only (the receiver accepts no logs or metrics). Included.
-5. **Recommended settings.** `railway_settings.check` compares Ket's service with the recommended values (healthcheck path `/readyz` **[verify Ket's public readiness path]**, `drainingSeconds` ≥ 30, `overlapSeconds` ≥ 20, `restartPolicyType` `ALWAYS`, `sleepApplication` off, no volume when replicas > 1, tracing on); `railway_settings.apply_recommended` applies the chosen ones in one `serviceInstanceUpdate`. Included.
+5. **Recommended settings.** `railway_settings.check` compares Ket's service with the recommended values (healthcheck path `/_health/ready` on the public port (§4), `drainingSeconds` ≥ 30, `overlapSeconds` ≥ 20, `restartPolicyType` `ALWAYS`, `sleepApplication` off, no volume when replicas > 1, tracing on); `railway_settings.apply_recommended` applies the chosen ones in one `serviceInstanceUpdate`. Included.
 6. **Vertical limits.** `railway_limits.update {vcpus, memory_gb}` through `serviceInstanceLimitsUpdate` **[schema]**, with the replica and plan limits shown. Included.
 7. **Horizontal autoscaling by Ket.** Railway autoscales vertically only; Ket adds rules on any KRM or Railway metric (`railway_autoscale.*`): `{metric query, scale_out_above, scale_in_below, for_s, min, max, step, cooldown_s ≥ 300, regions}` and time schedules ("4 replicas 08:00–20:00 Europe/Rome, else 2"), evaluated by the alert engine's minute loop, applied through §14 with the same preflight, never below 1 or above the plan maximum, every action an `rsc_` row and an audit entry. Off by default. Included.
 8. **Scaling other tracked services.** The same Scale view for any tracked service when the install has `allow_writes` for it (`integrations:admin`), e.g. the customer's app. Included (writes off per service by default).
@@ -398,7 +399,7 @@ Each is **included by default** (owner rule: features default yes) unless marked
 12. **Sign in with Railway.** The connect flow offers OAuth when the admin registers a Railway OAuth app (client id and secret in the vault; redirect `KET_PUBLIC_URL` + `/oauth/railway/callback`) **[verify the scopes for metrics, logs and service updates]**. Included (shown only when configured).
 13. **`ket doctor` and the cluster troubleshooter.** `ket doctor` gains Railway checks (detection, private DNS answer, peers reachable on the distribution port, cookie agreement, single-node backends with replicas). The Railway page's cluster panel shows, for a replica that does not join, the last DNS answer and connection error, and Railway's `dnsQueryLogs` and `networkFlowLogs` for that replica **[schema]** when the token can read them. Included.
 14. **Railway services in the agent.** The dashboard agent and MCP get the Railway Ops with the usual exposure, so "why did replica 3 restart" reads deployments, instance statuses and metrics. Included (no new code beyond the Ops).
-15. **Railway template and deploy button.** A template that deploys Ket with Postgres and ClickHouse and a "Deploy on Railway" button in the README. **Not included**: the owner did not choose it in R-46; listed for a later ruling.
+15. **Railway template and deploy button.** Owner addition: designed in §28, built later (#578).
 16. **Other platforms** (Fly.io, Render, Kubernetes APIs) on the same `platform_*` capabilities and `edge_*` columns. **Not included**: each needs its own research and ruling.
 
 ## 17. Ops
@@ -566,7 +567,103 @@ Metrics are read through `utils.metrics` (26 §15.2) with the Railway names and 
 - `docs/guides/self-hosting/railway.md`: deploying Ket on Railway (services, variables, Postgres and ClickHouse services, ports, the healthcheck), the connect flow and token kinds, tracked services and metrics, edge data on request traces and Railway tracing, clustering (how it works, the troubleshooter, the cookie), multi-region and region roles, scaling and autoscaling, recommended settings, limits and rate budgets, what the preview APIs mean.
 - `docs/guides/requests.md` (13) gains the Edge section; `docs/guides/krm/` gains "Platform monitors (Railway)"; `docs/guides/alerts.md` gains the Railway metrics; script reference pages for `utils.railway` and the hook families (generated with #121).
 
-## 28. Open defaults
+## 28. Railway template (owner addition, 2026-12-05; roadmap Later #578)
+
+The owner added a one-click Railway template for Ket and its dependencies, built later (row #578 in `## Later`, not in Milestone I) but designed here so the I rows leave room for it. It has to be good: the owner plans to earn from Railway's template kickbacks on the usage of everyone who deploys it. Everything else in this plan works without the template; the template makes it one click.
+
+### 28.1 The kickback program (facts as of 2026-12-05)
+
+- **Rate.** The docs say templates earn **15 %** of the usage cost of the template's services, plus a **10 % support bonus (25 % total)** for creators who answer questions in their Template Queue; with no questions asked, the full 25 % is paid ([kickbacks](https://docs.railway.com/templates/kickbacks), [blog 2025-12-05](https://blog.railway.com/p/1M-paid-to-developers-who-built-railway-templates)). The marketing page still says a flat 25 % with "no limits, no minimum payout threshold" ([open source kickback](https://railway.com/open-source-kickback)) **[verify which rate applies when #578 is built]**. History: 25 % in credits from 2023-04-07 ([changelog](https://railway.com/changelog/2023-04-07-templates-kickback)), cash from 2024-06-07 ([changelog](https://railway.com/changelog/2024-06-07-cash-template-payouts)), a 50 % promotion for the first $1M of payouts from 2025-03-07 ([blog](https://blog.railway.com/p/1M-open-source-kickbacks)), then 15 % + 10 %.
+- **Base.** "Proportional resource usage cost of your template services" ([kickbacks](https://docs.railway.com/templates/kickbacks)): every service the template creates counts, so a template that ships Ket with its databases earns on the databases too. Whether usage covered by a plan's included credit counts, and whether Buckets count (free during their preview), is **[verify]**.
+- **Eligibility.** Published templates only (private and unpublished ones earn nothing), following the Fair Use Policy and Terms, and original work (copies of other marketplace templates can be removed); by publishing, the creator states the template is tested and will be maintained, which includes answering deployers' questions ([publish and share](https://docs.railway.com/templates/publish-and-share)). No response-time rule is published; the Metrics tab shows "Support Health" (share of questions answered) and bonus eligibility ([metrics](https://docs.railway.com/templates/metrics)).
+- **Partner program.** Open-source or open-core software owners can become technology partners: verified badge, featured placement, listed as maintainer, and commission on **all** templates using their technology, including ones others made ([partners](https://docs.railway.com/templates/partners)) **[verify the commission rate and whether it reduces third-party creators' shares]**. Ket is AGPL-3.0, so the owner can apply.
+- **Payout.** Railway credits by default; cash through Stripe Connect in $100–$10,000 withdrawals, not available in Brazil, China or Russia ([kickbacks](https://docs.railway.com/templates/kickbacks)).
+- **Referrals** are a separate program: 15 % of a referred user's invoices for 12 months ([affiliate program](https://railway.com/affiliate-program)); a template link cannot also carry a referral code according to a forum moderator ([forum](https://station.railway.com/billing/template-kickback-referral-e3076abd)) **[verify]**.
+- **Ranking signals** visible in the API: deployment count, active projects, a health score from recent successful and failed deploys ([changelog 2024-02-02](https://railway.com/changelog/2024-02-02-template-health)) and the verified flag; the ranking formula is not published **[verify]**. Live template limits grow with workspace age and with other workspaces deploying the creator's templates ([publish and share](https://docs.railway.com/templates/publish-and-share)).
+
+What follows from this: earnings grow with deploys that **succeed and stay running**, so the design spends its effort on a first deploy that cannot fail, a setup that needs no logs or shell, updates that do not break running installs, an answered Template Queue, and a listing that sells honestly.
+
+### 28.2 Two templates
+
+| Template | Services | For |
+|---|---|---|
+| **Ket** (main) | Ket, Postgres, ClickHouse, Bucket | production; scales to replicas and regions with no changes (§14); the most usage and so the most kickback |
+| **Ket Lite** | Ket alone with DuckDB, SQLite on a volume | trying Ket, small sites; cheapest; single node (DuckDB and SQLite refuse replicas, 11) |
+
+- Ket Lite has an in-app **"Move to Postgres and ClickHouse"** action (with the Railway connection): it creates the two services and a Bucket in the same project with the main template's settings (`templateDeployV2` of the main template into the existing project **[verify that a deploy into an existing project can pick services]**, else `serviceCreate` + variables), runs `ket migrate` (11 §10: SQLite → Postgres, DuckDB → ClickHouse, objects to the Bucket) under the write freeze, switches Ket's variables and removes the volume after verification. The migrated stack keeps earning under the Lite template's services that remain and the new services' template **[verify how Railway attributes usage of services added later]**.
+- Both templates are published from the owner's workspace with the official name "Ket"; the main one is the one the README button and the docs link.
+
+### 28.3 Services of the main template
+
+| Service | Source | Storage | Networking | Deploy settings |
+|---|---|---|---|---|
+| **Ket** | image `ghcr.io/<org>/ket:1` (major tag), image auto-updates within major 1 (§28.7) | **no volume**: state lives in Postgres, ClickHouse and the Bucket; the WAL and caches are on ephemeral disk, drained on SIGTERM (§12.4) | public domain on port 8080; private `ket.railway.internal` | `preDeployCommand` `ket schema migrate` (migrations once per deploy, before the new replicas take traffic; `KET_AUTO_MIGRATE=false`) **[verify the command name against 11 §9]**; healthcheck `/_health/ready` on the public port (§4), timeout 300 s; `restartPolicyType` `ALWAYS`; `numReplicas` 1; draining 30 s; overlap 20 s |
+| **Postgres** | Railway's official Postgres service as in its own template (`ghcr.io/railwayapp-templates/postgres-ssl:18`, its variables, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=60`) | volume at `/var/lib/postgresql/data` | private only (no TCP proxy) | Railway's defaults; the user may later convert it with Railway's Postgres HA (`haTemplateCode: postgres-ha`, [high availability](https://docs.railway.com/templates/high-availability)) |
+| **ClickHouse** | image `ghcr.io/<org>/ket-clickhouse:25.8` built by Ket's release workflow: the official `clickhouse/clickhouse-server` at the version Ket is tested with (25.8.33.6 today) plus `config.d/railway.xml` (listen on `::` and `0.0.0.0` for IPv6-only private networks, memory ratio and cache sizes for small containers, logs to stdout, TTLs on `system.*_log` tables) and `users.d` turning on access management for the `ket` user (Ket creates per-env users and row policies, 01 §6) | volume at `/var/lib/clickhouse` | private only | healthcheck `/ping` on 8123; draining 60 s; image auto-updates patch-only within the tested minor |
+| **Bucket** | Railway Bucket `ket-objects` ([buckets in templates](https://railway.com/changelog/2025-11-07-notifications)) | object storage (crash attachments, symbol files, exports, replay, backups staging) | Railway wires its S3 credentials as variables | Buckets are Priority Boarding on Hobby and Pro, not on Free **[verify availability when #578 is built]**; when they are not available, the template gives Ket a volume at `/var/lib/ket` instead and the Scale preflight (§14.2) offers "Prepare for replicas": create a Bucket through `bucketCreate` **[schema]** and move objects |
+
+Ket Lite: one Ket service from the same image with a volume at `/var/lib/ket`, `KET_ANALYTICS_DB=duckdb`, `KET_APP_DB_URL=file:/var/lib/ket/app.db`, `KET_STORAGE_URL=file:///var/lib/ket/objects`, `KET_AUTO_MIGRATE=true`, same healthcheck and settings, `numReplicas` 1.
+
+### 28.4 Variables and generated secrets (Ket service, main template)
+
+Every variable carries a description shown to the deployer (Railway's best practices, [best practices](https://docs.railway.com/templates/best-practices)); secrets are generated once at deploy by `${{secret(len, alphabet)}}` ([create](https://docs.railway.com/templates/create)); service references use `${{<Service>.<VAR>}}` ([reference variables](https://docs.railway.com/variables/reference)). Nothing is required from the deployer: the template is one click.
+
+| Variable | Value | Notes |
+|---|---|---|
+| `KET_PUBLIC_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | updated by Ket's prompt when a custom domain is added (§28.5) |
+| `KET_SECRET_KEY_BASE` | `${{secret(64)}}` | cookies, token HMAC, the derived cluster cookie (§12.3) |
+| `KET_ENCRYPTION_KEYS` | `k1:${{secret(64, "0123456789abcdef")}}` | vault keyring; #578 makes `Ket.Vault` accept a 64-hex-character key next to base64 (`secret()` cannot emit canonical base64 of exactly 32 bytes) |
+| `KET_SETUP_TOKEN` | `${{secret(32)}}` | the one-time setup token (§28.5); new variable |
+| `KET_APP_DB_URL` | `${{Postgres.DATABASE_URL}}` | private network |
+| `KET_ANALYTICS_DB` | `clickhouse` | |
+| `KET_CH_URL` | `http://${{ClickHouse.RAILWAY_PRIVATE_DOMAIN}}:8123/ket` | |
+| `KET_CH_USER` / `KET_CH_PASSWORD` | `${{ClickHouse.CLICKHOUSE_USER}}` / `${{ClickHouse.CLICKHOUSE_PASSWORD}}` | ClickHouse service: `CLICKHOUSE_USER=ket`, `CLICKHOUSE_PASSWORD=${{secret(32, "a-zA-Z0-9")}}`, `CLICKHOUSE_DB=ket` |
+| `KET_STORAGE_URL` | `s3://${{Bucket.BUCKET}}?endpoint=${{Bucket.ENDPOINT}}&region=${{Bucket.REGION}}&path_style=1` with the access key variables Ket's S3 client reads | the Bucket's variable names and Ket's credential variables are **[verify]** |
+| `KET_AUTO_MIGRATE` | `false` | migrations run in `preDeployCommand` |
+| `KET_RAILWAY_TEMPLATE` | `ket@<template revision>` | marks the install as deployed from the template and its revision (§28.7); new variable |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `30` | §12.4 |
+| `KET_RAILWAY_TOKEN` | empty, optional | "Paste a Railway project token to turn on metrics, request edge data and scaling right away; you can also do it later in Ket" |
+| `KET_SMTP_URL` | empty, optional | "SMTP for invitations and alert emails; optional" |
+
+No `KET_ERLANG_COOKIE`, `KET_CLUSTER_STRATEGY` or `KET_HTTP_PORT`: Railway detection derives them (§4, §12).
+
+### 28.5 First-run setup
+
+1. **Deploy.** One click; Postgres, ClickHouse and the Bucket start; Ket's pre-deploy step waits up to 3 minutes for both databases (retry with backoff, a clear log line per wait), runs migrations and exits; the Ket replica starts and passes its healthcheck. A failed migration fails the deploy without anything half-running.
+2. **Open the domain.** Until an admin exists, every dashboard path shows "Finish setting up Ket": one field for the setup token, with the sentence "It is the `KET_SETUP_TOKEN` variable of the Ket service on Railway" and a link to that service's Variables tab (built from `RAILWAY_PROJECT_ID`, `RAILWAY_SERVICE_ID` and `RAILWAY_ENVIRONMENT_ID` **[verify the URL]**). No logs, no shell. A token from `KET_SETUP_TOKEN` is valid until setup completes (not 24 h as a logged token is, 08 §6) and never afterwards; the wizard suggests deleting the variable at the end.
+3. **The `/setup` wizard** (08) gains, on Railway: "Your stack" (Postgres, ClickHouse and object storage checks with versions), **Connect Railway** (§5.2, prefilled; skipped when `KET_RAILWAY_TOKEN` was given), optional SMTP test, the first org, project and env, and **Load demo data** (the dev seed as a release command, `ket demo seed`, so a new user sees full charts, nodes and traces at once).
+4. **Custom domain.** When requests arrive on a host other than `KET_PUBLIC_URL`'s, the Railway page offers "Use `<host>` as Ket's public URL", which writes the variable through `variableUpsert` **[schema]** and redeploys (with the connection), or shows the value to set by hand.
+
+### 28.6 Replicas
+
+The main template ships one replica. Because Ket has no volume and objects are in the Bucket, scaling from Ket (§14) passes every preflight on day one: replicas cluster by themselves (§12), regions get their roles (§13). Postgres stays one service (Railway's HA conversion is the user's choice, linked from the Scale view); ClickHouse stays one node, and the docs point to `KET_CH_CLUSTER` with Railway's ClickHouse cluster template for large installs ([clickhouse-cluster](https://railway.com/deploy/clickhouse-cluster)). Ket Lite cannot scale; its Scale view shows the "Move to Postgres and ClickHouse" action instead.
+
+### 28.7 Updates
+
+- **Ket image.** Docker-image templates do not get Railway's template update notifications (only GitHub-sourced services do, [updates](https://docs.railway.com/templates/updates)); image auto-updates do work for GHCR images by semver or same-tag digest, with maintenance windows ([image auto-updates](https://docs.railway.com/deployments/image-auto-updates)). The template presets auto-updates of minor and patch versions within major 1, in a weekly maintenance window **[verify the `source.autoUpdates` shape]**; migrations within a major are expand-only (01 §5), so an update never breaks the previous replica during the overlap. Major versions are manual: Ket shows "Ket 2 is available" with the release notes and, with the connection, an **Upgrade** button that checks for a recent backup (13), then changes the image tag through the API.
+- **ClickHouse image.** Patch-only auto-updates; a Ket release that is tested with a newer ClickHouse minor declares it, and Ket offers the bump the same way.
+- **Postgres** follows Railway's own image and upgrade guides.
+- **Template drift.** Each Ket release carries the template's expected configuration (`server/priv/railway/template/ket.json`, generated from the published template). `railway_template.check` compares the live services with it (missing or renamed variables, healthcheck, drain and overlap seconds, image tags) and `railway_template.apply` fixes the chosen items through `variableUpsert` and `serviceInstanceUpdate` with a diff and an audit row. `KET_RAILWAY_TEMPLATE` tells Ket which revision the install started from, so a release can migrate old revisions' settings. Without a connection, the check runs on the variables Ket sees and lists the manual steps.
+- **The template itself** is kept in the repo: `deploy/railway/ket/` and `deploy/railway/ket-lite/` (each: `template.json` in Railway's serialized template config shape, `README.md` overview, icons and images under `deploy/railway/assets/`). A manual workflow `railway-template.yml` (R-25, owner token as a secret) validates the config against the schema snapshot of §25, updates the template (edits stage as a reviewable diff with history and revert in Railway's editor, [changelog 2026-08-14](https://railway.com/changelog/2026-08-14-access-groups); the mutation used to update a published template is **[verify]**), publishes it (`templatePublish` **[schema]**), and runs a smoke deploy: `templateDeployV2` into a scratch project, wait for the healthcheck and the setup page, then delete the project. Run weekly by the owner, it catches a broken stack before deployers do, which also protects the health score.
+
+### 28.8 Listing quality
+
+- **Name and category:** "Ket" and "Ket Lite"; category Analytics ([categories](https://docs.railway.com/cli/templates)); short description: "Self-hosted product analytics, feature flags, AI gateway and observability in one app, on Postgres and ClickHouse."
+- **Overview** follows Railway's outline exactly ([best practices](https://docs.railway.com/templates/best-practices)): H1 "Deploy and Host Ket with Railway" with about 50 words; "About Hosting Ket"; "Common Use Cases"; "Dependencies for Ket Hosting"; "Deployment Dependencies" (links to Ket's docs and source); "Implementation Details" (the four services, what each variable does, first run, scaling and regions, updates); "Why Deploy Ket on Railway?". Ket adds a short "What it costs" section with an honest estimate per size and a FAQ built from the Template Queue's questions.
+- **Images:** a 1:1 transparent icon (SVG and 512 px PNG) for the template and the Ket service; official Postgres and ClickHouse icons on their services; the listing image a 16:9 dashboard screenshot; overview screenshots of the insights home, the Nodes page with replicas in two regions, and a request waterfall with the edge bar. All are produced by the existing Playwright screenshot pipeline from `ket demo seed` data, light and dark, so they never go stale.
+- **Best-practice checklist** (from the guide): private networking between services, a description on every variable, generated secrets, readiness healthchecks, volumes at the right mount paths, authentication on ClickHouse, a dry repo, an honest workspace name.
+- **Live demo:** a project deployed from the template, seeded with `ket demo seed`, with a read-only `viewer` login shown on the listing and a nightly reset job; linked as the template's demo project (`demoProjectId`, [publish and share](https://docs.railway.com/templates/publish-and-share)).
+- **Deploy button** in the repo README, the docs and Ket's website: `[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/ket?utm_medium=integration&utm_source=button&utm_campaign=ket)`.
+- **Support:** the Template Queue is answered within two working days (an owner target, not a Railway rule) to keep the 10 % bonus; the Railway page in Ket links "Discuss this template"; repeated questions become FAQ entries and, where possible, fixes in the template or a `railway_template.check` item.
+- **Verified:** the owner applies to the partner program for Ket (§28.1); verified templates get a badge and featured placement.
+- **No telemetry.** Ket sends nothing home to count template installs; earnings and deploy counts are read in Railway's template Metrics tab only.
+
+### 28.9 Ops and tests
+
+- Ops `railway_template.check` and `railway_template.apply` (`instance:admin`), `railway_template.migrate_lite` (the Lite → full move, `instance:admin`), and `ket demo seed` as a release command with its Op `instance.seed_demo` (`instance:admin`, refused when the instance has data outside a demo org).
+- Tests (fakes and fixtures only): `template.json` of both templates validated against the schema snapshot; the setup gate with `KET_SETUP_TOKEN` (valid until setup, refused after, constant-time compare); hex keys in `KET_ENCRYPTION_KEYS`; the pre-deploy wait and migration against unavailable then available databases; template drift check and apply against `Ket.Test.FakeRailway`; the Lite → full move against the fake plus the #200/#201 migrate fixtures; the public healthcheck path; overview lint (Railway's headings present, every variable described). The smoke deploy is the manual workflow above, never CI.
+
+## 29. Open defaults
 
 The owner should confirm these defaults (this plan implements them until told otherwise):
 
@@ -582,5 +679,10 @@ The owner should confirm these defaults (this plan implements them until told ot
 10. Scale, settings, limits and autoscale need `instance:admin`; writes to services other than Ket's are off per service until `allow_writes` is set.
 11. The `railway` proxy preset is on when Railway is detected and trusts edge headers from non-private peers only.
 12. Ket's own traces go to Railway's OTLP receiver when Railway tracing is on and `KET_TELEMETRY_OTLP_ENDPOINT` is unset.
-13. Added beyond the ruling (features default yes): deploy events with annotations and hooks, usage and cost, Railway log import (off per service), Ket telemetry to Railway, recommended settings, vertical limits, Ket-driven horizontal autoscaling (off), scaling other services (writes off), volume watch, edge-only errors, RailQL as a data source (off), Sign in with Railway, `ket doctor` and the cluster troubleshooter, Railway Ops for the agent. Not included: the Railway template and deploy button, other platforms.
+13. Added beyond the ruling (features default yes): deploy events with annotations and hooks, usage and cost, Railway log import (off per service), Ket telemetry to Railway, recommended settings, vertical limits, Ket-driven horizontal autoscaling (off), scaling other services (writes off), volume watch, edge-only errors, RailQL as a data source (off), Sign in with Railway, `ket doctor` and the cluster troubleshooter, Railway Ops for the agent. Not included in Milestone I: the Railway template and deploy button (§28, Later #578); not included: other platforms.
 14. All rows #563–#577 are v1 rows of Milestone I and join the release gate (#128 depends on them), as the other I tracks do.
+15. The Railway template (§28) is two templates, **Ket** (Ket, Postgres, ClickHouse, Bucket) and **Ket Lite** (Ket with DuckDB and SQLite on a volume), published under the owner's workspace; the main one is the README button.
+16. The main template's Ket service has no volume (state in Postgres, ClickHouse and the Bucket) so it can scale on day one; unflushed WAL on a killed replica is the accepted risk. Without Buckets, Ket gets a volume and "Prepare for replicas" later.
+17. The template runs migrations in `preDeployCommand` with `KET_AUTO_MIGRATE=false`; Ket images auto-update within the major version in a weekly window; ClickHouse auto-updates patch versions only; major upgrades are a button in Ket.
+18. First run uses `KET_SETUP_TOKEN` from the template's variables (valid until setup completes), and the setup wizard offers Railway connect and demo data.
+19. The owner keeps a live demo (seeded, read-only login, nightly reset), applies to Railway's partner program, and answers the Template Queue within two working days; Ket sends no install telemetry.
