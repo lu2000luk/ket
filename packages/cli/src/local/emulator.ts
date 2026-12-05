@@ -181,6 +181,8 @@ function capable(caps: Obj, op: string, args: Obj): string | null {
       return caps.offers === true ? null : deny("offers: true");
     case "journeys.enroll":
       return caps.journeys === true ? null : deny("journeys: true");
+    case "messages.send":
+      return caps.messaging === true ? null : deny("messaging: true");
     default:
       return null; // config.get, secrets.get, net.fetch, flags.evaluate, log.flush: no capability (R-1)
   }
@@ -201,6 +203,7 @@ const WRITES = new Set([
   "offers.grant",
   "offers.revoke",
   "journeys.enroll",
+  "messages.send",
 ]);
 
 // what a hook with deps may not do (Ket.Scripts.Bridge.Dispatch cached_allows): writes, ext.call, net.fetch other

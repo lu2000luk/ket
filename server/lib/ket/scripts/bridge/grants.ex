@@ -17,7 +17,7 @@ defmodule Ket.Scripts.Bridge.Grants do
     * `ai.smart_decide`: `"decide"` in `ai`; `ai.complete`: `"complete"` in `ai`; `ai.prompts.get`: `"prompts"`
       in `ai`;
     * `jobs.enqueue`: `jobs: true`; `offers.grant` / `offers.revoke`: `offers: true`; `journeys.enroll`:
-      `journeys: true`.
+      `journeys: true`; `messages.send`: `messaging: true`.
 
   `capabilities("all")` (`%{"all" => true}`, R-26) passes every one of these checks, and `connector/2` gives it
   write access on every connector; the hook variant's allowlist (checked separately in
@@ -62,6 +62,7 @@ defmodule Ket.Scripts.Bridge.Grants do
   defp narrow(g, "offers.grant", _), do: flag(g, "offers")
   defp narrow(g, "offers.revoke", _), do: flag(g, "offers")
   defp narrow(g, "journeys.enroll", _), do: flag(g, "journeys")
+  defp narrow(g, "messages.send", _), do: flag(g, "messaging")
   defp narrow(_g, _op, _args), do: :ok
 
   @doc """

@@ -8,7 +8,8 @@ defmodule Ket.Scripts.Capabilities do
   Shape: `kv`, `users`, `computed`, `policies`, `experiments`: `"read" | "write"`; `flags`: `"read" |
   "override" | "write"`; `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`;
   `ai`: a subset of `["decide", "complete", "prompts"]`; `notify`: a list of integration names or `"*"` (12 §2.5);
-  `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
+  `jobs`, `offers`, `journeys`, `messaging`, `pii`: booleans (`journeys` and `messaging` grant
+  `messaging:send`, R-28). As built (Milestone B): `cohorts`,
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
@@ -29,7 +30,7 @@ defmodule Ket.Scripts.Capabilities do
     "insights" => ~w(read),
     "sql" => ~w(read)
   }
-  @flags ~w(jobs offers journeys pii)
+  @flags ~w(jobs offers journeys messaging pii)
   @ai ~w(decide complete prompts)
   @name ~r/^[A-Za-z0-9_$.:\-]{1,128}$/
   @all_label "all capabilities (current and future)"
@@ -51,6 +52,7 @@ defmodule Ket.Scripts.Capabilities do
     "jobs" => true,
     "offers" => true,
     "journeys" => true,
+    "messaging" => true,
     "pii" => true
   }
 
@@ -234,8 +236,12 @@ defmodule Ket.Scripts.Capabilities do
       {"offers", true} ->
         ["offers:write"]
 
+      # enrolling or messaging an end user is a send (R-28)
       {"journeys", true} ->
-        ["messaging:write"]
+        ["messaging:send"]
+
+      {"messaging", true} ->
+        ["messaging:send"]
 
       {"pii", true} ->
         ["pii:read"]

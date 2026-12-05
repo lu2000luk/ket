@@ -399,10 +399,10 @@ defmodule Ket.Scripts.ElixirHooks do
   def caps_map(caps) when is_list(caps) do
     Enum.reduce_while(caps, {:ok, %{}}, fn cap, {:ok, acc} ->
       case cap_entry(cap) do
-        {k, v} ->
-          {:cont, {:ok, Map.update(acc, k, v, &merge_cap(&1, v))}}
+        [_ | _] = entries ->
+          {:cont, {:ok, Enum.reduce(entries, acc, &put_cap/2)}}
 
-        nil ->
+        [] ->
           {:halt,
            {:error, "capability #{cap} has no deployment grant: use the capability map form"}}
       end
@@ -420,7 +420,8 @@ defmodule Ket.Scripts.ElixirHooks do
     "events:write" => {"events", "*"},
     "jobs:write" => {"jobs", true},
     "offers:write" => {"offers", true},
-    "messaging:write" => {"journeys", true},
+    # journeys.enroll and messages.send both need messaging:send (R-28)
+    "messaging:send" => [{"journeys", true}, {"messaging", true}],
     "pii:read" => {"pii", true},
     "ai:read" => {"ai", ["decide"]},
     "ai:write" => {"ai", ["complete"]}
@@ -428,10 +429,12 @@ defmodule Ket.Scripts.ElixirHooks do
 
   defp cap_entry(cap) do
     case String.split(cap, ":") do
-      [k, l] when k in @leveled and l in ~w(read write) -> {k, l}
-      _ -> @grant_caps[cap]
+      [k, l] when k in @leveled and l in ~w(read write) -> [{k, l}]
+      _ -> List.wrap(@grant_caps[cap])
     end
   end
+
+  defp put_cap({k, v}, acc), do: Map.update(acc, k, v, &merge_cap(&1, v))
 
   defp merge_cap(a, b) when is_list(a), do: Enum.uniq(a ++ b)
   defp merge_cap(a, b) when is_binary(a), do: if("write" in [a, b], do: "write", else: a)

@@ -5,7 +5,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
   alias Ket.Error
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
-  alias Ket.Scripts.Bridge.{Dispatch, Secrets}
+  alias Ket.Scripts.Bridge.{Dispatch, Registry, Secrets}
   alias Ket.Scripts.FlagHook
   alias Ket.Scripts.Observe
 
@@ -73,6 +73,35 @@ defmodule Ket.Scripts.Bridge.Handlers do
   end
 
   def user_kv_get(_call, _args), do: invalid("user.kv.get needs user and keys")
+
+  # messages.send (03 §5.4 #27, 05 §11.3.1): `{template, user, channel?, vars?, event?, locale?, idem?}` runs the Op
+  # as the script actor. The shim sends `idem` (`<invocation key>:<hook>:<seq>`); without one (an Elixir hook that
+  # passes none) it is `<invocation>:messages.send:<this call's sequence number>`
+  def messages_send(call, %{"template" => t, "user" => user} = args) when is_binary(t) do
+    with {:ok, who} <- recipient(user) do
+      idem =
+        args["idem"] || "#{call.inv}:messages.send:#{Registry.count(call.inv, :bridge_calls, 0)}"
+
+      input =
+        args
+        |> Map.take(~w(template channel vars event locale))
+        |> Map.merge(who)
+        |> Map.put("idempotency_key", idem)
+
+      Dispatch.run_op("messages.send", call, input)
+    end
+  end
+
+  def messages_send(_call, _args), do: invalid("messages.send needs template and user")
+
+  defp recipient(%{"app_id" => app}) when is_binary(app), do: {:ok, %{"app_id" => app}}
+  defp recipient(%{"id" => id}), do: recipient(id)
+
+  defp recipient(id) when is_binary(id) do
+    with {:ok, id} <- user_id(id), do: {:ok, %{"user_id" => id}}
+  end
+
+  defp recipient(_), do: invalid("user must be a usr_ id or {app_id}")
 
   # no `expect_ver` = unconditional, null = the key must not exist; value null = delete
   def user_kv_cas(call, %{"user" => user, "key" => key, "idem" => idem} = args)
