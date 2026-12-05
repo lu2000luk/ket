@@ -24,11 +24,13 @@ import {
   fmtUs,
   type RequestTraceDetail,
   responseEnd,
+  SPAN_CATEGORIES,
+  spanCategory,
   spanLink,
   statusTone,
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
-import { cachedStyle, ERROR_FILL, Flamegraph } from "./flamegraph";
+import { cachedStyle, categoryFill, ERROR_FILL, Flamegraph } from "./flamegraph";
 import { FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -42,16 +44,28 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 const dash = <span className="text-muted-foreground">—</span>;
 
-function Legend() {
+/** The categories present (pastel; the critical path is the stronger shade of each), then the marks. */
+function Legend({ spans }: { spans: RequestTraceDetail["spans"] }) {
   const sw = "inline-block h-2.5 w-4 shrink-0 rounded-[2px]";
+  const present = new Set(spans.map((s) => spanCategory(s.name)));
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
+      {SPAN_CATEGORIES.filter((c) => present.has(c)).map((c) => (
+        <span key={c} className="inline-flex items-center gap-1.5" data-category={c}>
+          <span aria-hidden className={sw} style={{ background: categoryFill(c, false) }} />
+          {t(`reqtrace.category.${c}`)}
+        </span>
+      ))}
       <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className={sw} style={{ background: "var(--brand)" }} />
+        <span
+          aria-hidden
+          className={sw}
+          style={{ background: categoryFill([...present][0] ?? "ket", true) }}
+        />
         {t("reqtrace.critical_path")}
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className={sw} style={cachedStyle(false)} />
+        <span aria-hidden className={sw} style={cachedStyle("var(--gray-600)")} />
         {t("reqtrace.cached")}
       </span>
       <span className="inline-flex items-center gap-1.5">
@@ -172,7 +186,8 @@ export function RequestDetailPage({
   const byId = new Map(d.spans.map((s) => [s.span_id, s]));
   const decor: WaterfallDecor = {
     legend: false,
-    color: (s) => (critical.has(s.span_id) ? "var(--brand)" : "var(--gray-600)"),
+    color: (s) =>
+      categoryFill(spanCategory(byId.get(s.span_id)?.name ?? s.name), critical.has(s.span_id)),
     faded: (s) => !!byId.get(s.span_id)?.cached,
     hatched: (s) => byId.get(s.span_id)?.phase === "post_response",
     badges: (s) => {
@@ -252,6 +267,7 @@ export function RequestDetailPage({
             <span className="tabular-nums">{tr.post_us > 0 ? fmtUs(tr.post_us) : "—"}</span>
           </Fact>
           <Fact label={t("reqtrace.type")}>{tr.type}</Fact>
+          <Fact label={t("reqtrace.source")}>{t(`reqtrace.source.${tr.source ?? "other"}`)}</Fact>
           {tr.op && tr.op !== tr.route && (
             <Fact label={t("reqtrace.route")}>
               <span title={tr.route}>{tr.route}</span>
@@ -345,7 +361,7 @@ export function RequestDetailPage({
               );
             })}
           </SegmentedControl>
-          <Legend />
+          <Legend spans={d.spans} />
         </div>
         {view === "waterfall" ? (
           <Waterfall trace={otel} decor={decor} />

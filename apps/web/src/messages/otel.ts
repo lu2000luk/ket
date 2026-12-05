@@ -54,6 +54,8 @@ export const otelEn = {
   "otel.body": "Message",
   "otel.search_logs": "Search messages",
   "otel.logs_empty": "No logs yet",
+  "otel.copy_prompt": "Copy prompt",
+  "otel.prompt_copied": "Prompt copied: paste it into your coding agent",
   "otel.logs_none_match": "No logs match these filters",
   "otel.attribute_filter": "Attribute",
   "otel.add_attribute": "Add",

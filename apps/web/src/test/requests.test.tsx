@@ -4,6 +4,7 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CodeEditorProps } from "@/components/editor/monaco";
+import { boxPosition, categoryFill } from "@/components/requests/flamegraph";
 import { ApiError, type OpInput, type OpName } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
@@ -88,6 +89,14 @@ describe("requests list", () => {
     );
   });
 
+  it("filters by source (owner feedback 2026-12-05)", async () => {
+    const r = renderRoute(`${BASE}/requests?source=ai_proxy`, { api: api() });
+    await r.findByRole("table", { name: t("reqtrace.title") });
+    const input = r.api.calls.find((c) => c.name === "request_traces.list")?.input as OpInput;
+    expect(input).toMatchObject({ source: "ai_proxy" });
+    expect(r.getByRole("button", { name: new RegExp(t("reqtrace.source.ai_proxy")) })).toBeTruthy();
+  });
+
   it("the instance list reads request_traces.list_instance", async () => {
     const r = renderRoute("/admin/requests", { api: api() });
     expect(await r.findByText("/oauth/token")).toBeTruthy();
@@ -118,6 +127,29 @@ describe("request detail", () => {
     const follow = r.getByRole("region", { name: t("reqtrace.follow_up") });
     expect(within(follow).getByText("ai.onResponse.durable")).toBeTruthy();
     expect(within(follow).queryByText("ai.onRequest.initialPickModel")).toBeNull();
+  });
+
+  it("keeps boxes at least 5px wide; the critical path is the stronger shade of its category", () => {
+    expect(boxPosition({ left: 99.99, width: 0.01 })).toEqual({
+      left: "min(99.99%, calc(100% - 5px))",
+      width: "max(calc(0.01% - 1px), 5px)",
+    });
+    expect(categoryFill("db", false)).toContain("28%");
+    expect(categoryFill("db", true)).toContain("70%");
+    expect(categoryFill("ket", true)).toContain("var(--chart-5)");
+  });
+
+  it("colors boxes by category and shows the source", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, { api: api() });
+    const flame = await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    const box = (name: RegExp) => within(flame).getByRole("option", { name });
+    expect(box(/^ai\.handle/).dataset.category).toBe("ai");
+    expect(box(/^kex\.compile/).dataset.category).toBe("script");
+    // the legend lists the categories present
+    expect(r.container.querySelector('span[data-category="ai"]')?.textContent).toBe(
+      t("reqtrace.category.ai"),
+    );
+    expect(r.getAllByText(t("reqtrace.source.ai_proxy")).length).toBeGreaterThan(0);
   });
 
   it("shows one chip per resolved link, with the env prefix", async () => {

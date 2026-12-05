@@ -9,6 +9,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { Bot, ChevronRight, ScrollText } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Mono } from "@/components/ai-obs/parts";
+import { AttributeList, AttributesSection } from "@/components/otel/attributes";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -400,10 +401,7 @@ function SpanDrawer({
                   </Button>
                 )}
               </div>
-              <section className="flex flex-col gap-2">
-                <h3 className="text-meta text-muted-foreground">{t("otel.attributes")}</h3>
-                <JsonInspector value={span.attributes} label={t("otel.attributes")} />
-              </section>
+              <AttributesSection title={t("otel.attributes")} attributes={span.attributes} />
               {span.events.length > 0 && (
                 <section className="flex flex-col gap-2">
                   <h3 className="text-meta text-muted-foreground">{t("otel.events")}</h3>
@@ -418,12 +416,7 @@ function SpanDrawer({
                           </span>
                         </span>
                         {Object.keys(ev.attributes).length > 0 && (
-                          <JsonInspector
-                            value={ev.attributes}
-                            label={ev.name}
-                            framed={false}
-                            expandDepth={1}
-                          />
+                          <AttributeList attributes={ev.attributes} label={ev.name} />
                         )}
                       </li>
                     ))}

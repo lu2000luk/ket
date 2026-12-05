@@ -10,6 +10,7 @@ import {
   type ReqSpan,
   responseEnd,
   selfTime,
+  spanCategory,
   spanLabel,
   splitPhase,
 } from "./requests";
@@ -140,6 +141,32 @@ describe("flame", () => {
         span("ai.stream", null, 0, 1, { aggregate: { count: 412, total_us: 1, max_us: 1 } }),
       ),
     ).toBe("ai.stream ×412");
+  });
+});
+
+describe("spanCategory", () => {
+  it("groups spans by name for the flamegraph colors", () => {
+    const cases: [string, string][] = [
+      ["sql.query", "db"],
+      ["db.query", "db"],
+      ["analytics.query", "db"],
+      ["ket.route", "ket"],
+      ["ops.run", "ket"],
+      ["ingest.decode", "ket"],
+      ["script.invoke", "script"],
+      ["kex.compile", "script"],
+      ["http.send", "http"],
+      ["net.connect", "http"],
+      ["ai.handle", "ai"],
+      ["ai.cache", "cache"],
+      ["cache.hits", "cache"],
+      ["webhooks.enqueue", "queue"],
+      ["ingest.wal_append", "queue"],
+      ["jobs.run", "queue"],
+      ["ingest.hooks", "hooks"],
+      ["ai.hooks.check", "hooks"],
+    ];
+    for (const [name, c] of cases) expect([name, spanCategory(name)]).toEqual([name, c]);
   });
 });
 
