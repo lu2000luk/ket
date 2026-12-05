@@ -1,6 +1,7 @@
 // An event's send permissions (owner feedback 2026-12-05, R-45) in the event definition sidebar: the rule of the exact
 // name (`event_permissions.set` / `.delete`; a covering glob is named), the sender types, the allowlist, the property
 // schema, the rate limit, and the sends the edge rejected in the last 24 h (`ingest.list_warnings`).
+import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
@@ -11,7 +12,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { errorMessage, toast } from "@/lib/toast";
 
@@ -67,9 +68,24 @@ export function SendPermissions({
   name: string;
   canWrite: boolean;
 }) {
-  const rules = useOpQuery<{ permissions: EventPermission[] }>("event_permissions.list", {
-    project_id: projectId,
-    limit: 500,
+  const api = useApi();
+  // every page: a project holds up to 500 rules and the list Op pages at most 200 (ruleFor needs all of them)
+  const rules = useQuery({
+    queryKey: ["event_permissions.list", { project_id: projectId }],
+    queryFn: async ({ signal }) => {
+      const permissions: EventPermission[] = [];
+      let after: string | null | undefined;
+      do {
+        const page = await api.op<{ permissions: EventPermission[]; next?: string | null }>(
+          "event_permissions.list",
+          { project_id: projectId, limit: 200, ...(after ? { after } : {}) },
+          { signal },
+        );
+        permissions.push(...page.permissions);
+        after = page.next;
+      } while (after);
+      return { permissions };
+    },
   });
   const warnings = useOpQuery<{ warnings: { code: string; count: number }[] }>(
     "ingest.list_warnings",

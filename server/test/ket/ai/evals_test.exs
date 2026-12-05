@@ -481,7 +481,9 @@ defmodule Ket.AI.EvalsTest do
 
       assert :ok = Evals.enqueue_online(["evo_x"], data)
       assert_received {:dropped, %{count: 1}, %{reason: "backlog"}}
-      assert Repo.aggregate(Oban.Job, :count) == 5_000
+
+      # only the ai_online queue: in shared sandbox mode other node-global jobs (crons) can land in the table
+      assert Oban.Job |> Ecto.Query.where(queue: "ai_online") |> Repo.aggregate(:count) == 5_000
     end
 
     test "online evals: CRUD, snapshot entries and sampling", c do

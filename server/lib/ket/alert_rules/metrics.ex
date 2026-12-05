@@ -616,7 +616,8 @@ defmodule Ket.AlertRules.Metrics do
   defp value_expr("ai.spend", _agg, _f), do: "sum(cost_micros) / 1000000.0"
   defp value_expr("ingest.warnings", _agg, _f), do: "sum(count)"
   defp value_expr("event.custom", agg, _f) when agg in ["count", "absence"], do: "count()"
-  defp value_expr("event.custom", "unique_users", _f), do: "count(DISTINCT user_id)"
+  defp value_expr("event.custom", "unique_users", _f),
+    do: Ket.Analytics.dialect().uniq("user_id", :approx, nil)
 
   defp value_expr("event.custom", agg, f) do
     {:ok, ref} = Prop.resolve("event", f["property"])
