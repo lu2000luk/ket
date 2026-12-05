@@ -512,7 +512,11 @@ defmodule KetWeb.ApiSpec do
      "The token from an export download link is the only credential; 404 when invalid, 410 when expired."},
     {:put, "/api/v1/uploads/{token}", "Upload an object (presigned link)",
      ["application/octet-stream"], "application/json",
-     "The token from an upload link (artifacts.create_upload) is the only credential; the body replaces the object. 404 when invalid, 410 when expired, 413 over the link's byte cap."}
+     "The token from an upload link (artifacts.create_upload) is the only credential; the body replaces the object. 404 when invalid, 410 when expired, 413 over the link's byte cap."},
+    {:get, "/r/{code}", "Referral share link", nil, "application/json",
+     "302 to the referral program's destination with `ket_ref=<code>` and a `$referral_click` event; 404 for an unknown code or a paused program (05 §14.1)."},
+    {:get, "/l/{slug}", "Tracked short link", nil, "application/json",
+     "302 to the link's destination with its UTMs and a `$link_click` event; 404 when unknown, archived or expired (05 §14.2)."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."

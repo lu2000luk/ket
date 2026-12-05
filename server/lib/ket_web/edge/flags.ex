@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys"]}` → `{"version", "flags": {key: result}, "surveys"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "offers"]}` → `{"version", "flags": {key: result}, "surveys"?, "offers"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
@@ -25,7 +25,9 @@ defmodule KetWeb.Edge.Flags do
   without a valid token for `context.user.appId`); the edge adds `request.ip`, `request.userAgent` and
   `geo.country` (`Ket.Ingest.Region`). `include: ["surveys"]` adds `surveys`, the surveys the user may see now
   (06 §3.5, `Ket.Feedback.Surveys.for_request/3`: at most one; serving it records `$survey_last_shown` after the
-  response); `include` of messages and offers is not served yet.
+  response). `include: ["offers"]` adds `offers`, the user's active offer grants (05 §11.7,
+  `Ket.Growth.Offers.for_request/3`: a pk, or an sk with `client_only`, sees client-visible offers only; an
+  unverified pk caller claiming an `appId` gets `[]`); `include` of messages is not served yet.
 
   Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
   `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
@@ -170,7 +172,8 @@ defmodule KetWeb.Edge.Flags do
       flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
       {surveys, shown} = surveys(conn, a, req)
       body = %{version: version, flags: flags}
-      conn = json(conn, 200, if(surveys, do: Map.put(body, :surveys, surveys), else: body))
+      body = if(surveys, do: Map.put(body, :surveys, surveys), else: body)
+      conn = json(conn, 200, offers(a, req, body))
 
       exposed =
         case {req.mode, req.keys} do
@@ -239,6 +242,22 @@ defmodule KetWeb.Edge.Flags do
           request: facts(conn)
         ),
       else: {nil, &noop/0}
+  end
+
+  # 05 §11.7: `include: ["offers"]` adds the user's active grants (client-visible ones for a pk)
+  defp offers(a, %{include: include, context: ctx, client_only: co}, body) do
+    if "offers" in include,
+      do:
+        Map.put(
+          body,
+          :offers,
+          Ket.Growth.Offers.for_request(a.env_id, ctx,
+            trusted: a.kind == :sk,
+            user_token: a.user_token,
+            client_only: a.kind == :pk or co
+          )
+        ),
+      else: body
   end
 
   defp evaluate_body(body) do

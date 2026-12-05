@@ -3,7 +3,8 @@ defmodule KetWeb.Edge.Router do
   The edge router (01 §2.3, 02 §6.1): plain `Plug.Router`, no sessions, CSRF or parsers. Ingest endpoints
   (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
   `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`, the two `/ofrep/v1` evaluate routes
-  `KetWeb.Edge.OFREP`, `/otlp/v1/{traces,logs,metrics}` `KetWeb.Edge.Otlp`.
+  `KetWeb.Edge.OFREP`, `/otlp/v1/{traces,logs,metrics}` `KetWeb.Edge.Otlp`, the referral and tracked-link redirects `/r/<code>` and
+  `/l/<slug>` `KetWeb.Edge.Redirect`.
 
   Every response carries `ket-request-id`, `x-request-id` and `traceresponse` (`KetWeb.RequestId`, 13 §12.1), and
   CORS exposes them.
@@ -12,7 +13,7 @@ defmodule KetWeb.Edge.Router do
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
-  alias KetWeb.Edge.{Computed, Envelope, Feedback, Flags, FlagStream, Hooks, OFREP, Otlp}
+  alias KetWeb.Edge.{Computed, Envelope, Feedback, Flags, FlagStream, Hooks, OFREP, Otlp, Redirect}
   alias KetWeb.Plugs.ClientIP
 
   @max_body Ingest.max_body()
@@ -93,6 +94,10 @@ defmodule KetWeb.Edge.Router do
 
   post("/ofrep/v1/evaluate/flags", do: OFREP.call(conn, nil))
   post("/ofrep/v1/evaluate/flags/:key", do: OFREP.call(conn, key))
+
+  # referral share links and tracked links (05 §14.1-§14.2)
+  get("/r/:code", do: Redirect.referral(conn, code))
+  get("/l/:slug", do: Redirect.link(conn, slug))
 
   match("/c/v1/*_path", do: Computed.call(conn))
   match("/f/v1/*_path", do: Flags.call(conn))

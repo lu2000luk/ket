@@ -34,14 +34,15 @@ defmodule Ket.Backups.Tables do
     dashboard_view_opens data_subject_requests deploy_requests dsr_tasks env_data_keys experiments
     export_destinations export_runs feedback feedback_clusters findings flag_env_states flag_revisions
     flag_rollout_plans flag_scheduled_changes flag_target_sets flag_target_uploads git_remotes
-    issue_fingerprints issues layers pii_findings policies release_deploys report_runs reports
+    issue_fingerprints issues layers pii_findings policies referral_codes referral_conversions referral_programs
+    release_deploys report_runs reports
     retention_policies revenue_customers revenue_settings revenue_sources script_deployments script_schedules
-    secret_values shard_state share_links sql_query_history subject_suppressions survey_states user_kv_entries
-    webhook_endpoints webhook_incoming webhook_incoming_deliveries)
+    secret_values shard_state share_links sql_query_history subject_suppressions survey_states tracked_links
+    user_kv_entries webhook_endpoints webhook_incoming webhook_incoming_deliveries)
   @project ~w(ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
-    flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights metrics
+    flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     surveys)
   @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants)

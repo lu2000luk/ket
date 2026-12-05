@@ -92,7 +92,8 @@ defmodule Ket.Flags.Snapshot do
   opted out of `require_verified_identity`; an unverified one gets `UNVERIFIED` for `server`-locality flags. When a
   requested flag is `server` locality and the caller is verified (sk always is), `user.id` (the derived `usr_` of
   `appId`, else `anonymousId`), `user.kv` (the whole User Store entry map: `$flags.<key>` overrides, `user.kv.*`
-  rules), and from the shard's cached eval profile (`Ket.Shard.user_profile/3`, 5 ms; a miss leaves request props
+  rules), `user.offers` (the unredeemed `$offer.` grants, key => value), and from the shard's cached eval
+  profile (`Ket.Shard.user_profile/3`, 5 ms; a miss leaves request props
   alone) `props` the request lacks, `counts`, `firstSeen`, `lastSeen` and `cohorts` are filled. `user.id` is always
   set for an untrusted caller and set when missing for a trusted one.
   """
@@ -274,6 +275,12 @@ defmodule Ket.Flags.Snapshot do
     |> put_new("firstSeen", Map.get(p, :first_seen))
     |> put_new("lastSeen", Map.get(p, :last_seen))
     |> put_new("cohorts", Map.get(p, :cohorts))
+    |> put_new("offers", offers(kv))
+  end
+
+  # `user.offers`: the unredeemed `$offer.<key>` grants as key => value (the User Store drops expired ones)
+  defp offers(kv) do
+    for {"$offer." <> k, %{"value" => v} = g} <- kv, is_nil(g["redeemedAt"]), into: %{}, do: {k, v}
   end
 
   defp map(%{} = m), do: m
