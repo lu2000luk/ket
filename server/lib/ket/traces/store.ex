@@ -28,6 +28,7 @@ defmodule Ket.Traces.Store do
   alias Ket.Compliance.PII
   alias Ket.Ingest.{EnvConfig, WAL}
   alias Ket.Otel.Export
+  alias Ket.Traces.Vars
 
   @max_bytes 262_144
   @span_overhead 160
@@ -142,6 +143,7 @@ defmodule Ket.Traces.Store do
         node: Atom.to_string(node()),
         ket_version: version(),
         retention_days: meta[:ttl_days] || 7,
+        source: str(v["request.source"] || Vars.source(v)),
         identity_verified: flag(v["user.verified"] == true)
       })
 
