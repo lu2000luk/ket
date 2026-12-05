@@ -1,0 +1,586 @@
+# 27 — Railway integration
+
+Status: v1 plan · 2026-12-05. Owner ruling R-46 (10-decisions Part 2). Roadmap **Milestone I** (09, #563–#577). This file is binding for running Ket on Railway: detecting Railway, the guided connect flow and its token, Railway service and replica metrics stored as KRM metrics, edge data on Ket's request traces, automatic BEAM clustering over Railway private networking, multi-region role placement, scaling Ket from its own instance settings, and the per-replica view on the Nodes page and in request traces. It extends plan 26 (KRM): Railway metrics use the KRM monitors, tables, rollups, alerts, query APIs, live boards and Nodes page as they are. Where it disagrees with 01 §7.1 ("one region per install") or 26 §9.1 (monitor states and sources), this file wins for Railway; those sections stay valid for everything else.
+
+Why a new file: plan 26 measures machines through an agent Ket ships. On Railway the platform already measures every service and replica, its edge already sees every request before Ket does, and its API can change how many replicas run and where. None of that needs an agent, but all of it needs a GraphQL client, a token model, a rate-limit budget, cluster discovery that fits Railway's network, and a way to change Ket's own deployment safely.
+
+Railway facts below come from the docs at docs.railway.com, the changelog and the forum as read on 2026-12-05, and from an introspection of the public GraphQL schema at `https://backboard.railway.com/graphql/v2` run on 2026-12-05 (introspection works without a token; data queries need one). **[schema]** marks a name confirmed in that introspection: the field exists, but its behaviour was not tried with a token. **[verify]** marks a fact not confirmed from a primary source; the build row confirms it and records fixtures before it lands. Several Railway features used here are in preview ("Priority Boarding"): tracing, RailQL, HTTP metrics and the replica metrics view; §26 covers that risk.
+
+**Hook ids in this file are written in bold, not as code**, until their build rows add them to `packages/script-types/hooks.json` (same rule as 16, 25 and 26). The type sketch is a `ts nocheck` block; the authoritative `.d.ts` (03 §7) changes with the build rows.
+
+## 1. Goals and non-goals
+
+Goals
+
+- **G1 Knows where it runs.** Ket detects Railway from its `RAILWAY_*` variables and shows a guided "Running on Railway: connect" flow in the dashboard (owner ruling 1).
+- **G2 Any token.** The flow accepts a project token (the default, least privilege), a workspace token or an account token, tells which one it got and what it can and cannot do, and stores it in the vault (ruling 1).
+- **G3 Platform metrics as KRM metrics.** CPU, memory, network, disk, volume, backup and HTTP metrics of Ket's own service and every replica by default, plus any other service the admin picks, stored in the KRM tables with KRM's retention and rollups on ClickHouse, DuckDB and Doris, and usable in alerts, queries, scripts and Grafana like any KRM metric (ruling 2).
+- **G4 Edge data on request traces.** Ket's request traces (13, `Ket.Trace`) carry Railway's request id, edge region, replica and edge timing, and the request detail and waterfall show Railway's HTTP log and edge spans next to Ket's spans (ruling 3).
+- **G5 No-config cluster.** Replicas of Ket's service find each other over Railway private networking and form the BEAM cluster without any variable set by hand (ruling 4a).
+- **G6 Scale from Ket.** Replica count and regions of Ket's service are changed from Ket's instance settings through the Railway API, with a preview, preflight checks, an audit row and a rollback (ruling 4b).
+- **G7 One node per replica.** Each replica (and its region) is its own node on the Nodes page and in request traces (ruling 4c).
+- **G8 Every feature is an Op** (R-3): REST, MCP, the agent and scripts use the one registry.
+
+Non-goals
+
+- No Railway template or deploy button (not chosen by the owner; listed in §16 for a later ruling).
+- No other hosting platforms in R-46. The columns and integration capabilities are named generically (`edge_*`, `platform_*`) so a later ruling can add Fly.io, Render or Kubernetes without a migration of their names.
+- No changes to services Ket was not asked to touch: Ket reads every tracked service, and writes (scale, limits, settings) only to Ket's own service unless the admin turns on writes for another tracked service (§16 idea 8).
+- No live Railway account in tests: a fake Railway GraphQL server and fixtures only (§25). No benchmarks run by agents (owner rule).
+
+## 2. What exists today
+
+| Piece | Where | Used here for |
+|---|---|---|
+| KRM monitors, tables, rollups, alerts, Nodes page | 26, #551–#558 | Railway services and replicas become monitors with `platform = 'railway'` (§6); metrics land in `krm_samples` (§8) |
+| Self-monitor and `SelfReport` | 26 §10, #553 | Ket's replicas: the self-monitor of a node is also that replica's Railway monitor (§15) |
+| Request ids and `Ket.Trace` | 13 §12–§17, #256–#259 | edge headers on the root span, new `request_traces` columns, edge spans in `otel_spans` (§9–§11) |
+| OTLP receiver and span store | 12 §6.2, #235 | Railway edge spans stored as OTel spans (§10.3) |
+| Integrations framework and vault | 12 §2, #230 | the `railway` kind, its credentials, health and runs (§5) |
+| Proxy presets and client IP | 12 §3, #231 | the `railway` preset for the edge headers (§9.1) |
+| Alert engine | 12 §4, #232 | Railway metrics through `krm.metric`, plus `railway.deploy` and `railway.budget` (§8.3) |
+| Annotations | 22 §19, #431 | deploys as annotations (§16 idea 1) |
+| Query APIs, Grafana | 21 §5.3, #403–#405; 26 §15, §17, #555, #559 | Railway series in PromQL and generated dashboards (§8.4) |
+| `libcluster`, `Ket.Cluster`, roles | 01 §7.1, D2; `server/lib/ket/cluster.ex` | the `railway` strategy (§12); today `Ket.Cluster` only keeps the `:pg` role groups and no topology is configured (`KET_CLUSTER_STRATEGY` arrives with #126) |
+| Node heartbeats | `Ket.Boot.Heartbeat`, `ket_node_heartbeats` (#201) | fallback peer discovery (§12.2) |
+| `ket-entry` and `Ket.CLI` | 11 §9, #199 | node naming at boot (§12.3) |
+
+## 3. Railway facts
+
+### 3.1 Variables a service sees ([variables reference](https://docs.railway.com/reference/variables))
+
+| Group | Variables |
+|---|---|
+| Identity | `RAILWAY_PROJECT_ID`, `RAILWAY_PROJECT_NAME`, `RAILWAY_ENVIRONMENT_ID`, `RAILWAY_ENVIRONMENT_NAME`, `RAILWAY_SERVICE_ID`, `RAILWAY_SERVICE_NAME` |
+| Replica and deploy | `RAILWAY_REPLICA_ID`, `RAILWAY_REPLICA_REGION` (e.g. `us-west2`), `RAILWAY_DEPLOYMENT_ID`, `RAILWAY_SNAPSHOT_ID` |
+| Domains | `RAILWAY_PUBLIC_DOMAIN`, `RAILWAY_PRIVATE_DOMAIN` (`<service>.railway.internal`), `RAILWAY_TCP_PROXY_DOMAIN`, `RAILWAY_TCP_PROXY_PORT`, `RAILWAY_TCP_APPLICATION_PORT` |
+| Volume | `RAILWAY_VOLUME_NAME`, `RAILWAY_VOLUME_MOUNT_PATH` |
+| Git (GitHub-triggered deploys only) | `RAILWAY_GIT_COMMIT_SHA`, `RAILWAY_GIT_AUTHOR`, `RAILWAY_GIT_BRANCH`, `RAILWAY_GIT_REPO_NAME`, `RAILWAY_GIT_REPO_OWNER`, `RAILWAY_GIT_COMMIT_MESSAGE` |
+| User-set settings | `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS`, `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, `RAILWAY_HEALTHCHECK_TIMEOUT_SEC`, `RAILWAY_DOCKERFILE_PATH`, `RAILWAY_RUN_UID`, `RAILWAY_SHM_SIZE_BYTES` |
+| Also injected | `PORT` ([healthchecks](https://docs.railway.com/deployments/healthchecks)); with tracing on: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION` ([tracing](https://docs.railway.com/observability/tracing.md)) |
+
+`RAILWAY_STATIC_URL` is no longer in the reference **[verify that it is deprecated]**; Ket does not read it. Whether `RAILWAY_REPLICA_ID` equals the `deploymentInstanceId` the API returns is **[verify]**; §6.2 matches on it and falls back to region plus start time.
+
+### 3.2 Tokens ([public API](https://docs.railway.com/integrations/api))
+
+| Kind | Reach | Header | Created at |
+|---|---|---|---|
+| Project | one environment of one project | `Project-Access-Token: <token>` | project settings → Tokens; API `projectTokenCreate(input: {projectId, environmentId, name})` **[schema]** |
+| Workspace | every project of one workspace | `Authorization: Bearer <token>` | account tokens page with a workspace selected |
+| Account | every workspace and project of the user | `Authorization: Bearer <token>` | account tokens page with "No workspace" |
+| OAuth | the scopes the user approved | `Authorization: Bearer <token>` | an OAuth app ([verify scopes and the app registration flow]) |
+
+- A project token names its own scope: `query { projectToken { projectId environmentId } }` **[schema]**. Bearer tokens answer `me` (account) **[schema]**; a workspace token's answer to `me` is **[verify]**.
+- Rate limits per token: Free 100, Hobby 1 000, Pro 10 000 requests per hour; Hobby 10 and Pro 50 requests per second. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `RateLimit-Policy`, and `Retry-After` with HTTP 429 when over ([public API](https://docs.railway.com/integrations/api)).
+
+### 3.3 Metrics API ([metrics](https://docs.railway.com/observability/metrics))
+
+- `metrics(startDate!, endDate, measurements!, groupBy, sampleRateSeconds, averagingWindowSeconds, projectId, environmentId, serviceId, volumeId, volumeInstanceExternalId, workspaceId, includeDeleted)` **[schema]**: there is no `deploymentId` argument; per-deployment and per-replica series come from `groupBy`.
+- Result: `[{measurement, tags {projectId, environmentId, serviceId, deploymentId, deploymentInstanceId, region, volumeId, volumeInstanceId, pluginId}, values [{ts, value}]}]` **[schema]**.
+- `MetricMeasurement` **[schema]**: `CPU_USAGE`, `CPU_USAGE_2`, `CPU_LIMIT`, `MEMORY_USAGE_GB`, `MEMORY_LIMIT_GB`, `NETWORK_RX_GB`, `NETWORK_TX_GB`, `DISK_USAGE_GB`, `EPHEMERAL_DISK_USAGE_GB`, `BACKUP_USAGE_GB`, and agent token and spend measurements Ket ignores.
+- `MetricTag` (for `groupBy`) **[schema]**: `DEPLOYMENT_ID`, `DEPLOYMENT_INSTANCE_ID`, `REGION`, `SERVICE_ID`, `ENVIRONMENT_ID`, `PROJECT_ID`, `VOLUME_ID`, `VOLUME_INSTANCE_ID`, `PLUGIN_ID`, and others.
+- Per-replica values through `groupBy: [DEPLOYMENT_INSTANCE_ID]` **[verify]** (the dashboard has a Sum view and a Replica view; public network traffic shows only in the Sum view). One query over a whole environment (no `serviceId`, `groupBy: [SERVICE_ID, …]`) **[verify]**. Units (GB as 10⁹ bytes, CPU in vCPU) and whether network values are per sample or cumulative are **[verify]**.
+- Retention: "up to 30 days" per project; the sample resolution is not documented **[verify]**.
+- HTTP metrics (preview, [changelog 2025-10-03](https://railway.com/changelog/2025-10-03-http-service-metrics)): `httpMetrics(serviceId!, environmentId!, startDate!, endDate!, method, path, statusCode, stepSeconds)` → `{samples {ts, value}}`, `httpDurationMetrics(…)` → `{samples {ts, p50, p90, p95, p99}}`, `httpMetricsGroupedByStatus(…)` → `[{statusCode, samples}]` **[schema]**; per service, not per replica.
+
+### 3.4 HTTP logs, edge headers and tracing
+
+- **Edge headers on every proxied request** ([specs and limits](https://docs.railway.com/networking/public-networking/specs-and-limits)): `X-Railway-Request-Id` (for correlating with the HTTP logs), `X-Railway-Edge`, `X-Request-Start` (Unix ms at the edge), `X-Real-IP`, `X-Forwarded-Proto` (always `https`), `X-Forwarded-Host`. `X-Forwarded-For` is not documented **[verify]**. A client sending `X-Railway-Debug` gets `X-Railway-Upstream-Zone` back. Edge limits: 15 minutes per request, 32 KB of headers.
+- **HTTP logs** ([logs](https://docs.railway.com/observability/logs)): `httpLogs(deploymentId!, filter, limit, anchorDate, beforeDate, afterDate, beforeLimit, afterLimit)` **[schema]** returns `HttpLog {requestId, timestamp, method, path, host, httpStatus, totalDuration, upstreamRqDuration, edgeRegion, upstreamAddress, upstreamErrors, upstreamProto, downstreamProto, srcIp, clientUa, rxBytes, txBytes, responseDetails, deploymentId, deploymentInstanceId}` **[schema]**. The filter language takes `@requestId:<id>`, `@httpStatus`, `@totalDuration` with numeric comparisons, `@edgeRegion`, `@path` and `AND`/`OR`/`-` ([logs](https://docs.railway.com/observability/logs)); whether `timestamp` is the start or the end of the request, and `OR` over many request ids, are **[verify]**. Subscriptions `httpLogs`, `deploymentLogs`, `environmentLogs` exist **[schema]**; their WebSocket URL and subprotocol (`graphql-transport-ws` on the same URL per third-party docs) are **[verify]**.
+- **Log retention** by plan: Free 3 days, Hobby 7, Pro 30, Enterprise up to 90. **No log drains** ("Railway does not have a log drain setting"); logs are read through the API only.
+- **Tracing** (preview, [tracing](https://docs.railway.com/observability/tracing.md)): with tracing on for a service (`ServiceInstanceUpdateInput.tracingEnabled` **[schema]**), the edge creates a server span and forwards a W3C `traceparent`; Railway runs an OTLP receiver (traces only, HTTP and gRPC) and injects the `OTEL_*` variables; optional eBPF auto-instrumentation (`autoInstrumentationEnabled` **[schema]**). Limits: up to 50 traced requests per second per service per edge node, 1 000 spans per 10 s per replica; traces are kept as long as logs. API: `tracingStatus(environmentId!)`, `traces(environmentId!, serviceId, startDate, endDate, filter, limit)` → `TraceSummary {traceId, startedAt, durationMs, spanCount, errorCount, hasEdge, rootServiceName, rootSpanName, rootUrlPath, …}`, `trace(environmentId!, traceId!, maxSpans)` → `TraceSpan {traceId, spanId, parentSpanId, name, kind, component, startedAt, durationMs, statusCode, statusMessage, spanAttributes, resourceAttributes, events, links, serviceId, serviceName, deploymentId, deploymentInstanceId}` **[schema]**.
+- **RailQL** (preview, [RailQL](https://docs.railway.com/observability/railql.md)): `railqlQuery(environmentId!, query!, startDate!, endDate, stepSeconds, rows, histogram)` **[schema]** over metrics, logs, HTTP, DNS, network flows and spans; breaking changes are expected.
+
+### 3.5 Private networking ([private networking](https://docs.railway.com/networking/private-networking), [how it works](https://docs.railway.com/networking/private-networking/how-it-works))
+
+- `<service>.railway.internal` over a WireGuard mesh per environment; reachable across regions; runtime only (not during the build); no access across environments or projects.
+- Environments created after 2025-10-16 resolve to IPv4 and IPv6; older ("legacy") environments are IPv6 only, so listeners bind `::` ([library configuration](https://docs.railway.com/networking/private-networking/library-configuration)).
+- A lookup returns one address per replica with no private load balancing (Railway staff on the [forum](https://station.railway.com/questions/does-private-networking-dns-return-one-r-595a5b07)) **[verify]**. No per-replica DNS name exists. Which ports are open between services on the private network (all of them) is **[verify]**.
+
+### 3.6 Replicas and regions ([scaling](https://docs.railway.com/deployments/scaling), [regions](https://docs.railway.com/deployments/regions), [plans](https://docs.railway.com/pricing/plans))
+
+- Regions: `us-west2`, `us-east4-eqdc4a`, `europe-west4-drams3a`, `asia-southeast1-eqsg3a`; `regions(projectId)` → `{name, country, location, region, deploymentConstraints}` **[schema]**.
+- `ServiceInstance.numReplicas` and `region` **[schema]**; `ServiceInstanceUpdateInput` has `numReplicas`, `multiRegionConfig` (JSON, `{"<region>": {"numReplicas": n}}`), `region`, `drainingSeconds`, `overlapSeconds`, `healthcheckPath`, `healthcheckTimeout`, `restartPolicyType`, `sleepApplication`, `tracingEnabled` and more **[schema]**. Mutations: `serviceInstanceUpdate(serviceId!, environmentId, input!)`, `serviceInstanceDeploy`, `serviceInstanceRedeploy`, `serviceInstanceLimitsUpdate`, and the staged-changes path `environmentStageChanges` + `environmentPatchCommit` **[schema]**. Whether `serviceInstanceUpdate` alone rolls the replicas or a deploy or patch commit is needed is **[verify]**.
+- Replica maximum per service (all regions together): Free 1, Trial 2, Hobby 6, Pro 42, Enterprise 50. Public traffic goes to the nearest region, then a random replica there; no sticky sessions; Railway's autoscaling is vertical only.
+- `Deployment.instances {id, region, status}` **[schema]** lists replicas; `DeploymentInstanceStatus`: `INITIALIZING`, `RUNNING`, `RESTARTING`, `CRASHED`, `EXITED`, `UNRESPONSIVE`, `STOPPED`, `REMOVING`, `REMOVED`, … **[schema]**.
+- Config as code: `railway.json` / `railway.toml` (`deploy.numReplicas`, `deploy.multiRegionConfig`) is deprecated for new services and works for legacy ones until 2027-01-01; the replacement is Infrastructure as Code (`.railway/railway.ts`, `replicas: n | {region: n}`) ([IaC reference](https://docs.railway.com/infrastructure-as-code/reference.md)). A service whose replicas are set in code can have its API change overwritten by the next deploy **[verify]**; §14.3 handles it.
+
+### 3.7 Other facts used
+
+- **Volumes:** one volume per service, and "replicas cannot be used with volumes" ([volumes](https://docs.railway.com/volumes/reference)); `VolumeInstance {mountPath, currentSizeMB, sizeMB, region, state}` **[schema]**.
+- **Deployments:** `deployments(input: {projectId, environmentId, serviceId, status}, first, after)`, `DeploymentStatus` (`QUEUED`, `BUILDING`, `DEPLOYING`, `SUCCESS`, `FAILED`, `CRASHED`, `REMOVED`, `SLEEPING`, …), `deploymentEvents` steps, `deploymentRestart`, `deploymentRollback` **[schema]**.
+- **Webhooks** ([webhooks](https://docs.railway.com/observability/webhooks)): per project, payload `{type, details, resource {workspace, project, environment, service, deployment}, severity, timestamp}`, **not signed** (up to 20 custom headers act as a shared secret), 30 s timeout, 3 retries; API `notificationRuleCreate` **[schema]**.
+- **Usage:** `usage(measurements!, projectId, workspaceId, startDate, endDate, groupBy)`, `estimatedUsage(measurements!, projectId, workspaceId)` **[schema]**.
+- **Healthchecks** run at deploy time only; **serverless** sleeping (`sleepApplication`) stops a service 5–10 minutes after its last outbound packet ([serverless](https://docs.railway.com/deployments/serverless)).
+
+# Part A — Detection and connection
+
+## 4. Detection (`Ket.Railway.Env`)
+
+- At boot, `Ket.Railway.Env.read/1` parses the §3.1 variables into a struct (`project`, `environment`, `service` ids and names, `replica_id`, `region`, `deployment_id`, `private_domain`, `public_domain`, git facts, `volume_mount_path`, `tracing` when the `OTEL_*` variables point at Railway) and keeps it in `persistent_term`. Railway is detected when `RAILWAY_ENVIRONMENT_ID` and `RAILWAY_SERVICE_ID` are set and `KET_RAILWAY` is not `off`.
+- **Boot adaptations** (only when detected; each is logged once at boot and listed on the Railway page):
+  - `KET_HTTP_PORT` unset and `PORT` set: the public listener uses `PORT`.
+  - The public listener binds `::` (dual stack) so private-network callers reach it in IPv6-only environments.
+  - `KET_CLUSTER_STRATEGY` unset: the effective strategy is `railway` when the backends allow more than one node, else `none` with a dashboard warning (§12.1).
+  - `KET_TRUSTED_PROXIES` gains the `railway` preset (§9.1).
+  - `KET_TELEMETRY_OTLP_ENDPOINT` unset and Railway tracing on: Ket's own traces (#125) go to Railway's receiver (§16 idea 4).
+- `Ket.Railway.Env` is read-only and works without a token; everything that calls the API needs the connection (§5).
+- **`railway.status`** (Op) returns the detection struct, the adaptations, the effective cluster strategy and its peers, the connection state and the preflight list of §14.2. The instance health page and `ket doctor` show the same (§16 idea 13).
+
+## 5. Connect flow and tokens
+
+### 5.1 The `railway` integration kind
+
+- New kind `railway` on the integrations framework (12 §2.3) with four new capabilities, named generically for later platforms: `platform_metrics` (§6–§8), `platform_edge` (§9–§11), `platform_scale` (§13–§14) and `platform_events` (§16 idea 1). An install holds the token in `credentials_enc` (vault, write-only), and in `config`: the token kind, the Railway project and environment ids it was validated against, the tracked services (§6.1), the env mapping, poll settings and the edge sync mode.
+- **The instance connection.** One install is the instance's own (instance setting `railway.connection_id`); it is the one used for Ket's service, the cluster checks and scaling. Other installs (in any org, through `integrations.create`) can track services of other Railway projects with a workspace or account token.
+- Health (12 §2.4): every 5 minutes a cheap call (`projectToken` or `me`), the rate-limit headers, and the schema fingerprint (§25); three failures → `failing`.
+
+### 5.2 Guided flow ("Running on Railway: connect")
+
+1. **Banner.** When Railway is detected and no instance connection exists, the dashboard shows a banner to `instance:admin` members on the home page and on Instance settings → Railway: "Running on Railway" with the project, environment, service and replica count read from the variables, and **Connect**.
+2. **Token choice.** The dialog explains the three kinds in one line each and recommends a **project token** for this environment (least privilege: Ket's own service, the other services of this environment, scaling). It links to the project's token page (`https://railway.com/project/<RAILWAY_PROJECT_ID>/settings/tokens` **[verify the URL]**) and says that a workspace or account token is needed to see other environments or projects.
+3. **Check.** `railway.token_check {token}` tries the token as a project token (`Project-Access-Token`, `projectToken`), then as a bearer token (`me`, then `projects`), and returns `{kind, project_id?, environment_id?, workspaces?, projects_visible, can: {metrics, http_logs, traces, deployments, scale, usage}, rate_limit}` where each `can` entry comes from one probe query (a probe that returns "Not Authorized" is false). A project token for another project or environment than `RAILWAY_*` is refused with a clear message; a bearer token that cannot see this project is refused.
+4. **Pick.** Defaults are preselected: Ket's own service (always tracked, cannot be untracked while connected), the env that receives the metrics (the self-monitor env of 26 open default 2), edge sync `kept` (§10.2). The admin can tick other services of the environment (or of other environments and projects with a bearer token), each mapped to a Ket env.
+5. **Save.** `railway.connect` creates the install, stores the token, writes the instance setting, starts the poller and the first backfill (§7.4), and lands on the Railway page with the first replica rows filling in.
+
+- **Bootstrap without the dashboard:** `KET_RAILWAY_TOKEN` (env or `KET_SECRETS_DIR`) is checked and stored as the instance connection on first boot when none exists; later boots ignore it unless the install was deleted. The value is never logged.
+- **Rotation:** `integrations.update` with new credentials re-runs the check; a token of another kind is accepted when it reaches the same project and environment.
+
+# Part B — Metrics
+
+## 6. Services, replicas and monitors
+
+### 6.1 Tracked services
+
+A tracked service is `{railway_service_id, environment_id, project_id, env_id (Ket), measurements, sample_s, http_metrics, volumes}` in the install's `config.services`. Ket's own service is always tracked; Postgres, ClickHouse and the customer's app in the same environment are one tick away. `railway_services.list` shows every service the token sees with its tracked state; `track`, `untrack` and `update` change it.
+
+### 6.2 Monitors (extends 26 §9.1)
+
+- New columns on `krm_monitors`: `platform` (null for agents, `railway`), `platform_ref` (JSON: project, environment, service, deployment and replica ids, region, Railway names), `group_key` (text, e.g. `railway:<service id>`; the Nodes page groups by it) and the new state `retired`.
+- **Service monitor**, one per tracked service, permanent: name `rw.<service-slug>` (the 26 §5.1 name rule, deduplicated with a numeric suffix), holding service-level series: HTTP metrics, volume and backup usage, cost (§16 idea 2), and the replica-sum series.
+- **Replica monitors**, one per replica (`deploymentInstanceId`), created on first sight by the poller with `group_key` of their service: name `rw.<service-slug>.<first 8 of the replica id>`. **Ket's own replicas** are the exception: the replica monitor is the node's self-monitor `ket@<hostname>` (26 §10), created by the poller when KRM is not enabled on that node and adopted by `krm_self.enable` when it is, matched by `RAILWAY_REPLICA_ID` (§3.1 **[verify]**; fallback: region plus the closest instance start time). So one Nodes row carries Railway metrics, KRM agent metrics when enabled, `SelfReport` and the Erlang node name (§15).
+- **State** of a monitor without an agent comes from Railway: instance `RUNNING` → `online`; `INITIALIZING`, `RESTARTING` → `pending`; `CRASHED`, `UNRESPONSIVE` → `degraded`; `EXITED`, `STOPPED` → `offline`; `REMOVING`, `REMOVED` or absent from the latest deployment for 10 minutes → `retired`. A monitor with an agent keeps the agent's state (26 §9.1) and shows the Railway state beside it.
+- **Churn.** Every deploy creates new replica ids, so replica monitors are short-lived: `retired` monitors are hidden by the Nodes page's default filter and deleted after `railway.retired_keep` (default 30 days); their series stay queryable through the service monitor's labels (`railway.replica_id`, §7.2) until their own retention. Replica monitors do not count toward the 26 §25 monitor cap while retired.
+- Railway monitors have no token, no agent API and no config editor; their settings are the tracked-service settings (§6.1). **krm.statusChanged** (26 §15.3) fires for them too.
+
+## 7. Poller
+
+### 7.1 Schedule (`Ket.Railway.Poller`, jobs role)
+
+One Oban cron job per minute, one global job per install (a unique job, as `Ket.Krm.Rollup` is), runs the due streams of that install in priority order within the budget (§7.3):
+
+| Stream | Query | Default every | Priority |
+|---|---|---|---|
+| Instances | `environment(id).serviceInstances … latestDeployment {id status instances {id region status}}` per tracked environment **[verify the selection path]** | 60 s | 1 |
+| Ket service metrics | `metrics(projectId, environmentId, serviceId, startDate, measurements: [...], groupBy: [DEPLOYMENT_INSTANCE_ID, REGION, DEPLOYMENT_ID], sampleRateSeconds)` | 60 s, `sampleRateSeconds` 30 | 2 |
+| Other service metrics | one query per environment without `serviceId`, `groupBy: [SERVICE_ID, DEPLOYMENT_INSTANCE_ID, REGION]`, filtered to tracked services; per-service queries when the environment query is refused or untagged **[verify]** | 60 s | 3 |
+| Volumes | `metrics(volumeId, measurements: [DISK_USAGE_GB])` and `VolumeInstance` sizes | 5 min | 4 |
+| HTTP metrics | `httpMetricsGroupedByStatus` and `httpDurationMetrics` per tracked service with a public domain, `stepSeconds` 60 | 5 min | 5 |
+| Usage | §16 idea 2 | 1 h | 6 |
+| Edge sync | §10.2 | 60 s | 7 |
+
+- Each metrics query starts at the stream's watermark minus a 5-minute overlap (late or revised points replace through `krm_samples`' replace key, 26 §12.1) and ends now. Watermarks live in the install's `cursor` (12 §2.2).
+- A per-replica query that returns no `deploymentInstanceId` tags (grouping not supported for the token or the plan) falls back to `DEPLOYMENT_ID` grouping and marks the service `per_replica: false`; the Nodes page then shows the service sum and the replica count only.
+
+### 7.2 Mapping
+
+| Railway | Ket metric (unit, kind) | Labels |
+|---|---|---|
+| `CPU_USAGE` | `container.cpu.usage` (`{cpu}`, gauge) | replica set below |
+| `CPU_LIMIT` | `railway.cpu.limit` (`{cpu}`, gauge) | |
+| `MEMORY_USAGE_GB` | `container.memory.usage` (`By`, gauge, × 10⁹ **[verify GB vs GiB]**) | |
+| `MEMORY_LIMIT_GB` | `railway.memory.limit` (`By`, gauge) | |
+| `NETWORK_RX_GB`, `NETWORK_TX_GB` | `container.network.io` (`By`; counter when cumulative, else a gauge per sample turned into a counter by accumulation **[verify which]**) | `network.io.direction` = `receive` / `transmit` |
+| `EPHEMERAL_DISK_USAGE_GB` | `container.filesystem.usage` (`By`, gauge) | |
+| `DISK_USAGE_GB` (volume) | `railway.volume.usage` (`By`, gauge); `railway.volume.size` from `sizeMB`; `railway.volume.utilization` (ratio) | `railway.volume` (name), `railway.volume_id` |
+| `BACKUP_USAGE_GB` | `railway.backup.usage` (`By`, gauge) | `railway.volume` |
+| `httpMetricsGroupedByStatus` | `railway.http.requests` (`{request}`, counter by accumulation) | `http.response.status_code` |
+| `httpDurationMetrics` | `railway.http.duration` (`ms`, gauge) | `quantile` = `0.5`, `0.9`, `0.95`, `0.99` |
+| `CPU_USAGE_2`, agent token and spend measurements | not stored (**[verify]** what `CPU_USAGE_2` measures; added to the map when known) | |
+
+- Every series carries `railway.project`, `railway.environment`, `railway.service` (names), `railway.service_id`, `railway.region`, and on replica series `railway.replica_id` and `railway.deployment_id`. Names follow the semconv rule of 26 §4.1 and are added to the KRM catalog (`krm_metrics.catalog`) under the collector name `railway`.
+- Replica series are written under the replica monitor; the service monitor gets the sum (CPU, memory, network) or max (ephemeral disk) per timestamp, computed by the poller, so service charts need no cross-monitor query.
+- Points are written through the `krm` WAL record kind and batcher (26 §12.4) as if a monitor had sent them; the series cap per monitor applies.
+
+### 7.3 Budget (`Ket.Railway.Budget`)
+
+- Per token, from the response headers: the hourly limit, remaining and reset. Background streams may use at most `railway.budget_share` of the hourly limit (default 50 %); the rest is kept for on-demand calls (request detail, scaling, the connect flow).
+- When the projected use of the hour exceeds the share, streams stretch from the lowest priority up (×2 per step, up to 16×); the Railway page shows `throttled` with the stretched intervals. A 429 pauses every stream of the token until `Retry-After`.
+- Expected use with defaults, one environment, five tracked services: instances 60/h, metrics 120/h, volumes 12/h, HTTP 120/h, usage 1/h, edge sync ≤ 60/h: about 375 requests per hour, inside Hobby's 1 000 at the 50 % share. On Free (100/h) the flow says so and defaults every stream to 5 minutes.
+- The per-second limit is respected by a token bucket in the client (Hobby 10/s, Pro 50/s, Free assumed 5/s **[verify]**).
+
+### 7.4 Backfill
+
+On connect and on `track`, `railway_metrics.backfill {service, days}` (default 7, at most 30 = Railway's retention) reads history in 6-hour chunks at `sampleRateSeconds` 300 and writes it through the late-data path of 26 §12.2, so the 1 m, 1 h and 1 d rollups are filled even where raw retention (72 h) has passed. Backfill runs at the lowest priority and is resumable from its cursor; it never pushes live streams past their interval.
+
+## 8. Storage, alerts and queries (reused from 26)
+
+### 8.1 Storage and retention
+
+No new metric tables. Railway series live in `krm_samples`, `krm_rollups` and `krm_series` with the env's KRM retention (26 §5.3: raw 72 h, 1 m 30 d, 1 h 400 d, 1 d 5 y), on ClickHouse, DuckDB and Doris with the parity of 26 §12. The `krm_settings` per-metric retention applies to the `railway.*` and `container.*` names.
+
+### 8.2 Nodes page and live boards
+
+Service and replica monitors appear in `/nodes` and stream on live boards (26 §16) through the same ingest-time subscription check; the "Railway service" board template (§24) is added to `dashboards.templates`.
+
+### 8.3 Alerts
+
+- `krm.metric` and `krm.offline` (26 §14) work on Railway monitors unchanged: "memory of any replica of `api` > 90 % of `railway.memory.limit` for 5 min", "volume `pg-data` utilization > 0.85", "p99 of `railway.http.duration` > 2 000 ms".
+- New catalog metrics (#232 engine): `railway.deploy` (deployments of tracked services by status: fire on `FAILED` or `CRASHED`, §16 idea 1), `railway.budget` (the API budget is throttling streams for more than 15 min), `railway.cluster` (a running replica of Ket's service is not in the BEAM cluster for 2 min, §12.4), `railway.cost` (§16 idea 2).
+- Shipped rules (seeded disabled, no route): Ket replica not clustered 2 min, a tracked deploy failed, volume > 85 %, memory > 90 % of limit for 10 min, API budget throttled 15 min.
+
+### 8.4 Queries, scripts, PromQL, Grafana
+
+- `krm_metrics.query`, the `krm_metric` insight source, the query builder's "Node metrics" preset, `utils.metrics` and the PromQL subset (26 §15) read Railway series like any other; PromQL labels follow 21 §5.3.4 (`railway_service`, `railway_replica_id`, …) plus `job = "railway"` and `instance = <monitor>`.
+- Generated Grafana dashboards (26 §17.2) gain "Railway: services" and "Railway: service (`$service`)" when a connection exists.
+
+# Part C — Request traces
+
+## 9. Edge headers on Ket's requests
+
+### 9.1 Trust: the `railway` proxy preset
+
+- New preset `railway` in `KET_TRUSTED_PROXIES` and the `proxy` admin setting (12 §3), on by default when Railway is detected. It trusts `X-Railway-Request-Id`, `X-Railway-Edge`, `X-Request-Start` and `X-Real-IP` (client IP; `X-Forwarded-For` when present **[verify]**) from the edge.
+- **Who counts as the edge.** Railway publishes no edge address ranges **[verify]**. A container is reachable from outside only through the edge, and from inside the project only over the private network. So the preset trusts any peer **outside** the private network ranges and ignores these headers from private-network peers (another service in the project could set them). The private ranges are read from the node's own private address family at boot (`fd12::/16` for IPv6 **[verify]**, the IPv4 private range of new environments **[verify]**) and listed on the proxy settings page.
+- When the preset is off, the headers are ignored and nothing in §9–§11 runs.
+
+### 9.2 What is recorded
+
+On the root span (13 §14) and in new `request_traces` columns on all three backends (migration with the `-- ket:sql_exposed: true` header kept; DSR coverage unchanged, these columns hold no subject):
+
+| Column | Type (CH) | From |
+|---|---|---|
+| `edge_kind` | LowCardinality(String) | `railway` when the request came through Railway's edge, else empty |
+| `edge_request_id` | String | `X-Railway-Request-Id` (≤ 128 bytes, `A-Za-z0-9._:-`; else dropped) |
+| `edge_region` | LowCardinality(String) | `X-Railway-Edge` (its format is **[verify]**; stored as sent, normalized to the region when it names one) |
+| `edge_queue_us` | UInt32 | Ket's root start − `X-Request-Start`, clamped to 0..15 min; a negative raw value (clock skew) stores 0 and sets the span attribute `ket.edge.skew = true` |
+| `replica_id`, `replica_region`, `deployment_id` | String, LowCardinality(String), String | this node's `RAILWAY_REPLICA_ID`, `RAILWAY_REPLICA_REGION`, `RAILWAY_DEPLOYMENT_ID` (empty off Railway) |
+
+- Span attributes: `railway.request_id`, `railway.edge`, `railway.replica_id`, `railway.region`, `railway.deployment_id`, `ket.edge.queue_us`; resource attributes on Ket's exported spans gain `cloud.provider = "railway"` **[verify that a semconv value exists; else `ket.platform`]** and `cloud.region`.
+- The tail decision variables (13 §16.2) gain `edge_queue_ms`, `edge_region` and `replica_region`, so "keep requests that waited more than 200 ms at the edge" is one expression.
+- When Railway tracing is on, the edge's `traceparent` is adopted as 13 §12.2 already says; Ket's trace id is then Railway's, and Ket's root span's parent is the edge span.
+
+## 10. Enrichment from Railway
+
+### 10.1 The `edge_http_logs` table
+
+New analytics table on ClickHouse, DuckDB and Doris (parity per 11 §4), one row per Railway HTTP log fetched:
+
+| Column | Type (CH) | Notes |
+|---|---|---|
+| `env_id` | UUID | the Ket env of the tracked service |
+| `ts` | DateTime64(3) | `HttpLog.timestamp` |
+| `edge_kind` | LowCardinality(String) | `railway` |
+| `edge_request_id` | String | `requestId` |
+| `request_id` | UUID | Ket's `req_` when a kept trace has this edge id, else zero |
+| `user_id` | String | copied from the matched `request_traces` row (DSR subject), else empty |
+| `service_id`, `deployment_id`, `replica_id` | String ×3 | Railway ids |
+| `method`, `path`, `host` | LowCardinality(String), String, LowCardinality(String) | path query strings stripped as in 13 §20.1 |
+| `status` | UInt16 | `httpStatus` |
+| `total_ms`, `upstream_ms` | Float32 ×2 | `totalDuration`, `upstreamRqDuration` |
+| `edge_region`, `upstream_address`, `upstream_proto`, `downstream_proto` | LowCardinality(String) ×2, String, LowCardinality(String) | |
+| `upstream_errors`, `response_details` | String ×2 | ≤ 1 KiB each |
+| `ip` | String | `srcIp` per the env's `ip_mode` (02 §6.5) |
+| `user_agent` | String | `clientUa` |
+| `rx_bytes`, `tx_bytes` | UInt64 ×2 | |
+| `edge_only` | UInt8 | 1 when no Ket trace exists for it (§10.2) |
+| `retention_days` | UInt16 | the env's request trace TTL (13 §16.1) |
+
+CH `ReplacingMergeTree`, sort key `(env_id, edge_request_id)`, partition `toDate(ts)`, per-row TTL by `retention_days`, bloom filter on `request_id`; DuckDB with the writer's upsert and the Janitor; Doris Unique Key. Headers `-- ket:sql_exposed: true` and `-- ket:dsr subject_columns=user_id`; erasure also deletes rows whose `request_id` belongs to an erased user's request traces. Writes go through a new WAL record kind `edge_http_log` and its batcher.
+
+### 10.2 When Ket fetches
+
+- **On demand.** `request_traces.get` on a trace with `edge_request_id` and no `edge_http_logs` row calls `httpLogs(deploymentId: <deployment_id>, filter: "@requestId:<id>", anchorDate: <ts>, beforeLimit: 5, afterLimit: 5)` once (2 s timeout, counted in the on-demand budget), stores the row and returns it in a new `edge` field. A miss (logs not yet indexed, or past Railway's log retention) is cached for 60 s and shown as "Edge log not available".
+- **Edge sync** (the poller's stream, per tracked service with a public domain), mode per install: `off`; `kept` (default): every minute, the edge ids of traces kept in the last window are fetched in batches of ≤ 50 ids with an `OR` filter **[verify]**, one query per deployment; `errors` (default on next to `kept`): also every HTTP log with `@httpStatus:>=500` of the window, stored with `edge_only = 1` when no Ket trace has its id; `all`: every HTTP log of Ket's service through the `httpLogs` subscription **[verify the WebSocket transport]**, for installs that want Railway's view of all traffic (volume warning in the dialog).
+- **Edge-only requests** are the requests Ket never saw: 502s during a deploy, upstream connect errors, edge timeouts. `/requests` lists them with an "edge only" badge (§11.2), and they feed the `railway.http.errors_edge_only` counter on the service monitor.
+
+### 10.3 Railway edge spans
+
+- When `tracingStatus(environmentId)` says tracing is on for Ket's service, edge sync and the on-demand path also call `trace(environmentId, traceId: <trace id>, maxSpans: 64)` for kept traces whose trace id came from the edge's `traceparent` (`client_traced` with `railway.edge` set, 13 §12.2).
+- Returned spans that are not Ket's own (component `edge`, and spans of other services auto-instrumented by Railway) are written to `otel_spans` with their `service_name` (`railway-edge` for the edge), the same trace id and `retention_days` of the kept trace, through the OTLP storage path of #235. The waterfall of #259 then shows them with no special case: the edge span is the parent of Ket's root, and a customer's app that called Ket over the public domain shows above it.
+- Ket's own spans already exported to Railway (§16 idea 4) are skipped by span id.
+
+## 11. Request detail and waterfall
+
+### 11.1 Detail (`/requests/$requestId`, extends #259)
+
+- An **Edge** section in the header when `edge_kind` is set: edge region, replica (a chip linking to its node, §15), deployment, edge status next to Ket's status (a mismatch is highlighted: the client got the edge's status), total at the edge vs upstream vs Ket's duration, edge queue time, upstream address and errors, protocols (`downstream_proto` → `upstream_proto`), bytes, and "Open in Railway" (the service's observability URL **[verify the URL pattern]**).
+- `request_traces.get` returns `edge: {http_log, spans_imported, source: "railway", fetched_at}`; `format: "tree"` adds one `edge` line above the root.
+
+### 11.2 Waterfall and list
+
+- Without Railway spans, the waterfall draws a synthetic **edge** bar from the HTTP log (`ket.synthetic = true`, never stored): from `ts − total_ms` (or `ts` when the log timestamp is the start **[verify]**) for `total_ms`, with a nested **upstream** segment of `upstream_ms` aligned to Ket's root, and the **queue** segment of `edge_queue_us` before it. With Railway spans (§10.3) the real spans replace the synthetic bar.
+- `/requests` gains filters replica, replica region, edge region, edge status, "edge only", and columns replica and edge region (hidden by default). Edge-only rows open a detail with the HTTP log only.
+- Flamegraph (#259) is unchanged: edge time is not CPU time and stays out of it.
+
+# Part D — Cluster, regions and scale
+
+## 12. Auto clustering (ruling 4a)
+
+### 12.1 Strategy
+
+- `KET_CLUSTER_STRATEGY=railway` (a new value next to `gossip`, `k8s_dns`, `epmd`, 01 §7.1), chosen automatically when Railway is detected and `KET_CLUSTER_STRATEGY` is unset. Gossip (UDP multicast) does not cross Railway's WireGuard mesh **[verify]**, and libcluster's `DNSPoll` resolves A records only **[verify for libcluster 3.6.0]**, so Ket adds its own strategy module `Ket.Cluster.Railway` (a `Cluster.Strategy` behaviour under the existing libcluster supervisor).
+- **Single-node backends.** The automatic choice is `none` when the app DB is a local SQLite file or the analytics backend is DuckDB (both refuse more than one node, 01 §5, 11 §6), and the Railway page shows why; setting `railway` explicitly with such a backend is refused at boot exactly as other strategies are (11 boot preflight).
+
+### 12.2 Discovery
+
+- Every 5 s (jittered ±1 s), `Ket.Cluster.Railway` resolves `RAILWAY_PRIVATE_DOMAIN` for AAAA and A records (`:inet_res`), turns each address into the node name `<basename>@<address>` (basename from this node's name, default `ket`), connects to the new ones and lets libcluster drop the gone ones.
+- **Fallback peers** from the app DB: names in `ket_node_heartbeats` with a beat in the last 30 s and the same basename (the heartbeat name starts with the Erlang node, `Ket.Boot.Heartbeat.name/0`). This covers a DNS answer that lists only some replicas **[verify DNS behaviour]** and the seconds after a replica starts.
+- With an API connection, `railway_replicas.list` compares Railway's running instances with `Node.list/0` and marks replicas `clustered`, `joining` (started < 60 s ago) or `not_clustered`; the last fires `railway.cluster` (§8.3).
+
+### 12.3 Node names, distribution and the cookie
+
+- **Name at boot.** `ket-entry` runs `ket railway node-name` (a `Ket.CLI` command, no VM boot of the server, unit-tested in Elixir) before starting the release when Railway is detected and `RELEASE_NODE` is unset. It lists the container's addresses and picks the one that `RAILWAY_PRIVATE_DOMAIN` resolves to (retrying for up to 30 s while DNS catches up), else the first address in the private ranges of §9.1; it prints `RELEASE_DISTRIBUTION=name`, `RELEASE_NODE=ket@<address>` and the distribution flags, which `ket-entry` exports.
+- **Address family.** IPv4 when the private domain has an A record for this node (new environments), else IPv6 with `-proto_dist inet6_tcp` (`inet6_tls` when distribution TLS is on, 01 §7.1); IPv6 literals as node hosts are **[verify on OTP 29]**, with the fallback of a generated `/etc/hosts`-style name through a custom `-kernel inetrc` file mapping `r<replica id>.ket.internal` to the address.
+- **Ports.** The distribution listener uses `KET_DIST_PORT` (default 9100 when the strategy is `railway`; `inet_dist_listen_min = max`), and epmd listens on 4369 on both families (`ERL_EPMD_ADDRESS` unset) **[verify that private networking allows these ports between replicas]**.
+- **Cookie.** `KET_ERLANG_COOKIE` when set; otherwise, on Railway only, derived as base32(HMAC-SHA256(`KET_SECRET_KEY_BASE`, "ket-cluster:" ‖ `RAILWAY_ENVIRONMENT_ID` ‖ ":" ‖ `RAILWAY_SERVICE_ID`)) truncated to 32 characters. Replicas share the service's variables, so they agree; other environments and services never do.
+- **Distribution TLS.** The private network is WireGuard-encrypted, so the `railway` strategy runs plain TCP distribution by default and keeps the 01 §7.1 TLS option when the admin provides certificates **(open default 6)**.
+
+### 12.4 Joining, leaving and deploys
+
+- Railway starts the new deployment's replicas before draining the old ones (`overlapSeconds`, `drainingSeconds`). Old and new replicas cluster together during the overlap, as a rolling upgrade under #126 does; the shard ring and role groups rebalance through the existing `:pg` monitors.
+- On SIGTERM, Ket leaves the cluster after draining: it stops accepting on the public listener (the edge retries on another replica **[verify edge retry behaviour]**), flushes batchers and the WAL, then exits within `drainingSeconds` (§14.2 sets it to at least 30 s).
+
+## 13. Multi-region (amends 01 §7.1)
+
+- 01 §7.1 says "one region per install". On Railway, Ket's replicas may run in several regions and still form one cluster over the private network; the full mesh, the `:pg` groups and the shard ring are unchanged. The ≤ 64 node cap stays.
+- **Role placement per region.** Instance setting `railway.region_roles` maps a region to a `KET_ROLES` value. At boot, a node with `KET_ROLES` unset and `RAILWAY_REPLICA_REGION` set reads its roles from the setting (app DB, before the role subtrees start); a region not in the map runs `all`. Changes apply on the next start of each replica; `railway_roles.update` offers "restart replicas now" (`deploymentRestart` **[schema]**).
+- **Primary region.** `railway.primary_region` (default: the region of the replica that connected first, editable) is where the app DB should live. The scale dialog warns when another region would run `jobs` or `query` against a far-away database, and offers the preset "outside the primary region: `edge,api,ai,scripts`" (the hot paths that read ETS snapshots and write the WAL locally). The default stays `all` everywhere **(open default 7)**.
+- Request traces and the Nodes page show the region of every replica (§15), so the latency from a far region to the database is visible per span (`db.*` spans of #257).
+
+## 14. Scale from Ket (ruling 4b)
+
+### 14.1 Ops and flow
+
+- Instance settings → Railway → **Scale** shows the current layout (replicas per region from `ServiceInstance.numReplicas` and the environment config's `multiRegionConfig` **[verify where the API returns it]**), the running replicas with their cluster state, the regions available (`regions(projectId)`) and the plan's replica maximum.
+- `railway_scale.preview {layout: {"<region>": n, …}}` returns the diff, the preflight result (§14.2), the role placement each region will get (§13), and an approximate cost change (the current per-replica cost from `estimatedUsage` × the replica delta, labelled approximate).
+- `railway_scale.apply {layout, reason?}` writes a `railway_scale_changes` row (`rsc_`: `{connection, service, before, after, actor, reason, state: pending | applying | waiting | done | failed | rolled_back, deployment_id, error, started_at, finished_at}`), sends the change (`serviceInstanceUpdate(serviceId, environmentId, input: {multiRegionConfig})`, or `numReplicas` for a single region; through `environmentStageChanges` + `environmentPatchCommit` when the environment uses staged changes **[verify which path applies the change and whether a deploy is triggered]**), then watches the deployment until every new replica is `RUNNING` and clustered (§12.2), or fails after 10 minutes with the last Railway status.
+- `railway_scale.rollback {rsc_id}` applies the `before` layout as a new change. `railway_scale.changes` lists the history. Every change is in the audit log.
+
+### 14.2 Preflight (refusals and warnings)
+
+Refused (with the reason and the fix):
+
+- More than one replica in total while the app DB is a local SQLite file, the analytics backend is DuckDB, or `KET_STORAGE_URL` is a `file://` URL (each replica would have its own disk).
+- A volume attached to Ket's service with more than one replica (Railway does not allow it, §3.7); the fix text explains moving the WAL to ephemeral disk (`KET_WAL_DIR` under the container) and objects to S3.
+- More replicas than the plan allows; zero replicas for Ket's own service (Ket would stop itself mid-change).
+- A layout whose replicas are fixed in config as code (`railway.json`, `railway.toml` or IaC) **[verify detection through `railwayConfigFile` and `resolvedFileConfig`]**: refused with "edit your config file" unless the admin ticks "apply anyway" (the next deploy may undo it).
+
+Warned (applied after confirmation): `sleepApplication` on (a sleeping replica leaves the cluster), `drainingSeconds` < 30 (Ket offers to set it in the same change), a region running `jobs` or `query` outside the primary region (§13), a WAL on ephemeral disk (unflushed events on a killed replica are lost; batchers flush at least every second).
+
+### 14.3 Who may scale
+
+`instance:admin` only; scaling is refused for a project token that cannot write the service (the probe of §5.2 step 3). Scaling services other than Ket's is §16 idea 8.
+
+## 15. Per-replica view (ruling 4c)
+
+- **Nodes page.** Railway services are groups (`group_key`); Ket's service group lists one node per replica: the monitor `ket@<hostname>` with the region badge and flag, the Erlang node name, roles, cluster state, deployment id and age, the Railway instance status, and the Railway metrics charts next to KRM and `SelfReport` charts when the self-monitor runs. Other services list their replicas the same way, without the Ket-only fields. A service row shows the sum series and the replica count.
+- **Node info registry.** Each node publishes `{replica_id, region, deployment_id, roles}` in a `:pg` group (`Ket.Cluster.join_group/2`), so any node maps an Erlang node to its replica without an API call; `railway_replicas.list` merges it with Railway's instance list.
+- **Request traces.** `request_traces.node` (existing) plus `replica_id` and `replica_region` (§9.2) make every trace point at its replica; the detail's replica chip opens the node; `/requests` filters by replica and region; the waterfall labels cross-node spans (shard owner calls, 13 §13.2) with the other node's replica and region.
+
+# Part E — Common
+
+## 16. Other ideas (beyond the rulings)
+
+Each is **included by default** (owner rule: features default yes) unless marked otherwise.
+
+1. **Deploy events.** The `railway` kind's inbound endpoint (12 §2.2) receives Railway webhooks for the project, authenticated by a random secret custom header (Railway does not sign payloads) and registered for the admin with `notificationRuleCreate` **[verify that notification rules carry webhook channels and custom headers]**; the poller's deployments stream is the fallback when no webhook is registered. Events become annotations (#431: "Deploy `api` 3f2a1c… succeeded"), the `railway.deploy` alert metric, and the hook family **railway.deployChanged** (§18). Included.
+2. **Usage and cost.** `estimatedUsage` and `usage` per project (and workspace with a bearer token) hourly into `railway.cost.estimated` and `railway.usage.*` series on the service monitors and a project monitor; a cost card on the Railway page; the `railway.cost` alert metric ("estimated month > $X"). Included.
+3. **Railway logs import.** Deploy logs (and optionally build logs) of tracked services into `otel_logs` with `source = 'railway'` and the replica labels, through `deploymentLogs` paging or the `environmentLogs` subscription **[verify]**; off by default per service (volume), one toggle. Logs pass the env's PII policy at ingest. Included (off by default).
+4. **Ket's own telemetry to Railway.** When Railway tracing is on, Ket's own traces (#125) default to Railway's OTLP receiver (§4), and an `otlp` integration preset "Railway tracing" exports kept request traces there (#401 path) so Railway's trace view shows Ket's spans. Traces only (the receiver accepts no logs or metrics). Included.
+5. **Recommended settings.** `railway_settings.check` compares Ket's service with the recommended values (healthcheck path `/readyz` **[verify Ket's public readiness path]**, `drainingSeconds` ≥ 30, `overlapSeconds` ≥ 20, `restartPolicyType` `ALWAYS`, `sleepApplication` off, no volume when replicas > 1, tracing on); `railway_settings.apply_recommended` applies the chosen ones in one `serviceInstanceUpdate`. Included.
+6. **Vertical limits.** `railway_limits.update {vcpus, memory_gb}` through `serviceInstanceLimitsUpdate` **[schema]**, with the replica and plan limits shown. Included.
+7. **Horizontal autoscaling by Ket.** Railway autoscales vertically only; Ket adds rules on any KRM or Railway metric (`railway_autoscale.*`): `{metric query, scale_out_above, scale_in_below, for_s, min, max, step, cooldown_s ≥ 300, regions}` and time schedules ("4 replicas 08:00–20:00 Europe/Rome, else 2"), evaluated by the alert engine's minute loop, applied through §14 with the same preflight, never below 1 or above the plan maximum, every action an `rsc_` row and an audit entry. Off by default. Included.
+8. **Scaling other tracked services.** The same Scale view for any tracked service when the install has `allow_writes` for it (`integrations:admin`), e.g. the customer's app. Included (writes off per service by default).
+9. **Volume watch.** Volume usage, size and utilization series (§7.2) with the shipped 85 % rule; "grow volume" links to Railway (Ket does not resize). Included.
+10. **Edge-only errors.** §10.2 `errors` mode: requests that never reached Ket shown in `/requests`. Included (on).
+11. **RailQL as a data source.** The `railway` kind also gets `data_source` (12 §7.2): `integrations.query` runs a RailQL query in an environment for insights and the SQL editor's federated sources. Preview API; off by default. Included.
+12. **Sign in with Railway.** The connect flow offers OAuth when the admin registers a Railway OAuth app (client id and secret in the vault; redirect `KET_PUBLIC_URL` + `/oauth/railway/callback`) **[verify the scopes for metrics, logs and service updates]**. Included (shown only when configured).
+13. **`ket doctor` and the cluster troubleshooter.** `ket doctor` gains Railway checks (detection, private DNS answer, peers reachable on the distribution port, cookie agreement, single-node backends with replicas). The Railway page's cluster panel shows, for a replica that does not join, the last DNS answer and connection error, and Railway's `dnsQueryLogs` and `networkFlowLogs` for that replica **[schema]** when the token can read them. Included.
+14. **Railway services in the agent.** The dashboard agent and MCP get the Railway Ops with the usual exposure, so "why did replica 3 restart" reads deployments, instance statuses and metrics. Included (no new code beyond the Ops).
+15. **Railway template and deploy button.** A template that deploys Ket with Postgres and ClickHouse and a "Deploy on Railway" button in the README. **Not included**: the owner did not choose it in R-46; listed for a later ruling.
+16. **Other platforms** (Fly.io, Render, Kubernetes APIs) on the same `platform_*` capabilities and `edge_*` columns. **Not included**: each needs its own research and ruling.
+
+## 17. Ops
+
+All are in the Op registry (REST, MCP, the agent's tools, scripts through the Op bridge), R-3. Instance-level Ops are under `/api/v1/admin/railway`; install-level Ops under `/api/v1/orgs/:org_id/integrations/:id/railway`.
+
+| Op | Permission | What |
+|---|---|---|
+| `railway.status` | `instance:admin` | §4: detection, adaptations, strategy, peers, connection, preflight |
+| `railway.token_check` | `instance:admin` (`integrations:admin` for other installs) | §5.2 step 3; `rest` and MCP, the token is never echoed |
+| `railway.connect` | `instance:admin` | §5.2 step 5; `rest`-only (carries a token) |
+| `railway_services.list`, `railway_services.track`, `railway_services.untrack`, `railway_services.update` | `monitors:read` / `monitors:write` | §6.1 |
+| `railway_metrics.backfill`, `railway_metrics.streams` | `monitors:write` / `monitors:read` | §7.4; stream intervals, watermarks, throttling |
+| `railway_replicas.list` | `monitors:read` | replicas with status, region, node, roles and cluster state (§12.2, §15) |
+| `railway_edge.http_log` | `analytics:read` | one HTTP log by edge or Ket request id (§10.2); masked without `pii:read` |
+| `railway_edge.settings.get`, `railway_edge.settings.update` | `analytics:read` / `analytics:write` | edge sync mode per install (§10.2) |
+| `railway_scale.get`, `railway_scale.preview`, `railway_scale.apply`, `railway_scale.rollback`, `railway_scale.changes` | `instance:admin` (`integrations:admin` for other services, §16 idea 8) | §14 |
+| `railway_roles.get`, `railway_roles.update` | `instance:admin` | §13 region roles and the primary region |
+| `railway_settings.check`, `railway_settings.apply_recommended` | `instance:admin` | §16 idea 5 |
+| `railway_limits.update` | `instance:admin` | §16 idea 6 |
+| `railway_autoscale.list/get/create/update/delete`, `railway_autoscale.evaluate` | `instance:admin` | §16 idea 7; `evaluate` is a dry run on the last hour |
+| `railway_deployments.list` | `monitors:read` | deployments of tracked services with statuses and events |
+| `railway_usage.get` | `monitors:read` | §16 idea 2 |
+| `railway_cluster.diagnose` | `instance:admin` | §16 idea 13 |
+| `integrations.*` (existing) | existing | the `railway` kind's install, health, credentials, inbound endpoint, `integrations.query` for RailQL |
+| `request_traces.get` (extended) | existing | the `edge` field (§11.1) |
+| `alert_rules.metrics` (extended) | existing | §8.3 |
+
+## 18. Scripts and hooks
+
+### 18.1 `utils.railway`
+
+Capability `railway: "read" | "admin"` (`read` is included in `capabilities("all")`, R-26; `admin` must be granted by name because it changes the deployment):
+
+```ts nocheck planned script API (R-46): lands in packages/script-types/index.d.ts and the 03 §7 block with #565
+interface RailwayReplica {
+  id: string; service: string; region: string; deploymentId: string;
+  status: "INITIALIZING" | "RUNNING" | "RESTARTING" | "CRASHED" | "EXITED" | "UNRESPONSIVE" | "STOPPED" | "REMOVING" | "REMOVED";
+  node: string | null; clustered: boolean | null; monitor: string;
+}
+interface RailwayLayout { readonly [region: string]: number }
+interface RailwayScaleChange { id: string; state: "pending" | "applying" | "waiting" | "done" | "failed" | "rolled_back"; before: RailwayLayout; after: RailwayLayout; error: string | null }
+interface RailwayEdgeLog {
+  requestId: string; ts: EpochMs; method: string; path: string; status: number; totalMs: number; upstreamMs: number;
+  edgeRegion: string; replicaId: string; upstreamErrors: string | null; edgeOnly: boolean;
+}
+interface RailwayApi {
+  status(): Promise<{ detected: boolean; connected: boolean; project: string | null; environment: string | null; service: string | null; region: string | null; strategy: string }>;
+  replicas(q?: { service?: string }): Promise<ReadonlyArray<RailwayReplica>>;
+  edgeLog(requestId: string): Promise<RailwayEdgeLog | null>;
+  scale: {
+    get(q?: { service?: string }): Promise<{ layout: RailwayLayout; max: number | null }>;
+    preview(layout: RailwayLayout, q?: { service?: string }): Promise<{ ok: boolean; refusals: ReadonlyArray<string>; warnings: ReadonlyArray<string> }>;
+    apply(layout: RailwayLayout, q?: { service?: string; reason?: string }): Promise<RailwayScaleChange>;
+  };
+}
+interface Utils { railway: RailwayApi }
+interface Capabilities { railway?: "read" | "admin" }
+```
+
+Metrics are read through `utils.metrics` (26 §15.2) with the Railway names and labels.
+
+### 18.2 Hook families (roles per R-36; added to `HookCatalog`, `hooks.json`, `index.d.ts` and 03 §6.2 by #565)
+
+| Family | Role | Keyed | Sync | What |
+|---|---|---|---|---|
+| **railway.deployChanged** | trigger | no | `.background` | a tracked service's deployment changed status (with the previous status, commit, author) |
+| **railway.replicasChanged** | trigger | no | `.background` | a replica of a tracked service appeared, changed status or was retired; for Ket's service also when it joined or left the cluster |
+| **railway.scaleApplied** | trigger | no | `.background` | a scale change finished (`done`, `failed`, `rolled_back`), manual or autoscale |
+
+## 19. Data model summary
+
+**Analytics (ClickHouse, DuckDB and Doris; parity per 11 §4):**
+
+| Table | Change | DSR |
+|---|---|---|
+| `krm_samples`, `krm_rollups`, `krm_series` | none (Railway series under Railway monitors) | exempt (`no_subject`), unchanged |
+| `request_traces` | new columns `edge_kind`, `edge_request_id`, `edge_region`, `edge_queue_us`, `replica_id`, `replica_region`, `deployment_id` (§9.2) | unchanged (`subject_columns=user_id,distinct_id`) |
+| `edge_http_logs` | new (§10.1) | `subject_columns=user_id` plus erasure by matched `request_id` |
+| `otel_spans` | Railway edge and service spans (§10.3) | existing |
+| `otel_logs` | `source = 'railway'` rows (§16 idea 3) | existing |
+
+**App DB (Postgres, SQLite, Turso; adapter-neutral per 01 §5.3):**
+
+| Table | Id | Notes |
+|---|---|---|
+| `krm_monitors` | `krm_` | new columns `platform`, `platform_ref`, `group_key`; state `retired` (§6.2) |
+| `railway_scale_changes` | `rsc_` | §14.1, also autoscale actions |
+| `railway_autoscale_rules` | (rows keyed by the install and a name) | §16 idea 7 |
+| `integrations` | `int_` | kind `railway`; config holds tracked services, mapping, poll and edge settings; cursors in `cursor` |
+| settings | | instance `railway.connection_id`, `railway.region_roles`, `railway.primary_region`, `railway.budget_share`, `railway.retired_keep` |
+
+**WAL:** new record kind `edge_http_log` (§10.1). **Object storage:** none.
+
+## 20. Permissions
+
+- No new permission resource. Instance-level Railway features (connect, scale, roles, recommended settings, limits, autoscale, cluster diagnosis) need `instance:admin`; tracked services and replica monitors use `monitors` (26 §23); metrics, traces and edge logs use `analytics:read` (masked without `pii:read`); other installs use `integrations`.
+- The Railway token is integration credentials (vault, write-only, never returned, never given to a model); `secrets:reveal` does not reveal it either (re-enter to change).
+
+## 21. Configuration (registered in 01 §10.4)
+
+| Var | Default | Meaning |
+|---|---|---|
+| `KET_RAILWAY` | `auto` | `auto` detects Railway from `RAILWAY_*`; `off` disables detection and every adaptation of §4 |
+| `KET_RAILWAY_TOKEN` | — | bootstrap token stored as the instance connection on first boot (§5.2); env or `KET_SECRETS_DIR` |
+| `KET_RAILWAY_API_URL` | `https://backboard.railway.com/graphql/v2` | the GraphQL endpoint (tests point it at the fake) |
+| `KET_DIST_PORT` | — (OTP default range); 9100 with the `railway` strategy | fixed Erlang distribution port (§12.3) |
+| `KET_CLUSTER_STRATEGY` (extended) | `none`; `railway` when detected and allowed | adds the value `railway` (§12.1) |
+
+## 22. Privacy and security
+
+- The token never leaves the vault except in the `Ket.Railway.Client` request header; the client refuses any URL but `KET_RAILWAY_API_URL` (no redirects followed) and logs queries without variables that carry ids of end users (request ids are not personal data; IPs in HTTP logs are).
+- `edge_http_logs.ip` follows the env's `ip_mode`, user agents are kept like `request_traces.user_agent`, and erasure covers both (§10.1). Edge-only rows have no subject and expire with the request trace TTL.
+- The `railway` proxy preset trusts edge headers only from non-private peers (§9.1), so a service in the same project cannot forge request ids, client IPs or edge timing.
+- The derived cluster cookie (§12.3) depends on `KET_SECRET_KEY_BASE`; rotating that secret changes the cookie, so all replicas must restart together (the doc says so; a rolling restart splits the cluster in two for the overlap).
+- Scaling and settings writes are audited with the actor, the before and after values, and the Railway deployment id.
+
+## 23. Limits (defaults; env or instance settings)
+
+| Area | Limit |
+|---|---|
+| Connections | ≤ 10 `railway` installs per org; one instance connection |
+| Tracked services | ≤ 50 per install; replica monitors: retired ones deleted after 30 days |
+| Polling | streams ≥ 30 s; `sampleRateSeconds` 10..300 (default 30); background share of the token's hourly limit 50 % |
+| Backfill | ≤ 30 days (Railway's metric retention), 6-hour chunks |
+| Edge sync | ≤ 50 request ids per query; on-demand fetch once per trace (60 s negative cache); `all` mode ≤ 500 logs/s per install, then sampled |
+| Edge spans | ≤ 64 per trace imported |
+| Scale | ≤ the plan maximum and ≤ 64 cluster nodes; one change in flight per service; apply waits ≤ 10 min |
+| Autoscale | cooldown ≥ 5 min, ≤ 20 rules per install |
+
+## 24. Dashboard (08, `apps/web/DESIGN.md`)
+
+- **Banner and connect dialog** (§5.2): token kinds with a recommendation, the check result as a capability list (can read metrics, HTTP logs, traces; can scale), service picker with env mapping, edge sync mode.
+- **Instance settings → Railway:** connection state and token kind, budget use and throttling, tracked services (add, remove, intervals, backfill), cluster panel (strategy, peers, replicas with cluster state, troubleshooter), **Scale** (layout editor per region with steppers, preview with refusals and warnings, apply with progress through the deployment and cluster join, history with rollback), region roles and primary region, recommended settings with apply, limits, autoscale rules, usage and cost.
+- **Nodes:** Railway service groups, replica rows with region badges, Ket-only fields on Ket's replicas (§15); "Railway service" board template.
+- **Requests:** the Edge section, synthetic or real edge bars, replica and region filters, edge-only rows (§11).
+- **Constraints:** no page descriptions or "coming later" copy (owner rule). Vitest with the mocked API; Playwright screenshot reviews light and dark at 1280 and 1024; `break-ui` worst-case data (long service names, 42 replicas in 4 regions, a cluster with half the replicas not joined).
+
+## 25. Test plan (fakes and fixtures only)
+
+- **Fake Railway API.** `Ket.Test.FakeRailway` (Bandit) serves `POST /graphql/v2` from fixtures in `server/test/fixtures/railway/`, checks both auth headers per token kind, returns the rate-limit headers, 429 with `Retry-After`, "Not Authorized" errors per token kind, and records calls. The `httpLogs`, `environmentLogs` and `deploymentLogs` subscriptions are served over a WebSocket fake when the transport is confirmed.
+- **Schema guard.** Ket builds its queries with a small query builder (`Ket.Railway.GQL`, data in, text out), and a test validates every query Ket can send against a checked-in trimmed introspection snapshot (`server/priv/railway/schema.json`, dated); the health check compares a hash of the live introspection's used fields with the snapshot and marks the install `degraded` on drift (§26).
+- **Detection:** env fixtures (new and legacy environments, GitHub and image deploys, tracing on and off), boot adaptations, `KET_RAILWAY=off`.
+- **Connect:** token check per kind (project token for this and for another environment, workspace, account, revoked), probes, bootstrap from `KET_RAILWAY_TOKEN`, rotation.
+- **Metrics:** mapping goldens per measurement and unit; per-replica grouping and the `DEPLOYMENT_ID` fallback; environment-wide query and the per-service fallback; overlap replacement; service sums; monitor lifecycle (first sight, state mapping, retired, deleted after keep, self-monitor adoption by replica id and by the fallback); backfill into rollups through the late-data path on ClickHouse and DuckDB with Doris goldens; budget stretching and 429 pause.
+- **Edge:** header parsing and trust (edge peer vs private peer, forged headers ignored), `edge_queue_us` with skew; `request_traces` columns on the three backends; on-demand fetch, negative cache, edge sync in each mode with OR batching, edge-only rows; edge span import into `otel_spans` and the waterfall tree with a real edge parent; DSR erasure across `edge_http_logs`; ch-row-policy and analytics-dialect green.
+- **Cluster:** `Ket.Cluster.Railway` with an injected resolver (A only, AAAA only, partial answers, flapping) and heartbeat fallback; three `:peer` nodes on loopback forming and healing a cluster through the strategy (IPv6 cases under an `:ipv6` tag, skipped where the runner lacks IPv6); `ket railway node-name` address picking from fixtures; cookie derivation agreement and difference across environments; drain on SIGTERM flushes the WAL.
+- **Regions and scale:** role placement at boot from the setting; preview, apply, wait, done and failed, rollback; every refusal and warning of §14.2; config-as-code detection; autoscale rules on fixture metrics with cooldown and bounds (dry run and apply).
+- **Other ideas:** webhook inbound with the secret header (missing or wrong → 401), deploy annotations and hooks; usage series; log import paging; recommended settings diff and apply; RailQL passthrough; doctor checks.
+- **Scripts and Ops:** `utils.railway` with capability refusals (`admin` not in `"all"`), hook families firing from their call sites, plan-types and hooks-dts green after the types land, the parity check covering every new Op.
+- **Dashboard:** Vitest with the mocked API for the connect dialog, Railway settings, Scale and the edge section; Playwright screenshot reviews.
+
+## 26. Risks
+
+- **Preview APIs** (tracing, RailQL, HTTP metrics, per-replica metrics) may change or disappear. Mitigation: each is an optional stream with its own `unavailable` state, the schema snapshot and drift check, and fixtures per shape; the core (instances, `metrics`, `httpLogs`) is stable public API.
+- **No API versioning.** The public GraphQL API has no version pin. Mitigation: the schema guard (§25) and the field-hash health check; a failed field degrades one stream, not the connection.
+- **Rate limits** on Free and Hobby plans. Mitigation: the budget (§7.3), environment-wide queries, and clear throttling in the UI.
+- **Private DNS behaviour** (one record per replica, timing at start) is forum-sourced **[verify]**. Mitigation: heartbeat fallback (§12.2) and the troubleshooter.
+- **Replicas without volumes** put the WAL on ephemeral disk. Mitigation: drain on SIGTERM, short batcher flushes, the §14.2 warning; the docs say a hard kill can lose acked events not yet flushed.
+- **Config as code** can overwrite scale changes on the next deploy. Mitigation: detection and refusal by default (§14.2).
+- **Cross-region cluster latency** for `jobs` and `query` roles. Mitigation: region roles and the primary-region warning (§13).
+
+## 27. Docs (markdown, R-4)
+
+- `docs/guides/self-hosting/railway.md`: deploying Ket on Railway (services, variables, Postgres and ClickHouse services, ports, the healthcheck), the connect flow and token kinds, tracked services and metrics, edge data on request traces and Railway tracing, clustering (how it works, the troubleshooter, the cookie), multi-region and region roles, scaling and autoscaling, recommended settings, limits and rate budgets, what the preview APIs mean.
+- `docs/guides/requests.md` (13) gains the Edge section; `docs/guides/krm/` gains "Platform monitors (Railway)"; `docs/guides/alerts.md` gains the Railway metrics; script reference pages for `utils.railway` and the hook families (generated with #121).
+
+## 28. Open defaults
+
+The owner should confirm these defaults (this plan implements them until told otherwise):
+
+1. The connect flow recommends a **project token** for Ket's environment; workspace and account tokens are accepted with a note on their wider reach; OAuth is offered only when an OAuth app is configured.
+2. Ket's own service is always tracked; other services are opt-in per service, each mapped to a Ket env (default the self-monitor env).
+3. Polling: instances and metrics every 60 s with 30 s samples, volumes 5 min, HTTP metrics 5 min, usage hourly; background API use ≤ 50 % of the token's hourly limit; 7 days of backfill on connect.
+4. Replica monitors are retired when their instance is removed and deleted 30 days later; their series stay under the service's labels until their retention.
+5. Edge sync defaults to `kept` plus edge-only 5xx (`errors`); `all` is opt-in; edge spans are imported when Railway tracing is on.
+6. Over Railway's WireGuard network, Erlang distribution runs plain TCP by default (TLS stays available); the cookie is derived from `KET_SECRET_KEY_BASE` when `KET_ERLANG_COOKIE` is unset; the distribution port is 9100.
+7. Multi-region replicas run all roles everywhere by default; the primary region is the first connected replica's region; the "edge roles outside the primary region" preset is offered, not applied.
+8. The automatic cluster strategy is `railway` only when the backends allow several nodes; otherwise `none` with a warning.
+9. Scaling refuses layouts fixed in config as code unless "apply anyway" is ticked, refuses volumes with replicas and single-node backends, and never scales Ket's own service to zero.
+10. Scale, settings, limits and autoscale need `instance:admin`; writes to services other than Ket's are off per service until `allow_writes` is set.
+11. The `railway` proxy preset is on when Railway is detected and trusts edge headers from non-private peers only.
+12. Ket's own traces go to Railway's OTLP receiver when Railway tracing is on and `KET_TELEMETRY_OTLP_ENDPOINT` is unset.
+13. Added beyond the ruling (features default yes): deploy events with annotations and hooks, usage and cost, Railway log import (off per service), Ket telemetry to Railway, recommended settings, vertical limits, Ket-driven horizontal autoscaling (off), scaling other services (writes off), volume watch, edge-only errors, RailQL as a data source (off), Sign in with Railway, `ket doctor` and the cluster troubleshooter, Railway Ops for the agent. Not included: the Railway template and deploy button, other platforms.
+14. All rows #563–#577 are v1 rows of Milestone I and join the release gate (#128 depends on them), as the other I tracks do.

@@ -79,6 +79,7 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Logs **[added]** | later | `Ket.Logs` | PostHog logs, Sentry logs |
 | | Uptime / cron monitors **[added]** | later | `Ket.Monitors` | Sentry crons |
 | | Resource monitor agent KRM (host, process, container, GPU and language-runtime metrics, health checks, log tailing; R-45) and live boards with generated Grafana dashboards | v1 | `Ket.Krm`, `packages/krm` | Datadog Agent, Netdata, node_exporter |
+| | Railway integration: detection and connect flow, Railway service and replica metrics as KRM metrics, edge data on request traces, auto clustering, region roles, scaling and autoscaling from Ket (R-46) | v1 | `Ket.Railway`, `Ket.Cluster.Railway` | Railway dashboard |
 | Feedback | Feedback capture (widget + API) | v1 | `Ket.Feedback` | — |
 | | Surveys (NPS/CSAT/custom, targeted) **[added]** | v1 | `Ket.Feedback` | PostHog surveys |
 | | Satisfaction estimation from AI interactions: `$ai_interaction` capture in `@ket/js`, heuristic estimator writing `source=estimated` feedback, prefilled `<AIFeedback>` widget, learned model, opt-in LLM judge (secret key only, OD-60) — all v1 (OD-12) | v1 | `Ket.AI.Satisfaction` | — |
@@ -349,7 +350,7 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `Ket.CH` | ClickHouse pools, insert, query, migrator (§6) |
 | `Ket.Storage` | Object storage facade (§7.5) |
 | `Ket.Cache` | ETS snapshot tables, invalidation, `Cachex` LRUs |
-| `Ket.Cluster` | libcluster topology, role registry (`:pg` groups), `call/4` helper |
+| `Ket.Cluster` | libcluster topology, role registry (`:pg` groups), `call/4` helper; the Railway strategy `Ket.Cluster.Railway` (27 §12) |
 | `Ket.Shard` | Hash ring, owner processes for user-keyed state |
 | `Ket.ID` | ID generation/encoding (§4.2) |
 | `Ket.Tenancy` | Orgs, projects, environments, clients |
@@ -384,6 +385,7 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `Ket.Otel` | OTLP receiver, storage and per-env OTLP export (12 §6, R-30) |
 | `Ket.Krm` | KRM monitors, profiles, config versions and live push, monitor tokens and enrollment, agent API, ingest and rollups, the self-monitor (`Ket.Krm.Local`, `Ket.Krm.SelfReport`), downloads (26, R-45) |
 | `Ket.Live` | Live metric subscriptions and cluster fan-out for streaming boards and the SSE stream (26 §16) |
+| `Ket.Railway` | Railway detection (`Ket.Railway.Env`), the `railway` integration kind, GraphQL client and budget, the metrics poller and replica monitors, edge enrichment (`edge_http_logs`, edge spans), region roles, scale changes and autoscaling (27, R-46) |
 | `Ket.Forges` | REST clients, auth (GitHub App tokens, forge tokens), webhook verification and rate limits for GitHub, GitLab, Bitbucket, Gitea and Forgejo; used by integrations, git and crashes (14 §4, R-32) |
 | `Ket.Compliance` | Consent, DSR (delete/export), retention policies |
 | `Ket.Agent` | Dashboard agent runs |
@@ -570,6 +572,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `mcs` | monitored or hosted MCP server of the customer (25 §18) | | |
 | `krm` | KRM monitor: one named resource monitor agent (26 §9.1, R-45) | `krp` | KRM config profile (26 §5.2) |
 | `krv` | KRM config version: one resolved config pushed to a monitor (26 §5.2) | `gfd` | Grafana dashboard generated and synced by Ket (26 §17.3) |
+| `rsc` | Railway scale change: one replica layout change of a Railway service, manual or autoscale (27 §14.1, R-46) | | |
 | `act` | action: a named event or element matcher (23 §3.1, R-42) | `tfm` | transformation step of an env's ingest pipeline (23 §4.1) |
 | `dsn` | event destination: real-time template or script destination (23 §5.1) | `dlq` | destination dead letter (23 §5.2) |
 | `drp` | destination replay run (23 §5.2) | `wst` | warehouse synced table (23 §6.1) |
@@ -999,8 +1002,8 @@ Risks
 
 ### 7.1 Clustering
 
-- `libcluster` strategies: `Cluster.Strategy.Gossip` (compose multi-node, dev), `Cluster.Strategy.Kubernetes.DNS` (Helm; headless service), `Epmd` (static). Configured by `KET_CLUSTER_STRATEGY`.
-- Distribution over TLS (`-proto_dist inet_tls`) in production; cookie from secret `KET_ERLANG_COOKIE`. Full mesh; supported cluster size ≤ 64 nodes, one region per install.
+- `libcluster` strategies: `Cluster.Strategy.Gossip` (compose multi-node, dev), `Cluster.Strategy.Kubernetes.DNS` (Helm; headless service), `Epmd` (static), `Ket.Cluster.Railway` (Railway private networking: A and AAAA polling of `RAILWAY_PRIVATE_DOMAIN` plus the node heartbeats; chosen automatically on Railway, 27 §12). Configured by `KET_CLUSTER_STRATEGY`.
+- Distribution over TLS (`-proto_dist inet_tls`) in production; cookie from secret `KET_ERLANG_COOKIE`. Full mesh; supported cluster size ≤ 64 nodes, one region per install, except Railway multi-region replicas, which cluster across regions with per-region roles (27 §13, R-46).
 - Role membership via `:pg` groups `{:ket_role, role}`; `Ket.Cluster.members(role)`.
 
 ### 7.2 Messaging patterns (the only allowed ones)
@@ -1268,7 +1271,9 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_STORAGE_URL` | `file:///var/lib/ket/objects` | or `s3://bucket?region=&endpoint=` |
 | `KET_VALKEY_URL` | — | optional |
 | `KET_AI_RESP_CACHE_MB` | 256 | AI exact-match response cache (L1) size per node (04 §8.7) |
-| `KET_CLUSTER_STRATEGY` / `KET_CLUSTER_QUERY` / `KET_ERLANG_COOKIE` | `none` | `gossip`, `k8s_dns`, `epmd` |
+| `KET_CLUSTER_STRATEGY` / `KET_CLUSTER_QUERY` / `KET_ERLANG_COOKIE` | `none` (`railway` when Railway is detected and the backends allow several nodes) | `gossip`, `k8s_dns`, `epmd`, `railway` (27 §12); on Railway an unset cookie is derived from `KET_SECRET_KEY_BASE` |
+| `KET_DIST_PORT` | — (OTP default range); 9100 with the `railway` strategy | fixed Erlang distribution listen port (27 §12.3) |
+| `KET_RAILWAY` / `KET_RAILWAY_TOKEN` / `KET_RAILWAY_API_URL` | `auto` / — / `https://backboard.railway.com/graphql/v2` | Railway detection (`off` disables it), bootstrap token stored as the instance connection on first boot (env or `KET_SECRETS_DIR`), the Railway GraphQL endpoint (27 §4, §5, §21) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
 | `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` | `/var/lib/ket/geoip/dbip-city-lite.mmdb` / `/var/lib/ket/geoip/dbip-asn-lite.mmdb` (DB-IP City Lite / ASN Lite, CC BY 4.0, attribution in `NOTICE`) | mmdb paths, reloaded when the file changes; a MaxMind GeoLite2/GeoIP2 City / ASN mmdb is accepted (OD-35); no file = no geo and no datacenter-ASN bot signal (02 §3.4, §3.5) |
@@ -1276,7 +1281,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_TELEMETRY_OTLP_ENDPOINT` | — | export Ket's own traces (#125); per-env export of customer-facing data is an `otlp` integration (12 §6.3) |
 | `KET_LOG_FORMAT` / `KET_LOG_LEVEL` | `json` / `info` | |
 | `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5; `KET_INGEST_TRUSTED_PROXIES` is a deprecated alias of `KET_TRUSTED_PROXIES` (R-30) |
-| `KET_TRUSTED_PROXIES` | — | CIDRs and presets (`cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `private`) whose forwarding headers the whole public listener honours; the admin setting `proxy` adds to it with hot reload (12 §3) |
+| `KET_TRUSTED_PROXIES` | — | CIDRs and presets (`cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `private`, `railway` (27 §9.1)) whose forwarding headers the whole public listener honours; the admin setting `proxy` adds to it with hot reload (12 §3) |
 | `KET_CLIENT_IP_HEADERS` / `KET_GEO_HEADERS` / `KET_GEO_SOURCE` | `auto` / `auto` / `headers_then_geoip` | client IP header order; CDN geo header mapping (`off`, `cloudflare`, `vercel`, `cloudfront`, `fastly`, `custom`); geo precedence (`geoip`, `headers`) (12 §3.3–§3.4) |
 | `KET_GEO_CUSTOM_HEADERS` | — | the `custom` geo mapping: `field=header` pairs (`country_code`, `region_code`, `region`, `city`, …); `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` stay its country and subdivision (12 §3.4, added in #231) |
 | `KET_PROXY_RANGES_AUTO_UPDATE` | `true` | daily refresh of the preset IP ranges from Cloudflare, Fastly and AWS; `false` uses the bundled snapshot (12 §3.2) |
