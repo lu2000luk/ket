@@ -387,6 +387,18 @@ defmodule Ket.GrowthTest do
       assert {:ok, %{links: []}} = op("links.list", %{"env_id" => c.env})
       assert {:ok, %{links: [_]}} = op("links.list", %{"env_id" => c.env, "archived" => true})
 
+      # a miss is not cached: a custom slug opened before it exists works once created
+      assert call(:get, "/l/early").status == 404
+
+      assert {:ok, _} =
+               op("links.create", %{
+                 "env_id" => c.env,
+                 "slug" => "early",
+                 "destination_url" => "https://example.com/early"
+               })
+
+      assert call(:get, "/l/early").status == 302
+
       past = DateTime.utc_now() |> DateTime.add(-60) |> DateTime.to_iso8601()
 
       assert {:ok, %{slug: "promo"}} =

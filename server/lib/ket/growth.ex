@@ -67,7 +67,7 @@ defmodule Ket.Growth do
 
   @doc """
   The redirect cache of `/r/<code>` and `/l/<slug>` (per node, an hour): `fun`'s result for `key`, stored with
-  `owner` (a program or link id) so `forget/1` drops every entry of one owner on every node. Without the table (a
+  `owner` (a program or link id; a `nil` owner, a miss, is not stored) so `forget/1` drops every entry of one owner on every node. Without the table (a
   test without the supervisor) it reads through.
   """
   def cached(key, owner_fn, fun) do
@@ -79,7 +79,10 @@ defmodule Ket.Growth do
 
       _ ->
         hit = fun.()
-        :ets.insert(@cache, {key, owner_fn.(hit), hit, now})
+        owner = owner_fn.(hit)
+
+        # misses are not cached: public scanners would grow the table, and a later-created code/slug would 404
+        if owner, do: :ets.insert(@cache, {key, owner, hit, now})
         hit
     end
   rescue

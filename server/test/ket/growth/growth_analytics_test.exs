@@ -256,7 +256,7 @@ defmodule Ket.GrowthAnalyticsTest do
       {:ok, %{code: code, user_id: referrer}} =
         Referrals.code(c.env, "friends", %{app_user_id: "r1"})
 
-      [r1, a, b, d] = for u <- ~w(r1 a1 b1 d1), do: usr_uuid(c.env, u)
+      [r1, a, b, d, e] = for u <- ~w(r1 a1 b1 d1 e1), do: usr_uuid(c.env, u)
       dev = F.uuid(77)
 
       raw(fx, c.uuid, [
@@ -277,6 +277,11 @@ defmodule Ket.GrowthAnalyticsTest do
         {"d0", d, "$pageview", "2026-05-01 14:00:00",
          device: dev, url: "https://example.com/?ket_ref=#{code}"},
         {"d1", d, "subscribed", "2026-05-01 14:05:00", app: "d1", device: dev},
+        # e1 was a customer before clicking a share link: a repeat purchase is no referral
+        {"e0", e, "subscribed", "2026-04-20 10:00:00", app: "e1"},
+        {"e1", e, "$pageview", "2026-05-01 16:00:00",
+         app: "e1", url: "https://example.com/signup?ket_ref=#{code}"},
+        {"e2", e, "subscribed", "2026-05-01 16:30:00", app: "e1"},
         # an unreferred subscriber
         {"z1", F.uuid(99), "subscribed", "2026-05-01 15:00:00", app: "z1"}
       ])
