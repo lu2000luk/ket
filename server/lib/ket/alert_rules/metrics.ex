@@ -23,11 +23,18 @@ defmodule Ket.AlertRules.Metrics do
   `import.lag` (#243), `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
   arrives with the row that adds its source. `backup.age` (threshold, per plan) and the `backup.failed` /
   `backup.verify_failed` events arrived with #252 (13 §7.5).
+
+  Added (owner feedback 2026-12-05): `event.custom`, a threshold over the env's own events (the ones apps, servers
+  and scripts send): filter `event` (the name, `*` globs) is required, `prop.<key>` filters match a property value
+  and `property` names the numeric property of `sum | avg | min | max | p95`; `count`, `unique_users` (distinct
+  `user_id`) and `absence` (the count, compared `< 1` by default: fires when no matching event arrived in the
+  window) need none. Counts, sums, unique users and absence read a window without events as 0.
   """
   import Ecto.Query, only: [from: 2]
 
   alias Ket.AlertRules.{NodeMetrics, Rule}
   alias Ket.Backups.Lifecycle
+  alias Ket.Query.Prop
   alias Ket.Repo
 
   @error_statuses "('error', 'timeout', 'killed', 'effect_rejected')"
@@ -35,6 +42,9 @@ defmodule Ket.AlertRules.Metrics do
   @dist ~w(p50 p95 p99 avg max min)
   @gauge ~w(avg max min last)
 
+  @event_aggs ~w(count sum avg min max p95 unique_users absence)
+  @event_numeric ~w(sum avg min max p95)
+  @event_zero ~w(count sum unique_users absence)
   @script_filters ~w(script hook hook_class runtime)
   @ai_filters ~w(provider model alias key)
 
@@ -130,6 +140,20 @@ defmodule Ket.AlertRules.Metrics do
       group_by: @ai_filters,
       zero: true,
       description: "Cost of AI proxy requests"
+    },
+    %{
+      key: "event.custom",
+      title: "Custom event",
+      table: "events",
+      unit: "count",
+      aggregations: @event_aggs,
+      default: "count",
+      filters: ["event", "property"],
+      group_by: ["event"],
+      zero: true,
+      description:
+        "Events your apps, servers or scripts send: count, a numeric property (sum, avg, min, max, p95), " <>
+          "unique users, or absence (no matching event in the window)"
     },
     %{
       key: "ingest.warnings",
@@ -361,12 +385,52 @@ defmodule Ket.AlertRules.Metrics do
          :ok <- kind(m, rule.kind),
          :ok <- level(m, level),
          {:ok, agg} <- aggregation(m, rule.aggregation),
-         :ok <- comparison(m, rule),
-         :ok <- keys(rule.filters || %{}, m.filters, "filters"),
+         :ok <- comparison(m, absence_default(rule, agg)),
+         :ok <- keys(plain_filters(m, rule.filters || %{}), m.filters, "filters"),
          :ok <- filter_values(rule.filters || %{}),
+         :ok <- event_filters(m, agg, rule.filters || %{}),
          :ok <- keys(rule.group_by || [], m.group_by, "group_by"),
          do: {:ok, agg}
   end
+
+  @doc """
+  The op and threshold an `event.custom` absence rule gets when it names none (`< 1`: no matching event in the
+  window); other rules as they are.
+  """
+  @spec absence_default(map(), String.t() | nil) :: map()
+  def absence_default(%{metric: "event.custom"} = rule, "absence"),
+    do: %{rule | op: rule.op || "<", threshold: rule.threshold || 1.0}
+
+  def absence_default(rule, _agg), do: rule
+
+  # `prop.<key>` filters of the custom event metric are checked by `event_filters/3`
+  defp plain_filters(%{key: "event.custom"}, filters),
+    do: Map.reject(filters, fn {k, _} -> String.starts_with?(to_string(k), "prop.") end)
+
+  defp plain_filters(_m, filters), do: filters
+
+  defp event_filters(%{key: "event.custom"}, agg, filters) do
+    props = for {"prop." <> k, _} <- filters, do: k
+
+    cond do
+      not is_binary(filters["event"]) ->
+        {:error,
+         "event.custom needs filter event (the event name; * matches any run of characters)"}
+
+      agg in @event_numeric and not is_binary(filters["property"]) ->
+        {:error, "#{agg} needs filter property (the numeric property to aggregate)"}
+
+      Enum.any?([filters["property"] | props], &(is_binary(&1) and not prop_ok?(&1))) ->
+        {:error, "invalid property name"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp event_filters(_m, _agg, _filters), do: :ok
+
+  defp prop_ok?(name), do: match?({:ok, _}, Prop.resolve("event", name))
 
   defp metric(key) do
     case fetch(key) do
@@ -456,9 +520,14 @@ defmodule Ket.AlertRules.Metrics do
   @spec by_env?(Rule.t()) :: boolean()
   def by_env?(rule), do: Rule.level(rule) != :environment
 
-  @doc "True when a missing group of `metric` reads as 0 (counts and sums), not as no data."
-  @spec zero?(String.t()) :: boolean()
-  def zero?(key), do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero]))
+  @doc """
+  True when a missing group of `metric` reads as 0 (counts and sums), not as no data; `event.custom` only for its
+  counting aggregations (`agg`).
+  """
+  @spec zero?(String.t(), String.t() | nil) :: boolean()
+  def zero?(key, agg \\ nil)
+  def zero?("event.custom", agg), do: (agg || "count") in @event_zero
+  def zero?(key, _agg), do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero]))
 
   # -- analytics
 
@@ -546,6 +615,14 @@ defmodule Ket.AlertRules.Metrics do
 
   defp value_expr("ai.spend", _agg, _f), do: "sum(cost_micros) / 1000000.0"
   defp value_expr("ingest.warnings", _agg, _f), do: "sum(count)"
+  defp value_expr("event.custom", agg, _f) when agg in ["count", "absence"], do: "count()"
+  defp value_expr("event.custom", "unique_users", _f), do: "uniq(user_id)"
+
+  defp value_expr("event.custom", agg, f) do
+    {:ok, ref} = Prop.resolve("event", f["property"])
+    {_sx, _present, num} = Prop.exprs(ref)
+    if agg == "sum", do: "sum(#{num})", else: dist(num, agg)
+  end
 
   defp dist(col, agg) when is_map_key(@quantiles, agg),
     do: "quantile(#{Map.fetch!(@quantiles, agg)})(#{col})"
@@ -560,12 +637,13 @@ defmodule Ket.AlertRules.Metrics do
   defp group_expr("ai_requests", "alias"), do: "model_alias"
   defp group_expr("ai_requests", "key"), do: "toString(key_id)"
   defp group_expr("ingest_warnings", k) when k in ~w(code event), do: k
+  defp group_expr("events", "event"), do: "event"
 
   # filters as SQL with bound params; `*` matches any run of characters
   defp filters_sql(table, filters, envs, opts) do
     filters
     |> Enum.sort()
-    |> Enum.reject(fn {k, _} -> k == "measure" end)
+    |> Enum.reject(fn {k, _} -> k in ["measure", "property"] end)
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, "", %{}}, fn {{k, v}, i}, {:ok, sql, ps} ->
       case filter_sql(table, k, v, "f#{i}", envs, opts) do
@@ -590,6 +668,12 @@ defmodule Ket.AlertRules.Metrics do
     end
   end
 
+  defp filter_sql("events", "prop." <> prop, value, name, _envs, _opts) do
+    {:ok, ref} = Prop.resolve("event", prop)
+    {sx, _present, _num} = Prop.exprs(ref)
+    like_or_eq(sx, value, name)
+  end
+
   defp filter_sql(table, key, value, name, _envs, _opts) do
     col =
       case {table, key} do
@@ -597,6 +681,10 @@ defmodule Ket.AlertRules.Metrics do
         _ -> group_expr(table, key)
       end
 
+    like_or_eq(col, value, name)
+  end
+
+  defp like_or_eq(col, value, name) do
     # shortcut: `_` keeps its LIKE meaning (one character); escaping differs per backend
     if String.contains?(value, "*"),
       do: {:ok, "#{col} LIKE {#{name}:String}", %{name => String.replace(value, "*", "%")}},
@@ -635,7 +723,7 @@ defmodule Ket.AlertRules.Metrics do
 
     cond do
       rows != [] -> rows
-      keys == [] and m[:zero] -> [{%{}, 0.0}]
+      keys == [] and zero?(m.key, rule.aggregation) -> [{%{}, 0.0}]
       true -> []
     end
   end

@@ -77,6 +77,7 @@ recorded cost and turns ≤ baseline + 15 %. A category without a baseline must 
 | clarification | 1 | an ambiguous prompt asks with `agent_ask` |
 | docs | 1 | answers cite a `docs.search` path |
 | scripts | 1 | fix a buggy deployed script end to end (replay format below, #112) |
+| alerts | 1 | a custom event absence alert (`event.custom`) becomes an `alert_rules.create` proposal (harness-only) |
 
 The NL → query, dashboards, crash triage, AI proxy and feedback categories of §6 need the
 ClickHouse half of the Shoply seed (events, releases and crashes, AI logs, feedback) and get cases when it lands.

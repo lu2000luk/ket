@@ -24,7 +24,11 @@ defmodule Ket.AlertRules.GoldenTest do
     {"ai.error_rate", "ratio", %{"provider" => "openai"}, ["model"]},
     {"ai.latency", "p99", %{"measure" => "ttft", "alias" => "fast*"}, ["provider"]},
     {"ai.spend", "sum", %{}, ["key"]},
-    {"ingest.warnings", "sum", %{"code" => "property_too_long"}, ["event"]}
+    {"ingest.warnings", "sum", %{"code" => "property_too_long"}, ["event"]},
+    {"event.custom", "p95",
+     %{"event" => "purchase", "property" => "amount", "prop.plan" => "pro"}, ["event"]},
+    {"event.custom", "unique_users", %{"event" => "sign*"}, []},
+    {"event.custom", "absence", %{"event" => "heartbeat"}, []}
   ]
 
   test "every analytics metric, env and project rules, on every dialect" do
