@@ -394,14 +394,25 @@ defmodule Ket.Messaging.Sync do
 
   @doc """
   Soft-deletes a sync and forgets its synced state; the remote records, list and fields stay as they are (create
-  the sync again with `on_exit` and run it first to clean them up).
+  the sync again with `on_exit` and run it first to clean them up). Refused while DSR removals are pending: the
+  DSR run must delete the erased users' remote records first.
   """
   @spec delete_sync(target(), String.t()) :: {:ok, AudienceSync.t()} | {:error, Error.t()}
   def delete_sync(target, id) do
-    with {:ok, s} <- get_sync(target, id) do
+    with {:ok, s} <- get_sync(target, id),
+         :ok <- no_pending_dsr(s) do
       Repo.delete_all(from m in Member, where: m.sync_id == ^s.id)
       s |> Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update()
     end
+  end
+
+  defp no_pending_dsr(s) do
+    if Repo.exists?(
+         from m in Member, where: m.sync_id == ^s.id and m.dsr and m.id_hash != "erased"
+       ),
+       do:
+         {:error, Error.new(:conflict, "data subject erasures are pending; run the sync first")},
+       else: :ok
   end
 
   @doc "Queues a run of a sync now (also when paused or manual); a run already queued absorbs it."

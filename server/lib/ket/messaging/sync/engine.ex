@@ -5,7 +5,9 @@ defmodule Ket.Messaging.Sync.Engine do
 
     1. `connect/2`, then `ensure_schema/2` (custom fields, the list or tag; its id becomes `destination_ref`);
     2. DSR pass: rows a data subject request marked (`dsr`) are deleted remotely when Ket created the record, else
-       their membership is removed (`on_exit: delete` semantics whatever the setting), then forgotten;
+       their membership is removed (`on_exit: delete` semantics whatever the setting); the row stays as an erasure
+       tombstone (`id_hash` "erased", no remote id) so the members pass never re-adds the user while the
+       ClickHouse erasure is still pending, and is dropped once the user has left the cohort;
     3. members pass: the cohort's members in keyset pages of 1000 (`Ket.Cohorts.export/3`) with the match key
        (`$email` / `email`, or the app user id) and the mapped properties; members without the key are skipped and
        counted; each page is diffed against `audience_sync_members` into adds (no row) and updates (the hash of the
@@ -26,6 +28,8 @@ defmodule Ket.Messaging.Sync.Engine do
   @page 1000
   @max_errors 20
   @samples 10
+  # `id_hash` of a DSR row whose remote record is already gone (the tombstone); pending DSR rows have ""
+  @erased "erased"
 
   @doc """
   Runs `sync` against destination `dest` with its decrypted `secrets`. `opts`: `:dsr_only` (only step 2), `:ch`
@@ -66,7 +70,12 @@ defmodule Ket.Messaging.Sync.Engine do
   defp passes(_w, acc, true), do: {:ok, acc}
 
   defp passes(w, acc, _dsr_only) do
-    with {:ok, acc} <- members_pass(w, acc, nil), do: removes_pass(w, acc, nil)
+    with {:ok, acc} <- members_pass(w, acc, nil),
+         {:ok, acc} <- removes_pass(w, acc, nil),
+         {:ok, acc} <- tombstones_pass(w, acc, nil) do
+      # rows erased while this run was going (a DSR job is absorbed by the running one)
+      {:ok, dsr_pass(w, acc, nil)}
+    end
   end
 
   defp finish(acc), do: Map.update!(acc, :errors, &Enum.reverse/1)
@@ -74,7 +83,7 @@ defmodule Ket.Messaging.Sync.Engine do
   # ---- 2. DSR ----
 
   defp dsr_pass(w, acc, after_id) do
-    rows = state_page(w.sync.id, true, after_id)
+    rows = state_page(w.sync.id, :pending, after_id)
     acc = exit_rows(w, rows, :dsr, acc)
     if length(rows) == @page, do: dsr_pass(w, acc, List.last(rows).user_id), else: acc
   end
@@ -311,7 +320,7 @@ defmodule Ket.Messaging.Sync.Engine do
   # ---- 4. removals ----
 
   defp removes_pass(w, acc, after_id) do
-    rows = state_page(w.sync.id, false, after_id)
+    rows = state_page(w.sync.id, :live, after_id)
 
     case Cohorts.members_among(w.sync.env_id, w.cohort, Enum.map(rows, & &1.user_id), w.ch) do
       {:ok, live} ->
@@ -327,12 +336,37 @@ defmodule Ket.Messaging.Sync.Engine do
     end
   end
 
-  defp state_page(sync_id, dsr, after_id) do
+  # erasure tombstones of users no longer in the cohort are dropped
+  defp tombstones_pass(w, acc, after_id) do
+    rows = state_page(w.sync.id, :erased, after_id)
+
+    case Cohorts.members_among(w.sync.env_id, w.cohort, Enum.map(rows, & &1.user_id), w.ch) do
+      {:ok, live} ->
+        ids = for s <- rows, not MapSet.member?(live, s.user_id), do: s.user_id
+        Repo.delete_all(from s in Member, where: s.sync_id == ^w.sync.id and s.user_id in ^ids)
+
+        if length(rows) == @page,
+          do: tombstones_pass(w, acc, List.last(rows).user_id),
+          else: {:ok, acc}
+
+      {:error, e} ->
+        {:error, e.message, acc}
+    end
+  end
+
+  defp state_page(sync_id, kind, after_id) do
     q =
       from s in Member,
-        where: s.sync_id == ^sync_id and s.dsr == ^dsr,
+        where: s.sync_id == ^sync_id,
         order_by: s.user_id,
         limit: @page
+
+    q =
+      case kind do
+        :live -> from(s in q, where: not s.dsr)
+        :pending -> from(s in q, where: s.dsr and s.id_hash != @erased)
+        :erased -> from(s in q, where: s.dsr and s.id_hash == @erased)
+      end
 
     q = if after_id, do: from(s in q, where: s.user_id > ^after_id), else: q
     Repo.all(q)
@@ -370,10 +404,20 @@ defmodule Ket.Messaging.Sync.Engine do
       end
 
     ids = Enum.map(gone, & &1.user_id)
-    Repo.delete_all(from s in Member, where: s.sync_id == ^w.sync.id and s.user_id in ^ids)
+    forget(w.sync.id, ids, how)
     key = if how == :dsr, do: :dsr_removed, else: :removed
     Map.update!(acc, key, &(&1 + length(gone)))
   end
+
+  # a DSR row becomes the erasure tombstone; others are deleted
+  defp forget(sync_id, ids, :dsr) do
+    Repo.update_all(from(s in Member, where: s.sync_id == ^sync_id and s.user_id in ^ids),
+      set: [id_hash: @erased, remote_id: nil, ket_created: false]
+    )
+  end
+
+  defp forget(sync_id, ids, _how),
+    do: Repo.delete_all(from s in Member, where: s.sync_id == ^sync_id and s.user_id in ^ids)
 
   defp batched(_w, [], _fun, acc), do: {[], acc}
 
@@ -400,7 +444,12 @@ defmodule Ket.Messaging.Sync.Engine do
 
     with {:ok, acc} <- preview_members(sync, cohort, ch, acc, nil),
          {:ok, acc} <- preview_removes(sync, cohort, ch, acc, nil) do
-      dsr = Repo.aggregate(from(s in Member, where: s.sync_id == ^sync.id and s.dsr), :count)
+      dsr =
+        Repo.aggregate(
+          from(s in Member, where: s.sync_id == ^sync.id and s.dsr and s.id_hash != @erased),
+          :count
+        )
+
       {:ok, acc |> Map.put(:dsr_pending, dsr) |> Map.update!(:samples, &Enum.reverse/1)}
     end
   end
@@ -422,7 +471,7 @@ defmodule Ket.Messaging.Sync.Engine do
   end
 
   defp preview_removes(sync, cohort, ch, acc, after_id) do
-    rows = state_page(sync.id, false, after_id)
+    rows = state_page(sync.id, :live, after_id)
 
     case Cohorts.members_among(sync.env_id, cohort, Enum.map(rows, & &1.user_id), ch) do
       {:ok, live} ->

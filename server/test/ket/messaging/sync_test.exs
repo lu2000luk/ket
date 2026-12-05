@@ -230,7 +230,7 @@ defmodule Ket.Messaging.SyncTest do
 
       assert Enum.any?(
                jobs("Ket.Messaging.Sync.Jobs.AudienceSync"),
-               &(&1.args == %{"sync_id" => s.id, "dsr" => true})
+               &(&1.args["sync_id"] == s.id)
              )
 
       assert %{dsr_pending: 1} = op!(c, "audiences.preview_sync", %{id: s.id})
@@ -241,7 +241,29 @@ defmodule Ket.Messaging.SyncTest do
                %{"match" => "u1@x.io", "user_id" => user(1), "action" => "delete", "dsr" => true}
              ]
 
-      refute Enum.any?(state(s.id), &(&1.user_id == user(1)))
+      assert [%{dsr: true, remote_id: nil, id_hash: "erased"}] =
+               Enum.filter(state(s.id), &(&1.user_id == user(1)))
+
+      # the regular run while ClickHouse still has the user in the cohort with its email: no re-add
+      n = length(FakeCRM.log(c.fake, :webhook))
+      assert %{"added" => 0, "dsr_removed" => 0} = run!(s.id).last_result
+      assert length(FakeCRM.log(c.fake, :webhook)) == n
+
+      # a delete is refused while a DSR removal is pending
+      emails!(c, [3])
+      members!(c, coh, [1, 3, 4])
+      run!(s.id)
+      assert {:ok, 1} = DSRStore.erase([%Subject{env_id: c.env, user_ids: [user(3)]}], [])
+
+      assert {:error, %{code: :conflict}} =
+               Ops.run("audiences.delete_sync", c.admin, %{id: s.id, env_id: c.env})
+
+      run!(s.id)
+
+      # the tombstones go once the users left the cohort
+      members!(c, coh, [4])
+      run!(s.id)
+      refute Enum.any?(state(s.id), &(&1.user_id in [user(1), user(3)]))
     end
   end
 

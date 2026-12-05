@@ -2,8 +2,8 @@ defmodule Ket.Messaging.Sync.DSRStore do
   @moduledoc """
   DSR store `app:audience_sync_members` (06 §5.6.2, 05 §14.3 step 5): the person's CRM sync state rows. Erasure
   marks them (`dsr`, hashes cleared) and queues a DSR-only run of each sync at once, which deletes the remote
-  records Ket created, removes the membership of the others and then deletes the rows (the remote id is kept only
-  until then). Verify counts the rows not yet marked. Export lists the syncs and remote ids.
+  records Ket created, removes the membership of the others and keeps each row only as an erasure tombstone (no
+  remote id or hashes) until the user leaves the cohort, so the erased user is not synced again. Verify counts the rows not yet marked. Export lists the syncs and remote ids.
   """
   @behaviour Ket.Compliance.DSR.Store
 
