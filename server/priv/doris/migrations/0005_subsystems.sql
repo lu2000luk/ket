@@ -156,7 +156,9 @@ CREATE TABLE IF NOT EXISTS {database}.ai_requests
   `error_message`          STRING,
   `conv_source`            STRING,
   `cache_savings_micros`   BIGINT,
-  `span_id`                STRING
+  `span_id`                STRING,
+  `script_version`         VARCHAR(36),
+  `invocation_id`          VARCHAR(36)
 )
 UNIQUE KEY (`env_id`, `ts`, `uuid`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
@@ -244,7 +246,9 @@ CREATE TABLE IF NOT EXISTS {database}.stage_ai_requests
   `error_message`          STRING,
   `conv_source`            STRING,
   `cache_savings_micros`   BIGINT,
-  `span_id`                STRING
+  `span_id`                STRING,
+  `script_version`         VARCHAR(36),
+  `invocation_id`          VARCHAR(36)
 )
 DUPLICATE KEY (`_batch`, `_at`)
 PARTITION BY RANGE (`_at`) ()

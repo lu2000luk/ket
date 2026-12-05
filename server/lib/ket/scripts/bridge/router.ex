@@ -20,6 +20,7 @@ defmodule Ket.Scripts.Bridge.Router do
     upstream_error: 502,
     quota_exceeded: 429,
     unavailable: 503,
+    unknown_model: 404,
     # 03 §6.4: a write from a hook with deps
     read_only_cached_hook: 403
   }

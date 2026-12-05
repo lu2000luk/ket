@@ -1396,6 +1396,8 @@ export interface Schemas {
     ingress_format?: string;
     /** zero-completion insurance: no output and a provider error or empty response, cost 0 */
     insured?: boolean;
+    /** script: the calling invocation (`inv_...`) */
+    invocation_id?: string | null;
     ket_overhead_us?: number;
     key_id?: string | null;
     key_kind?: string;
@@ -1405,17 +1407,19 @@ export interface Schemas {
     message_id?: string | null;
     /** chat | realtime | … (04 §24.1, §25.7) */
     model_kind?: string;
-    /** app traffic, the dashboard agent (ket_agent) or a Ket feature (04 §17.2) */
-    origin?: "app" | "ket_agent" | "ket_feature";
+    /** app traffic, the dashboard agent (ket_agent), a Ket feature or a script's own inference (04 §17.2) */
+    origin?: "app" | "ket_agent" | "ket_feature" | "script";
     properties?: { [key: string]: unknown };
     /** what the provider charges (equals cost_micros unless insured) */
     provider_cost_micros?: number;
     provider_id?: string | null;
     provider_slug?: string;
-    /** ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ... */
+    /** ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ...; script: the hook id */
     purpose?: string | null;
     requested_model?: string;
     route_reason?: string;
+    /** script: the calling script version (`scv_...`) */
+    script_version?: string | null;
     /** ok | error | upstream_error | client_aborted */
     status?: string;
     stream?: boolean;
@@ -10014,13 +10018,15 @@ export interface Ops {
       /** Environment id (`env_...`) */
       env_id: string;
       from?: string;
+      /** `inv_...`: the model calls of one script invocation */
+      invocation_id?: string;
       /** `key_...` */
       key_id?: string;
       /** page size (default 50) */
       limit?: number;
       log_level?: "metadata" | "full";
-      /** app traffic only, or Ket's own (agent, features) */
-      origin?: "app" | "ket_agent" | "ket_feature";
+      /** app traffic only, Ket's own (agent, features) or scripts' inference */
+      origin?: "app" | "ket_agent" | "ket_feature" | "script";
       /** `prv_...` */
       provider_id?: string;
       requested_model?: string;
@@ -20324,7 +20330,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "ai_rate_limits.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/ai/rate-limits/{id}","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_requests.get": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/requests/{request_id}","pathParams":["env_id","request_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_requests.get_body": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/requests/{request_id}/body","pathParams":["env_id","request_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "ai_requests.list": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/requests","pathParams":["env_id"],"query":{"after":"string","app":"string","conversation_id":"string","from":"string","key_id":"string","limit":"number","log_level":"string","origin":"string","provider_id":"string","requested_model":"string","status":"string","to":"string","upstream_model":"string","user_id":"string"},"body":false,"stream":false,"page":"requests","permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "ai_requests.list": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/requests","pathParams":["env_id"],"query":{"after":"string","app":"string","conversation_id":"string","from":"string","invocation_id":"string","key_id":"string","limit":"number","log_level":"string","origin":"string","provider_id":"string","requested_model":"string","status":"string","to":"string","upstream_model":"string","user_id":"string"},"body":false,"stream":false,"page":"requests","permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_routing_rules.create": {"method":"POST","path":"/api/v1/environments/{env_id}/ai/routing-rules","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"ai:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "ai_routing_rules.delete": {"method":"DELETE","path":"/api/v1/environments/{env_id}/ai/routing-rules/{rule}","pathParams":["env_id","rule"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:write","scope":"environment","risk":"destructive","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "ai_routing_rules.get": {"method":"GET","path":"/api/v1/environments/{env_id}/ai/routing-rules/{rule}","pathParams":["env_id","rule"],"query":{},"body":false,"stream":false,"page":null,"permission":"ai:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},

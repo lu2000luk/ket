@@ -48,6 +48,7 @@
   ],
   "ops": [
     "ai.complete",
+    "ai.inference",
     "ai.prompts.get",
     "ai.smart_decide",
     "appdb.query",
@@ -173,6 +174,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -266,6 +268,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -397,6 +400,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -480,6 +484,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -606,6 +611,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -699,6 +705,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -825,6 +832,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -918,6 +926,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1044,6 +1053,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1137,6 +1147,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1263,6 +1274,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1356,6 +1368,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1482,6 +1495,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1575,6 +1589,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1701,6 +1716,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1794,6 +1810,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -1920,6 +1937,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2013,6 +2031,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2150,6 +2169,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2243,6 +2263,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2371,6 +2392,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2454,6 +2476,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2591,6 +2614,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2684,6 +2708,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2821,6 +2846,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -2914,6 +2940,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3048,6 +3075,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3141,6 +3169,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3267,6 +3296,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3360,6 +3390,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3499,6 +3530,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3582,6 +3614,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3721,6 +3754,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3804,6 +3838,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -3940,6 +3975,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4033,6 +4069,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4180,6 +4217,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4263,6 +4301,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4397,6 +4436,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4480,6 +4520,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4613,6 +4654,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4696,6 +4738,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4819,7 +4862,6 @@
       "background": null,
       "ops_allowed": {
         "sync": [
-          "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -4934,7 +4976,6 @@
       "background": null,
       "ops_allowed": {
         "sync": [
-          "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5049,7 +5090,6 @@
       "background": null,
       "ops_allowed": {
         "sync": [
-          "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5164,7 +5204,6 @@
       "background": null,
       "ops_allowed": {
         "sync": [
-          "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5294,6 +5333,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5377,6 +5417,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5503,6 +5544,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5596,6 +5638,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5722,6 +5765,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5815,6 +5859,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -5946,6 +5991,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6039,6 +6085,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6170,6 +6217,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6253,6 +6301,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6379,6 +6428,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6472,6 +6522,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6598,6 +6649,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6691,6 +6743,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6822,6 +6875,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -6905,6 +6959,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7031,6 +7086,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7114,6 +7170,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7240,6 +7297,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7333,6 +7391,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7462,6 +7521,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7545,6 +7605,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7677,6 +7738,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7770,6 +7832,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -7939,6 +8002,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -8032,6 +8096,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -8163,6 +8228,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -8256,6 +8322,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -8385,6 +8452,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -8519,6 +8587,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -8602,6 +8671,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",

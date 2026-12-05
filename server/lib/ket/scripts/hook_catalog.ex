@@ -214,8 +214,10 @@ defmodule Ket.Scripts.HookCatalog do
      request_path: true, fanout: :pick}
   ]
 
-  # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script)
+  # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script); no model
+  # inference there (R-29: it would recurse into the proxy that is running the conversion)
   @provider [
+    ops: @ops -- (@request_path_denied ++ ~w(ai.complete ai.inference)),
     keyed: true,
     request_path: true,
     no_background: true,

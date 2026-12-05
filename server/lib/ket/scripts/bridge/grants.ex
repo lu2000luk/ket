@@ -57,6 +57,7 @@ defmodule Ket.Scripts.Bridge.Grants do
 
   defp narrow(g, "ai.smart_decide", _), do: member(g, "ai", "decide")
   defp narrow(g, "ai.complete", _), do: member(g, "ai", "complete")
+  defp narrow(g, "ai.inference", _), do: member(g, "ai", "complete")
   defp narrow(g, "ai.prompts.get", _), do: member(g, "ai", "prompts")
   defp narrow(g, "jobs.enqueue", _), do: flag(g, "jobs")
   defp narrow(g, "offers.grant", _), do: flag(g, "offers")

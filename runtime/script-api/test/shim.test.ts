@@ -735,6 +735,44 @@ describe("globals", () => {
     expect(r.result).toMatchObject({ id: "$$ket:alias=cheaper" });
   });
 
+  test("ctx.textModelInference / embeddingModelInference send ai.inference and return the OpenAI object (R-29)", async () => {
+    const completion = {
+      object: "chat.completion",
+      choices: [{ index: 0, message: { role: "assistant", content: "hi" }, finish_reason: "stop" }],
+      ket: { requestId: "air_1", droppedParams: ["seed"] },
+    };
+    const { env, seen } = fake((op, args) =>
+      op === "ai.inference"
+        ? { ok: true, data: args.kind === "chat" ? completion : { object: "list", data: [] } }
+        : { ok: true, data: {} },
+    );
+    let got: G[] = [];
+    g.crash.report = async (ctx: G) => {
+      got = [
+        await ctx.textModelInference(
+          ctx.models("cheaper"),
+          { messages: [{ role: "user", content: "x" }], seed: 1 },
+          { timeoutMs: 900 },
+        ),
+        await ctx.embeddingModelInference("oai/emb", { input: ["a"] }),
+      ];
+    };
+    const models = [{ alias: "cheaper", id: "$$ket:alias=cheaper", resolvedId: "mdl_c", tags: [] }];
+    await entry(env).e.invoke(call("crash.report", { ctx: { models } }));
+    expect(got[0]).toEqual(completion);
+    expect(got[1]).toEqual({ object: "list", data: [] });
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.filter((o) => o.op === "ai.inference").map((o) => o.args)).toEqual([
+      {
+        kind: "chat",
+        model: "$$ket:alias=cheaper",
+        body: { messages: [{ role: "user", content: "x" }], seed: 1 },
+        timeout_ms: 900,
+      },
+      { kind: "embeddings", model: "oai/emb", body: { input: ["a"] } },
+    ]);
+  });
+
   test("utils helpers", async () => {
     let u: G = {};
     g.crash.report = () => {

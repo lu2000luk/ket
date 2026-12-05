@@ -39,7 +39,8 @@ defmodule Ket.AI.Observe do
   `http_status`, `usage` (with `audio_seconds_in` /
   `audio_seconds_out` for realtime sessions), `usage_estimated`, `model_kind` (default `chat`),
   `finish_reason`, `prices` (`Ket.AI.Cost.prices/2`), `duration_us`, `ttft_us`, `overhead_us`, `upstream_us`,
-  `app`, `origin` (`app` default, `ket_agent`, `ket_feature`), `purpose` (04 §17.2) and `conv_source` (how the
+  `app`, `origin` (`app` default, `ket_agent`, `ket_feature`, `script`), `purpose` (04 §17.2; a script's hook id),
+  `script_version` / `invocation_id` (`scv_` / `inv_`, R-29 script inference) and `conv_source` (how the
   conversation was identified: `explicit`, `cache_key`, `history`); `charge` when the proxy already
   computed `Ket.AI.Cost.charge/4`), the log inputs (`log_header`,
   `consent_denied`, `script_log_mode`) and the bodies (`request_body`, `response`: a binary or a
@@ -228,7 +229,9 @@ defmodule Ket.AI.Observe do
       origin: to_string(r[:origin] || :app),
       purpose: to_string(r[:purpose] || ""),
       conv_source: to_string(r[:conv_source] || ""),
-      cache_savings_micros: savings(r)
+      cache_savings_micros: savings(r),
+      script_version: r[:script_version],
+      invocation_id: r[:invocation_id]
     }
   end
 

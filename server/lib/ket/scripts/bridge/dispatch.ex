@@ -139,13 +139,14 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   defp scratch_allows(_call, _op, _cap, _handler), do: :ok
 
   # 03 §6.4 (R-27): a hook with `deps` may be answered from the cache instead of running, so it gets read ops only:
-  # no writes, events.trigger, jobs, offers, journeys or ext.call; net.fetch GET/HEAD; ai.complete is a read here and
+  # no writes, events.trigger, jobs, offers, journeys or ext.call; net.fetch GET/HEAD; ai.complete and ai.inference
+  # are reads here (the call itself is never cached, R-29) and
   # appdb.query runs with read access (Grants.connector/2)
   defp cached_allows(%{cached: true}, op, cap, handler, args) do
     read? =
       case op do
         "net.fetch" -> String.upcase(to_string(args["method"] || "GET")) in ["GET", "HEAD"]
-        op when op in ["ai.complete", "appdb.query", "log.flush"] -> true
+        op when op in ["ai.complete", "ai.inference", "appdb.query", "log.flush"] -> true
         "ext.call" -> false
         _ -> not writes?(cap, handler)
       end
@@ -246,9 +247,17 @@ defmodule Ket.Scripts.Bridge.Dispatch do
           do: :ok,
           else:
             {:error, :forbidden_capability,
-             "#{op} is not available in #{call[:hook] || "this hook"}", nil}
+             "#{op} is not available in #{call[:hook] || "this hook"}", refused(call, op)}
     end
   end
+
+  # R-29: model inference inside a provider's conversion hook would recurse into the proxy
+  defp refused(call, op) when op in ["ai.inference", "ai.complete"] do
+    if String.starts_with?(to_string(call[:family] || call[:hook]), "ai.provider."),
+      do: %{reason: "recursion"}
+  end
+
+  defp refused(_call, _op), do: nil
 
   defp metered(call, op) do
     case @metered do
@@ -395,7 +404,10 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     quota_exceeded: :quota_exceeded,
     connector_error: :connector_error,
     deadline_exceeded: :deadline_exceeded,
-    read_only_cached_hook: :read_only_cached_hook
+    read_only_cached_hook: :read_only_cached_hook,
+    # R-29 inference (03 §7): an unknown model, and an upstream failure with its status and provider
+    unknown_model: :unknown_model,
+    upstream_error: :upstream_error
   }
 
   # a gated write stored as an approval request (Ket.Ops.Approvals): refused like set_state's own gate, with the request

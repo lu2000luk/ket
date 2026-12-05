@@ -145,6 +145,14 @@ type Fx = Record<string, (...a: never[]) => Effect>;
 // a ModelRef's id is its late-bound "$$ket:alias=<alias>" placeholder (R-27): the AI proxy resolves it at use time
 const modelId = (m: unknown): unknown =>
   typeof m === "string" ? m : ((m as Obj).id ?? (m as Obj).alias);
+// R-29 (04 §16.1): a full OpenAI body through the AI proxy; the answer is the OpenAI object plus `ket` meta
+const inference = (
+  inv: Inv,
+  kind: "chat" | "embeddings",
+  model: unknown,
+  body: Obj,
+  opts?: { timeoutMs?: number },
+) => inv.call("ai.inference", { kind, model: modelId(model), body, timeout_ms: opts?.timeoutMs });
 // smartDecide picks among alias names
 const aliasName = (m: unknown): unknown =>
   typeof m === "string" ? m : ((m as Obj).alias ?? (m as Obj).id);
@@ -320,6 +328,10 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
       ]),
     ),
     waitUntil: (p: Promise<unknown>) => inv.track(p),
+    textModelInference: (model: unknown, request: Obj, opts?: { timeoutMs?: number }) =>
+      inference(inv, "chat", model, request, opts),
+    embeddingModelInference: (model: unknown, request: Obj, opts?: { timeoutMs?: number }) =>
+      inference(inv, "embeddings", model, request, opts),
     toJSON: () => snap,
   };
   // ModelRefs are interned per invocation (03 §7), so `ctx.requestedModel === ctx.models("default")` holds (03 §8 ex. 1)
