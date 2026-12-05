@@ -54,6 +54,7 @@ defmodule Ket.Application do
     ]
 
   alias Ket.Messaging.Log, as: MessagingLog
+  alias Ket.Messaging.Templates, as: MessagingTemplates
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
 
@@ -174,7 +175,8 @@ defmodule Ket.Application do
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
       Ket.AlertRules.child_specs() ++
-      MessagingLog.child_specs()
+      MessagingLog.child_specs() ++
+      MessagingTemplates.child_specs()
   end
 
   @doc false

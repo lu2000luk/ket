@@ -13,7 +13,7 @@ defmodule KetWeb.PathDispatch do
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
-  (`KetWeb.MessagingCallbacks`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
+  (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
   banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
@@ -33,6 +33,7 @@ defmodule KetWeb.PathDispatch do
     Icons,
     MaintenanceGate,
     MCP,
+    MessageLinks,
     MessagingCallbacks,
     OAuth,
     Objects,
@@ -133,6 +134,10 @@ defmodule KetWeb.PathDispatch do
   # the proxy/CDN debug answer (12 §3.4): any member session or API key, on whichever role serves the API
   defp route(%{method: "GET", path_info: ["_ket", "whoami"]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Whoami.call(conn) end)
+
+  # signed click links of sent messages (05 §11.3 step 10): no session, the token is the authority
+  defp route(%{path_info: ["l", "v1", "c", token]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> MessageLinks.call(conn, token) end)
 
   defp route(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
     do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
