@@ -194,6 +194,73 @@ describe("/alerts", () => {
     );
   });
 
+  it("creates a custom event alert: count with property filters, and absence", async () => {
+    const eventMetric = {
+      key: "event.custom",
+      title: "Custom event",
+      kind: "threshold",
+      source: "analytics",
+      scope: "env",
+      unit: "count",
+      aggregations: ["count", "sum", "avg", "min", "max", "p95", "unique_users", "absence"],
+      default: "count",
+      filters: ["event", "property"],
+      group_by: ["event"],
+    };
+    const a = api({
+      "alert_rules.metrics": () => ({ metrics: [metric, eventMetric] }),
+      "alert_rules.create": () => rule,
+    });
+    const { findByRole, user } = renderRoute(BASE, { api: a });
+    await findByRole("table", { name: "Alert rules" });
+    await user.click(await findByRole("button", { name: "New rule" }));
+    const dialog = await findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: /^Metric/ }));
+    await user.click(await findByRole("option", { name: /Custom event/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Event" }), "signup");
+    await user.click(within(dialog).getByRole("button", { name: "Add filter" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Property" }), "plan");
+    await user.type(within(dialog).getByRole("textbox", { name: "Value" }), "pro");
+    await user.type(within(dialog).getByRole("spinbutton", { name: /Threshold/ }), "10");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls(a, "alert_rules.create")[0]).toMatchObject({
+        metric: "event.custom",
+        aggregation: "count",
+        filters: { event: "signup", "prop.plan": "pro" },
+        threshold: 10,
+      }),
+    );
+  });
+
+  it("an absence rule needs no threshold and sends < 1", () => {
+    const input = ruleInput({
+      name: "No signups",
+      kind: "threshold",
+      metric: "event.custom",
+      aggregation: "absence",
+      op: ">",
+      threshold: "",
+      window_s: 3600,
+      for_s: 0,
+      resolve_after: 2,
+      repeat_interval_s: 0,
+      no_data: "keep",
+      filters: [
+        ["event", "signup, beta"],
+        ["property", "amount"],
+        ["prop.", "x"],
+      ],
+      group_by: [],
+      severity: "warning",
+      routes: [],
+      enabled: true,
+    });
+    expect(input).toMatchObject({ op: "<", threshold: 1, window_s: 3600 });
+    // the event name is not split, the property only rides along with a numeric aggregation
+    expect(input.filters).toEqual({ event: "signup, beta" });
+  });
+
   it("opens an incident from the URL and acknowledges it", async () => {
     const a = api({
       "alert_incidents.ack": () => ({ ...incident, acked_at: "2026-12-01T10:05:00Z" }),

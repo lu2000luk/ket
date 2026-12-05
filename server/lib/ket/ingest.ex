@@ -31,6 +31,13 @@ defmodule Ket.Ingest do
   `Ket.Groups.enrich/2` sets the `group_N` columns (an app DB failure keeps the event without them) and
   `Ket.Ingest.Enrich` adds the rest, giving the WAL form `{event, columns}`; hooks get the enriched events. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
   `Ket.Ingest.Rows`.
+
+  Send permissions (owner feedback 2026-12-05, `Ket.Ingest.EventRules`): right after decoding, each event is checked
+  against the project's rules for its sender (`client` for a publishable key, `server` for a secret key, `imports`
+  on `/i/v1/import` and historical captures, or the `sender` an internal caller names: `scripts`, `dashboard`). A
+  denied event is rejected (`event_forbidden`, `event_schema_violation`, `event_rate_limited`, with the event name
+  and a `message`) and counted in `ingest_warnings` under its name; when no event of the batch is accepted and one
+  was denied, the request fails with 403 `forbidden` (`details.rejected`) and nothing is appended.
   """
   use Boundary,
     deps: [
@@ -51,6 +58,7 @@ defmodule Ket.Ingest do
       Ket.Trace
     ],
     exports: [
+      EventRules,
       WAL,
       WAL.Log,
       FanOut,
@@ -83,6 +91,7 @@ defmodule Ket.Ingest do
     Dedup,
     Enrich,
     EnvConfig,
+    EventRules,
     FanOut,
     JSON,
     RateLimit,
@@ -246,10 +255,11 @@ defmodule Ket.Ingest do
            end),
          {events, rejected, warnings, per_event, old} =
            check(
-             d.slots,
+             permit(d.slots, cfg, auth, req),
              d.warnings,
              {received_at, offset, cfg.retention_days, req.endpoint == :import}
            ),
+         :ok <- all_denied(auth.env_id, events, rejected),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} =
            Ket.Trace.span("ingest.consent", fn -> consent(auth, req, events) end),
@@ -271,6 +281,64 @@ defmodule Ket.Ingest do
       respond(ctx(auth, p, req, received_at), rows, rejected, warnings, cfg.config_version)
     end
   end
+
+  # -- send permissions (`Ket.Ingest.EventRules`): denied slots become rejections carrying the event and the reason
+
+  @denials [:event_forbidden, :event_schema_violation, :event_rate_limited]
+
+  defp permit(slots, cfg, auth, req) do
+    if EventRules.empty?(cfg.event_rules) do
+      slots
+    else
+      who = sender(auth, req)
+      Enum.map(slots, &permit_slot(&1, cfg.event_rules, auth.env_id, who))
+    end
+  end
+
+  defp permit_slot({:ok, ev} = slot, rules, env_id, who) do
+    case EventRules.check(rules, env_id, who, ev) do
+      :ok -> slot
+      {:deny, d} -> {:denied, Map.put(d, :event, elem(ev, 0))}
+    end
+  end
+
+  defp permit_slot(slot, _rules, _env_id, _who), do: slot
+
+  @doc """
+  The sender of a request for the send permissions: the internal caller's `sender`, else `imports` on the import
+  endpoint, `client` for a publishable key, `server` for a secret key; `ids` the key id.
+  """
+  @spec sender(map(), map()) :: EventRules.sender()
+  def sender(_auth, %{sender: %{type: _, ids: _} = s}), do: s
+
+  def sender(auth, req) do
+    type =
+      cond do
+        req[:endpoint] == :import -> "imports"
+        auth[:kind] == :pk -> "client"
+        true -> "server"
+      end
+
+    %{type: type, ids: if(is_binary(auth[:key_id]), do: [auth.key_id], else: [])}
+  end
+
+  # nothing accepted and something denied: the request is refused (403), its denials still counted
+  defp all_denied(env_id, [], rejected) do
+    case Enum.filter(rejected, &(&1.code in @denials)) do
+      [] ->
+        :ok
+
+      [first | _] = denied ->
+        Warnings.batch(env_id, [], rejected, %{}, %{})
+
+        {:error,
+         Error.new(:forbidden, first.message, %{
+           rejected: Enum.take(denied, 20)
+         })}
+    end
+  end
+
+  defp all_denied(_env_id, _events, _rejected), do: :ok
 
   # 02 §6.5 step 2: import and `trust_timestamps` (server keys only) keep the client clock
   defp skew(auth, p, req, received_at) do
@@ -399,10 +467,26 @@ defmodule Ket.Ingest do
         for ev <- events,
             limit(ev) == :ok,
             {:ok, ev, _} <- [bound_ts(ev, now, oldest, oldest)],
+            permitted?(cfg, auth, req, ev),
             do: ev
 
       {rows, _} = enrich(events, cfg, auth, req, {now, 0})
       append(auth.env_id, rows)
+    end
+  end
+
+  # server-built events (exposures) a send permission denies are dropped and counted, never failing the caller
+  defp permitted?(cfg, auth, req, ev) do
+    case EventRules.check(cfg.event_rules, auth.env_id, sender(auth, req), ev) do
+      :ok ->
+        true
+
+      {:deny, d} ->
+        Warnings.record(auth.env_id, d.code, elem(ev, 0), 1, fn ->
+          Jason.encode!(%{reason: d.reason})
+        end)
+
+        false
     end
   end
 
@@ -417,11 +501,13 @@ defmodule Ket.Ingest do
   """
   @spec ingest_internal(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def ingest_internal(env_id, batch, opts \\ []) do
+    # (`sender` for the send permissions: `%{type, ids}`; default `imports` when historical, else `server`)
     received_at = System.os_time(:millisecond)
     auth = %{kind: :sk, env_id: env_id, key_id: nil, org_id: nil}
 
     req = %{
       endpoint: if(opts[:historical], do: :import, else: :batch),
+      sender: internal_sender(opts),
       token: nil,
       ip: opts[:ip],
       user_agent: opts[:user_agent],
@@ -439,6 +525,15 @@ defmodule Ket.Ingest do
     end
   end
 
+  # historical captures are imports whoever sends them
+  defp internal_sender(opts) do
+    cond do
+      opts[:historical] -> %{type: "imports", ids: (opts[:sender] || %{ids: []}).ids}
+      opts[:sender] -> opts[:sender]
+      true -> %{type: "server", ids: []}
+    end
+  end
+
   @doc """
   Appends events a server-side producer built as JSON event maps (the 02 §5.2 event fields: `event`, `ts`,
   `app_user_id` / `anonymous_id`, `uuid`, `properties`, `set`, `set_once`, `unset`) to environment `env_id`: the
@@ -446,13 +541,15 @@ defmodule Ket.Ingest do
   per-event limits and timestamp bounds apply (a failing event is in `rejected`), the events are verified (a server
   path, 01 §4.7), consent is enforced (no client region), group columns are added, then the WAL and the post-ack
   fan-out (identity processing, the live tail) run before it returns. Runs where the WAL is: an edge node.
-  `opts`: `:key_id` (recorded as the producer, default `"server"`), `:ip`.
+  `opts`: `:key_id` (recorded as the producer, default `"server"`), `:ip`, `:sender` (the send permissions' sender,
+  `%{type, ids}`, default `server`).
   """
   @spec append_server(String.t(), [map()], keyword()) ::
           {:ok, %{accepted: non_neg_integer(), rejected: [map()]}} | {:error, Error.t()}
   def append_server(env_id, events, opts \\ []) when is_list(events) do
     # the same path as every server-built batch: limits, enrichment, governance, warnings, WAL and fan-out
-    with {:ok, body} <- ingest_internal(env_id, %{"events" => events}, ip: opts[:ip]) do
+    with {:ok, body} <-
+           ingest_internal(env_id, %{"events" => events}, ip: opts[:ip], sender: opts[:sender]) do
       {:ok, %{accepted: body[:accepted] || 0, rejected: body[:rejected] || []}}
     end
   end
@@ -746,6 +843,9 @@ defmodule Ket.Ingest do
   end
 
   defp check_slot({:skip, _}, acc, _), do: acc
+
+  defp check_slot({{:denied, d}, i}, {ok, bad, ws, old}, _),
+    do: {ok, [%{index: i, code: d.code, event: d.event, message: d.reason} | bad], ws, old}
 
   defp check_slot({{:error, code}, i}, {ok, bad, ws, old}, _),
     do: {ok, [%{index: i, code: code} | bad], ws, old}

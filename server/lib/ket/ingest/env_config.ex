@@ -12,6 +12,9 @@ defmodule Ket.Ingest.EnvConfig do
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
 
+  Plus the project's enabled event send permissions, compiled (`event_rules`, `Ket.Ingest.EventRules`; a change
+  broadcasts like a definition change).
+
   Plus the privacy settings (`Ket.Compliance.Privacy`: `ip_mode`, which is `store_ip`, `geo_precision`, `ua_mode`,
   06 §5.4.1), the compiled PII policy (`Ket.Compliance.PII.Policy`, 06 §5.4.2), `retention_days` (the `events`
   policy) and `retention` (every kind's days, `Ket.Compliance.Retention`, 06 §5.5), the project's client
@@ -32,6 +35,7 @@ defmodule Ket.Ingest.EnvConfig do
   alias Ket.Compliance.Privacy
   alias Ket.Compliance.Retention
   alias Ket.Error
+  alias Ket.Ingest.EventRules
 
   @table :ket_ingest_env_config
   @ttl_ms 10_000
@@ -64,6 +68,7 @@ defmodule Ket.Ingest.EnvConfig do
           known_events: MapSet.t(String.t()),
           keys: %{String.t() => key_settings()},
           otel: map(),
+          event_rules: EventRules.compiled(),
           config_version: non_neg_integer()
         }
 
@@ -90,6 +95,7 @@ defmodule Ket.Ingest.EnvConfig do
       known_events: MapSet.new(),
       keys: %{},
       otel: %{},
+      event_rules: EventRules.compile([]),
       config_version: 0
     }
 
@@ -291,6 +297,8 @@ defmodule Ket.Ingest.EnvConfig do
         if(strict?, do: Ket.Events.verified_names(env.project_id), else: MapSet.new()),
       keys: Map.new(s["key_settings"], fn {k, v} -> {k, key_settings(v)} end),
       otel: Map.get(env.settings || %{}, "otel") || %{},
+      event_rules:
+        EventRules.compile(Ket.Events.list_permissions(env.project_id, enabled_only: true)),
       config_version: env.config_version || 0
     }
   end

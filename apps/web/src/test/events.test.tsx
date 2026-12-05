@@ -209,6 +209,82 @@ describe("definitions and properties", () => {
     expect(inputs(api, "events.list")[0]).toMatchObject({ events: ["checkout"] });
   });
 
+  it("sets who may send an event and shows rejections (owner feedback 2026-12-05)", async () => {
+    let saved: unknown;
+    const api = dataApi(
+      {
+        "events.get_definition": () => ({ definition: def, expected_properties: [] }),
+        "events.list": () => ({ events: [], next: null }),
+        "event_permissions.list": () => ({
+          permissions: [
+            {
+              pattern: "check*",
+              senders: ["server"],
+              allow: [],
+              schema: null,
+              rate_limit: null,
+              enabled: true,
+            },
+            // a non-$ glob never covers `checkout`'s built-in cousins, and a shorter glob loses
+            {
+              pattern: "*",
+              senders: null,
+              allow: [],
+              schema: null,
+              rate_limit: null,
+              enabled: true,
+            },
+          ],
+          next: null,
+        }),
+        "ingest.list_warnings": () => ({
+          warnings: [
+            { code: "event_forbidden", event: "checkout", count: 3 },
+            { code: "event_rate_limited", event: "checkout", count: 2 },
+          ],
+        }),
+        "event_permissions.set": (i) => {
+          saved = i;
+          return { permission: { ...(i as object), allow: [] } };
+        },
+      },
+      WRITE,
+    );
+    const { findByRole, user } = renderRoute(`${base}/events/definitions/checkout`, { api });
+    const panel = await findByRole("region", { name: "Who can send" });
+    expect(await within(panel).findByText("check*")).toBeTruthy();
+    expect(within(panel).getByText("3")).toBeTruthy();
+    expect(within(panel).getByText("2")).toBeTruthy();
+    expect(inputs(api, "ingest.list_warnings")[0]).toMatchObject({
+      env_id: "env_production",
+      event: "checkout",
+      code: ["event_forbidden", "event_schema_violation", "event_rate_limited"],
+    });
+
+    await user.click(within(panel).getByRole("checkbox", { name: "Client (publishable key)" }));
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Only these senders" }),
+      "key_1, nightly",
+    );
+    await user.type(within(panel).getByRole("textbox", { name: "Required properties" }), "plan");
+    await user.click(within(panel).getByRole("button", { name: "Add property" }));
+    await user.type(within(panel).getByRole("textbox", { name: "Property" }), "plan");
+    await user.click(within(panel).getByRole("switch", { name: "Refuse properties not listed" }));
+    await user.type(within(panel).getByRole("spinbutton", { name: "Rate limit" }), "10");
+    await user.click(within(panel).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(saved).toEqual({
+        project_id: "prj_app",
+        pattern: "checkout",
+        senders: ["server", "scripts", "dashboard", "imports", "krm"],
+        allow: ["key_1", "nightly"],
+        schema: { required: ["plan"], properties: { plan: "string" }, additional: false },
+        rate_limit: { limit: 10, window_s: 60, by: "sender" },
+        enabled: true,
+      }),
+    );
+  });
+
   it("lists properties with their PII policy", async () => {
     const api = dataApi({
       "events.list_properties": () => ({

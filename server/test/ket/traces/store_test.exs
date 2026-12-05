@@ -191,6 +191,12 @@ defmodule Ket.Traces.StoreTest do
     assert {:ok, %{requests: [_, _]}} = list(c, c.admin, %{link_kind: "ai_request"})
     assert {:ok, %{requests: []}} = list(c, c.admin, %{min_duration_ms: 60})
 
+    # the request source (owner feedback 2026-12-05): classified when recorded, filtered in the query
+    assert r1.source == "ai_proxy" and r2.source == "other"
+    assert {:ok, %{requests: [%{request_id: ^id2}]}} = list(c, c.admin, %{source: "other"})
+    assert {:ok, %{requests: [%{source: "ai_proxy"}]}} = list(c, c.admin, %{source: "ai_proxy"})
+    assert {:ok, %{requests: []}} = list(c, c.admin, %{source: "dashboard"})
+
     assert {:ok, %{requests: [first], next: cursor}} = list(c, c.admin, %{limit: 1})
     assert first.request_id == t2.request_id and is_binary(cursor)
     assert {:ok, %{requests: [second], next: nil}} = list(c, c.admin, %{limit: 1, after: cursor})

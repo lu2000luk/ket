@@ -15,6 +15,7 @@ defmodule Ket.Traces.Vars do
     {"request.listener", :string, "public (the admin port is never traced) or otlp_grpc"},
     {"request.method", :string, "HTTP method"},
     {"request.op", :string, "Op name of an API or MCP call, else \"\""},
+    {"request.source", :string, "dashboard, scripts, custom_route, ai_proxy, other"},
     {"request.time", :number, "start, epoch ms"},
     {"request.hour", :number, "0-23 (UTC)"},
     {"request.weekday", :number, "1-7, ISO, Monday = 1 (UTC)"},
@@ -69,6 +70,28 @@ defmodule Ket.Traces.Vars do
   ]
 
   @schema Map.new(@vars, fn {name, type, _} -> {name, type} end)
+
+  @sources ~w(dashboard scripts custom_route ai_proxy other)
+
+  @doc "The request sources of `source/1`, the `request_traces.list` filter's values."
+  @spec sources() :: [String.t()]
+  def sources, do: @sources
+
+  @doc """
+  Who sent a request, from its flat variables: `dashboard` (a member session, i.e. the Ket dashboard),
+  `ai_proxy` (`/ai/`), `custom_route` (a script's HTTP route, `/c/v1/fn/`), `scripts` (a script actor, or an
+  incoming webhook that script hooks handle), else `other`.
+  """
+  @spec source(map()) :: String.t()
+  def source(v) do
+    cond do
+      v["auth.kind"] == "session" -> "dashboard"
+      v["request.type"] == "ai" -> "ai_proxy"
+      String.starts_with?(to_string(v["request.route"]), "/c/v1/fn/") -> "custom_route"
+      v["auth.kind"] == "script" or v["request.type"] == "webhook" -> "scripts"
+      true -> "other"
+    end
+  end
 
   @doc "The KEX variable schema (`Ket.Flags.Expr.compile/2` `vars:`)."
   @spec schema() :: %{String.t() => atom()}

@@ -46,6 +46,8 @@ export interface RequestTrace {
   span_count: number;
   error_count: number;
   keep_reason: string;
+  /** who sent it, classified when recorded (older rows read as other) */
+  source: RequestSource;
   partial: boolean;
   node: string;
   ket_version: string;
@@ -159,6 +161,14 @@ export const REQUEST_TYPES = [
   "oauth",
   "other",
 ] as const;
+export const REQUEST_SOURCES = [
+  "dashboard",
+  "scripts",
+  "custom_route",
+  "ai_proxy",
+  "other",
+] as const;
+export type RequestSource = (typeof REQUEST_SOURCES)[number];
 export const KEEP_REASONS = ["error", "slow", "forced", "sampled"] as const;
 export const LINK_KINDS = [
   "ai_request",
@@ -267,6 +277,33 @@ export function splitPhase(spans: ReqSpan[]): { pre: ReqSpan[]; post: ReqSpan[] 
 
 /** A span's label in the flamegraph: aggregate spans carry their count (`ai.stream ×412`). */
 export const spanLabel = (s: ReqSpan) => (s.aggregate ? `${s.name} ×${s.aggregate.count}` : s.name);
+
+export const SPAN_CATEGORIES = [
+  "db",
+  "ket",
+  "script",
+  "http",
+  "ai",
+  "cache",
+  "queue",
+  "hooks",
+] as const;
+export type SpanCategory = (typeof SPAN_CATEGORIES)[number];
+
+/** A span's color group by its name: queue and hooks words first, then the first segment (anything else is Ket's). */
+export function spanCategory(name: string): SpanCategory {
+  const n = name.toLowerCase();
+  const head = n.split(/[.\s]/)[0];
+  if (["db", "sql", "repo", "ecto", "analytics", "postgres", "clickhouse"].includes(head))
+    return "db";
+  if (/(^|[._])(enqueue|jobs?|oban|queue|wal_append|fan_out)([._]|$)/.test(n)) return "queue";
+  if (/(^|\.)hooks?(\.|$)/.test(n)) return "hooks";
+  if (/(^|\.)cache(\.|$)/.test(n)) return "cache";
+  if (head === "ai") return "ai";
+  if (["script", "scripts", "kex", "fn"].includes(head)) return "script";
+  if (["http", "net", "fetch", "outbound", "connector", "webhooks"].includes(head)) return "http";
+  return "ket";
+}
 
 /** The resolved link of a span (`ket.link.kind` / `ket.link.id`), matched against the API's links. */
 export function spanLink(s: ReqSpan, links: TraceLink[]): TraceLink | undefined {

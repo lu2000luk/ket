@@ -26,6 +26,7 @@ defmodule KetWeb.RequestId do
   require Logger
 
   alias Ket.Ingest.Geo
+  alias Ket.Traces.Vars
   alias KetWeb.Plugs.ClientIP
 
   @valid ~r/\A[A-Za-z0-9._:-]{1,128}\z/
@@ -258,10 +259,13 @@ defmodule KetWeb.RequestId do
       "response.streamed" => conn.state in [:chunked, :upgraded]
     }
 
-    base
-    |> Map.merge(edge_geo(conn))
-    |> Map.merge(trace.vars)
-    |> Map.merge(answer)
+    vars =
+      base
+      |> Map.merge(edge_geo(conn))
+      |> Map.merge(trace.vars)
+      |> Map.merge(answer)
+
+    Map.put(vars, "request.source", Vars.source(vars))
   end
 
   # the matched route template where the router keeps it (`Plug.Router`), else what a handler set, else the path

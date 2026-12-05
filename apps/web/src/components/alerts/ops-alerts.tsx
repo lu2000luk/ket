@@ -351,12 +351,22 @@ function draftOf(r: OpsRule | null): Draft {
   };
 }
 
+/** The metric over a custom event (`event` and `prop.<key>` filters, count / property aggregates / users / absence). */
+const EVENT_METRIC = "event.custom";
+const EVENT_NUMERIC = ["sum", "avg", "min", "max", "p95"];
+const aggLabel = (a: string) =>
+  a === "unique_users" ? t("oa.agg_unique_users") : a === "absence" ? t("oa.agg_absence") : a;
+
 /** The `alert_rules.create` / `.update` / `.test` fields of a draft; a comma list filter is a list of values. */
 export function ruleInput(d: Draft) {
   const filters = Object.fromEntries(
     d.filters
-      .filter(([k, v]) => k && v.trim())
+      .filter(([k, v]) => k && k !== "prop." && v.trim())
+      // the aggregated property only counts for a numeric aggregation
+      .filter(([k]) => k !== "property" || EVENT_NUMERIC.includes(d.aggregation))
       .map(([k, v]) => {
+        // a custom event metric names one event (or glob) and one property
+        if (d.metric === EVENT_METRIC && (k === "event" || k === "property")) return [k, v.trim()];
         const vs = v
           .split(",")
           .map((x) => x.trim())
@@ -375,11 +385,12 @@ export function ruleInput(d: Draft) {
     enabled: d.enabled,
   };
   if (d.kind === "event") return common;
+  const absence = d.metric === EVENT_METRIC && d.aggregation === "absence";
   return {
     ...common,
     aggregation: d.aggregation || undefined,
-    op: d.op,
-    threshold: Number(d.threshold),
+    op: absence ? "<" : d.op,
+    threshold: absence ? 1 : Number(d.threshold),
     window_s: d.window_s,
     for_s: d.for_s,
     resolve_after: d.resolve_after,
@@ -468,6 +479,13 @@ function RuleForm({
     group: t(`oa.source_${x.source}` as MessageKey),
   }));
   const threshold = d.kind === "threshold";
+  const custom = d.metric === EVENT_METRIC;
+  const agg = d.aggregation || (m?.default ?? "");
+  const absence = custom && agg === "absence";
+  const filter = (k: string) => d.filters.find(([x]) => x === k)?.[1] ?? "";
+  const setFilter = (k: string, v: string) =>
+    set("filters", [...d.filters.filter(([x]) => x !== k), [k, v]]);
+  const props = d.filters.filter(([k]) => k.startsWith("prop."));
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
@@ -503,47 +521,51 @@ function RuleForm({
             className="flex flex-wrap items-end gap-2"
           >
             {(m?.aggregations?.length ?? 0) > 1 && (
-              <Field className="w-28">
+              <Field className={custom ? "w-36" : "w-28"}>
                 <FieldLabel>{t("oa.aggregation")}</FieldLabel>
                 <Choice
                   label={t("oa.aggregation")}
-                  value={d.aggregation || (m?.default ?? "")}
+                  value={agg}
                   className="w-full min-w-0"
-                  options={(m?.aggregations ?? []).map((a) => ({ value: a, label: a }))}
+                  options={(m?.aggregations ?? []).map((a) => ({ value: a, label: aggLabel(a) }))}
                   onChange={(v) => set("aggregation", v)}
                 />
               </Field>
             )}
-            <Field className="w-20">
-              <FieldLabel>{t("oa.op")}</FieldLabel>
-              <Choice
-                label={t("oa.op")}
-                value={d.op}
-                className="w-full min-w-0"
-                options={OPS.map((o) => ({ value: o, label: o }))}
-                onChange={(v) => set("op", v)}
-              />
-            </Field>
-            <Field className="w-36">
-              <FieldLabel>
-                {t("oa.threshold")}
-                {m?.unit && m.unit !== "count" && (
-                  <span className="font-normal text-muted-foreground">
-                    {" "}
-                    ({m.unit === "ratio" ? "0–1" : m.unit})
-                  </span>
-                )}
-              </FieldLabel>
-              <Input
-                required
-                type="number"
-                step="any"
-                value={d.threshold}
-                onChange={(e) => set("threshold", e.target.value)}
-              />
-            </Field>
+            {!absence && (
+              <>
+                <Field className="w-20">
+                  <FieldLabel>{t("oa.op")}</FieldLabel>
+                  <Choice
+                    label={t("oa.op")}
+                    value={d.op}
+                    className="w-full min-w-0"
+                    options={OPS.map((o) => ({ value: o, label: o }))}
+                    onChange={(v) => set("op", v)}
+                  />
+                </Field>
+                <Field className="w-36">
+                  <FieldLabel>
+                    {t("oa.threshold")}
+                    {m?.unit && m.unit !== "count" && (
+                      <span className="font-normal text-muted-foreground">
+                        {" "}
+                        ({m.unit === "ratio" ? "0–1" : m.unit})
+                      </span>
+                    )}
+                  </FieldLabel>
+                  <Input
+                    required
+                    type="number"
+                    step="any"
+                    value={d.threshold}
+                    onChange={(e) => set("threshold", e.target.value)}
+                  />
+                </Field>
+              </>
+            )}
             <Field className="w-28">
-              <FieldLabel>{t("oa.window")}</FieldLabel>
+              <FieldLabel>{absence ? t("oa.absence_window") : t("oa.window")}</FieldLabel>
               <Choice
                 label={t("oa.window")}
                 value={String(d.window_s)}
@@ -556,7 +578,41 @@ function RuleForm({
             </Field>
           </div>
         )}
-        {(m?.filters?.length ?? 0) > 0 && (
+        {custom && (
+          <div className="flex flex-wrap items-end gap-2">
+            <Field className="min-w-48 flex-1">
+              <FieldLabel>{t("oa.event")}</FieldLabel>
+              <Input
+                required
+                maxLength={200}
+                placeholder={t("oa.event_hint")}
+                value={filter("event")}
+                onChange={(e) => setFilter("event", e.target.value)}
+              />
+            </Field>
+            {EVENT_NUMERIC.includes(agg) && (
+              <Field className="w-48">
+                <FieldLabel>{t("oa.event_property")}</FieldLabel>
+                <Input
+                  required
+                  maxLength={200}
+                  placeholder={t("oa.event_property_hint")}
+                  value={filter("property")}
+                  onChange={(e) => setFilter("property", e.target.value)}
+                />
+              </Field>
+            )}
+          </div>
+        )}
+        {custom && (
+          <PropFiltersEditor
+            value={props}
+            onChange={(v) =>
+              set("filters", [...d.filters.filter(([k]) => !k.startsWith("prop.")), ...v])
+            }
+          />
+        )}
+        {!custom && (m?.filters?.length ?? 0) > 0 && (
           <FiltersEditor
             keys={m?.filters ?? []}
             value={d.filters}
@@ -679,6 +735,61 @@ function RuleForm({
         </Button>
       </SheetFooter>
     </form>
+  );
+}
+
+/** `prop.<key>` filters of a custom event metric: any property key, a value or glob each. */
+function PropFiltersEditor({
+  value,
+  onChange,
+}: {
+  value: [string, string][];
+  onChange: (v: [string, string][]) => void;
+}) {
+  const at = (i: number, p: [string, string]) => onChange(value.map((x, j) => (j === i ? p : x)));
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 font-medium text-sm">{t("oa.prop_filters")}</legend>
+      {value.map(([k, v], i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional while their key is typed
+        // biome-ignore lint/a11y/useSemanticElements: a labelled row of inputs
+        <div key={i} role="group" aria-label={k} className="flex items-center gap-2">
+          <Input
+            aria-label={t("oa.prop_key")}
+            className="w-40"
+            value={k.slice(5)}
+            onChange={(e) => at(i, [`prop.${e.target.value}`, v])}
+          />
+          <Input
+            aria-label={t("oa.filter_value")}
+            className="min-w-0 flex-1"
+            placeholder={t("oa.filter_hint")}
+            value={v}
+            onChange={(e) => at(i, [k, e.target.value])}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("oa.remove", { what: k })}
+            onClick={() => onChange(value.filter((_, j) => j !== i))}
+          >
+            <X aria-hidden />
+          </Button>
+        </div>
+      ))}
+      <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => onChange([...value, ["prop.", ""]])}
+        >
+          <Plus aria-hidden />
+          {t("oa.add_filter")}
+        </Button>
+      </div>
+    </fieldset>
   );
 }
 
