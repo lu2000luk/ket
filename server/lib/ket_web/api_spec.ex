@@ -515,7 +515,9 @@ defmodule KetWeb.ApiSpec do
      "The token from an upload link (artifacts.create_upload) is the only credential; the body replaces the object. 404 when invalid, 410 when expired, 413 over the link's byte cap."},
     {:post, "/api/v1/messaging/callbacks/{provider}/{chn_id}", "Email provider callback",
      ["application/json", "text/plain"], "application/json",
-     "Delivery events from `ses` (SNS), `postmark`, `resend`, `sendgrid` or `mailgun` for a channel connection; the provider's signature with the connection's callback credentials is the only credential (401 otherwise). `{events, applied}`."}
+     "Delivery events from `ses` (SNS), `postmark`, `resend`, `sendgrid` or `mailgun` for a channel connection; the provider's signature with the connection's callback credentials is the only credential (401 otherwise). `{events, applied}`."},
+    {:get, "/l/v1/c/{token}", "Message link click", nil, "text/plain",
+     "A tracked link in a sent message: the signed token (delivery, link index, URL) is the only credential; 302 to the URL and the delivery becomes `clicked`; 404 for a bad token."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."
