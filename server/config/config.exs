@@ -34,7 +34,8 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
 # a custom AI provider's conversion script must register both directions (04 §4.4)
-config :ket, Ket.Scripts.Deployments, deploy_checks: [Ket.AI.Adapter.Custom]
+config :ket, Ket.Scripts.Deployments,
+  deploy_checks: [Ket.AI.Adapter.Custom, Ket.Messaging.ScriptProviders]
 
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)
 config :ket, Ket.Flags.Store, branch_routing: Ket.Scripts.BranchRouting
