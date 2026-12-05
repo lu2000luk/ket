@@ -925,9 +925,20 @@ declare global {
       setVar(key: string, value: JsonValue): void;   // effect journeys.set_var
     }
     interface JourneyNodeResult { port: string; data?: JsonObject }
+    /** Replaced by journeys.node with #219 (R-28); stays until the catalog, shim and hooks.json drop journeys.step. */
+    interface JourneyStepContext extends BaseContext {
+      readonly user: HookUser;
+      readonly journey: { readonly key: string; readonly version: number; readonly node: string };
+      readonly vars: Readonly<JsonObject>;
+      next(nodeId: string): void;                // effect journeys.next
+      setVar(key: string, value: JsonValue): void;   // effect journeys.set_var
+    }
     interface JourneysApi {
+      /** Hook id journeys.step:<journey>:<node> (durable). Removed by #219. */
+      journey(key: string): { step(nodeId: string): { get run(): HookPoint<JourneyStepContext>; set run(h: HookSlot<JourneyStepContext>) } };
+      // #219 uncomments this with the journeys.node family in HookCatalog and hooks.json (hooks-dts check).
       /** Hook id journeys.node:<slug>; always awaited by the enrollment, no `.background` variant. */
-      node(slug: string, def: JourneyNodeDef): { get run(): HookPoint<JourneyNodeContext>; set run(h: HookSlot<JourneyNodeContext, JourneyNodeResult>) };
+      // node(slug: string, def: JourneyNodeDef): { get run(): HookPoint<JourneyNodeContext>; set run(h: HookSlot<JourneyNodeContext, JourneyNodeResult>) };
       enroll(journeyKey: string, user: UserRef, vars?: JsonObject): Promise<"enrolled" | "already_enrolled" | "ineligible">;
     }
     /** v1 channels (R-28); push and SMS join when they ship. */
@@ -978,7 +989,8 @@ declare global {
     }
     interface MessagingApi {
       get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);
-      provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
+      // #213 uncomments this with the messaging.provider.* families in HookCatalog and hooks.json (hooks-dts check).
+      // provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
       /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.
        *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */
       send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):
