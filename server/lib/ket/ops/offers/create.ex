@@ -21,7 +21,8 @@ defmodule Ket.Ops.Offers.Create do
         constraints: Item.constraints(),
         client_visible: %Schema{
           type: :boolean,
-          description: "public keys may read grants (`/f/v1/evaluate` include offers); default false"
+          description:
+            "public keys may read grants (`/f/v1/evaluate` include offers); default false"
         }
       },
       required: [:project_id, :key, :name, :kind],

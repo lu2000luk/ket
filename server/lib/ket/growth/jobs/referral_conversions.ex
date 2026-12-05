@@ -16,8 +16,11 @@ defmodule Ket.Growth.Jobs.ReferralConversions do
   def perform(_job) do
     for p <- Repo.all(from(p in ReferralProgram, where: p.status == "active")) do
       case Referrals.check_conversions(p) do
-        {:ok, _} -> :ok
-        {:error, e} -> Logger.warning("referral program #{p.id}: conversion check failed: #{inspect(e)}")
+        {:ok, _} ->
+          :ok
+
+        {:error, e} ->
+          Logger.warning("referral program #{p.id}: conversion check failed: #{inspect(e)}")
       end
     end
 

@@ -28,7 +28,10 @@ defmodule Ket.Ops.ParityTest do
     "flags.evaluate" => "flags.evaluate",
     "flags.override" => "flags.set_user_override",
     "flags.get_override" => "flags.list_user_overrides",
-    "notify.send" => "integrations.notify"
+    "notify.send" => "integrations.notify",
+    "offers.active" => "offers.list_active",
+    "offers.grant" => "offers.grant",
+    "offers.revoke" => "offers.revoke"
   }
 
   # plumbing, not features (01 §9.3): an app has its own HTTP client, secrets are write-only from outside, the log

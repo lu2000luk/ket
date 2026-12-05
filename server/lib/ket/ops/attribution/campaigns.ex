@@ -17,7 +17,11 @@ defmodule Ket.Ops.Attribution.Campaigns do
           Map.put(
             Attribution.attribution_properties(),
             :model,
-            %Schema{type: :string, enum: Attribution.models(), description: "default last_non_direct"}
+            %Schema{
+              type: :string,
+              enum: Attribution.models(),
+              description: "default last_non_direct"
+            }
           )
         ),
       required: [:env_id, :date_range, :goals],

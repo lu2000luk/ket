@@ -61,7 +61,11 @@ defmodule Ket.Ops.Referrals.Program do
           name: "Invite a friend",
           destination_url: "https://example.com/signup",
           conversion_event: "subscription_started",
-          rules: %{"window_days" => 30, "block_same_device" => true, "max_rewards_per_referrer" => 10},
+          rules: %{
+            "window_days" => 30,
+            "block_same_device" => true,
+            "max_rewards_per_referrer" => 10
+          },
           status: "active",
           checked_until: nil,
           inserted_at: "2026-11-21T10:00:00.000000Z",

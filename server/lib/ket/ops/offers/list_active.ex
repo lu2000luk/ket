@@ -15,7 +15,10 @@ defmodule Ket.Ops.Offers.ListActive do
       properties:
         Map.merge(Grant.user_properties(), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-          include_redeemed: %Schema{type: :boolean, description: "also redeemed grants not yet expired"}
+          include_redeemed: %Schema{
+            type: :boolean,
+            description: "also redeemed grants not yet expired"
+          }
         }),
       required: [:env_id],
       additionalProperties: false

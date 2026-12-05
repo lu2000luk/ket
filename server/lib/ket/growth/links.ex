@@ -43,7 +43,8 @@ defmodule Ket.Growth.Links do
   @spec create(String.t(), map(), String.t()) :: {:ok, Link.t()} | {:error, Error.t()}
   def create(env_id, attrs, created_by) do
     with {:ok, fields} <- fields(attrs),
-         :ok <- if(fields[:destination_url], do: :ok, else: invalid("destination_url is required")),
+         :ok <-
+           if(fields[:destination_url], do: :ok, else: invalid("destination_url is required")),
          {:ok, slug} <- custom_slug(attrs[:slug]) do
       row = struct(Link, Map.merge(fields, %{env_id: env_id, created_by: created_by}))
       insert(row, slug, if(slug, do: 1, else: @tries))
@@ -53,7 +54,9 @@ defmodule Ket.Growth.Links do
   defp custom_slug(nil), do: {:ok, nil}
 
   defp custom_slug(s) when is_binary(s) do
-    if Regex.match?(@slug, s), do: {:ok, s}, else: invalid("slug must match ^[A-Za-z0-9_-]{3,64}$")
+    if Regex.match?(@slug, s),
+      do: {:ok, s},
+      else: invalid("slug must match ^[A-Za-z0-9_-]{3,64}$")
   end
 
   defp custom_slug(_), do: invalid("slug must be a string")
@@ -133,9 +136,14 @@ defmodule Ket.Growth.Links do
     utm = Map.new(v, fn {k, x} -> {to_string(k), x} end)
 
     cond do
-      Map.keys(utm) -- @utm != [] -> invalid("utm keys are #{Enum.join(@utm, ", ")}")
-      Enum.any?(utm, fn {_, x} -> not is_binary(x) or byte_size(x) > 200 end) -> invalid("bad utm value")
-      true -> {:ok, Map.reject(utm, fn {_, x} -> x == "" end)}
+      Map.keys(utm) -- @utm != [] ->
+        invalid("utm keys are #{Enum.join(@utm, ", ")}")
+
+      Enum.any?(utm, fn {_, x} -> not is_binary(x) or byte_size(x) > 200 end) ->
+        invalid("bad utm value")
+
+      true ->
+        {:ok, Map.reject(utm, fn {_, x} -> x == "" end)}
     end
   end
 

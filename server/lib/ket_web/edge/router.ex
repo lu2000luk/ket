@@ -13,7 +13,19 @@ defmodule KetWeb.Edge.Router do
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
-  alias KetWeb.Edge.{Computed, Envelope, Feedback, Flags, FlagStream, Hooks, OFREP, Otlp, Redirect}
+
+  alias KetWeb.Edge.{
+    Computed,
+    Envelope,
+    Feedback,
+    Flags,
+    FlagStream,
+    Hooks,
+    OFREP,
+    Otlp,
+    Redirect
+  }
+
   alias KetWeb.Plugs.ClientIP
 
   @max_body Ingest.max_body()

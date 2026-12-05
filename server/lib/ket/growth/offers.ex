@@ -71,7 +71,11 @@ defmodule Ket.Growth.Offers do
   @spec create(String.t(), map()) :: {:ok, Offer.t()} | {:error, Error.t()}
   def create(project_id, attrs) do
     with :ok <- required(attrs, [:key, :name, :kind]),
-         :ok <- check(Regex.match?(@key, to_string(attrs[:key])), "key must match #{inspect(@key.source)}"),
+         :ok <-
+           check(
+             Regex.match?(@key, to_string(attrs[:key])),
+             "key must match #{inspect(@key.source)}"
+           ),
          {:ok, fields} <- fields(attrs, attrs[:kind]),
          :ok <- free_key(project_id, attrs[:key]) do
       %Offer{project_id: project_id}
@@ -272,12 +276,19 @@ defmodule Ket.Growth.Offers do
   defp write(env_id, usr, key, current, value, ttl, opts) do
     expect = if current, do: current.version, else: nil
 
-    UserKV.cas(@system, env_id, usr, @prefix <> key, expect, value,
-      ttl_ms: ttl,
-      idem: opts[:idem] && "offer:" <> opts[:idem],
-      timeout: opts[:timeout]
+    UserKV.cas(
+      @system,
+      env_id,
+      usr,
+      @prefix <> key,
+      expect,
+      value,
+      kv_opts(ttl_ms: ttl, idem: opts[:idem] && "offer:" <> opts[:idem], timeout: opts[:timeout])
     )
   end
+
+  # the shard's defaults stand for options the caller left out
+  defp kv_opts(kw), do: Keyword.reject(kw, fn {_, v} -> is_nil(v) end)
 
   defp check_value(%Offer{kind: "custom"}, v) when is_map(v), do: :ok
   defp check_value(%Offer{kind: "custom"}, _), do: invalid("a custom offer's value is an object")
@@ -336,8 +347,14 @@ defmodule Ket.Growth.Offers do
          {:ok, current} <- UserKV.get(env_id, usr, @prefix <> key) do
       if current do
         with {:ok, _} <-
-               UserKV.cas(@system, env_id, usr, @prefix <> key, current.version, :delete,
-                 timeout: opts[:timeout]
+               UserKV.cas(
+                 @system,
+                 env_id,
+                 usr,
+                 @prefix <> key,
+                 current.version,
+                 :delete,
+                 kv_opts(timeout: opts[:timeout])
                ) do
           event(env_id, app, usr, "$offer_revoked", key, current.value, %{})
           {:ok, %{revoked: true, user_id: usr, key: key}}
@@ -364,9 +381,14 @@ defmodule Ket.Growth.Offers do
       exp = current.value["expiresAt"]
       ttl = if exp, do: max(exp - now, 1), else: @redeemed_ttl
 
-      case UserKV.cas(@system, env_id, usr, @prefix <> key, current.version, g,
-             ttl_ms: ttl,
-             timeout: opts[:timeout]
+      case UserKV.cas(
+             @system,
+             env_id,
+             usr,
+             @prefix <> key,
+             current.version,
+             g,
+             kv_opts(ttl_ms: ttl, timeout: opts[:timeout])
            ) do
         {:ok, _} ->
           extra = %{"order_id" => opts[:order_id]}
@@ -394,7 +416,8 @@ defmodule Ket.Growth.Offers do
   end
 
   defp conflict(reason),
-    do: {:error, Error.new(:conflict, "the offer cannot be redeemed: #{reason}", %{reason: reason})}
+    do:
+      {:error, Error.new(:conflict, "the offer cannot be redeemed: #{reason}", %{reason: reason})}
 
   @doc """
   The user's active grants (`{:ok, {usr, [grant]}}`), key order. `client_only: true` keeps the grants of
@@ -423,12 +446,15 @@ defmodule Ket.Growth.Offers do
   """
   @spec for_request(String.t(), map(), keyword()) :: [map()]
   def for_request(env_id, ctx, opts) do
-    %{ctx: full, verified: verified} = Snapshot.context(env_id, ctx, Keyword.put(opts, :fill, false))
+    %{ctx: full, verified: verified} =
+      Snapshot.context(env_id, ctx, Keyword.put(opts, :fill, false))
+
     usr = get_in(full, ["user", "id"])
     anonymous_only? = get_in(full, ["user", "appId"]) in [nil, ""]
 
     with true <- is_binary(usr) and (verified or anonymous_only?),
-         {:ok, {_, grants}} <- active(env_id, %{user_id: usr}, client_only: opts[:client_only] != false) do
+         {:ok, {_, grants}} <-
+           active(env_id, %{user_id: usr}, client_only: opts[:client_only] != false) do
       grants
     else
       _ -> []

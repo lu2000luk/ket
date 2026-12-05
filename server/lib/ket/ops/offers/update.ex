@@ -43,7 +43,11 @@ defmodule Ket.Ops.Offers.Update do
     idempotent: true,
     examples: [
       %{
-        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", id: "winback", client_visible: false},
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "winback",
+          client_visible: false
+        },
         output: Item.example(%{client_visible: false}),
         note: "hide the grants from client SDKs"
       }

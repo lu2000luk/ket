@@ -17,7 +17,12 @@ defmodule KetWeb.Edge.Redirect do
   def referral(conn, code) do
     case Referrals.resolve(code) do
       {:ok, r} ->
-        props = %{"code" => String.upcase(code), "program" => r.program, "referrer_usr" => r.referrer}
+        props = %{
+          "code" => String.upcase(code),
+          "program" => r.program,
+          "referrer_usr" => r.referrer
+        }
+
         redirect(conn, r, "$referral_click", props)
 
       :error ->
@@ -57,7 +62,9 @@ defmodule KetWeb.Edge.Redirect do
     with {:ok, anon} <- Cookieless.anonymous_id(env_id, ip, ua, conn.host || "") do
       props = if r = header(conn, "referer"), do: Map.put(props, "$referrer", r), else: props
 
-      Ket.Growth.emit(env_id, %{"event" => event, "anonymous_id" => anon, "properties" => props}, ip: ip)
+      Ket.Growth.emit(env_id, %{"event" => event, "anonymous_id" => anon, "properties" => props},
+        ip: ip
+      )
     end
 
     :ok

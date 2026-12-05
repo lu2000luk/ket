@@ -20,7 +20,11 @@ defmodule Ket.Ops.Attribution.Report do
               items: %Schema{type: :string, enum: Attribution.models()},
               description: "default all three"
             },
-            group_by: %Schema{type: :string, enum: Attribution.group_bys(), description: "default channel"}
+            group_by: %Schema{
+              type: :string,
+              enum: Attribution.group_bys(),
+              description: "default channel"
+            }
           })
         ),
       required: [:env_id, :date_range, :goals],
@@ -87,7 +91,9 @@ defmodule Ket.Ops.Attribution.Report do
           totals: %{conversions: 12, revenue: 340.0},
           models: %{
             "first_touch" => [%{channel: "Email", conversions: 5, revenue: 120.0, share: 0.4167}],
-            "last_non_direct" => [%{channel: "Paid Search", conversions: 7, revenue: 220.0, share: 0.5833}]
+            "last_non_direct" => [
+              %{channel: "Paid Search", conversions: 7, revenue: 220.0, share: 0.5833}
+            ]
           },
           meta: %{query_ms: 40}
         },

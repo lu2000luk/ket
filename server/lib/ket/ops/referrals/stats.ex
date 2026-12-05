@@ -15,8 +15,16 @@ defmodule Ket.Ops.Referrals.Stats do
       properties: %{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         id: %Schema{type: :string, description: "`rfp_` id or key"},
-        from: %Schema{type: :string, format: :"date-time", description: "clicks from (default: 30 days ago)"},
-        to: %Schema{type: :string, format: :"date-time", description: "clicks until (default: now)"}
+        from: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "clicks from (default: 30 days ago)"
+        },
+        to: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "clicks until (default: now)"
+        }
       },
       required: [:env_id, :id],
       additionalProperties: false
@@ -34,13 +42,21 @@ defmodule Ket.Ops.Referrals.Stats do
         program: %Schema{type: :string},
         program_id: %Schema{type: :string},
         codes: %Schema{type: :integer, description: "codes issued"},
-        clicks: %Schema{type: :integer, nullable: true, description: "$referral_click in the range"},
+        clicks: %Schema{
+          type: :integer,
+          nullable: true,
+          description: "$referral_click in the range"
+        },
         conversions: %Schema{type: :integer, description: "converted referrals (all time)"},
         blocked: %Schema{
           type: :object,
           description: "referrals not rewarded, per reason: self_referral, same_device, capped"
         },
-        conversion_rate: %Schema{type: :number, nullable: true, description: "conversions / codes"},
+        conversion_rate: %Schema{
+          type: :number,
+          nullable: true,
+          description: "conversions / codes"
+        },
         top_referrers: %Schema{
           type: :array,
           items: %Schema{
@@ -89,6 +105,7 @@ defmodule Ket.Ops.Referrals.Stats do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {from, to}} <- OfferStats.range(input.from, input.to),
-         do: Referrals.stats(opts[:target].env_id, input.id, from, to, Keyword.take(opts, [:conn]))
+         do:
+           Referrals.stats(opts[:target].env_id, input.id, from, to, Keyword.take(opts, [:conn]))
   end
 end

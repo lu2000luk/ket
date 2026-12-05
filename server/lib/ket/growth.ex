@@ -109,12 +109,14 @@ defmodule Ket.Growth do
         {:ok, {usr, nil}}
 
       true ->
-        {:error, Error.new(:invalid_input, "a user is required: app_user_id or user_id (usr_...)")}
+        {:error,
+         Error.new(:invalid_input, "a user is required: app_user_id or user_id (usr_...)")}
     end
   end
 
   def user(_env_id, _ref),
-    do: {:error, Error.new(:invalid_input, "a user is required: app_user_id or user_id (usr_...)")}
+    do:
+      {:error, Error.new(:invalid_input, "a user is required: app_user_id or user_id (usr_...)")}
 
   @doc "The analytics UUID of a Ket id (`env_…`, `usr_…`)."
   @spec uuid(String.t()) :: String.t()
@@ -148,7 +150,8 @@ defmodule Ket.Growth do
       result =
         if nodes == [] or node() in nodes,
           do: Ket.Ingest.append_server(env_id, [ev], o),
-          else: :erpc.call(Enum.random(nodes), Ket.Ingest, :append_server, [env_id, [ev], o], 15_000)
+          else:
+            :erpc.call(Enum.random(nodes), Ket.Ingest, :append_server, [env_id, [ev], o], 15_000)
 
       case result do
         {:ok, _} -> :ok

@@ -57,9 +57,7 @@ defmodule Ket.Repo.Migrations.CreateOffersReferralsLinks do
       add :code, :text, null: false
       id(:referrer_user_id, null: false)
 
-      enum(:status, [:converted, :self_referral, :same_device, :capped, :expired],
-        null: false
-      )
+      enum(:status, [:converted, :self_referral, :same_device, :capped, :expired], null: false)
 
       add :converted_at, :utc_datetime_usec, null: false
       add :inserted_at, :utc_datetime_usec, null: false

@@ -34,12 +34,18 @@ defmodule Ket.Ops.Links.Stats do
         link: %Schema{type: :string},
         slug: %Schema{type: :string},
         clicks: %Schema{type: :integer},
-        visitors: %Schema{type: :integer, description: "distinct daily visitor ids, summed over days"},
+        visitors: %Schema{
+          type: :integer,
+          description: "distinct daily visitor ids, summed over days"
+        },
         by_day: %Schema{
           type: :array,
           items: %Schema{
             type: :object,
-            properties: %{day: %Schema{type: :string, format: :date}, clicks: %Schema{type: :integer}}
+            properties: %{
+              day: %Schema{type: :string, format: :date},
+              clicks: %Schema{type: :integer}
+            }
           }
         }
       },

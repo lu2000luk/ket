@@ -99,8 +99,7 @@ defmodule Ket.Growth.Referrals do
 
   defp key_taken,
     do:
-      {:error,
-       Error.new(:conflict, "a referral program with this key exists", %{reason: "key"})}
+      {:error, Error.new(:conflict, "a referral program with this key exists", %{reason: "key"})}
 
   defp fields(attrs) do
     Enum.reduce_while(
@@ -130,7 +129,9 @@ defmodule Ket.Growth.Referrals do
   end
 
   defp field(:conversion_event, v) when is_binary(v) do
-    if Regex.match?(@event, v), do: {:ok, v}, else: invalid("conversion_event is not an event name")
+    if Regex.match?(@event, v),
+      do: {:ok, v},
+      else: invalid("conversion_event is not an event name")
   end
 
   defp field(:status, v) when v in @statuses, do: {:ok, v}
@@ -139,11 +140,20 @@ defmodule Ket.Growth.Referrals do
 
   defp rules(r) do
     cond do
-      Map.keys(r) -- @rule_keys != [] -> invalid("unknown rule")
-      not opt_int?(r["window_days"], 1..365) -> invalid("window_days must be 1..365")
-      not opt_int?(r["max_rewards_per_referrer"], 1..1_000_000) -> invalid("bad reward cap")
-      r["block_same_device"] not in [nil, true, false] -> invalid("block_same_device is a boolean")
-      true -> {:ok, Map.reject(r, fn {_, v} -> is_nil(v) end)}
+      Map.keys(r) -- @rule_keys != [] ->
+        invalid("unknown rule")
+
+      not opt_int?(r["window_days"], 1..365) ->
+        invalid("window_days must be 1..365")
+
+      not opt_int?(r["max_rewards_per_referrer"], 1..1_000_000) ->
+        invalid("bad reward cap")
+
+      r["block_same_device"] not in [nil, true, false] ->
+        invalid("block_same_device is a boolean")
+
+      true ->
+        {:ok, Map.reject(r, fn {_, v} -> is_nil(v) end)}
     end
   end
 
@@ -376,12 +386,17 @@ defmodule Ket.Growth.Referrals do
       new = Enum.flat_map(rows, &outcome(p, &1, window, opts))
 
       p
-      |> Ecto.Changeset.change(checked_until: DateTime.from_unix!(max(until, start), :millisecond))
+      |> Ecto.Changeset.change(
+        checked_until: usec(max(until, start))
+      )
       |> Repo.update()
 
       {:ok, new}
     end
   end
+
+  # epoch ms as a `utc_datetime_usec`
+  defp usec(ms), do: DateTime.from_unix!(ms * 1000, :microsecond)
 
   defp ctx(opts) do
     db = Keyword.get(opts, :database, Growth.database())
@@ -395,7 +410,10 @@ defmodule Ket.Growth.Referrals do
   # [[referred canonical uuid, conversion ms, app user id, code, first referred ms]]
   defp referred_conversions(p, start, until, window, opts) do
     c = ctx(opts)
-    ref = "if(toString(properties.ket_ref) != '', toString(properties.ket_ref), extract(url, '[?&]ket_ref=([0-9A-Za-z]{8})'))"
+
+    ref =
+      "if(toString(properties.ket_ref) != '', toString(properties.ket_ref), extract(url, '[?&]ket_ref=([0-9A-Za-z]{8})'))"
+
     ts = &"fromUnixTimestamp64Milli({#{&1}:Int64})"
 
     sql = """
@@ -415,6 +433,7 @@ defmodule Ket.Growth.Referrals do
       GROUP BY u
     ) AS r ON c.u = r.u
     GROUP BY c.u
+    ORDER BY 2, 1
     """
 
     params = %{
@@ -446,7 +465,7 @@ defmodule Ket.Growth.Referrals do
         code: code,
         referrer_user_id: rc.user_id,
         status: status,
-        converted_at: DateTime.from_unix!(cts, :millisecond),
+        converted_at: usec(cts),
         inserted_at: DateTime.utc_now()
       }
 
@@ -549,8 +568,11 @@ defmodule Ket.Growth.Referrals do
     }
 
     case Growth.emit(p.env_id, ev) do
-      :ok -> :ok
-      {:error, e} -> Logger.warning("referral #{p.id}: $referral_converted not sent: #{inspect(e)}")
+      :ok ->
+        :ok
+
+      {:error, e} ->
+        Logger.warning("referral #{p.id}: $referral_converted not sent: #{inspect(e)}")
     end
   end
 

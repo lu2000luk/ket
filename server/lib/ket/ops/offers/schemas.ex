@@ -72,8 +72,15 @@ defmodule Ket.Ops.Offers.Grant do
       offer_id: %Schema{type: :string, nullable: true},
       value: %Schema{description: "a number, or an object for custom offers"},
       granted_at: %Schema{type: :integer, description: "epoch ms"},
-      expires_at: %Schema{type: :integer, nullable: true, description: "epoch ms; null: no expiry"},
-      source: %Schema{type: :string, description: "api, script:scv_..., journey:jrn_..., member:..."},
+      expires_at: %Schema{
+        type: :integer,
+        nullable: true,
+        description: "epoch ms; null: no expiry"
+      },
+      source: %Schema{
+        type: :string,
+        description: "api, script:scv_..., journey:jrn_..., member:..."
+      },
       redeemed_at: %Schema{type: :integer, nullable: true},
       order_id: %Schema{type: :string, nullable: true}
     }

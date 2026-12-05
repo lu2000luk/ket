@@ -24,11 +24,17 @@ defmodule Ket.Growth.DSRStore do
 
   @impl true
   def export(%Subject{} = s, sink) do
-    codes = for c <- Repo.all(codes(s)), do: Map.take(c, ~w(code program_id user_id app_user_id inserted_at)a)
+    codes =
+      for c <- Repo.all(codes(s)),
+          do: Map.take(c, ~w(code program_id user_id app_user_id inserted_at)a)
 
     convs =
       for c <- Repo.all(conversions(s)),
-          do: Map.take(c, ~w(program_id code referrer_user_id referred_user_id status converted_at)a)
+          do:
+            Map.take(
+              c,
+              ~w(program_id code referrer_user_id referred_user_id status converted_at)a
+            )
 
     :ok = ExportSink.write(sink, "app:referrals.codes", codes)
     :ok = ExportSink.write(sink, "app:referrals.conversions", convs)
@@ -55,7 +61,8 @@ defmodule Ket.Growth.DSRStore do
   defp codes(s),
     do:
       from(c in ReferralCode,
-        where: c.env_id == ^s.env_id and (c.user_id in ^s.user_ids or c.app_user_id in ^s.app_user_ids)
+        where:
+          c.env_id == ^s.env_id and (c.user_id in ^s.user_ids or c.app_user_id in ^s.app_user_ids)
       )
 
   defp conversions(s),

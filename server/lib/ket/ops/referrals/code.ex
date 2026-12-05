@@ -60,7 +60,11 @@ defmodule Ket.Ops.Referrals.Code do
     idempotent: true,
     examples: [
       %{
-        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", program: "friends", app_user_id: "u_42"},
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          program: "friends",
+          app_user_id: "u_42"
+        },
         output: %{
           code: "7KQ2M9XA",
           url: "https://ket.example.com/r/7KQ2M9XA",
@@ -77,7 +81,9 @@ defmodule Ket.Ops.Referrals.Code do
   def run(_actor, input, opts) do
     with {:ok, out} <- Referrals.code(opts[:target].env_id, input.program, Grant.user(input)) do
       if out.created,
-        do: {:ok, out, %{program: input.program, code: [nil, out.code], user_id: [nil, out.user_id]}},
+        do:
+          {:ok, out,
+           %{program: input.program, code: [nil, out.code], user_id: [nil, out.user_id]}},
         else: {:ok, out, :unchanged}
     end
   end

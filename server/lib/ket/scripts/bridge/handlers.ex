@@ -240,10 +240,19 @@ defmodule Ket.Scripts.Bridge.Handlers do
   # is validated and audited as the API's (as the script actor, source `script:<id>`)
   def offers_active(call, %{"user" => user}) do
     with {:ok, id} <- computed_user(call, user),
-         {:ok, out} <- Dispatch.run_op("offers.list_active", call, %{"user_id" => id}, timeout: remaining(call)) do
+         {:ok, out} <-
+           Dispatch.run_op("offers.list_active", call, %{"user_id" => id},
+             timeout: remaining(call)
+           ) do
       {:ok,
        for g <- out.offers do
-         %{key: g.key, value: g.value, grantedAt: g.granted_at, expiresAt: g.expires_at, source: g.source}
+         %{
+           key: g.key,
+           value: g.value,
+           grantedAt: g.granted_at,
+           expiresAt: g.expires_at,
+           source: g.source
+         }
        end}
     end
   end
@@ -275,7 +284,9 @@ defmodule Ket.Scripts.Bridge.Handlers do
   def offers_revoke(call, %{"key" => key, "user" => user}) when is_binary(key) do
     with {:ok, id} <- computed_user(call, user),
          {:ok, out} <-
-           Dispatch.run_op("offers.revoke", call, %{"key" => key, "user_id" => id}, timeout: remaining(call)),
+           Dispatch.run_op("offers.revoke", call, %{"key" => key, "user_id" => id},
+             timeout: remaining(call)
+           ),
          do: {:ok, %{revoked: out.revoked}}
   end
 

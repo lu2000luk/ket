@@ -280,7 +280,10 @@ defmodule Ket.Flags.Snapshot do
 
   # `user.offers`: the unredeemed `$offer.<key>` grants as key => value (the User Store drops expired ones)
   defp offers(kv) do
-    for {"$offer." <> k, %{"value" => v} = g} <- kv, is_nil(g["redeemedAt"]), into: %{}, do: {k, v}
+    for {"$offer." <> k, %{"value" => v} = g} <- kv,
+        is_nil(g["redeemedAt"]),
+        into: %{},
+        do: {k, v}
   end
 
   defp map(%{} = m), do: m

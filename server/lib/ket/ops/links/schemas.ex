@@ -14,7 +14,10 @@ defmodule Ket.Ops.Links.Item do
       name: %Schema{type: :string, nullable: true},
       destination_url: %Schema{type: :string},
       utm: %Schema{type: :object},
-      target: %Schema{type: :string, description: "where the link redirects: destination with UTMs"},
+      target: %Schema{
+        type: :string,
+        description: "where the link redirects: destination with UTMs"
+      },
       created_by: %Schema{type: :string},
       expires_at: %Schema{type: :string, format: :"date-time", nullable: true},
       archived_at: %Schema{type: :string, format: :"date-time", nullable: true},
@@ -31,7 +34,11 @@ defmodule Ket.Ops.Links.Item do
       utm: %Schema{
         type: :object,
         description: "added as utm_<k> query parameters",
-        properties: Map.new(~w(source medium campaign term content id)a, &{&1, %Schema{type: :string, maxLength: 200}}),
+        properties:
+          Map.new(
+            ~w(source medium campaign term content id)a,
+            &{&1, %Schema{type: :string, maxLength: 200}}
+          ),
         additionalProperties: false
       },
       expires_at: %Schema{

@@ -19,13 +19,24 @@ defmodule Ket.Ops.Offers.GrantOffer do
         Map.merge(Grant.user_properties(), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           key: %Schema{type: :string, description: "the offer key"},
-          value: %Schema{description: "a number (percent_off, amount_off_micros, trial_days) or an object (custom)"},
-          ttl_ms: %Schema{type: :integer, minimum: 1, description: "expiry (default: the offer's default_ttl_ms)"},
-          replace: %Schema{type: :boolean, description: "overwrite an active grant (default false: kept)"},
+          value: %Schema{
+            description:
+              "a number (percent_off, amount_off_micros, trial_days) or an object (custom)"
+          },
+          ttl_ms: %Schema{
+            type: :integer,
+            minimum: 1,
+            description: "expiry (default: the offer's default_ttl_ms)"
+          },
+          replace: %Schema{
+            type: :boolean,
+            description: "overwrite an active grant (default false: kept)"
+          },
           idem: %Schema{
             type: :string,
             maxLength: 200,
-            description: "retry key: grants with the same idem write once (scripts send one per call)"
+            description:
+              "retry key: grants with the same idem write once (scripts send one per call)"
           }
         }),
       required: [:env_id, :key, :value],

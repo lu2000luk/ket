@@ -16,7 +16,11 @@ defmodule Ket.Ops.Offers.Redeem do
         Map.merge(Grant.user_properties(), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           key: %Schema{type: :string, description: "the offer key"},
-          order_id: %Schema{type: :string, maxLength: 200, description: "the app's order, kept on the grant"}
+          order_id: %Schema{
+            type: :string,
+            maxLength: 200,
+            description: "the app's order, kept on the grant"
+          }
         }),
       required: [:env_id, :key],
       additionalProperties: false

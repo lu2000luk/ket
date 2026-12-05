@@ -1470,6 +1470,45 @@
         "x-struct": "Elixir.Ket.Ops.Insights.CacheStats.Output",
         "x-validate": null
       },
+      "LandingPagesReportOutput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "page (entry pathname), channel, visitors, sessions, bounce_rate, converting_sessions, conversion_rate",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "kind",
+          "rows",
+          "meta"
+        ],
+        "title": "LandingPagesReportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Attribution.LandingPages.Output",
+        "x-validate": null
+      },
       "ScriptDeployResult": {
         "properties": {
           "deploy_request": {
@@ -4323,6 +4362,85 @@
         "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
         "x-validate": null
       },
+      "ReferralsStatsOutput": {
+        "properties": {
+          "blocked": {
+            "description": "referrals not rewarded, per reason: self_referral, same_device, capped",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "clicks": {
+            "description": "$referral_click in the range",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "codes": {
+            "description": "codes issued",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "conversion_rate": {
+            "description": "conversions / codes",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "conversions": {
+            "description": "converted referrals (all time)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "program": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "program_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "top_referrers": {
+            "items": {
+              "properties": {
+                "conversions": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "program",
+          "codes",
+          "conversions",
+          "blocked",
+          "top_referrers"
+        ],
+        "title": "ReferralsStatsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Referrals.Stats.Output",
+        "x-validate": null
+      },
       "InsightsSummarizeOutput": {
         "properties": {
           "cached": {
@@ -6125,6 +6243,57 @@
         "x-struct": "Elixir.Ket.Ops.Artifacts.Finalize.Output",
         "x-validate": null
       },
+      "AttributionReportOutput": {
+        "properties": {
+          "group_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lookback_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "models": {
+            "description": "per model: rows of the group_by fields (channel, campaign, source, medium) with conversions, revenue, share",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "totals": {
+            "description": "conversions, revenue",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "kind",
+          "models",
+          "totals",
+          "meta"
+        ],
+        "title": "AttributionReportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Attribution.Report.Output",
+        "x-validate": null
+      },
       "PluginsListOutput": {
         "properties": {
           "dir": {
@@ -6841,6 +7010,89 @@
         "title": "ScriptHandlersStatsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptHandlers.Stats.Output",
+        "x-validate": null
+      },
+      "TrackedLink": {
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination_url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`lnk_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target": {
+            "description": "where the link redirects: destination with UTMs",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the short link `<public URL>/l/<slug>`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "utm": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TrackedLink",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.Item",
         "x-validate": null
       },
       "AiEvaluatorsListOutput": {
@@ -9203,6 +9455,65 @@
         "title": "CrashesSpoolStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Crashes.SpoolStatus.Output",
+        "x-validate": null
+      },
+      "LinksStatsOutput": {
+        "properties": {
+          "by_day": {
+            "items": {
+              "properties": {
+                "clicks": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "day": {
+                  "format": "date",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "clicks": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "link": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "visitors": {
+            "description": "distinct daily visitor ids, summed over days",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "link",
+          "slug",
+          "clicks",
+          "visitors",
+          "by_day"
+        ],
+        "title": "LinksStatsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.Stats.Output",
         "x-validate": null
       },
       "DocsScriptApiOutput": {
@@ -14300,6 +14611,29 @@
         "x-struct": "Elixir.Ket.Ops.OAuthGrants.List.ListOutput",
         "x-validate": null
       },
+      "LinksListOutput": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedLink"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "LinksListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.List.Output",
+        "x-validate": null
+      },
       "FlagsListOverrideHistoryOutput": {
         "properties": {
           "changes": {
@@ -15818,6 +16152,35 @@
         "title": "BehaviorVectorGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Behavior.VectorGet.Output",
+        "x-validate": null
+      },
+      "OffersRevokeOutput": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "revoked": {
+            "description": "false: the user had no grant of this key",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "revoked",
+          "user_id",
+          "key"
+        ],
+        "title": "OffersRevokeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.Revoke.Output",
         "x-validate": null
       },
       "AiSpendQueryOutput": {
@@ -22049,6 +22412,29 @@
         "x-struct": "Elixir.Ket.Ops.Dashboards.List.Output",
         "x-validate": null
       },
+      "ReferralsListProgramsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/ReferralProgram"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReferralsListProgramsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Referrals.ListPrograms.Output",
+        "x-validate": null
+      },
       "SqlHistoryOutput": {
         "properties": {
           "next": {
@@ -22511,6 +22897,55 @@
         "title": "CrashAlertRule",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.RuleView",
+        "x-validate": null
+      },
+      "OffersStatsOutput": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "granted": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "offer": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "redeem_rate": {
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "redeemed": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "OffersStatsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.Stats.Output",
         "x-validate": null
       },
       "InstanceAnalyticsInfoOutput": {
@@ -23789,6 +24224,29 @@
         "title": "AiPlaygroundRunOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Playground.Run.Output",
+        "x-validate": null
+      },
+      "OffersListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OffersListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.List.Output",
         "x-validate": null
       },
       "AlertDelivery": {
@@ -26254,6 +26712,79 @@
         "x-struct": "Elixir.Ket.Ops.Reports.Runs.Shared.Output",
         "x-validate": null
       },
+      "Offer": {
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "client_visible": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "constraints": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`ofr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "percent_off",
+              "amount_off_micros",
+              "trial_days",
+              "custom"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Offer",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.Item",
+        "x-validate": null
+      },
       "FeedbackSuggestTriageOutput": {
         "properties": {
           "assignee_member_id": {
@@ -26509,6 +27040,55 @@
         "title": "Org",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Orgs.Output",
+        "x-validate": null
+      },
+      "CampaignsReportOutput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lookback_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "campaign (null: no UTM campaign), channel, visitors, sessions, bounce_rate, converting_sessions, conversion_rate, conversions and revenue attributed by model",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "kind",
+          "rows",
+          "meta"
+        ],
+        "title": "CampaignsReportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Attribution.Campaigns.Output",
         "x-validate": null
       },
       "BehaviorSpacesStatusOutput": {
@@ -31741,6 +32321,32 @@
         "x-struct": "Elixir.Ket.Ops.Flags.UploadTargets.Output",
         "x-validate": null
       },
+      "OffersRedeemOutput": {
+        "properties": {
+          "grant": {
+            "$ref": "#/components/schemas/OfferGrant"
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "user_id",
+          "key",
+          "grant"
+        ],
+        "title": "OffersRedeemOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.Redeem.Output",
+        "x-validate": null
+      },
       "ReportsRunsListOutput": {
         "properties": {
           "next": {
@@ -31974,6 +32580,31 @@
         "title": "CrashesSymbolicateOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Crashes.Symbolicate.Output",
+        "x-validate": null
+      },
+      "OffersListActiveOutput": {
+        "properties": {
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/OfferGrant"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "user_id",
+          "offers"
+        ],
+        "title": "OffersListActiveOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.ListActive.Output",
         "x-validate": null
       },
       "ScriptBreakersListOutput": {
@@ -35731,6 +36362,61 @@
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.ImportSources.Output",
         "x-validate": null
       },
+      "OfferGrant": {
+        "properties": {
+          "expires_at": {
+            "description": "epoch ms; null: no expiry",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "granted_at": {
+            "description": "epoch ms",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "offer_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "order_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "redeemed_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "api, script:scv_..., journey:jrn_..., member:...",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value": {
+            "description": "a number, or an object for custom offers",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OfferGrant",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.Grant",
+        "x-validate": null
+      },
       "FlagsListUserOverridesOutput": {
         "properties": {
           "available_flags": {
@@ -37138,6 +37824,55 @@
         "x-struct": "Elixir.Ket.Ops.RequestTraces.Get.Output",
         "x-validate": null
       },
+      "ReferralsCodeOutput": {
+        "properties": {
+          "code": {
+            "description": "8 Crockford base32 characters",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created": {
+            "description": "true when this call created the code",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "program": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "program_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the share link `<public URL>/r/<code>`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "code",
+          "url",
+          "program",
+          "program_id",
+          "user_id",
+          "created"
+        ],
+        "title": "ReferralsCodeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Referrals.Code.Output",
+        "x-validate": null
+      },
       "InsightDateRange": {
         "additionalProperties": false,
         "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
@@ -37433,6 +38168,122 @@
         "title": "PiiFindingsPage",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.PiiFindings.List.Output",
+        "x-validate": null
+      },
+      "ReferralProgram": {
+        "properties": {
+          "checked_until": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "conversion_event": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination_url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`rfp_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rules": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReferralProgram",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Referrals.Program",
+        "x-validate": null
+      },
+      "OffersGrantOutput": {
+        "properties": {
+          "grant": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OfferGrant"
+              }
+            ],
+            "description": "the stored (or kept) grant",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "granted",
+              "exists",
+              "ineligible"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "user_id",
+          "key"
+        ],
+        "title": "OffersGrantOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Offers.GrantOffer.Output",
         "x-validate": null
       },
       "ScriptHandlersReloadOutput": {
@@ -48073,6 +48924,333 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/offers": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's offer definitions, newest first (default 50, at most 200; pass `next` as `after`);\narchived ones only with archived=true. Users' grants live in their User Store under `$offer.<key>`\n(offers.list_active per user).\n",
+        "operationId": "offers.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: list archived offers instead",
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "description": "true: list archived offers instead",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a project with one offer",
+                    "value": {
+                      "next": null,
+                      "offers": [
+                        {
+                          "archived": false,
+                          "client_visible": true,
+                          "constraints": {
+                            "default_ttl_ms": 604800000,
+                            "max": 30
+                          },
+                          "description": null,
+                          "id": "ofr_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-11-21T10:00:00.000000Z",
+                          "key": "winback",
+                          "kind": "percent_off",
+                          "name": "Win-back discount",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "updated_at": "2026-11-21T10:00:00.000000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OffersListOutput"
+                }
+              }
+            },
+            "description": "List offers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List offers",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a project with one offer"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "offers"
+        },
+        "x-ket-permission": "offers:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates an offer definition shared by the project's environments. kind: percent_off (value 0..100),\namount_off_micros (whole number >= 0), trial_days (1..3650) or custom (a JSON object value). constraints:\nmin / max bound the value, default_ttl_ms is a grant's expiry when the grant names none,\nmax_active_per_user caps the user's active offers, eligible is a KEX boolean over the flag context\n(user.kv, user.counts, user.props, user.cohorts, user.offers). Grants (offers.grant, scripts'\nctx.user.offers.grant) are checked against these; the key cannot change later.\n",
+        "operationId": "offers.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "client_visible": {
+                    "description": "public keys may read grants (`/f/v1/evaluate` include offers); default false",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "constraints": {
+                    "additionalProperties": false,
+                    "description": "min / max (number kinds), default_ttl_ms (<= 3650 days), max_active_per_user (1..1000: active offers of any key incl. this one), eligible (KEX boolean over the flag context: user.kv, user.counts, ...)",
+                    "properties": {
+                      "default_ttl_ms": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "eligible": {
+                        "maxLength": 4000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_active_per_user": {
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "min": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "percent_off",
+                      "amount_off_micros",
+                      "trial_days",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Offers.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a percentage discount of at most 30, a week by default",
+                    "value": {
+                      "archived": false,
+                      "client_visible": true,
+                      "constraints": {
+                        "default_ttl_ms": 604800000,
+                        "max": 30
+                      },
+                      "description": null,
+                      "id": "ofr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "winback",
+                      "kind": "percent_off",
+                      "name": "Win-back discount",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                }
+              }
+            },
+            "description": "Create an offer"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an offer",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "client_visible": true,
+              "constraints": {
+                "default_ttl_ms": 604800000,
+                "max": 30
+              },
+              "key": "winback",
+              "kind": "percent_off",
+              "name": "Win-back discount",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a percentage discount of at most 30, a week by default"
+          }
+        ],
+        "x-ket-permission": "offers:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/shares": {
       "post": {
         "callbacks": {},
@@ -50315,6 +51493,53 @@
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/r/{code}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "302 to the referral program's destination with `ket_ref=<code>` and a `$referral_click` event; 404 for an unknown code or a paused program (05 §14.1).",
+        "operationId": "edge.r_code_.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Referral share link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Referral share link",
+        "tags": [
+          "edge"
+        ]
       }
     },
     "/api/v1/projects/{project_id}/secrets": {
@@ -53124,6 +54349,283 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/offers/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One offer definition of the project by `ofr_` id or key (archived ones too): kind, constraints, client_visible. A user's grants are offers.list_active.",
+        "operationId": "offers.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ofr_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ofr_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by key",
+                    "value": {
+                      "archived": false,
+                      "client_visible": true,
+                      "constraints": {
+                        "default_ttl_ms": 604800000,
+                        "max": 30
+                      },
+                      "description": null,
+                      "id": "ofr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "winback",
+                      "kind": "percent_off",
+                      "name": "Win-back discount",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                }
+              }
+            },
+            "description": "Get an offer"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an offer",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "winback",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "by key"
+          }
+        ],
+        "x-ket-permission": "offers:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an offer's name, description (null clears it), constraints (replaced whole, same rules as\noffers.create) or client_visible. kind and key are fixed. Existing grants keep their value and expiry; the\nnew constraints apply to later grants.\n",
+        "operationId": "offers.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ofr_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ofr_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "client_visible": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "constraints": {
+                    "additionalProperties": false,
+                    "description": "min / max (number kinds), default_ttl_ms (<= 3650 days), max_active_per_user (1..1000: active offers of any key incl. this one), eligible (KEX boolean over the flag context: user.kv, user.counts, ...)",
+                    "properties": {
+                      "default_ttl_ms": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "eligible": {
+                        "maxLength": 4000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_active_per_user": {
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "min": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Offers.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "hide the grants from client SDKs",
+                    "value": {
+                      "archived": false,
+                      "client_visible": false,
+                      "constraints": {
+                        "default_ttl_ms": 604800000,
+                        "max": 30
+                      },
+                      "description": null,
+                      "id": "ofr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "winback",
+                      "kind": "percent_off",
+                      "name": "Win-back discount",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                }
+              }
+            },
+            "description": "Change an offer"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an offer",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "client_visible": false,
+              "id": "winback",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "hide the grants from client SDKs"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "offers:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/orgs/{org_id}/alert-rules": {
       "get": {
         "callbacks": {},
@@ -54056,6 +55558,333 @@
         ],
         "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/links": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists this environment's tracked links, newest first (default 50, at most 200; pass `next` as `after`); archived ones only with archived=true.",
+        "operationId": "links.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: include archived links",
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "description": "true: include archived links",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one link",
+                    "value": {
+                      "links": [
+                        {
+                          "archived_at": null,
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "destination_url": "https://example.com/pricing",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "expires_at": null,
+                          "id": "lnk_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-11-21T10:00:00.000000Z",
+                          "name": "Spring newsletter",
+                          "slug": "aZ3kQ9x",
+                          "target": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                          "updated_at": "2026-11-21T10:00:00.000000Z",
+                          "url": "https://ket.example.com/l/aZ3kQ9x",
+                          "utm": {
+                            "campaign": "spring",
+                            "source": "newsletter"
+                          }
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LinksListOutput"
+                }
+              }
+            },
+            "description": "List tracked links"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List tracked links",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one link"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "links"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a tracked short link: url (<KET_PUBLIC_URL>/l/<slug>, slug 7 random characters unless given;\nslugs are unique across the install) redirects (302) to destination_url with utm (source, medium,\ncampaign, term, content, id) added as utm_* parameters, until expires_at or links.archive. Every click\nrecords $link_click (link, slug, UTMs; a cookieless daily visitor id), counted by links.stats; the UTMs\nshow in web analytics and campaigns.report once the visitor lands.\n",
+        "operationId": "links.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "destination_url": {
+                    "description": "an http(s) URL",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expires_at": {
+                    "description": "after this the link answers 404",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "custom slug (default: 7 random characters)",
+                    "pattern": "^[A-Za-z0-9_-]{3,64}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm": {
+                    "additionalProperties": false,
+                    "description": "added as utm_<k> query parameters",
+                    "properties": {
+                      "campaign": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "content": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "id": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "medium": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "term": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "destination_url"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Links.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a link for the spring newsletter",
+                    "value": {
+                      "archived_at": null,
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "destination_url": "https://example.com/pricing",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": null,
+                      "id": "lnk_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "name": "Spring newsletter",
+                      "slug": "aZ3kQ9x",
+                      "target": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                      "updated_at": "2026-11-21T10:00:00.000000Z",
+                      "url": "https://ket.example.com/l/aZ3kQ9x",
+                      "utm": {
+                        "campaign": "spring",
+                        "source": "newsletter"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrackedLink"
+                }
+              }
+            },
+            "description": "Create a tracked link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a tracked link",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "destination_url": "https://example.com/pricing",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "name": "Spring newsletter",
+              "utm": {
+                "campaign": "spring",
+                "source": "newsletter"
+              }
+            },
+            "note": "a link for the spring newsletter"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -59370,6 +61199,311 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/referral-programs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists this environment's referral programs, newest first (default 50, at most 200; pass `next` as `after`). Counts per program are referrals.stats.",
+        "operationId": "referrals.list_programs",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one program",
+                    "value": {
+                      "next": null,
+                      "programs": [
+                        {
+                          "checked_until": null,
+                          "conversion_event": "subscription_started",
+                          "destination_url": "https://example.com/signup",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "rfp_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-11-21T10:00:00.000000Z",
+                          "key": "friends",
+                          "name": "Invite a friend",
+                          "rules": {
+                            "block_same_device": true,
+                            "max_rewards_per_referrer": 10,
+                            "window_days": 30
+                          },
+                          "status": "active",
+                          "updated_at": "2026-11-21T10:00:00.000000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralsListProgramsOutput"
+                }
+              }
+            },
+            "description": "List referral programs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List referral programs",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one program"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "programs"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a referral program in this environment. Users get a stable code each (referrals.code); the share\nlink /r/<code> redirects (302) to destination_url with ket_ref=<code> and records $referral_click. A\nreferred user (whose events carry ket_ref) who sends conversion_event within rules.window_days converts:\nevery 10 minutes Ket checks self-referral (same merged user), same device (block_same_device) and\nmax_rewards_per_referrer, then emits $referral_converted for the converted ones. Rewards are the app's: an\nevents.trigger:$referral_converted script hook or a journey. status paused stops the redirect and checks.\n",
+        "operationId": "referrals.create_program",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "conversion_event": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination_url": {
+                    "description": "http(s) page the share link redirects to, with ket_ref=<code> added",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rules": {
+                    "additionalProperties": false,
+                    "description": "window_days (1..365, default 30), max_rewards_per_referrer (converted referrals per referrer, default no cap), block_same_device (default true)",
+                    "properties": {
+                      "block_same_device": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_rewards_per_referrer": {
+                        "minimum": 1,
+                        "nullable": true,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "window_days": {
+                        "maximum": 365,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "active",
+                      "paused"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "destination_url",
+                  "conversion_event"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Referrals.CreateProgram.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a subscription is a conversion; at most 10 rewards per referrer",
+                    "value": {
+                      "checked_until": null,
+                      "conversion_event": "subscription_started",
+                      "destination_url": "https://example.com/signup",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "rfp_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "friends",
+                      "name": "Invite a friend",
+                      "rules": {
+                        "block_same_device": true,
+                        "max_rewards_per_referrer": 10,
+                        "window_days": 30
+                      },
+                      "status": "active",
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralProgram"
+                }
+              }
+            },
+            "description": "Create a referral program"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a referral program",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "conversion_event": "subscription_started",
+              "destination_url": "https://example.com/signup",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "friends",
+              "name": "Invite a friend",
+              "rules": {
+                "max_rewards_per_referrer": 10
+              }
+            },
+            "note": "a subscription is a conversion; at most 10 rewards per referrer"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/reports": {
       "get": {
         "callbacks": {},
@@ -59848,6 +61982,300 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/landing-pages-report": {
+      "post": {
+        "callbacks": {},
+        "description": "One row per (entry page, channel) of the web sessions started in date_range (top limit by sessions, default\n50): visitors, sessions, bounce rate, sessions with a goal and the conversion rate. goals are event names\nor $pageview path globs; filters and exclude_test_accounts as in insights.web; bots are excluded.\n",
+        "operationId": "landing_pages.report",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "exclude_test_accounts": {
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "insight filters on the conversion and session events",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goals": {
+                    "description": "conversions: an event name or a `$pageview` path glob each",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "event": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "name": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "path": {
+                          "description": "pathname glob: `*` within a segment, `**` across segments",
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "rows (default 50)",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "Skip the result cache read and store the new result (default false)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "date_range",
+                  "goals"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Attribution.LandingPages.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "landing pages of the last week",
+                    "value": {
+                      "kind": "landing_pages",
+                      "meta": {
+                        "query_ms": 30
+                      },
+                      "rows": [
+                        {
+                          "bounce_rate": 0.3,
+                          "channel": "Organic Search",
+                          "conversion_rate": 0.136,
+                          "converting_sessions": 6,
+                          "page": "/pricing",
+                          "sessions": 44,
+                          "visitors": 40
+                        }
+                      ],
+                      "timezone": "UTC"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LandingPagesReportOutput"
+                }
+              }
+            },
+            "description": "Landing pages report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Landing pages report",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "date_range": {
+                "from": "-7d"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "goals": [
+                {
+                  "event": "signup",
+                  "name": "Signup"
+                }
+              ]
+            },
+            "note": "landing pages of the last week"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/check": {
@@ -63800,6 +66228,286 @@
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/referral-programs/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One referral program of this environment by `rfp_` id or key: destination, conversion event, rules (with defaults), status and checked_until (conversion events up to there were checked).",
+        "operationId": "referrals.get_program",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rfp_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rfp_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by key",
+                    "value": {
+                      "checked_until": null,
+                      "conversion_event": "subscription_started",
+                      "destination_url": "https://example.com/signup",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "rfp_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "friends",
+                      "name": "Invite a friend",
+                      "rules": {
+                        "block_same_device": true,
+                        "max_rewards_per_referrer": 10,
+                        "window_days": 30
+                      },
+                      "status": "active",
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralProgram"
+                }
+              }
+            },
+            "description": "Get a referral program"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a referral program",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "friends"
+            },
+            "note": "by key"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a referral program's name, destination_url, conversion_event, rules (replaced whole) or status\n(paused: /r/<code> answers 404 and no conversions are checked; active again resumes from where the check\nstopped). The key and the users' codes never change.\n",
+        "operationId": "referrals.update_program",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rfp_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rfp_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "conversion_event": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination_url": {
+                    "description": "http(s) page the share link redirects to, with ket_ref=<code> added",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rules": {
+                    "additionalProperties": false,
+                    "description": "window_days (1..365, default 30), max_rewards_per_referrer (converted referrals per referrer, default no cap), block_same_device (default true)",
+                    "properties": {
+                      "block_same_device": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_rewards_per_referrer": {
+                        "minimum": 1,
+                        "nullable": true,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "window_days": {
+                        "maximum": 365,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "active",
+                      "paused"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Referrals.UpdateProgram.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pause the program",
+                    "value": {
+                      "checked_until": null,
+                      "conversion_event": "subscription_started",
+                      "destination_url": "https://example.com/signup",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "rfp_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "friends",
+                      "name": "Invite a friend",
+                      "rules": {
+                        "block_same_device": true,
+                        "max_rewards_per_referrer": 10,
+                        "window_days": 30
+                      },
+                      "status": "paused",
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralProgram"
+                }
+              }
+            },
+            "description": "Change a referral program"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a referral program",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "friends",
+              "status": "paused"
+            },
+            "note": "pause the program"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/query": {
@@ -78890,6 +81598,145 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/offers/{key}/redeem": {
+      "post": {
+        "callbacks": {},
+        "description": "Redeems one user's active grant of offer `key` (app_user_id, or user_id usr_...), optionally recording the\napp's order_id. A compare-and-set on the stored grant: a second or concurrent redemption fails with conflict\n(details.reason already_redeemed), as do expired (expired) and missing (not_granted) grants. A redeemed\ngrant is no longer active. Emits $offer_redeemed (with the grant's source, for offers.stats). Server keys\nonly: public keys cannot redeem.\n",
+        "operationId": "offers.redeem",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the offer key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the offer key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_user_id": {
+                    "description": "the app's user id (context user.appId)",
+                    "maxLength": 256,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "order_id": {
+                    "description": "the app's order, kept on the grant",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "or the user's `usr_` id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Offers.Redeem.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "checkout applied the discount",
+                    "value": {
+                      "grant": {
+                        "expires_at": 1772964000000,
+                        "granted_at": 1772359200000,
+                        "key": "winback",
+                        "offer_id": "ofr_01h455vb4pex5vsknk084sn02q",
+                        "order_id": "ord_981",
+                        "redeemed_at": 1772400000000,
+                        "source": "api",
+                        "value": 20
+                      },
+                      "key": "winback",
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OffersRedeemOutput"
+                }
+              }
+            },
+            "description": "Redeem a user's offer"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Redeem a user's offer",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "winback",
+              "order_id": "ord_981"
+            },
+            "note": "checkout applied the discount"
+          }
+        ],
+        "x-ket-permission": "offers:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/eval-datasets/{dataset}/hf-import": {
       "post": {
         "callbacks": {},
@@ -86262,6 +89109,111 @@
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/offers/{id}/archive": {
+      "post": {
+        "callbacks": {},
+        "description": "Archives an offer: new grants are refused (not_found); users' existing grants stay readable and redeemable\nuntil they expire or are revoked (offers.revoke). The key stays taken. Archiving twice is a no-op.\n",
+        "operationId": "offers.archive",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ofr_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ofr_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "end the win-back campaign",
+                    "value": {
+                      "archived": true,
+                      "client_visible": true,
+                      "constraints": {
+                        "default_ttl_ms": 604800000,
+                        "max": 30
+                      },
+                      "description": null,
+                      "id": "ofr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "winback",
+                      "kind": "percent_off",
+                      "name": "Win-back discount",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                }
+              }
+            },
+            "description": "Archive an offer"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Archive an offer",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "winback",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "end the win-back campaign"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "offers:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ai/eval-datasets/{dataset}/preprocess": {
@@ -96157,6 +99109,298 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/links/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One tracked link of this environment by `lnk_` id or slug (archived ones too): short url, destination, UTMs, the redirect target and expiry. Clicks are links.stats.",
+        "operationId": "links.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`lnk_` id or slug",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`lnk_` id or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by slug",
+                    "value": {
+                      "archived_at": null,
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "destination_url": "https://example.com/pricing",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": null,
+                      "id": "lnk_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "name": "Spring newsletter",
+                      "slug": "aZ3kQ9x",
+                      "target": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                      "updated_at": "2026-11-21T10:00:00.000000Z",
+                      "url": "https://ket.example.com/l/aZ3kQ9x",
+                      "utm": {
+                        "campaign": "spring",
+                        "source": "newsletter"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrackedLink"
+                }
+              }
+            },
+            "description": "Get a tracked link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a tracked link",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aZ3kQ9x"
+            },
+            "note": "by slug"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a tracked link's name (null clears it), destination_url, utm (replaced whole) or expires_at (null:\nnever expires). The slug never changes. Clicks from then on go to the new target; past clicks keep the UTMs\nthey were recorded with.\n",
+        "operationId": "links.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`lnk_` id or slug",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`lnk_` id or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "destination_url": {
+                    "description": "an http(s) URL",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expires_at": {
+                    "description": "after this the link answers 404",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm": {
+                    "additionalProperties": false,
+                    "description": "added as utm_<k> query parameters",
+                    "properties": {
+                      "campaign": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "content": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "id": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "medium": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "term": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Links.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "end the link with the year",
+                    "value": {
+                      "archived_at": null,
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "destination_url": "https://example.com/pricing",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-12-31T00:00:00.000000Z",
+                      "id": "lnk_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "name": "Spring newsletter",
+                      "slug": "aZ3kQ9x",
+                      "target": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                      "updated_at": "2026-11-21T10:00:00.000000Z",
+                      "url": "https://ket.example.com/l/aZ3kQ9x",
+                      "utm": {
+                        "campaign": "spring",
+                        "source": "newsletter"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrackedLink"
+                }
+              }
+            },
+            "description": "Change a tracked link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a tracked link",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "expires_at": "2026-12-31T00:00:00Z",
+              "id": "aZ3kQ9x"
+            },
+            "note": "end the link with the year"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scheduled-changes": {
       "get": {
         "callbacks": {},
@@ -96789,6 +100033,134 @@
         ],
         "x-ket-permission": "projects:admin",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/referral-programs/{id}/stats": {
+      "get": {
+        "callbacks": {},
+        "description": "A referral program's codes issued, converted referrals, referrals blocked by the fraud checks per reason\n(self_referral, same_device, capped), conversions per code, the top 20 referrers by conversions, and the\nshare-link clicks ($referral_click) over [from, to) (default the last 30 days; null when the analytics store\nis unreachable).\n",
+        "operationId": "referrals.stats",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rfp_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rfp_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "clicks from (default: 30 days ago)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "clicks from (default: 30 days ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "clicks until (default: now)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "clicks until (default: now)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "last 30 days of clicks",
+                    "value": {
+                      "blocked": {
+                        "self_referral": 2
+                      },
+                      "clicks": 340,
+                      "codes": 120,
+                      "conversion_rate": 0.15,
+                      "conversions": 18,
+                      "program": "friends",
+                      "program_id": "rfp_01h455vb4pex5vsknk084sn02q",
+                      "top_referrers": [
+                        {
+                          "conversions": 4,
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralsStatsOutput"
+                }
+              }
+            },
+            "description": "Referral program results"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Referral program results",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "friends"
+            },
+            "note": "last 30 days of clicks"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -109012,6 +112384,332 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/campaigns-report": {
+      "post": {
+        "callbacks": {},
+        "description": "One row per (UTM campaign, channel) of the web sessions started in date_range (top limit by sessions,\ndefault 50): visitors, sessions, bounce rate, sessions with a goal and their rate, plus the conversions and\nrevenue that `model` (default last_non_direct, see attribution.report) credits to that campaign and\nchannel. goals are event names or $pageview path globs; filters and exclude_test_accounts as in\ninsights.web; bots are excluded. Campaign null is traffic without utm_campaign.\n",
+        "operationId": "campaigns.report",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "exclude_test_accounts": {
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "insight filters on the conversion and session events",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goals": {
+                    "description": "conversions: an event name or a `$pageview` path glob each",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "event": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "name": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "path": {
+                          "description": "pathname glob: `*` within a segment, `**` across segments",
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "rows (default 50)",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_days": {
+                    "description": "touchpoint window before a conversion (default 30)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "default last_non_direct",
+                    "enum": [
+                      "first_touch",
+                      "last_touch",
+                      "last_non_direct"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "Skip the result cache read and store the new result (default false)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "revenue_property": {
+                    "description": "numeric event property summed as revenue (default `revenue`)",
+                    "nullable": true,
+                    "pattern": "^\\$?[A-Za-z_][A-Za-z0-9_]{0,99}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "date_range",
+                  "goals"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Attribution.Campaigns.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "campaigns of the last 30 days",
+                    "value": {
+                      "kind": "campaigns",
+                      "lookback_days": 30,
+                      "meta": {
+                        "query_ms": 40
+                      },
+                      "model": "last_non_direct",
+                      "rows": [
+                        {
+                          "bounce_rate": 0.25,
+                          "campaign": "spring",
+                          "channel": "Email",
+                          "conversion_rate": 0.25,
+                          "conversions": 2,
+                          "converting_sessions": 1,
+                          "revenue": 80.0,
+                          "sessions": 4,
+                          "visitors": 3
+                        }
+                      ],
+                      "timezone": "UTC"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignsReportOutput"
+                }
+              }
+            },
+            "description": "Campaigns report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Campaigns report",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "date_range": {
+                "from": "-30d"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "goals": [
+                {
+                  "event": "signup",
+                  "name": "Signup"
+                }
+              ]
+            },
+            "note": "campaigns of the last 30 days"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/git": {
       "get": {
         "callbacks": {},
@@ -115867,6 +119565,131 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/offers/active": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists one user's active offer grants (app_user_id, or user_id usr_...): granted, not redeemed, not expired,\nin key order (a user holds at most one grant per offer key, so the list is short and not paged).\ninclude_redeemed=true adds redeemed grants that have not expired. Server SDKs' ket.offers.active(user) and\nscripts' ctx.user.offers.active run this Op; client SDKs read client-visible grants from /f/v1/evaluate with\ninclude offers.\n",
+        "operationId": "offers.list_active",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the app's user id (context user.appId)",
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "description": "the app's user id (context user.appId)",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also redeemed grants not yet expired",
+            "in": "query",
+            "name": "include_redeemed",
+            "required": false,
+            "schema": {
+              "description": "also redeemed grants not yet expired",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "or the user's `usr_` id",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "or the user's `usr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one active discount",
+                    "value": {
+                      "offers": [
+                        {
+                          "expires_at": 1772964000000,
+                          "granted_at": 1772359200000,
+                          "key": "winback",
+                          "offer_id": "ofr_01h455vb4pex5vsknk084sn02q",
+                          "order_id": null,
+                          "redeemed_at": null,
+                          "source": "api",
+                          "value": 20
+                        }
+                      ],
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OffersListActiveOutput"
+                }
+              }
+            },
+            "description": "A user's active offers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A user's active offers",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one active discount"
+          }
+        ],
+        "x-ket-permission": "offers:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/restores/{restore_id}": {
       "get": {
         "callbacks": {},
@@ -116966,6 +120789,115 @@
         "x-ket-risk": "irreversible",
         "x-ket-scope": "org",
         "x-ket-sensitive": true
+      }
+    },
+    "/api/v1/environments/{env_id}/offers/stats": {
+      "get": {
+        "callbacks": {},
+        "description": "Grant to redeem conversion of this environment's offers over [from, to) (default the last 30 days), per\noffer key and grant source (api, script:..., journey:..., member:...), from the $offer_granted and\n$offer_redeemed events (sent for users with an app user id). redeem_rate is redeemed / granted, null without\ngrants.\n",
+        "operationId": "offers.stats",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: 30 days ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default: 30 days ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "default: now",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "last 30 days",
+                    "value": {
+                      "rows": [
+                        {
+                          "granted": 40,
+                          "offer": "winback",
+                          "redeem_rate": 0.25,
+                          "redeemed": 10,
+                          "source": "api"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OffersStatsOutput"
+                }
+              }
+            },
+            "description": "Offer grant and redemption counts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Offer grant and redemption counts",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "last 30 days"
+          }
+        ],
+        "x-ket-permission": "offers:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/secrets/{name}": {
@@ -129500,6 +133432,53 @@
         ]
       }
     },
+    "/l/{slug}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "302 to the link's destination with its UTMs and a `$link_click` event; 404 when unknown, archived or expired (05 §14.2).",
+        "operationId": "edge.l_slug_.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Tracked short link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Tracked short link",
+        "tags": [
+          "edge"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/crash-alert-rules": {
       "get": {
         "callbacks": {},
@@ -134426,6 +138405,359 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "destructive",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/attribution": {
+      "post": {
+        "callbacks": {},
+        "description": "Credits each conversion (a goal: an event name or a $pageview path glob) in date_range to one touch per\nmodel: first_touch, last_touch, last_non_direct. Touches are the converting user's sessions (merged users)\nthat started within lookback_days (default 30) before it; a session's channel is the $channel_type rule list\n(AI Assistant included), with its UTM campaign, source and medium. A conversion without a (non-direct)\ntouch counts as Direct. Rows per model are grouped by group_by (channel, campaign, source, source_medium,\nchannel_campaign) with conversions, revenue (sum of the numeric revenue_property, default revenue) and\nshare. filters, exclude_test_accounts and limit as in insights.web; bots are excluded.\n",
+        "operationId": "attribution.report",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "exclude_test_accounts": {
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "insight filters on the conversion and session events",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goals": {
+                    "description": "conversions: an event name or a `$pageview` path glob each",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "event": {
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "name": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "path": {
+                          "description": "pathname glob: `*` within a segment, `**` across segments",
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "default channel",
+                    "enum": [
+                      "channel",
+                      "campaign",
+                      "source",
+                      "source_medium",
+                      "channel_campaign"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "rows (default 50)",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_days": {
+                    "description": "touchpoint window before a conversion (default 30)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "models": {
+                    "description": "default all three",
+                    "items": {
+                      "enum": [
+                        "first_touch",
+                        "last_touch",
+                        "last_non_direct"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "Skip the result cache read and store the new result (default false)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "revenue_property": {
+                    "description": "numeric event property summed as revenue (default `revenue`)",
+                    "nullable": true,
+                    "pattern": "^\\$?[A-Za-z_][A-Za-z0-9_]{0,99}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "date_range",
+                  "goals"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Attribution.Report.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "purchases of the last 30 days by channel",
+                    "value": {
+                      "group_by": "channel",
+                      "kind": "attribution",
+                      "lookback_days": 30,
+                      "meta": {
+                        "query_ms": 40
+                      },
+                      "models": {
+                        "first_touch": [
+                          {
+                            "channel": "Email",
+                            "conversions": 5,
+                            "revenue": 120.0,
+                            "share": 0.4167
+                          }
+                        ],
+                        "last_non_direct": [
+                          {
+                            "channel": "Paid Search",
+                            "conversions": 7,
+                            "revenue": 220.0,
+                            "share": 0.5833
+                          }
+                        ]
+                      },
+                      "timezone": "UTC",
+                      "totals": {
+                        "conversions": 12,
+                        "revenue": 340.0
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AttributionReportOutput"
+                }
+              }
+            },
+            "description": "Attribution by model"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Attribution by model",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "date_range": {
+                "from": "-30d"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "goals": [
+                {
+                  "event": "purchase",
+                  "name": "Purchase"
+                }
+              ]
+            },
+            "note": "purchases of the last 30 days by channel"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/resolve": {
@@ -142507,6 +146839,113 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/links/{id}/archive": {
+      "post": {
+        "callbacks": {},
+        "description": "Archives a tracked link: /l/<slug> answers 404 from then on, on every node; its slug stays taken and its clicks stay in links.stats. Archiving twice is a no-op.",
+        "operationId": "links.archive",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`lnk_` id or slug",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`lnk_` id or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop the link",
+                    "value": {
+                      "archived_at": "2026-12-01T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "destination_url": "https://example.com/pricing",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": null,
+                      "id": "lnk_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "name": "Spring newsletter",
+                      "slug": "aZ3kQ9x",
+                      "target": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                      "updated_at": "2026-11-21T10:00:00.000000Z",
+                      "url": "https://ket.example.com/l/aZ3kQ9x",
+                      "utm": {
+                        "campaign": "spring",
+                        "source": "newsletter"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrackedLink"
+                }
+              }
+            },
+            "description": "Archive a tracked link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Archive a tracked link",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aZ3kQ9x"
+            },
+            "note": "stop the link"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/integrations": {
       "get": {
         "callbacks": {},
@@ -145705,6 +150144,132 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/referral-programs/{program}/codes": {
+      "post": {
+        "callbacks": {},
+        "description": "Returns the user's (app_user_id, or user_id usr_...) code in a referral program, creating it on first use:\n8 random Crockford base32 characters, the same on every later call. url is the share link /r/<code> under\nKET_PUBLIC_URL, which redirects to the program's destination with ket_ref=<code>. SDKs'\nket.referrals.code(program) run this Op for identified users.\n",
+        "operationId": "referrals.code",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rfp_` id or key",
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "description": "`rfp_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_user_id": {
+                    "description": "the app's user id (context user.appId)",
+                    "maxLength": 256,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "or the user's `usr_` id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Referrals.Code.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the user's share link",
+                    "value": {
+                      "code": "7KQ2M9XA",
+                      "created": true,
+                      "program": "friends",
+                      "program_id": "rfp_01h455vb4pex5vsknk084sn02q",
+                      "url": "https://ket.example.com/r/7KQ2M9XA",
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralsCodeOutput"
+                }
+              }
+            },
+            "description": "A user's referral code"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A user's referral code",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "program": "friends"
+            },
+            "note": "the user's share link"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/feedback-clusters": {
       "get": {
         "callbacks": {},
@@ -148519,6 +153084,411 @@
           }
         ],
         "x-ket-permission": "agent:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/links/{id}/stats": {
+      "get": {
+        "callbacks": {},
+        "description": "A tracked link's clicks ($link_click) over [from, to) (default the last 30 days): total, visitors (distinct\ncookieless daily ids, summed per day) and clicks per UTC day. What visitors did after landing is in web\nanalytics and campaigns.report through the link's UTMs.\n",
+        "operationId": "links.stats",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`lnk_` id or slug",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`lnk_` id or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: 30 days ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default: 30 days ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "default: now",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "two days of clicks",
+                    "value": {
+                      "by_day": [
+                        {
+                          "clicks": 30,
+                          "day": "2026-11-21"
+                        },
+                        {
+                          "clicks": 12,
+                          "day": "2026-11-22"
+                        }
+                      ],
+                      "clicks": 42,
+                      "link": "lnk_01h455vb4pex5vsknk084sn02q",
+                      "slug": "aZ3kQ9x",
+                      "visitors": 37
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LinksStatsOutput"
+                }
+              }
+            },
+            "description": "Tracked link clicks"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Tracked link clicks",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aZ3kQ9x"
+            },
+            "note": "two days of clicks"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/offers/{key}/grants": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes one user's grant of offer `key` (app_user_id, or user_id usr_...) from their User Store, redeemed or\nnot; revoked=false when there was none. Emits $offer_revoked when the user has an app user id. Scripts'\nctx.user.offers.revoke runs this Op.\n",
+        "operationId": "offers.revoke",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the offer key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the offer key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the app's user id (context user.appId)",
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "description": "the app's user id (context user.appId)",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "or the user's `usr_` id",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "or the user's `usr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "take the discount back",
+                    "value": {
+                      "key": "winback",
+                      "revoked": true,
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OffersRevokeOutput"
+                }
+              }
+            },
+            "description": "Revoke a user's offer"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Revoke a user's offer",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "winback"
+            },
+            "note": "take the discount back"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "offers:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Grants offer `key` to one user (app_user_id, or user_id usr_...) of this environment with `value`, stored in\nthe user's User Store at `$offer.<key>`. The value is checked against the offer's kind and min/max; ttl_ms\n(else default_ttl_ms) sets the expiry. status: granted; exists (an active grant is kept unless replace);\nineligible (the eligible expression is false or max_active_per_user is reached). Emits $offer_granted when\nthe user has an app user id. Archived offers cannot be granted. Read grants with offers.list_active or the\nflag context user.offers; redeem with offers.redeem.\n",
+        "operationId": "offers.grant",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the offer key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the offer key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_user_id": {
+                    "description": "the app's user id (context user.appId)",
+                    "maxLength": 256,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "idem": {
+                    "description": "retry key: grants with the same idem write once (scripts send one per call)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "replace": {
+                    "description": "overwrite an active grant (default false: kept)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttl_ms": {
+                    "description": "expiry (default: the offer's default_ttl_ms)",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "or the user's `usr_` id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "value": {
+                    "description": "a number (percent_off, amount_off_micros, trial_days) or an object (custom)",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Offers.GrantOffer.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "20% off for a week (the offer's default TTL)",
+                    "value": {
+                      "grant": {
+                        "expires_at": 1772964000000,
+                        "granted_at": 1772359200000,
+                        "key": "winback",
+                        "offer_id": "ofr_01h455vb4pex5vsknk084sn02q",
+                        "order_id": null,
+                        "redeemed_at": null,
+                        "source": "api",
+                        "value": 20
+                      },
+                      "key": "winback",
+                      "status": "granted",
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OffersGrantOutput"
+                }
+              }
+            },
+            "description": "Grant a user an offer"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Grant a user an offer",
+        "tags": [
+          "offers"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "winback",
+              "value": 20
+            },
+            "note": "20% off for a week (the offer's default TTL)"
+          }
+        ],
+        "x-ket-permission": "offers:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -160150,7 +165120,13 @@
       "name": "keys"
     },
     {
+      "name": "messaging"
+    },
+    {
       "name": "meta"
+    },
+    {
+      "name": "offers"
     },
     {
       "name": "projects"
