@@ -85,17 +85,21 @@ defmodule Ket.AdSpend.Sync do
         conversions: s.conversions || %{}
       }
 
-      Enum.reduce_while(accounts, {:ok, [], %{"accounts" => length(accounts)}}, fn acct,
-                                                                                   {:ok, rows,
-                                                                                    stats} ->
-        case Kinds.fetch(inst, Map.put(req, :account, acct)) do
-          {:ok, got, st} ->
-            {:cont, {:ok, rows ++ got, Map.merge(stats, st, fn _k, a, b -> add(a, b) end)}}
+      Enum.reduce_while(
+        accounts,
+        {:ok, [], %{"accounts" => length(accounts)}},
+        &fetch_account(inst, req, &1, &2)
+      )
+    end
+  end
 
-          {:error, msg} ->
-            {:halt, {:error, "account #{acct}: #{msg}", stats}}
-        end
-      end)
+  defp fetch_account(inst, req, acct, {:ok, rows, stats}) do
+    case Kinds.fetch(inst, Map.put(req, :account, acct)) do
+      {:ok, got, st} ->
+        {:cont, {:ok, rows ++ got, Map.merge(stats, st, fn _k, a, b -> add(a, b) end)}}
+
+      {:error, msg} ->
+        {:halt, {:error, "account #{acct}: #{msg}", stats}}
     end
   end
 
@@ -150,23 +154,27 @@ defmodule Ket.AdSpend.Sync do
 
       with {:ok, rows, st} <- fetch(s, next, stop),
            {:ok, n} <- write(s, rows, {:window, next, stop}) do
-        stats =
-          stats
-          |> Map.merge(st, fn _k, a, b -> add(a, b) end)
-          |> Map.update("written", n, &(&1 + n))
-          |> Map.update("windows", 1, &(&1 + 1))
-
-        cursor = %{"next" => iso(Date.add(stop, 1))}
-
-        Repo.update_all(from(r in Run, where: r.id == ^run.id),
-          set: [cursor: cursor, stats: stats]
-        )
-
+        stats = window_done(run, stats, st, n, stop)
         loop(run, s, Date.add(stop, 1), to, stats)
       else
         {:error, msg, st} -> {:error, "#{iso(next)}..#{iso(stop)}: #{msg}", Map.merge(stats, st)}
       end
     end
+  end
+
+  # a backfill window is written: its stats and the resume cursor go on the run
+  defp window_done(run, stats, st, n, stop) do
+    stats =
+      stats
+      |> Map.merge(st, fn _k, a, b -> add(a, b) end)
+      |> Map.update("written", n, &(&1 + n))
+      |> Map.update("windows", 1, &(&1 + 1))
+
+    Repo.update_all(from(r in Run, where: r.id == ^run.id),
+      set: [cursor: %{"next" => iso(Date.add(stop, 1))}, stats: stats]
+    )
+
+    stats
   end
 
   # --- sheet --------------------------------------------------------------------------------------------------------

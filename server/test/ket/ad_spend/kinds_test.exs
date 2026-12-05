@@ -337,7 +337,7 @@ defmodule Ket.AdSpend.KindsTest do
              AdSpend.fetch(linkedin(), req("507000001", ~D[2026-11-01], ~D[2026-11-04]))
   end
 
-  # --- OAuth and the daily refresh --------------------------------------------------------------------------------------
+  # --- OAuth and the daily refresh ------------------------------------------------------------------------------------
 
   defp target(c), do: %{org_id: c.org, project_id: c.project, env_id: c.env}
 

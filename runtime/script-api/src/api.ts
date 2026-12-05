@@ -699,7 +699,12 @@ const adSpend = {
       rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [snake(k), v]))),
       replace_dates: o.replaceDates,
     }),
-  query: async (q: { from: string; to: string; groupBy?: readonly string[]; sources?: readonly string[] }) =>
+  query: async (q: {
+    from: string;
+    to: string;
+    groupBy?: readonly string[];
+    sources?: readonly string[];
+  }) =>
     (
       await cur().call<{ rows: Obj[] }>("ad_spend.query", {
         from: q.from,
@@ -709,7 +714,8 @@ const adSpend = {
       })
     ).rows,
   state: async (source: string) =>
-    (await cur().call<{ state: unknown }>("ad_spend_sources.get_state", { id: source })).state ?? null,
+    (await cur().call<{ state: unknown }>("ad_spend_sources.get_state", { id: source })).state ??
+    null,
   setState: async (source: string, value: unknown) => {
     await cur().call("ad_spend_sources.set_state", { id: source, state: value });
   },

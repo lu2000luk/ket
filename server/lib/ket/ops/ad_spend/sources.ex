@@ -1,6 +1,7 @@
 defmodule Ket.Ops.AdSpendSources.List do
   @moduledoc "Op `ad_spend_sources.list` (22 §11)."
   alias Ket.AdSpend
+  alias Ket.AdSpend.Source
   alias Ket.Ops.AdSpend.{Schemas, SourceView}
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -15,7 +16,7 @@ defmodule Ket.Ops.AdSpendSources.List do
       properties:
         Schemas.env()
         |> Map.merge(Page.search_input("name or platform"))
-        |> Map.put(:kind, %Schema{type: :string, enum: Ket.AdSpend.Source.kinds()}),
+        |> Map.put(:kind, %Schema{type: :string, enum: Source.kinds()}),
       required: [:env_id],
       additionalProperties: false
     })
@@ -114,6 +115,7 @@ end
 defmodule Ket.Ops.AdSpendSources.Create do
   @moduledoc "Op `ad_spend_sources.create` (22 §11)."
   alias Ket.AdSpend
+  alias Ket.AdSpend.Source
   alias Ket.Ops.AdSpend.{Schemas, SourceView}
   alias OpenApiSpex.Schema
 
@@ -129,7 +131,7 @@ defmodule Ket.Ops.AdSpendSources.Create do
         |> Map.merge(Schemas.fields())
         |> Map.put(:kind, %Schema{
           type: :string,
-          enum: Ket.AdSpend.Source.kinds(),
+          enum: Source.kinds(),
           description: "integration, upload, sheet or script (object_store and table: #542)"
         }),
       required: [:env_id, :name, :kind],

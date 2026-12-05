@@ -455,14 +455,17 @@ defmodule Ket.AlertRules.Metrics do
     case m.source do
       "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
       "node" -> {:ok, node(rule, m, agg, now, opts)}
-      "oban" -> {:ok, oban(rule, now)}
       "appdb" -> appdb()
-      "integrations" -> {:ok, integrations(rule)}
-      "backups" -> {:ok, backups(rule, now)}
-      "ad_spend" -> {:ok, ad_spend(rule, now)}
-      _ -> {:ok, []}
+      source -> {:ok, local(source, rule, now)}
     end
   end
+
+  # the sources read from this node's app DB and Oban
+  defp local("oban", rule, now), do: oban(rule, now)
+  defp local("integrations", rule, _now), do: integrations(rule)
+  defp local("backups", rule, now), do: backups(rule, now)
+  defp local("ad_spend", rule, now), do: ad_spend(rule, now)
+  defp local(_source, _rule, _now), do: []
 
   defp raw(key), do: Enum.find(@analytics, &(&1.key == key))
 

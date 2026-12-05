@@ -165,7 +165,7 @@ defmodule Ket.AdSpend.Store do
     cols = Enum.map_join(@fields, ", ", &Atom.to_string/1)
 
     sql =
-      "SELECT date, #{cols} FROM #{Ket.Analytics.dialect().final(@table)} WHERE env_id = {env:UUID} AND source_id = {src:UUID} " <>
+      "SELECT date, #{cols} FROM #{final()} WHERE env_id = {env:UUID} AND source_id = {src:UUID} " <>
         "ORDER BY date, campaign_id, ad_group_id, ad_id"
 
     params = %{"env" => uuid(env_id, "env"), "src" => uuid(source_id, "ads")}
@@ -242,7 +242,7 @@ defmodule Ket.AdSpend.Store do
         else: " GROUP BY #{Enum.join(keys, ", ")} ORDER BY #{Enum.join(keys, ", ")}"
 
     sql =
-      "SELECT #{Enum.join(sel ++ metrics, ", ")} FROM #{Ket.Analytics.dialect().final(@table)} WHERE env_id = {env:UUID} " <>
+      "SELECT #{Enum.join(sel ++ metrics, ", ")} FROM #{final()} WHERE env_id = {env:UUID} " <>
         "AND date >= {from:Date} AND date <= {to:Date}" <> src <> by <> " LIMIT 10000"
 
     params =
@@ -282,6 +282,8 @@ defmodule Ket.AdSpend.Store do
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   end
+
+  defp final, do: Ket.Analytics.dialect().final(@table)
 
   defp conn(default), do: Application.get_env(:ket, Ket.AdSpend, [])[:conn] || default
 

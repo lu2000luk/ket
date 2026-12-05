@@ -359,16 +359,17 @@ defmodule Ket.Integrations.Kinds.AdSpend.Meta do
 
   defp row(r, req, conv) do
     level = req[:level] || "campaign"
+    group? = level != "campaign"
     {c, v} = conversions(r, conv)
 
     %{
       "date" => Date.from_iso8601!(r["date_start"]),
       "account_id" => String.replace_prefix(to_string(req.account), "act_", ""),
-      "campaign_id" => to_string(r["campaign_id"] || ""),
-      "campaign_name" => r["campaign_name"] || "",
-      "ad_group_id" => if(level == "campaign", do: "", else: to_string(r["adset_id"] || "")),
-      "ad_group_name" => if(level == "campaign", do: "", else: r["adset_name"] || ""),
-      "ad_id" => if(level == "ad", do: to_string(r["ad_id"] || ""), else: ""),
+      "campaign_id" => str(r, "campaign_id", true),
+      "campaign_name" => str(r, "campaign_name", true),
+      "ad_group_id" => str(r, "adset_id", group?),
+      "ad_group_name" => str(r, "adset_name", group?),
+      "ad_id" => str(r, "ad_id", level == "ad"),
       "currency" => r["account_currency"],
       "spend_micros" => AdSpend.micros(r["spend"]),
       "impressions" => AdSpend.int(r["impressions"]),
@@ -377,6 +378,10 @@ defmodule Ket.Integrations.Kinds.AdSpend.Meta do
       "platform_conversion_value_micros" => v
     }
   end
+
+  # a field of the row as a string; "" when absent or below the source's level
+  defp str(r, k, true), do: to_string(r[k] || "")
+  defp str(_r, _k, false), do: ""
 
   @doc """
   The row's platform conversions and value micros (22 §9.8): the default purchase family counts its first present

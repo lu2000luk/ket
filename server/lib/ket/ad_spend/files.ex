@@ -309,20 +309,20 @@ defmodule Ket.AdSpend.Files do
     else
       case date(raw_date, map["date_format"]) do
         {:ok, d} ->
-          row =
-            Enum.reduce(@fields -- ["date"], %{"date" => d, "_line" => line}, fn f, acc ->
-              case get.(f) do
-                nil -> acc
-                v -> Map.put(acc, f, cell(f, v, map["decimal"]))
-              end
-            end)
-
-          {[row | rows], errors}
+          {[row(d, line, get, map["decimal"]) | rows], errors}
 
         {:error, why} ->
           {rows, [%{line: line, reason: why} | errors]}
       end
     end
+  end
+
+  defp row(date, line, get, decimal) do
+    (@fields -- ["date"])
+    |> Enum.map(&{&1, get.(&1)})
+    |> Enum.reject(&(elem(&1, 1) == nil))
+    |> Map.new(fn {f, v} -> {f, cell(f, v, decimal)} end)
+    |> Map.merge(%{"date" => date, "_line" => line})
   end
 
   defp skip?(nil), do: true
@@ -487,14 +487,16 @@ defmodule Ket.AdSpend.Files do
     end
   end
 
-  # only the parts an XLSX read needs, each at most 200 MiB unpacked (a zip bomb stops there)
+  # only the parts an XLSX read needs, together at most 200 MiB unpacked as the directory declares them (a zip bomb
+  # stops there; uploads come from the install's trusted admins, 22 §9.3)
+  # sobelow_skip ["DOS.Zip"]
   defp unzip(content) do
     wanted = fn name ->
       name == ~c"xl/sharedStrings.xml" or List.starts_with?(name, ~c"xl/worksheets/sheet")
     end
 
     with {:ok, list} <- :zip.list_dir(content),
-         true <- Enum.all?(list, &small?/1),
+         true <- unpacked(list, wanted) <= 200 * 1_048_576,
          {:ok, files} <-
            :zip.unzip(content, [
              :memory,
@@ -506,12 +508,11 @@ defmodule Ket.AdSpend.Files do
     end
   end
 
-  defp small?(
-         {:zip_file, _name, {:file_info, size, _, _, _, _, _, _, _, _, _, _, _, _}, _, _, _}
-       ),
-       do: size <= 200 * 1_048_576
-
-  defp small?(_), do: true
+  defp unpacked(list, wanted) do
+    for {:zip_file, name, info, _, _, _} <- list, wanted.(name), reduce: 0 do
+      acc -> acc + elem(info, 1)
+    end
+  end
 
   defp first_sheet(files) do
     files
@@ -568,12 +569,18 @@ defmodule Ket.AdSpend.Files do
         _ -> nil
       end
 
-    cond do
-      attrs =~ ~r/t="s"/ and v != nil -> elem(strings, String.to_integer(v))
-      attrs =~ ~r/t="inlineStr"/ -> inline(body)
-      attrs =~ ~r/t="(str|e|b)"/ -> v
-      v == nil -> nil
-      true -> to_num(v)
+    case Regex.run(~r/t="(\w+)"/, attrs, capture: :all_but_first) do
+      ["s"] -> shared_string(strings, v)
+      ["inlineStr"] -> inline(body)
+      [t] when t in ~w(str e b) -> v
+      _ -> v && to_num(v)
+    end
+  end
+
+  defp shared_string(strings, v) do
+    case v && Integer.parse(v) do
+      {i, ""} when i >= 0 and i < tuple_size(strings) -> elem(strings, i)
+      _ -> nil
     end
   end
 

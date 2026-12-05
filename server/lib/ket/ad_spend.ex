@@ -471,13 +471,11 @@ defmodule Ket.AdSpend do
   @spec upsert(target(), String.t(), [map()], boolean()) :: {:ok, map()} | {:error, Error.t()}
   def upsert(target, ref, rows, replace_dates \\ false) do
     with {:ok, s} <- get(target, ref),
-         :ok <- max_rows(rows) do
-      {ok, rejected} = Rows.normalize(rows, defaults(s), Rows.fx(s.env_id))
-
-      with {:ok, n} <- Store.write(s.env_id, s.id, ok, if(replace_dates, do: :dates, else: :add)) do
-        touch(s, ok)
-        {:ok, %{written: n, rejected: rejected}}
-      end
+         :ok <- max_rows(rows),
+         {ok, rejected} = Rows.normalize(rows, defaults(s), Rows.fx(s.env_id)),
+         {:ok, n} <- Store.write(s.env_id, s.id, ok, if(replace_dates, do: :dates, else: :add)) do
+      touch(s, ok)
+      {:ok, %{written: n, rejected: rejected}}
     end
   end
 
@@ -533,39 +531,31 @@ defmodule Ket.AdSpend do
     with {:ok, s} <- get(target, ref),
          :ok <- check_map(opts["column_map"]),
          map = if(map == %{}, do: s.column_map, else: map),
-         {:ok, rows, bad} <- read(content, map) do
-      {ok, rejected} = Rows.normalize(rows, defaults(s), Rows.fx(s.env_id))
+         {:ok, rows, bad} <- read(content, map),
+         {ok, rejected} = Rows.normalize(rows, defaults(s), Rows.fx(s.env_id)),
+         replace = if(opts["replace_dates"] == false, do: :add, else: :dates),
+         {:ok, n} <- Store.write(s.env_id, s.id, ok, replace) do
+      if ok != [], do: touch(s, ok)
       rejected = Enum.map(rejected, &%{line: Enum.at(rows, &1.index)["_line"], reason: &1.reason})
-      replace = if opts["replace_dates"] == false, do: :add, else: :dates
-
-      with {:ok, n} <- Store.write(s.env_id, s.id, ok, replace) do
-        if ok != [], do: touch(s, ok)
-        dates = Enum.map(ok, & &1.date)
-
-        stats = %{
-          "rows_read" => length(rows) + length(bad),
-          "written" => n,
-          "rejected" => length(bad) + length(rejected),
-          "errors" => Enum.take(bad ++ rejected, 100),
-          "from" => dates |> Enum.min(Date, fn -> nil end) |> iso(),
-          "to" => dates |> Enum.max(Date, fn -> nil end) |> iso(),
-          "bytes" => byte_size(content)
-        }
-
-        status = if bad ++ rejected == [], do: "ok", else: "partial"
-
-        {:ok,
-         record_run(
-           s,
-           "upload",
-           status,
-           %{"format" => to_string(Files.format(content))},
-           stats,
-           nil,
-           created_by
-         )}
-      end
+      stats = upload_stats(content, rows, ok, bad, rejected, n)
+      status = if bad ++ rejected == [], do: "ok", else: "partial"
+      params = %{"format" => to_string(Files.format(content))}
+      {:ok, record_run(s, "upload", status, params, stats, nil, created_by)}
     end
+  end
+
+  defp upload_stats(content, rows, ok, bad, rejected, written) do
+    dates = Enum.map(ok, & &1.date)
+
+    %{
+      "rows_read" => length(rows) + length(bad),
+      "written" => written,
+      "rejected" => length(bad) + length(rejected),
+      "errors" => Enum.take(bad ++ rejected, 100),
+      "from" => dates |> Enum.min(Date, fn -> nil end) |> iso(),
+      "to" => dates |> Enum.max(Date, fn -> nil end) |> iso(),
+      "bytes" => byte_size(content)
+    }
   end
 
   defp read(content, map) do
@@ -641,13 +631,14 @@ defmodule Ket.AdSpend do
 
     with {:ok, list} <- sources do
       fx = Rows.fx(target.env_id)
+      Enum.reduce_while(list, {:ok, []}, &recompute_next(&1, &2, fx, created_by))
+    end
+  end
 
-      Enum.reduce_while(list, {:ok, []}, fn s, {:ok, acc} ->
-        case recompute(s, fx, created_by) do
-          {:ok, run} -> {:cont, {:ok, acc ++ [run]}}
-          e -> {:halt, e}
-        end
-      end)
+  defp recompute_next(s, {:ok, acc}, fx, created_by) do
+    case recompute(s, fx, created_by) do
+      {:ok, run} -> {:cont, {:ok, acc ++ [run]}}
+      e -> {:halt, e}
     end
   end
 
@@ -655,22 +646,7 @@ defmodule Ket.AdSpend do
   # sources reach millions of rows
   defp recompute(s, fx, created_by) do
     with {:ok, rows} <- Store.rows(s.env_id, s.id) do
-      {new, skipped} =
-        Enum.reduce(rows, {[], 0}, fn r, {acc, sk} ->
-          with {:ok, spend} <- Rows.convert(r.spend_micros, r.currency, fx),
-               {:ok, value} <- Rows.convert(r.platform_conversion_value_micros, r.currency, fx) do
-            {[
-               %{
-                 r
-                 | spend_reporting_micros: spend,
-                   platform_conversion_value_reporting_micros: value
-               }
-               | acc
-             ], sk}
-          else
-            :missing -> {acc, sk + 1}
-          end
-        end)
+      {new, skipped} = Enum.reduce(rows, {[], 0}, &reconvert(&1, &2, fx))
 
       with {:ok, n} <- Store.write(s.env_id, s.id, Enum.reverse(new), :add) do
         stats = %{
@@ -685,27 +661,32 @@ defmodule Ket.AdSpend do
     end
   end
 
+  defp reconvert(r, {acc, skipped}, fx) do
+    with {:ok, spend} <- Rows.convert(r.spend_micros, r.currency, fx),
+         {:ok, value} <- Rows.convert(r.platform_conversion_value_micros, r.currency, fx) do
+      r = %{r | spend_reporting_micros: spend, platform_conversion_value_reporting_micros: value}
+      {[r | acc], skipped}
+    else
+      :missing -> {acc, skipped + 1}
+    end
+  end
+
   # --- script state -------------------------------------------------------------------------------------------------
 
   @doc "The script source's `script_state` (JSON, nil when unset)."
   @spec get_state(target(), String.t()) :: {:ok, term()} | {:error, Error.t()}
   def get_state(target, ref) do
     with {:ok, s} <- get(target, ref),
-         :ok <- script(s) do
-      case s.script_state_enc do
-        nil ->
-          {:ok, nil}
+         :ok <- script(s),
+         do: open_state(s)
+  end
 
-        enc ->
-          case Ket.Vault.decrypt(enc, aad(s)) do
-            {:ok, json} ->
-              {:ok, Jason.decode!(json)}
+  defp open_state(%Source{script_state_enc: nil}), do: {:ok, nil}
 
-            _ ->
-              {:error,
-               Error.new(:unavailable, "the script state cannot be decrypted (key missing)")}
-          end
-      end
+  defp open_state(s) do
+    case Ket.Vault.decrypt(s.script_state_enc, aad(s)) do
+      {:ok, json} -> {:ok, Jason.decode!(json)}
+      _ -> {:error, Error.new(:unavailable, "the script state cannot be decrypted (key missing)")}
     end
   end
 
@@ -727,19 +708,17 @@ defmodule Ket.AdSpend do
   defp seal(s, value) do
     json = Jason.encode!(value)
 
-    cond do
-      byte_size(json) > @state_max ->
+    if byte_size(json) > @state_max,
+      do:
         {:error,
-         Error.new(:payload_too_large, "script_state is at most #{@state_max} bytes of JSON")}
+         Error.new(:payload_too_large, "script_state is at most #{@state_max} bytes of JSON")},
+      else: encrypt_state(s, json)
+  end
 
-      true ->
-        case Ket.Vault.encrypt(json, aad(s)) do
-          {:ok, enc, kid} ->
-            {:ok, enc, kid}
-
-          {:error, _} ->
-            {:error, Error.new(:unavailable, "no vault key to encrypt the script state")}
-        end
+  defp encrypt_state(s, json) do
+    case Ket.Vault.encrypt(json, aad(s)) do
+      {:ok, enc, kid} -> {:ok, enc, kid}
+      {:error, _} -> {:error, Error.new(:unavailable, "no vault key to encrypt the script state")}
     end
   end
 

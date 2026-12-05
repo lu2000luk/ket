@@ -651,7 +651,11 @@ describe("globals", () => {
         [{ date: "2026-12-04", spend: 12.5, campaignId: "c1", platformConversionValue: 3 }],
         { replaceDates: true },
       );
-      const rows = await g.utils.adSpend.query({ from: "2026-12-01", to: "2026-12-04", groupBy: ["platform"] });
+      const rows = await g.utils.adSpend.query({
+        from: "2026-12-01",
+        to: "2026-12-04",
+        groupBy: ["platform"],
+      });
       const st = await g.utils.adSpend.state("tiktok");
       await g.utils.adSpend.setState("tiktok", { cursor: "2026-12-05" });
       return [w.written, rows[0].platform, st.cursor];
@@ -663,11 +667,15 @@ describe("globals", () => {
       op: "ad_spend.upsert",
       args: {
         source: "tiktok",
-        rows: [{ date: "2026-12-04", spend: 12.5, campaign_id: "c1", platform_conversion_value: 3 }],
+        rows: [
+          { date: "2026-12-04", spend: 12.5, campaign_id: "c1", platform_conversion_value: 3 },
+        ],
         replace_dates: true,
       },
     });
-    expect(ops.find((o) => o.op === "ad_spend.query")?.args).toMatchObject({ group_by: ["platform"] });
+    expect(ops.find((o) => o.op === "ad_spend.query")?.args).toMatchObject({
+      group_by: ["platform"],
+    });
     expect(ops).toContainEqual({
       op: "ad_spend_sources.set_state",
       args: { id: "tiktok", state: { cursor: "2026-12-05" } },

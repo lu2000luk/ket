@@ -246,17 +246,16 @@ defmodule Ket.Integrations.Kinds.AdSpend.Google do
     m = r["metrics"] || %{}
     level = req[:level] || "campaign"
 
+    group? = level != "campaign"
+
     %{
       "date" => Date.from_iso8601!(get_in(r, ["segments", "date"])),
       "account_id" => digits(req.account),
-      "campaign_id" => to_string(get_in(r, ["campaign", "id"]) || ""),
-      "campaign_name" => get_in(r, ["campaign", "name"]) || "",
-      "ad_group_id" =>
-        if(level == "campaign", do: "", else: to_string(get_in(r, ["adGroup", "id"]) || "")),
-      "ad_group_name" =>
-        if(level == "campaign", do: "", else: get_in(r, ["adGroup", "name"]) || ""),
-      "ad_id" =>
-        if(level == "ad", do: to_string(get_in(r, ["adGroupAd", "ad", "id"]) || ""), else: ""),
+      "campaign_id" => str(r, ["campaign", "id"], true),
+      "campaign_name" => str(r, ["campaign", "name"], true),
+      "ad_group_id" => str(r, ["adGroup", "id"], group?),
+      "ad_group_name" => str(r, ["adGroup", "name"], group?),
+      "ad_id" => str(r, ["adGroupAd", "ad", "id"], level == "ad"),
       "currency" => get_in(r, ["customer", "currencyCode"]),
       "spend_micros" => AdSpend.int(m["costMicros"]),
       "impressions" => AdSpend.int(m["impressions"]),
@@ -265,6 +264,16 @@ defmodule Ket.Integrations.Kinds.AdSpend.Google do
       "platform_conversion_value_micros" => AdSpend.micros(AdSpend.num(m[json <> "Value"]))
     }
   end
+
+  defp add_action(r, acc, req, {_metric, json} = conv) do
+    m = r["metrics"] || %{}
+    {c, v} = {AdSpend.num(m[json]), AdSpend.micros(AdSpend.num(m[json <> "Value"]))}
+    Map.update(acc, key(row(r, req, conv)), {c, v}, fn {c0, v0} -> {c0 + c, v0 + v} end)
+  end
+
+  # a field of the result as a string; "" when absent or below the source's level
+  defp str(r, path, true), do: to_string(get_in(r, path) || "")
+  defp str(_r, _path, false), do: ""
 
   # 22 §9.8: only the listed conversion actions, from a query segmented by conversion action
   defp actions(url, headers, req, conv, rows) do
@@ -285,13 +294,7 @@ defmodule Ket.Integrations.Kinds.AdSpend.Google do
         "AND segments.conversion_action IN (#{quoted})"
 
     with {:ok, results, _} <- stream(url, headers, query) do
-      sums =
-        Enum.reduce(results, %{}, fn r, acc ->
-          k = key(row(r, req, {metric, json}))
-          m = r["metrics"] || %{}
-          add = {AdSpend.num(m[json]), AdSpend.micros(AdSpend.num(m[json <> "Value"]))}
-          Map.update(acc, k, add, fn {c, v} -> {c + elem(add, 0), v + elem(add, 1)} end)
-        end)
+      sums = Enum.reduce(results, %{}, &add_action(&1, &2, req, {metric, json}))
 
       {:ok,
        Enum.map(rows, fn r ->

@@ -164,24 +164,28 @@ defmodule Ket.Integrations.Kinds.AdSpend.LinkedIn do
 
     cond do
       is_binary(rt) and rt != "" ->
-        form = %{
-          "grant_type" => "refresh_token",
-          "refresh_token" => rt,
-          "client_id" => inst.config["client_id"],
-          "client_secret" => inst.credentials["client_secret"]
-        }
-
-        with {:ok, b} <- token_call(form) do
-          if is_binary(b["access_token"]),
-            do: {:ok, b["access_token"]},
-            else: {:error, "LinkedIn returned no access token"}
-        end
+        refreshed_token(inst, rt)
 
       is_binary(inst.credentials["access_token"]) and inst.credentials["access_token"] != "" ->
         {:ok, inst.credentials["access_token"]}
 
       true ->
         {:error, "not connected: no token"}
+    end
+  end
+
+  defp refreshed_token(inst, rt) do
+    form = %{
+      "grant_type" => "refresh_token",
+      "refresh_token" => rt,
+      "client_id" => inst.config["client_id"],
+      "client_secret" => inst.credentials["client_secret"]
+    }
+
+    case token_call(form) do
+      {:ok, %{"access_token" => at}} when is_binary(at) -> {:ok, at}
+      {:ok, _} -> {:error, "LinkedIn returned no access token"}
+      error -> error
     end
   end
 

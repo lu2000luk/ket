@@ -329,6 +329,7 @@ end
 defmodule Ket.Ops.AdSpend.SourceView do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.AdSpend.Source
   alias Ket.Ops.AdSpend.RunView
   alias OpenApiSpex.Schema
 
@@ -343,7 +344,7 @@ defmodule Ket.Ops.AdSpend.SourceView do
       id: %Schema{type: :string, description: "`ads_` id"},
       env_id: %Schema{type: :string},
       name: %Schema{type: :string},
-      kind: %Schema{type: :string, enum: Ket.AdSpend.Source.kinds()},
+      kind: %Schema{type: :string, enum: Source.kinds()},
       platform: %Schema{type: :string},
       integration_id: str,
       accounts: %Schema{type: :array, items: %Schema{type: :string}},
@@ -364,7 +365,7 @@ defmodule Ket.Ops.AdSpend.SourceView do
       job: str,
       template: str,
       has_script_state: %Schema{type: :boolean},
-      status: %Schema{type: :string, enum: Ket.AdSpend.Source.statuses()},
+      status: %Schema{type: :string, enum: Source.statuses()},
       status_reason: str,
       failures: %Schema{type: :integer},
       enabled: %Schema{type: :boolean},

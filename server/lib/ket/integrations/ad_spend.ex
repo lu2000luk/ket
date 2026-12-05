@@ -213,21 +213,22 @@ defmodule Ket.Integrations.AdSpend do
 
     with true <- exports?(mod, :refresh, 2),
          {:ok, inst} <- Integrations.resolved(i, i.env_id) do
-      case Integrations.guarded(inst, fn -> mod.refresh(inst, now: now) end) do
-        :skip ->
-          :skipped
-
-        {:ok, creds, meta} ->
-          store_tokens(i, creds, meta)
-          :refreshed
-
-        {:error, msg} ->
-          refresh_failed(i, msg)
-          :failed
-      end
+      refreshed(i, Integrations.guarded(inst, fn -> mod.refresh(inst, now: now) end))
     else
       _ -> :skipped
     end
+  end
+
+  defp refreshed(_i, :skip), do: :skipped
+
+  defp refreshed(i, {:ok, creds, meta}) do
+    store_tokens(i, creds, meta)
+    :refreshed
+  end
+
+  defp refreshed(i, {:error, msg}) do
+    refresh_failed(i, msg)
+    :failed
   end
 
   defp refresh_failed(i, msg) do
@@ -311,25 +312,33 @@ defmodule Ket.Integrations.AdSpend do
       allow_hosts: Keyword.get(config(), :allow_hosts, [])
     ]
 
-    case Ket.Egress.request(method, url, [{"accept", "application/json"} | headers], body, egress) do
-      {:ok, %{status: s} = r} when s in 200..299 ->
-        {:ok, %{r | body: decode(r.body)}}
+    res =
+      Ket.Egress.request(method, url, [{"accept", "application/json"} | headers], body, egress)
 
-      {:ok, %{status: s} = r} when (s == 429 or s >= 500) and n + 1 < tries ->
-        wait(retry_after(r.headers) || 1000 * Integer.pow(2, n))
+    case retry_wait(res, n, tries) do
+      nil ->
+        result(res)
+
+      ms ->
+        wait(ms)
         attempt(method, url, headers, body, tries, n + 1)
-
-      {:ok, %{status: s} = r} ->
-        {:error, "HTTP #{s}: #{message(r.body)}"}
-
-      {:error, reason} when n + 1 < tries and reason in [:timeout, :closed] ->
-        wait(1000 * Integer.pow(2, n))
-        attempt(method, url, headers, body, tries, n + 1)
-
-      {:error, reason} ->
-        {:error, "request failed: #{inspect(reason)}"}
     end
   end
+
+  # ms to wait before retrying a 429, a 5xx or a dropped connection; nil when it is final
+  defp retry_wait(_res, n, tries) when n + 1 >= tries, do: nil
+
+  defp retry_wait({:ok, %{status: s} = r}, n, _tries) when s == 429 or s >= 500,
+    do: retry_after(r.headers) || 1000 * Integer.pow(2, n)
+
+  defp retry_wait({:error, reason}, n, _tries) when reason in [:timeout, :closed],
+    do: 1000 * Integer.pow(2, n)
+
+  defp retry_wait(_res, _n, _tries), do: nil
+
+  defp result({:ok, %{status: s} = r}) when s in 200..299, do: {:ok, %{r | body: decode(r.body)}}
+  defp result({:ok, %{status: s} = r}), do: {:error, "HTTP #{s}: #{message(r.body)}"}
+  defp result({:error, reason}), do: {:error, "request failed: #{inspect(reason)}"}
 
   defp retry_after(headers) do
     with {_, v} <- List.keyfind(headers, "retry-after", 0),
