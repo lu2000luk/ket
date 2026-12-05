@@ -29,7 +29,7 @@ defmodule Ket.Backups.Tables do
     integration_env_overrides integrations ai_alias_env_mappings ai_batches ai_budgets ai_conversations
     ai_direct_models ai_eval_runs ai_files ai_guardrails ai_jobs ai_online_evals ai_preset_labels
     ai_prompt_labels ai_provider_disables ai_providers ai_rate_limits ai_routing_rules ai_virtual_key_settings
-    api_keys approval_requests audit_entries behavior_space_models behavior_space_states cohort_materializations
+    api_keys approval_requests audit_entries channel_connections message_deliveries suppressions user_subscriptions behavior_space_models behavior_space_states cohort_materializations
     cohort_size_history computed_values config_values connector_env_configs cookieless_salts crash_alert_rules
     dashboard_view_opens data_subject_requests deploy_requests dsr_tasks env_data_keys experiments
     export_destinations export_runs feedback feedback_clusters findings flag_env_states flag_revisions
@@ -43,7 +43,7 @@ defmodule Ket.Backups.Tables do
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
     flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights metrics
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
-    surveys)
+    subscription_topics surveys)
   @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants)
 
   @special %{
