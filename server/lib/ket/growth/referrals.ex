@@ -386,9 +386,7 @@ defmodule Ket.Growth.Referrals do
       new = Enum.flat_map(rows, &outcome(p, &1, window, opts))
 
       p
-      |> Ecto.Changeset.change(
-        checked_until: usec(max(until, start))
-      )
+      |> Ecto.Changeset.change(checked_until: usec(max(until, start)))
       |> Repo.update()
 
       {:ok, new}
@@ -469,18 +467,29 @@ defmodule Ket.Growth.Referrals do
         inserted_at: DateTime.utc_now()
       }
 
-      case Repo.insert(row, on_conflict: :nothing) do
-        {:ok, _} ->
-          if status == "converted" and Keyword.get(opts, :emit, true),
-            do: converted_event(p, rc, referred, app, cts)
-
-          [%{referred: referred, referrer: rc.user_id, status: status}]
-
-        _ ->
-          []
-      end
+      record(p, rc, row, app, opts)
     else
       _ -> []
+    end
+  end
+
+  defp record(p, rc, row, app, opts) do
+    case Repo.insert(row, on_conflict: :nothing) do
+      {:ok, _} ->
+        if row.status == "converted" and Keyword.get(opts, :emit, true),
+          do:
+            converted_event(
+              p,
+              rc,
+              row.referred_user_id,
+              app,
+              DateTime.to_unix(row.converted_at, :millisecond)
+            )
+
+        [%{referred: row.referred_user_id, referrer: rc.user_id, status: row.status}]
+
+      _ ->
+        []
     end
   end
 

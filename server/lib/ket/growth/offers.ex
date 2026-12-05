@@ -254,11 +254,15 @@ defmodule Ket.Growth.Offers do
             "offerId" => o.id
           }
 
-          with {:ok, _} <- write(env_id, usr, key, current, grant, ttl, opts) do
-            event(env_id, app, usr, "$offer_granted", key, grant, %{})
-            {:ok, result("granted", usr, key, grant)}
-          end
+          store(env_id, {usr, app}, key, current, grant, ttl, opts)
       end
+    end
+  end
+
+  defp store(env_id, {usr, app}, key, current, grant, ttl, opts) do
+    with {:ok, _} <- write(env_id, usr, key, current, grant, ttl, opts) do
+      event(env_id, app, usr, "$offer_granted", key, grant, %{})
+      {:ok, result("granted", usr, key, grant)}
     end
   end
 
@@ -345,23 +349,20 @@ defmodule Ket.Growth.Offers do
   def revoke(env_id, ref, key, opts \\ []) when is_binary(key) do
     with {:ok, {usr, app}} <- Growth.user(env_id, ref),
          {:ok, current} <- UserKV.get(env_id, usr, @prefix <> key) do
-      if current do
-        with {:ok, _} <-
-               UserKV.cas(
-                 @system,
-                 env_id,
-                 usr,
-                 @prefix <> key,
-                 current.version,
-                 :delete,
-                 kv_opts(timeout: opts[:timeout])
-               ) do
-          event(env_id, app, usr, "$offer_revoked", key, current.value, %{})
-          {:ok, %{revoked: true, user_id: usr, key: key}}
-        end
-      else
-        {:ok, %{revoked: false, user_id: usr, key: key}}
-      end
+      delete(env_id, {usr, app}, key, current, opts)
+    end
+  end
+
+  defp delete(_env_id, {usr, _app}, key, nil, _opts),
+    do: {:ok, %{revoked: false, user_id: usr, key: key}}
+
+  defp delete(env_id, {usr, app}, key, current, opts) do
+    kv = kv_opts(timeout: opts[:timeout])
+
+    with {:ok, _} <-
+           UserKV.cas(@system, env_id, usr, @prefix <> key, current.version, :delete, kv) do
+      event(env_id, app, usr, "$offer_revoked", key, current.value, %{})
+      {:ok, %{revoked: true, user_id: usr, key: key}}
     end
   end
 

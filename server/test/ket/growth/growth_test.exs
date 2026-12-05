@@ -10,6 +10,7 @@ defmodule Ket.GrowthTest do
   alias Ket.{Actor, Error, IngestWALMemory, Keys, Ops, Tenancy, UserKV}
   alias Ket.Audit.Entry
   alias Ket.Fixtures.UserToken
+  alias Ket.Flags.Snapshot
   alias Ket.Growth.{Links, Offers, Referrals}
   alias Ket.Ingest.RateLimit
 
@@ -272,7 +273,7 @@ defmodule Ket.GrowthTest do
         })
 
       %{ctx: ctx} =
-        Ket.Flags.Snapshot.context(c.env, %{"user" => %{"appId" => "u3"}}, trusted: true)
+        Snapshot.context(c.env, %{"user" => %{"appId" => "u3"}}, trusted: true)
 
       assert ctx["user"]["id"] == usr
       assert ctx["user"]["offers"] == %{"winback" => 15}

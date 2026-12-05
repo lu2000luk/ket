@@ -45,6 +45,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Feedback.Surveys
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
+  alias Ket.Growth.Offers
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
   alias Ket.Scripts.FlagHook
   alias KetWeb.Plugs.ClientIP
@@ -251,7 +252,7 @@ defmodule KetWeb.Edge.Flags do
         Map.put(
           body,
           :offers,
-          Ket.Growth.Offers.for_request(a.env_id, ctx,
+          Offers.for_request(a.env_id, ctx,
             trusted: a.kind == :sk,
             user_token: a.user_token,
             client_only: a.kind == :pk or co

@@ -20,12 +20,12 @@ defmodule Ket.Insights.Attribution do
   A touch's empty campaign, source or medium is `nil`. Rates and shares are nil without a denominator. Revenue is
   the sum of the conversions' revenue property (no currency conversion).
   """
-  alias Ket.Query.Result
+  alias Ket.Query.{Attribution, Result}
 
   @doc "The attribution report: rows per model grouped by `group_by`, top `limit` per model."
   def shape(:attribution, q, prep, opts, pairs) do
     %Result{rows: rows} = result(pairs, :attribution)
-    models = Keyword.get(opts, :models, Ket.Query.Attribution.models())
+    models = Keyword.get(opts, :models, Attribution.models())
     group_by = Keyword.get(opts, :group_by, "channel")
     by_model = Enum.group_by(rows, &hd/1)
 
@@ -41,7 +41,7 @@ defmodule Ket.Insights.Attribution do
       end)
 
     # every model credits each conversion once: any model's sum is the total
-    any = Map.get(by_model, hd(Ket.Query.Attribution.models()), [])
+    any = Map.get(by_model, hd(Attribution.models()), [])
 
     %{
       kind: "attribution",

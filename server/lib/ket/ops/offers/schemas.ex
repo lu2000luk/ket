@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Offers.Item do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Growth.Offers
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -12,7 +13,7 @@ defmodule Ket.Ops.Offers.Item do
       key: %Schema{type: :string},
       name: %Schema{type: :string},
       description: %Schema{type: :string, nullable: true},
-      kind: %Schema{type: :string, enum: Ket.Growth.Offers.kinds()},
+      kind: %Schema{type: :string, enum: Offers.kinds()},
       constraints: %Schema{type: :object},
       client_visible: %Schema{type: :boolean},
       archived: %Schema{type: :boolean},
@@ -62,6 +63,7 @@ end
 defmodule Ket.Ops.Offers.Grant do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Ops.Flags.OverrideView
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -104,10 +106,10 @@ defmodule Ket.Ops.Offers.Grant do
       )
 
   @doc false
-  def user_properties, do: Ket.Ops.Flags.OverrideView.user_properties()
+  def user_properties, do: OverrideView.user_properties()
 
   @doc false
-  def user(input), do: Ket.Ops.Flags.OverrideView.user(input)
+  def user(input), do: OverrideView.user(input)
 
   @doc false
   # an API or member write is synced to disk after commit (as flags.set_user_override); a script's is flushed on

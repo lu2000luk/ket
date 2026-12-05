@@ -3,12 +3,13 @@ defmodule Ket.Ops.Attribution.Run do
   # the shared run and inputs of attribution.report, campaigns.report and landing_pages.report
   alias Ket.{Insights, Op, Tenancy}
   alias Ket.Ops.Insights.Query
+  alias Ket.Query.Attribution
   alias OpenApiSpex.Schema
 
   @doc false
   def properties(extra \\ %{}),
     do:
-      Ket.Query.Attribution.properties()
+      Attribution.properties()
       |> Map.merge(extra)
       |> Map.merge(%{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},

@@ -6,8 +6,7 @@ defmodule Ket.GrowthAnalyticsTest do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.{Insights, IngestWALMemory, Tenancy}
-  alias Ket.Growth
+  alias Ket.{Growth, IngestWALMemory, Insights, Tenancy}
   alias Ket.Growth.{Links, Offers, ReferralConversion, ReferralProgram, Referrals}
   alias Ket.QueryFixture, as: F
 

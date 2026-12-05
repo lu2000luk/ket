@@ -5,6 +5,7 @@ defmodule Ket.Scripts.BridgeTest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Flags.Store
+  alias Ket.Growth.Offers
   alias Ket.Scripts.{Bridge, Capabilities, HookCatalog, Runtime}
   alias Ket.Scripts.Bridge.Handlers
   alias Ket.{Shard, Tenancy}
@@ -915,14 +916,22 @@ defmodule Ket.Scripts.BridgeTest do
       prj: prj
     } do
       {:ok, _} =
-        Ket.Growth.Offers.create(prj, %{key: "winback", name: "W", kind: "percent_off", constraints: %{"max" => 30}})
+        Offers.create(prj, %{
+          key: "winback",
+          name: "W",
+          kind: "percent_off",
+          constraints: %{"max" => 30}
+        })
 
       w = inv.(["offers:write", "offers:read"], app_user: "alice")
       alice = Ket.ID.derive_user(env, :app_user, "alice")
       grant = %{key: "winback", user: %{app_id: "alice"}, value: 20, ttl_ms: 60_000, idem: "i1"}
 
       assert {200, _, %{"data" => %{"status" => "granted"}}} = op(sock, w, "offers.grant", grant)
-      assert {200, _, %{"data" => %{"status" => "exists"}}} = op(sock, w, "offers.grant", %{grant | idem: "i2"})
+
+      assert {200, _, %{"data" => %{"status" => "exists"}}} =
+               op(sock, w, "offers.grant", %{grant | idem: "i2"})
+
       assert {400, _, _} = op(sock, w, "offers.grant", %{grant | value: 90, idem: "i3"})
 
       assert {:ok, %{value: %{"value" => 20, "source" => "script:scv_" <> _}}} =
