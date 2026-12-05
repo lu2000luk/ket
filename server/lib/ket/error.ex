@@ -102,6 +102,8 @@ defmodule Ket.Error do
     backup_hash_mismatch: 422,
     # restore (13 §8.5): the restored rows do not match the backup's manifest (nothing is rolled back)
     restore_mismatch: 422,
+    # message templates (05 §11.5): Liquid, MJML, variables or CAN-SPAM checks failed (`details.errors`)
+    template_invalid: 422,
     # maintenance mode (13 §8.6): `details.retry_after` becomes the `Retry-After` header
     maintenance: 503
   }

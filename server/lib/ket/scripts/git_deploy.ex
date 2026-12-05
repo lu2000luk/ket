@@ -634,6 +634,7 @@ defmodule Ket.Scripts.GitDeploy do
     pid = ctx.project.id
 
     with {:ok, env} <- env_by_slug(pid, slug),
+         :ok <- tree_checks(pid, env, u.new),
          {:ok, changes, cap_diff} <- env_changes(pid, env, dirs(pid, u.new), ctx.options) do
       {:ok,
        %{
@@ -643,6 +644,21 @@ defmodule Ket.Scripts.GitDeploy do
          approval: approval(ctx.actor, ctx.project, env, cap_diff, ctx.options)
        }}
     end
+  end
+
+  # checks other contexts own on the commit an env branch moves to (`config :ket, Ket.Scripts.GitDeploy,
+  # tree_checks: [mod]`, each `check_tree(project_id, env, commit_sha) :: :ok | {:ng, reason}`; e.g. the repo
+  # templates of `Ket.Messaging`, which depends on scripts)
+  defp tree_checks(pid, env, sha) do
+    :ket
+    |> Application.get_env(__MODULE__, [])
+    |> Keyword.get(:tree_checks, [])
+    |> Enum.find_value(:ok, fn mod ->
+      case mod.check_tree(pid, env, sha) do
+        :ok -> nil
+        ng -> ng
+      end
+    end)
   end
 
   defp env_by_slug(pid, slug) do

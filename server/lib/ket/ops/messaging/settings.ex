@@ -47,7 +47,12 @@ defmodule Ket.Ops.Messaging.SettingsView do
       caps: %Schema{type: :array, items: @cap},
       on_cap: %Schema{type: :string, enum: ~w(drop defer)},
       quiet_hours: @quiet,
-      opt_in_everywhere: %Schema{type: :boolean}
+      opt_in_everywhere: %Schema{type: :boolean},
+      postal_address: %Schema{
+        type: :string,
+        nullable: true,
+        description: "sender's postal address, {{ ket.postal_address }} in marketing emails"
+      }
     }
   })
 
@@ -59,7 +64,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
       caps: s["caps"],
       on_cap: s["on_cap"],
       quiet_hours: s["quiet_hours"],
-      opt_in_everywhere: s["opt_in_everywhere"]
+      opt_in_everywhere: s["opt_in_everywhere"],
+      postal_address: s["postal_address"]
     }
   end
 
@@ -83,7 +89,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
             "to" => "08:00",
             "fallback_tz" => nil
           },
-          opt_in_everywhere: false
+          opt_in_everywhere: false,
+          postal_address: "Example Inc, 1 Main St, Springfield"
         },
         over
       )
@@ -114,7 +121,8 @@ defmodule Ket.Ops.Messaging.SettingsGet do
     Reads the send pipeline's environment rules: frequency caps (per channel or * and category, max per rolling
     per_ms or calendar window), on_cap (drop: suppressed, defer: sent once the cap allows), quiet hours (channels,
     from/to in the user's $timezone or fallback_tz; deferred sends get 0-10 min jitter; email has none by default)
-    and opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in).
+    and opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in), and the
+    postal_address marketing emails print (CAN-SPAM).
     """,
     permission: "messaging:read",
     scope: :environment,
@@ -159,7 +167,8 @@ defmodule Ket.Ops.Messaging.SettingsUpdate do
         },
         on_cap: %Schema{type: :string, enum: ~w(drop defer)},
         quiet_hours: SettingsView.quiet(),
-        opt_in_everywhere: %Schema{type: :boolean}
+        opt_in_everywhere: %Schema{type: :boolean},
+        postal_address: %Schema{type: :string, nullable: true, maxLength: 500}
       },
       required: [:env_id],
       additionalProperties: false

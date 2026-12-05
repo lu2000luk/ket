@@ -13,6 +13,12 @@ defmodule Ket.Cohorts.Definition do
     * `%{"scope" => "behavior", "op" => "sequence", "event" => a, "then" => b, "within_days" => n, "days" => d}`:
       did `a`, then `b` at most `n` days later, both in the last `d` days (a two-step `windowFunnel` over raw
       events, bots excluded). Not in 02 §10.6; PostHog's "completed a sequence" cohort criterion.
+    * `%{"scope" => "behavior", "op" => "first_seen_within", "event" => e, "within_days" => n}`: the user's first
+      `e` is at most `n` days after the user was first seen (the lifecycle `$activated` segment, 05 §12.4)
+    * `%{"scope" => "activity", "op" => op, "value" => n, "days" => d, "offset_days" => o}`: the number of distinct
+      days with any event in the `d` days that end `o` days ago (default 0: today included), `op` as above;
+      `%{"scope" => "activity", "op" => "first", "days" => d}`: first seen in the last `d` days (05 §12.4). Activity
+      leaves out `$cohort_entered` / `$cohort_exited`, which materialization itself emits.
 
   Static: `%{"id_type" => "app_user_id" | "distinct_id" | "user_id", "ids" => [id]}` (1..100 000 distinct ids),
   derived to user ids at each materialization (`Ket.ID.derive_user/3`; `user_id` takes `usr_` ids as they are),
@@ -34,6 +40,8 @@ defmodule Ket.Cohorts.Definition do
   @max_static 100_000
   @max_days 1100
   @counts ~w(gte gt lt lte eq)
+  # not user activity: materialization emits them (`Ket.Cohorts`), so counting them would feed back
+  @internal ~w($cohort_entered $cohort_exited)
 
   @doc "Checks and normalizes a definition to string keys."
   @spec check(:dynamic | :static, term) :: {:ok, map} | {:error, Error.t()}
@@ -124,6 +132,13 @@ defmodule Ket.Cohorts.Definition do
          do: {:ok, r}
   end
 
+  defp rule(%{"scope" => "behavior", "op" => "first_seen_within"} = r) do
+    with :ok <- only(r, ~w(scope event op within_days)),
+         :ok <- event(r["event"]),
+         :ok <- ensure(r["within_days"] in 0..365, "within_days is 0..365"),
+         do: {:ok, r}
+  end
+
   defp rule(%{"scope" => "behavior", "op" => op, "value" => n} = r) when op in @counts do
     with :ok <- only(r, ~w(scope event op value days)),
          :ok <- event(r["event"]),
@@ -135,10 +150,31 @@ defmodule Ket.Cohorts.Definition do
   defp rule(%{"scope" => "behavior"}),
     do:
       bad(
-        "a behavior rule takes event, op (gte gt lt lte eq with value, first, or sequence with then and within_days) and days"
+        "a behavior rule takes event, op (gte gt lt lte eq with value, first, or sequence with then and within_days) and days, or op first_seen_within with within_days"
       )
 
-  defp rule(_), do: bad("a rule's scope is user, cohort or behavior")
+  defp rule(%{"scope" => "activity", "op" => "first"} = r) do
+    with :ok <- only(r, ~w(scope op days)), :ok <- days(r["days"]), do: {:ok, r}
+  end
+
+  defp rule(%{"scope" => "activity", "op" => op, "value" => n} = r) when op in @counts do
+    offset = Map.get(r, "offset_days", 0)
+
+    with :ok <- only(r, ~w(scope op value days offset_days)),
+         :ok <- ensure(is_integer(n) and n in 0..@max_days, "value is a number of days"),
+         :ok <- days(r["days"]),
+         :ok <-
+           ensure(is_integer(offset) and offset in 0..@max_days, "offset_days is 0..#{@max_days}"),
+         do: {:ok, r}
+  end
+
+  defp rule(%{"scope" => "activity"}),
+    do:
+      bad(
+        "an activity rule takes op (gte gt lt lte eq with value, or first) and days, optionally offset_days"
+      )
+
+  defp rule(_), do: bad("a rule's scope is user, cohort, behavior or activity")
 
   defp only(m, keys), do: ensure(map_size(Map.drop(m, keys)) == 0, "unknown field")
 
@@ -192,11 +228,60 @@ defmodule Ket.Cohorts.Definition do
   end
 
   # every user's count is >= 0, none is < 0 (users without the event have no counts row, so IN would miss them)
-  defp rule_sql(%{"scope" => "behavior", "op" => "gte", "value" => 0}, _ctx, params),
-    do: {"1", params}
+  defp rule_sql(%{"scope" => s, "op" => "gte", "value" => 0}, _ctx, params)
+       when s in ~w(behavior activity),
+       do: {"1", params}
 
-  defp rule_sql(%{"scope" => "behavior", "op" => "lt", "value" => 0}, _ctx, params),
-    do: {"0", params}
+  defp rule_sql(%{"scope" => s, "op" => "lt", "value" => 0}, _ctx, params)
+       when s in ~w(behavior activity),
+       do: {"0", params}
+
+  # the first `event` day is at most `within_days` after the first day with any (non-internal) event
+  defp rule_sql(%{"scope" => "behavior", "op" => "first_seen_within"} = r, ctx, params) do
+    {e, params} = Params.bind(params, r["event"], "String")
+    {w, params} = Params.bind(params, r["within_days"], "Int64")
+    {x, params} = Params.bind(params, @internal, "Array(String)")
+
+    sub = """
+    SELECT #{ctx.canon_fn}(user_id) FROM #{ctx.database}.user_event_counts
+    WHERE env_id = {env:UUID} AND event NOT IN #{x}
+    GROUP BY #{ctx.canon_fn}(user_id)
+    HAVING countIf(event = #{e}) > 0 AND subtractDays(minIf(day, event = #{e}), #{w}) <= min(day)
+    """
+
+    {"user_id IN (#{sub})", params}
+  end
+
+  defp rule_sql(%{"scope" => "activity", "op" => "first"} = r, ctx, params) do
+    {d, params} = Params.bind(params, r["days"], "Int64")
+    {x, params} = Params.bind(params, @internal, "Array(String)")
+
+    sub = """
+    SELECT #{ctx.canon_fn}(user_id) FROM #{ctx.database}.user_event_counts
+    WHERE env_id = {env:UUID} AND event NOT IN #{x}
+    GROUP BY #{ctx.canon_fn}(user_id) HAVING min(day) > #{ago(d)}
+    """
+
+    {"user_id IN (#{sub})", params}
+  end
+
+  # distinct active days in (today - offset - days, today - offset]
+  defp rule_sql(%{"scope" => "activity", "op" => op, "value" => n} = r, ctx, params) do
+    offset = Map.get(r, "offset_days", 0)
+    {from, params} = Params.bind(params, offset + r["days"], "Int64")
+    {to, params} = Params.bind(params, offset, "Int64")
+    {x, params} = Params.bind(params, @internal, "Array(String)")
+    window = " AND day > #{ago(from)} AND day <= #{ago(to)}"
+    {window, having, neg, params} = count(op, n, window, params, "uniqExact(day)")
+
+    sub = """
+    SELECT #{ctx.canon_fn}(user_id) FROM #{ctx.database}.user_event_counts
+    WHERE env_id = {env:UUID} AND event NOT IN #{x}#{window}
+    GROUP BY #{ctx.canon_fn}(user_id) HAVING #{having}
+    """
+
+    {"user_id #{if neg, do: "NOT ", else: ""}IN (#{sub})", params}
+  end
 
   defp rule_sql(%{"scope" => "behavior"} = r, ctx, params) do
     {e, params} = Params.bind(params, r["event"], "String")
@@ -207,7 +292,7 @@ defmodule Ket.Cohorts.Definition do
     {window, having, neg, params} =
       case r do
         %{"op" => "first"} -> {"", "min(day) > #{since}", false, params}
-        %{"op" => op, "value" => n} -> count(op, n, " AND day > #{since}", params)
+        %{"op" => op, "value" => n} -> count(op, n, " AND day > #{since}", params, "sum(count)")
       end
 
     sub = """
@@ -225,19 +310,22 @@ defmodule Ket.Cohorts.Definition do
   end
 
   # users without the event have count 0: `lt`, `lte` and `eq 0` are the complement of a positive-count set
-  defp count("eq", 0, window, params), do: {window, "sum(count) > 0", true, params}
+  defp count("eq", 0, window, params, agg), do: {window, "#{agg} > 0", true, params}
 
-  defp count(op, n, window, params) do
+  defp count(op, n, window, params, agg) do
     {p, params} = Params.bind(params, n, "Int64")
 
     case op do
-      "gte" -> {window, "sum(count) >= #{p}", false, params}
-      "gt" -> {window, "sum(count) > #{p}", false, params}
-      "lt" -> {window, "sum(count) >= #{p}", true, params}
-      "lte" -> {window, "sum(count) > #{p}", true, params}
-      "eq" -> {window, "sum(count) = #{p}", false, params}
+      "gte" -> {window, "#{agg} >= #{p}", false, params}
+      "gt" -> {window, "#{agg} > #{p}", false, params}
+      "lt" -> {window, "#{agg} >= #{p}", true, params}
+      "lte" -> {window, "#{agg} > #{p}", true, params}
+      "eq" -> {window, "#{agg} = #{p}", false, params}
     end
   end
+
+  # the UTC day `d` (a bound param) days before the query's `now`
+  defp ago(d), do: "subtractDays(toDate(fromUnixTimestamp64Milli({now:Int64}), 'UTC'), #{d})"
 
   defp all(list, fun) do
     list

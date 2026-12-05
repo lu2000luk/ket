@@ -17,7 +17,9 @@ defmodule Ket.Ops.Cohorts.Update do
           name: %Schema{type: :string, minLength: 1, maxLength: 200},
           description: %Schema{type: :string, maxLength: 1000},
           definition: Cohort.definition_schema()
-        }),
+        })
+        |> Map.merge(Cohort.flag_properties())
+        |> Map.update!(:key, &%{&1 | nullable: true}),
       required: [:project_id, :id],
       additionalProperties: false
     })
@@ -27,8 +29,9 @@ defmodule Ket.Ops.Cohorts.Update do
     name: "cohorts.update",
     summary: "Update a cohort",
     description: """
-    Changes a cohort's name, description or definition (the kind is fixed); fields not passed are kept. A new
-    definition is materialized again in every environment in the background.
+    Changes a cohort's name, description, definition, key or emit_events (the kind is fixed, as is a built-in
+    lifecycle cohort's $ key); fields not passed are kept, key null removes the key. A new definition is materialized again in every
+    environment in the background.
     """,
     permission: "cohorts:write",
     scope: :project,
@@ -65,7 +68,12 @@ defmodule Ket.Ops.Cohorts.Update do
   @impl true
   def run(_actor, input, opts) do
     project_id = opts[:target].project_id
-    attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :id])
+
+    attrs =
+      input
+      |> Ket.Op.params()
+      |> Map.drop([:project_id, :id])
+      |> Map.merge(Ket.Op.nulls(opts, [:key]))
 
     with {:ok, old} <- Ket.Cohorts.get(project_id, input.id),
          {:ok, c} <- Ket.Cohorts.update(project_id, input.id, attrs) do
