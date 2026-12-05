@@ -16,7 +16,7 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   @max_files 50
   @file_name ~r/\A[a-z0-9_][a-z0-9_\-\/]{0,99}\.exs?\z/
   @ext_name ~r/\A[a-zA-Z_][a-zA-Z0-9_]{0,63}\z/
-  @hook_opts ~w(priority timeout_ms durable fail_mode sample decide ttl_ms auth when cors rate_limit)a
+  @hook_opts ~w(priority timeout_ms durable fail_mode sample decide ttl_ms auth when cors rate_limit provider)a
   # roots a version may not define: they would capture references to Ket itself or the standard library
   @reserved ~w(Ket KetWeb KetHooks Elixir Kernel)a
 
@@ -276,6 +276,9 @@ defmodule Ket.Scripts.ElixirHooks.Build do
     do: for({k, v} <- o, k != "decide", into: %{}, do: {Map.get(@js_names, k, k), js_value(k, v)})
 
   defp js_value("cors", %{} = c), do: rename(c, %{"max_age" => "maxAge"})
+
+  # 05 §11.4.1: `provider: %{label: "Acme", config_schema: %{...}}` on `messaging.provider.send:<slug>`
+  defp js_value("provider", %{} = p), do: rename(p, %{"config_schema" => "configSchema"})
 
   defp js_value("rate_limit", %{} = r),
     do: rename(r, %{"per_second" => "perSecond", "rate" => "perSecond"})
