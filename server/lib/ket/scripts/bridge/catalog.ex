@@ -122,6 +122,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     # utils.adSpend (22 §9.4): spend rows and the script source's state
     "ad_spend.upsert" => {"ad_spend:write", {:op, "ad_spend.upsert"}},
     "ad_spend.query" => {"ad_spend:read", {:op, "ad_spend.query"}},
+    # utils.adSpend.report (22 §10.3, #423): ROAS with Ket's attribution
+    "ad_spend.report" => {"ad_spend:read", {:op, "ad_spend.report"}},
     "ad_spend_sources.get_state" => {"ad_spend:write", {:op, "ad_spend_sources.get_state"}},
     "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}}
   }

@@ -48,6 +48,7 @@
   ],
   "ops": [
     "ad_spend.query",
+    "ad_spend.report",
     "ad_spend.upsert",
     "ad_spend_sources.get_state",
     "ad_spend_sources.set_state",
@@ -177,6 +178,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -274,6 +276,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -409,6 +412,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -496,6 +500,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -626,6 +631,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -723,6 +729,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -853,6 +860,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -950,6 +958,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1080,6 +1089,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1177,6 +1187,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1307,6 +1318,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1404,6 +1416,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1534,6 +1547,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1631,6 +1645,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1761,6 +1776,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1858,6 +1874,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -1988,6 +2005,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2085,6 +2103,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2226,6 +2245,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2323,6 +2343,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2455,6 +2476,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2542,6 +2564,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2683,6 +2706,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2780,6 +2804,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -2921,6 +2946,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3018,6 +3044,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3156,6 +3183,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3253,6 +3281,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3383,6 +3412,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3480,6 +3510,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3623,6 +3654,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3710,6 +3742,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3853,6 +3886,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -3940,6 +3974,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4080,6 +4115,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4177,6 +4213,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4328,6 +4365,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4415,6 +4453,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4553,6 +4592,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4640,6 +4680,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4777,6 +4818,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4864,6 +4906,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -4992,6 +5035,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5111,6 +5155,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5230,6 +5275,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5349,6 +5395,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5482,6 +5529,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5569,6 +5617,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5699,6 +5748,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5796,6 +5846,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -5926,6 +5977,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6023,6 +6075,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6158,6 +6211,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6255,6 +6309,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6390,6 +6445,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6477,6 +6533,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6607,6 +6664,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6704,6 +6762,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6834,6 +6893,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -6931,6 +6991,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7066,6 +7127,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7153,6 +7215,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7283,6 +7346,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7370,6 +7434,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7500,6 +7565,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7597,6 +7663,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7730,6 +7797,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7817,6 +7885,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -7953,6 +8022,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8050,6 +8120,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8223,6 +8294,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8320,6 +8392,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8455,6 +8528,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8552,6 +8626,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8685,6 +8760,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8823,6 +8899,7 @@
       "ops_allowed": {
         "sync": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -8910,6 +8987,7 @@
         ],
         "background": [
           "ad_spend.query",
+          "ad_spend.report",
           "ad_spend.upsert",
           "ad_spend_sources.get_state",
           "ad_spend_sources.set_state",
@@ -9037,6 +9115,11 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -9162,6 +9245,11 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
