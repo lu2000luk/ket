@@ -5,8 +5,9 @@
 // (a consent banner as an HTML snippet, a survey and a feedback widget as components; the banner and the survey
 // share one runtime chunk: the real kit runtime from server/priv with a DOM render adapter), /u/v1/<pk>/<file>
 // served immutable with CORS, and /i/v1/* swallowed. /__count lists the /u/v1 requests; /__tamper?file= serves
-// changed bytes for a file (SRI must fail).
+// changed bytes for a file (SRI must fail). /u/v1/<pk>/__android_shell.html is the Android webview host's shell page.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -175,6 +176,14 @@ createServer((req, res) => {
       "application/json",
       JSON.stringify({ rt: rtFile, banner, survey, widget }),
       cors,
+    );
+  // the Android SDK's local shell page (19 §7.7), at the URL KetUiHost loads it under
+  if (p === `/u/v1/${PK}/__android_shell.html`)
+    return send(
+      res,
+      200,
+      "text/html; charset=utf-8",
+      readFileSync(join(pkgs, "sdk-kotlin/sdk/src/main/assets/ket-ui/shell.html")),
     );
   if (p.startsWith(`/u/v1/${PK}/`)) {
     const f = p.slice(`/u/v1/${PK}/`.length);
