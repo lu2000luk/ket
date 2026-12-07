@@ -20,6 +20,10 @@
       "types": "./dist/survey/index.d.ts",
       "default": "./dist/survey/index.js"
     },
+    "./look": {
+      "types": "./dist/look.d.ts",
+      "default": "./dist/look.js"
+    },
     "./consent-banner": {
       "types": "./dist/consent-banner/index.d.ts",
       "default": "./dist/consent-banner/index.js"
