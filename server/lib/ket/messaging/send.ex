@@ -9,8 +9,9 @@ defmodule Ket.Messaging.Send do
       Discord send to the connection's target;
    3. consent (marketing): `$marketing_opt_out` true is `suppressed:consent`, false passes; unset, the user's
       region mode decides (`Ket.Compliance.Consent`: `opt_out` grants marketing, `opt_in` and `cookieless` do not);
-   4. topic (marketing with a `topic`): `Ket.Messaging.Subscriptions.allowed?/6` (opt-in regions and the env's
-      `opt_in_everywhere` read an `opted_in` default as `opted_out`), else `suppressed:topic`;
+   4. topic (marketing): a user who unsubscribed from all (`Ket.Messaging.Subscriptions.unsubscribed_all?/2`) is
+      `suppressed:unsubscribed`; with a `topic`, `Ket.Messaging.Subscriptions.allowed?/6` (opt-in regions and the
+      env's `opt_in_everywhere` read an `opted_in` default as `opted_out`), else `suppressed:topic`;
    5. suppression (email): marketing honors every list entry, transactional only `hard_bounce`, `complaint` and
       `unsubscribe_all` → `suppressed:list`;
    6. frequency cap (marketing): `Ket.Messaging.Caps` → `suppressed:cap`, or `deferred` (reason `cap`) under
@@ -301,13 +302,26 @@ defmodule Ket.Messaging.Send do
   defp opt_in?(settings, st),
     do: settings["opt_in_everywhere"] == true or region_mode(st) == :opt_in
 
-  # 4 topic
-  defp topic(%{category: "marketing", topic: t} = s, env, st) when is_binary(t) do
-    opt_in? = opt_in?(st.settings, st)
+  # 4 topic: "unsubscribe from all" first (every marketing send), then the send's topic
+  defp topic(%{category: "marketing"} = s, env, st) do
+    cond do
+      Subscriptions.unsubscribed_all?(s.env_id, s.user_id) ->
+        {:suppressed, "unsubscribed"}
 
-    if Subscriptions.allowed?(env.project_id, s.env_id, s.user_id, t, s.channel, opt_in?),
-      do: :ok,
-      else: {:suppressed, "topic"}
+      is_binary(s.topic) and
+          not Subscriptions.allowed?(
+            env.project_id,
+            s.env_id,
+            s.user_id,
+            s.topic,
+            s.channel,
+            opt_in?(st.settings, st)
+          ) ->
+        {:suppressed, "topic"}
+
+      true ->
+        :ok
+    end
   end
 
   defp topic(_s, _env, _st), do: :ok
