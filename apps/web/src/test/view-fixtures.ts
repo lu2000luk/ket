@@ -31,6 +31,7 @@ const SIZE: Record<string, [number, number]> = {
   "flags.recent_changes": [6, 2],
   "flags.stale": [6, 2],
   "revenue.movements": [12, 4],
+  "ad_spend.roas": [12, 4],
 };
 
 const w = (id: string, widget: string, config?: Record<string, unknown>): Tile => ({
