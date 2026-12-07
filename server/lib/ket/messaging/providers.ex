@@ -18,9 +18,11 @@ defmodule Ket.Messaging.Providers do
   | `discord` | — | url (webhook) | — |
 
   Every provider also takes `rate_per_s` (the per-connection send rate, default unlimited). Script providers
-  (`script:<slug>`, 05 §11.4.1) are registered by deployed scripts (roadmap #213).
+  (`script:<slug>`, 05 §11.4.1) are registered by deployed scripts: `resolve/2` and `validate/4` hand them to
+  `Ket.Messaging.ScriptProviders`.
   """
   alias Ket.Error
+  alias Ket.Messaging.ScriptProviders
 
   @email ~w(from from_name reply_to)
   @common ~w(rate_per_s)
@@ -165,6 +167,11 @@ defmodule Ket.Messaging.Providers do
     end
   end
 
+  @doc "The spec of `name` in `env_id`: a built-in provider, or a script provider deployed there (`script:<slug>`)."
+  @spec resolve(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def resolve(env_id, "script:" <> _ = name), do: ScriptProviders.fetch(env_id, name)
+  def resolve(_env_id, name), do: fetch(name)
+
   @doc "Every built-in provider for `channels.providers`: name, channel, label, config schema, callbacks."
   @spec list() :: [map()]
   def list do
@@ -224,7 +231,12 @@ defmodule Ket.Messaging.Providers do
   fields already stored (`stored_secrets`: the secret keys that are set).
   """
   @spec validate(map(), map(), map(), keyword()) :: :ok | {:error, Error.t()}
-  def validate(p, config, secrets, opts \\ []) do
+  def validate(p, config, secrets, opts \\ [])
+
+  def validate(%{source: "script"} = p, config, secrets, _opts),
+    do: ScriptProviders.validate(p, config, secrets)
+
+  def validate(p, config, secrets, opts) do
     stored = opts[:stored_secrets] || []
 
     errors =
