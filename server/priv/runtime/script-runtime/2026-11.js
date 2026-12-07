@@ -890,6 +890,24 @@ var trace = {
   }
 };
 var duration = (ms) => (n) => n * ms;
+var snake = (k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+var adSpend = {
+  upsert: (source, rows, o = {}) => cur().call("ad_spend.upsert", {
+    source,
+    rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [snake(k), v]))),
+    replace_dates: o.replaceDates
+  }),
+  query: async (q) => (await cur().call("ad_spend.query", {
+    from: q.from,
+    to: q.to,
+    group_by: q.groupBy,
+    sources: q.sources
+  })).rows,
+  state: async (source) => (await cur().call("ad_spend_sources.get_state", { id: source })).state ?? null,
+  setState: async (source, value) => {
+    await cur().call("ad_spend_sources.set_state", { id: source, state: value });
+  }
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -941,6 +959,7 @@ var utils = {
   }),
   verifyHmac,
   scratchpad,
+  adSpend,
   ext: new Proxy(
     {},
     {

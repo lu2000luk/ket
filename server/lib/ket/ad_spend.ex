@@ -39,12 +39,12 @@ defmodule Ket.AdSpend do
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: [Files, Rows, Run, Source, Store, Jobs.Daily, Jobs.Run, Jobs.Schedule]
+    exports: [Files, Rows, Run, Source, Store, Templates, Jobs.Daily, Jobs.Run, Jobs.Schedule]
 
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Actor, Error, Repo, Webhooks}
-  alias Ket.AdSpend.{Files, Rows, Run, Source, Store, Sync}
+  alias Ket.AdSpend.{Files, Rows, Run, Source, Store, Sync, Templates}
   alias Ket.AdSpend.Jobs.{Daily, Schedule}
   alias Ket.AdSpend.Jobs.Run, as: RunJob
   alias Ket.Integrations.AdSpend, as: Kinds
@@ -91,6 +91,17 @@ defmodule Ket.AdSpend do
     Page.query(q, [asc: :name, asc: :id], opts[:limit], opts[:after])
   end
 
+  @doc "The env's sources made from a template of the pack: `%{template_id => Source}` (the oldest per template)."
+  @spec by_template(target()) :: %{String.t() => Source.t()}
+  def by_template(target) do
+    from(s in Source,
+      where: s.env_id == ^target.env_id and not is_nil(s.template),
+      order_by: [desc: s.inserted_at, desc: s.id]
+    )
+    |> Repo.all()
+    |> Map.new(&{&1.template, &1})
+  end
+
   @doc "One source by `ads_` id or name in the env, or `not_found`."
   @spec get(target(), String.t()) :: {:ok, Source.t()} | {:error, Error.t()}
   def get(target, ref) do
@@ -109,10 +120,24 @@ defmodule Ket.AdSpend do
   Creates a source. `attrs` (string keys): `name`, `kind`, and per kind `integration` (install id or name, with
   `accounts`, `level`, `api_version` defaulting to the kind's, `conversions`), `url` and `column_map` (sheet),
   `script` and `job` (script), `column_map` (upload); `platform` defaults to the install's kind, else the
-  column map's preset, else `other`.
+  column map's preset, else `other`. `template` (a `Ket.AdSpend.Templates` id) makes a script source of the
+  pack: kind, name, platform, script and job default to the template's.
   """
   @spec create(target(), map(), String.t()) :: {:ok, Source.t()} | {:error, Error.t()}
-  def create(target, attrs, created_by) do
+  def create(target, %{"template" => id} = attrs, created_by) when is_binary(id) do
+    with {:ok, t} <- Templates.get(id),
+         :ok <- template_kind(attrs["kind"]),
+         do: insert(target, Templates.source_attrs(t, attrs), created_by)
+  end
+
+  def create(target, attrs, created_by), do: insert(target, Map.delete(attrs, "template"), created_by)
+
+  defp template_kind(k) when k in [nil, "script"], do: :ok
+
+  defp template_kind(_k),
+    do: {:error, Error.new(:invalid_input, "a template source is of kind script")}
+
+  defp insert(target, attrs, created_by) do
     kind = attrs["kind"]
     attrs = Map.put_new_lazy(attrs, "platform", fn -> default_platform(attrs["column_map"]) end)
 
@@ -246,7 +271,10 @@ defmodule Ket.AdSpend do
            |> Source.changeset(
              Map.drop(
                attrs,
-               if(s.kind == "integration", do: ["kind", "platform"], else: ["kind"])
+               if(s.kind == "integration",
+                 do: ["kind", "platform", "template"],
+                 else: ["kind", "template"]
+               )
              )
            )
            |> Repo.update()

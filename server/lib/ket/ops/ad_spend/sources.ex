@@ -115,7 +115,7 @@ end
 defmodule Ket.Ops.AdSpendSources.Create do
   @moduledoc "Op `ad_spend_sources.create` (22 §11)."
   alias Ket.AdSpend
-  alias Ket.AdSpend.Source
+  alias Ket.AdSpend.{Source, Templates}
   alias Ket.Ops.AdSpend.{Schemas, SourceView}
   alias OpenApiSpex.Schema
 
@@ -133,8 +133,14 @@ defmodule Ket.Ops.AdSpendSources.Create do
           type: :string,
           enum: Source.kinds(),
           description: "integration, upload, sheet or script (object_store and table: #542)"
+        })
+        |> Map.put(:template, %Schema{
+          type: :string,
+          enum: Templates.ids(),
+          description:
+            "a script template of the pack (ad_spend_sources.templates): kind, name, platform, script and job default to it"
         }),
-      required: [:env_id, :name, :kind],
+      required: [:env_id],
       additionalProperties: false
     })
   end
@@ -150,7 +156,8 @@ defmodule Ket.Ops.AdSpendSources.Create do
     tiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind
     script: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels non-API
     sources (e.g. tiktok_ads; default the column_map preset, else other); currency is the default for rows
-    without one.
+    without one. template (tiktok_ads, microsoft_ads, ...): a script source of the pack, after its script is in
+    the repo (ad_spend_sources.templates). name and kind are required unless template is given.
     """,
     permission: "ad_spend:write",
     scope: :environment,
@@ -195,6 +202,25 @@ defmodule Ket.Ops.AdSpendSources.Create do
             last_run: nil
           }),
         note: "a script source"
+      },
+      %{
+        input: %{env_id: Schemas.ids().env_id, template: "tiktok_ads"},
+        output:
+          Schemas.example(%{
+            name: "tiktok_ads",
+            kind: "script",
+            platform: "tiktok_ads",
+            integration_id: nil,
+            accounts: [],
+            api_version: nil,
+            conversions: %{},
+            script: "ad-spend-tiktok",
+            job: "adSpend",
+            template: "tiktok_ads",
+            status: "new",
+            last_run: nil
+          }),
+        note: "from the TikTok template"
       }
     ]
 
