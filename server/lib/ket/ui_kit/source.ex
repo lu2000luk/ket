@@ -180,7 +180,9 @@ defmodule Ket.UiKit.Source do
         listing =
           files
           |> Enum.sort()
-          |> Enum.map(fn {p, {sha, b}} -> %{"path" => p, "sha" => sha, "bytes" => byte_size(b)} end)
+          |> Enum.map(fn {p, {sha, b}} ->
+            %{"path" => p, "sha" => sha, "bytes" => byte_size(b)}
+          end)
 
         row = retitle(row, out["manifest"]["title"])
 
@@ -196,7 +198,11 @@ defmodule Ket.UiKit.Source do
           inserted_at: DateTime.utc_now()
         }
 
-        Repo.insert(struct(Version, attrs), on_conflict: :nothing, conflict_target: [:item_id, :tree_sha])
+        Repo.insert(struct(Version, attrs),
+          on_conflict: :nothing,
+          conflict_target: [:item_id, :tree_sha]
+        )
+
         {:ok, row, Repo.get_by!(Version, item_id: row.id, tree_sha: key)}
 
       {:error, diags} ->
@@ -204,7 +210,9 @@ defmodule Ket.UiKit.Source do
     end
   end
 
-  defp names(items, kind), do: for({_, %{kind: ^kind, name: n}} <- items, into: MapSet.new(), do: n)
+  defp names(items, kind),
+    do: for({_, %{kind: ^kind, name: n}} <- items, into: MapSet.new(), do: n)
+
   defp kits(items), do: for({p, %{kind: "survey_kit"}} <- items, into: MapSet.new(), do: p)
 
   defp item_row(pid, path, kind) do
@@ -236,6 +244,8 @@ defmodule Ket.UiKit.Source do
   imports (transitively) when it has any.
   """
   @spec key(String.t(), item(), map()) :: String.t()
+  # a content id next to git's own sha1 tree ids, not a security hash
+  # sobelow_skip ["Crypto.WeakHash"]
   def key(pid, it, items) do
     case it |> deps(pid, items) |> Enum.sort() do
       [] ->
@@ -275,13 +285,15 @@ defmodule Ket.UiKit.Source do
     Git.cached({:ui_refs, pid, it.sha}, fn ->
       pid
       |> files(it)
-      |> Enum.flat_map(fn {p, {_, body}} ->
-        comps = for [_, n] <- Regex.scan(@ui_import, body), do: "ui/component/" <> n
-        kit = if p == "ui.json", do: for([_, k] <- Regex.scan(@kit_ref, body), do: k), else: []
-        comps ++ kit
-      end)
+      |> Enum.flat_map(&file_refs/1)
       |> Enum.uniq()
     end)
+  end
+
+  defp file_refs({p, {_, body}}) do
+    comps = for [_, n] <- Regex.scan(@ui_import, body), do: "ui/component/" <> n
+    kit = if p == "ui.json", do: for([_, k] <- Regex.scan(@kit_ref, body), do: k), else: []
+    comps ++ kit
   end
 
   @doc "Validates every item of `commit` (versions made as a side effect): `{:ok, %{path => {item, version}}}`."
@@ -295,12 +307,14 @@ defmodule Ket.UiKit.Source do
         items
         |> Map.keys()
         |> Enum.sort()
-        |> Enum.reduce_while({:ok, %{}}, fn path, {:ok, acc} ->
-          case ensure(pid, commit, path, items) do
-            {:ok, row, v} -> {:cont, {:ok, Map.put(acc, path, {row, v})}}
-            {:error, [d | _]} -> {:halt, {:error, first(d)}}
-          end
-        end)
+        |> Enum.reduce_while({:ok, %{}}, &ensure_into(pid, commit, items, &1, &2))
+    end
+  end
+
+  defp ensure_into(pid, commit, items, path, {:ok, acc}) do
+    case ensure(pid, commit, path, items) do
+      {:ok, row, v} -> {:cont, {:ok, Map.put(acc, path, {row, v})}}
+      {:error, [d | _]} -> {:halt, {:error, first(d)}}
     end
   end
 
@@ -363,7 +377,13 @@ defmodule Ket.UiKit.Source do
     rows =
       for path <- Enum.sort(Map.keys(items)),
           {:ok, row, v} <- [ensure(pid, commit, path, items)],
-          do: %{env_id: env.id, item_id: row.id, version_id: v.id, commit_sha: hex, updated_at: now}
+          do: %{
+            env_id: env.id,
+            item_id: row.id,
+            version_id: v.id,
+            commit_sha: hex,
+            updated_at: now
+          }
 
     Repo.delete_all(from(e in EnvVersion, where: e.env_id == ^env.id))
     if rows != [], do: Repo.insert_all(EnvVersion, rows)

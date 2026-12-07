@@ -659,7 +659,11 @@ defmodule Ket.Scripts.GitDeploy do
   # Kit items of `Ket.UiKit`): the first request turns the push into a deploy request
   defp deploy_gate(ctx, env, sha) do
     deployed = GitStore.ref(ctx.repo, deployed_ref(env.slug))
-    Enum.find_value(plugins(:deploy_gates), &mod_gate(&1, ctx, env, deployed && deployed.sha, sha))
+
+    Enum.find_value(
+      plugins(:deploy_gates),
+      &mod_gate(&1, ctx, env, deployed && deployed.sha, sha)
+    )
   end
 
   defp mod_gate(mod, ctx, env, from, to), do: mod.deploy_gate(ctx, env, from, to)

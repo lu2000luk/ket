@@ -201,7 +201,11 @@ defmodule Ket.Ops.UiKit.Scaffold do
     do: %{"title" => "Feedback", "placeholder" => "What can we improve?", "send" => "Send"}
 
   defp strings("crash_dialog"),
-    do: %{"title" => "Something went wrong", "placeholder" => "What happened?", "send" => "Send report"}
+    do: %{
+      "title" => "Something went wrong",
+      "placeholder" => "What happened?",
+      "send" => "Send report"
+    }
 
   defp strings(_in_app), do: %{"close" => "Close"}
 
@@ -512,11 +516,20 @@ defmodule Ket.Ops.UiKit.UpdateFiles do
           items: %Schema{
             type: :object,
             properties: %{
-              path: %Schema{type: :string, minLength: 1, maxLength: 1024, description: "relative to the item"},
+              path: %Schema{
+                type: :string,
+                minLength: 1,
+                maxLength: 1024,
+                description: "relative to the item"
+              },
               content: %Schema{type: :string},
               encoding: %Schema{type: :string, enum: ["utf-8", "base64"]},
               delete: %Schema{type: :boolean},
-              from_path: %Schema{type: :string, maxLength: 1024, description: "rename from (relative)"}
+              from_path: %Schema{
+                type: :string,
+                maxLength: 1024,
+                description: "rename from (relative)"
+              }
             },
             required: [:path],
             additionalProperties: false
@@ -623,7 +636,8 @@ defmodule Ket.Ops.UiKit.Duplicate do
         from: %Schema{
           type: :string,
           maxLength: 1024,
-          description: "copy the item as it is at this revision (default: the branch head, else HEAD)"
+          description:
+            "copy the item as it is at this revision (default: the branch head, else HEAD)"
         },
         title: %Schema{type: :string, maxLength: 200},
         message: View.message()
@@ -698,7 +712,8 @@ defmodule Ket.Ops.UiKit.Duplicate do
           Commit.file(View.repo_path(path, rel), retitle(rel, body, input.title || copy(i)))
         end)
 
-      {:ok, Commit.params(t, input, files, input.message || "Duplicate #{i.path} as #{path}\n"), path}
+      {:ok, Commit.params(t, input, files, input.message || "Duplicate #{i.path} as #{path}\n"),
+       path}
     end
   end
 

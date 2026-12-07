@@ -29,6 +29,8 @@ defmodule Ket.UiKit do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo}
+  alias Ket.Feedback.Surveys
+  alias Ket.Flags.{Flag, Store}
   alias Ket.UiKit.{Binding, EnvVersion, Item, Version}
 
   @slot_kinds %{
@@ -117,7 +119,9 @@ defmodule Ket.UiKit do
                )
              )
 
-    if is_struct(found), do: {:ok, found}, else: {:error, Error.new(:not_found, "UI version not found")}
+    if is_struct(found),
+      do: {:ok, found},
+      else: {:error, Error.new(:not_found, "UI version not found")}
   end
 
   @doc "The version `env_id` runs of `item_id`, or nil."
@@ -204,13 +208,19 @@ defmodule Ket.UiKit do
 
     cond do
       not Map.has_key?(@slot_kinds, base) ->
-        invalid("slot", "slot must be #{Enum.join(slots(), ", ")} (survey, survey_kit, in_app: optionally :<target>)")
+        invalid(
+          "slot",
+          "slot must be #{Enum.join(slots(), ", ")} (survey, survey_kit, in_app: optionally :<target>)"
+        )
 
       target != nil and base not in @targeted ->
         invalid("slot", "#{base} takes no target")
 
       @slot_kinds[base] != item.kind ->
-        invalid("item", "#{item.path} is a #{item.kind} item; slot #{base} needs a #{@slot_kinds[base]} item")
+        invalid(
+          "item",
+          "#{item.path} is a #{item.kind} item; slot #{base} needs a #{@slot_kinds[base]} item"
+        )
 
       true ->
         target(env, base, target)
@@ -220,7 +230,7 @@ defmodule Ket.UiKit do
   defp target(_env, base, nil), do: {:ok, base}
 
   defp target(env, base, ref) when base in ["survey", "survey_kit"] do
-    case Ket.Feedback.Surveys.get(env.project_id, ref) do
+    case Surveys.get(env.project_id, ref) do
       {:ok, s} -> {:ok, "#{base}:#{s.id}"}
       {:error, _} -> {:error, Error.new(:not_found, "survey #{ref} not found", %{field: "slot"})}
     end
@@ -246,15 +256,17 @@ defmodule Ket.UiKit do
 
   defp variants(_env, _item, _), do: invalid("variants", "variants must be an object")
 
-  defp variant_source(env, %{"experiment" => ref} = v) when is_binary(ref) and not is_map_key(v, "flag") do
+  defp variant_source(env, %{"experiment" => ref} = v)
+       when is_binary(ref) and not is_map_key(v, "flag") do
     with {:ok, e} <- Ket.Experiments.get(env.id, ref) do
-      flag = e.flag_id && Repo.get(Ket.Flags.Flag, e.flag_id)
+      flag = e.flag_id && Repo.get(Flag, e.flag_id)
       {:ok, %{"experiment" => e.id}, flag_variants(flag && flag.variants)}
     end
   end
 
-  defp variant_source(env, %{"flag" => key} = v) when is_binary(key) and not is_map_key(v, "experiment") do
-    with {:ok, f} <- Ket.Flags.Store.get(env.id, key),
+  defp variant_source(env, %{"flag" => key} = v)
+       when is_binary(key) and not is_map_key(v, "experiment") do
+    with {:ok, f} <- Store.get(env.id, key),
          do: {:ok, %{"flag" => f.key}, flag_variants(f.variants)}
   end
 
@@ -274,8 +286,11 @@ defmodule Ket.UiKit do
       end)
 
     case bad do
-      nil -> :ok
-      {k, _} -> invalid("variants", "map entry #{inspect(k)}: an unknown variant or a bad variant key")
+      nil ->
+        :ok
+
+      {k, _} ->
+        invalid("variants", "map entry #{inspect(k)}: an unknown variant or a bad variant key")
     end
   end
 
@@ -286,7 +301,10 @@ defmodule Ket.UiKit do
   defp item_variants(env, item, map) do
     with %Version{output: %{"variants" => have}} <- env_version(env.id, item.id),
          [missing | _] <- for({_, k} <- map, is_binary(k), k not in have, do: k) do
-      invalid("variants", "#{item.path} has no variant #{missing} in #{env.slug}'s deployed commit")
+      invalid(
+        "variants",
+        "#{item.path} has no variant #{missing} in #{env.slug}'s deployed commit"
+      )
     else
       _ -> :ok
     end

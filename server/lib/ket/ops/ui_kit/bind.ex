@@ -255,7 +255,11 @@ defmodule Ket.Ops.UiKit.Stats do
 
   @impl true
   def run(actor, input, opts) do
-    to = if input.to, do: DateTime.to_unix(input.to, :millisecond), else: System.os_time(:millisecond)
+    to =
+      if input.to,
+        do: DateTime.to_unix(input.to, :millisecond),
+        else: System.os_time(:millisecond)
+
     from = if input.from, do: DateTime.to_unix(input.from, :millisecond), else: to - 7 * @day_ms
 
     cond do
@@ -300,7 +304,10 @@ defmodule Ket.Ops.UiKit.Stats do
     |> Enum.group_by(fn [i, v, var | _] -> {to_string(i), to_string(v), to_string(var)} end)
     |> Enum.sort()
     |> Enum.map(fn {{i, v, var}, rs} ->
-      count = fn ev -> rs |> Enum.filter(&(Enum.at(&1, 3) == ev)) |> Enum.sum_by(&num(Enum.at(&1, 5))) end
+      count = fn ev ->
+        rs |> Enum.filter(&(Enum.at(&1, 3) == ev)) |> Enum.sum_by(&num(Enum.at(&1, 5)))
+      end
+
       failed = Enum.filter(rs, &(Enum.at(&1, 3) == "$ui_failed"))
       shown = Enum.find(rs, &(Enum.at(&1, 3) == "$ui_shown"))
 

@@ -87,7 +87,12 @@ defmodule Ket.UiKit.Manifest do
 
     st
     |> Map.put(:sizes, %{"sources" => s, "assets" => a, "files" => map_size(st.files)})
-    |> err_if(map_size(st.files) > @max_files, nil, "ui_too_many_files", "over #{@max_files} files")
+    |> err_if(
+      map_size(st.files) > @max_files,
+      nil,
+      "ui_too_many_files",
+      "over #{@max_files} files"
+    )
     |> err_if(s > @max_sources, nil, "ui_sources_too_large", "sources over 2 MB")
     |> err_if(a > @max_assets, nil, "ui_assets_too_large", "assets over 4 MB")
   end
@@ -101,7 +106,10 @@ defmodule Ket.UiKit.Manifest do
     front = front_matter(src)
 
     st
-    |> Map.merge(%{manifest: Map.take(front, ["render", "subject", "preheader"]), entry: "email.tsx"})
+    |> Map.merge(%{
+      manifest: Map.take(front, ["render", "subject", "preheader"]),
+      entry: "email.tsx"
+    })
     |> err_if(
       front["render"] not in [nil, "static", "per_message"],
       "email.tsx",
@@ -159,21 +167,41 @@ defmodule Ket.UiKit.Manifest do
     {default, max} = Map.get(@budgets, st.kind, {nil, nil})
 
     st
-    |> warn_if(unknown != [], "ui.json", "ui_manifest_unknown", "unknown keys: #{Enum.join(unknown, ", ")}")
+    |> warn_if(
+      unknown != [],
+      "ui.json",
+      "ui_manifest_unknown",
+      "unknown keys: #{Enum.join(unknown, ", ")}"
+    )
     |> bad_unless(m["kind"] in [nil, st.kind], "kind is #{st.kind} (the directory)")
-    |> bad_unless(opt_string?(m["title"], 200), "title must be a string of at most 200 characters")
+    |> bad_unless(
+      opt_string?(m["title"], 200),
+      "title must be a string of at most 200 characters"
+    )
     |> bad_unless(m["runtime"] in [nil, "preact", "react"], "runtime must be preact or react")
     |> bad_unless(m["sandbox"] in [nil, "shadow", "iframe"], "sandbox must be shadow or iframe")
-    |> bad_unless(platforms?(m["platforms"]), "platforms must be a non-empty list of web, android")
+    |> bad_unless(
+      platforms?(m["platforms"]),
+      "platforms must be a non-empty list of web, android"
+    )
     |> bad_unless(
       m["prefetch"] in [nil, "show", "intent", "idle", "eager"],
       "prefetch must be show, intent, idle or eager"
     )
     |> bad_unless(m["props"] in [nil, "static", "script"], "props must be static or script")
-    |> bad_unless(m["props_schema"] == nil or is_map(m["props_schema"]), "props_schema must be an object")
+    |> bad_unless(
+      m["props_schema"] == nil or is_map(m["props_schema"]),
+      "props_schema must be an object"
+    )
     |> bad_unless(motion?(m["motion"]), "motion must map enter/exit to preset names")
-    |> bad_unless(locales_field?(m["locales"]), "locales must be {default: <locale>, rtl: [<locale>]}")
-    |> bad_unless(variants_field?(m["variants"]), "variants must map variant keys to {props: {...}}")
+    |> bad_unless(
+      locales_field?(m["locales"]),
+      "locales must be {default: <locale>, rtl: [<locale>]}"
+    )
+    |> bad_unless(
+      variants_field?(m["variants"]),
+      "variants must map variant keys to {props: {...}}"
+    )
     |> budget(m["budget_kb"], default, max)
     |> kit_ref(m["kit"])
   end
@@ -183,7 +211,7 @@ defmodule Ket.UiKit.Manifest do
   defp budget(st, _kb, nil, _max),
     do: warn(st, "ui.json", "ui_manifest_invalid", "budget_kb is ignored for #{st.kind} items")
 
-  defp budget(st, kb, _default, max) when is_integer(kb) and kb in 1..max, do: st
+  defp budget(st, kb, _default, max) when is_integer(kb) and kb >= 1 and kb <= max, do: st
 
   defp budget(st, _kb, _default, max),
     do: err(st, "ui.json", "ui_over_budget", "budget_kb must be 1..#{max} for #{st.kind} items")
@@ -247,15 +275,22 @@ defmodule Ket.UiKit.Manifest do
 
   defp entry(st, nil) do
     case Enum.find(@entries, &Map.has_key?(st.files, &1)) do
-      nil -> st |> Map.put(:entry, nil) |> err(nil, "ui_entry_missing", "no entry (index.tsx or index.html)")
-      e -> st |> Map.put(:entry, e) |> entry_export(e)
+      nil ->
+        st
+        |> Map.put(:entry, nil)
+        |> err(nil, "ui_entry_missing", "no entry (index.tsx or index.html)")
+
+      e ->
+        st |> Map.put(:entry, e) |> entry_export(e)
     end
   end
 
   defp entry(st, e) when is_binary(e) do
     cond do
       not Map.has_key?(st.files, e) ->
-        st |> Map.put(:entry, nil) |> err("ui.json", "ui_entry_missing", "entry #{e} is not in the item")
+        st
+        |> Map.put(:entry, nil)
+        |> err("ui.json", "ui_entry_missing", "entry #{e} is not in the item")
 
       Path.extname(e) not in [".html" | @code_exts] ->
         st |> Map.put(:entry, nil) |> bad("entry must be a .tsx, .ts, .jsx, .js or .html file")
@@ -267,15 +302,20 @@ defmodule Ket.UiKit.Manifest do
 
   defp entry(st, _), do: st |> Map.put(:entry, nil) |> bad("entry must be a file name")
 
-  defp entry_export(st, e), do: if(Path.extname(e) == ".html", do: st, else: default_export(st, e))
+  defp entry_export(st, e),
+    do: if(Path.extname(e) == ".html", do: st, else: default_export(st, e))
 
   # components may export named parts only
   defp default_export(%{kind: "component"} = st, _file), do: st
 
   defp default_export(st, file) do
-    if Regex.match?(~r/export\s+default\b|export\s*\{[^}]*\bas\s+default\b/, st.files[file] || ""),
-      do: st,
-      else: err(st, file, "ui_entry_no_default", "the entry needs a default export (the component)")
+    if Regex.match?(
+         ~r/export\s+default\b|export\s*\{[^}]*\bas\s+default\b/,
+         st.files[file] || ""
+       ),
+       do: st,
+       else:
+         err(st, file, "ui_entry_no_default", "the entry needs a default export (the component)")
   end
 
   # --- survey kits -------------------------------------------------------------------------------------------
@@ -286,8 +326,18 @@ defmodule Ket.UiKit.Manifest do
 
     st =
       st
-      |> err_if(not is_map(inputs), "kit.json", "ui_manifest_invalid", "inputs must map question types to files")
-      |> err_if(not is_map(custom), "kit.json", "ui_manifest_invalid", "custom must map type names to inputs")
+      |> err_if(
+        not is_map(inputs),
+        "kit.json",
+        "ui_manifest_invalid",
+        "inputs must map question types to files"
+      )
+      |> err_if(
+        not is_map(custom),
+        "kit.json",
+        "ui_manifest_invalid",
+        "custom must map type names to inputs"
+      )
       |> Map.put(:kit_types, if(is_map(inputs), do: Map.keys(inputs), else: []))
 
     st = if is_map(inputs), do: Enum.reduce(inputs, st, &kit_input/2), else: st
@@ -297,10 +347,20 @@ defmodule Ket.UiKit.Manifest do
   defp kit_input({type, file}, st) do
     cond do
       not Regex.match?(@slug, type) ->
-        err(st, "kit.json", "ui_manifest_invalid", "input type #{inspect(type)} is not a type name")
+        err(
+          st,
+          "kit.json",
+          "ui_manifest_invalid",
+          "input type #{inspect(type)} is not a type name"
+        )
 
       not (is_binary(file) and Map.has_key?(st.files, file)) ->
-        err(st, "kit.json", "ui_entry_missing", "input #{type}: #{inspect(file)} is not in the kit")
+        err(
+          st,
+          "kit.json",
+          "ui_entry_missing",
+          "input #{type}: #{inspect(file)} is not in the kit"
+        )
 
       true ->
         st
@@ -309,7 +369,12 @@ defmodule Ket.UiKit.Manifest do
 
   defp kit_custom({name, %{"component" => file} = c}, st) when is_binary(file) do
     st
-    |> err_if(not Regex.match?(@slug, name), "kit.json", "ui_manifest_invalid", "custom type #{inspect(name)}")
+    |> err_if(
+      not Regex.match?(@slug, name),
+      "kit.json",
+      "ui_manifest_invalid",
+      "custom type #{inspect(name)}"
+    )
     |> err_if(
       not Map.has_key?(st.files, file),
       "kit.json",
@@ -369,7 +434,13 @@ defmodule Ket.UiKit.Manifest do
     if MapSet.member?(st.ctx.components, name),
       do: %{st | imports: MapSet.put(st.imports, name)},
       else:
-        err(st, file, "ui_component_missing", "component ui/component/#{name} is not in this commit", line)
+        err(
+          st,
+          file,
+          "ui_component_missing",
+          "component ui/component/#{name} is not in this commit",
+          line
+        )
   end
 
   defp import_spec(st, file, "." <> _ = rel, line) do
@@ -393,7 +464,13 @@ defmodule Ket.UiKit.Manifest do
         )
 
       spec in @react_only and st.manifest["runtime"] != "react" ->
-        err(st, file, "ui_runtime_mismatch", "#{spec} needs \"runtime\": \"react\" in ui.json", line)
+        err(
+          st,
+          file,
+          "ui_runtime_mismatch",
+          "#{spec} needs \"runtime\": \"react\" in ui.json",
+          line
+        )
 
       true ->
         st
@@ -433,13 +510,15 @@ defmodule Ket.UiKit.Manifest do
     |> Enum.filter(fn {p, _} -> Path.extname(p) in [".html", ".htm"] and not asset?(p) end)
     |> Enum.sort()
     |> Enum.reduce(st, fn {p, body}, st ->
-      Enum.reduce(@html_rules, st, fn {re, code, msg}, st ->
-        case Regex.run(re, body, return: :index) do
-          [{at, _} | _] -> err(st, p, code, msg, line_of(body, at))
-          nil -> st
-        end
-      end)
+      Enum.reduce(@html_rules, st, &html_rule(&1, &2, p, body))
     end)
+  end
+
+  defp html_rule({re, code, msg}, st, p, body) do
+    case Regex.run(re, body, return: :index) do
+      [{at, _} | _] -> err(st, p, code, msg, line_of(body, at))
+      nil -> st
+    end
   end
 
   # --- locales (19 §11.3) ------------------------------------------------------------------------------------
@@ -453,10 +532,16 @@ defmodule Ket.UiKit.Manifest do
     default = get_in(st.manifest, ["locales", "default"]) || "en"
 
     st =
-      st
-      |> Map.put(:locales, strings |> Map.keys() |> Enum.sort())
-      |> Enum.reduce(Map.keys(strings), fn l, st ->
-        err_if(st, not locale?(l), "strings/#{l}.json", "ui_locale_invalid", "#{l} is not a locale tag")
+      strings
+      |> Map.keys()
+      |> Enum.reduce(Map.put(st, :locales, strings |> Map.keys() |> Enum.sort()), fn l, st ->
+        err_if(
+          st,
+          not locale?(l),
+          "strings/#{l}.json",
+          "ui_locale_invalid",
+          "#{l} is not a locale tag"
+        )
       end)
 
     cond do
@@ -464,7 +549,12 @@ defmodule Ket.UiKit.Manifest do
         st
 
       not Map.has_key?(strings, default) ->
-        err(st, "strings/#{default}.json", "ui_locale_missing", "the default locale #{default} has no strings")
+        err(
+          st,
+          "strings/#{default}.json",
+          "ui_locale_missing",
+          "the default locale #{default} has no strings"
+        )
 
       true ->
         keys = strings[default] |> Map.keys() |> MapSet.new()
@@ -494,7 +584,6 @@ defmodule Ket.UiKit.Manifest do
 
   defp output(st) do
     m = st.manifest
-    {default_budget, _} = Map.get(@budgets, st.kind, {nil, nil})
 
     variants =
       for(p <- Map.keys(st.files), ["variants", k | _] <- [String.split(p, "/")], do: k)
@@ -507,22 +596,11 @@ defmodule Ket.UiKit.Manifest do
           String.starts_with?(p, "fixtures/") and Path.extname(p) == ".json",
           do: p |> Path.basename() |> Path.rootname()
 
-    settings =
-      if st.kind in ["email", "component"],
-        do: %{},
-        else: %{
-          "runtime" => m["runtime"] || "preact",
-          "sandbox" => m["sandbox"] || "shadow",
-          "platforms" => m["platforms"] || ["web"],
-          "prefetch" => m["prefetch"] || Map.get(@prefetch, st.kind, "show"),
-          "props" => m["props"] || "static",
-          "budget_kb" => m["budget_kb"] || default_budget
-        }
-
     %{
-      "manifest" => Map.merge(m, settings),
+      "manifest" => Map.merge(m, settings(st.kind, m)),
       "entry" => st.entry,
-      "imports" => st.imports |> MapSet.to_list() |> Enum.sort() |> Enum.map(&("ui/component/" <> &1)),
+      "imports" =>
+        st.imports |> MapSet.to_list() |> Enum.sort() |> Enum.map(&("ui/component/" <> &1)),
       "kit" => m["kit"],
       "kit_types" => Map.get(st, :kit_types, []) |> Enum.sort(),
       "locales" => st.locales,
@@ -531,6 +609,26 @@ defmodule Ket.UiKit.Manifest do
       "sizes" => st.sizes,
       "compiled" => false
     }
+  end
+
+  defp settings(kind, _m) when kind in ["email", "component"], do: %{}
+
+  defp settings(kind, m) do
+    {default_budget, _} = Map.get(@budgets, kind, {nil, nil})
+
+    Map.merge(
+      %{
+        "runtime" => "preact",
+        "sandbox" => "shadow",
+        "platforms" => ["web"],
+        "prefetch" => Map.get(@prefetch, kind, "show"),
+        "props" => "static",
+        "budget_kb" => default_budget
+      },
+      Map.reject(Map.take(m, ~w(runtime sandbox platforms prefetch props budget_kb)), fn {_, v} ->
+        is_nil(v)
+      end)
+    )
   end
 
   # --- diagnostics -------------------------------------------------------------------------------------------

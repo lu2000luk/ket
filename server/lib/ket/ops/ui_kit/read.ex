@@ -123,6 +123,7 @@ end
 defmodule Ket.Ops.UiKit.Files do
   @moduledoc "Op `ui_kit.files` (19 §14): an item's files at a revision."
   alias Ket.Git.Object
+  alias Ket.Ops.Git.Schemas, as: GitSchemas
   alias Ket.Ops.UiKit.View
   alias Ket.UiKit.Source
   alias OpenApiSpex.Schema
@@ -139,7 +140,7 @@ defmodule Ket.Ops.UiKit.Files do
       properties: %{
         project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
         item: View.item_ref(),
-        ref: Ket.Ops.Git.Schemas.rev(),
+        ref: GitSchemas.rev(),
         env_id: %Schema{
           type: :string,
           description: "without ref: the files of this env's deployed commit"
@@ -202,11 +203,11 @@ defmodule Ket.Ops.UiKit.Files do
         input: %{project_id: View.ids().prj, item: "ui/survey/calm-nps", ref: "main"},
         output: %{
           path: "ui/survey/calm-nps",
-          commit: Ket.Ops.Git.Schemas.sha(),
+          commit: GitSchemas.sha(),
           files: [
             %{
               path: "ui.json",
-              sha: Ket.Ops.Git.Schemas.sha2(),
+              sha: GitSchemas.sha2(),
               bytes: 41,
               encoding: "utf-8",
               content: ~s({"kind": "survey", "title": "Calm NPS"}\n)
@@ -238,8 +239,11 @@ defmodule Ket.Ops.UiKit.Files do
   # an item row, or any path (a new item is readable at a ref before a push made its row)
   defp path(pid, ref) do
     case Ket.UiKit.get(pid, ref) do
-      {:ok, i} -> {:ok, i.path}
-      {:error, _} = e -> if String.starts_with?(ref, "uik_"), do: e, else: {:ok, String.trim(ref, "/")}
+      {:ok, i} ->
+        {:ok, i.path}
+
+      {:error, _} = e ->
+        if String.starts_with?(ref, "uik_"), do: e, else: {:ok, String.trim(ref, "/")}
     end
   end
 
@@ -265,6 +269,7 @@ end
 defmodule Ket.Ops.UiKit.History do
   @moduledoc "Op `ui_kit.history` (19 §14): the commits that changed an item."
   alias Ket.Ops.Git.Log
+  alias Ket.Ops.Git.Schemas, as: GitSchemas
   alias Ket.Ops.Page
   alias Ket.Ops.UiKit.View
   alias Ket.UiKit
@@ -281,7 +286,7 @@ defmodule Ket.Ops.UiKit.History do
         Map.merge(Page.input(), %{
           project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
           item: View.item_ref(),
-          ref: Ket.Ops.Git.Schemas.rev()
+          ref: GitSchemas.rev()
         }),
       required: [:project_id, :item],
       additionalProperties: false
@@ -305,7 +310,7 @@ defmodule Ket.Ops.UiKit.History do
     examples: [
       %{
         input: %{project_id: View.ids().prj, item: "ui/survey/calm-nps"},
-        output: %{commits: [Ket.Ops.Git.Schemas.commit_example()], next: nil},
+        output: %{commits: [GitSchemas.commit_example()], next: nil},
         note: "on HEAD"
       }
     ]
@@ -330,6 +335,7 @@ end
 defmodule Ket.Ops.UiKit.Diff do
   @moduledoc "Op `ui_kit.diff` (19 §13.5, §14): an item's changes between two revisions or versions."
   alias Ket.Ops.Git.CommitsGet
+  alias Ket.Ops.Git.Schemas, as: GitSchemas
   alias Ket.Ops.UiKit.View
   alias Ket.UiKit
   alias OpenApiSpex.Schema
@@ -379,8 +385,8 @@ defmodule Ket.Ops.UiKit.Diff do
       %{
         input: %{project_id: View.ids().prj, item: "ui/survey/calm-nps", base: View.ids().uiv},
         output: %{
-          commit: Ket.Ops.Git.Schemas.commit_example(),
-          base: Ket.Ops.Git.Schemas.sha2(),
+          commit: GitSchemas.commit_example(),
+          base: GitSchemas.sha2(),
           files: [],
           additions: 0,
           deletions: 0,

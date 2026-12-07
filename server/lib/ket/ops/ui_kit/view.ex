@@ -2,7 +2,7 @@ defmodule Ket.Ops.UiKit.View do
   @moduledoc false
   # shared inputs, schemas, renders and examples of the ui_kit.* Ops (19 §14, roadmap #373)
   alias Ket.Error
-  alias Ket.Git.Object
+  alias Ket.Git.{Object, Store}
   alias Ket.Ops.Git.Schemas, as: GitSchemas
   alias Ket.Scripts.GitDeploy
   alias Ket.UiKit
@@ -74,7 +74,11 @@ defmodule Ket.Ops.UiKit.View do
         },
         commit: %Schema{type: :string, description: "the first commit seen with this tree"},
         status: %Schema{type: :string, enum: ["ready", "failed"]},
-        runtime: %Schema{type: :string, nullable: true, description: "preact@11.2.0 | react@19.3.1"},
+        runtime: %Schema{
+          type: :string,
+          nullable: true,
+          description: "preact@11.2.0 | react@19.3.1"
+        },
         output: %Schema{
           type: :object,
           additionalProperties: true,
@@ -316,7 +320,7 @@ defmodule Ket.Ops.UiKit.View do
     with {:ok, env} <- env_of(t.project_id, env_id) do
       repo = GitDeploy.repo(t.project_id)
 
-      case Ket.Git.Store.ref(repo, GitDeploy.deployed_ref(env.slug)) do
+      case Store.ref(repo, GitDeploy.deployed_ref(env.slug)) do
         %{sha: sha} -> {:ok, sha}
         nil -> {:error, Error.new(:not_found, "nothing is deployed to #{env.slug} yet")}
       end
@@ -329,7 +333,7 @@ defmodule Ket.Ops.UiKit.View do
   @doc false
   # the head of `branch`, nil when it does not exist
   def head(pid, branch) do
-    case Ket.Git.Store.ref(GitDeploy.repo(pid), "refs/heads/" <> branch) do
+    case Store.ref(GitDeploy.repo(pid), "refs/heads/" <> branch) do
       %{sha: sha} -> sha
       nil -> nil
     end
