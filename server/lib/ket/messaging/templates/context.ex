@@ -35,6 +35,7 @@ defmodule Ket.Messaging.Templates.Context do
 
     props = props(i[:profile], hook_user)
     tz = props["$timezone"] || tz_of(project)
+    message = i[:message] || %{}
 
     i
     |> Map.take([:event, :journey, :offer, :locale])
@@ -49,8 +50,8 @@ defmodule Ket.Messaging.Templates.Context do
       "project" => project_view(project),
       "env" => env_view(env),
       "config" => config(env_id),
-      "message" => i[:message] || %{},
-      "ket" => ket(env, user_id, now),
+      "message" => message,
+      "ket" => ket(env, user_id, now, message["topic"]),
       "now" => DateTime.to_iso8601(now),
       "tz" => tz
     })
@@ -192,11 +193,11 @@ defmodule Ket.Messaging.Templates.Context do
     _ -> %{}
   end
 
-  defp ket(nil, _user_id, _now), do: %{}
+  defp ket(nil, _user_id, _now, _topic), do: %{}
 
-  defp ket(env, user_id, now) do
+  defp ket(env, user_id, now, topic) do
     %{
-      "unsubscribe_url" => Links.user_url(:unsubscribe, env.id, user_id, now),
+      "unsubscribe_url" => Links.user_url(:unsubscribe, env.id, user_id, now, topic),
       "preferences_url" => Links.user_url(:preferences, env.id, user_id, now),
       "postal_address" => Settings.get(env)["postal_address"],
       "referral_url" => nil
