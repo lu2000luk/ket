@@ -26,7 +26,7 @@ defmodule Ket.Messaging.Journeys do
   }
 
   alias Ket.Messaging.Jobs.Resume
-  alias Ket.Messaging.Journeys.{Engine, Graph, Triggers}
+  alias Ket.Messaging.Journeys.{CustomNodes, Engine, Graph, Triggers}
 
   @max_draft 262_144
   @test_keep_days 7
@@ -542,9 +542,62 @@ defmodule Ket.Messaging.Journeys do
 
   # --- node types ---------------------------------------------------------------------------------------------------
 
-  @doc "The built-in node types for the builder's palette (custom nodes join with #219)."
-  @spec node_types() :: [map()]
-  def node_types do
+  @doc """
+  The builder's palette: the built-in node types, then (with `env_id`) the custom nodes deployed in the env
+  (`Ket.Messaging.Journeys.CustomNodes.palette/2`), each with `used_by`: the live and paused journeys whose
+  published version uses it (`journey_id`, `journey_key`, `journey_name`, `version`, `node`, and `status`:
+  `current` when the pinned schema hash matches, `compatible` when the definition changed in a way the run
+  accepts, `mismatch` when those enrollments will take the error route with `schema_mismatch`).
+  """
+  @spec node_types(String.t() | nil) :: [map()]
+  def node_types(env_id \\ nil)
+  def node_types(nil), do: builtin_types()
+
+  def node_types(env_id) do
+    usage = custom_usage(env_id)
+
+    builtin_types() ++
+      for n <- CustomNodes.list(env_id) do
+        used = for u <- Map.get(usage, n.slug, []), do: usage_entry(u, n)
+        CustomNodes.palette(n, used)
+      end
+  end
+
+  defp custom_usage(env_id) do
+    from(j in Journey,
+      join: v in JourneyVersion,
+      on: v.journey_id == j.id and v.version == j.live_version,
+      where: j.env_id == ^env_id and j.status in ["live", "paused"] and is_nil(j.deleted_at),
+      order_by: j.key,
+      select: {j.id, j.key, j.name, v.version, v.compiled}
+    )
+    |> Repo.all()
+    |> Enum.flat_map(fn {id, key, name, ver, c} ->
+      for {nid, %{"type" => "custom", "node" => slug} = cn} <- c["nodes"] || %{},
+          do: {slug, %{id: id, key: key, name: name, version: ver, node: nid, compiled: cn}}
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  defp usage_entry(u, n) do
+    status =
+      cond do
+        u.compiled["schema_hash"] == n.schema_hash -> "current"
+        CustomNodes.fits?(u.compiled, n.def) == :ok -> "compatible"
+        true -> "mismatch"
+      end
+
+    %{
+      journey_id: u.id,
+      journey_key: u.key,
+      journey_name: u.name,
+      version: u.version,
+      node: u.node,
+      status: status
+    }
+  end
+
+  defp builtin_types do
     [
       t("wait", "Wait", "clock", ~w(duration_ms until_local_time), ["next"]),
       t("wait_until", "Wait for event", "hourglass", ~w(event timeout_ms), [

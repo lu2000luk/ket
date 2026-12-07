@@ -1146,7 +1146,34 @@ defmodule Ket.Ops.Messaging.JourneysNodeTypes do
               icon: %Schema{type: :string},
               fields: %Schema{type: :array, items: %Schema{type: :string}},
               outputs: %Schema{type: :array, items: %Schema{type: :string}},
-              custom: %Schema{type: :boolean}
+              custom: %Schema{type: :boolean},
+              node: %Schema{
+                type: :string,
+                description: "custom nodes: the slug a custom node uses"
+              },
+              description: %Schema{type: :string, nullable: true},
+              input: %Schema{type: :object, description: "JSON Schema of the settings"},
+              output: %Schema{type: :object, nullable: true, description: "JSON Schema of data"},
+              execution: %Schema{type: :string, enum: ["sync", "durable"]},
+              timeout_ms: %Schema{type: :integer},
+              max_attempts: %Schema{type: :integer},
+              script: %Schema{type: :string, description: "the providing script's slug"},
+              schema_hash: %Schema{type: :string},
+              conflict: %Schema{type: :boolean},
+              used_by: %Schema{
+                type: :array,
+                items: %Schema{
+                  type: :object,
+                  properties: %{
+                    journey_id: %Schema{type: :string},
+                    journey_key: %Schema{type: :string},
+                    journey_name: %Schema{type: :string},
+                    version: %Schema{type: :integer},
+                    node: %Schema{type: :string},
+                    status: %Schema{type: :string, enum: ["current", "compatible", "mismatch"]}
+                  }
+                }
+              }
             }
           }
         }
@@ -1159,7 +1186,12 @@ defmodule Ket.Ops.Messaging.JourneysNodeTypes do
     summary: "List journey node types",
     description: """
     Lists the node types a journey graph can use in this environment (the builder's palette): type, display name,
-    icon, the node's fields and its outgoing edges (outputs).
+    icon, the node's fields and its outgoing edges (outputs). Custom nodes registered by scripts with
+    journeys.node(slug, def) follow the built-ins (type custom, custom true): their slug (node), settings schema
+    (input), data schema (output), named ports (outputs), execution, providing script, schema_hash and used_by,
+    the live journeys that use them with status current, compatible or mismatch (a redeploy that removed a wired
+    port, a read output field or added a required input). A graph uses one as {"type":"custom","node":slug,
+    "settings":{...},"ports":{port: node id or null}}.
     """,
     permission: "messaging:read",
     scope: :environment,
@@ -1180,15 +1212,51 @@ defmodule Ket.Ops.Messaging.JourneysNodeTypes do
               fields: ["duration_ms", "until_local_time"],
               outputs: ["next"],
               custom: false
+            },
+            %{
+              type: "custom",
+              node: "lead_score",
+              name: "Lead score",
+              icon: "gauge",
+              description: nil,
+              fields: ["min", "plan"],
+              outputs: ["hot", "cold", "error"],
+              custom: true,
+              input: %{
+                "type" => "object",
+                "required" => ["plan"],
+                "properties" => %{
+                  "plan" => %{"type" => "string"},
+                  "min" => %{"type" => "number", "default" => 50}
+                }
+              },
+              output: %{"type" => "object", "properties" => %{"score" => %{"type" => "number"}}},
+              execution: "durable",
+              timeout_ms: 30_000,
+              max_attempts: 3,
+              script: "scoring",
+              schema_hash: "9f2c" <> String.duplicate("0", 60),
+              conflict: false,
+              used_by: [
+                %{
+                  journey_id: "jrn_01h455vb4pex5vsknk084sn02q",
+                  journey_key: "onboarding",
+                  journey_name: "Onboarding",
+                  version: 3,
+                  node: "n7",
+                  status: "current"
+                }
+              ]
             }
           ]
         },
-        note: "the palette (first entry shown)"
+        note: "the palette: a built-in node type and a custom node a script registered"
       }
     ]
 
   @impl true
-  def run(_actor, _input, _opts), do: {:ok, %{node_types: Journeys.node_types()}}
+  def run(_actor, _input, opts),
+    do: {:ok, %{node_types: Journeys.node_types(opts[:target].env_id)}}
 end
 
 defmodule Ket.Ops.Messaging.JourneysList do

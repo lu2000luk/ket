@@ -5574,12 +5574,34 @@ export interface Schemas {
   };
   JourneysNodeTypesOutput: {
     node_types?: Array<{
+      conflict?: boolean;
       custom?: boolean;
+      description?: string | null;
+      execution?: "sync" | "durable";
       fields?: Array<string>;
       icon?: string;
+      /** JSON Schema of the settings */
+      input?: { [key: string]: unknown };
+      max_attempts?: number;
       name?: string;
+      /** custom nodes: the slug a custom node uses */
+      node?: string;
+      /** JSON Schema of data */
+      output?: { [key: string]: unknown } | null;
       outputs?: Array<string>;
+      schema_hash?: string;
+      /** the providing script's slug */
+      script?: string;
+      timeout_ms?: number;
       type?: string;
+      used_by?: Array<{
+        journey_id?: string;
+        journey_key?: string;
+        journey_name?: string;
+        node?: string;
+        status?: "current" | "compatible" | "mismatch";
+        version?: number;
+      }>;
     }>;
   };
   JourneysPublishOutput: {

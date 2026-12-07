@@ -36289,8 +36289,28 @@
           "node_types": {
             "items": {
               "properties": {
+                "conflict": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "custom": {
                   "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "execution": {
+                  "enum": [
+                    "sync",
+                    "durable"
+                  ],
+                  "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
@@ -36309,8 +36329,32 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "input": {
+                  "description": "JSON Schema of the settings",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max_attempts": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "name": {
                   "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "custom nodes: the slug a custom node uses",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "output": {
+                  "description": "JSON Schema of data",
+                  "nullable": true,
+                  "type": "object",
                   "x-struct": null,
                   "x-validate": null
                 },
@@ -36324,8 +36368,71 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "schema_hash": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "script": {
+                  "description": "the providing script's slug",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "timeout_ms": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "type": {
                   "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "used_by": {
+                  "items": {
+                    "properties": {
+                      "journey_id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "journey_key": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "journey_name": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "node": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "status": {
+                        "enum": [
+                          "current",
+                          "compatible",
+                          "mismatch"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "version": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
                   "x-struct": null,
                   "x-validate": null
                 }
@@ -65113,7 +65220,7 @@
     "/api/v1/environments/{env_id}/journey_node_types": {
       "get": {
         "callbacks": {},
-        "description": "Lists the node types a journey graph can use in this environment (the builder's palette): type, display name,\nicon, the node's fields and its outgoing edges (outputs).\n",
+        "description": "Lists the node types a journey graph can use in this environment (the builder's palette): type, display name,\nicon, the node's fields and its outgoing edges (outputs). Custom nodes registered by scripts with\njourneys.node(slug, def) follow the built-ins (type custom, custom true): their slug (node), settings schema\n(input), data schema (output), named ports (outputs), execution, providing script, schema_hash and used_by,\nthe live journeys that use them with status current, compatible or mismatch (a redeploy that removed a wired\nport, a read output field or added a required input). A graph uses one as {\"type\":\"custom\",\"node\":slug,\n\"settings\":{...},\"ports\":{port: node id or null}}.\n",
         "operationId": "journeys.node_types",
         "parameters": [
           {
@@ -65135,7 +65242,7 @@
               "application/json": {
                 "examples": {
                   "example1": {
-                    "summary": "the palette (first entry shown)",
+                    "summary": "the palette: a built-in node type and a custom node a script registered",
                     "value": {
                       "node_types": [
                         {
@@ -65150,6 +65257,62 @@
                             "next"
                           ],
                           "type": "wait"
+                        },
+                        {
+                          "conflict": false,
+                          "custom": true,
+                          "description": null,
+                          "execution": "durable",
+                          "fields": [
+                            "min",
+                            "plan"
+                          ],
+                          "icon": "gauge",
+                          "input": {
+                            "properties": {
+                              "min": {
+                                "default": 50,
+                                "type": "number"
+                              },
+                              "plan": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "plan"
+                            ],
+                            "type": "object"
+                          },
+                          "max_attempts": 3,
+                          "name": "Lead score",
+                          "node": "lead_score",
+                          "output": {
+                            "properties": {
+                              "score": {
+                                "type": "number"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "outputs": [
+                            "hot",
+                            "cold",
+                            "error"
+                          ],
+                          "schema_hash": "9f2c000000000000000000000000000000000000000000000000000000000000",
+                          "script": "scoring",
+                          "timeout_ms": 30000,
+                          "type": "custom",
+                          "used_by": [
+                            {
+                              "journey_id": "jrn_01h455vb4pex5vsknk084sn02q",
+                              "journey_key": "onboarding",
+                              "journey_name": "Onboarding",
+                              "node": "n7",
+                              "status": "current",
+                              "version": 3
+                            }
+                          ]
                         }
                       ]
                     }
@@ -65191,7 +65354,7 @@
             "input": {
               "env_id": "env_01h455vb4pex5vsknk084sn02q"
             },
-            "note": "the palette (first entry shown)"
+            "note": "the palette: a built-in node type and a custom node a script registered"
           }
         ],
         "x-ket-permission": "messaging:read",

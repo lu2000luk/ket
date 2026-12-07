@@ -36,8 +36,12 @@ config :ket, Ket.Ingest.FanOut,
   journeys: Ket.Messaging.Journeys.Triggers
 
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
-# a custom AI provider's conversion script must register both directions (04 §4.4)
-config :ket, Ket.Scripts.Deployments, deploy_checks: [Ket.AI.Adapter.Custom]
+
+# a custom AI provider's conversion script must register both directions (04 §4.4); one script per custom
+# journey node slug in an env (05 §11.1.1)
+config :ket, Ket.Scripts.Deployments,
+  deploy_checks: [Ket.AI.Adapter.Custom, Ket.Messaging.Journeys.CustomNodes]
+
 # a push that moves an env's deployed commit validates the repo templates it changes (05 §11.5.1)
 config :ket, Ket.Scripts.GitDeploy, tree_checks: [Ket.Messaging.Templates.RepoSource]
 

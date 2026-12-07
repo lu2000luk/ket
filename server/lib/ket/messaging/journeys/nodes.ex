@@ -2,8 +2,8 @@ defmodule Ket.Messaging.Journeys.Nodes do
   @moduledoc """
   What each built-in node type does when a step job reaches it (05 §11.1), as a result for
   `Ket.Messaging.Journeys.Engine`: `{:next, port, target, changes}`, `{:wait, target, until, port}`,
-  `{:await, event, timeout_at}`, `{:done, state, port}` or `{:error, reason}` (the node's error, then the journey's
-  `on_error`). Every side effect is idempotent under the step key, so a re-run step replays it:
+  `{:await, event, timeout_at}`, `{:done, state, port}`, `{:durable, input}` (a durable custom node) or
+  `{:error, reason}` / `{:error, reason, detail}` (the node's error, then the journey's `on_error`). Every side effect is idempotent under the step key, so a re-run step replays it:
 
     * `wait`: `duration_ms`, or `until_local_time` (the next HH:MM in the user's `$timezone`, else the project's);
     * `wait_until`: waits for `event` until `timeout_ms` (port `event` or `timeout`);
@@ -19,13 +19,16 @@ defmodule Ket.Messaging.Journeys.Nodes do
       through a webhook channel connection, category operational);
     * `grant_offer`: `$offer.<key>` = `{value, grantedAt, expiresAt, source}` (05 §11.7), kept as `vars["$offer"]`
       for later templates' `offer`;
-    * `exit`: completed. `custom` nodes are #219's.
+    * `custom`: a script-registered node (`Ket.Messaging.Journeys.CustomNodes`): a `sync` one runs its handler here
+      and routes by the returned port; a `durable` one is `{:durable, input}` (the engine queues
+      `Ket.Messaging.Jobs.Node`);
+    * `exit`: completed.
 
   In test mode waits are compressed ×1/1000 (at least 1 s).
   """
   alias Ket.Actor
   alias Ket.Flags.{Hash, Overrides}
-  alias Ket.Messaging.Journeys.Engine
+  alias Ket.Messaging.Journeys.{CustomNodes, Engine}
   alias Ket.Messaging.{QuietHours, Send}
 
   @inbox "$inbox"
@@ -133,7 +136,7 @@ defmodule Ket.Messaging.Journeys.Nodes do
   end
 
   defp run("exit", _n, _s), do: {:done, "completed", "exit"}
-  defp run("custom", n, _s), do: {:error, "custom node #{inspect(n["node"])} is not deployed"}
+  defp run("custom", n, s), do: CustomNodes.run(n, s)
   defp run(type, _n, _s), do: {:error, "unknown node type #{type}"}
 
   defp pick([], _b, _acc), do: nil
