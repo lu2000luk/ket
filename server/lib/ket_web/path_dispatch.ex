@@ -9,7 +9,7 @@ defmodule KetWeb.PathDispatch do
   error); after the response started, and for client errors (a body read that timed out, a bad request), the
   exception goes on to Bandit as before.
 
-  `/i/ /f/ /c/ /ofrep/ /otlp/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
+  `/i/ /f/ /c/ /ofrep/ /otlp/` and the redirects `/r/<code>` and `/l/<slug>` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
@@ -192,6 +192,10 @@ defmodule KetWeb.PathDispatch do
 
   defp route(%{path_info: ["r", name]} = conn, roles) when name in @registry,
     do: serve(conn, roles, :api, fn -> registry(conn, name) end)
+
+  # referral share links and tracked links (05 §14.1-§14.2): edge redirects
+  defp route(%{path_info: [p, _]} = conn, roles) when p in ["r", "l"],
+    do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
 
   defp route(%{path_info: ["ai" | _]} = conn, roles),
     do: serve(conn, roles, :ai, fn -> KetWeb.AI.call(conn) end)

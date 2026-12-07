@@ -1802,6 +1802,8 @@ As built (Milestone G, #214, `Ket.Messaging.InApp`): migration `create_in_app_me
 
 ### 11.7 Offers
 
+As built (Milestone G, #119, `Ket.Growth.Offers`): kinds `percent_off` (0..100), `amount_off_micros` (whole, >= 0), `trial_days` (1..3650) and `custom` (a JSON object value); `constraints` keys `min`, `max`, `default_ttl_ms`, `max_active_per_user` (active offers of any key, this one included) and `eligible` (KEX over the flag context, User Store and profile filled). A grant is `granted`, `exists` (an active grant is kept unless `replace`) or `ineligible`. Expiry is the User Store entry TTL, swept by the User Store sweeper: no `OfferSweep` job. A redeemed grant keeps its TTL (an untimed one 30 days). Events `$offer_granted` / `$offer_redeemed` / `$offer_revoked` carry `offer`, `source`, `value` and are sent only for users with an app user id. Ops added beyond §16: `offers.get`, `offers.archive` (no new grants; existing ones stay) and `offers.stats` (grant to redeem per offer and source). `include: ["offers"]` serves a pk only client-visible grants, and only to a verified or anonymous-only caller; KEX `user.offers` is the unredeemed grants as key => value.
+
 Definitions live in `offers`; grants live in the User Store at `$offer.<key>` = `{value, grantedAt, expiresAt, source: "script:scv_..|journey:jrn_..|api", redeemedAt?}`. A grant checks `constraints` (value range, `max_active_per_user`, `eligible` KEX). Read: `/f/v1/evaluate` with `include:["offers"]` (pk sees only offers marked client-visible), or server SDK `ket.offers.active(user)` (Op `offers.list_active`). Redeem: server SDK `ket.offers.redeem(user, key, {orderId})` (Op `offers.redeem`, sk only; CAS, so a double redemption fails) → `$offer_redeemed` event. Expiry is applied lazily at read, plus a daily sweep job for KV hygiene. Reporting: grant → redeem conversion per source.
 
 ### 11.8 Preference center (OD-51)
@@ -1895,6 +1897,8 @@ The browser SDK, on each page load with a new URL, parses `utm_source, utm_mediu
 
 Mobile: SDKs accept install-referrer / deep-link parameters (`ket.attribution.setCampaign({...})`); automatic install attribution is later.
 
+As built (Milestone G, #119): `Ket.Query.Channels` list version 2 adds AI Assistant as rule 11 (referring domain or `utm_source` host in the list above, `www.` stripped, or a `utm_source` brand chatgpt, openai, perplexity, claude, gemini, copilot, deepseek, grok, phind). The browser SDK sends `ket_ref` as the set-once person property `$referred_by`; `setCampaign` and install attribution are not built.
+
 ### 13.2 Attribution reports
 
 Conversion = goal event (+ KEX filter). Touchpoints = sessions with a non-Direct `$channel_type` (or with UTM) inside the lookback window (default 30 d) before the conversion, per `usr_`. Models: first-touch, last-touch, last non-direct (v1); linear, position-based 40/20/40, time-decay with 7 d half-life (later). Implemented as a `Ket.Query` template (cross-dependency) of this shape:
@@ -1914,10 +1918,14 @@ FROM (
                  FROM touchpoints GROUP BY user_id) AS tp USING (user_id)
 )
 ARRAY JOIN touch AS t, credits AS credit
+
+As built (Milestone G, #119, `Ket.Query.Attribution`, Op `attribution.report`): a conversion is a goal (an event name or a `$pageview` path glob, as web analytics goals) in the range, per canonical user; touchpoints are the user's sessions (bots excluded) started within `lookback_days` (1..90, default 30) before it, Direct ones included, so first and last touch can be Direct while `last_non_direct` skips them (with only non-Direct touches last touch and last non-direct would be the same model). A conversion without a touch is credited to Direct. One statement credits all three models through `argMinIf` / `argMaxIf` and an ARRAY JOIN, not the `{model_credit_fn}` array shape. Rows group by `channel`, `campaign`, `source`, `source_medium` or `channel_campaign`; revenue is the sum of the conversion events' numeric `revenue_property` (default `revenue`, no currency conversion).
 GROUP BY channel, campaign
 ```
 
 ### 13.3 Landing-page / campaign analytics
+
+As built (Milestone G, #119): Ops `campaigns.report` (per UTM campaign x channel of the sessions started in the range, conversions and revenue attributed by `model`, default `last_non_direct`) and `landing_pages.report` (per entry page x channel), both on the web analytics session table (`Ket.Query.Web`). The link auto-tagging belongs to the send pipeline (#116).
 
 Built on the analytics plan's web analytics: a **Campaigns** dashboard (UTM campaign × channel → sessions, visitors, bounce rate, goal conversions, attributed revenue), **Landing pages** (entry `$pathname` × channel → conversion rate), and UTM auto-tagging of journey/broadcast links (`utm_source=ket&utm_medium=<channel>&utm_campaign=<journey key>&utm_content=<node>` unless the link already has UTMs).
 
@@ -1937,9 +1945,13 @@ Risks
 - The browser SDK stores `ket_ref` (first touch, 30 d) and sends `$referred_by` (set-once person property) on identify.
 - When the referred user performs `conversion_event` within `window_days`, Ket emits `$referral_converted` `{program, referrer_usr, referred_usr}` after fraud checks (self-referral by same usr/device/IP hash; reward caps). Rewards are granted by a script hook (`events.trigger:$referral_converted`) or a journey triggered by that event; Ket does not hard-code reward logic.
 
+As built (Milestone G, #119, `Ket.Growth.Referrals`): programs (`referral_programs`, `rfp_`) carry `rules` `window_days` (1..365, default 30), `max_rewards_per_referrer` and `block_same_device` (default true), and a status `active` / `paused` (a paused program's link answers 404). The redirect cache is per node in ETS keyed by code, an hour, dropped on every node when a program changes. `Ket.Growth.Jobs.ReferralConversions` (every 10 min) finds referred users by `properties.ket_ref` or `ket_ref=` in the event URL (no SDK storage needed), takes their first `conversion_event` within `window_days` of the first referred event, and records every outcome once in `referral_conversions` (`converted`, `self_referral`, `same_device`, `capped`), the dedupe and cap ledger; it reads from a per-program cursor with an hour of overlap. Fraud checks: the same canonical user, a shared `device_id` (shortcut: no IP-hash check, the ingest does not keep one per user). `$referral_converted` also carries `code` and `referrer_app_user_id`. Op `referrals.get_program` added.
+
 ### 14.2 Tracked links
 
 `links.create` → `https://<edge>/l/<slug>` (7-char slug) → 302 with UTMs appended; each click emits `$link_click`. Links inside journey/broadcast messages are per-recipient signed tokens instead (`/l/v1/c/<token>`, HMAC over `{dlv, url_index}`), so the redirect needs no DB lookup; the URL list is stored with the template version.
+
+As built (Milestone G, #119, `Ket.Growth.Links`): `tracked_links` rows have an `lnk_` id and a slug unique across the install (7 random base62 characters, or a custom 3-64 `[A-Za-z0-9_-]`); `utm` keys source, medium, campaign, term, content, id; optional `expires_at`. Ops `links.get` and `links.update` added; archived or expired links answer 404. `$link_click` (and `$referral_click`) use the cookieless daily visitor id of `Ket.Compliance.Cookieless`. The per-recipient signed `/l/v1/c/<token>` links belong to the send pipeline (#116).
 
 ### 14.3 CRM sync (v1, R-28) and ad audience sync (later, OD-52)
 
@@ -2150,6 +2162,8 @@ Ket.Messaging.Sync                CRM / audience sync engine; Sync.Destination b
 Ket.Messaging.Jobs.{Step, Node, BroadcastPlan, BroadcastChunk, Deliver, AudienceSync, OfferSweep}
 KetWeb.Edge.RedirectController    /r, /l
 KetWeb.PreferencesController      /p/v1 (Ket-hosted preference center, one-click unsubscribe; OD-51)
+
+As built (Milestone G, #119): offers, referrals and links are the `Ket.Growth` context (`Ket.Growth.{Offers, Referrals, Links, DSRStore}`, `Ket.Growth.Jobs.ReferralConversions`), not `Ket.Messaging.{Offers, Referrals, Links}`: none of it depends on the send pipeline, and journeys reach it through Ops and events. No `OfferSweep` job (User Store TTL). The redirects are `KetWeb.Edge.Redirect`; the reports are `Ket.Query.Attribution` and `Ket.Insights.Attribution`. DSR store `app:referrals` covers codes and conversions.
 ```
 
 Dependencies added (v1): `nimble_parsec` (KEX), `solid` (Liquid), `mjml` (NIF), `swoosh` + `gen_smtp`, `tz` **[verify]**, `ex_json_schema` **[verify draft support]**; dashboard: `@xyflow/react` 12.x and `@dagrejs/dagre` (tidy up) **[verify versions]**; later: `pigeon` 2.x (mobile push, R-28) and a web-push library or in-house code.

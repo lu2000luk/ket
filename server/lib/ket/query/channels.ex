@@ -2,7 +2,8 @@ defmodule Ket.Query.Channels do
   @moduledoc """
   Channel classification (`$channel_type`, 02 §3.6): the default channel grouping computed at query time from
   the referring domain, `utm_source`, `utm_medium` and the paid click id, so a new list version reclassifies all
-  history without a backfill. The lists are version 1 (`version/0`).
+  history without a backfill. The lists are version 2 (`version/0`; R-28 added AI Assistant and moved Perplexity
+  there from the search list). The classification is not editable per project in v1.
 
   The rules follow the GA4 default channel group, in order (first match wins). `brand` is the first label of a
   source or domain after a `www.`/`m.`/`l.`/`lm.`/`mobile.`/`search.`/`out.` prefix (`l.facebook.com` and
@@ -18,17 +19,21 @@ defmodule Ket.Query.Channels do
     7. `Paid Other` - any other paid medium
     8. `Organic Shopping`, 9. `Organic Social` (also a social medium or an `fbclid`, which Facebook adds to every
        outbound link), 10. `Organic Video`, 11. `Organic Search` (also medium `organic`) - by brand
-    12. `Email` - email brand (`mail.google.com` is `mail`) or an email medium; 13. `Affiliate`; 14. `SMS`;
-       15. `Push` (medium ending in `push`, or containing `mobile` or `notification`)
-    16. `Referral` - any other referrer, or medium `referral`, `app` or `link`
-    17. `Unknown` - the rest (a source or medium without a referrer that matches nothing)
+    13. `Email` - email brand (`mail.google.com` is `mail`) or an email medium; 14. `Affiliate`; 15. `SMS`;
+       16. `Push` (medium ending in `push`, or containing `mobile` or `notification`)
+    17. `Referral` - any other referrer, or medium `referral`, `app` or `link`
+    18. `Unknown` - the rest (a source or medium without a referrer that matches nothing)
 
   The brand lists are constants of this module, written into SQL as literals (never user input).
   """
 
-  @version 1
+  @version 2
   @search ~w(google bing yahoo duckduckgo baidu yandex ecosia ask aol naver seznam qwant startpage brave kagi
-             perplexity sogou daum)
+             sogou daum)
+  # list version 2 (R-28): AI assistants by full domain; brands only where the first label is unambiguous
+  @ai_domains ~w(chatgpt.com chat.openai.com perplexity.ai gemini.google.com claude.ai copilot.microsoft.com
+                 deepseek.com meta.ai grok.com you.com phind.com)
+  @ai_brands ~w(chatgpt openai perplexity claude gemini copilot deepseek grok phind)
   @social ~w(facebook fb instagram ig twitter x t linkedin lnkd reddit pinterest tiktok snapchat tumblr quora vk
              weibo discord threads bsky mastodon telegram whatsapp kakao xing)
   @video ~w(youtube youtu vimeo twitch dailymotion wistia)
@@ -43,6 +48,7 @@ defmodule Ket.Query.Channels do
   # every word reaches SQL as a literal
   for w <-
         @search ++
+          @ai_brands ++
           @social ++
           @video ++
           @shopping ++
@@ -50,6 +56,11 @@ defmodule Ket.Query.Channels do
           @email_mediums ++
           @social_mediums ++ @display_mediums ++ @paid_search_ids ++ @paid_social_ids,
       do: true = Regex.match?(~r/\A[a-z0-9_-]+\z/, w)
+
+  for w <- @ai_domains, do: true = Regex.match?(~r/\A[a-z0-9.-]+\z/, w)
+
+  @doc "The AI Assistant domains (list version 2)."
+  def ai_domains, do: @ai_domains
 
   @doc "The version of the lists."
   def version, do: @version
@@ -70,6 +81,7 @@ defmodule Ket.Query.Channels do
       "Organic Shopping",
       "Organic Social",
       "Organic Video",
+      "AI Assistant",
       "Organic Search",
       "Email",
       "Affiliate",
@@ -103,6 +115,7 @@ defmodule Ket.Query.Channels do
       {"#{is.(@social)} OR has(#{arr(@social_mediums)}, #{m}) OR #{click} = 'fbclid'",
        "Organic Social"},
       {"#{is.(@video)} OR match(#{m}, 'video')", "Organic Video"},
+      {ai(ref, src, sb), "AI Assistant"},
       {"#{is.(@search)} OR #{m} = 'organic'", "Organic Search"},
       {"#{is.(@email)} OR has(#{arr(@email_mediums)}, #{m})", "Email"},
       {"#{m} = 'affiliate'", "Affiliate"},
@@ -124,6 +137,12 @@ defmodule Ket.Query.Channels do
   @doc "The channel of an `events` row (the `$channel_type` event property)."
   @spec event_sql() :: String.t()
   def event_sql, do: sql("referring_domain", "utm_source", "utm_medium", event_click_sql())
+
+  defp ai(ref, src, sb) do
+    domains = arr(@ai_domains)
+    host = &"has(#{domains}, replaceRegexpOne(lower(#{&1}), '^www[.]', ''))"
+    "#{host.(ref)} OR #{host.(src)} OR has(#{arr(@ai_brands)}, #{sb})"
+  end
 
   defp brand(x),
     do:

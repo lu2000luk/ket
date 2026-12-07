@@ -23,6 +23,7 @@ defmodule Ket.Query do
     exports: [
       Ast,
       Ast.Breakdown,
+      Attribution,
       Ast.DateRange,
       Ast.Filter,
       Ast.Series,

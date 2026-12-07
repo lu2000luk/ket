@@ -35,7 +35,10 @@ export function cleanUrl(href: string): string {
 
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
 
-/** 02 §3.6 first-touch user properties, sent with `set_once` on the first pageview. */
+/**
+ * 02 §3.6 first-touch user properties, sent with `set_once` on the first pageview; a referral share link's
+ * `ket_ref` (05 §14.1) becomes `$referred_by`.
+ */
 export function firstTouch(url: string, referrer: string): Record<string, string> {
   const out: Record<string, string> = {
     $initial_current_url: url,
@@ -53,6 +56,8 @@ export function firstTouch(url: string, referrer: string): Record<string, string
       const v = q.get(k);
       if (v) out[`$initial_${k}`] = v;
     }
+    const ref = q.get("ket_ref");
+    if (ref) out.$referred_by = ref.toUpperCase();
   } catch {
     // No query to read.
   }
