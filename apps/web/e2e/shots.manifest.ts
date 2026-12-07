@@ -25,6 +25,7 @@ import { REQUEST_SHOTS } from "./shots.requests";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
 import { shareShots } from "./shots.shares";
+import { UI_KIT_SHOTS } from "./shots.ui-kit";
 import { viewShots } from "./shots.views";
 import { WIDGET_SHOTS } from "./shots.widgets";
 
@@ -728,6 +729,7 @@ export const SHOTS: Shot[] = [
   ...INTEGRATION_SHOTS,
   ...ALERT_SHOTS,
   ...WIDGET_SHOTS,
+  ...UI_KIT_SHOTS,
   ...viewShots([...CRASH_SHOTS, ...FLAG_SHOTS]),
   ...shareShots,
   ...reportShots,
