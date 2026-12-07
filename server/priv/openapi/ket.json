@@ -33483,6 +33483,50 @@
             "type": "object",
             "x-struct": null,
             "x-validate": null
+          },
+          "sto": {
+            "additionalProperties": false,
+            "description": "broadcast send-time optimization signals: events and weights",
+            "properties": {
+              "events": {
+                "description": "replaces the list",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "event": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "weight": {
+                      "description": "> 0",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "required": [
+                    "event",
+                    "weight"
+                  ],
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "MessagingSettings",
@@ -46764,7 +46808,7 @@
     "/api/v1/environments/{env_id}/messaging-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the send pipeline's environment rules: frequency caps (per channel or * and category, max per rolling\nper_ms or calendar window), on_cap (drop: suppressed, defer: sent once the cap allows), quiet hours (channels,\nfrom/to in the user's $timezone or fallback_tz; deferred sends get 0-10 min jitter; email has none by default)\nand opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in), and the\npostal_address marketing emails print (CAN-SPAM).\n",
+        "description": "Reads the send pipeline's environment rules: frequency caps (per channel or * and category, max per rolling\nper_ms or calendar window), on_cap (drop: suppressed, defer: sent once the cap allows), quiet hours (channels,\nfrom/to in the user's $timezone or fallback_tz; deferred sends get 0-10 min jitter; email has none by default)\nand opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in), the\npostal_address marketing emails print (CAN-SPAM), and sto: the signal events and weights of broadcast\nsend-time optimization (default $message_opened 3, $message_clicked 3, $session_start 1).\n",
         "operationId": "messaging_settings.get",
         "parameters": [
           {
@@ -46809,6 +46853,22 @@
                         "fallback_tz": null,
                         "from": "21:00",
                         "to": "08:00"
+                      },
+                      "sto": {
+                        "events": [
+                          {
+                            "event": "$message_opened",
+                            "weight": 3
+                          },
+                          {
+                            "event": "$message_clicked",
+                            "weight": 3
+                          },
+                          {
+                            "event": "$session_start",
+                            "weight": 1
+                          }
+                        ]
                       }
                     }
                   }
@@ -46858,7 +46918,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the send pipeline's environment rules (omitted fields are kept; caps replaces the whole list, at most\n20; quiet_hours and preference_center fields merge). Caps and quiet hours apply to marketing sends only;\ntransactional and operational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules\napply to the next send decision. preference_center brands the hosted preference and unsubscribe pages.\n",
+        "description": "Changes the send pipeline's environment rules (omitted fields are kept; caps replaces the whole list, at most\n20; quiet_hours and preference_center fields merge). Caps and quiet hours apply to marketing sends only;\ntransactional and operational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules\napply to the next send decision. preference_center brands the hosted preference and unsubscribe pages.\nsto.events (1-20 {event, weight}, replaced whole) sets the signals broadcast send-time optimization counts.\n",
         "operationId": "messaging_settings.update",
         "parameters": [
           {
@@ -47025,6 +47085,50 @@
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "sto": {
+                    "additionalProperties": false,
+                    "description": "broadcast send-time optimization signals: events and weights",
+                    "properties": {
+                      "events": {
+                        "description": "replaces the list",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "event": {
+                              "maxLength": 200,
+                              "minLength": 1,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "weight": {
+                              "description": "> 0",
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "number",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "event",
+                            "weight"
+                          ],
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 20,
+                        "minItems": 1,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "type": "object",
@@ -47060,6 +47164,22 @@
                         "fallback_tz": "Europe/Rome",
                         "from": "21:00",
                         "to": "08:00"
+                      },
+                      "sto": {
+                        "events": [
+                          {
+                            "event": "$message_opened",
+                            "weight": 3
+                          },
+                          {
+                            "event": "$message_clicked",
+                            "weight": 3
+                          },
+                          {
+                            "event": "$session_start",
+                            "weight": 1
+                          }
+                        ]
                       }
                     }
                   }
