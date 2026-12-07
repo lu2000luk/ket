@@ -16,7 +16,7 @@ defmodule Ket.Ingest.Enrich do
       `automation`), `bot_policy: drop` drops it (`bot_dropped`). A server key's socket peer is the customer
       backend, so it is never bot-classified by IP;
     * URL parsing (§3.6): `host`, `pathname`, `utm_*` from `$current_url` (an explicit `$host`/`$pathname`/`utm_*`
-      property wins), click ids into `properties.$gclid` etc., `referring_domain` from `$referrer`;
+      property wins), click ids and `utm_id` into `properties.$gclid` etc., `referring_domain` from `$referrer`;
     * promotion (step 7, §3.3): the context keys become columns and leave `properties`; `$user_agent` is dropped.
       `device_type` is lower-cased and checked against the project registry (01 §4.8): unknown values are kept,
       pattern violations stored as `other`, both with warning `unknown_registry_value`;
@@ -82,7 +82,8 @@ defmodule Ket.Ingest.Enrich do
   # read here, never stored as properties
   @stripped Map.keys(@promoted) ++ ~w($device_id $ip $user_agent $geoip_disable)
   @utm ~w(utm_source utm_medium utm_campaign utm_content utm_term)a
-  @click_ids ~w(gclid gbraid wbraid fbclid msclkid ttclid li_fat_id twclid)
+  # utm_id: the ad campaign id `ad_spend.report` maps spend by (22 §10.2)
+  @click_ids ~w(gclid gbraid wbraid fbclid msclkid ttclid li_fat_id twclid utm_id)
   @ua_fields [:browser, :browser_version, :os, :os_version, :device_type]
   @geo_fields [:country_code, :region, :city]
   # an ISO 3166-1 alpha-2 country the app or a server SDK states (kept in `properties`)
