@@ -54,6 +54,7 @@ defmodule Ket.Messaging do
       Ket.Shard,
       Ket.Tenancy,
       Ket.Types.JSON,
+      Ket.UiKit,
       Ket.UserKV,
       Ket.Users,
       Ket.Vault,

@@ -546,6 +546,14 @@ defmodule Ket.Scripts.Runtime do
     {cap - Enum.sum(used), cap}
   end
 
+  @doc "Ready processes of `pool` on this node (0 when the runtime is not running here)."
+  @spec ready(atom()) :: non_neg_integer()
+  def ready(pool) do
+    if :ets.whereis(@procs) == :undefined,
+      do: 0,
+      else: length(:ets.select(@procs, [{{{pool, :_}, :_, :_, :_, :ready, :_}, [], [true]}]))
+  end
+
   @doc "Quarantined version keys with the time (Unix ms) they were quarantined."
   @spec quarantined() :: [{String.t(), integer()}]
   def quarantined, do: :ets.tab2list(@quarantine)

@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     ".": { "types": "./index.d.ts", "default": "./runtime.js" },
-    "./runtime": { "types": "./index.d.ts", "default": "./runtime.js" }
+    "./runtime": { "types": "./index.d.ts", "default": "./runtime.js" },
+    "./email": { "types": "./email.d.ts", "default": "./email.js" }
   }
 }

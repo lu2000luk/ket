@@ -18,6 +18,10 @@ defmodule Ket.Messaging.Broadcasts do
       run and the user, and plan and chunk jobs are unique per page, so a retried or re-run job enrolls nobody
       twice.
 
+  A run whose send nodes use a `per_message` React email (19 §10) is throttled to the sandbox pool's render
+  capacity (`Ket.Messaging.Templates.ReactEmail.capacity/0`): chunks are scheduled one page per `1000 / rate`
+  seconds, and the run records its `rate` and `render: "per_message"` so the ETA shows the throttled time.
+
   Entry rules are not evaluated per recipient: consent, topics, "unsubscribe from all", suppressions, caps and
   quiet hours are the send pipeline's (05 §11.3). The member source is a seam for tests
   (`config :ket, Ket.Messaging.Broadcasts, members: fn env_id, cohort_id, after -> {:ok, %{members, next}} end`);
@@ -30,6 +34,8 @@ defmodule Ket.Messaging.Broadcasts do
   alias Ket.Messaging.{Enrollment, Journey, Journeys, JourneyVersion}
   alias Ket.Messaging.Jobs.{BroadcastChunk, BroadcastPlan, Step}
   alias Ket.Messaging.Journeys.Engine
+  alias Ket.Messaging.Templates
+  alias Ket.Messaging.Templates.ReactEmail
 
   @page 1_000
   @pages_per_plan 50
@@ -227,13 +233,49 @@ defmodule Ket.Messaging.Broadcasts do
     }
   end
 
-  defp eta(%{"planned" => n}) when is_integer(n), do: eta_seconds(n)
+  defp eta(%{"planned" => n} = run) when is_integer(n), do: eta_seconds(n, run["rate"])
   defp eta(_), do: nil
 
-  @doc "Seconds to enroll and step `n` recipients at the engine's rate on this install's database."
-  @spec eta_seconds(non_neg_integer() | nil) :: non_neg_integer() | nil
-  def eta_seconds(nil), do: nil
-  def eta_seconds(n), do: ceil(n / Map.get(@rate, Repo.dialect(), @rate.postgres))
+  @doc """
+  Seconds to enroll and step `n` recipients at `rate` per second (default: the engine's rate on this install's
+  database).
+  """
+  @spec eta_seconds(non_neg_integer() | nil, pos_integer() | nil) :: non_neg_integer() | nil
+  def eta_seconds(n, rate \\ nil)
+  def eta_seconds(nil, _rate), do: nil
+  def eta_seconds(n, rate) when is_integer(rate) and rate > 0, do: ceil(n / rate)
+  def eta_seconds(n, _rate), do: ceil(n / engine_rate())
+
+  defp engine_rate, do: Map.get(@rate, Repo.dialect(), @rate.postgres)
+
+  @doc """
+  Recipients per second a run of compiled version `compiled` takes in env `env_id`: the engine's rate, capped by the
+  sandbox pool's render capacity when a send node uses a `per_message` React email. `{rate, per_message?}`.
+  """
+  @spec rate(String.t(), map()) :: {pos_integer(), boolean()}
+  def rate(env_id, compiled) do
+    if per_message?(env_id, compiled),
+      do: {min(engine_rate(), ReactEmail.capacity()), true},
+      else: {engine_rate(), false}
+  end
+
+  defp per_message?(env_id, compiled) do
+    env = Ket.Tenancy.get_environment(env_id)
+
+    (compiled["nodes"] || %{})
+    |> Map.values()
+    |> Enum.any?(&per_message_send?(env, &1))
+  end
+
+  defp per_message_send?(env, %{"type" => "send", "template_id" => id} = n)
+       when is_binary(id) and env != nil do
+    case Templates.for_send(env, id, n["template_version"]) do
+      {:ok, _t, v} -> ReactEmail.per_message?(v.compiled)
+      _ -> false
+    end
+  end
+
+  defp per_message_send?(_env, _node), do: false
 
   # --- runs -------------------------------------------------------------------------------------------------------
 
@@ -332,7 +374,22 @@ defmodule Ket.Messaging.Broadcasts do
          true <- active?(j, run),
          %JourneyVersion{} = v <- Repo.get_by(JourneyVersion, journey_id: jid, version: ver),
          coh when is_binary(coh) <- get_in(v.compiled, ["trigger", "cohort"]) do
-      st = %{j: j, run: run, ver: ver, cohort: coh, page: args["page"] || 0}
+      {rate, per?} = rate(j.env_id, v.compiled)
+      # a throttled run spaces its chunks: one page of recipients per `page / rate` seconds
+      gap = if per?, do: ceil(@page / rate), else: 0
+
+      extra = if per?, do: %{"rate" => rate, "render" => "per_message"}, else: %{}
+
+      st = %{
+        j: j,
+        run: run,
+        ver: ver,
+        cohort: coh,
+        page: args["page"] || 0,
+        gap: gap,
+        extra: extra
+      }
+
       pages(st, args["after"], args["planned"] || 0, @pages_per_plan)
     else
       _ -> :ok
@@ -372,7 +429,9 @@ defmodule Ket.Messaging.Broadcasts do
 
     st2 = %{st | page: st.page + 1}
 
-    case {Oban.insert(BroadcastChunk.new(args)), page[:next]} do
+    job = BroadcastChunk.new(args, if(st.gap > 0, do: [schedule_in: st.page * st.gap], else: []))
+
+    case {Oban.insert(job), page[:next]} do
       {{:ok, _}, nil} -> done(st2, planned + length(ids))
       {{:ok, _}, next} -> pages(st2, next, planned + length(ids), left - 1)
       _ -> {:error, "the broadcast chunk could not be queued"}
@@ -398,7 +457,7 @@ defmodule Ket.Messaging.Broadcasts do
       from(x in Journey,
         where: x.id == ^st.j.id and x.run_seq == ^st.run and x.cancelled_run < ^st.run
       ),
-      set: [last_run: Map.merge(st.j.last_run || %{}, changes)]
+      set: [last_run: (st.j.last_run || %{}) |> Map.merge(st.extra) |> Map.merge(changes)]
     )
   end
 

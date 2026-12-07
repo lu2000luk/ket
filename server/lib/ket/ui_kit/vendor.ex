@@ -24,7 +24,7 @@ defmodule Ket.UiKit.Vendor do
   alias Ket.UiKit.VendorPackage
 
   @kit_dir Path.expand("../../../priv/ui_kit/ket-ui-kit", __DIR__)
-  @kit_names ["package.json", "runtime.js", "index.d.ts"]
+  @kit_names ["package.json", "runtime.js", "index.d.ts", "email.js", "email.d.ts"]
   for f <- @kit_names, do: @external_resource(Path.join(@kit_dir, f))
   @kit_files Map.new(@kit_names, &{&1, File.read!(Path.join(@kit_dir, &1))})
   @kit_sha :crypto.hash(:sha256, :erlang.term_to_binary(Enum.sort(@kit_files)))
