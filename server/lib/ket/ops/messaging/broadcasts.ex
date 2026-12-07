@@ -37,6 +37,13 @@ defmodule Ket.Ops.Messaging.BroadcastView do
           nullable: true,
           description: "the audience: coh_ id or key"
         },
+        audience: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description:
+            "the broadcast block's audience (include, match, exclude, where, limit, sample_seed)"
+        },
         at: %Schema{type: :string, format: :"date-time", nullable: true, description: "first run"},
         recurrence: %Schema{
           type: :string,
@@ -64,6 +71,7 @@ defmodule Ket.Ops.Messaging.BroadcastView do
         kind: "broadcast",
         draft: draft_example(),
         cohort: "coh_01h455vb4pex5vsknk084sn02q",
+        audience: nil,
         at: "2026-12-10T09:00:00Z",
         recurrence: nil,
         next_run_at: "2026-12-10T09:00:00.000000Z",
@@ -105,6 +113,20 @@ defmodule Ket.Ops.Messaging.BroadcastsCreate do
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
         description: %Schema{type: :string, maxLength: 2000},
         cohort: %Schema{type: :string, description: "the audience: coh_ id or cohort key"},
+        audience: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description:
+            "instead of cohort: include parts ({cohort}, {list: aul_}, {filter: [rules]}), match any|all, " <>
+              "exclude parts, where (KEX per recipient), limit, sample_seed"
+        },
+        broadcast: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description:
+            "a full broadcast block (audience, channels, delivery, variants, ab, holdout, schedule, goal): one " <>
+              "send_broadcast node sends it"
+        },
         template: %Schema{type: :string, description: "tpl_ id or template key"},
         channel: Schemas.channel(),
         topic: %Schema{
@@ -129,8 +151,10 @@ defmodule Ket.Ops.Messaging.BroadcastsCreate do
     description: """
     Creates a broadcast (a journey of kind broadcast that sends to a cohort's members at a time, once or on a
     recurrence) as a draft. The shortcut takes cohort and template (channel default email, optional topic,
-    connection, locale) and builds one send node; draft instead takes a full journey graph whose trigger is
-    {type: broadcast, cohort} for follow-ups, waits or branches. Nothing is sent before broadcasts.schedule. Edit it
+    connection, locale) and builds one send node; audience (cohorts, lists, property filters, exclusions,
+    sampling) instead of cohort, or a full broadcast block (channels, variants, A/B, holdout), builds one
+    send_broadcast node; draft instead takes a full journey graph whose trigger is {type: broadcast} for
+    follow-ups, waits or branches. Nothing is sent before broadcasts.schedule. Edit it
     like any journey (journeys.update_draft, journeys.test).
     """,
     permission: "messaging:write",
@@ -165,7 +189,14 @@ defmodule Ket.Ops.Messaging.BroadcastsCreate do
 
   @impl true
   def run(_actor, input, opts) do
-    attrs = input |> Ket.Op.params() |> Map.put(:draft, V.plain(input.draft))
+    attrs =
+      input
+      |> Ket.Op.params()
+      |> Map.merge(%{
+        draft: V.plain(input.draft),
+        audience: Schemas.plain(input.audience),
+        broadcast: Schemas.plain(input.broadcast)
+      })
 
     with :ok <- shortcut_ok(attrs),
          {:ok, j} <- Broadcasts.create(opts[:target], attrs),
@@ -173,12 +204,18 @@ defmodule Ket.Ops.Messaging.BroadcastsCreate do
   end
 
   defp shortcut_ok(%{draft: d}) when is_map(d), do: :ok
+  defp shortcut_ok(%{broadcast: b}) when is_map(b), do: :ok
+  defp shortcut_ok(%{audience: a, template: t}) when is_map(a) and is_binary(t), do: :ok
   defp shortcut_ok(%{cohort: c, template: t}) when is_binary(c) and is_binary(t), do: :ok
 
   defp shortcut_ok(_),
     do:
       {:error,
-       Ket.Error.new(:invalid_input, "pass cohort and template, or draft", %{field: "cohort"})}
+       Ket.Error.new(
+         :invalid_input,
+         "pass cohort (or audience) and template, broadcast, or draft",
+         %{field: "cohort"}
+       )}
 end
 
 defmodule Ket.Ops.Messaging.BroadcastsSchedule do
