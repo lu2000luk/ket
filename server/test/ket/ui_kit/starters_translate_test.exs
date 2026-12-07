@@ -49,7 +49,9 @@ defmodule Ket.UiKit.StartersTranslateTest do
     end
 
     test "ui_kit.starters lists them, by kind and without files", c do
-      assert {:ok, %{starters: all}} = Ops.run("ui_kit.starters", c.admin, %{project_id: c.project})
+      assert {:ok, %{starters: all}} =
+               Ops.run("ui_kit.starters", c.admin, %{project_id: c.project})
+
       assert length(all) == 35
 
       assert {:ok, %{starters: banners}} =
@@ -112,15 +114,23 @@ defmodule Ket.UiKit.StartersTranslateTest do
       }
     end
 
-    defp check(motion), do: Manifest.check("consent_banner", "ui/consent_banner/b", banner(motion), @ctx)
+    defp check(motion),
+      do: Manifest.check("consent_banner", "ui/consent_banner/b", banner(motion), @ctx)
 
     test "presets, tuned easings and springs pass; anything else fails" do
       assert {:ok, _, _} = check(%{"enter" => "spring-subtle"})
 
       assert {:ok, _, _} =
                check(%{
-                 "enter" => %{"preset" => "slide", "duration" => 240, "easing" => "cubic-bezier(.2, .8, .2, 1)"},
-                 "exit" => %{"preset" => "fade", "spring" => %{"stiffness" => 300, "damping" => 20, "mass" => 1}},
+                 "enter" => %{
+                   "preset" => "slide",
+                   "duration" => 240,
+                   "easing" => "cubic-bezier(.2, .8, .2, 1)"
+                 },
+                 "exit" => %{
+                   "preset" => "fade",
+                   "spring" => %{"stiffness" => 300, "damping" => 20, "mass" => 1}
+                 },
                  "list" => %{"preset" => "fade", "stagger" => 40}
                })
 
@@ -144,13 +154,17 @@ defmodule Ket.UiKit.StartersTranslateTest do
       plural = "{n, plural, one {# cookie} other {# cookies}}"
       assert Placeholders.mismatch(plural, "{n, plural, one {# Cookie} other {# Cookies}}") == nil
       assert Placeholders.mismatch(plural, "{n, plural, other {# Cookies}}") =~ "n:one"
+
       assert Placeholders.mismatch(plural, "{n, plural, one {# Cookie} other {# Cookies}") ==
                "unbalanced braces"
 
-      assert Placeholders.mismatch("{{ user.name }} has %s items", "%s Artikel für {{user.name}}") == nil
+      assert Placeholders.mismatch("{{ user.name }} has %s items", "%s Artikel für {{user.name}}") ==
+               nil
+
       assert Placeholders.mismatch("Save %{count}", "Speichern") =~ "%{count}"
       assert Placeholders.mismatch("{d, date, short}", "{d, date, long}") == nil
       assert Placeholders.mismatch("no braces", "keine") == nil
+
       assert {:ok, ["g:female", "g:other", "{g,select}", "{name}"]} =
                Placeholders.tokens("{g, select, female {{name}} other {they}}")
     end
@@ -167,7 +181,8 @@ defmodule Ket.UiKit.StartersTranslateTest do
     end
 
     defp translate(c, input, chat, actor \\ nil),
-      do: Ops.run("ui_kit.translate", actor || c.admin, Map.put(input, :env_id, c.env), chat: chat)
+      do:
+        Ops.run("ui_kit.translate", actor || c.admin, Map.put(input, :env_id, c.env), chat: chat)
 
     test "drafts the missing keys of unsaved strings; placeholder changes are rejected", c do
       answer =
@@ -218,7 +233,10 @@ defmodule Ket.UiKit.StartersTranslateTest do
 
     test "reads strings/<locale>.json of the item at a ref; nothing missing makes no call", c do
       files = [
-        %{path: "ui/in_app/hi/ui.json", content: ~s({"title": "Hi", "locales": {"default": "en"}})},
+        %{
+          path: "ui/in_app/hi/ui.json",
+          content: ~s({"title": "Hi", "locales": {"default": "en"}})
+        },
         %{
           path: "ui/in_app/hi/index.tsx",
           content:
@@ -244,11 +262,18 @@ defmodule Ket.UiKit.StartersTranslateTest do
                )
 
       assert_received {:chat, _, _, body, _}
-      assert body["response_format"]["json_schema"]["schema"]["properties"]["translations"]["required"] ==
+
+      assert body["response_format"]["json_schema"]["schema"]["properties"]["translations"][
+               "required"
+             ] ==
                ["more"]
 
       assert {:ok, %{translations: %{}, cost_micros: 0}} =
-               translate(c, %{item: "ui/in_app/hi", locale: "fr", ref: "main", keys: []}, chat("{}"))
+               translate(
+                 c,
+                 %{item: "ui/in_app/hi", locale: "fr", ref: "main", keys: []},
+                 chat("{}")
+               )
 
       refute_received {:chat, _, _, _, _}
     end
@@ -262,8 +287,13 @@ defmodule Ket.UiKit.StartersTranslateTest do
       assert {:error, %{code: :upstream_error}} =
                translate(c, %{item: "ui/x/y", locale: "de", strings: s}, chat("sorry"))
 
-      assert {:ok, %{translations: %{}, rejected: [%{key: "a", reason: "missing from the answer"}]}} =
-               translate(c, %{item: "ui/x/y", locale: "de", strings: s}, chat(~s({"translations": {}})))
+      assert {:ok,
+              %{translations: %{}, rejected: [%{key: "a", reason: "missing from the answer"}]}} =
+               translate(
+                 c,
+                 %{item: "ui/x/y", locale: "de", strings: s},
+                 chat(~s({"translations": {}}))
+               )
 
       assert {:error, %{code: :forbidden}} =
                translate(c, %{item: "ui/x/y", locale: "de", strings: s}, chat("{}"), c.viewer)

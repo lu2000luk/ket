@@ -272,7 +272,9 @@ defmodule Ket.UiKit.Compile do
     else
       if input.store, do: store(input.project_id, build["blobs"])
       out = Map.delete(build, "blobs")
-      {:ok, if(input.inline, do: Map.put(out, "inline", inline(build["blobs"])), else: out), diags}
+
+      {:ok, if(input.inline, do: Map.put(out, "inline", inline(build["blobs"])), else: out),
+       diags}
     end
   end
 

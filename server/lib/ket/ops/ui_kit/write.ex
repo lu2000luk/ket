@@ -379,7 +379,8 @@ defmodule Ket.Ops.UiKit.Create do
         starter: %Schema{
           type: :string,
           maxLength: 100,
-          description: "start from this ui_kit.starters id (`<kind>/<design>`) instead of the scaffold"
+          description:
+            "start from this ui_kit.starters id (`<kind>/<design>`) instead of the scaffold"
         },
         message: View.message(),
         files: %Schema{
@@ -489,9 +490,13 @@ defmodule Ket.Ops.UiKit.Create do
 
       _ ->
         {:error,
-         Error.new(:invalid_input, "#{id} is not a #{input.kind} starter (see ui_kit.starters)", %{
-           field: "starter"
-         })}
+         Error.new(
+           :invalid_input,
+           "#{id} is not a #{input.kind} starter (see ui_kit.starters)",
+           %{
+             field: "starter"
+           }
+         )}
     end
   end
 

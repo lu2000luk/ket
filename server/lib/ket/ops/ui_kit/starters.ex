@@ -381,7 +381,10 @@ defmodule Ket.Ops.UiKit.Starters do
           items: %Schema{
             type: :object,
             properties: %{
-              id: %Schema{type: :string, description: "`<kind>/<design>`, ui_kit.create's starter"},
+              id: %Schema{
+                type: :string,
+                description: "`<kind>/<design>`, ui_kit.create's starter"
+              },
               kind: %Schema{type: :string},
               design: %Schema{
                 type: :string,

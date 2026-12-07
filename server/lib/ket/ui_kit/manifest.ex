@@ -196,7 +196,10 @@ defmodule Ket.UiKit.Manifest do
       m["props_schema"] == nil or is_map(m["props_schema"]),
       "props_schema must be an object"
     )
-    |> bad_unless(motion?(m["motion"]), "motion must map enter/exit to preset names or {preset, duration, easing, spring, stagger}")
+    |> bad_unless(
+      motion?(m["motion"]),
+      "motion must map enter/exit to preset names or {preset, duration, easing, spring, stagger}"
+    )
     |> bad_unless(
       locales_field?(m["locales"]),
       "locales must be {default: <locale>, rtl: [<locale>]}"

@@ -10,6 +10,7 @@ defmodule Ket.UiKit.CompileTest do
   @moduletag :esbuild
 
   alias Ket.Ops
+  alias Ket.Ops.UiKit.StarterFiles
   alias Ket.Test.{ConnectorsFixture, FakeEsm, UiVendor}
   alias Ket.UiKit.{Compile, Item, Manifest, Source, Tailwind, Vendor, Version}
 
@@ -563,8 +564,9 @@ defmodule Ket.UiKit.CompileTest do
     end
 
     test "every starter compiles", c do
-      for s <- Ket.Ops.UiKit.StarterFiles.all() do
-        assert {:ok, %{"entry" => _}, _} = compile(c, s.kind, "ui/#{s.kind}/s", s.files, store: false),
+      for s <- StarterFiles.all() do
+        assert {:ok, %{"entry" => _}, _} =
+                 compile(c, s.kind, "ui/#{s.kind}/s", s.files, store: false),
                "#{s.id} does not compile"
       end
     end
@@ -576,11 +578,11 @@ defmodule Ket.UiKit.CompileTest do
   @golden %{
     banner: %{
       "css" => "1e13050f092b948b821827504ffdc957336a0f5ed8dcad1a4fe0dcff2e132faa.css",
-      "entry" => "6d7041c1e3d74fe7117913efa2a7d072f9ced6bd8244f2bed092c6662a7fcd5e.js"
+      "entry" => "3f307043ac9ee71415a9dd669c0cc56181d5882c8eea8bf3d0c4009e94c10d48.js"
     },
-    html: %{"entry" => "1b6b840a1e2f3c26c656c7d189b44b15969609faa1b1274cfebfc1c3c6f229a7.js"},
-    react: %{"entry" => "7a6761650489e354b4432fbe6cfab9a487f879d7712d725d96e2d87cce4977d0.js"},
-    kit: %{"entry" => "b4f301b7c250771b611adf18b82ccc09315d178d91c0b2182787673ef48623ae.js"}
+    html: %{"entry" => "19b97065bb28d0a54f1fedb0722255557e2ba04cb75a340c94e831da99c07e58.js"},
+    react: %{"entry" => "e3e81ba522734cd96c9944dccf4c078f52dc14e191db423cea4195a02fc88a3e.js"},
+    kit: %{"entry" => "803df558e724ca7d26732de2a71916ece375a9797565679d2ca5b7a5afba2ebb.js"}
   }
   defp golden(key), do: @golden[key]
 end

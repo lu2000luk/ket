@@ -226,7 +226,10 @@ defmodule Ket.Ops.UiKit.Translate do
           item: "ui/consent_banner/soft",
           locale: "de",
           strings: %{
-            source: %{"accept" => "Accept all", "count" => "{n, plural, one {# cookie} other {# cookies}}"},
+            source: %{
+              "accept" => "Accept all",
+              "count" => "{n, plural, one {# cookie} other {# cookies}}"
+            },
             target: %{}
           }
         },
@@ -293,7 +296,9 @@ defmodule Ket.Ops.UiKit.Translate do
   defp locale_ok(l, field) do
     if is_binary(l) and Regex.match?(@locale, l),
       do: :ok,
-      else: {:error, Error.new(:invalid_input, "#{field} must be a locale like de or pt-BR", %{field: field})}
+      else:
+        {:error,
+         Error.new(:invalid_input, "#{field} must be a locale like de or pt-BR", %{field: field})}
   end
 
   # {source locale, source strings, target strings}: the editor's unsaved strings, else the item's files at ref
@@ -322,8 +327,11 @@ defmodule Ket.Ops.UiKit.Translate do
 
   defp path(pid, ref) do
     case Ket.UiKit.get(pid, ref) do
-      {:ok, i} -> {:ok, i.path}
-      {:error, _} = e -> if String.starts_with?(ref, "uik_"), do: e, else: {:ok, String.trim(ref, "/")}
+      {:ok, i} ->
+        {:ok, i.path}
+
+      {:error, _} = e ->
+        if String.starts_with?(ref, "uik_"), do: e, else: {:ok, String.trim(ref, "/")}
     end
   end
 
@@ -358,10 +366,12 @@ defmodule Ket.Ops.UiKit.Translate do
 
     cond do
       map_size(picked) > @max_keys ->
-        {:error, Error.new(:invalid_input, "at most #{@max_keys} keys per call", %{field: "keys"})}
+        {:error,
+         Error.new(:invalid_input, "at most #{@max_keys} keys per call", %{field: "keys"})}
 
       picked |> Map.values() |> Enum.map(&byte_size/1) |> Enum.sum() > @max_text ->
-        {:error, Error.new(:invalid_input, "the strings are over 32 KB; pass fewer keys", %{field: "keys"})}
+        {:error,
+         Error.new(:invalid_input, "the strings are over 32 KB; pass fewer keys", %{field: "keys"})}
 
       true ->
         {:ok, picked}
@@ -423,12 +433,18 @@ defmodule Ket.Ops.UiKit.Translate do
 
       _ ->
         {:error,
-         Error.new(:upstream_error, "the model's translations are not valid: not a translations object")}
+         Error.new(
+           :upstream_error,
+           "the model's translations are not valid: not a translations object"
+         )}
     end
   end
 
   defp text(c) when is_binary(c), do: c
-  defp text(parts) when is_list(parts), do: Enum.map_join(parts, "", &((is_map(&1) && &1["text"]) || ""))
+
+  defp text(parts) when is_list(parts),
+    do: Enum.map_join(parts, "", &((is_map(&1) && &1["text"]) || ""))
+
   defp text(_), do: ""
 
   # {checked drafts, [%{key, reason}]}
