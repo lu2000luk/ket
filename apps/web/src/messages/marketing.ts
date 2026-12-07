@@ -257,7 +257,7 @@ export const marketingEn = {
   "mk.dismissible": "Can be dismissed",
   "mk.custom_content": "Content (JSON)",
   "mk.targeting": "Targeting",
-  "mk.audience_hint": "A KEX condition over the user; empty shows it to everyone.",
+  "mk.audience_hint": "A KEX condition over the user.",
   "mk.starts_at": "Starts",
   "mk.ends_at": "Ends",
   "mk.frequency": "Frequency",

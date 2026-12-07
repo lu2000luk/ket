@@ -195,6 +195,7 @@ function InAppPage() {
       ) : (
         <DataGrid
           id="mk-in-app"
+          lines={2}
           label={t("mk.in_app")}
           columns={columns}
           rows={rows}

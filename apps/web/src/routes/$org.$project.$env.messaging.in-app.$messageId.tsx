@@ -188,7 +188,7 @@ function MessagePage() {
           )
         }
       />
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_30rem]">
         <div className="flex min-w-0 flex-col gap-6">
           <Section title={t("mk.message")}>
             <F label={t("mk.kind")}>
@@ -349,7 +349,7 @@ function MessagePage() {
             </F>
           </Section>
         </div>
-        <div className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4 lg:self-start">
+        <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-4 xl:self-start">
           <InAppPreview kind={draft.kind} spec={spec} messageKey={m.key} />
         </div>
       </div>

@@ -296,6 +296,19 @@ const PREVIEW_HTML = `<div style="max-width:560px;margin:0 auto;font-family:syst
 <p><a href="#" style="display:inline-block;background:#18181b;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Open your dashboard</a></p>
 <p style="font-size:12px;color:#71717a">Acme Inc, 1 Main St, Springfield · <a href="#">Unsubscribe</a></p></div>`;
 const templateOps = {
+  "members.list": {
+    members: [
+      {
+        id: "mem_1",
+        email: "ada@example.com",
+        name: "Ada Lovelace",
+        role: "owner",
+        grants: [],
+        disabled: false,
+      },
+    ],
+    next: null,
+  },
   "templates.list": { templates: TEMPLATES, next: null },
   "templates.get": (i: Record<string, unknown>) =>
     TEMPLATES.find((x) => x.key === i.key) ?? TEMPLATES[0],
@@ -1143,7 +1156,9 @@ export const MARKETING_SHOTS: Shot[] = [
   s("channels", "/messaging/channels", channelOps),
   s("channels-connect", "/messaging/channels", channelOps, { click: "Connect channel" }),
   s("templates", "/messaging/templates", templateOps),
-  s("template-editor", "/messaging/templates/welcome", templateOps, { waitFor: "Welcome, Ada!" }),
+  s("template-editor", "/messaging/templates/welcome", templateOps, {
+    waitFor: "Welcome to Acme, Ada",
+  }),
   s("template-repo", "/messaging/templates/receipt", templateOps),
   s("template-versions", "/messaging/templates/welcome?tab=versions", templateOps),
   s("broadcasts", "/messaging/broadcasts", broadcastOps),
@@ -1168,7 +1183,7 @@ export const MARKETING_SHOTS: Shot[] = [
   s("crm-sync", "/messaging/crm/asy_lapsed", crmOps),
   s("preferences", "/messaging/preferences", prefOps),
   s("offers", "/offers", offerOps),
-  s("offer", "/offers/ofr_winback", offerOps),
+  s("offer", "/offers/ofr_winback", offerOps, { waitFor: "journey" }),
   s("attribution", "/attribution?goal=subscription_started", attributionOps),
   s("campaigns", "/attribution/campaigns?goal=subscription_started", attributionOps),
   s("landing-pages", "/attribution/landing-pages", attributionOps),

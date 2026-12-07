@@ -88,7 +88,10 @@ function formFields(p: Provider, stored?: Connection): FieldSpec[] {
     .map((f) =>
       f.kind === "secret" && stored?.secrets_set.includes(f.name)
         ? { ...f, required: false, placeholder: t("mk.secret_stored") }
-        : f,
+        : // a new connection has nothing stored to keep
+          f.kind === "secret" && !stored
+          ? { ...f, placeholder: "" }
+          : f,
     );
   return [{ name: "name", label: t("mk.name"), kind: "text", required: true }, ...fields];
 }

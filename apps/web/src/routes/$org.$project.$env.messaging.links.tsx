@@ -182,6 +182,7 @@ function Links({
       ) : (
         <DataGrid
           id="mk-links"
+          lines={2}
           label={t("mk.short_links")}
           columns={columns}
           rows={rows}
@@ -351,7 +352,9 @@ function LinkSheet({ link, onClose }: { link: TrackedLink | null; onClose: () =>
   );
 }
 
-const since = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+// day-rounded so the query key stays stable across renders
+const since = (days: number) =>
+  new Date((Math.floor(Date.now() / 86_400_000) - days) * 86_400_000).toISOString();
 
 function LinkStatsView({ link }: { link: TrackedLink }) {
   const { env } = useScope();
@@ -494,6 +497,7 @@ function Programs({
       ) : (
         <DataGrid
           id="mk-programs"
+          lines={2}
           label={t("mk.referral_programs")}
           columns={columns}
           rows={rows}

@@ -197,6 +197,7 @@ function Syncs({
       ) : (
         <DataGrid
           id="mk-syncs"
+          lines={2}
           label={t("mk.syncs")}
           columns={columns}
           rows={rows}

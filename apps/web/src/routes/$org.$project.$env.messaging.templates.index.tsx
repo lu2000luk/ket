@@ -181,6 +181,7 @@ function TemplatesPage() {
       ) : (
         <DataGrid
           id="mk-templates"
+          lines={2}
           label={t("mk.templates")}
           columns={columns}
           rows={rows}

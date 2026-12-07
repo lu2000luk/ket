@@ -36,7 +36,8 @@ export const Route = createFileRoute("/$org/$project/$env/offers/$offerId")({
   component: OfferPage,
 });
 
-const since = () => new Date(Date.now() - 30 * 86_400_000).toISOString();
+// day-rounded so the query key stays stable across renders
+const since = () => new Date((Math.floor(Date.now() / 86_400_000) - 30) * 86_400_000).toISOString();
 const MICROS = 1_000_000;
 
 function OfferPage() {

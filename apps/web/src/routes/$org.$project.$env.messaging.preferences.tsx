@@ -124,6 +124,7 @@ function Topics() {
       ) : (
         <DataGrid
           id="mk-topics"
+          lines={2}
           label={t("mk.topics")}
           columns={columns}
           rows={q.data?.pages.flatMap((p) => p.topics)}
@@ -335,7 +336,7 @@ function Caps({ caps, disabled }: { caps: Cap[]; disabled: boolean }) {
     JSON.stringify(rows.map(({ per, ...c }) => ({ ...c, per_ms: parseDuration(per) }))) !==
     JSON.stringify(caps.map((c) => ({ ...c, per_ms: c.per_ms ?? null })));
   return (
-    <div className="flex flex-col gap-3 p-5">
+    <div className="flex flex-col gap-3">
       {rows.length === 0 && <p className="text-body text-muted-foreground">{t("mk.no_caps")}</p>}
       {rows.map((r, i) => (
         <div key={capKey(r, i)} className="flex flex-wrap items-center gap-2">

@@ -158,7 +158,7 @@ function Deliveries({ filters }: { filters: Omit<Search, "tab"> }) {
       hideable: true,
       cell: (d) =>
         d.reason ? (
-          <span className="truncate font-mono text-meta">{d.reason}</span>
+          <span className="block max-w-56 truncate font-mono text-meta">{d.reason}</span>
         ) : (
           <span className="text-muted-foreground">—</span>
         ),
@@ -175,6 +175,7 @@ function Deliveries({ filters }: { filters: Omit<Search, "tab"> }) {
     <>
       <DataGrid
         id="mk-deliveries"
+        lines={2}
         label={t("mk.deliveries")}
         columns={columns}
         rows={rows}

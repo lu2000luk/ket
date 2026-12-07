@@ -201,6 +201,7 @@ function BroadcastsPage() {
       ) : (
         <DataGrid
           id="mk-broadcasts"
+          lines={2}
           label={t("mk.broadcasts")}
           columns={columns}
           rows={rows}

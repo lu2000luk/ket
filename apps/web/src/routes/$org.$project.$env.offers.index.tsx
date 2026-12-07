@@ -51,7 +51,8 @@ export const Route = createFileRoute("/$org/$project/$env/offers/")({
   component: OffersPage,
 });
 
-const since = () => new Date(Date.now() - 30 * 86_400_000).toISOString();
+// day-rounded so the query key stays stable across renders
+const since = () => new Date((Math.floor(Date.now() / 86_400_000) - 30) * 86_400_000).toISOString();
 
 /** An offer's limits as one line: "up to 30% · 7d · 1 per user". */
 function limits(o: Offer): string {
@@ -189,6 +190,7 @@ function OffersPage() {
       ) : (
         <DataGrid
           id="mk-offers"
+          lines={2}
           label={t("mk.offers")}
           columns={columns}
           rows={rows}

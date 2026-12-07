@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono, SearchTabs } from "@/components/detail";
+import { useMembers } from "@/components/feedback/parts";
 import { F, label, useScope } from "@/components/marketing/shared";
 import {
   type PreviewAs,
@@ -32,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { MenuItem } from "@/components/ui/menu";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
+import { memberName } from "@/lib/feedback";
 import { t } from "@/lib/i18n";
 import {
   CATEGORIES,
@@ -266,7 +268,8 @@ function Versions({
   template: Template;
   onLoad: (v: TemplateVersion) => void;
 }) {
-  const { project } = useScope();
+  const { org, project } = useScope();
+  const members = useMembers(org.id);
   const [opening, setOpening] = useState<number | null>(null);
   const q = useOpPages<{ versions: Omit<TemplateVersion, "content">[]; next: string | null }>(
     "templates.versions",
@@ -327,7 +330,7 @@ function Versions({
       id: "by",
       header: t("mk.by"),
       hideable: true,
-      cell: (r) => <Mono copy={false}>{r.created_by}</Mono>,
+      cell: (r) => memberName(members.get(r.created_by), r.created_by),
     },
     {
       id: "at",

@@ -117,6 +117,7 @@ function CampaignsPage() {
       ) : (
         <DataGrid
           id="mk-campaigns"
+          lines={2}
           label={t("mk.campaigns")}
           columns={columns}
           rows={q.data?.rows}

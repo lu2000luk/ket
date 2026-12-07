@@ -82,7 +82,9 @@ export function NewDestinationDialog({ onClose }: { onClose: () => void }) {
           dialog
           fields={[
             { name: "name", label: t("mk.name"), kind: "text", required: true },
-            ...providerFields(schema, fieldLabel),
+            ...providerFields(schema, fieldLabel).map((f) =>
+              f.kind === "secret" ? { ...f, placeholder: "" } : f,
+            ),
           ]}
           value={{ name }}
           pending={create.isPending}
