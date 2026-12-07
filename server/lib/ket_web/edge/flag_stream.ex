@@ -16,7 +16,11 @@ defmodule KetWeb.Edge.FlagStream do
     filling are `Ket.Flags.Snapshot.evaluate_all/3`'s (an sk is trusted), with the edge's `request` and `geo` facts
     taken at connect. A verified stream follows its user's `uflag:<env_id>:<usr_id>` topic (`$flags.` overrides,
     `$offer.` writes, 05 §8) and re-evaluates on it. `exposures` in the body is accepted and ignored (streams record
-    none). `ping` as above.
+    none). With `"include": ["messages"]` the stream also carries in-app message eligibility (05 §11.6): after
+    `values`, one `message` event (`Ket.Messaging.InApp.wire/4` plus `"eligible": true`) per eligible message, and on
+    later changes (the env's messages, the user's `$iam.`/`$inbox` keys, flags) a `message` event for each message
+    that became eligible or changed (`version`) and `{"id", "eligible": false}` for each that no longer is.
+    `ping` as above.
   - Each connect takes one token of the flag bucket (`KetWeb.Edge.Flags.rate/3`), as an evaluation does.
   - Both open with a 2 KB padding comment (for proxies that buffer `text/event-stream`). Each heartbeat checks the
     key again, and the user token when it verified at connect; a failure sends `event: error` (`{"code","message"}`,
@@ -30,6 +34,7 @@ defmodule KetWeb.Edge.FlagStream do
   alias Ket.{Error, ID, Keys, UserKV}
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.{Snapshot, StreamHub}
+  alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
   alias KetWeb.Edge.{ComputedSubscriptions, Flags}
   alias KetWeb.Plugs.ClientIP
@@ -64,7 +69,9 @@ defmodule KetWeb.Edge.FlagStream do
         client_only: client_only,
         values: %{},
         request: Flags.facts(conn),
-        usr: if(verified, do: usr(a, user))
+        usr: if(verified, do: usr(a, user)),
+        # in-app messages (05 §11.6): nil when not asked, else the served `{id => version}`
+        messages: if("messages" in List.wrap(body["include"]), do: %{})
       }
 
       stream(conn, %{auth: a, last: nil, client: client})
@@ -131,6 +138,7 @@ defmodule KetWeb.Edge.FlagStream do
          {:ok, _} <- Snapshot.payload(s.auth.env_id),
          :ok <- StreamHub.admit(s.auth.env_id, ip_key(conn, s.auth)) do
       follow(s)
+      follow_messages(s)
 
       case update(s) do
         {:ok, s, events} ->
@@ -153,6 +161,14 @@ defmodule KetWeb.Edge.FlagStream do
   end
 
   defp follow(_s), do: :ok
+
+  defp follow_messages(%{auth: a, client: %{messages: %{}}}) do
+    topic = InApp.topic(a.env_id)
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, topic)
+    Process.put(:ket_flag_iam, topic)
+  end
+
+  defp follow_messages(_s), do: :ok
 
   defp open(conn, s, events) do
     conn =
@@ -214,12 +230,42 @@ defmodule KetWeb.Edge.FlagStream do
 
       s2 = %{s | last: version, client: %{c | values: values}}
 
-      cond do
-        s.last == nil -> {:ok, s2, [event("values", nil, %{version: version, flags: values})]}
-        changed == %{} -> {:ok, s2, []}
-        true -> {:ok, s2, [event("changed", nil, %{version: version, flags: changed})]}
-      end
+      flag_events =
+        cond do
+          s.last == nil -> [event("values", nil, %{version: version, flags: values})]
+          changed == %{} -> []
+          true -> [event("changed", nil, %{version: version, flags: changed})]
+        end
+
+      {s2, message_events} = messages(s2, opts)
+      {:ok, s2, flag_events ++ message_events}
     end
+  end
+
+  defp messages(%{client: %{messages: nil}} = s, _opts), do: {s, []}
+
+  defp messages(%{client: c} = s, opts) do
+    %{messages: wire} =
+      InApp.for_request(s.auth.env_id, c.ctx,
+        include: ["messages"],
+        trusted: opts[:trusted],
+        user_token: opts[:user_token],
+        request: c.request
+      )
+
+    now = Map.new(wire, &{&1["id"], &1["version"]})
+
+    shown =
+      for m <- wire,
+          c.messages[m["id"]] != m["version"],
+          do: event("message", nil, Map.put(m, "eligible", true))
+
+    gone =
+      for id <- Map.keys(c.messages),
+          not Map.has_key?(now, id),
+          do: event("message", nil, %{"id" => id, "eligible" => false})
+
+    {%{s | client: %{c | messages: now}}, shown ++ gone}
   end
 
   defp put(%{last: v} = s, %{version: v}), do: {:ok, s, []}
@@ -233,6 +279,9 @@ defmodule KetWeb.Edge.FlagStream do
         refresh(conn, s)
 
       {:uflag_changed, env, _usr} when env == s.auth.env_id and s.client != nil ->
+        refresh(conn, s)
+
+      {:iam_changed, env} when env == s.auth.env_id and s.client != nil ->
         refresh(conn, s)
 
       :ket_flag_ping ->
@@ -302,9 +351,11 @@ defmodule KetWeb.Edge.FlagStream do
   defp cleanup do
     StreamHub.release()
 
-    case Process.delete(:ket_flag_uflag) do
-      nil -> :ok
-      topic -> Phoenix.PubSub.unsubscribe(Ket.PubSub, topic)
+    for k <- [:ket_flag_uflag, :ket_flag_iam] do
+      case Process.delete(k) do
+        nil -> :ok
+        topic -> Phoenix.PubSub.unsubscribe(Ket.PubSub, topic)
+      end
     end
 
     case Process.delete(:ket_flag_ping) do
@@ -319,6 +370,7 @@ defmodule KetWeb.Edge.FlagStream do
     receive do
       {:flags_changed, _, _} -> flush()
       {:uflag_changed, _, _} -> flush()
+      {:iam_changed, _} -> flush()
       :ket_flag_ping -> flush()
     after
       0 -> :ok

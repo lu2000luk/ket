@@ -256,6 +256,8 @@ export interface KetOptions {
     /** Options of every survey `ket.surveys.show()` renders. */
     widget?: SurveyOptions;
   };
+  /** In-app messages (05 §11.6), rendered by the lazy `@ket/js/in-app` chunk. */
+  messages?: KetMessagesOptions;
   /**
    * `forgetMe()` (06 §5.3.2): ask your backend to file the erasure request (`dsr.create` needs a
    * `ket_sk_`); called before the local wipe.
@@ -281,6 +283,72 @@ export interface KetSurveys {
   show(survey?: SurveyDef | null, o?: SurveyOptions): Promise<boolean>;
   /** Removes the survey on screen. */
   close(): void;
+}
+
+/** What an in-app message's SDK trigger listens for; `where` is KIR over `ctx`, `device` and `app` (05 §11.6). */
+export interface InAppTrigger {
+  event?: string;
+  screen?: string;
+  /** A path glob (`*` matches any run of characters), checked on each page view. */
+  url?: string;
+  flag?: string;
+  variant?: string;
+  manual?: boolean;
+  where?: unknown;
+  regex?: Record<string, string>;
+}
+
+/** An in-app message as Ket serves it (05 §11.6, §19). */
+export interface InAppMessage {
+  id: string;
+  key: string;
+  version: number;
+  kind: "banner" | "modal" | "slide_in" | "tooltip" | "fullscreen" | "survey" | "custom";
+  /** Kind "custom": the app's own JSON. */
+  content: Record<string, unknown>;
+  /** Kind "survey": the srv_ to show with the shared survey renderer (`surveyDef` is its definition). */
+  survey?: string;
+  surveyDef?: SurveyDef;
+  priority: number;
+  delayMs?: number;
+  trigger?: InAppTrigger;
+  /** The `variants_flag` variant whose content was served. */
+  variant?: string;
+  /** Inbox entries: when it was put there and whether it was shown since. */
+  inbox?: { at: number; read: boolean };
+}
+
+export interface KetMessagesOptions {
+  /** Load the in-app chunk at init and show messages as their triggers fire (else on first `ket.messages` use). */
+  auto?: boolean;
+  /** Default "auto" (follows `prefers-color-scheme`); a message's `content.theme` wins. */
+  colorScheme?: "light" | "dark" | "auto";
+  /** Where message hosts go (default `document.body`). */
+  container?: HTMLElement;
+  /** CSS variables set on each message host (`--ket-iam-accent`, `--ket-iam-bg`, ...). */
+  theme?: Record<string, string>;
+  /** Options of the survey widget for kind "survey". */
+  survey?: SurveyOptions;
+}
+
+/** `ket.messages` (05 §19): in-app messages and the inbox. */
+export interface KetMessagesClient {
+  /** Called before Ket renders; return false to render it yourself (kind "custom" always comes here). */
+  onMessage(cb: (m: InAppMessage) => boolean | void): () => void;
+  /** Shows the eligible message `key` now (trigger `{"manual": true}`, or any eligible one); true when shown. */
+  show(key: string): Promise<boolean>;
+  /** Shows a message you hold (e.g. an inbox entry) with Ket's renderer; true when shown. */
+  open(m: InAppMessage): Promise<boolean>;
+  /** The `$inbox` list filled by journey `in_app` nodes, newest first. */
+  inbox(): Promise<InAppMessage[]>;
+  /** The messages eligible now (the SDK still checks each trigger). */
+  eligible(): Promise<InAppMessage[]>;
+  /** Asks Ket again which messages are eligible (identity changes do this by themselves). */
+  refresh(): Promise<void>;
+  /** For self-rendered messages: report the impression, a click (button index) and a dismissal. */
+  shown(id: string): void;
+  clicked(id: string, button?: number): void;
+  dismissed(id: string): void;
 }
 
 /** The crash report dialog: the widget pre-linked to a crash. */
@@ -443,6 +511,8 @@ export interface Ket {
   readonly feedback: KetFeedback;
   /** In-app surveys: `check` which survey the user may see, `show` it (06 §3.5). */
   readonly surveys: KetSurveys;
+  /** In-app messages (05 §11.6): triggers, Ket's renderer (lazy chunk) and the inbox. */
+  readonly messages: KetMessagesClient;
   /** The crash report dialog (06 §3.1): the widget in crash mode, linked to `crashId` (default the last crash). */
   showReportDialog(o?: ReportDialogOptions): Promise<void>;
 }

@@ -4927,6 +4927,41 @@ export interface Schemas {
       user_id?: string;
     }>;
   };
+  InAppEvaluateOutput: {
+    inbox?: Array<{ [key: string]: unknown }>;
+    messages?: Array<{ [key: string]: unknown }>;
+  };
+  InAppInboxAddOutput: {
+    /** unix ms */
+    at?: number;
+    /** unix ms */
+    expires_at?: number;
+    key?: string;
+    user_id?: string;
+  };
+  InAppInboxGetOutput: {
+    inbox?: Array<{ [key: string]: unknown }>;
+    user_id?: string;
+  };
+  InAppListOutput: {
+    messages?: Array<Schemas["InAppMessage"]>;
+    /** pass as `after` for the next page; null on the last page */
+    next?: string | null;
+  };
+  InAppMessage: {
+    created_at?: string;
+    ends_at?: string | null;
+    env_id?: string;
+    /** `iam_` id */
+    id?: string;
+    key?: string;
+    kind?: "banner" | "modal" | "slide_in" | "tooltip" | "fullscreen" | "survey" | "custom";
+    spec?: { [key: string]: unknown };
+    starts_at?: string | null;
+    status?: "draft" | "live" | "paused" | "archived";
+    updated_at?: string;
+    version?: number;
+  };
   IncomingWebhook: {
     /** client addresses allowed to call it (CIDRs); null: any */
     allowed_cidrs?: Array<string> | null;
@@ -15658,6 +15693,127 @@ export interface Ops {
     };
     output: Schemas["GroupsUsersOutput"]; page: "users";
   };
+  /** Archive an in-app message */
+  "in_app.archive": {
+    input: {
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** key or `iam_` id */
+      key: string;
+    };
+    output: Schemas["InAppMessage"];
+  };
+  /** Create an in-app message */
+  "in_app.create": {
+    input: {
+      ends_at?: string | null;
+      /** Environment id (`env_...`) */
+      env_id: string;
+      key: string;
+      kind: "banner" | "modal" | "slide_in" | "tooltip" | "fullscreen" | "survey" | "custom";
+      /** 05 §11.6 spec */
+      spec: { [key: string]: unknown };
+      starts_at?: string | null;
+    };
+    output: Schemas["InAppMessage"];
+  };
+  /** Preview a user's in-app messages */
+  "in_app.evaluate": {
+    input: {
+      /** the flag evaluation context, e.g. {"user": {"appId": "u_1", "props": {"plan": "free"}}} */
+      context: { [key: string]: unknown };
+      /** Environment id (`env_...`) */
+      env_id: string;
+    };
+    output: Schemas["InAppEvaluateOutput"];
+  };
+  /** Read an in-app message */
+  "in_app.get": {
+    input: {
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** key or `iam_` id */
+      key: string;
+    };
+    output: Schemas["InAppMessage"];
+  };
+  /** Put a message in a user's inbox */
+  "in_app.inbox_add": {
+    input: {
+      /** your id of the user */
+      app_user_id?: string;
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** message key or `iam_` id */
+      key: string;
+      /** how long it stays (default 30 days) */
+      ttl_ms?: number;
+      /** `usr_` id (or pass app_user_id) */
+      user_id?: string;
+    };
+    output: Schemas["InAppInboxAddOutput"];
+  };
+  /** Read a user's inbox */
+  "in_app.inbox_get": {
+    input: {
+      /** your id of the user */
+      app_user_id?: string;
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** `usr_` id (or pass app_user_id) */
+      user_id?: string;
+    };
+    output: Schemas["InAppInboxGetOutput"];
+  };
+  /** List in-app messages */
+  "in_app.list": {
+    input: {
+      /** `next` of the previous page */
+      after?: string;
+      /** Environment id (`env_...`) */
+      env_id: string;
+      kind?: "banner" | "modal" | "slide_in" | "tooltip" | "fullscreen" | "survey" | "custom";
+      /** page size (default 50) */
+      limit?: number;
+      status?: "draft" | "live" | "paused" | "archived";
+    };
+    output: Schemas["InAppListOutput"]; page: "messages";
+  };
+  /** Pause an in-app message */
+  "in_app.pause": {
+    input: {
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** key or `iam_` id */
+      key: string;
+    };
+    output: Schemas["InAppMessage"];
+  };
+  /** Make an in-app message live */
+  "in_app.publish": {
+    input: {
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** key or `iam_` id */
+      key: string;
+    };
+    output: Schemas["InAppMessage"];
+  };
+  /** Change an in-app message */
+  "in_app.update": {
+    input: {
+      ends_at?: string | null;
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** key or `iam_` id */
+      key: string;
+      kind?: "banner" | "modal" | "slide_in" | "tooltip" | "fullscreen" | "survey" | "custom";
+      /** the whole new spec */
+      spec?: { [key: string]: unknown };
+      starts_at?: string | null;
+    };
+    output: Schemas["InAppMessage"];
+  };
   /** Create an incoming webhook endpoint */
   "incoming_webhooks.create": {
     input: {
@@ -21348,6 +21504,16 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "groups.property_definitions": {"method":"GET","path":"/api/v1/environments/{env_id}/group_types/{group_type}/properties","pathParams":["env_id","group_type"],"query":{},"body":false,"stream":false,"page":null,"permission":"users:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "groups.update_type": {"method":"PATCH","path":"/api/v1/projects/{project_id}/group_types/{group_type}","pathParams":["project_id","group_type"],"query":{},"body":true,"stream":false,"page":null,"permission":"users:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "groups.users": {"method":"GET","path":"/api/v1/environments/{env_id}/groups/{group_type}/{group_key}/users","pathParams":["env_id","group_type","group_key"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"users","permission":"users:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "in_app.archive": {"method":"POST","path":"/api/v1/environments/{env_id}/in_app/{key}/archive","pathParams":["env_id","key"],"query":{},"body":false,"stream":false,"page":null,"permission":"messaging:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "in_app.create": {"method":"POST","path":"/api/v1/environments/{env_id}/in_app","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"messaging:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "in_app.evaluate": {"method":"POST","path":"/api/v1/environments/{env_id}/in_app/evaluate","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"messaging:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "in_app.get": {"method":"GET","path":"/api/v1/environments/{env_id}/in_app/{key}","pathParams":["env_id","key"],"query":{},"body":false,"stream":false,"page":null,"permission":"messaging:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "in_app.inbox_add": {"method":"POST","path":"/api/v1/environments/{env_id}/in_app/{key}/inbox","pathParams":["env_id","key"],"query":{},"body":true,"stream":false,"page":null,"permission":"messaging:send","scope":"environment","risk":"write","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "in_app.inbox_get": {"method":"GET","path":"/api/v1/environments/{env_id}/inbox","pathParams":["env_id"],"query":{"app_user_id":"string","user_id":"string"},"body":false,"stream":false,"page":null,"permission":"messaging:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "in_app.list": {"method":"GET","path":"/api/v1/environments/{env_id}/in_app","pathParams":["env_id"],"query":{"after":"string","kind":"string","limit":"number","status":"string"},"body":false,"stream":false,"page":"messages","permission":"messaging:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "in_app.pause": {"method":"POST","path":"/api/v1/environments/{env_id}/in_app/{key}/pause","pathParams":["env_id","key"],"query":{},"body":false,"stream":false,"page":null,"permission":"messaging:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "in_app.publish": {"method":"POST","path":"/api/v1/environments/{env_id}/in_app/{key}/publish","pathParams":["env_id","key"],"query":{},"body":false,"stream":false,"page":null,"permission":"messaging:send","scope":"environment","risk":"write","confirm":"always","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "in_app.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/in_app/{key}","pathParams":["env_id","key"],"query":{},"body":true,"stream":false,"page":null,"permission":"messaging:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":true,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "incoming_webhooks.create": {"method":"POST","path":"/api/v1/environments/{env_id}/incoming-webhooks","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"pipelines:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":true,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "incoming_webhooks.delete": {"method":"DELETE","path":"/api/v1/environments/{env_id}/incoming-webhooks/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"pipelines:write","scope":"environment","risk":"destructive","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "incoming_webhooks.deliveries": {"method":"GET","path":"/api/v1/environments/{env_id}/incoming-webhooks/{id}/deliveries","pathParams":["env_id","id"],"query":{"limit":"number","status":"string"},"body":false,"stream":false,"page":null,"permission":"pipelines:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},

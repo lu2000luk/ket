@@ -31,7 +31,10 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
 # ingest's event hooks (03 §6.3): the scripts context, by config (it depends on ingest); stored-history counter
 # bootstrap from ClickHouse
-config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks
+config :ket, Ket.Ingest.FanOut,
+  event_hooks: Ket.Scripts.EventHooks,
+  observers: [Ket.Messaging.InApp]
+
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
 # a custom AI provider's conversion script must register both directions (04 §4.4)
 config :ket, Ket.Scripts.Deployments,
