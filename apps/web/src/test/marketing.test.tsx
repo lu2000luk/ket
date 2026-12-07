@@ -104,3 +104,33 @@ describe("deliveries", () => {
     });
   });
 });
+
+describe("ad spend", () => {
+  it("passes the URL's group_by, split, compare and test-account choice to ad_spend.report", async () => {
+    const a = api("ad-spend");
+    const { findAllByText } = renderRoute(
+      "/acme/app/production/attribution/spend?by=platform&split=campaign&compare=previous&tests=include&range=7d",
+      { api: a },
+    );
+    await findAllByText("brand-search-eu");
+    expect(calls(a, "ad_spend.report").at(-1)).toMatchObject({
+      group_by: "platform",
+      split_by: "campaign",
+      compare: "previous",
+      filter_test_accounts: false,
+      date_range: { from: "-7d" },
+    });
+  });
+
+  it("creates a map from a suggestion", async () => {
+    const a = api("ad-spend-mapping", {
+      "ad_campaign_maps.create": (i) => ({ id: "acm_new", ...i }),
+    });
+    const { findAllByRole, user } = renderRoute("/acme/app/production/attribution/spend/mapping", {
+      api: a,
+    });
+    await user.click((await findAllByRole("button", { name: "Create map" }))[0]);
+    await waitFor(() => expect(calls(a, "ad_campaign_maps.create")).toHaveLength(1));
+    expect(calls(a, "ad_campaign_maps.create")[0]).toMatchObject({ platform: "meta_ads" });
+  });
+});
