@@ -169,6 +169,10 @@ import { Route as OrgProjectEnvAiRequestsIndexRouteImport } from './routes/$org.
 import { Route as OrgProjectEnvAiRequestsRequestIdRouteImport } from './routes/$org.$project.$env.ai.requests.$requestId'
 import { Route as OrgProjectEnvAiSpendIndexRouteImport } from './routes/$org.$project.$env.ai.spend.index'
 import { Route as OrgProjectEnvAiSpendExploreRouteImport } from './routes/$org.$project.$env.ai.spend.explore'
+import { Route as OrgProjectEnvAttributionSpendIndexRouteImport } from './routes/$org.$project.$env.attribution.spend.index'
+import { Route as OrgProjectEnvAttributionSpendMappingRouteImport } from './routes/$org.$project.$env.attribution.spend.mapping'
+import { Route as OrgProjectEnvAttributionSpendSettingsRouteImport } from './routes/$org.$project.$env.attribution.spend.settings'
+import { Route as OrgProjectEnvAttributionSpendSourcesRouteImport } from './routes/$org.$project.$env.attribution.spend.sources'
 import { Route as OrgProjectEnvComplianceRequestsIndexRouteImport } from './routes/$org.$project.$env.compliance.requests.index'
 import { Route as OrgProjectEnvComplianceRequestsRequestIdRouteImport } from './routes/$org.$project.$env.compliance.requests.$requestId'
 import { Route as OrgProjectEnvEventsDefinitionsIndexRouteImport } from './routes/$org.$project.$env.events.definitions.index'
@@ -1102,6 +1106,30 @@ const OrgProjectEnvAiSpendExploreRoute =
     path: '/ai/spend/explore',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvAttributionSpendIndexRoute =
+  OrgProjectEnvAttributionSpendIndexRouteImport.update({
+    id: '/attribution/spend/',
+    path: '/attribution/spend/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAttributionSpendMappingRoute =
+  OrgProjectEnvAttributionSpendMappingRouteImport.update({
+    id: '/attribution/spend/mapping',
+    path: '/attribution/spend/mapping',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAttributionSpendSettingsRoute =
+  OrgProjectEnvAttributionSpendSettingsRouteImport.update({
+    id: '/attribution/spend/settings',
+    path: '/attribution/spend/settings',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAttributionSpendSourcesRoute =
+  OrgProjectEnvAttributionSpendSourcesRouteImport.update({
+    id: '/attribution/spend/sources',
+    path: '/attribution/spend/sources',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvComplianceRequestsIndexRoute =
   OrgProjectEnvComplianceRequestsIndexRouteImport.update({
     id: '/compliance/requests/',
@@ -1485,6 +1513,9 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
   '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/ai/spend/explore': typeof OrgProjectEnvAiSpendExploreRoute
+  '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
+  '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
+  '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
@@ -1512,6 +1543,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/ai/prompts/': typeof OrgProjectEnvAiPromptsIndexRoute
   '/$org/$project/$env/ai/requests/': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/ai/spend/': typeof OrgProjectEnvAiSpendIndexRoute
+  '/$org/$project/$env/attribution/spend/': typeof OrgProjectEnvAttributionSpendIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -1677,6 +1709,9 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
   '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/ai/spend/explore': typeof OrgProjectEnvAiSpendExploreRoute
+  '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
+  '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
+  '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
@@ -1704,6 +1739,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/ai/prompts': typeof OrgProjectEnvAiPromptsIndexRoute
   '/$org/$project/$env/ai/requests': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/ai/spend': typeof OrgProjectEnvAiSpendIndexRoute
+  '/$org/$project/$env/attribution/spend': typeof OrgProjectEnvAttributionSpendIndexRoute
   '/$org/$project/$env/compliance/requests': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -1878,6 +1914,9 @@ export interface FileRoutesById {
   '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
   '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/ai/spend/explore': typeof OrgProjectEnvAiSpendExploreRoute
+  '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
+  '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
+  '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
@@ -1905,6 +1944,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/ai/prompts/': typeof OrgProjectEnvAiPromptsIndexRoute
   '/$org/$project/$env/ai/requests/': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/ai/spend/': typeof OrgProjectEnvAiSpendIndexRoute
+  '/$org/$project/$env/attribution/spend/': typeof OrgProjectEnvAttributionSpendIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -2080,6 +2120,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/$promptId'
     | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/ai/spend/explore'
+    | '/$org/$project/$env/attribution/spend/mapping'
+    | '/$org/$project/$env/attribution/spend/settings'
+    | '/$org/$project/$env/attribution/spend/sources'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
@@ -2107,6 +2150,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/'
     | '/$org/$project/$env/ai/requests/'
     | '/$org/$project/$env/ai/spend/'
+    | '/$org/$project/$env/attribution/spend/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/experiments/$experimentId/'
@@ -2272,6 +2316,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/$promptId'
     | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/ai/spend/explore'
+    | '/$org/$project/$env/attribution/spend/mapping'
+    | '/$org/$project/$env/attribution/spend/settings'
+    | '/$org/$project/$env/attribution/spend/sources'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
@@ -2299,6 +2346,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts'
     | '/$org/$project/$env/ai/requests'
     | '/$org/$project/$env/ai/spend'
+    | '/$org/$project/$env/attribution/spend'
     | '/$org/$project/$env/compliance/requests'
     | '/$org/$project/$env/events/definitions'
     | '/$org/$project/$env/experiments/$experimentId'
@@ -2472,6 +2520,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/$promptId'
     | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/ai/spend/explore'
+    | '/$org/$project/$env/attribution/spend/mapping'
+    | '/$org/$project/$env/attribution/spend/settings'
+    | '/$org/$project/$env/attribution/spend/sources'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
@@ -2499,6 +2550,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/'
     | '/$org/$project/$env/ai/requests/'
     | '/$org/$project/$env/ai/spend/'
+    | '/$org/$project/$env/attribution/spend/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/experiments/$experimentId/'
@@ -3655,6 +3707,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvAiSpendExploreRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/attribution/spend/': {
+      id: '/$org/$project/$env/attribution/spend/'
+      path: '/attribution/spend'
+      fullPath: '/$org/$project/$env/attribution/spend/'
+      preLoaderRoute: typeof OrgProjectEnvAttributionSpendIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/attribution/spend/mapping': {
+      id: '/$org/$project/$env/attribution/spend/mapping'
+      path: '/attribution/spend/mapping'
+      fullPath: '/$org/$project/$env/attribution/spend/mapping'
+      preLoaderRoute: typeof OrgProjectEnvAttributionSpendMappingRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/attribution/spend/settings': {
+      id: '/$org/$project/$env/attribution/spend/settings'
+      path: '/attribution/spend/settings'
+      fullPath: '/$org/$project/$env/attribution/spend/settings'
+      preLoaderRoute: typeof OrgProjectEnvAttributionSpendSettingsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/attribution/spend/sources': {
+      id: '/$org/$project/$env/attribution/spend/sources'
+      path: '/attribution/spend/sources'
+      fullPath: '/$org/$project/$env/attribution/spend/sources'
+      preLoaderRoute: typeof OrgProjectEnvAttributionSpendSourcesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/compliance/requests/': {
       id: '/$org/$project/$env/compliance/requests/'
       path: '/compliance/requests'
@@ -4117,6 +4197,9 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAiPromptsPromptIdRoute: typeof OrgProjectEnvAiPromptsPromptIdRoute
   OrgProjectEnvAiRequestsRequestIdRoute: typeof OrgProjectEnvAiRequestsRequestIdRoute
   OrgProjectEnvAiSpendExploreRoute: typeof OrgProjectEnvAiSpendExploreRoute
+  OrgProjectEnvAttributionSpendMappingRoute: typeof OrgProjectEnvAttributionSpendMappingRoute
+  OrgProjectEnvAttributionSpendSettingsRoute: typeof OrgProjectEnvAttributionSpendSettingsRoute
+  OrgProjectEnvAttributionSpendSourcesRoute: typeof OrgProjectEnvAttributionSpendSourcesRoute
   OrgProjectEnvComplianceRequestsRequestIdRoute: typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   OrgProjectEnvEventsDefinitionsNameRoute: typeof OrgProjectEnvEventsDefinitionsNameRoute
   OrgProjectEnvGroupsGroupTypeGroupKeyRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
@@ -4133,6 +4216,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAiPromptsIndexRoute: typeof OrgProjectEnvAiPromptsIndexRoute
   OrgProjectEnvAiRequestsIndexRoute: typeof OrgProjectEnvAiRequestsIndexRoute
   OrgProjectEnvAiSpendIndexRoute: typeof OrgProjectEnvAiSpendIndexRoute
+  OrgProjectEnvAttributionSpendIndexRoute: typeof OrgProjectEnvAttributionSpendIndexRoute
   OrgProjectEnvComplianceRequestsIndexRoute: typeof OrgProjectEnvComplianceRequestsIndexRoute
   OrgProjectEnvEventsDefinitionsIndexRoute: typeof OrgProjectEnvEventsDefinitionsIndexRoute
   OrgProjectEnvIssuesIssueIdIndexRoute: typeof OrgProjectEnvIssuesIssueIdIndexRoute
@@ -4270,6 +4354,12 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvAiPromptsPromptIdRoute: OrgProjectEnvAiPromptsPromptIdRoute,
   OrgProjectEnvAiRequestsRequestIdRoute: OrgProjectEnvAiRequestsRequestIdRoute,
   OrgProjectEnvAiSpendExploreRoute: OrgProjectEnvAiSpendExploreRoute,
+  OrgProjectEnvAttributionSpendMappingRoute:
+    OrgProjectEnvAttributionSpendMappingRoute,
+  OrgProjectEnvAttributionSpendSettingsRoute:
+    OrgProjectEnvAttributionSpendSettingsRoute,
+  OrgProjectEnvAttributionSpendSourcesRoute:
+    OrgProjectEnvAttributionSpendSourcesRoute,
   OrgProjectEnvComplianceRequestsRequestIdRoute:
     OrgProjectEnvComplianceRequestsRequestIdRoute,
   OrgProjectEnvEventsDefinitionsNameRoute:
@@ -4295,6 +4385,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvAiPromptsIndexRoute: OrgProjectEnvAiPromptsIndexRoute,
   OrgProjectEnvAiRequestsIndexRoute: OrgProjectEnvAiRequestsIndexRoute,
   OrgProjectEnvAiSpendIndexRoute: OrgProjectEnvAiSpendIndexRoute,
+  OrgProjectEnvAttributionSpendIndexRoute:
+    OrgProjectEnvAttributionSpendIndexRoute,
   OrgProjectEnvComplianceRequestsIndexRoute:
     OrgProjectEnvComplianceRequestsIndexRoute,
   OrgProjectEnvEventsDefinitionsIndexRoute:

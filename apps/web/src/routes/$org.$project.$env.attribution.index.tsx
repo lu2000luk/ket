@@ -87,7 +87,7 @@ function AttributionPage() {
     <Page>
       <PageHeader
         title={t("mk.attribution")}
-        tabs={attributionTabs(base)}
+        tabs={attributionTabs(base, can(project, "ad_spend:read"))}
         description={
           r
             ? t("mk.attr_totals", {

@@ -87,7 +87,10 @@ function LandingPagesPage() {
   ];
   return (
     <Page>
-      <PageHeader title={t("mk.attribution")} tabs={attributionTabs(base)} />
+      <PageHeader
+        title={t("mk.attribution")}
+        tabs={attributionTabs(base, can(project, "ad_spend:read"))}
+      />
       <AttrControls search={search} model="none" />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />

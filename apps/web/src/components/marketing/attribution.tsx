@@ -44,11 +44,13 @@ export function reportInput(s: AttrSearch, timezone: string) {
   };
 }
 
-export function attributionTabs(base: string): PageTab[] {
+/** `spend`: the viewer reads ad spend (the Ad spend tab, 22 §10). */
+export function attributionTabs(base: string, spend = false): PageTab[] {
   return [
     { label: t("mk.attribution"), href: `${base}/attribution`, exact: true },
     { label: t("mk.campaigns"), href: `${base}/attribution/campaigns` },
     { label: t("mk.landing_pages"), href: `${base}/attribution/landing-pages` },
+    ...(spend ? [{ label: t("mk.ad_spend"), href: `${base}/attribution/spend` }] : []),
   ];
 }
 

@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Megaphone } from "lucide-react";
 import { fmtRatio } from "@/components/charts/format";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { roas } from "@/components/marketing/ad-spend";
 import {
   AttrControls,
   attributionTabs,
@@ -33,6 +34,10 @@ interface Row {
   converting_sessions: number;
   conversion_rate: number | null;
   revenue: number;
+  /** with ad spend for the campaign (22 §10.4): on its first row */
+  spend?: number;
+  cost_per_conversion?: number | null;
+  roas?: number | null;
 }
 
 const pct = (v: number | null) => (v == null ? "—" : fmtRatio(v));
@@ -107,10 +112,41 @@ function CampaignsPage() {
           },
         ] as Column<Row>[])
       : []),
+    ...(q.data?.rows.some((r) => r.spend != null)
+      ? ([
+          {
+            id: "spend",
+            header: t("mk.kpi_spend"),
+            numeric: true,
+            cell: (r) => (r.spend == null ? "—" : formatNumber(r.spend)),
+          },
+          ...(goal
+            ? [
+                {
+                  id: "cpa",
+                  header: t("mk.cost_per_conversion"),
+                  numeric: true,
+                  hideable: true,
+                  cell: (r: Row) =>
+                    r.cost_per_conversion == null ? "—" : formatNumber(r.cost_per_conversion),
+                },
+                {
+                  id: "roas",
+                  header: t("mk.kpi_roas"),
+                  numeric: true,
+                  cell: (r: Row) => roas(r.roas),
+                },
+              ]
+            : []),
+        ] as Column<Row>[])
+      : []),
   ];
   return (
     <Page>
-      <PageHeader title={t("mk.attribution")} tabs={attributionTabs(base)} />
+      <PageHeader
+        title={t("mk.attribution")}
+        tabs={attributionTabs(base, can(project, "ad_spend:read"))}
+      />
       <AttrControls search={search} model={goal ? "single" : "none"} />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
