@@ -203,7 +203,7 @@ defmodule Ket.UiKit.CompileTest do
 
       assert {:ok, build, []} = compile(c, "feedback_widget", "ui/feedback_widget/r", files)
       assert build["runtime"]["family"] == "react"
-      assert length(build["runtime"]["imports"]) == 3
+      assert length(build["runtime"]["imports"]) == 4
 
       {:ok, preact, _} = compile(c, "consent_banner", "ui/consent_banner/soft", banner_files())
 
@@ -547,11 +547,11 @@ defmodule Ket.UiKit.CompileTest do
   @golden %{
     banner: %{
       "css" => "1e13050f092b948b821827504ffdc957336a0f5ed8dcad1a4fe0dcff2e132faa.css",
-      "entry" => "f934c8df973adc262bac5131dbac09ba47b54e370a087d13d17af501ae8fab18.js"
+      "entry" => "6d7041c1e3d74fe7117913efa2a7d072f9ced6bd8244f2bed092c6662a7fcd5e.js"
     },
-    html: %{"entry" => "7875959b3525368c04c3e970f801c5579198589f694060b3f964a1ce52473e89.js"},
-    react: %{"entry" => "5e9211fd349da91bb6ba460025414063c51cc636332ae16e0994586cc8ae7642.js"},
-    kit: %{"entry" => "5bbbfa23d0b3341817d78f87e6696f2fcfc6298fa90ba50d4d11466aac590e7a.js"}
+    html: %{"entry" => "1b6b840a1e2f3c26c656c7d189b44b15969609faa1b1274cfebfc1c3c6f229a7.js"},
+    react: %{"entry" => "7a6761650489e354b4432fbe6cfab9a487f879d7712d725d96e2d87cce4977d0.js"},
+    kit: %{"entry" => "b4f301b7c250771b611adf18b82ccc09315d178d91c0b2182787673ef48623ae.js"}
   }
   defp golden(key), do: @golden[key]
 end

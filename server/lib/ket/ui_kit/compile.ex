@@ -38,7 +38,7 @@ defmodule Ket.UiKit.Compile do
   alias Ket.Scripts.Build
   alias Ket.UiKit.{Manifest, Tailwind, Vendor}
 
-  @version "1"
+  @version "2"
   @cmd_ms 10_000
   @queue_ms 120_000
   @slots Ket.UiKit.Compile.Slots
@@ -74,6 +74,27 @@ defmodule Ket.UiKit.Compile do
     "in_app" =>
       {:warning, ~r/\bdismiss\b/, "in_app_dismiss_missing", "the message never calls dismiss"}
   }
+  # `@ket/ui-kit/render` of each family: how the kit runtime's mountUi renders a component (19 §7.3)
+  @render %{
+    "preact" => """
+    import { h, render } from "preact";
+    export function mountComponent(C, el, props) {
+      render(h(C, props), el);
+      return { update(p) { render(h(C, p), el); }, unmount() { render(null, el); } };
+    }
+    """,
+    "react" => """
+    import { createElement } from "react";
+    import { createRoot } from "react-dom/client";
+    export function mountComponent(C, el, props) {
+      const root = createRoot(el);
+      root.render(createElement(C, props));
+      return { update(p) { root.render(createElement(C, p)); }, unmount() { root.unmount(); } };
+    }
+    """
+  }
+  # kinds the SDK loader mounts: their entry also exports the kit runtime's mountUi as `__ket_mount`
+  @shown ~w(survey consent_banner feedback_widget crash_dialog in_app)
   # diagnostics of the machine, not of the item: such results are not cached
   @transient ~w(ui_tool_missing ui_compile_timeout ui_internal ui_busy)
 
@@ -217,6 +238,7 @@ defmodule Ket.UiKit.Compile do
       family = family(input)
       assets = source_assets(input.files)
       {entry, gen} = entry(dir, input, assets)
+      entry = mount_entry(dir, entry, input)
       tc = Task.async(fn -> typecheck(dir, input, vendor, family) end)
 
       case build(dir, entry, input, vendor, family, assets) do
@@ -342,6 +364,26 @@ defmodule Ket.UiKit.Compile do
 
   defp entry(_dir, input, _assets),
     do: {nil, [diag(input.path, "error", "ui_entry_missing", "the item has no entry to compile")]}
+
+  # the entry of a shown kind re-exports the item and the kit runtime's mount (19 §7.3)
+  # a fixed name next to the item's files in the private compile dir
+  # sobelow_skip ["Traversal.FileModule"]
+  defp mount_entry(dir, "src/item/" <> rel, %{kind: kind}) when kind in @shown do
+    src = js("./" <> rel)
+
+    File.write!(
+      Path.join([dir, "src", "item", "__ket_entry.js"]),
+      "export * from #{src};
+export { default } from #{src};
+" <>
+        ~s|export { mountUi as __ket_mount } from "@ket/ui-kit/runtime";
+|
+    )
+
+    "src/item/__ket_entry.js"
+  end
+
+  defp mount_entry(_dir, entry, _input), do: entry
 
   @doc false
   # the generated module of a survey kit: one lazy chunk per input
@@ -582,7 +624,11 @@ defmodule Ket.UiKit.Compile do
       )
 
     try do
-      write_tree(Path.join([dir, "node_modules", "@ket", "ui-kit"]), Vendor.kit_files())
+      write_tree(
+        Path.join([dir, "node_modules", "@ket", "ui-kit"]),
+        Map.put(Vendor.kit_files(), "render.js", @render[family])
+      )
+
       kit = Path.join([dir, "node_modules", "@ket", "ui-kit", "runtime.js"])
       entries = Map.put(vendor.entries, "@ket/ui-kit/runtime", {kit, false})
 
