@@ -31,12 +31,14 @@ import { sharesEn } from "./shares";
 import { sqlAssistEn } from "./sql-assist";
 import { sqlChartEn } from "./sql-chart";
 import { timeHeatmapEn } from "./time-heatmap";
+import { uiKitEn } from "./ui-kit";
 import { viewsEn } from "./views";
 import { widgetsEn } from "./widgets";
 
 export const en = {
   ...otelEn,
   ...widgetsEn,
+  ...uiKitEn,
   ...backupsEn,
   ...timeHeatmapEn,
   ...exportUiEn,
