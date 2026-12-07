@@ -282,7 +282,7 @@ function Literal({
           disabled={disabled}
         >
           <SelectTrigger id={id} className="w-full">
-            <SelectValue placeholder={placeholder} />
+            <SelectValue placeholder={placeholder ?? t("journeys.choose")} />
           </SelectTrigger>
           <SelectPopup>
             {items.map((o) => (

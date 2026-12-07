@@ -26,6 +26,7 @@ export const journeysEn = {
   "journeys.bind": "Bind",
   "journeys.bind_off": "Literal",
   "journeys.binding_placeholder": "{{ user.props.plan }}",
+  "journeys.choose": "Choose…",
   "journeys.insert_variable": "Insert {path}",
   "journeys.variables": "Variables",
   "journeys.json_invalid": "Not valid JSON",

@@ -283,6 +283,9 @@ defmodule Ket.Messaging.Journeys.Engine do
            Repo.get_by(JourneyVersion, journey_id: e.journey_id, version: e.version),
          %Journey{} = j <- Repo.get(Journey, e.journey_id) do
       cond do
+        args["watchdog"] ->
+          watchdog(e, j, v, node)
+
         j.status == "archived" or j.deleted_at != nil ->
           finish(e, j, v, node, "exited", "archived")
 
@@ -294,6 +297,18 @@ defmodule Ket.Messaging.Journeys.Engine do
       end
     else
       _ -> :ok
+    end
+  end
+
+  # a durable node whose job never finished (discarded after a crash or a lost last attempt) takes the error route
+  defp watchdog(e, j, v, node_id) do
+    if e.waiting_for == "node:" <> node_id do
+      n = v.compiled["nodes"][node_id]
+      msg = "the node did not finish within its attempts"
+      result = CustomNodes.error(n, node_id, e, "node_timeout", msg, %{})
+      apply_result(e, j, v, node_id, n, result, %{at: now(), ms: 0})
+    else
+      :ok
     end
   end
 
@@ -487,8 +502,13 @@ defmodule Ket.Messaging.Journeys.Engine do
       "timeout_ms" => node["timeout_ms"]
     }
 
-    {[state: "waiting", waiting_for: "node:" <> node_id, next_at: nil],
-     {:node_job, args, node["max_attempts"] || 3}, "waiting", "ok", %{"input" => input}}
+    attempts = node["max_attempts"] || 3
+
+    deadline =
+      DateTime.add(now(), NodeJob.deadline_ms(attempts, node["timeout_ms"]), :millisecond)
+
+    {[state: "waiting", waiting_for: "node:" <> node_id, next_at: deadline],
+     {:node_job, args, attempts, deadline}, "waiting", "ok", %{"input" => input}}
   end
 
   defp finish(e, j, v, node_id, state, reason) do
@@ -534,9 +554,10 @@ defmodule Ket.Messaging.Journeys.Engine do
 
   defp next_job(_id, nil, _seq), do: :ok
 
-  defp next_job(_id, {:node_job, args, attempts}, _seq) do
+  # the node job plus a watchdog step at the deadline: a no-op once the node has moved the enrollment on
+  defp next_job(id, {:node_job, args, attempts, deadline}, seq) do
     case Oban.insert(NodeJob.new(args, max_attempts: attempts)) do
-      {:ok, _} -> :ok
+      {:ok, _} -> job(id, args["node"], seq, deadline, %{"watchdog" => true})
       {:error, _} -> {:error, Error.new(:unavailable, "the custom node job could not be queued")}
     end
   end

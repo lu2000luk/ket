@@ -313,7 +313,9 @@ defmodule Ket.Messaging.Journeys.CustomNodes do
     with :ok <- fits?(n, d) do
       props = get_in(d, ["input", "properties"]) || %{}
       settings = n["settings"] || %{}
-      data = if Enum.any?(Map.values(settings), &binding?/1), do: namespace(s)
+
+      data =
+        if Enum.any?(Map.values(settings), &binding?/1), do: namespace(s, flag_keys(settings))
 
       resolved =
         for {k, p} <- props,
@@ -394,8 +396,19 @@ defmodule Ket.Messaging.Journeys.CustomNodes do
     end
   end
 
+  @doc false
+  # the flag keys the bindings read (`flags.<key>`): only those are evaluated, as in a template
+  def flag_keys(settings) do
+    for v <- Map.values(settings),
+        binding?(v),
+        {:ok, _tpl, info} <- [Liquid.parse(v, :text)],
+        ["flags", k | _] <- info.vars,
+        uniq: true,
+        do: k
+  end
+
   # the template variable namespace (05 §11.5.2) of the enrollment, built by the script ctx builder
-  defp namespace(s) do
+  defp namespace(s, flags) do
     e = s.e
 
     Context.build(%{
@@ -406,6 +419,7 @@ defmodule Ket.Messaging.Journeys.CustomNodes do
       nodes: e.vars["nodes"] || %{},
       offer: e.vars["$offer"],
       journey: journey(s.j, e, s.node_id),
+      flags: flags,
       now: s.now
     })
   end
