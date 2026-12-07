@@ -51,6 +51,7 @@ defmodule Ket.Backups.Sources.AppDB do
   defp postgres(opts, fun) do
     repo = Ket.Repo.impl()
     conn = %Conn{kind: "postgres", repo: repo, pid: repo, dialect: :postgres}
+
     # the pool comes from start_link opts, which repo.config/0 does not see; the sandbox runs on Ownership
     sandbox? = Ecto.Adapter.lookup_meta(repo)[:opts][:pool] == DBConnection.Ownership
 

@@ -8,7 +8,7 @@ defmodule Ket.Messaging.TemplatesTest do
   import Plug.Test
 
   alias Ket.Messaging.{Deliveries, Delivery, Links, Send, Template, Templates}
-  alias Ket.Messaging.Templates.{Context, Liquid, MJML, RepoSource}
+  alias Ket.Messaging.Templates.{Compile, Context, Liquid, MJML, RepoSource}
   alias Ket.Ops
   alias Ket.Test.{ConnectorsFixture, FakeESP}
 
@@ -91,6 +91,36 @@ defmodule Ket.Messaging.TemplatesTest do
                "<i>&lt;b&gt;Ada &amp; Co&lt;/b&gt;</i>"
 
       assert render!("{{ user.props.name | upcase }}", :text, data) == "<B>ADA & CO</B>"
+
+      # a capture name reused by assign or for is escaped where printed
+      assert render!(
+               "{% capture x %}a{% endcapture %}{% assign x = user.props.name %}{{ x }}",
+               :html,
+               data
+             ) == "&lt;b&gt;Ada &amp; Co&lt;/b&gt;"
+
+      assert render!(
+               "{% capture x %}a{% endcapture %}{% for x in user.props.tags %}{{ x }}{% endfor %}",
+               :html,
+               %{"user" => %{"props" => %{"tags" => ["<i>"]}}}
+             ) == "&lt;i&gt;"
+    end
+
+    test "Slack and Discord text neutralizes mentions and links from end-user data" do
+      data = %{
+        "user" => %{"props" => %{"name" => "<!channel> <https://evil|Reset> @everyone & co"}}
+      }
+
+      assert render!("Hi {{ user.props.name }}", :slack, data) ==
+               "Hi &lt;!channel&gt; &lt;https://evil|Reset&gt; @everyone &amp; co"
+
+      assert render!("Hi {{ user.props.name }}", :discord, data) ==
+               "Hi <!channel> <https://evil|Reset> @​everyone & co"
+
+      assert {Compile.mode("slack", "text"), Compile.mode("discord", "text")} ==
+               {:slack, :discord}
+
+      assert Compile.mode("email", "text") == :text
     end
 
     test "JSON bodies escape strings, | json emits a value; headers lose CR/LF" do

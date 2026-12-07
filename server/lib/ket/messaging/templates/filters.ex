@@ -14,6 +14,7 @@ defmodule Ket.Messaging.Templates.Filters do
   @symbols %{"USD" => "$", "EUR" => "€", "GBP" => "£", "JPY" => "¥", "INR" => "₹", "KRW" => "₩"}
   @dot_comma ~w(de es it pt nl da id tr el ro hr sl sr)
   @space_comma ~w(fr ru pl cs sk sv nb no fi uk hu bg lt lv et)
+  @slack_entities %{"&" => "&amp;", "<" => "&lt;", ">" => "&gt;"}
 
   @doc "The `custom_filters` function for one render: `mode` picks the escaping, `opts` the locale, tz, now, channel."
   @spec fun(atom(), keyword()) :: (String.t(), list() -> {:ok, term()} | :error)
@@ -54,6 +55,12 @@ defmodule Ket.Messaging.Templates.Filters do
     json = v |> str() |> Jason.encode!()
     binary_part(json, 1, byte_size(json) - 2)
   end
+
+  # Slack control sequences (<!channel>, <url|label>, <@U1>) need `<`; `&` keeps entities literal
+  def escape(:slack, v), do: v |> str() |> String.replace(~w(& < >), &@slack_entities[&1])
+
+  # a zero-width space after `@` stops @everyone, @here and <@id> / <@&role> mentions
+  def escape(:discord, v), do: v |> str() |> String.replace("@", "@​")
 
   def escape(_mode, v), do: str(v)
 

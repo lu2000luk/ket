@@ -756,6 +756,40 @@ defmodule Ket.Messaging.JourneysTest do
                Ops.run("journeys.stats", c.admin, %{env_id: c.env, id: "wu"})
     end
 
+    test "an event that both resumes a wait_until and reaches an exiting goal exits", c do
+      nodes = %{
+        "wu" => %{
+          "type" => "wait_until",
+          "event" => "purchase",
+          "timeout_ms" => 3_600_000,
+          "next" => "thanks",
+          "timeout_next" => nil
+        },
+        "thanks" => %{
+          "type" => "action",
+          "action" => "kv.set",
+          "key" => "thanked",
+          "value" => true,
+          "next" => nil
+        }
+      }
+
+      g =
+        graph(%{"type" => "api"}, "wu", nodes, %{
+          "goal" => %{"event" => "purchase", "exit" => true}
+        })
+
+      live!(c, "wug", g)
+      id = enroll!(c, "wug", "u1")
+      drain()
+
+      fire(c, wal("purchase", "u1", %{}))
+      drain(true)
+
+      assert %{state: "exited", goal_reached_at: %DateTime{}} = enr(id)
+      assert kv(c, c.u1, "thanked") == nil
+    end
+
     test "exit_on exits; a goal is recorded once and exits with goal.exit; nothing is sent after",
          c do
       g =
@@ -934,8 +968,15 @@ defmodule Ket.Messaging.JourneysTest do
             "action" => "kv.set",
             "key" => "tested",
             "value" => true,
-            "next" => nil
-          }
+            "next" => "track"
+          },
+          "track" => %{
+            "type" => "action",
+            "action" => "event.track",
+            "event" => "trial_started",
+            "next" => "hook"
+          },
+          "hook" => %{"type" => "action", "action" => "webhook", "next" => nil}
         })
 
       {:ok, _} =
@@ -961,13 +1002,15 @@ defmodule Ket.Messaging.JourneysTest do
       assert {:ok, %{state: "completed", test: true, trace: trace}} =
                Ops.run("journeys.test_run", c.admin, %{env_id: c.env, id: id})
 
-      assert Enum.map(trace, & &1["node"]) == ~w(mail w kv)
+      assert Enum.map(trace, & &1["node"]) == ~w(mail w kv track hook)
       assert [%{"port" => "queued", "delivery_id" => "dlv_" <> _} | _] = trace
+      # event.track and webhook are skipped: no real event, no webhook delivery
+      assert Enum.map(Enum.take(trace, -2), & &1["port"]) == ~w(skipped skipped)
 
       assert [%{source: "test"}] = deliveries(c)
       assert [{"postmark", req}] = FakeESP.log(c.esp)
       assert Jason.decode!(req.body)["To"] =~ "a@b.c"
-      assert steps(emitted()) == []
+      assert emitted() == []
       assert kv(c, c.u1, "tested") == true
 
       # test runs are not counted in stats and are not listed with real enrollments

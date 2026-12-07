@@ -3,8 +3,10 @@ defmodule Ket.Messaging.Templates.Liquid do
   Liquid through `solid` (strict parsing, 05 §11.5) with Ket's escaping rules (§11.5.2):
 
     * `:html` (HTML and MJML bodies): every `{{ }}` output is HTML-escaped unless `raw` is its last filter;
-    * `:json` (webhook, Slack, Discord and in-app bodies): every output is JSON-string escaped unless its last
-      filter is `json` (a JSON value) or `raw`;
+    * `:json` (webhook and in-app bodies): every output is JSON-string escaped unless its last filter is `json`
+      (a JSON value) or `raw`;
+    * `:slack` / `:discord` (Slack and Discord text): mentions and chat markup are neutralized unless `raw` is last
+      (Slack: `&`, `<`, `>` as entities; Discord: a zero-width space after `@`);
     * `:header` (subject, preheader): not escaped, but CR, LF and control characters are stripped;
     * `:text`: no escaping.
 
@@ -16,7 +18,7 @@ defmodule Ket.Messaging.Templates.Liquid do
   alias Solid.{AccessLiteral, Filter, Object, Variable}
   alias Solid.Tags.{AssignTag, CaptureTag, CounterTag, ForTag, RenderTag, TablerowTag}
 
-  @type mode :: :html | :json | :header | :text
+  @type mode :: :html | :json | :slack | :discord | :header | :text
   @escape "ket_escape"
   @control ~r/[\x00-\x1F\x7F]/u
 
@@ -26,7 +28,9 @@ defmodule Ket.Messaging.Templates.Liquid do
     case Solid.parse(src) do
       {:ok, tpl} ->
         info = analyze(tpl.parsed_template)
-        tree = rewrite(tpl.parsed_template, mode, info.captures)
+
+        # a name also bound by assign/for/counter may hold unescaped data: only pure captures skip the escape
+        tree = rewrite(tpl.parsed_template, mode, info.captures -- info.bound)
         {:ok, %{tpl | parsed_template: tree}, info}
 
       {:error, %Solid.TemplateError{errors: errors}} ->
@@ -109,11 +113,19 @@ defmodule Ket.Messaging.Templates.Liquid do
 
   @doc """
   What a parse tree references: `vars` (paths: the root name and the literal keys after it), `raw` (paths printed
-  through `raw`), `locals` (assigned, captured, loop and counter names), `captures`, `partials` (render tags).
+  through `raw`), `locals` (assigned, captured, loop and counter names), `captures`, `bound` (the non-capture
+  locals), `partials` (render tags).
   """
   @spec analyze(term()) :: map()
   def analyze(tree) do
-    acc = %{vars: [], raw: [], locals: ["forloop", "tablerowloop"], captures: [], partials: 0}
+    acc = %{
+      vars: [],
+      raw: [],
+      locals: ["forloop", "tablerowloop"],
+      captures: [],
+      bound: [],
+      partials: 0
+    }
 
     tree
     |> collect(acc)
@@ -138,7 +150,7 @@ defmodule Ket.Messaging.Templates.Liquid do
   defp collect(%AssignTag{argument: v} = t, a), do: collect_fields(t, local(a, v))
 
   defp collect(%CaptureTag{argument: v} = t, a),
-    do: collect_fields(t, %{local(a, v) | captures: [name(v) | a.captures]})
+    do: collect_fields(t, %{a | locals: [name(v) | a.locals], captures: [name(v) | a.captures]})
 
   defp collect(%ForTag{variable: v} = t, a), do: collect_fields(t, local(a, v))
   defp collect(%TablerowTag{variable: v} = t, a), do: collect_fields(t, local(a, v))
@@ -152,7 +164,7 @@ defmodule Ket.Messaging.Templates.Liquid do
 
   defp collect_fields(s, a), do: s |> Map.from_struct() |> Map.values() |> collect(a)
 
-  defp local(a, v), do: %{a | locals: [name(v) | a.locals]}
+  defp local(a, v), do: %{a | locals: [name(v) | a.locals], bound: [name(v) | a.bound]}
 
   defp name(%Variable{identifier: id}) when is_binary(id), do: id
   defp name(v), do: to_string(v)
