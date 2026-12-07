@@ -347,6 +347,23 @@ defmodule Ket.Messaging.ScriptProvidersTest do
 
       assert boom.status == 500
 
+      # forged callbacks cost a sandbox run each: a per-connection bucket answers 429 once drained
+      # (empty bucket last refilled a minute ahead, so no refill happens during the test)
+      :ets.insert(
+        Ket.Ingest.RateLimit.table(),
+        {{:custom, Callbacks.script_rate_key(conn.id)}, 0,
+         System.monotonic_time(:millisecond) + 60_000}
+      )
+
+      limited =
+        :post
+        |> Plug.Test.conn("/api/v1/messaging/callbacks/script/#{conn.id}", "[]")
+        |> Plug.Conn.put_req_header("x-acme-token", "ok")
+        |> KetWeb.MessagingCallbacks.call("script", conn.id)
+
+      assert limited.status == 429
+      assert [_] = Plug.Conn.get_resp_header(limited, "retry-after")
+
       # a built-in connection is not reachable as a script callback
       {:ok, pm} =
         connect(c, "postmark", %{"from" => "a@example.com"}, %{"api_key" => "k"})
