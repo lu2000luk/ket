@@ -494,6 +494,22 @@ describe("globals", () => {
     });
     expect(m.schedules).toEqual([{ name: "nightly", cron: "0 3 * * *", tz: "UTC" }]);
     expect(m.capabilities).toEqual({ kv: "read" });
+    // R-28: a script email provider; the definition rides on the send registration (manifest extraction)
+    const def = { label: "Acme Mail", configSchema: { type: "object", properties: {} } };
+    const acme = g.messaging.provider("acme", def);
+    acme.send = g.hook({ timeoutMs: 20_000 }, () => ({ status: "sent" }));
+    acme.callback = () => ({ events: [] });
+    expect(() => {
+      acme.send.background = () => {};
+    }).toThrowError(/no_background_variant/);
+    const m2 = (await entry(fake().env).e.manifest()) as G;
+    expect(m2.hooks.find((h: G) => h.id === "messaging.provider.send:acme").options).toEqual({
+      timeoutMs: 20_000,
+      provider: def,
+    });
+    expect(m2.hooks.find((h: G) => h.id === "messaging.provider.callback:acme").options).toEqual(
+      {},
+    );
     g.capabilities("all"); // R-26: stored as {all: true}
     expect(((await entry(fake().env).e.manifest()) as G).capabilities).toEqual({ all: true });
     g.crash.report = undefined;
@@ -632,6 +648,60 @@ describe("globals", () => {
         url: undefined,
         dedup_key: "k1",
       },
+    });
+  });
+
+  test("utils.adSpend: snake_case rows to ad_spend.upsert, query rows, state through the source ops", async () => {
+    const { env, seen } = fake((op) =>
+      op === "ad_spend.upsert"
+        ? { ok: true, data: { written: 1, rejected: [] } }
+        : op === "ad_spend.query"
+          ? { ok: true, data: { rows: [{ platform: "tiktok_ads", spend: 12.5 }] } }
+          : op === "ad_spend.report"
+            ? { ok: true, data: { rows: [{ key: "campaign:google_ads:1", roas: 4 }] } }
+          : op === "ad_spend_sources.get_state"
+            ? { ok: true, data: { source_id: "ads_1", state: { cursor: "2026-12-04" } } }
+            : { ok: true, data: { source_id: "ads_1", bytes: 23 } },
+    );
+    g.crash.report = async () => {
+      const w = await g.utils.adSpend.upsert(
+        "tiktok",
+        [{ date: "2026-12-04", spend: 12.5, campaignId: "c1", platformConversionValue: 3 }],
+        { replaceDates: true },
+      );
+      const rows = await g.utils.adSpend.query({
+        from: "2026-12-01",
+        to: "2026-12-04",
+        groupBy: ["platform"],
+      });
+      const st = await g.utils.adSpend.state("tiktok");
+      await g.utils.adSpend.setState("tiktok", { cursor: "2026-12-05" });
+      const rep = await g.utils.adSpend.report({ dateRange: { from: "-30d" }, groupBy: "platform" });
+      return [w.written, rows[0].platform, st.cursor, rep.rows[0].roas];
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual([1, "tiktok_ads", "2026-12-04", 4]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "ad_spend.report")?.args).toEqual({
+      date_range: { from: "-30d" },
+      group_by: "platform",
+    });
+    expect(ops).toContainEqual({
+      op: "ad_spend.upsert",
+      args: {
+        source: "tiktok",
+        rows: [
+          { date: "2026-12-04", spend: 12.5, campaign_id: "c1", platform_conversion_value: 3 },
+        ],
+        replace_dates: true,
+      },
+    });
+    expect(ops.find((o) => o.op === "ad_spend.query")?.args).toMatchObject({
+      group_by: ["platform"],
+    });
+    expect(ops).toContainEqual({
+      op: "ad_spend_sources.set_state",
+      args: { id: "tiktok", state: { cursor: "2026-12-05" } },
     });
   });
 

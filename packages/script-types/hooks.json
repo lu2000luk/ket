@@ -47,6 +47,11 @@
     "messaging.*"
   ],
   "ops": [
+    "ad_spend.query",
+    "ad_spend.report",
+    "ad_spend.upsert",
+    "ad_spend_sources.get_state",
+    "ad_spend_sources.set_state",
     "ai.complete",
     "ai.prompts.get",
     "ai.smart_decide",
@@ -172,6 +177,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -265,6 +275,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -396,6 +411,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -479,6 +499,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -605,6 +630,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -698,6 +728,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -824,6 +859,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -917,6 +957,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1043,6 +1088,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1136,6 +1186,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1262,6 +1317,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1355,6 +1415,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1481,6 +1546,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1574,6 +1644,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1700,6 +1775,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1793,6 +1873,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -1919,6 +2004,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2012,6 +2102,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2149,6 +2244,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2242,6 +2342,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2370,6 +2475,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2453,6 +2563,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2590,6 +2705,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2683,6 +2803,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2820,6 +2945,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -2913,6 +3043,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3047,6 +3182,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3140,6 +3280,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3266,6 +3411,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3359,6 +3509,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3498,6 +3653,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3581,6 +3741,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3720,6 +3885,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3803,6 +3973,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -3939,6 +4114,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4032,6 +4212,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4179,6 +4364,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4262,6 +4452,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4396,6 +4591,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4479,6 +4679,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4612,6 +4817,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4695,6 +4905,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4819,6 +5034,11 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -4934,6 +5154,11 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5049,6 +5274,11 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5164,6 +5394,11 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5293,6 +5528,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5376,6 +5616,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5502,6 +5747,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5595,6 +5845,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5721,6 +5976,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5814,6 +6074,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -5945,6 +6210,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6038,6 +6308,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6169,6 +6444,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6252,6 +6532,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6378,6 +6663,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6471,6 +6761,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6597,6 +6892,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6690,6 +6990,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6821,6 +7126,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -6904,6 +7214,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7030,6 +7345,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7113,6 +7433,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7239,6 +7564,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7332,6 +7662,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7461,6 +7796,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7544,6 +7884,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7676,6 +8021,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7769,6 +8119,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -7938,6 +8293,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -8031,6 +8391,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -8162,6 +8527,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -8255,6 +8625,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -8384,6 +8759,11 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -8518,6 +8898,11 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -8601,6 +8986,11 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
           "ai.complete",
           "ai.prompts.get",
           "ai.smart_decide",
@@ -8693,6 +9083,266 @@
           "users.in_cohort",
           "users.set_props"
         ]
+      }
+    },
+    {
+      "id": "messaging.provider.send",
+      "index": 42,
+      "api": "messaging.provider(slug, def).send",
+      "fires": "step 11 of the send pipeline for a channel connection with provider script:<slug>, inside the delivery job (05 §11.4.1)",
+      "call_site": "messaging",
+      "tier": "v1",
+      "keyed": true,
+      "request_path": false,
+      "always_durable": false,
+      "no_background": true,
+      "max_handlers": 1,
+      "ctx_schema": "ProviderSendContext",
+      "cacheable": false,
+      "dep_roots": [],
+      "sync": {
+        "default_timeout_ms": 10000,
+        "max_timeout_ms": 30000,
+        "decide_default_timeout_ms": null,
+        "decide_max_timeout_ms": null,
+        "fail_mode": "closed",
+        "allow_fail_closed": false,
+        "fanout": "single",
+        "waits_before": "the delivery status",
+        "result_schema": "ProviderSendResult",
+        "effects_allowed": []
+      },
+      "background": null,
+      "ops_allowed": {
+        "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
+          "ai.complete",
+          "ai.prompts.get",
+          "ai.smart_decide",
+          "appdb.query",
+          "behavior.clusters",
+          "behavior.vector",
+          "cohorts.get",
+          "cohorts.list",
+          "cohorts.members",
+          "computed.delete",
+          "computed.get",
+          "computed.list",
+          "computed.set",
+          "config.get",
+          "dashboards.export",
+          "events.tail",
+          "events.trigger",
+          "experiments.analyze",
+          "experiments.compute",
+          "experiments.conclude",
+          "experiments.get",
+          "experiments.list",
+          "experiments.power",
+          "experiments.readout",
+          "experiments.restart",
+          "experiments.results",
+          "experiments.start",
+          "experiments.stop",
+          "ext.call",
+          "flags.advance_rollout",
+          "flags.cancel_rollout",
+          "flags.cancel_scheduled_change",
+          "flags.check_rollout_guards",
+          "flags.evaluate",
+          "flags.get",
+          "flags.get_override",
+          "flags.get_rollout_plan",
+          "flags.get_scheduled_change",
+          "flags.list",
+          "flags.list_rollout_plans",
+          "flags.list_scheduled_changes",
+          "flags.override",
+          "flags.pause_rollout",
+          "flags.resume_rollout",
+          "flags.schedule_change",
+          "flags.set_rollout_plan",
+          "flags.set_state",
+          "flags.update_scheduled_change",
+          "groups.get",
+          "groups.list_types",
+          "insights.export",
+          "insights.query",
+          "insights.run",
+          "jobs.enqueue",
+          "journeys.enroll",
+          "log.flush",
+          "metrics.get",
+          "metrics.list",
+          "net.fetch",
+          "notify.send",
+          "offers.active",
+          "offers.grant",
+          "offers.revoke",
+          "policies.assign",
+          "policies.assignment",
+          "policies.check",
+          "policies.explain",
+          "policies.fit",
+          "policies.get",
+          "policies.halt",
+          "policies.list",
+          "policies.model",
+          "policies.models",
+          "policies.pause",
+          "policies.preview",
+          "policies.results",
+          "policies.resume",
+          "policies.start",
+          "policies.update",
+          "reports.export",
+          "scratchpad.load",
+          "secrets.get",
+          "sql.query",
+          "user.kv.cas",
+          "user.kv.get",
+          "user.kv.incr",
+          "users.event_count",
+          "users.get",
+          "users.get_props",
+          "users.in_cohort",
+          "users.set_props"
+        ],
+        "background": null
+      }
+    },
+    {
+      "id": "messaging.provider.callback",
+      "index": 43,
+      "api": "messaging.provider(slug, def).callback",
+      "fires": "POST /api/v1/messaging/callbacks/script/<chn_id> for a script-provider connection (05 §11.4.1)",
+      "call_site": "messaging",
+      "tier": "v1",
+      "keyed": true,
+      "request_path": false,
+      "always_durable": false,
+      "no_background": true,
+      "max_handlers": 1,
+      "ctx_schema": "ProviderCallbackContext",
+      "cacheable": false,
+      "dep_roots": [],
+      "sync": {
+        "default_timeout_ms": 2000,
+        "max_timeout_ms": 10000,
+        "decide_default_timeout_ms": null,
+        "decide_max_timeout_ms": null,
+        "fail_mode": "closed",
+        "allow_fail_closed": false,
+        "fanout": "single",
+        "waits_before": "the HTTP answer to the provider",
+        "result_schema": "ProviderCallbackResult",
+        "effects_allowed": []
+      },
+      "background": null,
+      "ops_allowed": {
+        "sync": [
+          "ad_spend.query",
+          "ad_spend.report",
+          "ad_spend.upsert",
+          "ad_spend_sources.get_state",
+          "ad_spend_sources.set_state",
+          "ai.complete",
+          "ai.prompts.get",
+          "ai.smart_decide",
+          "appdb.query",
+          "behavior.clusters",
+          "behavior.vector",
+          "cohorts.get",
+          "cohorts.list",
+          "cohorts.members",
+          "computed.delete",
+          "computed.get",
+          "computed.list",
+          "computed.set",
+          "config.get",
+          "dashboards.export",
+          "events.tail",
+          "events.trigger",
+          "experiments.analyze",
+          "experiments.compute",
+          "experiments.conclude",
+          "experiments.get",
+          "experiments.list",
+          "experiments.power",
+          "experiments.readout",
+          "experiments.restart",
+          "experiments.results",
+          "experiments.start",
+          "experiments.stop",
+          "ext.call",
+          "flags.advance_rollout",
+          "flags.cancel_rollout",
+          "flags.cancel_scheduled_change",
+          "flags.check_rollout_guards",
+          "flags.evaluate",
+          "flags.get",
+          "flags.get_override",
+          "flags.get_rollout_plan",
+          "flags.get_scheduled_change",
+          "flags.list",
+          "flags.list_rollout_plans",
+          "flags.list_scheduled_changes",
+          "flags.override",
+          "flags.pause_rollout",
+          "flags.resume_rollout",
+          "flags.schedule_change",
+          "flags.set_rollout_plan",
+          "flags.set_state",
+          "flags.update_scheduled_change",
+          "groups.get",
+          "groups.list_types",
+          "insights.export",
+          "insights.query",
+          "insights.run",
+          "jobs.enqueue",
+          "journeys.enroll",
+          "log.flush",
+          "metrics.get",
+          "metrics.list",
+          "net.fetch",
+          "notify.send",
+          "offers.active",
+          "offers.grant",
+          "offers.revoke",
+          "policies.assign",
+          "policies.assignment",
+          "policies.check",
+          "policies.explain",
+          "policies.fit",
+          "policies.get",
+          "policies.halt",
+          "policies.list",
+          "policies.model",
+          "policies.models",
+          "policies.pause",
+          "policies.preview",
+          "policies.results",
+          "policies.resume",
+          "policies.start",
+          "policies.update",
+          "reports.export",
+          "scratchpad.load",
+          "secrets.get",
+          "sql.query",
+          "user.kv.cas",
+          "user.kv.get",
+          "user.kv.incr",
+          "users.event_count",
+          "users.get",
+          "users.get_props",
+          "users.in_cohort",
+          "users.set_props"
+        ],
+        "background": null
       }
     }
   ]

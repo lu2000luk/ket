@@ -257,6 +257,18 @@ defmodule Ket.AlertRules.Metrics do
       aggregations: ["max"],
       default: "max",
       description: "Hours since the newest successful backup of each enabled scheduled plan"
+    },
+    %{
+      key: "ad_spend.freshness_hours",
+      title: "Ad spend freshness",
+      unit: "h",
+      source: "ad_spend",
+      scope: "any",
+      filters: ["source", "platform"],
+      group_by: ["source", "platform"],
+      aggregations: ["max"],
+      default: "max",
+      description: "Hours since each enabled ad spend source last wrote spend"
     }
   ]
 
@@ -274,8 +286,10 @@ defmodule Ket.AlertRules.Metrics do
     {"experiment.guardrail_breached", nil, "Experiment guardrail breached"},
     {"policy.halted", nil, "Policy halted"},
     {"ai.budget.threshold", nil, "AI budget threshold"},
+    {"ad_spend.sync_failed", nil, "Ad spend sync failed"},
     {"backup.failed", "backup.succeeded", "Backup failed"},
-    {"backup.verify_failed", "backup.succeeded", "Backup verification failed"}
+    {"backup.verify_failed", "backup.succeeded", "Backup verification failed"},
+    {"crm_sync.failing", "crm_sync.recovered", "CRM sync failing"}
   ]
 
   @doc "Every metric of the catalog (threshold metrics first, then event metrics)."
@@ -442,13 +456,17 @@ defmodule Ket.AlertRules.Metrics do
     case m.source do
       "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
       "node" -> {:ok, node(rule, m, agg, now, opts)}
-      "oban" -> {:ok, oban(rule, now)}
       "appdb" -> appdb()
-      "integrations" -> {:ok, integrations(rule)}
-      "backups" -> {:ok, backups(rule, now)}
-      _ -> {:ok, []}
+      source -> {:ok, local(source, rule, now)}
     end
   end
+
+  # the sources read from this node's app DB and Oban
+  defp local("oban", rule, now), do: oban(rule, now)
+  defp local("integrations", rule, _now), do: integrations(rule)
+  defp local("backups", rule, now), do: backups(rule, now)
+  defp local("ad_spend", rule, now), do: ad_spend(rule, now)
+  defp local(_source, _rule, _now), do: []
 
   defp raw(key), do: Enum.find(@analytics, &(&1.key == key))
 
@@ -806,6 +824,32 @@ defmodule Ket.AlertRules.Metrics do
       rows == [] -> []
       (rule.group_by || []) == [] -> [{%{}, rows |> Enum.map(&elem(&1, 1)) |> Enum.max()}]
       true -> rows
+    end
+  end
+
+  # ad_spend.freshness_hours (22 §11): hours since each source's last write; a project rule sees its envs' sources
+  defp ad_spend(rule, now) do
+    filters = rule.filters || %{}
+
+    rows =
+      for a <- Ket.AdSpend.freshness(rule.org_id, now),
+          rule.project_id in [nil, a.project_id],
+          rule.env_id in [nil, a.env_id],
+          labels = %{"source" => a.name, "platform" => a.platform},
+          matches?(labels, filters),
+          do: {labels, a.age_h * 1.0}
+
+    case {rows, rule.group_by || []} do
+      {[], _} ->
+        []
+
+      {_, []} ->
+        [{%{}, rows |> Enum.map(&elem(&1, 1)) |> Enum.max()}]
+
+      {_, group} ->
+        rows
+        |> Enum.group_by(fn {l, _} -> Map.take(l, group) end, &elem(&1, 1))
+        |> Enum.map(fn {l, vs} -> {l, Enum.max(vs)} end)
     end
   end
 

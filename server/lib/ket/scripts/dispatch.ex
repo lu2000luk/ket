@@ -1177,8 +1177,8 @@ defmodule Ket.Scripts.Dispatch do
   The installed registry of `env_id`: `%{version, hooks: [%{hook, family, variant, handlers: [summary]}]}` (no
   compiled prefilter functions), or nil. A summary has `script`, `script_id`, `priority`, `stable` and `canary`
   (`deployment_id`, `version_key`, `scv_id`, `capabilities`), `canary_bp`, `timeout_ms`, `durable`, `fail_mode`,
-  `sample`, `prefilter` (whether one is set), `ttl_ms`, `auth`, `cors`, `rate_limit` and, for cached hooks (03
-  §6.4), `deps` and `cache_ttl_ms`.
+  `sample`, `prefilter` (whether one is set), `ttl_ms`, `auth`, `cors`, `rate_limit`, for cached hooks (03
+  §6.4) `deps` and `cache_ttl_ms`, and for `messaging.provider.send:<slug>` the provider definition `provider`.
   """
   @spec installed(String.t()) :: map() | nil
   def installed(env_id) do
@@ -1206,7 +1206,7 @@ defmodule Ket.Scripts.Dispatch do
     h
     |> Map.take(
       ~w(script script_id priority canary_bp timeout_ms durable fail_mode sample ttl_ms auth cors
-                    rate_limit schedule deps cache_ttl_ms)a
+                    rate_limit schedule deps cache_ttl_ms provider)a
     )
     |> Map.merge(%{
       stable: Map.take(h.stable, @target),

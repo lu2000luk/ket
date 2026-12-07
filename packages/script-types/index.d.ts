@@ -110,6 +110,7 @@ declare global {
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
       insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
+      adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -989,8 +990,8 @@ declare global {
     }
     interface MessagingApi {
       get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);
-      // #213 uncomments this with the messaging.provider.* families in HookCatalog and hooks.json (hooks-dts check).
-      // provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
+      /** Registers a script email provider `script:<slug>` (05 §11.4.1); assign `.send` (required) and `.callback`. */
+      provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
       /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.
        *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */
       send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):
@@ -1474,6 +1475,55 @@ declare global {
       scratchpad: ScratchpadUtils;
       /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */
       trace: TraceUtils;
+      /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
+      adSpend: AdSpendUtils;
+    }
+
+    // ───────── ad spend (22 §9.4) ─────────
+    interface AdSpendRow {
+      date: string;                 // YYYY-MM-DD, the platform's reporting day
+      spend: number;                // in `currency` major units
+      currency?: string;            // default: the source's currency
+      platform?: string; accountId?: string;
+      campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string;
+      impressions?: number; clicks?: number;
+      platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units (22 §9.8)
+      utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
+    }
+    interface AdSpendGoal {
+      key?: string; name?: string; kind?: "event" | "saved" | "table"; revenue?: boolean; customer?: boolean;
+      event?: string; filters?: ReadonlyArray<JsonObject>; count?: "total" | "unique";
+      valueProperty?: string; currencyProperty?: string; currency?: string;
+      table?: string; columns?: Readonly<Record<string, string>>;
+      where?: ReadonlyArray<{ column: string; op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "in" | "nin"; value: JsonValue }>;
+    }
+    interface AdSpendReportQuery {
+      dateRange: { from: string; to?: string };
+      compare?: "none" | "previous" | "custom"; compareRange?: { from: string; to?: string };
+      model?: "first_touch" | "last_touch" | "last_non_direct"; lookbackDays?: number;
+      goals?: ReadonlyArray<AdSpendGoal>;
+      groupBy?: "channel" | "channel_source" | "platform" | "source" | "campaign" | "ad_group" | "ad" | "utm_medium" | "utm_content" | "utm_term";
+      splitBy?: "none" | "platform" | "campaign"; interval?: "day" | "week";
+      filterTestAccounts?: boolean; includeUnpaid?: boolean; filters?: ReadonlyArray<JsonObject>; limit?: number;
+    }
+    interface AdSpendReport {
+      model: string; groupBy: string; currency: string; goals: ReadonlyArray<JsonObject>; kpis: ReadonlyArray<string>;
+      rows: ReadonlyArray<JsonObject>; unattributed: JsonObject | null; unpaid: JsonObject | null; totals: JsonObject;
+      series: ReadonlyArray<JsonObject>; coverage: number | null; coverageTarget: number; truncated: boolean;
+      splitBy: string; timezone: string;
+    }
+    interface AdSpendUtils {
+      /** Writes rows to a source (id or name), ≤ 10 000 per call: same (date, campaign, ad group, ad) rows are replaced;
+       *  replaceDates also removes the source's other rows of those dates. Needs adSpend: "write". */
+      upsert(source: string, rows: ReadonlyArray<AdSpendRow>, opts?: { replaceDates?: boolean }): Promise<{ written: number; rejected: ReadonlyArray<{ index: number; reason: string }> }>;
+      /** Spend aggregates in the reporting currency. Needs adSpend: "read". */
+      query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "ad" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
+      /** ROAS and cost per conversion: spend joined with Ket's attribution per model (ad_spend.report; keys go
+       *  snake_case). Goals default to the ad spend settings' goals. Needs adSpend: "read" and insights read. */
+      report(q: AdSpendReportQuery): Promise<AdSpendReport>;
+      /** The script source's script_state: cursors and rotated refresh tokens; ≤ 16 KiB. Needs adSpend: "write". */
+      state(source: string): Promise<JsonValue | null>;
+      setState(source: string, value: JsonValue): Promise<void>;
     }
 
     // ───────── scratchpad (§22) ─────────

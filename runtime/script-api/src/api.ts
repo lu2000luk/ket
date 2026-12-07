@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { bucket, murmur3 } from "@ket/flags-core";
 import {
+  addOptions,
   cur,
   curOrNull,
   defs,
@@ -688,6 +689,44 @@ export const trace = {
 };
 
 const duration = (ms: number) => (n: number) => n * ms;
+// ───────── utils.adSpend (22 §9.4) ─────────
+const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+const snakeKeys = (o: Obj): Obj =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [snake(k), v]));
+
+/** Bridge ops ad_spend.upsert / ad_spend.query / ad_spend.report / ad_spend_sources.get_state|set_state;
+ *  rows and report options go snake_case. */
+const adSpend = {
+  upsert: (source: string, rows: readonly Obj[], o: { replaceDates?: boolean } = {}) =>
+    cur().call("ad_spend.upsert", {
+      source,
+      rows: rows.map(snakeKeys),
+      replace_dates: o.replaceDates,
+    }),
+  query: async (q: {
+    from: string;
+    to: string;
+    groupBy?: readonly string[];
+    sources?: readonly string[];
+  }) =>
+    (
+      await cur().call<{ rows: Obj[] }>("ad_spend.query", {
+        from: q.from,
+        to: q.to,
+        group_by: q.groupBy,
+        sources: q.sources,
+      })
+    ).rows,
+  report: (q: Obj) => cur().call("ad_spend.report", snakeKeys(q)),
+  state: async (source: string) =>
+    (await cur().call<{ state: unknown }>("ad_spend_sources.get_state", { id: source })).state ??
+    null,
+  setState: async (source: string, value: unknown) => {
+    await cur().call("ad_spend_sources.set_state", { id: source, state: value });
+  },
+};
+
 export const utils = {
   trace,
   now: () => Date.now(),
@@ -753,6 +792,7 @@ export const utils = {
   }),
   verifyHmac,
   scratchpad,
+  adSpend,
   ext: new Proxy(
     {},
     {
@@ -1024,7 +1064,25 @@ export const journeys = {
   },
 };
 
-export const messaging = defs({}, { beforeSend: "messaging.beforeSend" });
+export const messaging = defs(
+  {
+    /** A script email provider (05 §11.4.1): the definition rides on the send registration's options. */
+    provider(slug: string, def: Obj) {
+      const sendId = `messaging.provider.send:${slug}`;
+      const hooks = defs({}, { send: sendId, callback: `messaging.provider.callback:${slug}` });
+      const send = Object.getOwnPropertyDescriptor(hooks, "send") as PropertyDescriptor;
+      Object.defineProperty(hooks, "send", {
+        ...send,
+        set: (h: unknown) => {
+          send.set?.(h);
+          addOptions(sendId, { provider: def });
+        },
+      });
+      return hooks;
+    },
+  },
+  { beforeSend: "messaging.beforeSend" },
+);
 
 export const schedules = {
   cron(name: string, expr: string, opts?: { timezone?: string }) {

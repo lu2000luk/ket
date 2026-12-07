@@ -14,6 +14,9 @@ describe("switchEnvPath (08 §2.5)", () => {
     ["/acme/app/prod/ai/requests/air_1", "/acme/app/staging/ai/requests"],
     ["/acme/app/prod/settings/general", "/acme/app/staging/settings/general"],
     ["/acme/app/prod/settings/keys/key_1", "/acme/app/staging/settings/keys"],
+    ["/acme/app/prod/messaging/templates/receipt", "/acme/app/staging/messaging/templates/receipt"],
+    ["/acme/app/prod/messaging/crm/asy_1", "/acme/app/staging/messaging/crm"],
+    ["/acme/app/prod/offers/ofr_1", "/acme/app/staging/offers/ofr_1"],
   ])("%s → %s", (from, to) => expect(switchEnvPath(from, "staging")).toBe(to));
 });
 

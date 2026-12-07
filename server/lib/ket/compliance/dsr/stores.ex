@@ -136,6 +136,11 @@ defmodule Ket.Compliance.DSR.Stores do
     use Ket.Compliance.DSR.Store, name: "ch:flag_exposures", tables: ~w(flag_exposures)
   end
 
+  defmodule Deliveries do
+    @moduledoc "`ch:deliveries`: the message delivery log (05 §2.4); the app-DB rows are `Ket.Messaging`'s."
+    use Ket.Compliance.DSR.Store, name: "ch:deliveries", tables: ~w(deliveries)
+  end
+
   defmodule Policies do
     @moduledoc "`ch:policy_assignments`: behavior policy assignments."
     use Ket.Compliance.DSR.Store, name: "ch:policy_assignments", tables: ~w(policy_assignments)

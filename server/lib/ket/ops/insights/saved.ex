@@ -538,7 +538,8 @@ defmodule Ket.Ops.Insights.Run do
     insight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared
     params (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as
     otel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24
-    hours). Cached like the direct calls.
+    hours), an `ad_spend` insight as ad_spend.query does (it also needs ad_spend:read; default its range, else 30
+    days). Cached like the direct calls.
     """,
     permission: "insights:read",
     resource_key: {:insight, {Ket.Ops.Insights.Insight, :name_of}},
@@ -572,6 +573,7 @@ defmodule Ket.Ops.Insights.Run do
       case i.query do
         %{"kind" => "sql"} = q -> run_sql(actor, q, input, opts)
         %{"kind" => "otel_metric"} = q -> run_metric(actor, q, input, opts)
+        %{"kind" => "ad_spend"} = q -> run_spend(actor, q, input, opts)
         # an AST insight's `viz` is the dashboard's display options, not part of the AST
         q -> run_ast(actor, Map.delete(q, "viz"), input.refresh, opts)
       end
@@ -627,6 +629,28 @@ defmodule Ket.Ops.Insights.Run do
       Metrics.query(opts[:target].env_id, spec, Keyword.take(opts, [:conn, :database]))
     else
       {:error, Error.new(:forbidden, "a metric insight needs analytics:read")}
+    end
+  end
+
+  # 22 §10.3: an ad spend insight reads raw spend (Ket.AdSpend.query/2) by day and dimension
+  defp run_spend(actor, q, input, opts) do
+    if Authz.can?(actor, "ad_spend:read", opts[:target]) do
+      vars = input.variables || %{}
+      to = moment(vars["date_to"], :to) || DateTime.utc_now()
+      days = div(Map.get(@range_s, q["range"] || "30d"), 86_400)
+      from = moment(vars["date_from"], :from) || DateTime.add(to, -days * 86_400)
+
+      spec = %{
+        from: DateTime.to_date(from),
+        # a date `to` ends at the next midnight: its own day is the last one
+        to: to |> DateTime.add(-1) |> DateTime.to_date(),
+        group_by: q["group_by"] || ["date"],
+        sources: q["sources"] || []
+      }
+
+      with {:ok, rows} <- Ket.AdSpend.query(opts[:target], spec), do: {:ok, %{rows: rows}}
+    else
+      {:error, Error.new(:forbidden, "an ad spend insight needs ad_spend:read")}
     end
   end
 

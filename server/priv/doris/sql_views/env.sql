@@ -263,6 +263,21 @@ FROM {database}.request_traces AS r
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = r.user_id
 WHERE r.env_id = '{env_id}';
 
+-- ad spend (22 §9, §23.1): one row per source, reporting day and object (unique key: the newest version)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.ad_spend AS
+SELECT s.source_id AS source_id, s.`date` AS `date`, s.campaign_id AS campaign_id, s.ad_group_id AS ad_group_id,
+  s.ad_id AS ad_id, s.platform AS platform, s.account_id AS account_id,
+  s.campaign_name AS campaign_name, s.ad_group_name AS ad_group_name, s.utm_source AS utm_source,
+  s.utm_medium AS utm_medium, s.utm_campaign AS utm_campaign, s.utm_content AS utm_content,
+  s.utm_term AS utm_term, s.currency AS currency, s.spend_micros AS spend_micros,
+  s.spend_reporting_micros AS spend_reporting_micros, s.impressions AS impressions, s.clicks AS clicks,
+  s.platform_conversions AS platform_conversions,
+  s.platform_conversion_value_micros AS platform_conversion_value_micros,
+  s.platform_conversion_value_reporting_micros AS platform_conversion_value_reporting_micros,
+  s.imported_at AS imported_at
+FROM {database}.ad_spend AS s
+WHERE s.env_id = '{env_id}';
+
 -- per-user caps (02 §10.7.4 item 6, §12.2): Doris user properties cannot be raised by a session, unlike SET
 CREATE USER IF NOT EXISTS 'ket_sql_{env_hex}'@'%' IDENTIFIED BY '{password}';
 -- a changed KET_SECRET_KEY_BASE takes effect on the next setup
@@ -322,6 +337,8 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.policy_assignmen
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.request_traces AS RESTRICTIVE TO ket_sql_{env_hex}
   USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.ad_spend AS RESTRICTIVE TO ket_sql_{env_hex}
+  USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.events AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.user_overrides_map AS RESTRICTIVE TO ket_sqlx_{env_hex}
@@ -359,4 +376,6 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.user_behavior_v
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.policy_assignments AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.request_traces AS RESTRICTIVE TO ket_sqlx_{env_hex}
+  USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.ad_spend AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');

@@ -343,13 +343,17 @@ function register(id, h) {
     throw new TypeError(`hook ${id}: expected a function or hook(...)`);
   }
 }
+function addOptions(id, extra) {
+  const s = registry.get(id);
+  if (s) s.options = { ...s.options, ...extra };
+}
 function slot(id) {
   const s = {};
   Object.defineProperty(s, "background", {
     enumerable: true,
     get: () => void 0,
     set: (h) => {
-      if (id.startsWith("ai.provider.")) {
+      if (/^(ai|messaging)\.provider\./.test(id)) {
         throw new KetError("invalid_input", "no_background_variant", {
           reason: "no_background_variant"
         });
@@ -890,6 +894,26 @@ var trace = {
   }
 };
 var duration = (ms) => (n) => n * ms;
+var snake = (k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+var snakeKeys = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [snake(k), v]));
+var adSpend = {
+  upsert: (source, rows, o = {}) => cur().call("ad_spend.upsert", {
+    source,
+    rows: rows.map(snakeKeys),
+    replace_dates: o.replaceDates
+  }),
+  query: async (q) => (await cur().call("ad_spend.query", {
+    from: q.from,
+    to: q.to,
+    group_by: q.groupBy,
+    sources: q.sources
+  })).rows,
+  report: (q) => cur().call("ad_spend.report", snakeKeys(q)),
+  state: async (source) => (await cur().call("ad_spend_sources.get_state", { id: source })).state ?? null,
+  setState: async (source, value) => {
+    await cur().call("ad_spend_sources.set_state", { id: source, state: value });
+  }
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -941,6 +965,7 @@ var utils = {
   }),
   verifyHmac,
   scratchpad,
+  adSpend,
   ext: new Proxy(
     {},
     {
@@ -1166,7 +1191,25 @@ var journeys = {
     return (await cur().call("journeys.enroll", { journey, user: uref(user), vars })).status;
   }
 };
-var messaging = defs({}, { beforeSend: "messaging.beforeSend" });
+var messaging = defs(
+  {
+    /** A script email provider (05 §11.4.1): the definition rides on the send registration's options. */
+    provider(slug, def) {
+      const sendId = `messaging.provider.send:${slug}`;
+      const hooks = defs({}, { send: sendId, callback: `messaging.provider.callback:${slug}` });
+      const send = Object.getOwnPropertyDescriptor(hooks, "send");
+      Object.defineProperty(hooks, "send", {
+        ...send,
+        set: (h) => {
+          send.set?.(h);
+          addOptions(sendId, { provider: def });
+        }
+      });
+      return hooks;
+    }
+  },
+  { beforeSend: "messaging.beforeSend" }
+);
 var schedules2 = {
   cron(name, expr, opts) {
     schedules.push({ name, cron: expr, tz: opts?.timezone });

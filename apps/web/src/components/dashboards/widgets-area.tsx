@@ -16,6 +16,7 @@ import {
 } from "@/components/charts/format";
 import type { Range } from "@/components/filter-bar";
 import { KpiCard } from "@/components/kpi";
+import { money, platformName, roas, type SpendReport } from "@/components/marketing/ad-spend";
 import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -61,6 +62,7 @@ export const AREA_WIDGETS: Record<string, MessageKey> = {
   "flags.recent_changes": "views.widget.flags_recent",
   "flags.stale": "views.widget.flags_stale",
   "revenue.movements": "views.widget.revenue_movements",
+  "ad_spend.roas": "views.widget.ad_spend_roas",
 };
 
 /** The permission each area widget needs (as `Ket.Insights.Widgets`). */
@@ -76,6 +78,7 @@ const AREA_PERM: Record<string, string> = {
   "experiments.running": "experiments:read",
   "flags.recent_changes": "flags:read",
   "flags.stale": "flags:read",
+  "ad_spend.roas": "ad_spend:read",
 };
 
 export const areaAllowed = (key: string, project: { permissions: string[] }) =>
@@ -130,6 +133,8 @@ export function AreaWidget(props: Props): ReactNode {
       return <FlagsStale {...props} />;
     case "revenue.movements":
       return <RevenueMovements {...props} />;
+    case "ad_spend.roas":
+      return <AdSpendRoas {...props} />;
     case "onboarding.checklist":
       return <Onboarding {...props} />;
     default:
@@ -741,6 +746,31 @@ function RevenueMovements({ title, menu, run }: Props) {
               }))
             : []
         }
+      />
+    </WidgetPanel>
+  );
+}
+
+// ---- ad spend ----
+
+/** Spend per group (22 §10.3) with each group's ROAS, from the env's default goals. */
+function AdSpendRoas({ title, menu, run }: Props) {
+  const base = useBase();
+  const q = useGroup<SpendReport>(run, "ad_spend.report");
+  const r = q.data;
+  const rows: BarRow[] = (r?.rows ?? []).map((x) => ({
+    label: r?.group_by === "platform" ? platformName(x.label) : x.label,
+    value: x.spend,
+    note: x.roas == null ? undefined : roas(x.roas),
+  }));
+  return (
+    <WidgetPanel title={title} menu={menu} actions={<ViewAll to={`${base}/attribution/spend`} />}>
+      <Bars
+        q={q}
+        label={title}
+        empty={t("insights.no_data")}
+        format={(n) => money(n, r?.currency ?? "USD")}
+        rows={rows}
       />
     </WidgetPanel>
   );
