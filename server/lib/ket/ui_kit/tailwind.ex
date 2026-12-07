@@ -27,6 +27,8 @@ defmodule Ket.UiKit.Tailwind do
     --font-ket: var(--ket-font);
   }
   """
+  @css_load ~r/@(import|reference|source|plugin|config)\b([^;{]*)/
+  @quoted ~r/["']([^"']*)["']/
   @class_use ~r/\bclass(?:Name)?\s*=|\bclsx\s*\(/
   @cmd_ms 10_000
 
@@ -43,6 +45,59 @@ defmodule Ket.UiKit.Tailwind do
   end
 
   @doc """
+  The Tailwind directives of a stylesheet that would run JavaScript (`@plugin`, `@config`) or read files outside
+  the compile (`@import`/`@reference`/`@source` of anything but `tailwindcss` or a `./` path without `..`):
+  `[{line, message}]`, empty when the stylesheet is safe to hand to the CLI.
+  """
+  @spec css_violations(binary()) :: [{pos_integer(), String.t()}]
+  def css_violations(css) do
+    for [{at, _}, {na, nl}, {ra, rl}] <- Regex.scan(@css_load, css, return: :index),
+        msg = violation(binary_part(css, na, nl), binary_part(css, ra, rl)),
+        msg != nil,
+        do: {line_of(css, at), msg}
+  end
+
+  defp violation(d, _rest) when d in ["plugin", "config"],
+    do: "@#{d} is not allowed: it runs JavaScript during the compile"
+
+  defp violation(d, rest) do
+    paths = for [_, p] <- Regex.scan(@quoted, rest), do: p
+
+    cond do
+      d == "source" and Regex.match?(~r/\A\s*(?:not\s+)?inline\s*\(/, rest) -> nil
+      paths != [] and Enum.all?(paths, &css_path?/1) -> nil
+      true -> "@#{d} may only name \"tailwindcss\" or a ./ path inside the item"
+    end
+  end
+
+  defp css_path?("tailwindcss"), do: true
+  defp css_path?("tailwindcss/" <> rest), do: not String.contains?(rest, "..")
+
+  defp css_path?("./" <> rest),
+    do: not String.contains?(rest, "\\") and ".." not in String.split(rest, "/")
+
+  defp css_path?(_), do: false
+
+  defp line_of(css, at),
+    do: css |> binary_part(0, at) |> :binary.matches("\n") |> length() |> Kernel.+(1)
+
+  @doc """
+  The environment of a compile tool (tailwindcss, esbuild, tsc): every inherited variable cleared (the server's
+  secrets never reach the child), `PATH` kept, `HOME` and `TMPDIR` set to the compile dir, plus `extra`.
+  """
+  @spec tool_env(String.t(), [{String.t(), String.t()}]) :: [{String.t(), String.t() | nil}]
+  def tool_env(dir, extra \\ []) do
+    keep = [
+      {"PATH", System.get_env("PATH", "/usr/bin:/bin")},
+      {"HOME", dir},
+      {"TMPDIR", dir} | extra
+    ]
+
+    names = MapSet.new(keep, &elem(&1, 0))
+    for({k, _} <- System.get_env(), not MapSet.member?(names, k), do: {k, nil}) ++ keep
+  end
+
+  @doc """
   Compiles `input_rel` (relative to `dir`, written by the caller) into minified CSS: `{:ok, css}` or
   `{:error, diagnostics}`. Runs under `MuonTrap.cmd` with a 10 s timeout.
   """
@@ -56,7 +111,12 @@ defmodule Ket.UiKit.Tailwind do
     if System.find_executable(bin) do
       args = ["-i", input_rel, "-o", out, "--minify", "--cwd", dir]
 
-      case MuonTrap.cmd(bin, args, cd: dir, stderr_to_stdout: true, timeout: @cmd_ms) do
+      case MuonTrap.cmd(bin, args,
+             cd: dir,
+             env: tool_env(dir),
+             stderr_to_stdout: true,
+             timeout: @cmd_ms
+           ) do
         {_, 0} ->
           read_out(Path.join(dir, out))
 

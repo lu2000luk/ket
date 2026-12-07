@@ -43,7 +43,6 @@ defmodule Ket.UiKit.Compile do
   @queue_ms 120_000
   @slots Ket.UiKit.Compile.Slots
   @asset_exts ~w(.png .jpg .jpeg .gif .webp .avif .svg .ico .woff .woff2 .ttf .otf .mp4 .webm .mp3 .wav .lottie)
-  @code_exts ~w(.tsx .ts .jsx .js .mjs)
   @families %{
     "preact" =>
       ~w(preact preact/hooks preact/compat preact/jsx-runtime @ket/ui-kit/runtime motion motion/mini),
@@ -241,7 +240,7 @@ defmodule Ket.UiKit.Compile do
 
   # advisory tsc diagnostics arrive as warnings (typecheck/4), so any error fails the compile
   defp finish(input, build, diags) do
-    diags = diags ++ contract(input) ++ budget(input, build)
+    diags = diags ++ contract(input, build) ++ budget(input, build)
 
     if Enum.any?(diags, &(&1["severity"] == "error")) do
       {:error, diags}
@@ -445,7 +444,7 @@ defmodule Ket.UiKit.Compile do
     bin = Keyword.get(Application.get_env(:ket, :boot, []), :esbuild_bin) || "esbuild"
 
     if System.find_executable(bin) do
-      env = [{"NODE_PATH", Enum.join(vendor.node_paths, ":")}]
+      env = Tailwind.tool_env(dir, [{"NODE_PATH", Enum.join(vendor.node_paths, ":")}])
 
       case MuonTrap.cmd(bin, args, cd: dir, env: env, stderr_to_stdout: true, timeout: @cmd_ms) do
         {out, 0} ->
@@ -502,7 +501,7 @@ defmodule Ket.UiKit.Compile do
 
     case outside do
       [] ->
-        :ok
+        unlisted_import(meta, dir, input)
 
       [p | _] ->
         {:error,
@@ -517,6 +516,45 @@ defmodule Ket.UiKit.Compile do
     end
   end
 
+  # an edge from the item or a component into node_modules must name an allow-listed or admin-vendored package
+  # (19 §5): the push-time regex misses e.g. `require()` chains, the metafile sees every edge esbuild followed
+  defp unlisted_import(meta, dir, input) do
+    src = Path.expand("src", dir) <> "/"
+
+    allowed =
+      MapSet.union(MapSet.new(Manifest.allowed_packages(input.kind)), Vendor.extra_names())
+
+    bad =
+      for {p, i} <- Enum.sort(meta["inputs"] || %{}),
+          String.starts_with?(Path.expand(p, dir), src),
+          %{"path" => t} = imp <- i["imports"] || [],
+          imp["external"] != true,
+          [_ | [_ | _] = rest] <- [String.split(t, "node_modules/")],
+          pkg = package(List.last(rest)),
+          not MapSet.member?(allowed, pkg),
+          uniq: true,
+          do: {p, imp["original"] || pkg}
+
+    case bad do
+      [] ->
+        :ok
+
+      _ ->
+        {:error,
+         for {p, spec} <- bad do
+           diag(
+             repo_path(String.replace_prefix(p, "src/", ""), input),
+             "error",
+             "ui_import_not_allowed",
+             "#{spec} is not in the allow-list; ask an instance admin to vendor it"
+           )
+         end}
+    end
+  end
+
+  defp package("@" <> _ = spec), do: spec |> String.split("/") |> Enum.take(2) |> Enum.join("/")
+  defp package(spec), do: spec |> String.split("/") |> hd()
+
   # --- CSS -----------------------------------------------------------------------------------------------------
 
   defp css(_dir, %{kind: kind}, _assets) when kind in ["email", "component"], do: {:ok, nil, []}
@@ -529,11 +567,36 @@ defmodule Ket.UiKit.Compile do
          Enum.any?(input.components, fn {_, fs} ->
            Tailwind.needed?(Map.delete(fs, "styles.css"))
          end) do
-      src = Map.get(input.files, "styles.css", ~s(@import "tailwindcss";\n))
-      File.write!(Path.join([dir, "src", "item", "__ket_tw.css"]), [src, "\n", Tailwind.theme()])
-      tailwind(dir, input, assets)
+      case css_violations(input) do
+        [] ->
+          src = Map.get(input.files, "styles.css", ~s(@import "tailwindcss";\n))
+
+          File.write!(Path.join([dir, "src", "item", "__ket_tw.css"]), [
+            src,
+            "\n",
+            Tailwind.theme()
+          ])
+
+          tailwind(dir, input, assets)
+
+        ds ->
+          {:error, ds}
+      end
     else
       {:ok, nil, []}
+    end
+  end
+
+  # every stylesheet Tailwind could reach: the item's and its components'
+  defp css_violations(input) do
+    for {prefix, files} <- [
+          {"item/", input.files}
+          | Enum.map(input.components, fn {n, fs} -> {"components/#{n}/", fs} end)
+        ],
+        {p, body} <- Enum.sort(files),
+        Path.extname(p) == ".css",
+        {line, msg} <- Tailwind.css_violations(body) do
+      %{diag(repo_path(prefix <> p, input), "error", "ui_css_not_allowed", msg) | "line" => line}
     end
   end
 
@@ -864,7 +927,7 @@ defmodule Ket.UiKit.Compile do
 
   defp tsc(bin, dir, input) do
     sev = if input.typecheck == :required, do: "error", else: "warning"
-    opts = [cd: dir, stderr_to_stdout: true, timeout: @cmd_ms]
+    opts = [cd: dir, env: Tailwind.tool_env(dir), stderr_to_stdout: true, timeout: @cmd_ms]
 
     case MuonTrap.cmd(bin, ["-p", "tsconfig.json", "--pretty", "false"], opts) do
       {_, 0} ->
@@ -924,17 +987,14 @@ defmodule Ket.UiKit.Compile do
 
   # --- checks --------------------------------------------------------------------------------------------------
 
-  defp contract(%{kind: kind} = input) do
+  # checked on the minified item JS (entry + chunks, not the runtime), so a comment or dead string does not count
+  defp contract(%{kind: kind} = input, build) do
     case @contracts[kind] do
       nil ->
         []
 
       {sev, re, code, msg} ->
-        text =
-          [input.files | Map.values(input.components)]
-          |> Enum.flat_map(&Map.to_list/1)
-          |> Enum.filter(fn {p, _} -> Path.extname(p) in [".html" | @code_exts] end)
-          |> Enum.map_join("\n", &elem(&1, 1))
+        text = Enum.map_join([build["entry"] | build["chunks"]], "\n", &build["blobs"][&1])
 
         if Regex.match?(re, text), do: [], else: [diag(input.path, to_string(sev), code, msg)]
     end

@@ -81,6 +81,11 @@ defmodule Ket.Test.UiVendor do
     export const Check = (p) => createElement("svg", p);
     export const X = (p) => createElement("svg", { ...p, x: 1 });
     """,
+    # a transitive dependency in the npm ci tree, not on the allow-list
+    "node_modules/scheduler/package.json" =>
+      ~s({"name":"scheduler","version":"0.27.0","type":"module","exports":{".":"./index.js"}}),
+    "node_modules/scheduler/index.js" => "export const unstable_now = () => 0;
+",
     # the real vendor build writes one such wrapper per CommonJS runtime specifier
     "ket-esm/react.js" => """
     export { createElement, useState } from "react";
