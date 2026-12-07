@@ -14,6 +14,7 @@ import type {
   ConsentMode,
   ConsentOptions,
   ConsentState,
+  InAppMessage,
   Ket,
   KetConsent,
   KetEvent,
@@ -1039,6 +1040,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
 
   // ---- flags (created on first use) ---------------------------------------------------
   let flagsInst: FlagsInternal | undefined;
+  let inAppP: Promise<import("./in-app.ts").InApp> | undefined;
   const flagsKey = `ket:${h}:flags`;
   const getFlags = () =>
     (flagsInst ??= createFlags({
@@ -1055,6 +1057,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       // or deduped, so the first read after an optIn is still exposed.
       mayExpose: () => consentState() !== "denied",
       disabled: () => !!o.flags?.disableWhenOptedOut && consentState() === "denied",
+      messages: () => !!inAppP,
+      message: (m) => void inAppP?.then((a) => a.streamed(m)),
       log,
     }));
 
@@ -1139,7 +1143,30 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const withUi = async <T>(fn: (u: UiInst) => T | Promise<T>, off: () => T | Promise<T>) =>
     uiOn ? fn(await loadUi()) : off();
 
+  // ---- in-app messages (05 §11.6): triggers, the renderer and the micro-evaluator are one lazy chunk ----
+  const msgCbs = new Set<(m: InAppMessage) => boolean | void>();
+  const loadInApp = () =>
+    (inAppP ??= import("./in-app.ts").then(
+      (m) => {
+        const a = m.createInApp(api(), {
+          listeners: msgCbs,
+          options: o.messages ?? {},
+          surveys: loadSurveys,
+        });
+        teardowns.add(a.destroy);
+        // the client flag stream carries eligibility changes (`message` events) from now on
+        if (flagsInst) flagsInst.reopen();
+        else getFlags();
+        return a;
+      },
+      (e) => {
+        inAppP = undefined; // a later call retries the chunk
+        throw e;
+      },
+    ));
+
   const identityChanged = (clear = false) => {
+    void inAppP?.then((a) => a.reset());
     // variants of custom UIs are per user
     if (uiInst) void uiInst.refresh();
     if (!flagsInst) return;
@@ -1390,6 +1417,26 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
           () => undefined,
         ),
     },
+    messages: {
+      onMessage(cb) {
+        msgCbs.add(cb);
+        if (typeof window !== "undefined")
+          void loadInApp().catch((e) => log("in-app chunk failed", e));
+        return () => void msgCbs.delete(cb);
+      },
+      show: async (k) => (await loadInApp()).show(k),
+      open: async (m) => (await loadInApp()).open(m),
+      inbox: async () => (await loadInApp()).inbox(),
+      async eligible() {
+        const a = await loadInApp();
+        await a.ready;
+        return a.eligible();
+      },
+      refresh: async () => (await loadInApp()).refresh(),
+      shown: (id) => void loadInApp().then((a) => a.shown(id)),
+      clicked: (id, b) => void loadInApp().then((a) => a.clicked(id, b)),
+      dismissed: (id) => void loadInApp().then((a) => a.dismissed(id)),
+    },
     showReportDialog(op = {}) {
       const crashId = op.crashId ?? lastCrash;
       return ket.feedback.open({
@@ -1503,6 +1550,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     void loadAutocapture().then((p) => p && !stopped && ket.use(p));
   if (crashOpts && typeof window !== "undefined") void loadCrash();
   if (uiOn) void loadUi().catch((e) => log("UI loader failed to load", e));
+  if (o.messages?.auto && typeof document !== "undefined")
+    void loadInApp().catch((e) => log("in-app chunk failed", e));
   if (o.surveys?.auto && typeof document !== "undefined")
     void ket.surveys.show().catch((e) => log("survey check failed", e));
   if (fbo.widget?.trigger && typeof document !== "undefined")

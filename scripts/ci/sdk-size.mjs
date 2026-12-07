@@ -29,6 +29,7 @@ const BUDGETS = [
       "feedback.ts",
       "feedback-widget.ts",
       "surveys.ts",
+      "in-app.ts",
     ],
     budget: 16 * KB,
   },
@@ -116,6 +117,15 @@ const BUDGETS = [
     optional: true,
     budget: 62 * KB,
   },
+  // 05 §11.6 / F10: the in-app renderer chunk (triggers, Shadow DOM renderer), the survey kind loading surveys.ts,
+  // and the trigger micro-evaluator it imports, each with its own budget.
+  {
+    name: "+ in-app messages (lazy renderer)",
+    entry: "in-app.ts",
+    without: ["surveys.ts", "kir-lite.ts"],
+    budget: 15 * KB,
+  },
+  { name: "+ in-app trigger micro-evaluator", entry: "kir-lite.ts", without: [], budget: 1.5 * KB },
 ];
 
 const norm = (p) => p.replace(/\\/g, "/");

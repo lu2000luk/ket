@@ -15,6 +15,8 @@ defmodule Ket.Messaging do
       delivery statuses and suppressions.
     * `Ket.Messaging.Templates` (#211): stored and repo templates, Liquid + MJML, the script-ctx variable namespace,
       preview and test send; `Ket.Messaging.Links`: signed click URLs and the unsubscribe/preference tokens.
+    * `Ket.Messaging.InApp`: in-app messages (05 §11.6): definitions, eligibility for `/f/v1/evaluate` and the
+      client flag stream, the per-user inbox and the `$message_*` events (an ingest fan-out observer).
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
   """
@@ -27,6 +29,7 @@ defmodule Ket.Messaging do
       Ket.ConfigVars,
       Ket.Egress,
       Ket.Error,
+      Ket.Feedback,
       Ket.Flags,
       Ket.Git,
       Ket.ID,
@@ -50,6 +53,9 @@ defmodule Ket.Messaging do
       Deliveries,
       Delivery,
       Email.ApiClient,
+      InApp,
+      InApp.Spec,
+      InAppMessage,
       Jobs.Deliver,
       Links,
       Log,

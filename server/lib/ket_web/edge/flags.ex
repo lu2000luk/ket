@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "ui"], "ui_preview"?}` → `{"version", "flags": {key: result}, "surveys"?, "ui"?, "ui_look"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "messages", "inbox", "ui"], "ui_preview"?}` → `{"version", "flags": {key: result}, "surveys"?, "messages"?, "inbox"?, "ui"?, "ui_look"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
@@ -25,7 +25,10 @@ defmodule KetWeb.Edge.Flags do
   without a valid token for `context.user.appId`); the edge adds `request.ip`, `request.userAgent` and
   `geo.country` (`Ket.Ingest.Region`). `include: ["surveys"]` adds `surveys`, the surveys the user may see now
   (06 §3.5, `Ket.Feedback.Surveys.for_request/3`: at most one; serving it records `$survey_last_shown` after the
-  response); `include` of messages and offers is not served yet. `include: ["ui"]` adds `ui`, the descriptors of
+  response). `include: ["messages"]` adds `messages`, the in-app messages eligible now, and `"inbox"` adds `inbox`,
+  the user's inbox (05 §11.6, `Ket.Messaging.InApp.for_request/3`, SDK form `InApp.wire/4`; `[]` for a claimed
+  `appId` without a valid user token); nothing is recorded (impressions come as `$message_shown` events).
+  `include` of offers is not served yet. `include: ["ui"]` adds `ui`, the descriptors of
   the env's custom UIs (19 §7.1, `Ket.UiKit.Delivery.descriptors/2`: variants resolved for the user, whose flag
   exposures are recorded with source `ui`; a live `ui_preview` token's version replaces its slot), and `ui_look`
   (the env's widget look inputs); served surveys carry their `ui` (template and kit descriptors) whenever a UI is
@@ -48,6 +51,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
+  alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
   alias Ket.UiKit.Delivery
   alias KetWeb.Plugs.ClientIP
@@ -269,6 +273,7 @@ defmodule KetWeb.Edge.Flags do
         %{version: version, flags: flags}
         |> put_some(:surveys, surveys && with_ui(surveys, ui))
         |> put_ui("ui" in req.include, ui, a)
+        |> Map.merge(messages(conn, a, req))
 
       conn = json(conn, 200, body)
 
@@ -341,6 +346,27 @@ defmodule KetWeb.Edge.Flags do
         ),
       else: {nil, &noop/0}
   end
+
+  # 05 §11.6: `include: ["messages", "inbox"]`; only the asked keys are added
+  defp messages(conn, a, %{include: include, context: ctx}) do
+    case Enum.filter(include, &(&1 in ["messages", "inbox"])) do
+      [] ->
+        %{}
+
+      asked ->
+        a.env_id
+        |> InApp.for_request(ctx,
+          include: asked,
+          trusted: a.kind == :sk,
+          user_token: a.user_token,
+          request: facts(conn)
+        )
+        |> Map.reject(&is_nil(elem(&1, 1)))
+    end
+  end
+
+  defp put_some(map, _k, nil), do: map
+  defp put_some(map, k, v), do: Map.put(map, k, v)
 
   defp evaluate_body(body) do
     with {:ok, b} <- decode(body),
