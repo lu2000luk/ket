@@ -1338,7 +1338,13 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         const s = survey ?? (await m.check(api()));
         if (!s || stopped) return false;
         shownSurvey?.destroy();
-        const h = m.show(ket, s, { ...o.surveys?.widget, ...op });
+        const so = { ...o.surveys?.widget, ...op };
+        // a survey with a UI Kit template (19 §9.2) renders through the UI loader; the built-in one is its fallback
+        const served = s as import("./surveys.ts").ServedSurvey;
+        const h =
+          uiOn && served.ui?.template
+            ? await m.showCustom(ket, await loadUi(), served, so)
+            : m.show(ket, served, so);
         shownSurvey = h;
         teardowns.add(h.destroy);
         return true;
@@ -1383,6 +1389,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
             await op?.fallback?.();
             return { custom: false, update() {}, close: async () => {} };
           },
+        ),
+      load: (d) =>
+        withUi(
+          (u) => u.load(d),
+          () => undefined,
         ),
       refresh: () =>
         withUi(

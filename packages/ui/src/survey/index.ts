@@ -1,6 +1,8 @@
 // @ket/ui/survey: the framework-free survey renderer (06 §3.5) that `@ket/js` (`ket.surveys`) and the dashboard's
 // preview and "Take test survey" use.
+
 export { SURVEY_BUNDLES, type SurveyStrings, surveyStrings } from "./i18n.ts";
+export { builtinKit, type KitHandle, type KitInputProps } from "./kit.ts";
 export {
   type Answer,
   type Answers,
