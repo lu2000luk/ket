@@ -240,7 +240,7 @@ defmodule Ket.Ops.Messaging.Delivery do
         type: :string,
         nullable: true,
         description:
-          "suppressed: no_address, consent, topic, list, cap, hook_cancel; deferred: cap, quiet_hours; failed: provider_rejected, provider_error, connection_removed; bounced: hard, soft"
+          "suppressed: no_address, consent, unsubscribed, topic, list, cap, hook_cancel; deferred: cap, quiet_hours; failed: provider_rejected, provider_error, connection_removed; bounced: hard, soft"
       },
       provider_message_id: %Schema{type: :string, nullable: true},
       attempts: %Schema{type: :integer},

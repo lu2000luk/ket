@@ -365,14 +365,21 @@ defmodule Ket.Messaging.Templates do
     end
   end
 
-  @doc "The live template `key_or_id` of `env`'s project and the version its sends use."
-  @spec for_send(map(), String.t()) ::
+  @doc """
+  The live template `key_or_id` of `env`'s project and the version its sends use. `version` pins a stored
+  template's version (a published journey's `send` node, 05 §11.1); repo templates always follow the env's deployed
+  commit.
+  """
+  @spec for_send(map(), String.t(), integer() | nil) ::
           {:ok, Template.t(), TemplateVersion.t()} | {:error, Error.t()}
-  def for_send(env, key_or_id) do
+  def for_send(env, key_or_id, version \\ nil) do
     with {:ok, t} <- get(env.project_id, key_or_id),
-         {:ok, v} <- resolve(t, env),
+         {:ok, v} <- resolve(t, env, pinned(t, version)),
          do: {:ok, t, v}
   end
+
+  defp pinned(%Template{source: "stored"}, n) when is_integer(n), do: [version: n]
+  defp pinned(_t, _n), do: []
 
   @doc "Checks `vars` against the template's `vars_schema` (05 §11.5: journeys, `messages.send` and scripts)."
   @spec check_vars(Template.t(), map()) :: :ok | {:error, Error.t()}

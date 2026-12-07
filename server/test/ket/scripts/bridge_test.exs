@@ -431,7 +431,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(jobs.enqueue ai.complete offers.grant offers.revoke journeys.enroll),
+          ~w(jobs.enqueue ai.complete offers.grant offers.revoke),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =

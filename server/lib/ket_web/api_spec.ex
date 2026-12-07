@@ -517,7 +517,17 @@ defmodule KetWeb.ApiSpec do
      ["application/json", "text/plain"], "application/json",
      "Delivery events from `ses` (SNS), `postmark`, `resend`, `sendgrid` or `mailgun` for a channel connection; the provider's signature with the connection's callback credentials is the only credential (401 otherwise). `{events, applied}`."},
     {:get, "/l/v1/c/{token}", "Message link click", nil, "text/plain",
-     "A tracked link in a sent message: the signed token (delivery, link index, URL) is the only credential; 302 to the URL and the delivery becomes `clicked`; 404 for a bad token."}
+     "A tracked link in a sent message: the signed token (delivery, link index, URL) is the only credential; 302 to the URL and the delivery becomes `clicked`; 404 for a bad token."},
+    {:get, "/p/v1/prefs/{token}", "Preference center", nil, "text/html",
+     "The Ket-hosted preference center of `{{ ket.preferences_url }}` (no JavaScript): the project's subscription topics per channel with the user's status and \"unsubscribe from all\". The signed token (env, user, 90 days) is the only credential; 404 for a bad or expired token."},
+    {:post, "/p/v1/prefs/{token}", "Save preferences", ["application/x-www-form-urlencoded"],
+     "text/html",
+     "The preference center form: `s[<topic>][<channel>]=1` for each opted-in topic and channel (the others are opted out), `action=all` to unsubscribe from all. Saved before the answer."},
+    {:get, "/p/v1/u/{token}", "Unsubscribe page", nil, "text/html",
+     "The page of `{{ ket.unsubscribe_url }}`: asks to confirm (a GET never unsubscribes)."},
+    {:post, "/p/v1/u/{token}", "Unsubscribe (RFC 8058 one-click)",
+     ["application/x-www-form-urlencoded", "multipart/form-data"], "text/html",
+     "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."
