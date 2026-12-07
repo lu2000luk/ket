@@ -51,7 +51,7 @@ defmodule Ket.Messaging.Templates.Context do
       "env" => env_view(env),
       "config" => config(env_id),
       "message" => message,
-      "ket" => ket(env, user_id, now, message["topic"]),
+      "ket" => ket(env, user_id, now, message["topic"], i[:delivery_id]),
       "now" => DateTime.to_iso8601(now),
       "tz" => tz
     })
@@ -198,12 +198,13 @@ defmodule Ket.Messaging.Templates.Context do
     _ -> %{}
   end
 
-  defp ket(nil, _user_id, _now, _topic), do: %{}
+  defp ket(nil, _user_id, _now, _topic, _dlv), do: %{}
 
-  defp ket(env, user_id, now, topic) do
+  # the delivery being rendered rides in both links, so an opt-out attributes to it (22 §6.1)
+  defp ket(env, user_id, now, topic, dlv) do
     %{
-      "unsubscribe_url" => Links.user_url(:unsubscribe, env.id, user_id, now, topic),
-      "preferences_url" => Links.user_url(:preferences, env.id, user_id, now),
+      "unsubscribe_url" => Links.user_url(:unsubscribe, env.id, user_id, now, topic, dlv),
+      "preferences_url" => Links.user_url(:preferences, env.id, user_id, now, nil, dlv),
       "postal_address" => Settings.get(env)["postal_address"],
       "referral_url" => nil
     }

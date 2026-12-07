@@ -19,9 +19,13 @@ defmodule Ket.Messaging.Callbacks do
   `complained`, `unsubscribed`; a repeat of the current status is ignored), and hard bounces, complaints and
   provider unsubscribes add the address to the env's suppressions (`hard_bounce`, `complaint`, `unsubscribe_all`).
   The analytics rows go through the `Ket.Messaging.Log` batcher.
+
+  Broadcast stats (22 §6, #420): an open carries the provider's user agent, address, time and machine flag, and its
+  analytics row says whether it was a machine open (`Ket.Messaging.MachineOpen`); a repeat open or click of a
+  delivery is not applied again but still logged, for the total counts.
   """
   alias Ket.Error
-  alias Ket.Messaging.{Connections, Deliveries, Email, Suppressions}
+  alias Ket.Messaging.{Connections, Deliveries, Email, MachineOpen, Suppressions}
   alias Ket.Webhooks.{Incoming, Verify}
 
   @mailgun_tolerance_s 900
@@ -319,6 +323,14 @@ defmodule Ket.Messaging.Callbacks do
         do: ev(id, "complained", r)
   end
 
+  defp ses_event("Open", msg, id, to) do
+    o = msg["open"] || %{}
+
+    @ses_status
+    |> plain("Open", id, to)
+    |> opened(%{user_agent: o["userAgent"], ip: o["ipAddress"], opened_at: o["timestamp"]})
+  end
+
   defp ses_event(type, _msg, id, to), do: plain(@ses_status, type, id, to)
 
   defp recipients(list, _fallback) when is_list(list) and list != [],
@@ -338,6 +350,17 @@ defmodule Ket.Messaging.Callbacks do
 
   defp postmark_event("SubscriptionChange", %{"SuppressSending" => true}, id, to),
     do: [ev(id, "unsubscribed", to)]
+
+  defp postmark_event("Open", e, id, to) do
+    @postmark_status
+    |> plain("Open", id, to)
+    |> opened(%{
+      flag: MachineOpen.flag(e["MachineOpen"]),
+      user_agent: e["UserAgent"],
+      ip: get_in(e, ["Geo", "IP"]),
+      opened_at: e["ReceivedAt"]
+    })
+  end
 
   defp postmark_event(type, _e, id, to), do: plain(@postmark_status, type, id, to)
 
@@ -366,11 +389,34 @@ defmodule Ket.Messaging.Callbacks do
     do: [ev(id, "bounced", to, if(e["type"] == "blocked", do: "soft", else: "hard"))]
 
   defp sendgrid_event("dropped", _e, id, to), do: [ev(id, "bounced", to, "soft")]
+
+  defp sendgrid_event("open", e, id, to) do
+    @sendgrid_status
+    |> plain("open", id, to)
+    |> opened(%{
+      flag: MachineOpen.flag(e["sg_machine_open"]),
+      user_agent: e["useragent"],
+      ip: e["ip"],
+      opened_at: e["timestamp"]
+    })
+  end
+
   defp sendgrid_event(event, _e, id, to), do: plain(@sendgrid_status, event, id, to)
 
   defp mailgun(%{"event" => "failed"} = e) do
     kind = if e["severity"] == "permanent", do: "hard", else: "soft"
     [ev(mailgun_id(e), "bounced", e["recipient"], kind)]
+  end
+
+  defp mailgun(%{"event" => "opened"} = e) do
+    @mailgun_status
+    |> plain("opened", mailgun_id(e), e["recipient"])
+    |> opened(%{
+      flag: MachineOpen.flag(e["machine-open"] || get_in(e, ["client-info", "bot"])),
+      user_agent: get_in(e, ["client-info", "user-agent"]),
+      ip: e["ip"],
+      opened_at: e["timestamp"]
+    })
   end
 
   defp mailgun(%{"event" => event} = e),
@@ -379,6 +425,22 @@ defmodule Ket.Messaging.Callbacks do
   defp mailgun(_), do: []
 
   defp mailgun_id(e), do: get_in(e, ["message", "headers", "message-id"])
+
+  # an open's facts for `MachineOpen.machine?/1`: the provider's time (ISO 8601 or unix seconds) as a DateTime
+  defp opened(events, facts) do
+    facts = Map.put(facts, :opened_at, time(facts[:opened_at]))
+    Enum.map(events, &Map.put(&1, :open, facts))
+  end
+
+  defp time(s) when is_binary(s) do
+    case DateTime.from_iso8601(s) do
+      {:ok, dt, _} -> dt
+      _ -> nil
+    end
+  end
+
+  defp time(n) when is_number(n) and n > 0, do: DateTime.from_unix!(trunc(n * 1000), :millisecond)
+  defp time(_), do: nil
 
   defp ev(id, status, email, bounce \\ nil),
     do: %{
@@ -396,14 +458,35 @@ defmodule Ket.Messaging.Callbacks do
 
     case d do
       %{status: s} when s == e.status ->
+        if e.status in ~w(opened clicked), do: Deliveries.repeat(d, e.status, log(d, e))
+        false
+
+      %{status: s} when e.status == "opened" and s in ~w(clicked unsubscribed complained) ->
+        Deliveries.repeat(d, "opened", log(d, e))
         false
 
       %{} ->
-        Deliveries.transition(d, e.status, e.bounce)
+        Deliveries.transition(d, e.status, e.bounce, %{}, log(d, e))
         true
 
       nil ->
         false
+    end
+  end
+
+  # the analytics extras of an open: whether a proxy fetched it (22 §6.2)
+  defp log(d, %{status: "opened", open: facts}),
+    do: %{machine_open: MachineOpen.machine?(Map.put(facts, :delivered_at, delivered_at(d)))}
+
+  defp log(_d, _e), do: %{}
+
+  # when the message reached the inbox: the `delivered` entry of its history, else the send time
+  defp delivered_at(d) do
+    entry = Enum.find(List.wrap(d.history), &match?(%{"status" => "delivered"}, &1))
+
+    case entry && DateTime.from_iso8601(entry["at"] || "") do
+      {:ok, dt, _} -> dt
+      _ -> d.sent_at
     end
   end
 
