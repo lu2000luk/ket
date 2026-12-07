@@ -788,6 +788,19 @@ export const OPS = {
   "topics.delete": ["DELETE", "/projects/{project_id}/topics/{key}", "Delete a subscription topic"],
   "topics.list": ["GET", "/projects/{project_id}/topics", "List subscription topics"],
   "topics.update": ["PATCH", "/projects/{project_id}/topics/{key}", "Change a subscription topic"],
+  "ui_kit.bind": ["PUT", "/environments/{env_id}/ui-kit/bindings", "Bind a UI slot to a UI Kit item"],
+  "ui_kit.bindings": ["GET", "/environments/{env_id}/ui-kit/bindings", "List an environment's UI bindings"],
+  "ui_kit.create": ["POST", "/projects/{project_id}/ui-kit/items", "Create a UI Kit item"],
+  "ui_kit.delete": ["DELETE", "/projects/{project_id}/ui-kit/items/{item}", "Delete a UI Kit item"],
+  "ui_kit.diff": ["GET", "/projects/{project_id}/ui-kit/diff", "Diff a UI Kit item"],
+  "ui_kit.duplicate": ["POST", "/projects/{project_id}/ui-kit/items/{item}/duplicate", "Duplicate a UI Kit item"],
+  "ui_kit.files": ["GET", "/projects/{project_id}/ui-kit/files", "Read a UI Kit item's files"],
+  "ui_kit.get": ["GET", "/projects/{project_id}/ui-kit/items/{item}", "Read a UI Kit item"],
+  "ui_kit.history": ["GET", "/projects/{project_id}/ui-kit/history", "Commit history of a UI Kit item"],
+  "ui_kit.list": ["GET", "/projects/{project_id}/ui-kit/items", "List UI Kit items"],
+  "ui_kit.stats": ["GET", "/environments/{env_id}/ui-kit/stats", "Usage of custom UIs"],
+  "ui_kit.unbind": ["DELETE", "/environments/{env_id}/ui-kit/bindings/{slot}", "Unbind a UI slot"],
+  "ui_kit.update_files": ["POST", "/projects/{project_id}/ui-kit/files", "Change a UI Kit item's files"],
   "users.devices": ["GET", "/environments/{env_id}/users/{user_id}/devices", "List a user's devices"],
   "users.event_counts": ["GET", "/environments/{env_id}/users/{user_id}/event_counts", "Count a user's events"],
   "users.get": ["GET", "/environments/{env_id}/users/{user_id}", "Get a user's profile"],
@@ -820,4 +833,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","ui:deploy","ui:read","ui:write","users:delete","users:read","users:write"] as const;

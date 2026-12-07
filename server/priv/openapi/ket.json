@@ -1996,6 +1996,29 @@
         "x-struct": "Elixir.Ket.Ops.AI.Conversations.List.Output",
         "x-validate": null
       },
+      "UiKitBindingsOutput": {
+        "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/UiBinding"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitBindingsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.Bindings.Output",
+        "x-validate": null
+      },
       "Experiment": {
         "properties": {
           "analysis": {
@@ -7305,6 +7328,68 @@
         "x-struct": "Elixir.Ket.Ops.AI.Providers.Presets.Output",
         "x-validate": null
       },
+      "UiKitFilesOutput": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "bytes": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "content": {
+                  "description": "null over 1 MiB or with content false",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "encoding": {
+                  "enum": [
+                    "utf-8",
+                    "base64"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "description": "relative to the item directory",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sha": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitFilesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.Files.Output",
+        "x-validate": null
+      },
       "RevenueCustomersListOutput": {
         "properties": {
           "customers": {
@@ -7676,6 +7761,48 @@
         "title": "ScriptsTypecheckOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.Typecheck.Output",
+        "x-validate": null
+      },
+      "UiEnvVersion": {
+        "properties": {
+          "commit": {
+            "description": "the env's deployed commit",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deployed_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runtime": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "description": "`uiv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiEnvVersion",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.View.EnvVersion",
         "x-validate": null
       },
       "AiEvalDatasetsExportOutput": {
@@ -20279,6 +20406,93 @@
         "x-struct": "Elixir.Ket.Ops.AlertIncidents.List.Output",
         "x-validate": null
       },
+      "UiItem": {
+        "properties": {
+          "bindings": {
+            "items": {
+              "properties": {
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "slot": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "envs": {
+            "description": "the version each env runs",
+            "items": {
+              "$ref": "#/components/schemas/UiEnvVersion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`uik_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "description": "ui_kit.get: the newest 20 versions",
+            "items": {
+              "$ref": "#/components/schemas/UiVersion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiItem",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.View.Item",
+        "x-validate": null
+      },
       "DashboardsRunActionOutput": {
         "properties": {
           "args": {
@@ -23626,6 +23840,80 @@
         "x-struct": "Elixir.Ket.Ops.Surveys.Wire",
         "x-validate": null
       },
+      "UiKitStatsOutput": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "actions": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "dismissed": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "failed": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "failures": {
+                  "additionalProperties": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "failure count per reason",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "item_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "load_ms": {
+                  "description": "mean load time",
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "shown": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variant": {
+                  "description": "\"\" = base files",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitStatsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.Stats.Output",
+        "x-validate": null
+      },
       "PolicyModel": {
         "properties": {
           "badge": {
@@ -24654,6 +24942,49 @@
         "title": "IntegrationsKindsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Integrations.Kinds.Output",
+        "x-validate": null
+      },
+      "UiCommitResult": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commit": {
+            "$ref": "#/components/schemas/GitCommit"
+          },
+          "deploy_request_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UiItem"
+              }
+            ],
+            "description": "the item after the commit (null after a delete)",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "messages": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiCommitResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.View.CommitResult",
         "x-validate": null
       },
       "BatchInput": {
@@ -28160,6 +28491,62 @@
         "title": "DeployRequestsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.DeployRequests.List.Output",
+        "x-validate": null
+      },
+      "UiBinding": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_path": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slot": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variants": {
+            "additionalProperties": true,
+            "description": "{experiment: exp_… | flag: key, map: {variant: variant key | null}}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "description": "the version the env's deployed commit holds; null = the built-in UI shows",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiBinding",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.View.Binding",
         "x-validate": null
       },
       "AiCatalogOverrideOutput": {
@@ -35287,6 +35674,78 @@
         "x-struct": "Elixir.Ket.Ops.Layers.List.Output",
         "x-validate": null
       },
+      "UiVersion": {
+        "properties": {
+          "commit": {
+            "description": "the first commit seen with this tree",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "diagnostics": {
+            "description": "{file, line, col, severity, code, message}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`uiv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "output": {
+            "additionalProperties": true,
+            "description": "manifest (with defaults), entry, files [{path, sha, bytes}], imports, kit, locales, variants, fixtures, sizes",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runtime": {
+            "description": "preact@11.2.0 | react@19.3.1",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tree_sha": {
+            "description": "the item tree (with its imported components and kit)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiVersion",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.View.Version",
+        "x-validate": null
+      },
       "BehaviorSpace": {
         "properties": {
           "created_at": {
@@ -36471,6 +36930,29 @@
         "title": "GitCommitsGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.CommitsGet.Output",
+        "x-validate": null
+      },
+      "UiKitListOutput": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UiItem"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.List.Output",
         "x-validate": null
       },
       "CrashRelease": {
@@ -48337,7 +48819,7 @@
     "/api/v1/environments/{env_id}/templates/{key}/preview": {
       "post": {
         "callbacks": {},
-        "description": "Renders a template as one user of the environment would get it (user_id or app_id; else a sample user with\r\nno data), with sample vars and event, in a locale (default: the user's $locale, else the template default).\r\nDefault: the version the env sends; version picks one; ref renders a repo template from a branch, tag or\r\ncommit; content renders unsaved content. Unknown variables are errors here (in sends they render empty).\r\nClick tracking is not applied. Nothing is sent or recorded.\r\n",
+        "description": "Renders a template as one user of the environment would get it (user_id or app_id; else a sample user with\nno data), with sample vars and event, in a locale (default: the user's $locale, else the template default).\nDefault: the version the env sends; version picks one; ref renders a repo template from a branch, tag or\ncommit; content renders unsaved content. Unknown variables are errors here (in sends they render empty).\nClick tracking is not applied. Nothing is sent or recorded.\n",
         "operationId": "templates.render_preview",
         "parameters": [
           {
@@ -48997,7 +49479,7 @@
     "/api/v1/environments/{env_id}/templates/{key}/test": {
       "post": {
         "callbacks": {},
-        "description": "Renders the template like templates.render_preview (same inputs; unknown variables refuse the send) and sends\r\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to\r\nthe connection's target. Outside the send pipeline and the delivery log; in_app templates have no test send.\r\nNeeds a member (or an agent acting for one).\r\n",
+        "description": "Renders the template like templates.render_preview (same inputs; unknown variables refuse the send) and sends\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to\nthe connection's target. Outside the send pipeline and the delivery log; in_app templates have no test send.\nNeeds a member (or an agent acting for one).\n",
         "operationId": "templates.send_test",
         "parameters": [
           {
@@ -54865,7 +55347,7 @@
     "/api/v1/environments/{env_id}/protection": {
       "put": {
         "callbacks": {},
-        "description": "Environment protection: with `scripts:deploy` in `require_approval`, every deploy to this environment (dashboard\nand API deploys, pushes to `env/<env>`, promotions) becomes a pending deploy request that a second member approves\n(deploy_requests.approve) before anything goes live. With `flags:write`, flag state changes (flags.update,\nflags.toggle on, copy_state, restore_revision, upload_targets, rollout plans, scheduled changes) become\napproval requests (approval_requests.approve); the kill switch turning a flag off never waits.\n",
+        "description": "Environment protection: with `scripts:deploy` in `require_approval`, every deploy to this environment (dashboard\nand API deploys, pushes to `env/<env>`, promotions) becomes a pending deploy request that a second member approves\n(deploy_requests.approve) before anything goes live. With `flags:write`, flag state changes (flags.update,\nflags.toggle on, copy_state, restore_revision, upload_targets, rollout plans, scheduled changes) become\napproval requests (approval_requests.approve); the kill switch turning a flag off never waits. With `ui:deploy`,\nUI Kit binds and unbinds wait for approval and env-branch pushes that change UI items become deploy requests.\n",
         "operationId": "environments.protection_update",
         "parameters": [
           {
@@ -54892,7 +55374,8 @@
                     "items": {
                       "enum": [
                         "scripts:deploy",
-                        "flags:write"
+                        "flags:write",
+                        "ui:deploy"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -57706,7 +58189,7 @@
     "/api/v1/projects/{project_id}/template-validations": {
       "post": {
         "callbacks": {},
-        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\r\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\r\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\r\nlocale and part, warnings (raw output of end-user data) and the flags read.\r\n",
+        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\nlocale and part, warnings (raw output of end-user data) and the flags read.\n",
         "operationId": "templates.validate",
         "parameters": [
           {
@@ -57955,6 +58438,252 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/ui-kit/bindings": {
+      "get": {
+        "callbacks": {},
+        "description": "The env's UI slots bound to custom items (consent_banner, feedback_widget, crash_dialog, survey and\nsurvey:<srv_…>, survey_kit and survey_kit:<srv_…>, in_app and in_app:<message key>): the item, its variants\nmapping and the version the env's deployed commit holds (null: the built-in UI shows). Unbound slots show Ket's\nbuilt-in UI.\n",
+        "operationId": "ui_kit.bindings",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one bound slot",
+                    "value": {
+                      "bindings": [
+                        {
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                          "item_path": "ui/consent_banner/soft",
+                          "slot": "consent_banner",
+                          "updated_at": "2026-12-01T10:00:00.000000Z",
+                          "updated_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "variants": null,
+                          "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitBindingsOutput"
+                }
+              }
+            },
+            "description": "List an environment's UI bindings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List an environment's UI bindings",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one bound slot"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "bindings"
+        },
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Makes a UI Kit item serve a slot of the env: consent_banner, feedback_widget, crash_dialog, survey (the env's\ndefault survey template), survey:<survey> (one survey), survey_kit and survey_kit:<survey> (input kits), in_app\nand in_app:<message key>. The item's kind must match the slot. The env serves the version its deployed commit\nholds (none deployed: the built-in UI shows). variants maps the variants of an experiment or a multivariate\nflag to the item's variant keys (null = base files). Replaces the slot's binding; audited; waits for approval\nwhere the env's require_approval lists ui:deploy.\n",
+        "operationId": "ui_kit.bind",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "item": {
+                    "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slot": {
+                    "description": "consent_banner, feedback_widget, crash_dialog, survey, survey:<survey id or key>, survey_kit, survey_kit:<survey>, in_app, in_app:<message key>",
+                    "maxLength": 160,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variants": {
+                    "additionalProperties": true,
+                    "description": "A/B: {experiment: <exp_ id or key> | flag: <key>, map: {<variant>: <item variant key> | null}}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slot",
+                  "item"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.Bind.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a custom banner",
+                    "value": {
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "item_path": "ui/consent_banner/soft",
+                      "slot": "consent_banner",
+                      "updated_at": "2026-12-01T10:00:00.000000Z",
+                      "updated_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "variants": null,
+                      "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiBinding"
+                }
+              }
+            },
+            "description": "Bind a UI slot to a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Bind a UI slot to a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-approval": true,
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "approval_required",
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "item": "ui/consent_banner/soft",
+              "slot": "consent_banner"
+            },
+            "note": "a custom banner"
+          }
+        ],
+        "x-ket-permission": "ui:deploy",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/l/v1/c/{token}": {
@@ -63898,7 +64627,7 @@
     "/api/v1/projects/{project_id}/template-capabilities": {
       "get": {
         "callbacks": {},
-        "description": "What template content may use on this server: whether MJML is available (else only raw HTML email bodies),\r\nthe Liquid filters (Ket's date, money, number, json, utm, track_link, notrack, raw plus the standard ones),\r\nthe variable namespace with its known keys (for completion) and the content parts per channel.\r\n",
+        "description": "What template content may use on this server: whether MJML is available (else only raw HTML email bodies),\nthe Liquid filters (Ket's date, money, number, json, utm, track_link, notrack, raw plus the standard ones),\nthe variable namespace with its known keys (for completion) and the content parts per channel.\n",
         "operationId": "templates.capabilities",
         "parameters": [
           {
@@ -64737,6 +65466,365 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/ui-kit/files": {
+      "get": {
+        "callbacks": {},
+        "description": "The files of a UI Kit item (`uik_` id or repo path) at a revision: ref (commit, branch, tag; default HEAD) or,\nwithout ref, the commit env_id runs. Paths are relative to the item directory (an email is its email.tsx);\ntext comes as utf-8, binary assets as base64; content false lists paths, blob ids and sizes only.\n",
+        "operationId": "ui_kit.files",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "include file contents (default true)",
+            "in": "query",
+            "name": "content",
+            "required": false,
+            "schema": {
+              "description": "include file contents (default true)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "without ref: the files of this env's deployed commit",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "without ref: the files of this env's deployed commit",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+            "in": "query",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "on main",
+                    "value": {
+                      "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                      "files": [
+                        {
+                          "bytes": 41,
+                          "content": "{\"kind\": \"survey\", \"title\": \"Calm NPS\"}\n",
+                          "encoding": "utf-8",
+                          "path": "ui.json",
+                          "sha": "ce013625030ba8dba906f756967f9e9ca394464a"
+                        }
+                      ],
+                      "path": "ui/survey/calm-nps"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitFilesOutput"
+                }
+              }
+            },
+            "description": "Read a UI Kit item's files"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a UI Kit item's files",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "item": "ui/survey/calm-nps",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "ref": "main"
+            },
+            "note": "on main"
+          }
+        ],
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Writes, deletes (delete true) or renames (from_path) files of a UI Kit item as one commit on branch; paths are\nrelative to the item directory (an email item has only email.tsx). Pass parent to fail with 409 if the branch\nmoved (rebase to commit on the new head when these files are untouched there). The push checks run (a broken\nitem refuses the commit with its first error); on env/<env> the commit deploys or becomes a deploy request.\n",
+        "operationId": "ui_kit.update_files",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "branch": {
+                    "description": "branch to commit to (created when missing); `env/<env>` deploys",
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "content": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "delete": {
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "encoding": {
+                          "enum": [
+                            "utf-8",
+                            "base64"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "from_path": {
+                          "description": "rename from (relative)",
+                          "maxLength": 1024,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "path": {
+                          "description": "relative to the item",
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "item": {
+                    "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parent": {
+                    "description": "expected branch head (40-hex); 409 when it moved",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rebase": {
+                    "description": "with parent: commit on the new head when these paths are untouched there",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "item",
+                  "branch",
+                  "files"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.UpdateFiles.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one strings file",
+                    "value": {
+                      "branch": "refs/heads/main",
+                      "commit": {
+                        "author": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "committer": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "message": "add welcome-mail\n",
+                        "parents": [],
+                        "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                        "tree": "ce013625030ba8dba906f756967f9e9ca394464a"
+                      },
+                      "deploy_request_id": null,
+                      "item": {
+                        "bindings": [],
+                        "created_at": "2026-12-01T10:00:00.000000Z",
+                        "envs": [],
+                        "id": "uik_01h455vb4pex5vsknk084sn02q",
+                        "kind": "survey",
+                        "path": "ui/survey/calm-nps",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "title": "Calm NPS",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      },
+                      "messages": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiCommitResult"
+                }
+              }
+            },
+            "description": "Change a UI Kit item's files"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a UI Kit item's files",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "branch": "main",
+              "files": [
+                {
+                  "content": "{\"next\": \"Continue\"}\n",
+                  "path": "strings/en.json"
+                }
+              ],
+              "item": "ui/survey/calm-nps",
+              "message": "Softer copy\n",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one strings file"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/behavior_spaces/{id}/models": {
@@ -70489,7 +71577,7 @@
     "/api/v1/projects/{project_id}/templates/{key}/versions": {
       "get": {
         "callbacks": {},
-        "description": "Lists a template's immutable versions, newest first: who saved them (a member, or git:<commit> for repo\r\ntemplates, one version per distinct set of files an env deployed), the commit, save-time warnings. Read one\r\nwith templates.get version. limit per page (default 50, max 100; pass next as after).\r\n",
+        "description": "Lists a template's immutable versions, newest first: who saved them (a member, or git:<commit> for repo\ntemplates, one version per distinct set of files an env deployed), the commit, save-time warnings. Read one\nwith templates.get version. limit per page (default 50, max 100; pass next as after).\n",
         "operationId": "templates.versions",
         "parameters": [
           {
@@ -74998,6 +76086,183 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/projects/{project_id}/ui-kit/items/{item}/duplicate": {
+      "post": {
+        "callbacks": {},
+        "description": "Copies a UI Kit item (its files at from, default the branch head, else HEAD) to a new name of the same kind as\none commit on branch; title sets the copy's ui.json title (default \"<title> copy\"). 409 when the name exists.\nBindings are not copied.\n",
+        "operationId": "ui_kit.duplicate",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "branch": {
+                    "description": "branch to commit to (created when missing); `env/<env>` deploys",
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "copy the item as it is at this revision (default: the branch head, else HEAD)",
+                    "maxLength": 1024,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "branch"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.Duplicate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a copy on main",
+                    "value": {
+                      "branch": "refs/heads/main",
+                      "commit": {
+                        "author": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "committer": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "message": "add welcome-mail\n",
+                        "parents": [],
+                        "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                        "tree": "ce013625030ba8dba906f756967f9e9ca394464a"
+                      },
+                      "deploy_request_id": null,
+                      "item": {
+                        "bindings": [],
+                        "created_at": "2026-12-01T10:00:00.000000Z",
+                        "envs": [],
+                        "id": "uik_01h455vb4pex5vsknk084sn02q",
+                        "kind": "survey",
+                        "path": "ui/survey/calm-nps-b",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "title": "Calm NPS copy",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      },
+                      "messages": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiCommitResult"
+                }
+              }
+            },
+            "description": "Duplicate a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Duplicate a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "branch": "main",
+              "item": "ui/survey/calm-nps",
+              "name": "calm-nps-b",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a copy on main"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/policies/{id}/models": {
@@ -83013,6 +84278,143 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/ui-kit/diff": {
+      "get": {
+        "callbacks": {},
+        "description": "What changed in a UI Kit item between base and head: each a revision (commit, branch, tag) or a `uiv_`\nversion (its first commit). Default head HEAD, base its first parent. Per file the status, blob ids and unified\nhunks, like git_commits.get limited to the item's path.\n",
+        "operationId": "ui_kit.diff",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a revision or `uiv_` version; default the head's first parent",
+            "in": "query",
+            "name": "base",
+            "required": false,
+            "schema": {
+              "description": "a revision or `uiv_` version; default the head's first parent",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a revision or `uiv_` version (default HEAD)",
+            "in": "query",
+            "name": "head",
+            "required": false,
+            "schema": {
+              "description": "a revision or `uiv_` version (default HEAD)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+            "in": "query",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "against a version",
+                    "value": {
+                      "additions": 0,
+                      "base": "ce013625030ba8dba906f756967f9e9ca394464a",
+                      "commit": {
+                        "author": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "committer": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "message": "add welcome-mail\n",
+                        "parents": [],
+                        "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                        "tree": "ce013625030ba8dba906f756967f9e9ca394464a"
+                      },
+                      "deletions": 0,
+                      "files": [],
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GitCommitsGetOutput"
+                }
+              }
+            },
+            "description": "Diff a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Diff a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "base": "uiv_01h455vb4pex5vsknk084sn02q",
+              "item": "ui/survey/calm-nps",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "against a version"
+          }
+        ],
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/settings": {
       "get": {
         "callbacks": {},
@@ -86366,6 +87768,107 @@
           }
         ],
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ui-kit/bindings/{slot}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a slot's binding (as ui_kit.bindings lists it, e.g. consent_banner or survey:srv_…): the env shows Ket's\nbuilt-in UI there again. Returns the removed binding; audited; waits for approval where the env's\nrequire_approval lists ui:deploy.\n",
+        "operationId": "ui_kit.unbind",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a bound slot as ui_kit.bindings lists it",
+            "in": "path",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "description": "a bound slot as ui_kit.bindings lists it",
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "back to the built-in banner",
+                    "value": {
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "item_path": "ui/consent_banner/soft",
+                      "slot": "consent_banner",
+                      "updated_at": "2026-12-01T10:00:00.000000Z",
+                      "updated_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "variants": null,
+                      "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiBinding"
+                }
+              }
+            },
+            "description": "Unbind a UI slot"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unbind a UI slot",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-approval": true,
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "approval_required",
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "slot": "consent_banner"
+            },
+            "note": "back to the built-in banner"
+          }
+        ],
+        "x-ket-permission": "ui:deploy",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -90437,6 +91940,133 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/ui-kit/stats": {
+      "get": {
+        "callbacks": {},
+        "description": "Per UI Kit item, version and variant over a window (default the last 7 days, at most 400): how often it was\nshown ($ui_shown), acted on ($ui_action), dismissed ($ui_dismissed) and failed ($ui_failed, with counts per\nreason, after which the built-in UI showed), and the mean load time ($ui_load_ms of $ui_shown). item_id keeps\none item.\n",
+        "operationId": "ui_kit.stats",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 7 days ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 7 days ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this `uik_` item",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "description": "only this `uik_` item",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "default now",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one item",
+                    "value": {
+                      "rows": [
+                        {
+                          "actions": 84,
+                          "dismissed": 30,
+                          "failed": 1,
+                          "failures": {
+                            "sri": 1
+                          },
+                          "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                          "load_ms": 42.5,
+                          "shown": 120,
+                          "variant": "",
+                          "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitStatsOutput"
+                }
+              }
+            },
+            "description": "Usage of custom UIs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Usage of custom UIs",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one item"
+          }
+        ],
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/git/blobs": {
       "get": {
         "callbacks": {},
@@ -93312,7 +94942,7 @@
     "/api/v1/projects/{project_id}/templates/{key}": {
       "delete": {
         "callbacks": {},
-        "description": "Archives a template: it no longer sends (journeys, broadcasts and messages.send using it fail with\r\nnot_found) and leaves templates.list; its versions stay for the delivery log. The key becomes free for a new\r\ntemplate.\r\n",
+        "description": "Archives a template: it no longer sends (journeys, broadcasts and messages.send using it fail with\nnot_found) and leaves templates.list; its versions stay for the delivery log. The key becomes free for a new\ntemplate.\n",
         "operationId": "templates.archive",
         "parameters": [
           {
@@ -93423,7 +95053,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "Reads a template and one version: its content (stored: the editable parts per locale; repo: the commit and\r\nblob ids) and compiled parts (MJML already HTML, Liquid kept; what is sent), the flags it reads and save-time\r\nwarnings. Default: the current version; version picks another; for a repo template env_id picks the version\r\nthat env's deployed commit holds. version is null before a stored template's first save.\r\n",
+        "description": "Reads a template and one version: its content (stored: the editable parts per locale; repo: the commit and\nblob ids) and compiled parts (MJML already HTML, Liquid kept; what is sent), the flags it reads and save-time\nwarnings. Default: the current version; version picks another; for a repo template env_id picks the version\nthat env's deployed commit holds. version is null before a stored template's first save.\n",
         "operationId": "templates.get",
         "parameters": [
           {
@@ -93584,7 +95214,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a template's name, category, topic, vars_schema or (repo) repo_paths; content (stored templates)\r\nsaves a new immutable version that becomes current. Omitted fields are kept; key, channel and source are\r\nfixed. Every change is validated like templates.validate (template_invalid with the errors per locale and\r\npart). Journeys pin a stored version at publish; repo templates change with the env's deploys instead.\r\n",
+        "description": "Changes a template's name, category, topic, vars_schema or (repo) repo_paths; content (stored templates)\nsaves a new immutable version that becomes current. Omitted fields are kept; key, channel and source are\nfixed. Every change is validated like templates.validate (template_invalid with the errors per locale and\npart). Journeys pin a stored version at publish; repo templates change with the env's deploys instead.\n",
         "operationId": "templates.update",
         "parameters": [
           {
@@ -108299,6 +109929,157 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/projects/{project_id}/ui-kit/history": {
+      "get": {
+        "callbacks": {},
+        "description": "The commits that changed a UI Kit item's directory (or email file), newest first along first parents from ref\n(default HEAD), limit per page; pass next as after. Use ui_kit.diff to compare two of them.\n",
+        "operationId": "ui_kit.history",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+            "in": "query",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "on HEAD",
+                    "value": {
+                      "commits": [
+                        {
+                          "author": {
+                            "email": "ada@example.com",
+                            "name": "Ada",
+                            "time": "2026-11-20T10:00:00.000000Z"
+                          },
+                          "committer": {
+                            "email": "ada@example.com",
+                            "name": "Ada",
+                            "time": "2026-11-20T10:00:00.000000Z"
+                          },
+                          "message": "add welcome-mail\n",
+                          "parents": [],
+                          "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                          "tree": "ce013625030ba8dba906f756967f9e9ca394464a"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GitLogOutput"
+                }
+              }
+            },
+            "description": "Commit history of a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Commit history of a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "item": "ui/survey/calm-nps",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "on HEAD"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "commits"
+        },
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/orgs/{org_id}/alert-incidents/{id}/resolve": {
       "post": {
         "callbacks": {},
@@ -116352,6 +118133,413 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/ui-kit/items": {
+      "get": {
+        "callbacks": {},
+        "description": "The project's UI Kit items: custom UIs stored in the project repo as `ui/<kind>/<name>/` directories (kinds\nsurvey, survey_kit, consent_banner, feedback_widget, crash_dialog, in_app, component) and React emails\n`templates/<key>/email.tsx` (kind email). An item appears once a pushed commit holds it. Each shows the version\nevery env runs (its deployed commit's) and its env bindings. Filter by kind; q searches path and title.\n",
+        "operationId": "ui_kit.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "UI kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "description": "UI kind",
+              "enum": [
+                "survey",
+                "survey_kit",
+                "consent_banner",
+                "feedback_widget",
+                "crash_dialog",
+                "in_app",
+                "component",
+                "email"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the path or title",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the path or title",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the survey templates",
+                    "value": {
+                      "items": [
+                        {
+                          "bindings": [
+                            {
+                              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                              "slot": "survey"
+                            }
+                          ],
+                          "created_at": "2026-12-01T10:00:00.000000Z",
+                          "envs": [
+                            {
+                              "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                              "deployed_at": "2026-12-01T10:00:00.000000Z",
+                              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                              "runtime": "preact@11.2.0",
+                              "status": "ready",
+                              "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                            }
+                          ],
+                          "id": "uik_01h455vb4pex5vsknk084sn02q",
+                          "kind": "survey",
+                          "path": "ui/survey/calm-nps",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "title": "Calm NPS",
+                          "updated_at": "2026-12-01T10:00:00.000000Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitListOutput"
+                }
+              }
+            },
+            "description": "List UI Kit items"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List UI Kit items",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "kind": "survey",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the survey templates"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "items"
+        },
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Commits a new UI Kit item on branch: `ui/<kind>/<name>/` (kinds survey, survey_kit, consent_banner,\nfeedback_widget, crash_dialog, in_app, component) with ui.json, a TSX or HTML entry following the kind's\ncontract, strings/en.json and a fixture; or `templates/<name>/email.tsx` (kind email, react-email). files add\nor replace scaffold files. The push checks run: a broken item refuses the commit with its first error. On\nenv/<env> the commit deploys (or becomes a deploy request where approval is required). 409 when the path exists.\n",
+        "operationId": "ui_kit.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "branch": {
+                    "description": "branch to commit to (created when missing); `env/<env>` deploys",
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "files": {
+                    "description": "files to add or replace in the scaffold, paths relative to the item",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "content": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "encoding": {
+                          "enum": [
+                            "utf-8",
+                            "base64"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "path": {
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "content"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "description": "entry format (default tsx)",
+                    "enum": [
+                      "tsx",
+                      "html"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "a new branch starts here (default: the default branch)",
+                    "maxLength": 1024,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "survey",
+                      "survey_kit",
+                      "consent_banner",
+                      "feedback_widget",
+                      "crash_dialog",
+                      "in_app",
+                      "component",
+                      "email"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "directory name (email: the template key)",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "runtime": {
+                    "description": "default preact",
+                    "enum": [
+                      "preact",
+                      "react"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "branch"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a TSX banner on a branch",
+                    "value": {
+                      "branch": "refs/heads/main",
+                      "commit": {
+                        "author": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "committer": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "message": "add welcome-mail\n",
+                        "parents": [],
+                        "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                        "tree": "ce013625030ba8dba906f756967f9e9ca394464a"
+                      },
+                      "deploy_request_id": null,
+                      "item": {
+                        "bindings": [],
+                        "created_at": "2026-12-01T10:00:00.000000Z",
+                        "envs": [],
+                        "id": "uik_01h455vb4pex5vsknk084sn02q",
+                        "kind": "consent_banner",
+                        "path": "ui/consent_banner/soft",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "title": "Soft banner",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      },
+                      "messages": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiCommitResult"
+                }
+              }
+            },
+            "description": "Create a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "branch": "ui/soft-banner",
+              "kind": "consent_banner",
+              "name": "soft",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "title": "Soft banner"
+            },
+            "note": "a TSX banner on a branch"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/subscriptions": {
       "get": {
         "callbacks": {},
@@ -120561,7 +122749,7 @@
     "/api/v1/projects/{project_id}/templates": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's live message templates by key (without content; templates.get reads a version). Filters:\r\nchannel, category, source (stored or repo). limit per page (default 50; pass next as after).\r\n",
+        "description": "Lists the project's live message templates by key (without content; templates.get reads a version). Filters:\nchannel, category, source (stored or repo). limit per page (default 50; pass next as after).\n",
         "operationId": "templates.list",
         "parameters": [
           {
@@ -120739,7 +122927,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\r\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\r\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\r\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\r\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\r\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\r\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\r\n{{ ket.postal_address }}.\r\n",
+        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\n{{ ket.postal_address }}.\n",
         "operationId": "templates.create",
         "parameters": [
           {
@@ -164739,6 +166927,288 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/ui-kit/items/{item}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a UI Kit item's directory (or email file) as one commit on branch. Refused (409) while the item is\nbound in any env: unbind it first (ui_kit.unbind). On env/<env> the removal deploys (or becomes a deploy\nrequest); the item's history and versions stay readable.\n",
+        "operationId": "ui_kit.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "branch to commit to (created when missing); `env/<env>` deploys",
+            "in": "query",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "branch to commit to (created when missing); `env/<env>` deploys",
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "message",
+            "required": false,
+            "schema": {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an unbound item",
+                    "value": {
+                      "branch": "refs/heads/main",
+                      "commit": {
+                        "author": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "committer": {
+                          "email": "ada@example.com",
+                          "name": "Ada",
+                          "time": "2026-11-20T10:00:00.000000Z"
+                        },
+                        "message": "add welcome-mail\n",
+                        "parents": [],
+                        "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                        "tree": "ce013625030ba8dba906f756967f9e9ca394464a"
+                      },
+                      "deploy_request_id": null,
+                      "item": null,
+                      "messages": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiCommitResult"
+                }
+              }
+            },
+            "description": "Delete a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "branch": "main",
+              "item": "ui/survey/old",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an unbound item"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One UI Kit item by `uik_` id or repo path: kind, title (from ui.json), the version each env runs, its bindings,\nand its newest 20 versions. A version is one validated item tree (shared by every branch and env holding the\nsame tree, its imported components and kit included): the manifest with defaults, entry, files, imports, kit,\nlocales, variants, fixtures, sizes and the warnings of the push check.\n",
+        "operationId": "ui_kit.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by path",
+                    "value": {
+                      "bindings": [
+                        {
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "slot": "survey"
+                        }
+                      ],
+                      "created_at": "2026-12-01T10:00:00.000000Z",
+                      "envs": [
+                        {
+                          "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                          "deployed_at": "2026-12-01T10:00:00.000000Z",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "runtime": "preact@11.2.0",
+                          "status": "ready",
+                          "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "kind": "survey",
+                      "path": "ui/survey/calm-nps",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "title": "Calm NPS",
+                      "updated_at": "2026-12-01T10:00:00.000000Z",
+                      "versions": [
+                        {
+                          "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                          "created_at": "2026-12-01T10:00:00.000000Z",
+                          "diagnostics": [],
+                          "id": "uiv_01h455vb4pex5vsknk084sn02q",
+                          "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                          "output": {
+                            "entry": "index.tsx",
+                            "files": [
+                              {
+                                "bytes": 812,
+                                "path": "index.tsx",
+                                "sha": "ce013625030ba8dba906f756967f9e9ca394464a"
+                              }
+                            ],
+                            "fixtures": [
+                              "first-question"
+                            ],
+                            "locales": [
+                              "en"
+                            ],
+                            "manifest": {
+                              "kind": "survey",
+                              "runtime": "preact",
+                              "title": "Calm NPS"
+                            },
+                            "variants": []
+                          },
+                          "runtime": "preact@11.2.0",
+                          "status": "ready",
+                          "tree_sha": "ce013625030ba8dba906f756967f9e9ca394464a"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiItem"
+                }
+              }
+            },
+            "description": "Read a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "item": "ui/survey/calm-nps",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "by path"
+          }
+        ],
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/script_versions/{id}/files": {
       "get": {
         "callbacks": {},
@@ -165766,6 +168236,9 @@
     },
     {
       "name": "scripts"
+    },
+    {
+      "name": "ui_kit"
     },
     {
       "name": "users"
