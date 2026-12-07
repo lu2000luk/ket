@@ -1500,7 +1500,9 @@ declare global {
     interface AdSpendReportQuery {
       dateRange: { from: string; to?: string };
       compare?: "none" | "previous" | "custom"; compareRange?: { from: string; to?: string };
-      model?: "first_touch" | "last_touch" | "last_non_direct"; lookbackDays?: number;
+      /** 22 §10.5: linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit. */
+      model?: "first_touch" | "last_touch" | "last_non_direct" | "linear" | "time_decay" | "position_based";
+      lookbackDays?: number; halfLifeDays?: number;
       goals?: ReadonlyArray<AdSpendGoal>;
       groupBy?: "channel" | "channel_source" | "platform" | "source" | "campaign" | "ad_group" | "ad" | "utm_medium" | "utm_content" | "utm_term";
       splitBy?: "none" | "platform" | "campaign"; interval?: "day" | "week";
@@ -1510,6 +1512,7 @@ declare global {
       model: string; groupBy: string; currency: string; goals: ReadonlyArray<JsonObject>; kpis: ReadonlyArray<string>;
       rows: ReadonlyArray<JsonObject>; unattributed: JsonObject | null; unpaid: JsonObject | null; totals: JsonObject;
       series: ReadonlyArray<JsonObject>; coverage: number | null; coverageTarget: number; truncated: boolean;
+      truncatedCounts: { conversions: number; touchpoints: number }; halfLifeDays: number;
       splitBy: string; timezone: string;
     }
     interface AdSpendUtils {

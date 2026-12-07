@@ -9,7 +9,14 @@ import type { PageTab } from "@/components/page";
 import { t } from "@/lib/i18n";
 
 export const RANGES = ["7d", "30d", "90d"] as const;
-export const MODELS = ["last_non_direct", "first_touch", "last_touch"] as const;
+export const MODELS = [
+  "last_non_direct",
+  "first_touch",
+  "last_touch",
+  "linear",
+  "time_decay",
+  "position_based",
+] as const;
 export const GROUPS = [
   "channel",
   "campaign",

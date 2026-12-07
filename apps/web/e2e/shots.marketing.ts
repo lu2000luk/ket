@@ -1026,10 +1026,19 @@ const attributionOps = {
     timezone: "Europe/Rome",
     totals: { conversions: 412, revenue: 18240 },
     models: Object.fromEntries(
-      ["first_touch", "last_touch", "last_non_direct"].map((m, k) => [
+      [
+        "first_touch",
+        "last_touch",
+        "last_non_direct",
+        "linear",
+        "time_decay",
+        "position_based",
+      ].map((m, k) => [
         m,
         CH.map((channel, i) => {
-          const conversions = Math.max(4, Math.round(120 / (i + 1) + k * 9 * Math.cos(i)));
+          const raw = Math.max(4, 120 / (i + 1) + k * 9 * Math.cos(i));
+          // the split models give fractional credit sums
+          const conversions = k < 3 ? Math.round(raw) : Math.round(raw * 10) / 10;
           return { channel, conversions, revenue: conversions * 44, share: conversions / 412 };
         }),
       ]),

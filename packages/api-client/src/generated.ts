@@ -93,6 +93,7 @@ export interface Schemas {
     currency?: string;
     goals: Array<{ [key: string]: unknown }>;
     group_by?: string;
+    half_life_days?: number;
     interval?: string;
     kpis?: Array<string>;
     lookback_days?: number;
@@ -105,6 +106,11 @@ export interface Schemas {
     timezone?: string;
     totals: { [key: string]: unknown };
     truncated?: boolean;
+    /** conversions and touchpoints over the caps of 500 per user, left out */
+    truncated_counts?: {
+      conversions?: number;
+      touchpoints?: number;
+    };
     unattributed?: { [key: string]: unknown } | null;
     unpaid?: { [key: string]: unknown } | null;
   };
@@ -2367,6 +2373,7 @@ export interface Schemas {
   };
   AttributionReportOutput: {
     group_by?: string;
+    half_life_days?: number;
     kind: string;
     lookback_days?: number;
     meta: { [key: string]: unknown };
@@ -2375,6 +2382,8 @@ export interface Schemas {
     timezone?: string;
     /** conversions, revenue */
     totals: { [key: string]: unknown };
+    /** conversions and touchpoints over the caps of 500 per user, left out */
+    truncated?: { [key: string]: unknown };
   };
   AudienceSync: {
     cohort_id?: string;
@@ -2914,6 +2923,7 @@ export interface Schemas {
     version?: Schemas["JourneyVersion"] | null;
   };
   CampaignsReportOutput: {
+    half_life_days?: number;
     kind: string;
     lookback_days?: number;
     meta: { [key: string]: unknown };
@@ -2921,6 +2931,8 @@ export interface Schemas {
     /** campaign (null: no UTM campaign), channel, visitors, sessions, bounce_rate, converting_sessions, conversion_rate, conversions and revenue attributed by model; with ad spend in the range (and ad_spend:read) also spend, cost_per_conversion and roas on the campaign's first row */
     rows: Array<{ [key: string]: unknown }>;
     timezone?: string;
+    /** conversions and touchpoints over the caps of 500 per user, left out */
+    truncated?: { [key: string]: unknown };
   };
   ChannelsListOutput: {
     connections?: Array<Schemas["MessagingChannelConnection"]>;
@@ -9007,6 +9019,8 @@ export interface Ops {
       goals?: Array<{ [key: string]: unknown }>;
       /** default campaign */
       group_by?: "channel" | "channel_source" | "platform" | "source" | "campaign" | "ad_group" | "ad" | "utm_medium" | "utm_content" | "utm_term";
+      /** time_decay half-life in days (default 7) */
+      half_life_days?: number | null;
       /** default true */
       include_unpaid?: boolean;
       /** series bucket, default day */
@@ -9016,7 +9030,7 @@ export interface Ops {
       /** default 30 */
       lookback_days?: number;
       /** default last_non_direct */
-      model?: "first_touch" | "last_touch" | "last_non_direct";
+      model?: "first_touch" | "last_touch" | "last_non_direct" | "linear" | "time_decay" | "position_based";
       /** skip the result cache */
       refresh?: boolean;
       /** series split, default none */
@@ -12540,12 +12554,14 @@ export interface Ops {
       }>;
       /** default channel */
       group_by?: "channel" | "campaign" | "source" | "source_medium" | "channel_campaign";
+      /** time_decay half-life in days (default 7) */
+      half_life_days?: number | null;
       /** rows (default 50) */
       limit?: number | null;
       /** touchpoint window before a conversion (default 30) */
       lookback_days?: number | null;
-      /** default all three */
-      models?: Array<"first_touch" | "last_touch" | "last_non_direct">;
+      /** default all six */
+      models?: Array<"first_touch" | "last_touch" | "last_non_direct" | "linear" | "time_decay" | "position_based">;
       /** Skip the result cache read and store the new result (default false) */
       refresh?: boolean | null;
       /** numeric event property summed as revenue (default `revenue`) */
@@ -13404,12 +13420,14 @@ export interface Ops {
         /** pathname glob: `*` within a segment, `**` across segments */
         path?: string | null;
       }>;
+      /** time_decay half-life in days (default 7) */
+      half_life_days?: number | null;
       /** rows (default 50) */
       limit?: number | null;
       /** touchpoint window before a conversion (default 30) */
       lookback_days?: number | null;
       /** default last_non_direct */
-      model?: "first_touch" | "last_touch" | "last_non_direct";
+      model?: "first_touch" | "last_touch" | "last_non_direct" | "linear" | "time_decay" | "position_based";
       /** Skip the result cache read and store the new result (default false) */
       refresh?: boolean | null;
       /** numeric event property summed as revenue (default `revenue`) */

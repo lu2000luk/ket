@@ -6887,6 +6887,11 @@
             "x-struct": null,
             "x-validate": null
           },
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "kind": {
             "type": "string",
             "x-struct": null,
@@ -6915,6 +6920,12 @@
           },
           "totals": {
             "description": "conversions, revenue",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -29551,6 +29562,11 @@
       },
       "CampaignsReportOutput": {
         "properties": {
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "kind": {
             "type": "string",
             "x-struct": null,
@@ -29584,6 +29600,12 @@
           },
           "timezone": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           }
@@ -30461,6 +30483,11 @@
             "x-struct": null,
             "x-validate": null
           },
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "interval": {
             "type": "string",
             "x-struct": null,
@@ -30533,6 +30560,24 @@
           },
           "truncated": {
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated_counts": {
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
+            "properties": {
+              "conversions": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "touchpoints": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -82477,7 +82522,7 @@
     "/api/v1/environments/{env_id}/ad-spend/report": {
       "post": {
         "callbacks": {},
-        "description": "Ad spend joined with Ket's attribution. Each goal (1-10; default the ad spend settings' goals; kinds event,\nsaved, table) gives conversions and cost per conversion; the goal with revenue: true gives revenue and ROAS,\ncustomer: true cost per customer. Conversions are credited by model (first_touch, last_touch,\nlast_non_direct) to the user's sessions within lookback_days. Spend maps to touchpoints by manual maps\n(ad_campaign_maps), utm_id = campaign id, normalized utm_campaign = campaign name, then platform (click ids,\nsource aliases). Rows by group_by (channel, channel_source, platform, source, campaign, ad_group, ad,\nutm_medium, utm_content, utm_term; null where a side has no key) with the platforms' reported numbers,\nplus unattributed spend, unpaid conversions, totals, series by interval split by platform or campaign, and\nwith compare previous/custom each value's previous and change. Needs insights:read too.\n",
+        "description": "Ad spend joined with Ket's attribution. Each goal (1-10; default the ad spend settings' goals; kinds event,\r\nsaved, table) gives conversions and cost per conversion; the goal with revenue: true gives revenue and ROAS,\r\ncustomer: true cost per customer. Conversions are credited by model (first_touch, last_touch,\r\nlast_non_direct, linear, time_decay with half_life_days (default 7), position_based 40/20/40) to the user's\r\nsessions within lookback_days (newest 500 touchpoints and conversions per user; truncated_counts). Spend maps to touchpoints by manual maps\r\n(ad_campaign_maps), utm_id = campaign id, normalized utm_campaign = campaign name, then platform (click ids,\r\nsource aliases). Rows by group_by (channel, channel_source, platform, source, campaign, ad_group, ad,\r\nutm_medium, utm_content, utm_term; null where a side has no key) with the platforms' reported numbers,\r\nplus unattributed spend, unpaid conversions, totals, series by interval split by platform or campaign, and\r\nwith compare previous/custom each value's previous and change. Needs insights:read too.\r\n",
         "operationId": "ad_spend.report",
         "parameters": [
           {
@@ -82689,6 +82734,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "include_unpaid": {
                     "description": "default true",
                     "type": "boolean",
@@ -82726,7 +82780,10 @@
                     "enum": [
                       "first_touch",
                       "last_touch",
-                      "last_non_direct"
+                      "last_non_direct",
+                      "linear",
+                      "time_decay",
+                      "position_based"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -82782,6 +82839,7 @@
                         }
                       ],
                       "group_by": "campaign",
+                      "half_life_days": 7,
                       "interval": "day",
                       "kpis": [
                         "spend",
@@ -82859,6 +82917,10 @@
                         "spend": 1520.25
                       },
                       "truncated": false,
+                      "truncated_counts": {
+                        "conversions": 0,
+                        "touchpoints": 0
+                      },
                       "unattributed": null,
                       "unpaid": null
                     }
@@ -126718,7 +126780,7 @@
     "/api/v1/environments/{env_id}/campaigns-report": {
       "post": {
         "callbacks": {},
-        "description": "One row per (UTM campaign, channel) of the web sessions started in date_range (top limit by sessions,\ndefault 50): visitors, sessions, bounce rate, sessions with a goal and their rate, plus the conversions and\nrevenue that `model` (default last_non_direct, see attribution.report) credits to that campaign and\nchannel. goals are event names or $pageview path globs; filters and exclude_test_accounts as in\ninsights.web; bots are excluded. Campaign null is traffic without utm_campaign. With ad spend whose\nnormalized campaign name or utm_campaign matches, the campaign's first row also has spend, cost_per_conversion\nand roas (ad_spend.report maps spend fully).\n",
+        "description": "One row per (UTM campaign, channel) of the web sessions started in date_range (top limit by sessions,\r\ndefault 50): visitors, sessions, bounce rate, sessions with a goal and their rate, plus the conversions and\r\nrevenue that `model` (default last_non_direct, see attribution.report) credits to that campaign and\r\nchannel. goals are event names or $pageview path globs; filters and exclude_test_accounts as in\r\ninsights.web; bots are excluded. Campaign null is traffic without utm_campaign. With ad spend whose\r\nnormalized campaign name or utm_campaign matches, the campaign's first row also has spend, cost_per_conversion\r\nand roas (ad_spend.report maps spend fully).\r\n",
         "operationId": "campaigns.report",
         "parameters": [
           {
@@ -126899,6 +126961,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "limit": {
                     "description": "rows (default 50)",
                     "maximum": 200,
@@ -126922,7 +126993,10 @@
                     "enum": [
                       "first_touch",
                       "last_touch",
-                      "last_non_direct"
+                      "last_non_direct",
+                      "linear",
+                      "time_decay",
+                      "position_based"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -126964,6 +127038,7 @@
                   "example1": {
                     "summary": "campaigns of the last 30 days",
                     "value": {
+                      "half_life_days": 7,
                       "kind": "campaigns",
                       "lookback_days": 30,
                       "meta": {
@@ -126983,7 +127058,11 @@
                           "visitors": 3
                         }
                       ],
-                      "timezone": "UTC"
+                      "timezone": "UTC",
+                      "truncated": {
+                        "conversions": 0,
+                        "touchpoints": 0
+                      }
                     }
                   }
                 },
@@ -157023,7 +157102,7 @@
     "/api/v1/environments/{env_id}/attribution": {
       "post": {
         "callbacks": {},
-        "description": "Credits each conversion (a goal: an event name or a $pageview path glob) in date_range to one touch per\nmodel: first_touch, last_touch, last_non_direct. Touches are the converting user's sessions (merged users)\nthat started within lookback_days (default 30) before it; a session's channel is the $channel_type rule list\n(AI Assistant included), with its UTM campaign, source and medium. A conversion without a (non-direct)\ntouch counts as Direct. Rows per model are grouped by group_by (channel, campaign, source, source_medium,\nchannel_campaign) with conversions, revenue (sum of the numeric revenue_property, default revenue) and\nshare. filters, exclude_test_accounts and limit as in insights.web; bots are excluded.\n",
+        "description": "Credits each conversion (a goal: an event name or a $pageview path glob) in date_range per model:\r\nfirst_touch, last_touch, last_non_direct (one touch), linear (1/n each), time_decay (2^(-days/half_life_days),\r\ndefault 7, normalized), position_based (40% first, 40% last, 20% shared by the middle). Touches are the\r\nconverting user's sessions (merged users) that started within lookback_days (default 30) before it, the\r\nnewest 500 per user (and 500 conversions; the rest in truncated); a session's channel is the $channel_type\r\nrule list, with its UTM campaign, source and medium. A conversion without a (non-direct) touch counts as\r\nDirect. Conversions are credit sums. Rows per model are grouped by group_by (channel, campaign, source, source_medium,\r\nchannel_campaign) with conversions, revenue (sum of the numeric revenue_property, default revenue) and\r\nshare. filters, exclude_test_accounts and limit as in insights.web; bots are excluded.\r\n",
         "operationId": "attribution.report",
         "parameters": [
           {
@@ -157217,6 +157296,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "limit": {
                     "description": "rows (default 50)",
                     "maximum": 200,
@@ -157236,12 +157324,15 @@
                     "x-validate": null
                   },
                   "models": {
-                    "description": "default all three",
+                    "description": "default all six",
                     "items": {
                       "enum": [
                         "first_touch",
                         "last_touch",
-                        "last_non_direct"
+                        "last_non_direct",
+                        "linear",
+                        "time_decay",
+                        "position_based"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -157288,6 +157379,7 @@
                     "summary": "purchases of the last 30 days by channel",
                     "value": {
                       "group_by": "channel",
+                      "half_life_days": 7,
                       "kind": "attribution",
                       "lookback_days": 30,
                       "meta": {
@@ -157309,12 +157401,24 @@
                             "revenue": 220.0,
                             "share": 0.5833
                           }
+                        ],
+                        "linear": [
+                          {
+                            "channel": "Paid Search",
+                            "conversions": 6.5,
+                            "revenue": 190.0,
+                            "share": 0.5417
+                          }
                         ]
                       },
                       "timezone": "UTC",
                       "totals": {
                         "conversions": 12,
                         "revenue": 340.0
+                      },
+                      "truncated": {
+                        "conversions": 0,
+                        "touchpoints": 0
                       }
                     }
                   }
