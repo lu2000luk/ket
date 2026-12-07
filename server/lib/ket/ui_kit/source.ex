@@ -8,7 +8,11 @@ defmodule Ket.UiKit.Source do
     first sight; keyed by the item's tree id plus the trees of the components and kit it imports (transitively),
     so identical trees across branches and envs share one version.
   - `check_tree/3`: a `Ket.Scripts.GitDeploy` tree check run on every pushed branch (env branches and free ones):
-    the first error of the first broken item refuses the ref update (`ui invalid: <file>:<line>: <message>`).
+    the first error of the first broken item refuses the ref update (`ui invalid: <file>:<line>: <message>`). Items
+    are checked by `Ket.UiKit.Manifest` then compiled by `Ket.UiKit.Compile` (#374); on an env branch an item over
+    its size budget refuses the push too (`ui_over_budget`, 19 §6.6).
+  - `prebuild/2`: a GitDeploy prebuild, outside the push transaction: compiles the pushed commits' new items so the
+    check above hits the compile cache.
   - `deploy_gate/4`: a GitDeploy deploy gate: on an env whose `require_approval` lists `ui:deploy` or
     `scripts:deploy`, or for a pusher without `ui:deploy`, a push that changes UI items becomes a deploy request.
   - `deployed/2`: a GitDeploy deploy hook: when `refs/ket/deployed/<env>` moves, the env's `ui_env_versions` become
@@ -18,7 +22,7 @@ defmodule Ket.UiKit.Source do
 
   alias Ket.{Authz, Git, Repo}
   alias Ket.Git.{Object, Store}
-  alias Ket.UiKit.{EnvVersion, Item, Manifest, Version}
+  alias Ket.UiKit.{Compile, EnvVersion, Item, Manifest, Vendor, Version}
 
   @slug ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/
   @web_kinds Manifest.kinds() -- ["email"]
@@ -173,9 +177,8 @@ defmodule Ket.UiKit.Source do
 
   defp validate(pid, commit, row, it, items, key) do
     files = files(pid, it)
-    ctx = %{components: names(items, "component"), kits: kits(items)}
 
-    case Manifest.check(it.kind, row.path, Map.new(files, fn {p, {_, b}} -> {p, b} end), ctx) do
+    case build(pid, row.path, it, items, files) do
       {:ok, out, warnings} ->
         listing =
           files
@@ -209,6 +212,208 @@ defmodule Ket.UiKit.Source do
         {:error, diags}
     end
   end
+
+  # the manifest check, then the compile (19 §6): `{:ok, output, warnings}` (output["build"] holds the compiled
+  # files) or `{:error, diagnostics}`
+  defp build(pid, path, it, items, files) do
+    bins = Map.new(files, fn {p, {_, b}} -> {p, b} end)
+
+    ctx = %{
+      components: names(items, "component"),
+      kits: kits(items),
+      packages: Vendor.extra_names()
+    }
+
+    with {:ok, out, warnings} <- Manifest.check(it.kind, path, bins, ctx),
+         {:ok, build, cwarn} <- compile(pid, path, it, items, bins, out),
+         {:ok, variants, vwarn} <-
+           if(build,
+             do: variant_builds(pid, path, it, items, bins, out, ctx),
+             else: {:ok, %{}, []}
+           ) do
+      {:ok, with_build(out, build, delivery_strings(pid, bins, out, build), variants),
+       warnings ++ cwarn ++ vwarn}
+    end
+  end
+
+  defp with_build(out, nil, _strings, _variants), do: out
+
+  defp with_build(out, build, strings, variants) do
+    build =
+      build
+      |> Map.put("strings", strings)
+      |> then(&if variants == %{}, do: &1, else: Map.put(&1, "variants", variants))
+
+    Map.merge(out, %{"compiled" => true, "build" => build})
+  end
+
+  # nothing to store for an item that does not compile
+  defp delivery_strings(_pid, _bins, _out, nil), do: nil
+  defp delivery_strings(pid, bins, out, _build), do: delivery_strings(pid, bins, out)
+
+  # 19 §11.2: a `variants/<key>/` overlay replaces base files; each overlay is checked and compiled like the base
+  # (props-only variants of `ui.json` need no build)
+  defp variant_builds(pid, path, it, items, bins, out, ctx) do
+    base = Map.reject(bins, fn {p, _} -> String.starts_with?(p, "variants/") end)
+
+    Enum.reduce_while(out["variants"] || [], {:ok, %{}, []}, fn key, {:ok, acc, ws} ->
+      case variant_build({pid, path, it, items}, base, bins, ctx, key) do
+        :none -> {:cont, {:ok, acc, ws}}
+        {:ok, vb, w} -> {:cont, {:ok, Map.put(acc, key, vb), ws ++ w}}
+        {:error, diags} -> {:halt, {:error, diags}}
+      end
+    end)
+  end
+
+  defp variant_build({pid, path, it, items}, base, bins, ctx, key) do
+    prefix = "variants/#{key}/"
+
+    overlay =
+      for {p, b} <- bins, String.starts_with?(p, prefix), into: %{} do
+        {String.replace_prefix(p, prefix, ""), b}
+      end
+
+    files = Map.merge(base, overlay)
+
+    with false <- overlay == %{},
+         {:ok, vout, w1} <- Manifest.check(it.kind, path, files, ctx),
+         {:ok, vb, w2} <- compile(pid, path, it, items, files, vout) do
+      vb = vb && Map.put(vb, "strings", delivery_strings(pid, files, vout))
+      {:ok, vb, variant_diags(w1 ++ w2, key)}
+    else
+      true -> :none
+      {:error, diags} -> {:error, variant_diags(diags, key)}
+    end
+  end
+
+  defp variant_diags(diags, key),
+    do: Enum.map(diags, &Map.update(&1, "message", "", fn m -> "variant #{key}: " <> m end))
+
+  @doc """
+  The strings files an SDK loads (19 §11.3): per locale, the default locale's strings under the locale's own,
+  stored content-addressed like the compiled files: `%{locale => %{"file" => <sha256>.json, "sri" => sha384}}`.
+  """
+  def delivery_strings(pid, bins, out) do
+    default = get_in(out, ["manifest", "locales", "default"]) || "en"
+    read = fn l -> decode_strings(bins["strings/#{l}.json"]) end
+    base = read.(default)
+
+    for l <- out["locales"] || [], into: %{} do
+      bin = Jason.encode!(Map.merge(base, read.(l)))
+      file = Base.encode16(:crypto.hash(:sha256, bin), case: :lower) <> ".json"
+      _ = Ket.Storage.put("ui/#{pid}/#{file}", bin)
+      {l, %{"file" => file, "sri" => "sha384-" <> Base.encode64(:crypto.hash(:sha384, bin))}}
+    end
+  end
+
+  defp decode_strings(nil), do: %{}
+
+  defp decode_strings(bin) do
+    case Jason.decode(bin) do
+      {:ok, %{} = m} -> Map.filter(m, fn {k, v} -> is_binary(k) and is_binary(v) end)
+      _ -> %{}
+    end
+  end
+
+  defp compile(pid, path, it, items, bins, out) do
+    if compile?() do
+      Compile.run(%{
+        project_id: pid,
+        kind: it.kind,
+        path: path,
+        files: bins,
+        manifest: out,
+        components: component_files(pid, it, items),
+        typecheck: typecheck(pid),
+        store: true
+      })
+    else
+      {:ok, nil, []}
+    end
+  end
+
+  @doc "Whether pushes compile UI items (`config :ket, Ket.UiKit, compile: false` turns it off, e.g. in tests)."
+  def compile?, do: Keyword.get(Application.get_env(:ket, Ket.UiKit, []), :compile, true)
+
+  @doc """
+  The type-check mode of project `pid`'s compiles: `:required` unless its setting `ui.require_typecheck` is false
+  (then `:advisory`); `config :ket, Ket.UiKit, typecheck:` overrides it.
+  """
+  def typecheck(pid) do
+    case Keyword.get(Application.get_env(:ket, Ket.UiKit, []), :typecheck) do
+      nil -> project_typecheck(Ket.Tenancy.get_project(pid))
+      mode -> mode
+    end
+  end
+
+  defp project_typecheck(%{settings: %{} = st}) do
+    off? = get_in(st, ["ui", "require_typecheck"]) == false
+    if off? or st["ui.require_typecheck"] == false, do: :advisory, else: :required
+  end
+
+  defp project_typecheck(_), do: :required
+
+  @doc "The files of the components `it` imports (transitively): `%{name => %{relative path => bytes}}`."
+  def component_files(pid, it, items), do: components(pid, deps(it, pid, items), items)
+
+  @doc """
+  The files of the components that `files` (an item's files, e.g. unsaved ones: `%{path => bytes}`) import,
+  transitively through the components in `items`.
+  """
+  def component_files_of(pid, files, items) do
+    refs = files |> Enum.flat_map(fn {p, b} -> file_refs({p, {nil, b}}) end) |> Enum.uniq()
+    components(pid, closure(pid, items, refs, MapSet.new()), items)
+  end
+
+  defp components(pid, paths, items) do
+    for "ui/component/" <> name = p <- paths,
+        c = items[p],
+        c != nil,
+        into: %{},
+        do: {name, Map.new(files(pid, c), fn {f, {_, b}} -> {f, b} end)}
+  end
+
+  @doc """
+  GitDeploy prebuild (outside any transaction, before the ref update): compiles the UI items of the pushed commits
+  that have no version yet, so the push check's compile is a cache hit. Returns progress lines.
+  """
+  @spec prebuild(String.t(), [binary()]) :: [String.t()]
+  def prebuild(pid, shas) do
+    if compile?() do
+      shas
+      |> Enum.uniq()
+      |> Enum.flat_map(&keyed_items(pid, &1))
+      |> Enum.uniq_by(fn {path, key, _, _} -> {path, key} end)
+      |> Enum.reject(fn {path, key, _, _} -> known?(pid, path, key) end)
+      |> Enum.sort_by(&elem(&1, 0))
+      |> Enum.map(fn {path, _, it, items} -> prebuild_line(pid, path, it, items) end)
+    else
+      []
+    end
+  end
+
+  defp keyed_items(pid, sha) do
+    {items, _} = scan(pid, sha)
+    for {path, it} <- items, do: {path, key(pid, it, items), it, items}
+  end
+
+  defp prebuild_line(pid, path, it, items) do
+    case build(pid, path, it, items, files(pid, it)) do
+      {:ok, _, _} -> "compiling #{path} ... ok"
+      {:error, [d | _]} -> "compiling #{path} ... failed: #{first(d)}"
+      {:error, []} -> "compiling #{path} ... failed"
+    end
+  end
+
+  defp known?(pid, path, key),
+    do:
+      Repo.exists?(
+        from(v in Version,
+          join: i in Item,
+          on: i.id == v.item_id,
+          where: i.project_id == ^pid and i.path == ^path and v.tree_sha == ^key
+        )
+      )
 
   defp names(items, kind),
     do: for({_, %{kind: ^kind, name: n}} <- items, into: MapSet.new(), do: n)
@@ -325,11 +530,28 @@ defmodule Ket.UiKit.Source do
 
   @doc "GitDeploy tree check: `:ok` or `{:ng, \"ui invalid: <file>:<line>: <first error>\"}`."
   @spec check_tree(String.t(), map() | nil, binary()) :: :ok | {:ng, String.t()}
-  def check_tree(pid, _env, commit) do
+  def check_tree(pid, env, commit) do
     case validate_commit(pid, commit) do
+      {:ok, versions} when env != nil -> budgets(versions)
       {:ok, _} -> :ok
       {:error, msg} -> {:ng, "ui invalid: " <> msg}
     end
+  end
+
+  # 19 §6.6: on an env branch (a deploy) an item over its budget refuses the push
+  defp budgets(versions) do
+    versions
+    |> Enum.sort()
+    |> Enum.find_value(:ok, fn {path, {row, v}} ->
+      sizes = get_in(v.output, ["build", "sizes"]) || %{}
+      kb = sizes["budget_kb"]
+      total = sizes["total_gz"] || 0
+
+      if is_integer(kb) and total > kb * 1024 do
+        msg = Compile.over_budget(total, kb, row.kind)
+        {:ng, "ui invalid: #{path}/ui.json:1: ui_over_budget: " <> msg}
+      end
+    end)
   end
 
   @doc """

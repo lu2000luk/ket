@@ -310,6 +310,71 @@
         "x-struct": "Elixir.Ket.Ops.AI.Cache.Stats.NodeStats",
         "x-validate": null
       },
+      "UiPreviewLink": {
+        "properties": {
+          "bookmarklet": {
+            "description": "a javascript: URL that reloads the current page with the parameter",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`uip_` id, also the token",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_path": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "param": {
+            "description": "the query parameter to add to a page that runs the SDK",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiPreviewLink",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.PreviewView.Link",
+        "x-validate": null
+      },
       "AiVirtualKeysListOutput": {
         "properties": {
           "next": {
@@ -5448,6 +5513,60 @@
         "title": "IncomingWebhooksDeliveriesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Deliveries.Output",
+        "x-validate": null
+      },
+      "UiKitCompileOutput": {
+        "properties": {
+          "build": {
+            "additionalProperties": true,
+            "description": "entry, chunks, css, assets [{path, file, bytes}], runtime {family, imports, files}, integrity {file: sha384}, sizes {js_gz, css_gz, total_gz, runtime_gz, assets, budget_kb}, modules [{path, bytes}]",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commit": {
+            "description": "the revision compiled (null: files only)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "diagnostics": {
+            "description": "{file, line, col, severity, code, message} from the manifest check, tsc, esbuild, Tailwind, the kind contract and the budget",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitCompileOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.Compile.Output",
         "x-validate": null
       },
       "AiVirtualKey": {
@@ -19894,6 +20013,42 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesRenderPreview.Output",
         "x-validate": null
       },
+      "UiKitVendorListOutput": {
+        "properties": {
+          "lock_sha": {
+            "description": "the vendor state compiles are cached by; null when the vendor directory is unusable",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/UiVendorPackage"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vendor_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitVendorListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.VendorList.Output",
+        "x-validate": null
+      },
       "ComplianceControlsOutput": {
         "properties": {
           "controls": {
@@ -25731,6 +25886,28 @@
         "x-struct": "Elixir.Ket.Ops.RequestTraces.GetInstance.Output",
         "x-validate": null
       },
+      "UiKitVendorAddOutput": {
+        "properties": {
+          "missing": {
+            "description": "dependencies that are neither bundled nor vendored: vendor them too",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "package": {
+            "$ref": "#/components/schemas/UiVendorPackage"
+          }
+        },
+        "title": "UiKitVendorAddOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.VendorAdd.Output",
+        "x-validate": null
+      },
       "GroupsOfUserOutput": {
         "properties": {
           "groups": {
@@ -29164,6 +29341,72 @@
         "title": "IntegrationsHealthOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Integrations.Health.Output",
+        "x-validate": null
+      },
+      "UiVendorPackage": {
+        "properties": {
+          "active": {
+            "description": "the version compiles use (the newest of a name)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "added_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "added_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dependencies": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integrity": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "license": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "bundled",
+              "ket",
+              "admin"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiVendorPackage",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.VendorList.Package",
         "x-validate": null
       },
       "FlagsEvaluateOutput": {
@@ -38283,6 +38526,29 @@
         "title": "CrashAlertRulesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.List.Output",
+        "x-validate": null
+      },
+      "UiKitPreviewLinksOutput": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/UiPreviewLink"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitPreviewLinksOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.PreviewLinks.Output",
         "x-validate": null
       },
       "CrashContext": {
@@ -64736,6 +65002,132 @@
         "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/ui-kit/vendor": {
+      "post": {
+        "callbacks": {},
+        "description": "Adds npm package@version (exact) to the UI Kit allow-list of every project on this instance: Ket downloads the\ntarball once from the configured registry (KET_UI_NPM_REGISTRY), checks the registry integrity, refuses\npackages with install scripts or native code and stores it; compiles never touch the network. Pinned for good: a\nnew version is a new entry and becomes the one compiles use. missing lists dependencies to vendor as well.\nNeeds instance admin.\n",
+        "operationId": "ui_kit.vendor_add",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "package": {
+                    "description": "npm package name",
+                    "maxLength": 214,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "description": "exact version",
+                    "maxLength": 80,
+                    "minLength": 5,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "package",
+                  "version"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.VendorAdd.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a small animation library",
+                    "value": {
+                      "missing": [],
+                      "package": {
+                        "active": true,
+                        "added_at": "2026-12-01T10:00:00.000000Z",
+                        "added_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "dependencies": {},
+                        "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+                        "license": "ISC",
+                        "name": "canvas-confetti",
+                        "source": "admin",
+                        "version": "1.9.3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitVendorAddOutput"
+                }
+              }
+            },
+            "description": "Vendor an npm package for UI Kit items"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Vendor an npm package for UI Kit items",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "package": "canvas-confetti",
+              "version": "1.9.3"
+            },
+            "note": "a small animation library"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/experiments/{id}/stop": {
@@ -141304,6 +141696,105 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ui-kit/preview-links/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Revokes a preview link before it expires: pages opened with its token show the env's own UI again. Returns the\nremoved link; audited.\n",
+        "operationId": "ui_kit.revoke_preview_link",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uip_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`uip_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "end a preview",
+                    "value": {
+                      "bookmarklet": "javascript:(function(){var u=new URL(location.href);u.searchParams.set('ket_ui_preview','uip_01h455vb4pex5vsknk084sn02q');location.href=u.href})()",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-12-02T10:00:00.000000Z",
+                      "id": "uip_01h455vb4pex5vsknk084sn02q",
+                      "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "item_path": "ui/survey/calm-nps",
+                      "param": "ket_ui_preview=uip_01h455vb4pex5vsknk084sn02q",
+                      "variant": null,
+                      "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiPreviewLink"
+                }
+              }
+            },
+            "description": "Revoke a UI preview link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Revoke a UI preview link",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "uip_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "end a preview"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/items/delete": {
       "post": {
         "callbacks": {},
@@ -147886,6 +148377,130 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/ui-kit/vendor": {
+      "get": {
+        "callbacks": {},
+        "description": "The packages UI Kit items may import, with versions and licences: the allow-list bundled with Ket (preact,\nreact, react-dom, motion, lucide-react, clsx, react-email, @react-email/render), Ket's own @ket/ui-kit, and the\npackages an instance admin vendored (ui_kit.vendor_add; per name the newest version is active). Anything else is\na compile error (ui_import_not_allowed). lock_sha identifies the vendor state; vendor_error says why compiles\ncannot run (no lock, a file that does not match it). Paged by name with limit and after.\n",
+        "operationId": "ui_kit.vendor_list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the first page",
+                    "value": {
+                      "lock_sha": "abababababababababababababababababababababababababababababababab",
+                      "next": "clsx@2.1.1",
+                      "packages": [
+                        {
+                          "active": true,
+                          "license": "AGPL-3.0-only",
+                          "name": "@ket/ui-kit",
+                          "source": "ket",
+                          "version": "1.0.0"
+                        },
+                        {
+                          "active": true,
+                          "license": "MIT",
+                          "name": "clsx",
+                          "source": "bundled",
+                          "version": "2.1.1"
+                        }
+                      ],
+                      "vendor_error": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitVendorListOutput"
+                }
+              }
+            },
+            "description": "List the UI Kit library allow-list"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the UI Kit library allow-list",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "limit": 2,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the first page"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "packages"
+        },
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/orgs/{org_id}/members": {
@@ -155141,6 +155756,258 @@
         "x-ket-permission": "surveys:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/ui-kit/preview-links": {
+      "get": {
+        "callbacks": {},
+        "description": "The env's preview links that have not expired, newest first: the version and variant each shows and its param\nand bookmarklet.\n",
+        "operationId": "ui_kit.preview_links",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one live link",
+                    "value": {
+                      "links": [
+                        {
+                          "bookmarklet": "javascript:(function(){var u=new URL(location.href);u.searchParams.set('ket_ui_preview','uip_01h455vb4pex5vsknk084sn02q');location.href=u.href})()",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "expires_at": "2026-12-02T10:00:00.000000Z",
+                          "id": "uip_01h455vb4pex5vsknk084sn02q",
+                          "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                          "item_path": "ui/survey/calm-nps",
+                          "param": "ket_ui_preview=uip_01h455vb4pex5vsknk084sn02q",
+                          "variant": null,
+                          "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitPreviewLinksOutput"
+                }
+              }
+            },
+            "description": "List UI preview links"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List UI preview links",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one live link"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "links"
+        },
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a preview link (uip_ token, at most 24 h) that makes the SDK show one version of a UI Kit item on the\ncustomer's own pages: open a page that runs the SDK with the returned param (?ket_ui_preview=<token>) or run the\nbookmarklet on it. The version (default: the env's deployed one, else the newest pushed one, so a branch can be\npreviewed before it deploys) and variant replace the slot of the item's kind, ignoring eligibility and caps and\nsending no events. Revoke with ui_kit.revoke_preview_link; audited.\n",
+        "operationId": "ui_kit.preview_link",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "item": {
+                    "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttl_minutes": {
+                    "description": "default 1440",
+                    "maximum": 1440,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "an item variant key",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "description": "`uiv_` version (default: the env's deployed one, else the newest)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "item"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.PreviewLink.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "preview the deployed survey template",
+                    "value": {
+                      "bookmarklet": "javascript:(function(){var u=new URL(location.href);u.searchParams.set('ket_ui_preview','uip_01h455vb4pex5vsknk084sn02q');location.href=u.href})()",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-12-02T10:00:00.000000Z",
+                      "id": "uip_01h455vb4pex5vsknk084sn02q",
+                      "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "item_path": "ui/survey/calm-nps",
+                      "param": "ket_ui_preview=uip_01h455vb4pex5vsknk084sn02q",
+                      "variant": null,
+                      "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiPreviewLink"
+                }
+              }
+            },
+            "description": "Create a UI preview link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a UI preview link",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "item": "ui/survey/calm-nps"
+            },
+            "note": "preview the deployed survey template"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/ai/direct-models/default": {
@@ -166648,6 +167515,198 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "artifacts:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/ui-kit/compile": {
+      "post": {
+        "callbacks": {},
+        "description": "Compiles a UI Kit item on the server exactly as a push does (manifest check, tsc, esbuild against the vendored\nallow-list, Tailwind, kind contracts, size budget) and returns its diagnostics and sizes, without committing.\nitem is a `uik_` id or repo path; the files are those at ref (default HEAD) or, without ref, at env_id's deployed\ncommit, with files applied over them (content, or delete true): unsaved editor changes, or every file of a new\nitem not pushed yet (ui/<kind>/<name> or templates/<key>/email.tsx). Without files the compiled files are stored\nand build lists them by content hash with SRI. status failed when any diagnostic is an error. Nothing is fetched\nfrom the network.\n",
+        "operationId": "ui_kit.compile",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "without ref: the item in this env's deployed commit",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "files": {
+                    "description": "unsaved changes over the item's files at the ref (a new item: its files)",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "content": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "delete": {
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "encoding": {
+                          "enum": [
+                            "utf-8",
+                            "base64"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "path": {
+                          "description": "relative to the item",
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "item": {
+                    "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ref": {
+                    "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+                    "maxLength": 1024,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "typecheck": {
+                    "description": "default: the project's ui.require_typecheck",
+                    "enum": [
+                      "required",
+                      "advisory",
+                      "off"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "item"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.Compile.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an unsaved banner without a deny action",
+                    "value": {
+                      "build": null,
+                      "commit": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                      "diagnostics": [
+                        {
+                          "code": "consent_reject_missing",
+                          "col": 1,
+                          "file": "ui/consent_banner/soft",
+                          "line": 1,
+                          "message": "the banner needs a reachable deny action: actions.denyAll() or data-ket-action=\"denyAll\"",
+                          "severity": "error"
+                        }
+                      ],
+                      "kind": "consent_banner",
+                      "path": "ui/consent_banner/soft",
+                      "status": "failed"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitCompileOutput"
+                }
+              }
+            },
+            "description": "Compile a UI Kit item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Compile a UI Kit item",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "files": [
+                {
+                  "content": "export default () => null\n",
+                  "path": "index.tsx"
+                }
+              ],
+              "item": "ui/consent_banner/soft",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an unsaved banner without a deny action"
+          }
+        ],
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "project"
       }
     },

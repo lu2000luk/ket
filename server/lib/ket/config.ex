@@ -65,6 +65,10 @@ defmodule Ket.Config do
     esbuild_bin: [type: :string, default: "esbuild"],
     tsc_bin: [type: :string, default: "tsc"],
     esm_url: [type: :string, default: "https://esm.sh"],
+    tailwind_bin: [type: :string, default: "tailwindcss"],
+    ui_vendor_dir: [type: :string, default: "/opt/ket/ui-vendor"],
+    ui_compile_concurrency: [type: :pos_integer, default: 2],
+    ui_npm_registry: [type: :string, default: "https://registry.npmjs.org"],
     http_acceptors: [type: :pos_integer, default: 256],
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
@@ -184,6 +188,12 @@ defmodule Ket.Config do
     {:esbuild_bin, "KET_ESBUILD_BIN", :string, false},
     {:tsc_bin, "KET_TSC_BIN", :string, false},
     {:esm_url, "KET_ESM_URL", :url, false},
+    # UI Kit compiler (19 §5, §6): the Tailwind v4 standalone binary, the vendored allow-list with its lock, compiles
+    # at once per node, and the npm registry ui_kit.vendor_add downloads admin-vendored packages from
+    {:tailwind_bin, "KET_TAILWIND_BIN", :string, false},
+    {:ui_vendor_dir, "KET_UI_VENDOR_DIR", :string, false},
+    {:ui_compile_concurrency, "KET_UI_COMPILE_CONCURRENCY", :pos_int, false},
+    {:ui_npm_registry, "KET_UI_NPM_REGISTRY", :url, false},
     # public listener (02 §6.2) and ingest admission control (02 §6.3, §6.5)
     {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},

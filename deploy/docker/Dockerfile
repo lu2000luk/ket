@@ -1,5 +1,13 @@
 # ghcr.io/<org>/ket: OTP release (01 §3.3, §10.1). Build from the repo root: docker build -f deploy/docker/Dockerfile .
 # Build toolchain pins match mise.toml / scripts/dev.Dockerfile.
+
+# the UI Kit library allow-list (19 §5): npm ci from the committed lock without install scripts, ESM entry wrappers
+# and lock.json with every file's sha256 (Ket.UiKit.Vendor checks it), copied to /opt/ket/ui-vendor below
+FROM node:24.22.3-trixie-slim AS ui-vendor
+WORKDIR /opt/ket/ui-vendor
+COPY deploy/docker/ui-vendor/package.json deploy/docker/ui-vendor/package-lock.json deploy/docker/ui-vendor/build.mjs ./
+RUN npm ci --ignore-scripts --no-audit --no-fund && node build.mjs
+
 FROM hexpm/elixir:1.20.5-erlang-29.1.2-debian-trixie-20261104 AS build
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH MIX_ENV=prod
 # Rust is for ecto_libsql and the rustler NIFs in server/native (ket_wire, ket_native), built by `mix release`.
@@ -37,6 +45,9 @@ ARG TARGETARCH
 RUN case "$TARGETARCH" in       amd64|"") a=64; sum=ea2c2fa9849666d460a572f02d21b3e057a0ebaba23af49386e9b4dee5ef7faf ;;       arm64) a=arm64; sum=2680e5abc2498bb8e44506666d870c97aa6585c7f7e39bb5dbcf5b0b6857f35f ;;       *) echo "unsupported TARGETARCH $TARGETARCH" >&2; exit 1 ;;     esac  && curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/wd.tgz "https://registry.npmjs.org/@cloudflare/workerd-linux-$a/-/workerd-linux-$a-1.20261120.1.tgz"  && echo "$sum  /tmp/wd.tgz" | sha256sum -c -  && tar xzf /tmp/wd.tgz -C /usr/local/bin --strip-components=2 package/bin/workerd
 # esbuild and the TypeScript 7 native tsc (package/lib/tsc beside its lib.*.d.ts) for script builds (03 §9.2)
 RUN case "$TARGETARCH" in       amd64|"") a=x64; eb=9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6; ts=7ecad6f67377e831856367ab062ef394f21506a611405bf8ac0ff039348637d3 ;;       arm64) a=arm64; eb=a96dbfa41d3ef5dbd1ef22b1c10d5187be9267e86093a870f06402a7ec931596; ts=c83d931ac9dd7549cde6e71246aa9d6a9812843023df3e277fe3b5dcf41dd0ea ;;     esac  && curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/eb.tgz "https://registry.npmjs.org/@esbuild/linux-$a/-/linux-$a-0.28.2.tgz"  && echo "$eb  /tmp/eb.tgz" | sha256sum -c - && tar xzf /tmp/eb.tgz -C /usr/local/bin --strip-components=2 package/bin/esbuild  && curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ts.tgz "https://registry.npmjs.org/@typescript/typescript-linux-$a/-/typescript-linux-$a-7.0.2.tgz"  && echo "$ts  /tmp/ts.tgz" | sha256sum -c - && mkdir -p /opt/tsc && tar xzf /tmp/ts.tgz -C /opt/tsc --strip-components=1 package/lib
+# the Tailwind v4 standalone CLI for UI Kit compiles (19 §6.3), pinned with the release's sha256 (glibc builds; the
+# release also has -musl ones)
+RUN case "$TARGETARCH" in       amd64|"") a=x64; tw=e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc ;;       arm64) a=arm64; tw=ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad ;;     esac  && curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /usr/local/bin/tailwindcss "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-$a"  && echo "$tw  /usr/local/bin/tailwindcss" | sha256sum -c - && chmod 755 /usr/local/bin/tailwindcss
 # bundled GeoIP (02 §3.4, OD-35): DB-IP City Lite + ASN Lite, CC BY 4.0 (attribution in NOTICE); refreshed at runtime
 # by Ket.Ingest.Jobs.RefreshGeoIP when KET_GEOIP_AUTO_UPDATE=true
 ARG GEOIP_MONTH=2026-11
@@ -54,6 +65,8 @@ COPY --from=build /usr/local/bin/workerd /usr/local/bin/workerd
 COPY --from=build /usr/local/bin/ket-symbolizer /usr/local/bin/ket-symbolizer
 COPY --from=build /usr/local/bin/esbuild /usr/local/bin/esbuild
 COPY --from=build /opt/tsc /opt/tsc
+COPY --from=build /usr/local/bin/tailwindcss /usr/local/bin/tailwindcss
+COPY --from=ui-vendor /opt/ket/ui-vendor /opt/ket/ui-vendor
 USER ket
 # the image runs as non-root, which cannot delegate a cgroup subtree (workerd, ket-symbolizer); see README
 # "Resource limits for scripts"

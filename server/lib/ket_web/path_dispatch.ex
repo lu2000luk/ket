@@ -46,7 +46,7 @@ defmodule KetWeb.PathDispatch do
     Whoami
   }
 
-  @edge ~w(i f c ofrep otlp)
+  @edge ~w(i f c u ofrep otlp)
   # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
   @registry ~w(consent-banner.json)
   @roles ~w(edge api ai)a

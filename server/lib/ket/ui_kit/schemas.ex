@@ -78,3 +78,47 @@ defmodule Ket.UiKit.Binding do
     field :updated_at, :utc_datetime_usec
   end
 end
+
+defmodule Ket.UiKit.VendorPackage do
+  @moduledoc """
+  An npm package an instance admin vendored for UI Kit items (`ui_vendor_packages`, 19 §5, Op `ui_kit.vendor_add`):
+  instance-wide, pinned for good (a new version is a new row). `sha256` names its tarball in `Ket.Storage`
+  (`ui-vendor/<sha256>.tgz`); `integrity` is the registry's.
+  """
+  use Ecto.Schema
+
+  @type t :: %__MODULE__{}
+
+  @primary_key false
+  schema "ui_vendor_packages" do
+    field :name, :string, primary_key: true
+    field :version, :string, primary_key: true
+    field :license, :string
+    field :integrity, :string
+    field :sha256, :string
+    field :bytes, :integer
+    field :files, :integer
+    field :dependencies, Ket.Types.JSON, default: %{}
+    field :added_by, :string
+    field :inserted_at, :utc_datetime_usec
+  end
+end
+
+defmodule Ket.UiKit.PreviewLink do
+  @moduledoc """
+  A preview link (`ui_preview_links`, `uip_`, 19 §13.6): one env, one version and variant, until `expires_at`
+  (24 h at most). Its id is the token a page passes as `?ket_ui_preview=`; revoking deletes the row.
+  """
+  use Ecto.Schema
+
+  @type t :: %__MODULE__{}
+
+  @primary_key {:id, Ket.ID.Type, prefix: "uip", autogenerate: true}
+  schema "ui_preview_links" do
+    field :env_id, Ket.ID.Type, prefix: "env"
+    field :version_id, Ket.ID.Type, prefix: "uiv"
+    field :variant, :string
+    field :created_by, :string
+    field :expires_at, :utc_datetime_usec
+  end
+end

@@ -1,0 +1,12 @@
+{
+  "name": "@ket/ui-kit",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "sideEffects": false,
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./runtime.js" },
+    "./runtime": { "types": "./index.d.ts", "default": "./runtime.js" },
+    "./render": "./render.js"
+  }
+}

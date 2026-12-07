@@ -187,6 +187,16 @@ UIs ship to end users, so their dependencies are a fixed list built into the Ket
 - **More packages.** An instance admin adds a package with Op ui_kit.vendor_add `{package, version}` (`instance:admin`, audited): Ket downloads the npm tarball once, checks the registry `integrity`, refuses install scripts and packages with native code, stores it in `Ket.Storage` and lists it for every project. It is pinned for good (a new version is a new entry); compiles never touch the network. ui_kit.vendor_list shows the list with licences.
 - Imports outside the allow-list are compile errors (`ui_import_not_allowed`, with "ask an admin to vendor it").
 
+**As built (Milestone G, #374).** `Ket.UiKit.Vendor`:
+- The image's vendor directory comes from `deploy/docker/ui-vendor` (an exact-pinned `package.json` and `package-lock.json`, `npm ci --ignore-scripts` in a Node build stage, plus `build.mjs`). `build.mjs` writes `ket-esm/*.js` ESM wrappers with explicit export names for the CommonJS runtime specifiers (`react`, `react-dom`, `react/jsx-runtime`, …). It also writes `lock.json`: `{version, packages: {name: {version, license}}, entries: {specifier: {file?, default}}, files: {path: sha256}}`.
+- The lock is verified once per node, lock content and directory (memoized). A missing or tampered file fails every compile with a `ui_tool_missing` diagnostic naming it.
+- `@ket/ui-kit` is not in the image directory. Its compile-time stand-in (`priv/ui_kit/ket-ui-kit`: `htmlUi`, `kit`, `KitInput` and the §3 types) is compiled into the release and written into each compile directory; the real runtime ships with the SDKs (#375).
+- ui_kit.vendor_add downloads from `KET_UI_NPM_REGISTRY` with a 20 MB cap and checks the `integrity` SRI. It refuses `scripts.install`/`preinstall`/`postinstall`, `gypfile`, `.node`/`binding.gyp` files, absolute or `..` paths, over 5 000 files and over 64 MB unpacked.
+- The tarball is stored in `Ket.Storage` at `ui-vendor/<sha256>.tgz`, and the row in `ui_vendor_packages` (instance backup class). Each node extracts it to `<tmp>/ket-ui-vendor/<sha256>/node_modules` on first use, re-checking the sha256.
+- Dependencies are **not** resolved recursively: the result lists `missing` dependencies, which the admin vendors one by one. The most recently vendored version of a name is the one compiles use.
+- Vendored names are accepted by the push check's allow-list (`Manifest.check` `ctx.packages`).
+- ui_kit.vendor_list pages `@ket/ui-kit`, the pins and the admin packages, with `lock_sha` and `vendor_error` when the directory is broken.
+
 ## 6. Compilation on the server (`Ket.UiKit.Compile`)
 
 ### 6.1 Pipeline
@@ -241,6 +251,47 @@ A snippet may add behaviour with a `<script type="module" src="./behaviour.ts">`
 
 Over `budget_kb`: a warning in the editor and an error at deploy (`ui_over_budget`); raising `budget_kb` is the explicit opt-in, capped by the hard maximum. The editor shows a size meter with a per-module breakdown from the esbuild metafile.
 
+**As built (Milestone G, #374).** `Ket.UiKit.Compile.run/1`, `Ket.UiKit.Tailwind`, `Ket.UiKit.Vendor`. Where it differs from the text above:
+
+*Where compiles run*
+- The push check compiles every item and puts the build into `ui_versions.output` (`compiled: true`, plus `build`: entry, chunks, css, assets, runtime `{family, imports, files}`, integrity, sizes, modules).
+- A failed compile refuses the ref update like a manifest error.
+- Compiling inside the push transaction is avoided with a new GitDeploy plug-in point, `prebuilds` (`config :ket, Ket.Scripts.GitDeploy, prebuilds: [Ket.UiKit.Source]`). It compiles the pushed items that have no version yet, outside the transaction and before the ref update, and reports `compiling <path> ... ok` lines. The tree check then hits the cache.
+
+*HTML snippets*
+- The HTML → module transform runs in Elixir (plain string building), not on the workerd sandbox (§6.4).
+- The §6.1 step 2 refusals stay in `Manifest`.
+- The generated module calls `htmlUi(markup, [behaviours])` of `@ket/ui-kit/runtime`. `<script type="module" src>` tags are bundled as behaviours, and `./assets/…` URLs are rewritten to their hashed names.
+
+*Bundling and runtime chunks*
+- esbuild builds the item. A survey kit gets a generated module with one lazy `import()` chunk per input (`--splitting`).
+- The metafile is checked so every bundled input is inside the compile directory or a vendor `node_modules` (`ui_import_outside`).
+- Runtime specifiers stay external. They are rewritten to the **shared runtime chunks**, which are built once per node, lock and family (`preact`: preact, hooks, compat, jsx-runtime, `@ket/ui-kit/runtime`, motion, motion/mini; `react`: react, react-dom(/client), react/jsx-runtime, the kit runtime, motion, motion/mini, motion/react). Under `preact`, `react`/`react-dom` resolve to the compat chunk.
+- Every file, runtime chunks included, is named `<sha256>.<ext>`, not `rt-<family>-<hash>`: names are renamed in dependency order, so a chunk's name covers its imports.
+- Each file gets an SRI `sha384`, and is stored at `ui/<project>/<file>`. Scoped backups and restores now include those keys.
+
+*Tailwind*
+- Tailwind runs when the item has a `styles.css` or uses `class`/`className`/`clsx(` in its own or its components' files.
+- The theme block is `@theme inline` mapping `--color-ket-*`, `--radius-ket` and `--font-ket` to `var(--ket-*)`.
+- The shadow rewrite puts the `@property` initial values in a prepended `@layer properties{:host,:host *,:host *::before,:host *::after{…}}`.
+- The image installs the glibc binaries only (`tailwindcss-linux-x64` / `-arm64`, sha256-checked); musl builds are not used.
+
+*Type-check and kind contracts*
+- tsc runs against the vendored `.d.ts` and the kit types, with `paths` for the aliases. `ui.require_typecheck` (default on; `false` makes it advisory) and `config :ket, Ket.UiKit, typecheck:` choose the mode. Without tsc there is an info diagnostic.
+- Kind contracts: `consent_banner` without `denyAll` is an error (`consent_reject_missing`). Warnings: `survey` without `submit` (`survey_submit_missing`), `feedback_widget`/`crash_dialog` without `submit` (`ui_submit_missing`), `in_app` without `dismiss` (`in_app_dismiss_missing`). The contracts read the bundled item code (HTML: the markup's `data-ket-action`).
+
+*Budget*
+- `ui_over_budget` is a warning in a compile and on a free branch, and an error on an env-branch push.
+
+*Cache and concurrency*
+- The cache key is the sha256 of the compiler version, the vendor state's lock sha (which includes the admin packages), the project, kind, path, files, components, typecheck mode and whether the build is stored. The cache is a JSON blob at `ui-compiles/<key>.json` in `Ket.Storage`.
+- Transient failures (`ui_tool_missing`, `ui_compile_timeout`, `ui_internal`, `ui_busy`) are not cached.
+- At most `KET_UI_COMPILE_CONCURRENCY` compiles run at once per node (a duplicate Registry). Others queue for up to 120 s, then fail with `ui_busy`.
+
+*Emails and tests*
+- Email items (`templates/<key>/email.tsx`) are bundled only (neutral platform, front matter blanked). Rendering to Liquid is #378.
+- The dev and test image has no Tailwind binary or real vendor directory. Tests use a fixture lock (`Ket.Test.UiVendor`) and a stand-in `sh` Tailwind. Golden names are byte-stable for that lock. `config :ket, Ket.UiKit, compile: false` keeps the #373 tests on the manifest-only path.
+
 ## 7. Lazy delivery
 
 ### 7.1 Descriptors in the boot payload
@@ -293,6 +344,32 @@ New lines: "+ UI loader (lazy)" 2 KB, "+ UI kit runtime (lazy, shared)" 4 KB, "+
 - **Android (`packages/sdk-kotlin`, v1)**: custom UIs whose `platforms` include `android` render in a `KetUiHost` view (a `WebView` with Ket's local shell page, the same chunks from `/u/v1/` with SRI, cached on disk by hash, props and actions over a `@JavascriptInterface` bridge, look and strings as on the web, dark mode and font scale from the system). Why: the Android SDK has no native survey, banner or widget UI yet, so this gives Android apps surveys and in-app UIs at once from one source, with no second compiler or DSL. Default `platforms: ["web"]`, because a webview is heavier than native views; the editor's device frames include an Android preview.
 - **iOS, Flutter, React Native** are Later (R-7); each gets the same host when it ships (React Native can render `runtime: "react"` items natively later; not planned).
 - **Emails** are platform independent.
+
+**As built (Milestone G, #375).** `Ket.UiKit.Delivery`, `KetWeb.Edge.UiFiles`, `@ket/js` `ui.ts`, `<KetUi>`/`useKetUi`:
+
+*Descriptors*
+- `POST /f/v1/evaluate` with `include: ["ui"]` (and optional `ui_preview`) adds `ui` (slot → descriptor) and `ui_look` (the env's widget look inputs; the loader derives the tokens with `@ket/ui` `derive`, exported as `@ket/ui/look`). `GET /f/v1/bootstrap?include=ui` takes the user as `anonymous_id`/`app_id` plus `locale` and `ui_preview`.
+- A descriptor also carries `kind`, `pre` (every module of the static graph as `[file, sri]`: the runtime chunks, the item's chunks and the entry; a kit's lazy inputs are left out), `modal` (feedback widget, crash dialog), `motion`, `str` (`[file, sri]` of the chosen locale's strings), `locale` and `dir`. `v` is the `uiv_` id.
+- Survey slots: a served survey carries `ui: {template, kit}` (the `survey:<id>`/`survey` and `survey_kit:<id>`/`survey_kit` descriptors).
+- Variants: the binding's flag (or its experiment's flag) is evaluated on the server for the request (client visibility does not matter), its variant mapped to the item variant; the flag exposure is recorded with `$eval_source` `ui`. A `variants/<key>/` overlay is checked and compiled at push time into `build.variants.<key>` (its own files and strings); a props-only variant sends its `props` as `data`.
+- Strings: at push time each locale's strings (the default locale's keys under it) are stored content-addressed as `<sha256>.json` (`build.strings`), so a client loads only its locale. The locale is the context's `locale`, then `user.props.$locale`, then `Accept-Language`; exact tag, then language, then the default. `dir` is `rtl` for the manifest's `locales.rtl` and ar/he/fa/ur.
+
+*Files*
+- The URL is `/u/v1/<publishable key>/<sha256>.<ext>`: the env comes from the key (never a secret key), and the key sits in the path so the chunks' relative imports stay in the env. The env's file set (deployed versions with variants and strings, live preview links' versions) is cached 30 s per node and recomputed on a miss, so only removals lag. Requests take a token of the key's flag bucket. The org slug `u` is reserved.
+- `/u/v1/<key>/frame.html` and `frame.js` (`priv/ui_kit/frame`) are the iframe host page.
+
+*Mounting*
+- The kit runtime is `priv/ui_kit/ket-ui-kit/runtime.js`, compiled into every runtime family. `@ket/ui-kit/render` is generated per family (Preact `h`/`render`, React `createElement`/`createRoot`). The entry of a shown kind re-exports the item and `mountUi` as `__ket_mount`, so the loader mounts with the item's own runtime instance and a `react` item always renders with its own React. `<KetUi>` mounts it inside its element, without sharing the host app's React (§7.5's shared React is not built).
+- `mountUi`: a `<ket-ui>` host with an open shadow root and `:host{all:initial}`. It adopts the look tokens (both schemes for `auto`) and the item CSS as constructed stylesheets. It sets `dir`/`lang`, `data-reduced-motion`, runs the motion presets with WAAPI (`animate`, exits reversed at 0.7×), and traps focus with Escape for modal kinds.
+- The HTML binder supports §6.5 except `data-ket-kit` (#376). Actions on forms receive the form fields; `data-ket-arg` passes a value. Behaviour modules' default export gets the props plus `root`.
+- iframe mode: a full-viewport transparent sandboxed iframe of `frame.html`; props are sent as JSON and actions come back as messages.
+
+*Loader*
+- `options.ui` loads the lazy loader chunk; `options.nonce` goes on the modulepreload links. A failed load, a failed SRI check (a preload's `error`), a throw or more than `ui.timeoutMs` (3 s) shows the caller's `fallback` and sends `$ui_failed` with `$ui_reason`. Events carry `$ui_id`, `$ui_version`, `$ui_variant`, `$ui_slot`, `$ui_kind`; `$ui_shown` adds `$ui_load_ms`; `$ui_action` names the action. A preview link sends none.
+- `ket.ui`: `show(slot, {props, actions, fallback, target, closeOn})`, `prefetch`, `eligible` (eager/idle), `intent(el, slot)`, `descriptor`, `ready`, `refresh` (after identify).
+- A bound consent banner shows by itself while `consent.needsPrompt` (`ui.auto: false` turns this off). Its actions are `grantAll`, `denyAll`, `save`, `openPreferences`, `dismiss`. Its fallback is `<ket-consent-banner>`.
+- `?ket_ui_preview=<uip_>` is kept in sessionStorage for the tab; a pill offers Replay and Close.
+- The lazy-load contract runs in Playwright on a fixture page (`apps/web/e2e/sdk-ui`, `pnpm --filter web e2e:sdk-ui`). The sdk-size lines are in `scripts/ci/sdk-size.mjs`; the Preact line is skipped where the vendor directory is not installed.
 
 ## 8. Script-driven props (ui.props)
 
@@ -404,6 +481,17 @@ A locale matrix (keys × locales, missing in red, inline edit, "Translate with a
 | ui_kit.vendor_list | `ui:read` | the allow-list with versions and licences |
 | ui_kit.vendor_add | `instance:admin` | §5 |
 | ui_kit.stats | `ui:read` | shown, actions, dismissals, failures (with reasons) and load time per item, version and variant |
+
+**As built (Milestone G, #374).**
+- ui_kit.compile: `POST /api/v1/projects/:project_id/ui-kit/compile`, `{item (uik_ id or path, also a new path), ref | env_id, files: [{path, content, encoding, delete}], typecheck}`. It returns the manifest output, the build and the diagnostics.
+- A working set is compiled but not stored. Preview URLs are left to #375/#380 with the preview links.
+- ui_kit.vendor_list: `GET /api/v1/projects/:project_id/ui-kit/vendor`.
+- ui_kit.vendor_add: `POST /api/v1/orgs/:org_id/ui-kit/vendor`, `instance:admin`. The download runs in `prepare`, outside the transaction.
+
+**As built (Milestone G, #375).**
+- ui_kit.preview_link: `POST /api/v1/environments/:env_id/ui-kit/preview-links`, `{item, version?, variant?, ttl_minutes? (1..1440)}`. The default version is the env's deployed one, else the item's newest. The answer is the link with `param` and a `bookmarklet`. The token is the `uip_` id; revoking deletes the row (migration `20261231220375_create_ui_preview_links`, env backup class).
+- ui_kit.revoke_preview_link: `DELETE …/preview-links/:id`.
+- ui_kit.preview_links (added): `GET …/preview-links`, the live links, paged.
 
 `ui` is a new permission resource (`read`, `write`, `deploy`), granted like `scripts` in the built-in roles (developer: read/write; project_admin and above: deploy). Scripts may call the read Ops. `$ui_*` events are internal events (02 §3) for analytics and experiments.
 

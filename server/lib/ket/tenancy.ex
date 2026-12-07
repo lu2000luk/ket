@@ -32,7 +32,7 @@ defmodule Ket.Tenancy do
   @reserved %{
     Org =>
       ~w(login signup logout forgot reset invite verify sso oauth device setup account admin api i f c ai mcp
-        socket assets s docs ofrep approve),
+        socket assets s docs ofrep approve u),
     Project => ~w(settings),
     Environment => ~w(agent)
   }
