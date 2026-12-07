@@ -39,6 +39,7 @@ defmodule Ket.UiKit.Manifest do
   @slug ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/
   @locale ~r/\A[a-z]{2,3}(-[A-Za-z0-9]{2,8})*\z/
   @preset ~r/\A[a-z0-9][a-z0-9-]{0,39}\z/
+  @easing ~r/\A(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\(\s*-?[0-9.]+\s*(?:,\s*-?[0-9.]+\s*){3}\))\z/
   # 19 §5: the vendored allow-list (web UIs; emails add react-email and @react-email/render)
   @web_pkgs ~w(preact react react-dom motion lucide-react clsx @ket/ui-kit)
   @email_pkgs ~w(react react-email @react-email/render @ket/ui-kit)
@@ -195,7 +196,7 @@ defmodule Ket.UiKit.Manifest do
       m["props_schema"] == nil or is_map(m["props_schema"]),
       "props_schema must be an object"
     )
-    |> bad_unless(motion?(m["motion"]), "motion must map enter/exit to preset names")
+    |> bad_unless(motion?(m["motion"]), "motion must map enter/exit to preset names or {preset, duration, easing, spring, stagger}")
     |> bad_unless(
       locales_field?(m["locales"]),
       "locales must be {default: <locale>, rtl: [<locale>]}"
@@ -243,12 +244,36 @@ defmodule Ket.UiKit.Manifest do
   defp motion?(nil), do: true
 
   defp motion?(%{} = m),
-    do:
-      Enum.all?(m, fn {k, v} ->
-        k in ["enter", "exit", "step", "list"] and is_binary(v) and Regex.match?(@preset, v)
-      end)
+    do: Enum.all?(m, fn {k, v} -> k in ["enter", "exit", "step", "list"] and motion_spec?(v) end)
 
   defp motion?(_), do: false
+
+  # a preset name, or the curve editor's {preset, duration, easing, spring, stagger} (19 §13.4)
+  defp motion_spec?(v) when is_binary(v), do: Regex.match?(@preset, v)
+
+  defp motion_spec?(%{} = v),
+    do:
+      Enum.all?(v, fn
+        {"preset", p} -> is_binary(p) and Regex.match?(@preset, p)
+        {"duration", d} -> is_integer(d) and d in 0..5_000
+        {"stagger", d} -> is_integer(d) and d in 0..1_000
+        {"easing", e} -> is_binary(e) and Regex.match?(@easing, e)
+        {"spring", sp} -> spring?(sp)
+        _ -> false
+      end)
+
+  defp motion_spec?(_), do: false
+
+  defp spring?(%{} = sp),
+    do:
+      Enum.all?(sp, fn
+        {"stiffness", n} -> is_number(n) and n >= 1 and n <= 2_000
+        {"damping", n} -> is_number(n) and n >= 0 and n <= 200
+        {"mass", n} -> is_number(n) and n >= 0.1 and n <= 20
+        _ -> false
+      end)
+
+  defp spring?(_), do: false
 
   defp locales_field?(nil), do: true
 

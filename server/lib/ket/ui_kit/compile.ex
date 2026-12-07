@@ -21,6 +21,7 @@ defmodule Ket.UiKit.Compile do
      for shadow roots under `sandbox: shadow`.
   6. **Hash and store**: every file is renamed `<sha256>.<ext>` (chunks after the files they import, so the names
      are stable), SRI `sha384`, stored in `Ket.Storage` at `ui/<project>/<file>` (with the runtime chunks it needs).
+     With `inline: true` the build also carries every file's content (`inline`, for the dashboard's preview frame).
   7. **Checks**: the kind contracts (a `consent_banner` without a reachable deny action is the error
      `consent_reject_missing`; surveys, feedback widgets and crash dialogs without `submit`, in-app UIs without
      `dismiss` warn) and the budget (gzipped JS + CSS without the runtime against `budget_kb`: `ui_over_budget` is
@@ -106,7 +107,8 @@ defmodule Ket.UiKit.Compile do
           required(:manifest) => map(),
           optional(:components) => %{String.t() => %{String.t() => binary()}},
           optional(:typecheck) => :required | :advisory | :off,
-          optional(:store) => boolean()
+          optional(:store) => boolean(),
+          optional(:inline) => boolean()
         }
 
   @doc false
@@ -122,7 +124,7 @@ defmodule Ket.UiKit.Compile do
   """
   @spec run(input()) :: {:ok, map(), [map()]} | {:error, [map()]}
   def run(input) do
-    input = Map.merge(%{components: %{}, typecheck: :required, store: true}, input)
+    input = Map.merge(%{components: %{}, typecheck: :required, store: true, inline: false}, input)
 
     case Vendor.state() do
       {:ok, vendor} ->
@@ -192,7 +194,7 @@ defmodule Ket.UiKit.Compile do
       :sha256,
       :erlang.term_to_binary(
         {@version, vendor.lock_sha, input.project_id, input.kind, input.path,
-         Enum.sort(input.files), comps, input.typecheck, input.store}
+         Enum.sort(input.files), comps, input.typecheck, input.store, input.inline}
       )
     )
     |> Base.encode16(case: :lower)
@@ -269,7 +271,8 @@ defmodule Ket.UiKit.Compile do
       {:error, diags}
     else
       if input.store, do: store(input.project_id, build["blobs"])
-      {:ok, Map.delete(build, "blobs"), diags}
+      out = Map.delete(build, "blobs")
+      {:ok, if(input.inline, do: Map.put(out, "inline", inline(build["blobs"])), else: out), diags}
     end
   end
 
@@ -1020,6 +1023,15 @@ export { default } from #{src};
   defp store(pid, blobs) do
     for {file, bin} <- blobs, do: {:ok, _} = Ket.Storage.put("ui/#{pid}/#{file}", bin)
     :ok
+  end
+
+  # every compiled file by name, for the dashboard's preview frame (19 §13.3): JS and CSS as text, the rest base64
+  defp inline(blobs) do
+    Map.new(blobs, fn {f, bin} ->
+      if text?(f) and String.valid?(bin),
+        do: {f, %{"encoding" => "utf-8", "content" => bin}},
+        else: {f, %{"encoding" => "base64", "content" => Base.encode64(bin)}}
+    end)
   end
 
   @doc "The stored compiled file `file` of project `pid` (`<sha256>.<ext>`)."

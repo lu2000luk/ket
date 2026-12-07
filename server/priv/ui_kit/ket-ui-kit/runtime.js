@@ -45,16 +45,48 @@ export const presets = {
   ],
 };
 
-/** Runs preset `name` on `el` (`out`: reversed, 0.7× the time); resolves when done or at once without motion. */
+/** A damped spring from 0 to 1 as a CSS `linear()` easing and its settle time in ms. */
+export function springEasing({ stiffness = 170, damping = 26, mass = 1 } = {}) {
+  let x = 0;
+  let v = 0;
+  const dt = 1 / 120;
+  const pts = [0];
+  let t = 0;
+  for (; t < 3; t += dt) {
+    v += ((-stiffness * (x - 1) - damping * v) / mass) * dt;
+    x += v * dt;
+    pts.push(x);
+    if (Math.abs(x - 1) < 0.001 && Math.abs(v) < 0.01) break;
+  }
+  const step = Math.max(1, Math.floor(pts.length / 48));
+  const keep = pts.filter((_, i) => i % step === 0);
+  keep.push(1);
+  return [`linear(${keep.map((p) => Math.round(p * 1000) / 1000).join(",")})`, Math.round(t * 1000)];
+}
+
+/** A preset name, or {preset, duration, easing, spring: {stiffness, damping, mass}, stagger} from the curve editor. */
+export function motionSpec(m) {
+  if (typeof m === "string") return presets[m] || null;
+  if (!m || typeof m !== "object") return null;
+  const base = presets[m.preset || "fade"];
+  if (!base) return null;
+  const [easing, ms] = m.spring ? springEasing(m.spring) : [m.easing || base[2], base[1]];
+  return [base[0], m.duration || ms, easing, m.stagger || 0];
+}
+
+/** Runs motion `name` on `el` (`out`: reversed, 0.7× the time); resolves when done or at once without motion. */
 export function animate(el, name, out, reduced) {
-  const p = presets[name];
+  const p = motionSpec(name);
   if (!p || reduced || !el || typeof el.animate !== "function") return Promise.resolve();
-  const [frames, ms, easing] = p;
-  const a = el.animate(out ? [...frames].reverse() : frames, {
-    duration: out ? Math.round(ms * 0.7) : ms,
-    easing,
-    fill: "both",
-  });
+  const [frames, ms, easing, stagger] = p;
+  const kf = out ? [...frames].reverse() : frames;
+  const duration = out ? Math.round(ms * 0.7) : ms;
+  const a = el.animate(kf, { duration, easing, fill: "both" });
+  // lists marked data-ket-list: their children follow one after another
+  if (stagger && !out)
+    el.querySelectorAll("[data-ket-list] > *").forEach((c, i) =>
+      c.animate(kf, { duration, easing, delay: (i + 1) * stagger, fill: "both" }),
+    );
   return a.finished.then(
     () => {},
     () => {},

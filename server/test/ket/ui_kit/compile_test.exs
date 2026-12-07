@@ -74,7 +74,8 @@ defmodule Ket.UiKit.CompileTest do
       manifest: out,
       components: opts[:components] || %{},
       typecheck: opts[:typecheck] || :off,
-      store: Keyword.get(opts, :store, true)
+      store: Keyword.get(opts, :store, true),
+      inline: Keyword.get(opts, :inline, false)
     })
   end
 
@@ -538,6 +539,34 @@ defmodule Ket.UiKit.CompileTest do
       assert Tailwind.needed?(%{"styles.css" => ""})
       assert Tailwind.needed?(%{"index.html" => ~s(<p class="x"></p>)})
       refute Tailwind.needed?(%{"index.tsx" => "export default () => null"})
+    end
+  end
+
+  describe "the dashboard preview and starters (#380)" do
+    test "inline carries every compiled file: JS and CSS as text, assets base64", c do
+      {:ok, build, _} =
+        compile(c, "consent_banner", "ui/consent_banner/soft", banner_files(),
+          inline: true,
+          store: false
+        )
+
+      files = [build["entry"], build["css"] | build["runtime"]["files"]]
+      [%{"file" => png}] = build["assets"]
+      assert Enum.sort(Map.keys(build["inline"])) == Enum.sort([png | files])
+      assert %{"encoding" => "utf-8", "content" => js} = build["inline"][build["entry"]]
+      assert js =~ "__ket_mount"
+      assert build["inline"][png] == %{"encoding" => "base64", "content" => Base.encode64(@png)}
+      assert {:error, _} = Compile.file(c.project, build["entry"])
+
+      {:ok, plain, _} = compile(c, "consent_banner", "ui/consent_banner/soft", banner_files())
+      refute Map.has_key?(plain, "inline")
+    end
+
+    test "every starter compiles", c do
+      for s <- Ket.Ops.UiKit.StarterFiles.all() do
+        assert {:ok, %{"entry" => _}, _} = compile(c, s.kind, "ui/#{s.kind}/s", s.files, store: false),
+               "#{s.id} does not compile"
+      end
     end
   end
 
