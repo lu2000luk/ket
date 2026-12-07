@@ -132,6 +132,17 @@ A broadcast stays a journey of `kind = 'broadcast'` (`jrn_`, 05 §11.1), so its 
 
 The estimate never reads raw addresses into the response: counts only.
 
+As built (Milestone G, #417): `Ket.Messaging.Audience` (check, the member SELECT, `count/3`, keyset `page/4`, `sample/4`), `Ket.Messaging.AudienceLists` (+ `Parse`, `Xlsx`, jobs `AudienceImport` and the 15-minute cron `Jobs.AudienceLists`), `Ket.Messaging.Broadcasts.Block` (the `broadcast` block, compiled by `journeys.validate`/`publish`) and `Ket.Messaging.Broadcasts.Estimate`. Decisions the plan left open or changed:
+
+- **Sampling order.** `limit` orders by the lowercase hex MD5 of `"<sample_seed>:<user uuid>"` (new dialect callback `md5_hex/1`) instead of `cityHash64`, so ClickHouse, DuckDB and Doris pick the same users; the estimate's reachability sample uses the seed `estimate`.
+- **Universe.** Every part is a predicate over `SELECT DISTINCT ket_canon(user_id) FROM users`; list rows of a merged-away id land on the canonical user. Cohorts are read as materialized (no refresh before planning yet).
+- **Identifier kinds.** `app_user_id`, `email`, `anonymous_id`, `phone` and **added** `user_id` (a `usr_` id). The group-key kind is not built (a group is not a recipient; it waits for group sends). Email and phone match the `$email`/`email` and `$phone`/`phone` person properties; id kinds derive the `usr_` id and must be a known user.
+- **Phones.** E.164 with a calling-code table of about 110 regions and the list's `default_region` (not the project's: there is no project region yet); a national number of another region needs `+` or `00`.
+- **Lists.** `audience_list_members.id_hash` is the hex SHA-256 as a `String` (not `FixedString(32)`); a refresh is `refresh_s` (≥ 3 600 s), not a cron. Inline uploads (text, or base64 for XLSX) go through the Op; without content the Op returns a presigned `PUT` link (1 h) and the import waits for the file. An unclosed quote ends the file as one invalid row. **Added:** `audience_lists.preview` (the mapping step's parse of the first 20 rows with a suggested id column and kind) and `audience_lists.members` (attributes masked without `pii:read`); `audience_lists.unmatched` refuses agents as well as callers without `pii:read`. Files are sealed (`Ket.Storage` kind `audience-lists`).
+- **Created profiles.** Each row becomes anonymous id `aul:<hash prefix>` with a `$consent` event (consent `PRESENT | analytics | marketing`, `source: import`, `policy_version: attested`) and a `$set` of `$email`/`$phone` and the mapped columns, through server ingest (`key_id` `import:list`); the new users are list members at once and join the `users` universe once ingested.
+- **Estimate.** Default sample 1 000 (max 10 000); a 95 % Wilson interval; `where` failures are the `audience` reason. Shortcut: no 60 s result cache yet (the dashboard debounces). The ETA is the enroll rate, the throttle and the STO window, whichever is longest. `broadcasts.estimate` also estimates a #118 cohort broadcast (its send node as a one-channel block).
+- **Sends.** `broadcasts.create` takes `audience` (with `template`) or a whole `broadcast` block and builds a `send_broadcast` node; the node picks one variant per recipient by the journey split hash and sends per `delivery`, with `list.<column>` template variables from the first included list holding the recipient.
+
 ## 5. Variants, A/B tests and the holdout
 
 ### 5.1 Assignment
