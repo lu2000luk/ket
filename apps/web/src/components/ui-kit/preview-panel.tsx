@@ -49,7 +49,7 @@ import {
 } from "@/lib/ui-kit-motion";
 import { CurveEditor } from "./curve-editor";
 import type { A11yResult } from "./frame-host";
-import { ProblemList, previewProps, Segmented } from "./parts";
+import { ProblemList, previewProps, readScheme, Segmented } from "./parts";
 import { type Backdrop, DEVICES, PreviewFrame, type PreviewHandle } from "./preview-frame";
 
 const WORST = "__worst";
@@ -81,7 +81,8 @@ export function PreviewPanel({
   const table = localeTable(files);
   const [device, setDevice] = useState("desktop");
   const [rotate, setRotate] = useState(false);
-  const [scheme, setScheme] = useState<"light" | "dark">("light");
+  // starts in the dashboard's own scheme, like the gallery thumbs
+  const [scheme, setScheme] = useState<"light" | "dark">(readScheme);
   const [picked, setState] = useState<string | null>(null);
   const state = picked ?? fixtures[0] ?? "";
   const [pickedLocale, setLocale] = useState<string | null>(null);

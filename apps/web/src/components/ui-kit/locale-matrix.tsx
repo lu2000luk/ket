@@ -9,6 +9,7 @@ import { useScope } from "@/components/scripts/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Tip } from "@/components/ui/tooltip";
 import { useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -194,8 +195,10 @@ export function LocaleMatrix({
                     return (
                       <td key={l} className="px-2 py-1 align-middle">
                         <span className="flex items-center gap-1">
-                          <Input
+                          {/* a translation wraps and grows instead of scrolling out of sight */}
+                          <Textarea
                             size="sm"
+                            rows={1}
                             dir={isRtl(l, manifest) ? "rtl" : "ltr"}
                             value={v}
                             readOnly={readOnly}
@@ -204,6 +207,8 @@ export function LocaleMatrix({
                             aria-invalid={missing || !!issue || undefined}
                             data-draft={draft || undefined}
                             className={cn(
+                              // a fixed width: the column never grows with its longest string
+                              "w-64 *:resize-none",
                               missing && "bg-destructive/4",
                               draft && "ring-1 ring-brand/40",
                             )}

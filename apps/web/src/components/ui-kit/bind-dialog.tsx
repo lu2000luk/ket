@@ -2,7 +2,7 @@
 // experiment's or a flag's variants; the item's current slots can be unbound here too. `ui_kit.bind` is audited and
 // becomes an approval in protected envs.
 import { Plus, X } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { useScope } from "@/components/scripts/parts";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,7 @@ export function BindDialog({
   const { env } = useScope();
   const slots = SLOTS[item.kind as Kind] ?? [];
   const [slot, setSlot] = useState(slots[0] ?? "");
+  const boundId = useId();
   const [target, setTarget] = useState("");
   const [source, setSource] = useState<"experiment" | "flag">("experiment");
   const [key, setKey] = useState("");
@@ -103,26 +104,31 @@ export function BindDialog({
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             {bindings.length > 0 && (
-              <ul className="flex flex-col gap-1" aria-label={t("uikit.current_slots")}>
-                {bindings.map((b) => (
-                  <li
-                    key={b.slot}
-                    className="flex h-8 items-center justify-between gap-2 rounded-lg bg-muted px-3"
-                  >
-                    <span className="truncate font-mono text-meta">{b.slot}</span>
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t("uikit.unbind_slot", { slot: b.slot ?? "" })}
-                      loading={unbind.isPending && unbind.variables?.slot === b.slot}
-                      onClick={() => unbind.mutate({ env_id: env.id, slot: b.slot ?? "" })}
+              <section className="flex flex-col gap-2" aria-labelledby={boundId}>
+                <h3 id={boundId} className="font-medium text-sm">
+                  {t("uikit.current_slots")}
+                </h3>
+                <ul className="flex flex-col gap-1">
+                  {bindings.map((b) => (
+                    <li
+                      key={b.slot}
+                      className="flex h-8 items-center justify-between gap-2 rounded-lg bg-muted px-3"
                     >
-                      <X aria-hidden />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+                      <span className="truncate text-sm">{slotLabel(b.slot ?? "")}</span>
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={t("uikit.unbind_slot", { slot: b.slot ?? "" })}
+                        loading={unbind.isPending && unbind.variables?.slot === b.slot}
+                        onClick={() => unbind.mutate({ env_id: env.id, slot: b.slot ?? "" })}
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field>

@@ -507,7 +507,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
               )}
             </div>
             <div className="flex max-h-52 min-h-28 flex-col border-t">
-              <div className="flex h-8 items-center gap-3 border-b px-2 text-meta" role="tablist">
+              <div className="flex h-10 items-center gap-3 border-b px-2 text-meta" role="tablist">
                 {(["problems", "size"] as const).map((b) => (
                   <button
                     key={b}
@@ -527,7 +527,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
                       : t("uikit.size")}
                   </button>
                 ))}
-                <div className="ms-auto w-40">
+                <div className="ms-auto w-56 min-w-0">
                   <SizeMeter build={build} budgetKb={BUDGET_KB[kind]} />
                 </div>
               </div>
@@ -554,7 +554,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
       )}
 
       {tab === "locales" && (
-        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <LocaleMatrix
             files={files}
             item={path}

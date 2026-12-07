@@ -249,7 +249,7 @@ export function VariantsPanel({
         size="sm"
         className="w-40 font-mono"
         value={key}
-        placeholder="b"
+        placeholder="minimal"
         aria-label={t("uikit.variant_key")}
         onChange={(e) => setKey(e.target.value.toLowerCase())}
       />

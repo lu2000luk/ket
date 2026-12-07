@@ -99,12 +99,15 @@ export function SizeMeter({
     <div className="flex min-w-0 flex-col gap-1.5" data-testid="size-meter">
       <div className="flex items-baseline justify-between gap-2 text-meta">
         <span
-          className={cn("tabular-nums", over ? "text-destructive-foreground" : "text-foreground")}
+          className={cn(
+            "whitespace-nowrap tabular-nums",
+            over ? "text-destructive-foreground" : "text-foreground",
+          )}
         >
           {kb(total)}
           {budget > 0 && <span className="text-muted-foreground"> / {kb(budget)}</span>}
         </span>
-        <span className="text-muted-foreground tabular-nums">
+        <span className="whitespace-nowrap text-muted-foreground tabular-nums">
           {t("uikit.runtime_size", { size: kb(s?.runtime_gz ?? 0) })}
         </span>
       </div>
@@ -371,9 +374,10 @@ export function previewProps(kind: Kind, files: Files, name?: string): Record<st
   return deepMerge(SAMPLE_PROPS[kind] ?? {}, pick ?? {}) as Record<string, unknown>;
 }
 
-const THUMB: Device = { id: "desktop", w: 1280, h: 800 };
+// half a laptop screen (same 16:10 as the card): the item stays legible at card size
+const THUMB: Device = { id: "desktop", w: 640, h: 400 };
 
-const readScheme = (): "light" | "dark" =>
+export const readScheme = (): "light" | "dark" =>
   document.documentElement.classList.contains("dark") ? "dark" : "light";
 
 /** The dashboard's resolved scheme (the `dark` class on the root), live. */
