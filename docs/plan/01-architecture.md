@@ -80,6 +80,7 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Uptime / cron monitors **[added]** | later | `Ket.Monitors` | Sentry crons |
 | | Resource monitor agent KRM (host, process, container, GPU and language-runtime metrics, health checks, log tailing; R-45) and live boards with generated Grafana dashboards | v1 | `Ket.Krm`, `packages/krm` | Datadog Agent, Netdata, node_exporter |
 | | Railway integration: detection and connect flow, Railway service and replica metrics as KRM metrics, edge data on request traces, auto clustering, region roles, scaling and autoscaling from Ket (R-46) | v1 | `Ket.Railway`, `Ket.Cluster.Railway` | Railway dashboard |
+| | Cloudflare observability: Ket as an OTLP destination for Workers traces and logs, the Connect Cloudflare flow (copy-paste and API modes), Logpush to Ket, ray-id and trace correlation with request traces, worker metrics as KRM metrics, Tail Worker template (R-47) | v1 | `Ket.Cloudflare`, `KetWeb.Logpush`, `packages/cloudflare-tail` | Cloudflare Workers Observability, Logpush destinations |
 | Feedback | Feedback capture (widget + API) | v1 | `Ket.Feedback` | — |
 | | Surveys (NPS/CSAT/custom, targeted) **[added]** | v1 | `Ket.Feedback` | PostHog surveys |
 | | Satisfaction estimation from AI interactions: `$ai_interaction` capture in `@ket/js`, heuristic estimator writing `source=estimated` feedback, prefilled `<AIFeedback>` widget, learned model, opt-in LLM judge (secret key only, OD-60) — all v1 (OD-12) | v1 | `Ket.AI.Satisfaction` | — |
@@ -316,7 +317,8 @@ ket/
 │  ├─ api-client/               # @ket/api: TS client generated from OpenAPI
 │  ├─ ui/                       # shared coss-based components (web dashboard, embeds, feedback widgets)
 │  ├─ cli/                      # @ket/cli: login, scripts push/test/deploy, sourcemap upload
-│  └─ krm/                      # KetResourceMonitor agent: Rust crate `krm` (Cargo, no package.json), proto/krm.proto shared with ket_wire (R-45, 26 §3)
+│  ├─ krm/                      # KetResourceMonitor agent: Rust crate `krm` (Cargo, no package.json), proto/krm.proto shared with ket_wire (R-45, 26 §3)
+│  └─ cloudflare-tail/          # Cloudflare Tail Worker template forwarding TraceItems to Ket as OTLP/JSON logs (R-47, 28 §19)
 ├─ deploy/
 │  ├─ docker/                   # Dockerfile (multi-stage, builds the Rust NIF), entrypoint; image ghcr.io/<org>/ket
 │  ├─ compose/                  # docker-compose.yml (single node) + .env.example
@@ -386,6 +388,7 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `Ket.Krm` | KRM monitors, profiles, config versions and live push, monitor tokens and enrollment, agent API, ingest and rollups, the self-monitor (`Ket.Krm.Local`, `Ket.Krm.SelfReport`), downloads (26, R-45) |
 | `Ket.Live` | Live metric subscriptions and cluster fan-out for streaming boards and the SSE stream (26 §16) |
 | `Ket.Railway` | Railway detection (`Ket.Railway.Env`), the `railway` integration kind, GraphQL client and budget, the metrics poller and replica monitors, edge enrichment (`edge_http_logs`, edge spans), region roles, scale changes and autoscaling (27, R-46) |
+| `Ket.Cloudflare` | Cloudflare API client and token checks, the `cloudflare` integration kind, OTLP destination bindings and their attribute mapping (`Ket.Cloudflare.Otel`), API-mode writes (destinations, worker settings, Logpush jobs), Logpush dataset mappers, ray-id correlation, the GraphQL metrics poller and worker monitors (28, R-47) |
 | `Ket.Forges` | REST clients, auth (GitHub App tokens, forge tokens), webhook verification and rate limits for GitHub, GitLab, Bitbucket, Gitea and Forgejo; used by integrations, git and crashes (14 §4, R-32) |
 | `Ket.Compliance` | Consent, DSR (delete/export), retention policies |
 | `Ket.Agent` | Dashboard agent runs |
@@ -401,6 +404,7 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `KetWeb.Bridge` | UDS listener for workerd → Elixir calls |
 | `KetWeb.Git` | Git smart HTTP (`/<org>/<project>.git/…`), routed by `KetWeb.PathDispatch` (03 §21.5) |
 | `KetWeb.Krm` | KRM agent API `/krm/v1/*` (hello, config long poll, ingest, status, downloads), routed by `KetWeb.PathDispatch` on the `api` role and also served on the local UDS listener `KET_KRM_SOCKET` (26 §9.3, §10.1) |
+| `KetWeb.Logpush` | Cloudflare Logpush HTTP destination `/logpush/v1/<dataset>` (validation upload, gzip NDJSON streamed into the WAL), routed by `KetWeb.PathDispatch` on the `edge` role (28 §10) |
 | `KetWeb.Admin` | `/metrics`, `/_health/*` on admin port |
 
 Oban workers live inside their owning context: `Ket.Crashes.Jobs.Symbolicate`, `Ket.Pipelines.Jobs.DeliverWebhook`.
@@ -572,7 +576,8 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `mcs` | monitored or hosted MCP server of the customer (25 §18) | | |
 | `krm` | KRM monitor: one named resource monitor agent (26 §9.1, R-45) | `krp` | KRM config profile (26 §5.2) |
 | `krv` | KRM config version: one resolved config pushed to a monitor (26 §5.2) | `gfd` | Grafana dashboard generated and synced by Ket (26 §17.3) |
-| `rsc` | Railway scale change: one replica layout change of a Railway service, manual or autoscale (27 §14.1, R-46) | | |
+| `rsc` | Railway scale change: one replica layout change of a Railway service, manual or autoscale (27 §14.1, R-46) | `cfd` | Cloudflare OTLP destination binding: one destination Ket serves, with its bound key (28 §6, R-47) |
+| `cfj` | Cloudflare Logpush job binding: one Logpush job delivering to Ket, with its bound key (28 §12) | | |
 | `act` | action: a named event or element matcher (23 §3.1, R-42) | `tfm` | transformation step of an env's ingest pipeline (23 §4.1) |
 | `dsn` | event destination: real-time template or script destination (23 §5.1) | `dlq` | destination dead letter (23 §5.2) |
 | `drp` | destination replay run (23 §5.2) | `wst` | warehouse synced table (23 §6.1) |
@@ -608,6 +613,8 @@ Fine-grained keys (R-19): `pat`, `sat` and `sk` rows carry key-level restriction
 As built (Milestone B, #145): `Ket.Keys.authenticate(token, surface, ip)`; the restrictions apply to `pat`, `sat` and `sk` only, and an unknown peer IP (nil) fails a non-empty allowlist. **Added:** a fourth surface `sdk` (the edge endpoints `/i`, `/f`, `/c`, OFREP and crash envelopes, `Ket.Keys.authenticate_public/2`); migration `20261129200000_add_api_key_grants` adds it to existing `sk` rows so they keep working there, and new keys default to all four. The migration also adds `grants`, `ip_allow`, `family_id`, `rotated_from`, `description`, `last_used_ip` (flushed with `last_used_at`), an `updated_at` that `keys.update`/`keys.rotate` set (part of the cache's anti-entropy fingerprint), and `audit_entries.key_id`/`via`. A rotated key's actor id is its `family_id`. Ops `keys.list/get/create/update/revoke/rotate/check` (07 §3.10) are org-scoped; an `env_id` in the input targets that environment, so a `project_admin` manages its environments' `pk`/`sk` keys; `keys.create`/`keys.rotate` are `rest`-only (the token never reaches a model); `grace_s` ≤ 30 d. On `/mcp` the check is `Ket.Keys.authenticate(token, "mcp", ip)` plus `Ket.Authz.any_grant?(actor, "mcp:connect")`; the `/mcp` transport itself arrives with #108. `keys.usage` comes with #146. **Added (R-40, 21 §5.3.1):** a fifth surface `obs` for the Tempo, Jaeger, Loki, Prometheus and Elasticsearch-compatible query APIs and the product metrics scrape under `/obs/v1/`; new keys default to all five, and the migration adds it to existing `sk` and `sat` rows that hold `analytics:read`. **Added (R-42, 23 §7.3):** a sixth surface `endpoints` for `/ep/v1` endpoint calls; new keys default to all six, and no migration adds it (no existing key holds `endpoints:*`). **Added (R-45, 26 §9.2):** key kind `krm` (`ket_krm_`) with `monitor_id`, KRM scopes and enrollment fields; it ignores `surfaces` (its routes are fixed) and honours `ip_allow`, expiry and rotation. **Added (R-44, 25 §8.5):** the key-level restriction `knowledge_libraries` on `pat`, `sat`, `sk` and `vk` rows (and on OAuth grants) limits knowledge retrieval, the per-library MCP endpoints and `ket_knowledge` to the listed libraries; empty means no restriction.
 
 As built (Milestone B, #146): `keys.usage {key_id, since (default 7 d, at most 90 d), op, surface, ip, family = true}` answers `summary` (totals, calls per hour, calls per Op) and `rows` per Op × surface × peer IP (calls, errors, last call; paged, most calls first). Counting: every `Ket.Ops.run/4` call of an actor with a `key_id` (allowed or not) and every git or edge (`sdk`) authentication counts in the node's ETS table `:ket_keys_usage` (`Ket.Keys.count_call/4`, key × hour × op × surface × IP; `pk` keys keep no IP); `Ket.Keys.Cache` adds the counts to `api_key_usage` (migration `20261201090000_create_api_key_usage`, `ON CONFLICT` increments) with its 60 s `last_used_at` flush and drops rows older than 90 days. **Added:** `keys.audit {key_id}` (the audit entries made with the key's rotation family or about it, newest first) and `keys.list member_id` (a member's personal tokens).
+
+**Added (R-47, 28 §6.1):** an `sk` may carry a `binding` (`api_keys.binding`, JSON `{kind, id}`, kinds `cloudflare_destination` and `cloudflare_logpush`): with surfaces `[sdk]` and no grants it then authenticates only on the edge path of its binding (`/otlp/v1/traces` or `/otlp/v1/logs` for a `cfd_` binding of that signal, `/logpush/v1/<dataset>` for a `cfj_`), so a key held by Cloudflare writes one env's telemetry and nothing else. No new key kind.
 
 Key revocation: DB update + PubSub `keys:<hash_prefix>` broadcast; nodes drop the ETS entry. Max propagation p99 1 s (§11). `last_used_at` is accumulated in memory and flushed every 60 s (never a write per request).
 
@@ -1275,6 +1282,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_SETUP_TOKEN` / `KET_RAILWAY_TEMPLATE` | — / — | a preset one-time setup token, valid until the first admin exists (the Railway template generates it; 27 §28.5); the Railway template and revision an install was deployed from (27 §28.7) |
 | `KET_DIST_PORT` | — (OTP default range); 9100 with the `railway` strategy | fixed Erlang distribution listen port (27 §12.3) |
 | `KET_RAILWAY` / `KET_RAILWAY_TOKEN` / `KET_RAILWAY_API_URL` | `auto` / — / `https://backboard.railway.com/graphql/v2` | Railway detection (`off` disables it), bootstrap token stored as the instance connection on first boot (env or `KET_SECRETS_DIR`), the Railway GraphQL endpoint (27 §4, §5, §21) |
+| `KET_CLOUDFLARE_API_URL` / `KET_LOGPUSH_MAX_BODY_MB` | `https://api.cloudflare.com/client/v4` / 100 | Cloudflare REST and GraphQL (`/graphql`) base URL (tests point it at the fake); largest decompressed Logpush request body accepted on `/logpush/v1/*` (28 §10.3, §22) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
 | `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` | `/var/lib/ket/geoip/dbip-city-lite.mmdb` / `/var/lib/ket/geoip/dbip-asn-lite.mmdb` (DB-IP City Lite / ASN Lite, CC BY 4.0, attribution in `NOTICE`) | mmdb paths, reloaded when the file changes; a MaxMind GeoLite2/GeoIP2 City / ASN mmdb is accepted (OD-35); no file = no geo and no datacenter-ASN bot signal (02 §3.4, §3.5) |
