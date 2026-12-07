@@ -62,7 +62,6 @@ defmodule Ket.Backups.Tables do
     "git_ref_log" => {:via, "repo_id", "git_repos", "id"},
     "git_refs" => {:via, "repo_id", "git_repos", "id"},
     "integration_runs" => {:via, "integration_id", "integrations", "id"},
-    "message_template_versions" => {:via, "template_id", "message_templates", "id"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
     "journey_node_counts" => {:via, "journey_id", "journeys", "id"},
     "journey_versions" => {:via, "journey_id", "journeys", "id"},
