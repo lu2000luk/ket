@@ -40,9 +40,7 @@ defmodule Ket.Test.FakeAdsPack do
       MapSet.member?(st.fails, :tiktok_rate) and once(a, :tiktok_rate) ->
         json(conn, 200, %{"code" => 40_100, "message" => "Too many requests"})
 
-      q["report_type"] != "BASIC" or q["data_level"] != "AUCTION_CAMPAIGN" or
-        Jason.decode!(q["dimensions"]) != ["campaign_id", "stat_time_day"] or
-          days(q["start_date"], q["end_date"]) > 30 ->
+      not tiktok_valid?(q) ->
         json(conn, 200, %{"code" => 40_002, "message" => "Invalid parameters"})
 
       true ->
@@ -113,7 +111,9 @@ defmodule Ket.Test.FakeAdsPack do
 
     cond do
       not ms_auth?(conn) ->
-        json(conn, 401, %{"Errors" => [%{"Code" => 105, "Message" => "AuthenticationTokenExpired"}]})
+        json(conn, 401, %{
+          "Errors" => [%{"Code" => 105, "Message" => "AuthenticationTokenExpired"}]
+        })
 
       req["Type"] != "CampaignPerformanceReportRequest" or req["Aggregation"] != "Daily" or
           req["Format"] != "Csv" ->
@@ -284,7 +284,8 @@ defmodule Ket.Test.FakeAdsPack do
     {page, next} =
       if conn.query_params["page.token"] == "2",
         do: {rest, nil},
-        else: {first, "#{conn.scheme}://#{conn.host}:#{conn.port}#{conn.request_path}?page.token=2"}
+        else:
+          {first, "#{conn.scheme}://#{conn.host}:#{conn.port}#{conn.request_path}?page.token=2"}
 
     json(conn, 200, %{
       "data" => Enum.map(page, fn {cid, name} -> %{"id" => cid, "name" => name} end),
@@ -362,7 +363,8 @@ defmodule Ket.Test.FakeAdsPack do
             r.date >= from and r.date <= Date.to_iso8601(to),
             do: %{
               "start_time" => r.date <> "T00:00:00.000Z",
-              "end_time" => Date.to_iso8601(Date.add(Date.from_iso8601!(r.date), 1)) <> "T00:00:00.000Z",
+              "end_time" =>
+                Date.to_iso8601(Date.add(Date.from_iso8601!(r.date), 1)) <> "T00:00:00.000Z",
               "stats" => %{
                 "impressions" => r.impressions,
                 "swipes" => r.clicks,
@@ -453,47 +455,52 @@ defmodule Ket.Test.FakeAdsPack do
     n = Date.diff(to, from)
     ids = String.split(q["entity_ids"] || "", ",", trim: true)
 
-    if q["entity"] != "CAMPAIGN" or q["granularity"] != "DAY" or n > 7 or length(ids) > 20 do
-      json(conn, 400, %{"errors" => [%{"code" => "INVALID_PARAMETER"}]})
-    else
-      data =
-        for cid <- ids do
-          by_day =
-            Map.new(
-              for r <- rows["x_ads"] || [], r.account == id, r.campaign_id == cid, do: {r.date, r}
-            )
-
-          series = fn f ->
-            for d <- 0..(n - 1)//1 do
-              case by_day[Date.to_iso8601(Date.add(from, d))] do
-                nil -> nil
-                r -> f.(r)
-              end
-            end
-          end
-
-          %{
-            "id" => cid,
-            "id_data" => [
-              %{
-                "segment" => nil,
-                "metrics" => %{
-                  "billed_charge_local_micro" => series.(&micros(&1.spend)),
-                  "impressions" => series.(& &1.impressions),
-                  "clicks" => series.(& &1.clicks),
-                  "conversion_purchases" => %{
-                    "metric" => series.(& &1.conversions),
-                    "sale_amount" => series.(&micros(&1.value))
-                  }
-                }
-              }
-            ]
-          }
-        end
-
+    if x_valid?(q, n, ids) do
+      data = for cid <- ids, do: x_entity(rows, id, cid, from, n)
       json(conn, 200, %{"data" => data, "data_type" => "stats", "time_series_length" => n})
+    else
+      json(conn, 400, %{"errors" => [%{"code" => "INVALID_PARAMETER"}]})
     end
   end
+
+  defp x_valid?(q, n, ids),
+    do: q["entity"] == "CAMPAIGN" and q["granularity"] == "DAY" and n <= 7 and length(ids) <= 20
+
+  # one entity's per-day arrays over [from, from + n), nil on days without a row (as X answers)
+  defp x_entity(rows, account, cid, from, n) do
+    by_day =
+      Map.new(
+        for r <- rows["x_ads"] || [],
+            r.account == account and r.campaign_id == cid,
+            do: {r.date, r}
+      )
+
+    series = fn f ->
+      for d <- 0..(n - 1)//1,
+          do: by_day |> Map.get(Date.to_iso8601(Date.add(from, d))) |> x_val(f)
+    end
+
+    %{
+      "id" => cid,
+      "id_data" => [
+        %{
+          "segment" => nil,
+          "metrics" => %{
+            "billed_charge_local_micro" => series.(&micros(&1.spend)),
+            "impressions" => series.(& &1.impressions),
+            "clicks" => series.(& &1.clicks),
+            "conversion_purchases" => %{
+              "metric" => series.(& &1.conversions),
+              "sale_amount" => series.(&micros(&1.value))
+            }
+          }
+        }
+      ]
+    }
+  end
+
+  defp x_val(nil, _f), do: nil
+  defp x_val(r, f), do: f.(r)
 
   defp x(conn, _path, _rows), do: json(conn, 404, %{"errors" => [%{"code" => "NOT_FOUND"}]})
 
@@ -530,6 +537,12 @@ defmodule Ket.Test.FakeAdsPack do
 
   # --- helpers ---
 
+  defp tiktok_valid?(q),
+    do:
+      q["report_type"] == "BASIC" and q["data_level"] == "AUCTION_CAMPAIGN" and
+        Jason.decode!(q["dimensions"]) == ["campaign_id", "stat_time_day"] and
+        days(q["start_date"], q["end_date"]) <= 30
+
   defp ms_auth?(conn),
     do:
       header(conn, "authorization") == "Bearer ms-access" and
@@ -546,7 +559,12 @@ defmodule Ket.Test.FakeAdsPack do
 
   defp campaigns(rows, platform, account),
     do:
-      for(r <- rows[platform] || [], r.account == account, uniq: true, do: {r.campaign_id, r.campaign_name})
+      for(
+        r <- rows[platform] || [],
+        r.account == account,
+        uniq: true,
+        do: {r.campaign_id, r.campaign_name}
+      )
 
   # true the first time `key` is asked for
   defp once(a, key) do
@@ -576,5 +594,6 @@ defmodule Ket.Test.FakeAdsPack do
   end
 
   defp json(conn, status, body),
-    do: conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
+    do:
+      conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
 end

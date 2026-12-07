@@ -46,6 +46,7 @@ import {
   LockKeyhole,
   Logs,
   type LucideIcon,
+  Megaphone,
   MessageSquare,
   MessageSquareText,
   MessagesSquare,
@@ -130,6 +131,12 @@ const ALL_NAV: NavSection[] = [
       { to: "/reports", label: "nav.reports", icon: CalendarClock, perm: "insights:read" },
       { to: "/web", label: "nav.web", icon: Globe, perm: "insights:read", key: "w" },
       { to: "/revenue", label: "nav.revenue", icon: DollarSign, perm: "insights:read" },
+      {
+        to: "/attribution/spend/sources",
+        label: "nav.ad_spend",
+        icon: Megaphone,
+        perm: "ad_spend:read",
+      },
       { to: "/sql", label: "nav.sql", icon: Terminal, perm: "sql:read", key: "q" },
       { to: "/events/live", label: "nav.live", icon: Activity, perm: "events:read", key: "l" },
       {

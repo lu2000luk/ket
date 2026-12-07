@@ -26,7 +26,8 @@ defmodule Ket.Ops.AdSpendSources.Templates do
           ref: %Schema{
             type: :string,
             maxLength: 1024,
-            description: "the branch or revision to compare with (default the env branch env/<env>)"
+            description:
+              "the branch or revision to compare with (default the env branch env/<env>)"
           },
           content: %Schema{
             type: :boolean,

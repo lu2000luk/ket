@@ -130,7 +130,8 @@ defmodule Ket.AdSpend do
          do: insert(target, Templates.source_attrs(t, attrs), created_by)
   end
 
-  def create(target, attrs, created_by), do: insert(target, Map.delete(attrs, "template"), created_by)
+  def create(target, attrs, created_by),
+    do: insert(target, Map.delete(attrs, "template"), created_by)
 
   defp template_kind(k) when k in [nil, "script"], do: :ok
 

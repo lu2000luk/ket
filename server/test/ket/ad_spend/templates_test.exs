@@ -4,10 +4,10 @@ defmodule Ket.AdSpend.TemplatesTest do
   # `ad_spend_sources.create` with `template`. The scripts themselves run in template_scripts_test.exs.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Ops, Secrets}
   alias Ket.AdSpend.Templates
   alias Ket.Git.Store
   alias Ket.GitFixture, as: G
+  alias Ket.{Ops, Secrets}
   alias Ket.Scripts.{GitDeploy, Schedules}
   alias Ket.Test.ConnectorsFixture
 
@@ -36,7 +36,9 @@ defmodule Ket.AdSpend.TemplatesTest do
       assert read -- t.secrets == [], "#{t.id} reads secrets missing from its header"
       assert Enum.sort(Enum.uniq(named)) == Enum.sort(t.secrets), "#{t.id}: unused header secrets"
 
-      used = for [_, k] <- Regex.scan(~r/setting\(ctx, "([A-Z0-9_]+)"/, t.content), uniq: true, do: k
+      used =
+        for [_, k] <- Regex.scan(~r/setting\(ctx, "([A-Z0-9_]+)"/, t.content), uniq: true, do: k
+
       assert used -- t.config == [], "#{t.id} reads config vars missing from its header"
     end
   end
@@ -55,7 +57,8 @@ defmodule Ket.AdSpend.TemplatesTest do
     assert {:error, %{code: :invalid_input}} = Templates.get("nope")
   end
 
-  test "ad_spend_sources.templates compares the repo copy and lists the secrets set in the env", c do
+  test "ad_spend_sources.templates compares the repo copy and lists the secrets set in the env",
+       c do
     in_env = fn -> Ops.run("ad_spend_sources.templates", c.admin, %{env_id: c.env}) end
     assert {:ok, %{ref: "env/prod", templates: list}} = in_env.()
     assert length(list) == 6

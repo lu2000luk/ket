@@ -70,8 +70,7 @@ defmodule Ket.AdSpend.Templates do
   def get(id) do
     case Enum.find(@templates, &(&1.id == id)) do
       nil ->
-        {:error,
-         Error.new(:invalid_input, "unknown template #{inspect(id)}", %{templates: @ids})}
+        {:error, Error.new(:invalid_input, "unknown template #{inspect(id)}", %{templates: @ids})}
 
       t ->
         {:ok, t}
@@ -98,7 +97,11 @@ defmodule Ket.AdSpend.Templates do
 
   # `config :ket, Ket.AdSpend.Templates, history: %{id => [sha]}` replaces @history (tests)
   defp history(id),
-    do: :ket |> Application.get_env(__MODULE__, []) |> Keyword.get(:history, @history) |> Map.get(id, [])
+    do:
+      :ket
+      |> Application.get_env(__MODULE__, [])
+      |> Keyword.get(:history, @history)
+      |> Map.get(id, [])
 
   @doc """
   The source attributes a template fills (kind `script`, its script and job, the platform and the source name its

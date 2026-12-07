@@ -100,7 +100,12 @@ defmodule Ket.AdSpend.TemplateScriptsTest do
     :ok = wait_ready()
 
     c = ConnectorsFixture.tenancy()
-    Map.merge(c, %{fake: fake, dir: dir, t: %{org_id: c.org, project_id: c.project, env_id: c.env}})
+
+    Map.merge(c, %{
+      fake: fake,
+      dir: dir,
+      t: %{org_id: c.org, project_id: c.project, env_id: c.env}
+    })
   end
 
   defp iso(n), do: Date.utc_today() |> Date.add(n) |> Date.to_iso8601()
@@ -153,7 +158,8 @@ defmodule Ket.AdSpend.TemplateScriptsTest do
     u = c.fake.url
 
     for(
-      k <- ~w(TIKTOK_ADS_API_BASE MICROSOFT_ADS_API_BASE MICROSOFT_ADS_LOGIN_BASE REDDIT_ADS_API_BASE
+      k <-
+        ~w(TIKTOK_ADS_API_BASE MICROSOFT_ADS_API_BASE MICROSOFT_ADS_LOGIN_BASE REDDIT_ADS_API_BASE
         REDDIT_ADS_AUTH_BASE SNAPCHAT_ADS_API_BASE SNAPCHAT_ADS_AUTH_BASE PINTEREST_ADS_API_BASE X_ADS_API_BASE),
       into: %{},
       do: {k, u}

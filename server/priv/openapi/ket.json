@@ -16973,6 +16973,28 @@
         "x-struct": "Elixir.Ket.Ops.Connectors.Query.Output",
         "x-validate": null
       },
+      "AdSpendSourcesTemplatesOutput": {
+        "properties": {
+          "ref": {
+            "description": "the revision compared with",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/AdSpendTemplate"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesTemplatesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Templates.Output",
+        "x-validate": null
+      },
       "SqlEstimateOutput": {
         "properties": {
           "marks": {
@@ -35065,6 +35087,146 @@
         "title": "ExperimentsConcludeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.Conclude.Output",
+        "x-validate": null
+      },
+      "AdSpendTemplate": {
+        "properties": {
+          "api": {
+            "description": "the platform API and pinned version",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config": {
+            "description": "optional config vars it reads",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cron": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hosts": {
+            "description": "the hosts it calls",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "job": {
+            "description": "its schedules.cron job",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "description": "where it goes in the project repo",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repo_content": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repo_sha": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script": {
+            "description": "the script's slug",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secrets": {
+            "description": "the project secrets it needs, and whether this env has a value",
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "set": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha": {
+            "description": "SHA-256 of the content",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_id": {
+            "description": "the source made from it",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "the repo copy: none, this version, an older shipped version (safe to replace) or edited (never overwritten)",
+            "enum": [
+              "missing",
+              "current",
+              "update_available",
+              "edited"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendTemplate",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Templates.Template",
         "x-validate": null
       },
       "DsrListOutput": {
@@ -85484,6 +85646,161 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend-templates": {
+      "get": {
+        "callbacks": {},
+        "description": "The script source pack: ready-made scripts for tiktok_ads, microsoft_ads, reddit_ads, snapchat_ads,\npinterest_ads and x_ads with version, API, repo path (scripts/ad-spend-<platform>/index.ts), cron job, hosts and\nthe secrets each needs (set: has a value in this env). status compares the repo copy on the env branch (or ref):\nmissing, current, update_available (an older shipped version, safe to replace) or edited (never overwritten:\nshow the diff). To add one: write content to path with git_commits.create on env/<env>, set the secrets, then\nad_spend_sources.create with template. content: true returns the texts.\n",
+        "operationId": "ad_spend_sources.templates",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "include the template's content and, when they differ, the repo copy's (default false)",
+            "in": "query",
+            "name": "content",
+            "required": false,
+            "schema": {
+              "description": "include the template's content and, when they differ, the repo copy's (default false)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one template",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "description": "one template",
+              "enum": [
+                "tiktok_ads",
+                "microsoft_ads",
+                "reddit_ads",
+                "snapchat_ads",
+                "pinterest_ads",
+                "x_ads"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the branch or revision to compare with (default the env branch env/<env>)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "the branch or revision to compare with (default the env branch env/<env>)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one template, not in the repo yet",
+                    "value": {
+                      "ref": "env/production",
+                      "templates": [
+                        {
+                          "api": "Business API v2.0",
+                          "config": [
+                            "TIKTOK_ADS_API_BASE"
+                          ],
+                          "content": null,
+                          "cron": "7 */6 * * *",
+                          "hosts": [
+                            "business-api.tiktok.com"
+                          ],
+                          "id": "tiktok_ads",
+                          "job": "adSpend",
+                          "path": "scripts/ad-spend-tiktok/index.ts",
+                          "repo_content": null,
+                          "repo_sha": null,
+                          "script": "ad-spend-tiktok",
+                          "secrets": [
+                            {
+                              "name": "TIKTOK_ADS_ACCESS_TOKEN",
+                              "set": true
+                            },
+                            {
+                              "name": "TIKTOK_ADS_ADVERTISER_IDS",
+                              "set": false
+                            }
+                          ],
+                          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "source_id": null,
+                          "status": "missing",
+                          "title": "TikTok Ads",
+                          "version": 1
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesTemplatesOutput"
+                }
+              }
+            },
+            "description": "List the ad spend script templates"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the ad spend script templates",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "tiktok_ads"
+            },
+            "note": "one template, not in the repo yet"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/elixir_hooks/{id}/test": {
       "post": {
         "callbacks": {},
@@ -115655,7 +115972,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an ad spend source. kind integration: an install of google_ads, meta_ads or linkedin_ads (integration;\ncapability ad_spend), optional accounts (default all), level, restatement_days (default 7, max 28),\nschedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on\nits schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or\ntiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind\nscript: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels non-API\nsources (e.g. tiktok_ads; default the column_map preset, else other); currency is the default for rows\nwithout one.\n",
+        "description": "Creates an ad spend source. kind integration: an install of google_ads, meta_ads or linkedin_ads (integration;\ncapability ad_spend), optional accounts (default all), level, restatement_days (default 7, max 28),\nschedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on\nits schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or\ntiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind\nscript: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels non-API\nsources (e.g. tiktok_ads; default the column_map preset, else other); currency is the default for rows\nwithout one. template (tiktok_ads, microsoft_ads, ...): a script source of the pack, after its script is in\nthe repo (ad_spend_sources.templates). name and kind are required unless template is given.\n",
         "operationId": "ad_spend_sources.create",
         "parameters": [
           {
@@ -115797,6 +116114,20 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "template": {
+                    "description": "a script template of the pack (ad_spend_sources.templates): kind, name, platform, script and job default to it",
+                    "enum": [
+                      "tiktok_ads",
+                      "microsoft_ads",
+                      "reddit_ads",
+                      "snapchat_ads",
+                      "pinterest_ads",
+                      "x_ads"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "url": {
                     "description": "kind sheet: an https CSV or XLSX URL",
                     "maxLength": 2048,
@@ -115805,10 +116136,6 @@
                     "x-validate": null
                   }
                 },
-                "required": [
-                  "name",
-                  "kind"
-                ],
                 "type": "object",
                 "x-struct": "Elixir.Ket.Ops.AdSpendSources.Create.Input",
                 "x-validate": null
@@ -115903,6 +116230,45 @@
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "job": "tiktokSpend"
                     }
+                  },
+                  "example3": {
+                    "summary": "from the TikTok template",
+                    "value": {
+                      "enabled": true,
+                      "url": null,
+                      "updated_at": "2026-12-05T06:00:04.000Z",
+                      "has_script_state": false,
+                      "next_sync_at": "2026-12-05T12:00:00.000Z",
+                      "level": "campaign",
+                      "created_at": "2026-12-01T10:00:00.000Z",
+                      "status": "new",
+                      "api_version_sunset": null,
+                      "name": "tiktok_ads",
+                      "last_synced_day": "2026-12-05",
+                      "last_sync_at": "2026-12-05T06:00:04.000Z",
+                      "status_reason": null,
+                      "restatement_days": 7,
+                      "last_success_at": "2026-12-05T06:00:04.000Z",
+                      "platform": "tiktok_ads",
+                      "script": "ad-spend-tiktok",
+                      "column_map": {},
+                      "schedule_hours": 6,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "template": "tiktok_ads",
+                      "integration_id": null,
+                      "accounts": [],
+                      "last_run": null,
+                      "last_error": null,
+                      "api_version": null,
+                      "kind": "script",
+                      "currency": null,
+                      "id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "conversions": {},
+                      "failures": 0,
+                      "freshness_hours": 1.5,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "job": "adSpend"
+                    }
                   }
                 },
                 "schema": {
@@ -115962,6 +116328,13 @@
               "script": "scripts/ad-spend/tiktok_ads.ts"
             },
             "note": "a script source"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "template": "tiktok_ads"
+            },
+            "note": "from the TikTok template"
           }
         ],
         "x-ket-permission": "ad_spend:write",

@@ -10,6 +10,7 @@ import { AGENT_CHANGE_SHOTS, AGENT_SHOTS } from "./agent-fixtures";
 import { AI_OBS_SHOTS } from "./ai-obs.fixtures";
 import { FLAG_SHOTS } from "./flags.fixtures";
 import { liveStream, peopleOps } from "./people.fixtures";
+import { AD_SPEND_SHOTS } from "./shots.ad-spend";
 import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { ALERT_SHOTS } from "./shots.alerts";
 import { BACKUP_SHOTS } from "./shots.backups";
@@ -728,6 +729,7 @@ export const SHOTS: Shot[] = [
   ...INTEGRATION_SHOTS,
   ...ALERT_SHOTS,
   ...WIDGET_SHOTS,
+  ...AD_SPEND_SHOTS,
   ...viewShots([...CRASH_SHOTS, ...FLAG_SHOTS]),
   ...shareShots,
   ...reportShots,

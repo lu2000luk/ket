@@ -23,6 +23,8 @@ defmodule Ket.Test.FakeAds do
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
 
+  alias Ket.Test.FakeAdsPack
+
   def start do
     {:ok, agent} =
       Agent.start(fn ->
@@ -86,7 +88,7 @@ defmodule Ket.Test.FakeAds do
     st = Agent.get(agent, & &1)
     path = String.split(conn.request_path, "/", trim: true)
 
-    case Ket.Test.FakeAdsPack.route(conn, path, body, st, agent) do
+    case FakeAdsPack.route(conn, path, body, st, agent) do
       :pass -> route(conn, path, body, st, agent)
       conn -> conn
     end
