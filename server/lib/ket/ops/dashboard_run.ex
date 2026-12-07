@@ -435,6 +435,21 @@ defmodule Ket.Ops.Dashboards.Runner do
     do: [{"flags.stale_report", %{"project_id" => t.project_id, "status" => "stale"}}]
 
   def widget_calls("revenue.movements", _c, w, ctx), do: [revenue("mrr", w, ctx)]
+
+  # the env's default goals (ad spend settings); the report also needs insights:read
+  def widget_calls("ad_spend.roas", c, w, {_, t}),
+    do: [
+      {"ad_spend.report",
+       %{
+         "env_id" => t.env_id,
+         "date_range" => w.date_range,
+         "group_by" => c["group_by"] || "platform",
+         "model" => c["model"] || "last_non_direct",
+         "include_unpaid" => false,
+         "limit" => c["limit"] || 10
+       }}
+    ]
+
   def widget_calls(_key, _config, _w, _ctx), do: []
 
   defp kpi_calls("events", w, {_, t}) do
