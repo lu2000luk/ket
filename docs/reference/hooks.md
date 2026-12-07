@@ -56,3 +56,4 @@ call site moves on, `retry` = retried as a job. Timeouts are default / max.
 | `policies.decide:<key>` | `policies.policy(key).decide` | policies | 30 s / 15 min | retry | the batch is written | `Record<string, PolicyAssignment \| null> \| undefined` | — | alias (always durable) | v1 |
 | `dataset.preprocess` | `ai.dataset.preprocess` | ai | 10 s / 1 min | closed | the batch is written to the new dataset | `DatasetEntry[] \| undefined` | — | none (sync only) | v1 |
 | `ai.onRequest.resolveAlias` | `ai.onRequest.resolveAlias` | ai | 20 ms / 200 ms | open | routing | `AliasResolution` | — | effects: — | v1 |
+| `ui.props:<key>` | `ui.item(path).props` | ui | 200 ms / 1 s | open | the UI shows (fail-open: the static props stand) | `UiPropsResult \| undefined` | — | effects: — | v1 |

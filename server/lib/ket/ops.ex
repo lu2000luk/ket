@@ -904,6 +904,7 @@ defmodule Ket.Ops do
     Ket.Ops.UiKit.List,
     Ket.Ops.UiKit.PreviewLink,
     Ket.Ops.UiKit.PreviewLinks,
+    Ket.Ops.UiKit.Props,
     Ket.Ops.UiKit.RevokePreviewLink,
     Ket.Ops.UiKit.Stats,
     Ket.Ops.UiKit.Unbind,

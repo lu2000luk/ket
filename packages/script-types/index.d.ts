@@ -1028,6 +1028,26 @@ declare global {
                                            | "twilio" | "jwt" | "basic" | "hmac" | "none" };
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
+    // ───────── UI Kit (19 §8) ─────────
+    /** ctx of ui.props:<item path>: only the requesting user; `props` are the item's static props (its variant's). */
+    interface UiPropsContext extends BaseContext {
+      readonly item: { readonly id: string; readonly path: string; readonly kind: string; readonly version: string; readonly variant: string | null };
+      /** The bound slot: consent_banner, feedback_widget, crash_dialog, in_app[:<message key>], survey[:<srv_id>]. */
+      readonly slot: string;
+      readonly props: Readonly<JsonObject>;
+      readonly locale: string | null;
+      /** The rest of the evaluation context (device, app, ctx, geo, request). */
+      readonly context: Readonly<JsonObject>;
+    }
+    /** Merged over the static props, then checked against the item's props_schema; undefined keeps the static props. */
+    type UiPropsResult = JsonObject;
+    interface UiApi {
+      /** A UI Kit item by repo path (`ui/in_app/promo`). */
+      item(path: string): {
+        /** Hook ui.props:<path> for items with "props": "script" (request path, 200 ms default, 1 s max, fail-open). */
+        get props(): HookPoint<UiPropsContext>; set props(h: HookSlot<UiPropsContext, UiPropsResult | undefined>);
+      };
+    }
 
     // ───────── Experiments (05 §8) ─────────
     /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
@@ -1528,4 +1548,5 @@ declare global {
   const behavior: Ket.BehaviorApi;
   const policies: Ket.PoliciesApi;
   const insights: Ket.InsightsApi;
+  const ui: Ket.UiApi;
 }

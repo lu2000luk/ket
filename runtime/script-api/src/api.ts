@@ -1253,6 +1253,8 @@ export const computed = {
 };
 
 export const http = { route: (spec: string) => defs({}, { handle: `http.route:${spec}` }) };
+// UI Kit (19 §8): script-driven props of a custom UI, keyed by the item's repo path
+export const ui = { item: (path: string) => defs({}, { props: `ui.props:${path}` }) };
 export const webhooks = {
   incoming: (name: string) => defs({}, { receive: `webhooks.receive:${name}` }),
 };

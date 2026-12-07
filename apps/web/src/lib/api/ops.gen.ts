@@ -811,6 +811,7 @@ export const OPS = {
   "ui_kit.list": ["GET", "/projects/{project_id}/ui-kit/items", "List UI Kit items"],
   "ui_kit.preview_link": ["POST", "/environments/{env_id}/ui-kit/preview-links", "Create a UI preview link"],
   "ui_kit.preview_links": ["GET", "/environments/{env_id}/ui-kit/preview-links", "List UI preview links"],
+  "ui_kit.props": ["POST", "/environments/{env_id}/ui-kit/props", "Resolve a custom UI's props"],
   "ui_kit.revoke_preview_link": ["DELETE", "/environments/{env_id}/ui-kit/preview-links/{id}", "Revoke a UI preview link"],
   "ui_kit.stats": ["GET", "/environments/{env_id}/ui-kit/stats", "Usage of custom UIs"],
   "ui_kit.unbind": ["DELETE", "/environments/{env_id}/ui-kit/bindings/{slot}", "Unbind a UI slot"],

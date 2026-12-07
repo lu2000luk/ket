@@ -12,6 +12,7 @@ defmodule KetWeb.Edge.Flags do
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
+  | `POST /f/v1/ui/props` | pk (+ token) or sk | `{"slot", "context"?, "ui_preview"?}` → `{"props", "source": "script" \| "static", "reason"?}` (19 §8, `Ket.UiKit.Props`: the `ui.props:<item path>` hook of the UI bound to the slot, fail-open) |
   | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap; `?include=ui&anonymous_id=&app_id=&locale=&ui_preview=`) | → `{"consent_region", "consent_mode", "gpc", "banner", "ui"?}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
 
   `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
@@ -54,6 +55,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
   alias Ket.UiKit.Delivery
+  alias Ket.UiKit.Props, as: UiProps
   alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
@@ -98,6 +100,7 @@ defmodule KetWeb.Edge.Flags do
 
   defp route("POST", ["evaluate"], conn, a), do: admit(conn, a, :flags, &evaluate/2)
   defp route("GET", ["bootstrap"], conn, a), do: admit(conn, a, :flags, &bootstrap/2)
+  defp route("POST", ["ui", "props"], conn, a), do: admit(conn, a, :flags, &ui_props/2)
 
   defp route(_, path, conn, %{kind: :pk}) when path in [["rules"], ["overrides"]],
     do: Problem.send(conn, Error.new(:forbidden, "this endpoint needs a secret key"))
@@ -236,6 +239,40 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
+  # 19 §8: the script-driven props of the UI bound to `slot`, for the request's user only (fail-open)
+  defp ui_props(conn, a) do
+    with {:ok, body, conn} <- body(conn),
+         {:ok, b} <- decode(body),
+         {:ok, ctx} <- context(b),
+         {:slot, slot} when is_binary(slot) and slot != "" and byte_size(slot) <= 200 <-
+           {:slot, b["slot"]},
+         {:ui_preview, pv} when is_nil(pv) or is_binary(pv) <- {:ui_preview, b["ui_preview"]},
+         {:ok, out} <-
+           UiProps.for_slot(a.env_id, slot, ctx,
+             trusted: a.kind == :sk,
+             user_token: a.user_token,
+             request: facts(conn),
+             locale: locale(conn, ctx),
+             preview: pv,
+             request_id: KetWeb.RequestId.id(conn)
+           ) do
+      body = Map.take(out, ["props", "source", "reason"])
+      {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body), &noop/0}
+    else
+      {:error, %Error{} = e} ->
+        {Problem.send(conn, e), &noop/0}
+
+      {:slot, _} ->
+        {Problem.send(conn, invalid("slot must be a slot name")), &noop/0}
+
+      {:ui_preview, _} ->
+        {Problem.send(conn, invalid("ui_preview must be a uip_ token")), &noop/0}
+
+      %Plug.Conn{} = sent ->
+        {sent, &noop/0}
+    end
+  end
+
   defp with_ui(surveys, nil), do: surveys
 
   defp with_ui(surveys, ui) do
@@ -364,9 +401,6 @@ defmodule KetWeb.Edge.Flags do
         |> Map.reject(&is_nil(elem(&1, 1)))
     end
   end
-
-  defp put_some(map, _k, nil), do: map
-  defp put_some(map, k, v), do: Map.put(map, k, v)
 
   defp evaluate_body(body) do
     with {:ok, b} <- decode(body),
