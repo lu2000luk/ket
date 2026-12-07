@@ -10,7 +10,11 @@ defmodule Ket.UiKit do
   - `Ket.UiKit.Manifest`: the validation of one item (19 §4.1, §6.2).
   - This module: item reads, env versions and bindings (19 §11.1) for the `ui_kit.*` Ops.
 
-  The compiler, delivery, kits and the dashboard area are #374–#380.
+  - `Ket.UiKit.Compile` (#374): the server compiler (esbuild, Tailwind via `Ket.UiKit.Tailwind`, tsc, shared runtime
+    chunks, content-hashed files with SRI, kind contracts, budgets, cache and concurrency) against the vendored
+    allow-list of `Ket.UiKit.Vendor` (and the packages an instance admin vendors).
+
+  Delivery, kits and the dashboard area are #375–#380.
   """
   use Boundary,
     deps: [
@@ -22,16 +26,30 @@ defmodule Ket.UiKit do
       Ket.Git,
       Ket.ID,
       Ket.Repo,
+      Ket.Scripts,
+      Ket.Storage,
+      Ket.Tenancy,
       Ket.Types.JSON
     ],
-    exports: [Binding, EnvVersion, Item, Manifest, Source, Version]
+    exports: [
+      Binding,
+      Compile,
+      EnvVersion,
+      Item,
+      Manifest,
+      Source,
+      Tailwind,
+      Vendor,
+      VendorPackage,
+      Version
+    ]
 
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo}
   alias Ket.Feedback.Surveys
   alias Ket.Flags.{Flag, Store}
-  alias Ket.UiKit.{Binding, EnvVersion, Item, Version}
+  alias Ket.UiKit.{Binding, Compile, EnvVersion, Item, Version}
 
   @slot_kinds %{
     "consent_banner" => "consent_banner",
@@ -44,6 +62,12 @@ defmodule Ket.UiKit do
   @targeted ~w(survey survey_kit in_app)
   @variant ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/
   @message_key ~r/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/
+
+  @doc "Per-node children: the compile slots (`KET_UI_COMPILE_CONCURRENCY`) and the npm client of vendor_add."
+  def child_specs,
+    do:
+      Compile.child_specs() ++
+        [{Finch, name: Ket.UiKit.Finch, pools: %{default: [size: 4, count: 1]}}]
 
   @doc "The slot bases (`consent_banner`, …); `survey`, `survey_kit` and `in_app` also take `:<target>`."
   def slots, do: @slot_kinds |> Map.keys() |> Enum.sort()

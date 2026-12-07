@@ -5,7 +5,7 @@ defmodule Ket.Backups.Sources.Objects do
     * **Objects**: an instance backup copies every key of `Ket.Storage`; a scoped one the keys under its
       `<org>/<project>/<env>/` prefix plus the content-addressed objects its rows reference (`git_objects.storage_key`
       under `git-objects/<project>/`, the `script-bundles/`, `script-sources/` and `script-sourcemaps/` of its script
-      and Elixir hook versions). Objects are copied exactly as stored (`Ket.Storage.stream_raw/1`): a sealed
+      and Elixir hook versions, the compiled UI Kit files under `ui/<project>/`). Objects are copied exactly as stored (`Ket.Storage.stream_raw/1`): a sealed
       (`KENC`) object stays sealed, so a shredded environment stays shredded. A referenced object that is gone is
       listed under `missing` (the run ends `ok_with_warnings`, 13 §4 step 4). Object garbage collection is held
       for the run (`Ket.Storage.hold_gc/1`).
@@ -74,8 +74,18 @@ defmodule Ket.Backups.Sources.Objects do
           is_binary(sha),
           do: "script-bundles/#{sha}"
 
-    Enum.uniq(git ++ scripts ++ hooks)
+    # the compiled UI Kit files of the scope's projects (19 §4.3: `ui/<project>/<sha256>.<ext>`)
+    ui =
+      for [p] <- rows(conn, ctx, "ui_items", ~s(DISTINCT "project_id"), nil),
+          key <-
+            ok_list(Ket.Storage.list("ui/" <> Ket.ID.encode("prj", raw(p)), limit: :infinity)),
+          do: key
+
+    Enum.uniq(git ++ scripts ++ hooks ++ ui)
   end
+
+  defp raw({:blob, bin}), do: bin
+  defp raw(bin), do: bin
 
   defp rows(conn, ctx, table, select, extra) do
     if Map.has_key?(ctx.columns, table) do

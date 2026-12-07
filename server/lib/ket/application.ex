@@ -47,6 +47,7 @@ defmodule Ket.Application do
       Ket.Secrets,
       Ket.Telemetry,
       Ket.Traces,
+      Ket.UiKit,
       Ket.Users,
       Ket.Vault,
       Ket.Webhooks,
@@ -176,7 +177,8 @@ defmodule Ket.Application do
       Ket.Agent.child_specs() ++
       Ket.AlertRules.child_specs() ++
       MessagingLog.child_specs() ++
-      MessagingTemplates.child_specs()
+      MessagingTemplates.child_specs() ++
+      Ket.UiKit.child_specs()
   end
 
   @doc false
