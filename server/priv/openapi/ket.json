@@ -25524,6 +25524,12 @@
       },
       "AdCampaignMapsSuggestOutput": {
         "properties": {
+          "currency": {
+            "description": "the reporting currency of spend",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "suggestions": {
             "description": "platform, campaign_id, campaign_name, spend (unattributed), utm_campaign, sessions, score (0..1)",
             "items": {
@@ -42310,6 +42316,12 @@
               "x-validate": null
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "currency": {
+            "description": "the reporting currency of spend",
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -91031,6 +91043,7 @@
                   "example1": {
                     "summary": "unmapped Meta spend",
                     "value": {
+                      "currency": "USD",
                       "suggestions": [
                         {
                           "campaign_id": "23850000000",
@@ -140702,6 +140715,7 @@
                           "spend": 410.0
                         }
                       ],
+                      "currency": "USD",
                       "sessions": 920,
                       "spend": 410.0,
                       "touches": [

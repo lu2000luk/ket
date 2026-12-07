@@ -123,8 +123,11 @@ defmodule Ket.AdSpend.Roas do
   Map suggestions for the range's unattributed spend (`Ket.AdSpend.Mapping.suggest/4`): at most `limit` (default 20).
   """
   def suggest(target, input, opts) do
-    with {:ok, c} <- Report.context(env(target.env_id), input, opts) do
-      {:ok, Mapping.suggest(c.index, c.touches, c.linked_rows, input[:limit] || 20)}
+    env = env(target.env_id)
+
+    with {:ok, c} <- Report.context(env, input, opts) do
+      {:ok, Mapping.suggest(c.index, c.touches, c.linked_rows, input[:limit] || 20),
+       env.reporting_currency}
     end
   end
 
@@ -136,7 +139,9 @@ defmodule Ket.AdSpend.Roas do
     map = Map.merge(%{id: "acm_preview", name: map[:name]}, map)
     [compiled] = Mapping.compile_maps([with_uuid(map)])
 
-    with {:ok, c} <- Report.context(env(target.env_id), input, opts) do
+    env = env(target.env_id)
+
+    with {:ok, c} <- Report.context(env, input, opts) do
       campaigns =
         c.index.rows
         |> Enum.filter(&Mapping.spend_match?(compiled, &1))
@@ -169,6 +174,7 @@ defmodule Ket.AdSpend.Roas do
 
       {:ok,
        %{
+         currency: env.reporting_currency,
          spend: Enum.sum_by(campaigns, & &1.spend),
          sessions: Enum.sum_by(touches, & &1.sessions),
          campaigns: Enum.take(campaigns, 50),

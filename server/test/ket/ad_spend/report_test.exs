@@ -204,7 +204,8 @@ defmodule Ket.AdSpend.ReportTest do
 
       # rule 4: user 5's Google touch matches no campaign, so Display Promo's spend falls back to Google (other)
       o = by["other:google_ads"]
-      assert %{label: "(other)", spend: 10.0} = o and o.revenue == 0.0
+      assert %{label: "(other)", spend: 10.0} = o
+      assert o.revenue == 0.0
       assert conv(o) == 0 and o.roas == 0.0
 
       assert map_size(by) == 3

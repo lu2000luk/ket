@@ -846,6 +846,7 @@ defmodule Ket.Ops.AdCampaignMaps.Suggest do
       title: "AdCampaignMapsSuggestOutput",
       type: :object,
       properties: %{
+        currency: %Schema{type: :string, description: "the reporting currency of spend"},
         suggestions: %Schema{
           type: :array,
           items: %Schema{type: :object, additionalProperties: true},
@@ -874,6 +875,7 @@ defmodule Ket.Ops.AdCampaignMaps.Suggest do
       %{
         input: %{env_id: Schemas.ids().env_id},
         output: %{
+          currency: "USD",
           suggestions: [
             %{
               platform: "meta_ads",
@@ -894,9 +896,11 @@ defmodule Ket.Ops.AdCampaignMaps.Suggest do
   def run(actor, input, opts) do
     params = %{date_range: input.date_range || %{from: "-30d"}, limit: input.limit}
 
-    with {:ok, list} <- Roas.suggest(opts[:target], params, RoasSchemas.exec(actor, input, opts)) do
+    with {:ok, list, currency} <-
+           Roas.suggest(opts[:target], params, RoasSchemas.exec(actor, input, opts)) do
       {:ok,
        %{
+         currency: currency,
          suggestions:
            Enum.map(list, fn s ->
              s |> Map.delete(:spend_micros) |> Map.put(:spend, s.spend_micros / 1_000_000)
@@ -937,6 +941,7 @@ defmodule Ket.Ops.AdCampaignMaps.Preview do
       title: "AdCampaignMapsPreviewOutput",
       type: :object,
       properties: %{
+        currency: %Schema{type: :string, description: "the reporting currency of spend"},
         spend: %Schema{type: :number},
         sessions: %Schema{type: :integer},
         campaigns: %Schema{
@@ -966,6 +971,7 @@ defmodule Ket.Ops.AdCampaignMaps.Preview do
       %{
         input: %{env_id: Schemas.ids().env_id, platform: "google_ads", utm_campaign: "brand*"},
         output: %{
+          currency: "USD",
           spend: 410.0,
           sessions: 920,
           campaigns: [
