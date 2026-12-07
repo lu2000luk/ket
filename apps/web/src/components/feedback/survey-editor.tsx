@@ -3,7 +3,9 @@
 // open at a time: its prompt is edited inline, its type and per-type options (scale range and labels, choices with
 // drag, Other and None, stars) sit below, and the rare parts (logic, sentiment options, placeholder) behind chips.
 // Ids are derived from the prompt while a question is new and shown in a chip. "Add question" is one menu of types
-// with icons. A sticky save bar appears while there are unsaved changes.
+// with icons. A sticky save bar appears while there are unsaved changes. "Look" picks the survey's UI Kit template
+// and input kit (19 §9.2): the preview renders with them, and the kit's custom input types join "Add question"
+// with a settings form generated from their settings schema.
 import {
   AlignLeft,
   ArrowRight,
@@ -18,6 +20,7 @@ import {
   ListChecks,
   type LucideIcon,
   Plus,
+  Puzzle,
   Smile,
   Star,
   Trash2,
@@ -34,16 +37,27 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tip } from "@/components/ui/tooltip";
 import { moveItem, useReorder } from "@/components/widgets/reorder";
-import { useOpMutation } from "@/lib/api";
+import { useOpMutation, useOpQuery } from "@/lib/api";
 import {
+  type BuiltinType,
+  type CustomType,
   choiceValues,
   cleanQuestion,
   fitLogic,
   idFromPrompt,
+  isCustom,
+  type JsonSchema,
   type LogicOp,
   type LogicRule,
   logicOps,
@@ -67,7 +81,7 @@ import { valueFromLabel } from "@/lib/widgets";
 /** A question in the editor: `_k` is a stable React key, `_auto` keeps deriving the id from the prompt. */
 type Row = Question & { _k: string; _auto?: boolean };
 
-export const TYPE_ICON: Record<QuestionType, LucideIcon> = {
+export const TYPE_ICON: Record<BuiltinType, LucideIcon> = {
   nps: Gauge,
   csat: Smile,
   ces: Zap,
@@ -99,7 +113,84 @@ const retarget = (rows: Row[], from: string, to: string): Row[] =>
           : r,
       );
 
-const typeLabel = (type: QuestionType) => t(`fb.qtype_${type}` as MessageKey);
+const iconOf = (type: QuestionType): LucideIcon => (isCustom(type) ? Puzzle : TYPE_ICON[type]);
+
+/** A kit's custom types by name (`custom:<name>` without the prefix). */
+type Customs = Record<string, CustomType>;
+
+const typeLabel = (type: QuestionType, customs: Customs = {}) =>
+  isCustom(type)
+    ? (customs[type.slice(7)]?.label ?? type.slice(7))
+    : t(`fb.qtype_${type}` as MessageKey);
+
+interface UiItem {
+  id: string;
+  path: string;
+  title?: string | null;
+}
+interface ItemVersion {
+  output?: { kit_custom?: Customs };
+}
+
+const ENV = "__env";
+
+/** The survey's UI Kit template and kit (19 §9.2): "Environment default" leaves the env's bindings in charge. */
+function UiPicker({
+  projectId,
+  kind,
+  label,
+  value,
+  onChange,
+}: {
+  projectId: string;
+  kind: "survey" | "survey_kit";
+  label: string;
+  value?: string;
+  onChange: (v: string | undefined) => void;
+}) {
+  const q = useOpQuery<{ items: UiItem[] }>("ui_kit.list", {
+    project_id: projectId,
+    kind,
+    limit: 100,
+  });
+  const items = q.data?.items ?? [];
+  const name = (i: UiItem) => i.title || i.path;
+  return (
+    <Field>
+      <FieldLabel>{label}</FieldLabel>
+      <Select
+        items={[
+          { value: ENV, label: t("fb.ui_env_default") },
+          ...items.map((i) => ({ value: i.id, label: name(i) })),
+        ]}
+        value={value ?? ENV}
+        onValueChange={(v) => onChange(v === ENV || v == null ? undefined : String(v))}
+      >
+        <SelectTrigger aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectPopup>
+          <SelectItem value={ENV}>{t("fb.ui_env_default")}</SelectItem>
+          {items.map((i) => (
+            <SelectItem key={i.id} value={i.id}>
+              {name(i)}
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+    </Field>
+  );
+}
+
+/** The custom input types of kit `kit` (its newest version), or of no kit. */
+function useCustoms(projectId: string, kit?: string): Customs {
+  const q = useOpQuery<{ versions?: ItemVersion[] }>(
+    "ui_kit.get",
+    { project_id: projectId, item: kit },
+    { enabled: !!kit },
+  );
+  return (kit && q.data?.versions?.[0]?.output?.kit_custom) || {};
+}
 
 export function SurveyEditor({
   s,
@@ -123,6 +214,9 @@ export function SurveyEditor({
   const [name, setName] = useState(s.name);
   const [description, setDescription] = useState(s.description ?? "");
   const [rows, setRawRows] = useState<Row[]>(fresh);
+  const [template, setTemplate] = useState(s.ui?.template);
+  const [kit, setKit] = useState(s.ui?.kit);
+  const customs = useCustoms(projectId, kit);
   // every edit drops the logic rules it broke (a moved or deleted target, a removed choice or score)
   const setRows = (next: Row[] | ((rs: Row[]) => Row[])) =>
     setRawRows((rs) => fitLogic(typeof next === "function" ? next(rs) : next));
@@ -140,8 +234,14 @@ export function SurveyEditor({
   });
   const problem = questionsProblem(rows);
   const dirty =
-    JSON.stringify([name.trim(), description.trim(), rows.map(cleanQuestion)]) !==
-    JSON.stringify([s.name, s.description ?? "", s.questions.map(cleanQuestion)]);
+    JSON.stringify([name.trim(), description.trim(), rows.map(cleanQuestion), template, kit]) !==
+    JSON.stringify([
+      s.name,
+      s.description ?? "",
+      s.questions.map(cleanQuestion),
+      s.ui?.template,
+      s.ui?.kit,
+    ]);
   const reorder = useReorder(rows, setRows);
 
   const patch = (k: string, p: Partial<Row>) =>
@@ -196,6 +296,7 @@ export function SurveyEditor({
       name: name.trim(),
       description: description.trim() || null,
       questions: rows.map(cleanQuestion),
+      ui: template || kit ? { template: template ?? null, kit: kit ?? null } : null,
     });
   }
 
@@ -204,6 +305,8 @@ export function SurveyEditor({
     setName(s.name);
     setDescription(s.description ?? "");
     setRows(rs);
+    setTemplate(s.ui?.template);
+    setKit(s.ui?.kit);
     setActive(rs[0]?._k);
     setShown(false);
   };
@@ -247,6 +350,22 @@ export function SurveyEditor({
               </OptionalField>
             </OptionalFields>
           </Panel>
+          <Panel className="grid gap-3 p-4 sm:grid-cols-2" aria-label={t("fb.ui")}>
+            <UiPicker
+              projectId={projectId}
+              kind="survey"
+              label={t("fb.ui_template")}
+              value={template}
+              onChange={setTemplate}
+            />
+            <UiPicker
+              projectId={projectId}
+              kind="survey_kit"
+              label={t("fb.ui_kit")}
+              value={kit}
+              onChange={setKit}
+            />
+          </Panel>
           <ol className="flex flex-col gap-2" data-reorder="" aria-label={t("fb.questions")}>
             {rows.map((r, i) => (
               <QuestionCard
@@ -261,6 +380,7 @@ export function SurveyEditor({
                 later={rows.slice(i + 1)}
                 stored={r._auto ? undefined : saved.get(r.id)}
                 defaults={defaults}
+                customs={customs}
                 error={shown && problem?.index === i ? t(PROBLEMS[problem.problem]) : undefined}
                 item={reorder.item(i)}
                 handle={reorder.handle(i)}
@@ -298,6 +418,13 @@ export function SurveyEditor({
                     </MenuItem>
                   );
                 })}
+                {Object.keys(customs).length > 0 && <MenuSeparator />}
+                {Object.entries(customs).map(([n, c]) => (
+                  <MenuItem key={n} onClick={() => add(`custom:${n}`)}>
+                    <Puzzle aria-hidden />
+                    {c.label || n}
+                  </MenuItem>
+                ))}
               </MenuPopup>
             </Menu>
           </div>
@@ -324,6 +451,8 @@ export function SurveyEditor({
             description={description.trim() || null}
             activeId={activeRow?.id}
             look={look}
+            projectId={projectId}
+            ui={template || kit ? { template, kit } : null}
             onStep={(id) => {
               const r = rows.find((x) => x.id === id);
               if (r && r._k !== active) setActive(r._k);
@@ -365,6 +494,7 @@ function QuestionCard({
   later,
   stored,
   defaults,
+  customs,
   error,
   item,
   handle,
@@ -385,6 +515,7 @@ function QuestionCard({
   /** the choice values stored on the server for this question (not derived from labels any more) */
   stored?: Set<string>;
   defaults: SentimentOption[];
+  customs: Customs;
   error?: string;
   item: ReturnType<ReorderProps["item"]>;
   handle: ReturnType<ReorderProps["handle"]>;
@@ -394,7 +525,8 @@ function QuestionCard({
   onRemove: () => void;
   onMove: (by: number) => void;
 }) {
-  const Icon = TYPE_ICON[q.type];
+  const Icon = iconOf(q.type);
+  const custom = isCustom(q.type);
   const prompt = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (focus && open) {
@@ -511,26 +643,33 @@ function QuestionCard({
       {open && (
         <div className="flex min-w-0 flex-col gap-4 border-t px-4 pt-3 pb-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Choice
-              size="sm"
-              label={t("fb.question_type_n", { n })}
-              value={q.type}
-              options={QUESTION_TYPES.map((x) => {
-                const I = TYPE_ICON[x];
-                return { value: x, label: typeLabel(x), icon: <I aria-hidden /> };
-              })}
-              onChange={(v) => {
-                const type = v as QuestionType;
-                const fresh = newQuestion(type, q.id);
-                onChange({
-                  ...fresh,
-                  ...q,
-                  type,
-                  choices: q.choices ?? fresh.choices,
-                  scale: q.scale ?? fresh.scale,
-                });
-              }}
-            />
+            {custom ? (
+              <span className="inline-flex items-center gap-1.5 text-sm">
+                <Puzzle className="size-4 text-muted-foreground" aria-hidden />
+                {typeLabel(q.type, customs)}
+              </span>
+            ) : (
+              <Choice
+                size="sm"
+                label={t("fb.question_type_n", { n })}
+                value={q.type}
+                options={QUESTION_TYPES.map((x) => {
+                  const I = TYPE_ICON[x];
+                  return { value: x, label: typeLabel(x), icon: <I aria-hidden /> };
+                })}
+                onChange={(v) => {
+                  const type = v as QuestionType;
+                  const fresh = newQuestion(type, q.id);
+                  onChange({
+                    ...fresh,
+                    ...q,
+                    type,
+                    choices: q.choices ?? fresh.choices,
+                    scale: q.scale ?? fresh.scale,
+                  });
+                }}
+              />
+            )}
             <div className="flex items-center gap-2 text-sm">
               <Switch
                 aria-label={t("fb.q_required_n", { n })}
@@ -542,6 +681,14 @@ function QuestionCard({
           </div>
           {scored && <ScaleOptions q={q} n={n} onChange={onChange} />}
           {choice && <ChoicesEditor q={q} n={n} stored={stored} onChange={onChange} />}
+          {custom && (
+            <SettingsForm
+              n={n}
+              schema={customs[q.type.slice(7)]?.settings_schema ?? null}
+              value={q.settings ?? {}}
+              onChange={(settings) => onChange({ settings })}
+            />
+          )}
           <OptionalFields>
             {q.type === "open_text" && (
               <OptionalField label={t("fb.q_placeholder")} set={!!q.placeholder}>
@@ -993,6 +1140,130 @@ function LogicEditor({
           {t("fb.logic_add")}
         </Button>
       </div>
+    </fieldset>
+  );
+}
+
+/**
+ * The settings of a custom question, a form generated from the kit's settings schema (19 §9.2): strings (a select
+ * for an enum), numbers, booleans and string lists; without a schema of plain properties, the settings as JSON.
+ */
+function SettingsForm({
+  n,
+  schema,
+  value,
+  onChange,
+}: {
+  n: number;
+  schema: JsonSchema | null;
+  value: Record<string, unknown>;
+  onChange: (v: Record<string, unknown>) => void;
+}) {
+  const props = schema?.properties;
+  const [raw, setRaw] = useState(() => JSON.stringify(value, null, 2));
+  const [bad, setBad] = useState(false);
+  if (!props || Object.keys(props).length === 0)
+    return (
+      <Field>
+        <FieldLabel>{t("fb.q_settings_json")}</FieldLabel>
+        <Textarea
+          value={raw}
+          rows={3}
+          className="font-mono"
+          aria-invalid={bad || undefined}
+          onChange={(e) => {
+            setRaw(e.target.value);
+            try {
+              const v = JSON.parse(e.target.value || "{}");
+              const ok = v !== null && typeof v === "object" && !Array.isArray(v);
+              setBad(!ok);
+              if (ok) onChange(v);
+            } catch {
+              setBad(true);
+            }
+          }}
+        />
+        {bad && (
+          <p role="alert" className="text-destructive-foreground text-sm">
+            {t("fb.q_settings_invalid")}
+          </p>
+        )}
+      </Field>
+    );
+  const set = (k: string, v: unknown) => {
+    const next = { ...value };
+    if (v === undefined || v === "") delete next[k];
+    else next[k] = v;
+    onChange(next);
+  };
+  const kindOf = (p: JsonSchema) => (Array.isArray(p.type) ? p.type[0] : p.type);
+  return (
+    <fieldset className="flex flex-col gap-3" aria-label={t("fb.q_settings_n", { n })}>
+      {Object.entries(props).map(([k, p]) => {
+        const label = p.title ?? k;
+        const kind = kindOf(p);
+        const v = value[k];
+        if (kind === "boolean")
+          return (
+            <div key={k} className="flex items-center gap-2 text-sm">
+              <Switch aria-label={label} checked={v === true} onCheckedChange={(c) => set(k, c)} />
+              <span aria-hidden>{label}</span>
+            </div>
+          );
+        if (p.enum)
+          return (
+            <Field key={k}>
+              <FieldLabel>{label}</FieldLabel>
+              <Select
+                items={p.enum.map((x) => ({ value: String(x), label: String(x) }))}
+                value={v === undefined ? null : String(v)}
+                onValueChange={(x) =>
+                  set(
+                    k,
+                    p.enum?.find((e) => String(e) === x),
+                  )
+                }
+              >
+                <SelectTrigger aria-label={label}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  {p.enum.map((x) => (
+                    <SelectItem key={String(x)} value={String(x)}>
+                      {String(x)}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </Field>
+          );
+        const numeric = kind === "number" || kind === "integer";
+        const list = kind === "array";
+        return (
+          <Field key={k}>
+            <FieldLabel>{label}</FieldLabel>
+            <Input
+              type={numeric ? "number" : "text"}
+              min={p.minimum}
+              max={p.maximum}
+              value={list && Array.isArray(v) ? v.join(", ") : v === undefined ? "" : String(v)}
+              onChange={(e) => {
+                const x = e.target.value;
+                if (numeric) set(k, x === "" ? undefined : Number(x));
+                else if (list)
+                  set(
+                    k,
+                    x
+                      .split(",")
+                      .map((y) => y.trim())
+                      .filter(Boolean),
+                  );
+                else set(k, x);
+              }}
+            />
+          </Field>
+        );
+      })}
     </fieldset>
   );
 }
