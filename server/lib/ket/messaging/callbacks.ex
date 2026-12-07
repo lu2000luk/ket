@@ -21,7 +21,7 @@ defmodule Ket.Messaging.Callbacks do
   The analytics rows go through the `Ket.Messaging.Log` batcher.
   """
   alias Ket.Error
-  alias Ket.Messaging.{Connections, Deliveries, Email, Suppressions}
+  alias Ket.Messaging.{Connections, Deliveries, Email, ScriptProviders, Suppressions}
   alias Ket.Webhooks.{Incoming, Verify}
 
   @mailgun_tolerance_s 900
@@ -31,9 +31,30 @@ defmodule Ket.Messaging.Callbacks do
   Verifies and applies one callback request: `headers` (lowercase names), raw `body`. `{:ok, %{events, applied}}`,
   `unauthenticated` (bad or missing signature), `invalid_input` (malformed) or `not_found` (no such connection of
   that provider).
+
+  Provider `script` (05 §11.4.1): a `script:<slug>` connection's `messaging.provider.callback:<slug>` hook verifies
+  the request itself (it also gets `method` and `query`) and returns the events; they are applied as above, and
+  its optional `response` (`%{"status", "body"}`) is returned as `response` for the HTTP answer. No callback
+  handler: `not_found`; a failed or timed-out hook: `script_error` (500, so the provider retries).
   """
   @spec handle(String.t(), String.t(), %{headers: map(), body: binary()}) ::
           {:ok, map()} | {:error, Error.t()}
+  def handle("script", id, req) do
+    with {:ok, c} <- Connections.fetch(id),
+         true <-
+           ScriptProviders.script?(c.provider) ||
+             {:error, Error.new(:not_found, "channel connection not found")},
+         # the hook gets the body as text
+         true <-
+           String.valid?(req.body) ||
+             {:error, Error.new(:invalid_input, "the callback body is not UTF-8 text")},
+         {:ok, r} <- ScriptProviders.callback(c, req) do
+      events = Enum.map(r["events"], &script_event/1)
+      applied = Enum.count(events, &apply_event(c, &1))
+      {:ok, %{events: length(events), applied: applied, response: r["response"]}}
+    end
+  end
+
   def handle(provider, id, %{headers: h, body: body}) do
     with {:ok, c} <- Connections.fetch(id),
          true <-
@@ -44,6 +65,12 @@ defmodule Ket.Messaging.Callbacks do
       applied = Enum.count(events, &apply_event(c, &1))
       {:ok, %{events: length(events), applied: applied}}
     end
+  end
+
+  # a bounce without its kind counts as soft (no suppression)
+  defp script_event(e) do
+    bounce = e["bounce"] || if(e["status"] == "bounced", do: "soft")
+    ev(e["providerMessageId"], e["status"], nil, bounce)
   end
 
   # --- verification and parsing ------------------------------------------------------------------------------------

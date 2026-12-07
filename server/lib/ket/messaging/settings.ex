@@ -8,6 +8,8 @@ defmodule Ket.Messaging.Settings do
     * `quiet_hours` (§12.2): `{channels, from "HH:MM", to "HH:MM", fallback_tz}`; email has none by default.
     * `opt_in_everywhere` (§12.3): topics default to `opted_out` for every user until an explicit opt-in.
     * `postal_address` (§11.4, CAN-SPAM): the sender's postal address, `{{ ket.postal_address }}` in templates.
+    * `preference_center` (§11.8): `{logo_url, accent_color}` of the Ket-hosted preference and unsubscribe pages
+      (an `https:` image URL; `#rrggbb`).
 
   Unset keys take `defaults/0`.
   """
@@ -24,7 +26,8 @@ defmodule Ket.Messaging.Settings do
     "on_cap" => "drop",
     "quiet_hours" => %{"channels" => [], "from" => "21:00", "to" => "08:00", "fallback_tz" => nil},
     "opt_in_everywhere" => false,
-    "postal_address" => nil
+    "postal_address" => nil,
+    "preference_center" => %{"logo_url" => nil, "accent_color" => nil}
   }
 
   @doc "The defaults."
@@ -54,7 +57,7 @@ defmodule Ket.Messaging.Settings do
       if(is_boolean(s["opt_in_everywhere"]),
         do: [],
         else: [err("opt_in_everywhere", "a boolean")]
-      ) ++ postal_errors(s["postal_address"])
+      ) ++ postal_errors(s["postal_address"]) ++ brand_errors(s["preference_center"])
   end
 
   defp cap_errors(caps) when is_list(caps) and length(caps) <= @max_caps do
@@ -97,6 +100,22 @@ defmodule Ket.Messaging.Settings do
   defp postal_errors(nil), do: []
   defp postal_errors(a) when is_binary(a) and byte_size(a) <= 500, do: []
   defp postal_errors(_), do: [err("postal_address", "a string of at most 500 bytes")]
+
+  defp brand_errors(%{"logo_url" => logo, "accent_color" => color}) do
+    if(logo == nil or (is_binary(logo) and byte_size(logo) <= 2000 and https?(logo)),
+      do: [],
+      else: [err("preference_center.logo_url", "an https URL of at most 2000 bytes")]
+    ) ++
+      if(color == nil or (is_binary(color) and Regex.match?(~r/\A#[0-9a-fA-F]{6}\z/, color)),
+        do: [],
+        else: [err("preference_center.accent_color", "a #rrggbb color")]
+      )
+  end
+
+  defp brand_errors(_), do: [err("preference_center", "{logo_url, accent_color}")]
+
+  defp https?(url),
+    do: match?(%URI{scheme: "https", host: h} when is_binary(h) and h != "", URI.parse(url))
 
   defp time?(t), do: is_binary(t) and Regex.match?(@time, t)
 

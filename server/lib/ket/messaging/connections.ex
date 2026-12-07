@@ -3,7 +3,9 @@ defmodule Ket.Messaging.Connections do
   Channel connections of an environment (05 §2.3, §11.4). `target` is the Op target (`org_id`, `env_id`). Secrets
   are write-only: sealed in `Ket.Vault` (AAD `"messaging-channel:" <> id`), never returned; `secret_keys/1` says
   which are set. The first connection of a channel becomes its default; setting `is_default` moves the default.
-  A `webhook` connection names a `Ket.Webhooks` endpoint of the env (or org) that receives the messages.
+  A `webhook` connection names a `Ket.Webhooks` endpoint of the env (or org) that receives the messages. A
+  `script:<slug>` connection needs that script provider deployed in the env (`Ket.Messaging.ScriptProviders`) and
+  keeps no secrets: its `ket-secret` config fields name project secrets.
   """
   import Ecto.Query, only: [from: 2]
 
@@ -18,7 +20,7 @@ defmodule Ket.Messaging.Connections do
     config = attrs[:config] || %{}
     secrets = attrs[:secrets] || %{}
 
-    with {:ok, p} <- Providers.fetch(attrs[:provider]),
+    with {:ok, p} <- Providers.resolve(target.env_id, attrs[:provider]),
          :ok <- name(attrs[:name]),
          :ok <- Providers.validate(p, config, secrets),
          :ok <- endpoint(target, p.name, config),
@@ -56,7 +58,7 @@ defmodule Ket.Messaging.Connections do
 
   defp do_update(target, id, attrs) do
     with {:ok, c} <- get(target, id),
-         {:ok, p} <- Providers.fetch(c.provider),
+         {:ok, p} <- Providers.resolve(c.env_id, c.provider),
          {:ok, old} <- secrets(c),
          config = merge(c.config, attrs[:config]),
          secrets = merge(old, attrs[:secrets]),

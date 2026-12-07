@@ -51,7 +51,10 @@ defmodule Ket.Messaging.Deliveries do
     :ok
   end
 
-  @doc "A page of the env's deliveries, newest first; filters `user_id`, `status`, `channel`, `source`, `connection_id`."
+  @doc """
+  A page of the env's deliveries, newest first; filters `user_id`, `status`, `channel`, `source`, `connection_id`,
+  `template_id`, `journey_id`.
+  """
   @spec page(String.t(), map(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
   def page(env_id, filters, opts) do
     with :ok <- ids(filters), do: query(env_id, filters, opts)
@@ -59,7 +62,7 @@ defmodule Ket.Messaging.Deliveries do
 
   defp ids(filters) do
     bad =
-      for k <- [:user_id, :connection_id],
+      for k <- [:user_id, :connection_id, :template_id, :journey_id],
           v = filters[k],
           v != nil,
           not match?({:ok, _}, Ecto.Type.cast(Delivery.__schema__(:type, k), v)),
@@ -79,6 +82,8 @@ defmodule Ket.Messaging.Deliveries do
         {:channel, v}, q -> from(d in q, where: d.channel == ^v)
         {:source, v}, q -> from(d in q, where: d.source == ^v)
         {:connection_id, v}, q -> from(d in q, where: d.connection_id == ^v)
+        {:template_id, v}, q -> from(d in q, where: d.template_id == ^v)
+        {:journey_id, v}, q -> from(d in q, where: d.journey_id == ^v)
         _, q -> q
       end)
 

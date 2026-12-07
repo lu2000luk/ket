@@ -11,26 +11,44 @@ defmodule Ket.Messaging do
       retries. `Ket.Messaging.Caps` (per-user counters at the `Ket.Shard` owner), `Ket.Messaging.QuietHours`,
       `Ket.Messaging.Settings` (env `settings["messaging"]`).
     * `Ket.Messaging.Subscriptions` (topics and per-user opt-ins), `Ket.Messaging.Suppressions` (hashed addresses).
+    * `Ket.Messaging.ScriptProviders`: email providers registered by scripts (`messaging.provider.send/callback`
+      hooks, `script:<slug>` connections, 05 §11.4.1).
     * `Ket.Messaging.Callbacks`: signed provider callbacks (`/api/v1/messaging/callbacks/<provider>/<chn_id>`) to
       delivery statuses and suppressions.
     * `Ket.Messaging.Templates` (#211): stored and repo templates, Liquid + MJML, the script-ctx variable namespace,
       preview and test send; `Ket.Messaging.Links`: signed click URLs and the unsubscribe/preference tokens.
+    * `Ket.Messaging.InApp`: in-app messages (05 §11.6): definitions, eligibility for `/f/v1/evaluate` and the
+      client flag stream, the per-user inbox and the `$message_*` events (an ingest fan-out observer).
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
+    * `Ket.Messaging.Journeys` (#117, 05 §11.1–§11.2): journeys (`jrn_`), their published versions and enrollments
+      (`enr_`). `Journeys.Graph` validates and compiles a graph; `Journeys.Engine` runs one node per
+      `Ket.Messaging.Jobs.Step` job (side effect keyed by the step, then a compare-and-set commit, so a retried or
+      re-run step never sends twice) and emits `$journey_step`; `Journeys.Triggers` takes accepted events from
+      `Ket.Ingest.FanOut` (event and cohort-event triggers, `wait_until`, `exit_on`, goals).
+    * `Ket.Messaging.Broadcasts` (#118): broadcast journeys to a cohort, once or on a recurrence (per-minute tick,
+      chunked plan and enroll jobs); "unsubscribe from all" and the hosted preference center
+      (`KetWeb.Preferences`) sit on `Ket.Messaging.Subscriptions`.
   """
   use Boundary,
     deps: [
       Ket.Actor,
       Ket.Alerts,
       Ket.Analytics,
+      Ket.Cluster,
+      Ket.Cohorts,
       Ket.Compliance,
       Ket.ConfigVars,
       Ket.Egress,
       Ket.Error,
+      Ket.Events,
+      Ket.Feedback,
       Ket.Flags,
       Ket.Git,
       Ket.ID,
       Ket.Ingest,
+      Ket.Integrations,
+      Ket.Keys,
       Ket.Repo,
       Ket.Scripts,
       Ket.Shard,
@@ -42,6 +60,7 @@ defmodule Ket.Messaging do
       Ket.Webhooks
     ],
     exports: [
+      Broadcasts,
       Callbacks,
       Caps,
       Channels,
@@ -50,11 +69,28 @@ defmodule Ket.Messaging do
       Deliveries,
       Delivery,
       Email.ApiClient,
+      InApp,
+      InApp.Spec,
+      InAppMessage,
+      Enrollment,
+      Jobs.BroadcastChunk,
+      Jobs.BroadcastPlan,
+      Jobs.BroadcastTick,
       Jobs.Deliver,
+      Jobs.Resume,
+      Jobs.Step,
+      Journey,
+      JourneyNodeCount,
+      Journeys,
+      Journeys.Engine,
+      Journeys.Graph,
+      Journeys.Triggers,
+      JourneyVersion,
       Links,
       Log,
       Providers,
       QuietHours,
+      ScriptProviders,
       Send,
       Settings,
       Subscription,
@@ -64,11 +100,15 @@ defmodule Ket.Messaging do
       Template,
       Templates,
       TemplateVersion,
-      Topic
+      Topic,
+      Unsubscribe
     ]
 
-  @doc "This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends)."
-  def jobs, do: [queues: [messaging: 20], crontab: []]
+  @doc """
+  This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends, journey steps, broadcast plans)
+  and the per-minute broadcast tick.
+  """
+  def jobs, do: [queues: [messaging: 20], crontab: [Ket.Messaging.Jobs.BroadcastTick.cron()]]
 
   @doc "Egress options of provider calls: admin-configured targets on a trusted install (private allowed, 01 §13)."
   @spec egress_opts() :: keyword()
