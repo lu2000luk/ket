@@ -632,13 +632,80 @@ export function deliveryTone(s: string): "success" | "warning" | "error" | "info
 export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/\.$/, "");
 
 /** The editable parts of a template channel, in editor order (`templates.capabilities` parts). */
-export function partsOf(caps: TemplateCaps | undefined, channel: Channel, mjml: boolean): string[] {
+export function partsOf(
+  caps: TemplateCaps | undefined,
+  channel: Channel,
+  mjml: boolean,
+  body?: EmailBody,
+): string[] {
   const parts =
     caps?.parts[channel] ??
-    (channel === "email" ? ["subject", "preheader", "mjml", "html", "text"] : ["json"]);
-  // an email body is MJML or HTML: one of the two, MJML when the server can compile it
+    (channel === "email" ? ["subject", "preheader", "mjml", "html", "tsx", "text"] : ["json"]);
+  // an email body is one of MJML, HTML or React (tsx); MJML before HTML when the server can compile it
   if (channel !== "email") return parts;
-  return parts.filter((p) => (mjml ? p !== "html" : p !== "mjml"));
+  const b = body ?? (mjml ? "mjml" : "html");
+  const out = parts.filter((p) => !EMAIL_BODIES.includes(p as EmailBody) || p === b);
+  return out.includes(b) ? out : [...out.filter((p) => p !== "text"), b, "text"];
+}
+
+export type EmailBody = "mjml" | "html" | "tsx";
+export const EMAIL_BODIES: EmailBody[] = ["mjml", "html", "tsx"];
+
+/** The body format of one locale's email content: React when it has `tsx`, else MJML or HTML. */
+export function bodyFormat(values: Record<string, string>, mjml: boolean): EmailBody {
+  if (values.tsx !== undefined) return "tsx";
+  if (values.html !== undefined && values.mjml === undefined) return "html";
+  return mjml ? "mjml" : "html";
+}
+
+/** The locale's parts with its body switched to `to`, keeping the other parts (a new React body starts from the starter). */
+export function switchBody(values: Record<string, string>, to: EmailBody): Record<string, string> {
+  const rest = Object.fromEntries(
+    Object.entries(values).filter(([k]) => !EMAIL_BODIES.includes(k as EmailBody)),
+  );
+  return { ...rest, [to]: values[to] ?? (to === "tsx" ? REACT_EMAIL_STARTER : "") };
+}
+
+/** The render mode a React email's front matter asks for (`render: per_message`), static by default. */
+export function renderMode(tsx: string | undefined): "static" | "per_message" {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(tsx ?? "");
+  return fm && /^render:\s*["']?per_message["']?\s*$/m.test(fm[1]) ? "per_message" : "static";
+}
+
+export const REACT_EMAIL_STARTER = `---
+render: static
+---
+import { Body, Button, Container, Heading, Html, Text } from "react-email";
+import { If, V, v } from "@ket/ui-kit/email";
+
+export default function Email() {
+  return (
+    <Html>
+      <Body style={{ fontFamily: "system-ui, sans-serif", color: "#18181b" }}>
+        <Container style={{ maxWidth: 560, padding: 24 }}>
+          <Heading>
+            Welcome, <V path="user.props.firstName" fallback="there" />
+          </Heading>
+          <If when="user.props.plan == 'pro'" else={<Text>Upgrade any time from your settings.</Text>}>
+            <Text>Thanks for being on Pro.</Text>
+          </If>
+          <Button href={v("ket.preferences_url")}>Email preferences</Button>
+        </Container>
+      </Body>
+    </Html>
+  );
+}
+`;
+
+/** `templates.validate`: the save-time checks and, when valid, the compiled parts per locale (the HTML output). */
+export interface TemplateValidation {
+  valid: boolean;
+  errors: TemplateIssue[];
+  warnings: string[];
+  compiled?: {
+    default_locale?: string;
+    locales?: Record<string, Record<string, string>>;
+  } | null;
 }
 
 /** Liquid completions of the template namespace: `user.props`, `ket.unsubscribe_url`, … */

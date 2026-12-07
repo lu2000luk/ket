@@ -1,15 +1,17 @@
 // The message template editor (08 `/messaging/templates/$templateId`, 05 §11.5, R-28): Monaco with Liquid around
-// MJML (or raw HTML when the server cannot compile MJML) per locale, one-line subject and preheader, completion from
-// the variable namespace, markers from `templates.validate`, and a live preview (`templates.render_preview` of the
-// unsaved draft) as desktop, mobile or plain text for a chosen user and sample data. Repo templates open read-only.
+// MJML (or raw HTML when the server cannot compile MJML) or a React email (TSX, 19 §10) per locale, one-line subject
+// and preheader, completion from the variable namespace, markers from `templates.validate` (also the Compile button
+// and the HTML output tab of a React body), and a live preview (`templates.render_preview` of the unsaved draft) as
+// desktop, mobile or plain text for a chosen user and sample data. Repo templates open read-only.
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Monitor, Plus, Smartphone, TriangleAlert } from "lucide-react";
+import { ExternalLink, Hammer, Monitor, Plus, Smartphone, TriangleAlert } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { CodeEditor } from "@/components/editor";
 import type { EditorMarker } from "@/components/editor/monaco";
 import { F, useScope } from "@/components/marketing/shared";
 import { Panel } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,19 +25,26 @@ import {
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
+import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { isMac } from "@/lib/actions";
 import { useOpQuery } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
 import {
+  bodyFormat,
+  type EmailBody,
   namespaceCompletions,
   type Preview,
   partsOf,
   previewDoc,
+  renderMode,
+  switchBody,
   type Template,
   type TemplateCaps,
   type TemplateContent,
   type TemplateIssue,
+  type TemplateValidation,
 } from "@/lib/marketing";
 import { can } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
@@ -48,7 +57,10 @@ export const partLabel = (p: string) =>
 
 /** The editor language of a code part. */
 const languageOf = (part: string) =>
-  part === "json" ? "json" : part === "text" ? "plaintext" : "liquid";
+  part === "json" ? "json" : part === "text" ? "plaintext" : part === "tsx" ? "ket-tsx" : "liquid";
+
+/** The read-only tab of a React body: the compiled Liquid HTML. */
+const OUTPUT = "output";
 
 /** Markers for one part: a "line N[, column M]" in the message places it, else line 1. */
 export function markersOf(issues: TemplateIssue[], locale: string, part: string): EditorMarker[] {
@@ -79,29 +91,39 @@ export function TemplateEditor({
   const repo = tpl.source === "repo";
   const write = can(project, "messaging:write") && !repo;
   const mjml = caps?.mjml ?? true;
-  const parts = partsOf(caps, tpl.channel, mjml);
-  const oneLine = parts.filter((p) => ONE_LINE.has(p));
-  const code = parts.filter((p) => !ONE_LINE.has(p));
-  const [part, setPart] = useState(code[0] ?? "json");
-  const [adding, setAdding] = useState(false);
   const locales = Object.keys(draft.locales ?? {});
   const values = draft.locales?.[locale] ?? {};
-  const set = (p: string, v: string) =>
-    setDraft({
-      ...draft,
-      locales: { ...draft.locales, [locale]: { ...values, [p]: v } },
-    });
+  const email = tpl.channel === "email";
+  const body = email ? bodyFormat(values, mjml) : undefined;
+  const react = body === "tsx";
+  const parts = partsOf(caps, tpl.channel, mjml, body);
+  const oneLine = parts.filter((p) => ONE_LINE.has(p));
+  const code = [...parts.filter((p) => !ONE_LINE.has(p)), ...(react ? [OUTPUT] : [])];
+  const [picked, setPart] = useState(code[0] ?? "json");
+  const part = code.includes(picked) ? picked : (code[0] ?? "json");
+  const [adding, setAdding] = useState(false);
+  const setValues = (next: Record<string, string>) =>
+    setDraft({ ...draft, locales: { ...draft.locales, [locale]: next } });
+  const set = (p: string, v: string) => setValues({ ...values, [p]: v });
   const completions = useMemo(() => namespaceCompletions(caps?.namespace), [caps]);
 
-  // the editor's markers: the save-time checks on the draft, a moment after typing stops
-  const checked = useDebounced(draft, 600);
-  const validation = useOpQuery<{ valid: boolean; errors: TemplateIssue[]; warnings: string[] }>(
+  // the editor's markers: the save-time checks on the draft, a moment after typing stops (React bodies compile on
+  // the server, so they wait a little longer); Compile (⌘B) checks the draft as it is now
+  const debounced = useDebounced(draft, react ? 800 : 600);
+  const [now, setNow] = useState<TemplateContent | null>(null);
+  const checked = now === draft ? now : debounced;
+  const validation = useOpQuery<TemplateValidation>(
     "templates.validate",
     { project_id: project.id, key: tpl.key, channel: tpl.channel, content: checked },
     { enabled: write && locales.length > 0, staleTime: Number.POSITIVE_INFINITY },
   );
   const issues = validation.data?.errors ?? [];
   const other = issues.filter((i) => !i.part || !parts.includes(i.part));
+  const compiled = validation.data?.compiled?.locales?.[locale];
+  const compile = () => {
+    setNow(draft);
+    if (checked === draft) void validation.refetch();
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -124,6 +146,16 @@ export function TemplateEditor({
         {repo && tpl.repo_paths?.locales?.[locale] && (
           <RepoFiles paths={tpl.repo_paths.locales[locale]} />
         )}
+        {email && write && (
+          <BodyFormat
+            value={body ?? "mjml"}
+            mjml={mjml}
+            onChange={(to) => {
+              setValues(switchBody(values, to));
+              setPart(to);
+            }}
+          />
+        )}
       </div>
       {oneLine.map((p) => (
         <F key={`${locale}-${p}`} label={partLabel(p)}>
@@ -144,29 +176,82 @@ export function TemplateEditor({
             ))}
         </F>
       ))}
-      <div className="flex min-w-0 flex-col gap-2">
-        {code.length > 1 && (
-          <Tabs value={part} onValueChange={(v) => setPart(String(v))}>
-            <TabsList>
-              {code.map((p) => (
-                <TabsTab key={p} value={p}>
-                  {partLabel(p)}
-                </TabsTab>
-              ))}
-            </TabsList>
-          </Tabs>
+      <div
+        className="flex min-w-0 flex-col gap-2"
+        onKeyDownCapture={(e) => {
+          if (react && write && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+            e.preventDefault();
+            compile();
+          }
+        }}
+      >
+        {(code.length > 1 || react) && (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            {code.length > 1 ? (
+              <Tabs value={part} onValueChange={(v) => setPart(String(v))}>
+                <TabsList>
+                  {code.map((p) => (
+                    <TabsTab key={p} value={p}>
+                      {partLabel(p)}
+                    </TabsTab>
+                  ))}
+                </TabsList>
+              </Tabs>
+            ) : (
+              <span />
+            )}
+            {react && (
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">
+                  {renderMode(values.tsx) === "per_message"
+                    ? t("mk.render_per_message")
+                    : t("mk.render_static")}
+                </Badge>
+                {write && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={compile}
+                    disabled={validation.isFetching}
+                  >
+                    <Hammer aria-hidden />
+                    {t("mk.compile")}
+                    <Kbd>{isMac() ? "⌘B" : "Ctrl B"}</Kbd>
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
         )}
-        <CodeEditor
-          key={`${locale}-${part}`}
-          label={`${partLabel(part)} (${locale})`}
-          language={languageOf(part)}
-          value={values[part] ?? ""}
-          onChange={(v) => set(part, v)}
-          readOnly={!write}
-          completions={part === "json" ? undefined : completions}
-          markers={markersOf(issues, locale, part)}
-          grow={{ min: 360, max: 720 }}
-        />
+        {part === OUTPUT ? (
+          compiled?.html ? (
+            <CodeEditor
+              key={`${locale}-output`}
+              label={`${partLabel(OUTPUT)} (${locale})`}
+              language="liquid"
+              value={compiled.html}
+              onChange={() => {}}
+              readOnly
+              grow={{ min: 360, max: 720 }}
+            />
+          ) : (
+            <p className="rounded-lg border border-dashed px-4 py-10 text-center text-body text-muted-foreground">
+              {validation.isFetching ? t("mk.compiling") : t("mk.output_empty")}
+            </p>
+          )
+        ) : (
+          <CodeEditor
+            key={`${locale}-${part}`}
+            label={`${partLabel(part)} (${locale})`}
+            language={languageOf(part)}
+            value={values[part] ?? ""}
+            onChange={(v) => set(part, v)}
+            readOnly={!write}
+            completions={part === "json" || part === "tsx" ? undefined : completions}
+            markers={markersOf(issues, locale, part)}
+            grow={{ min: 360, max: 720 }}
+          />
+        )}
       </div>
       {(other.length > 0 || (validation.data?.warnings.length ?? 0) > 0) && (
         <ul className="flex flex-col gap-1 text-meta" aria-label={t("mk.checks")}>
@@ -198,6 +283,31 @@ export function TemplateEditor({
         />
       )}
     </div>
+  );
+}
+
+/** The email body format of a locale: MJML (or HTML) or React. */
+function BodyFormat({
+  value,
+  mjml,
+  onChange,
+}: {
+  value: EmailBody;
+  mjml: boolean;
+  onChange: (to: EmailBody) => void;
+}) {
+  const markup: EmailBody = mjml ? "mjml" : "html";
+  return (
+    <Tabs
+      value={value === "tsx" ? "tsx" : markup}
+      onValueChange={(v) => v !== value && onChange(v as EmailBody)}
+      className="ms-auto"
+    >
+      <TabsList variant="segmented" aria-label={t("mk.body_format")}>
+        <TabsTab value={markup}>{partLabel(markup)}</TabsTab>
+        <TabsTab value="tsx">{partLabel("tsx")}</TabsTab>
+      </TabsList>
+    </Tabs>
   );
 }
 

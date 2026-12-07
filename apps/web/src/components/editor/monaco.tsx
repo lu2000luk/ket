@@ -3,6 +3,10 @@
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
+import {
+  conf as tsConf,
+  language as tsLanguage,
+} from "monaco-editor/languages/definitions/typescript/typescript.js";
 import { useEffect, useRef } from "react";
 import { EDITOR_OPTIONS, followKetTheme, KET_THEME } from "./theme";
 
@@ -58,6 +62,11 @@ if (!monaco.languages.getLanguages().some((l) => l.id === "kex")) {
   monaco.languages.registerCompletionItemProvider("kex", completionProvider);
   // message templates (05 §11.5): Monaco's own Liquid tokenizer (HTML or MJML around the tags) plus the namespace
   monaco.languages.registerCompletionItemProvider("liquid", completionProvider);
+  // React email templates (19 §10): TypeScript highlighting without the TS worker; the server compile gives the
+  // diagnostics (markers), so this editor needs no language service
+  monaco.languages.register({ id: "ket-tsx" });
+  monaco.languages.setMonarchTokensProvider("ket-tsx", tsLanguage);
+  monaco.languages.setLanguageConfiguration("ket-tsx", tsConf);
 }
 
 export interface KexCompletion {
@@ -76,7 +85,7 @@ export interface EditorMarker {
 export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
-  language: "json" | "kex" | "liquid" | "plaintext";
+  language: "json" | "kex" | "liquid" | "plaintext" | "ket-tsx";
   label: string;
   height?: number;
   /** the height follows the content between these two (px) instead of a fixed `height` */

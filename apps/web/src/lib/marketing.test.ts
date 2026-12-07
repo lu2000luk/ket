@@ -1,6 +1,7 @@
 // The pure marketing helpers: provider forms from JSON Schema, secret splitting, UTM targets, durations, keys.
 import { describe, expect, it } from "vitest";
 import {
+  bodyFormat,
   formatMs,
   KEY_RE,
   keyOf,
@@ -9,8 +10,11 @@ import {
   parseDuration,
   partsOf,
   providerFields,
+  REACT_EMAIL_STARTER,
+  renderMode,
   secretRefFields,
   splitSecrets,
+  switchBody,
   utmTarget,
 } from "@/lib/marketing";
 
@@ -97,5 +101,33 @@ describe("keys and values", () => {
     expect(partsOf(undefined, "email", true)).toEqual(["subject", "preheader", "mjml", "text"]);
     expect(partsOf(undefined, "email", false)).toEqual(["subject", "preheader", "html", "text"]);
     expect(partsOf(undefined, "webhook", true)).toEqual(["json"]);
+  });
+
+  it("switches an email body between MJML, HTML and React", () => {
+    expect(partsOf(undefined, "email", true, "tsx")).toEqual([
+      "subject",
+      "preheader",
+      "tsx",
+      "text",
+    ]);
+    // an older server without tsx in its capabilities still gets the React body before the text
+    const caps = {
+      channels: [],
+      filters: [],
+      mjml: true,
+      namespace: {},
+      parts: { email: ["subject", "preheader", "mjml", "html", "text"] },
+    };
+    expect(partsOf(caps, "email", true, "tsx")).toEqual(["subject", "preheader", "tsx", "text"]);
+    expect(bodyFormat({ subject: "s", tsx: "x" }, true)).toBe("tsx");
+    expect(bodyFormat({ html: "<p/>" }, true)).toBe("html");
+    expect(bodyFormat({}, false)).toBe("html");
+    const react = switchBody({ subject: "Hi", mjml: "<mjml/>", text: "t" }, "tsx");
+    expect(react).toEqual({ subject: "Hi", text: "t", tsx: REACT_EMAIL_STARTER });
+    expect(switchBody(react, "mjml")).toEqual({ subject: "Hi", text: "t", mjml: "" });
+    expect(renderMode(REACT_EMAIL_STARTER)).toBe("static");
+    const pm = "---\nsubject: x\nrender: per_message\n---\nexport default () => null;";
+    expect(renderMode(pm)).toBe("per_message");
+    expect(renderMode("export default () => null;")).toBe("static");
   });
 });
