@@ -314,6 +314,8 @@ export interface InAppMessage {
   trigger?: InAppTrigger;
   /** The `variants_flag` variant whose content was served. */
   variant?: string;
+  /** `frequency.dismiss_forever`: once dismissed it never shows again (also remembered on the device). */
+  dismissForever?: boolean;
   /** Inbox entries: when it was put there and whether it was shown since. */
   inbox?: { at: number; read: boolean };
 }

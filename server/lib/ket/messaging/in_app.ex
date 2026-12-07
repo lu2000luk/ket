@@ -32,6 +32,7 @@ defmodule Ket.Messaging.InApp do
   require Logger
 
   alias Ket.{Actor, Error, Repo, Tenancy, UserKV}
+  alias Ket.Compliance.Consent
   alias Ket.Feedback.Surveys
   alias Ket.Flags.{KIR, Snapshot}
   alias Ket.Flags.KIR.Eval
@@ -313,7 +314,7 @@ defmodule Ket.Messaging.InApp do
     marketing = marketing?(m)
 
     with true <- under_caps?(m.spec["frequency"], s.kv["$iam." <> m.key], s.now),
-         true <- not marketing or consented?(s.ctx),
+         true <- not marketing or consented?(s.env, s.ctx),
          true <- matches?(m.compiled["audience"], s.ctx, s.now),
          true <-
            not marketing or Caps.allowed?(s.env, s.usr, "in_app", "marketing", s.caps, s.now),
@@ -325,7 +326,20 @@ defmodule Ket.Messaging.InApp do
     end
   end
 
-  defp consented?(ctx), do: get_in(ctx, ["user", "props", "$marketing_opt_out"]) != true
+  # as the send pipeline's consent step: an unset flag follows the region's mode (only opt_out regions pass)
+  defp consented?(env_id, ctx) do
+    case get_in(ctx, ["user", "props", "$marketing_opt_out"]) do
+      true ->
+        false
+
+      false ->
+        true
+
+      _ ->
+        region = get_in(ctx, ["geo", "country"])
+        Consent.mode(Consent.config(env_id), %{region: region, key_kind: :pk}) == :opt_out
+    end
+  end
 
   defp survey(%{kind: "survey", spec: %{"survey" => id}}, s) do
     case Surveys.place(s.env, id, s.ctx, s.now) do
@@ -415,6 +429,10 @@ defmodule Ket.Messaging.InApp do
       "content" => content
     }
     |> put("variant", variant)
+    |> put(
+      "dismissForever",
+      if(get_in(m.spec, ["frequency", "dismiss_forever"]) == true, do: true)
+    )
     |> put("survey", m.spec["survey"])
     |> put("surveyDef", survey)
   end
