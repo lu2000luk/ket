@@ -463,6 +463,8 @@ defmodule Ket.Test.FakeAdsPack do
     end
   end
 
+  defp x(conn, _path, _rows), do: json(conn, 404, %{"errors" => [%{"code" => "NOT_FOUND"}]})
+
   defp x_valid?(q, n, ids),
     do: q["entity"] == "CAMPAIGN" and q["granularity"] == "DAY" and n <= 7 and length(ids) <= 20
 
@@ -501,8 +503,6 @@ defmodule Ket.Test.FakeAdsPack do
 
   defp x_val(nil, _f), do: nil
   defp x_val(r, f), do: f.(r)
-
-  defp x(conn, _path, _rows), do: json(conn, 404, %{"errors" => [%{"code" => "NOT_FOUND"}]})
 
   # RFC 5849 §3.4: the base string of the request as this server sees it, signed with the known secrets
   defp oauth1_valid?(conn) do

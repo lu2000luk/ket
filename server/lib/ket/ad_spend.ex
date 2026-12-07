@@ -121,12 +121,13 @@ defmodule Ket.AdSpend do
   `accounts`, `level`, `api_version` defaulting to the kind's, `conversions`), `url` and `column_map` (sheet),
   `script` and `job` (script), `column_map` (upload); `platform` defaults to the install's kind, else the
   column map's preset, else `other`. `template` (a `Ket.AdSpend.Templates` id) makes a script source of the
-  pack: kind, name, platform, script and job default to the template's.
+  pack: kind, name, platform, script and job default to the template's (`name`, if given, must be its id).
   """
   @spec create(target(), map(), String.t()) :: {:ok, Source.t()} | {:error, Error.t()}
   def create(target, %{"template" => id} = attrs, created_by) when is_binary(id) do
     with {:ok, t} <- Templates.get(id),
          :ok <- template_kind(attrs["kind"]),
+         :ok <- template_name(attrs["name"], t.id),
          do: insert(target, Templates.source_attrs(t, attrs), created_by)
   end
 
@@ -137,6 +138,12 @@ defmodule Ket.AdSpend do
 
   defp template_kind(_k),
     do: {:error, Error.new(:invalid_input, "a template source is of kind script")}
+
+  # the template's script writes with `SOURCE = "<template id>"`: another name would never get rows
+  defp template_name(n, id) when n in [nil, id], do: :ok
+
+  defp template_name(_n, id),
+    do: {:error, Error.new(:invalid_input, "a #{id} template source is named #{id}")}
 
   defp insert(target, attrs, created_by) do
     kind = attrs["kind"]

@@ -16975,6 +16975,13 @@
       },
       "AdSpendSourcesTemplatesOutput": {
         "properties": {
+          "commit": {
+            "description": "the commit `ref` resolved to (null: no such ref); pass it as git_commits.create `parent`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "ref": {
             "description": "the revision compared with",
             "type": "string",
@@ -85649,7 +85656,7 @@
     "/api/v1/environments/{env_id}/ad-spend-templates": {
       "get": {
         "callbacks": {},
-        "description": "The script source pack: ready-made scripts for tiktok_ads, microsoft_ads, reddit_ads, snapchat_ads,\npinterest_ads and x_ads with version, API, repo path (scripts/ad-spend-<platform>/index.ts), cron job, hosts and\nthe secrets each needs (set: has a value in this env). status compares the repo copy on the env branch (or ref):\nmissing, current, update_available (an older shipped version, safe to replace) or edited (never overwritten:\nshow the diff). To add one: write content to path with git_commits.create on env/<env>, set the secrets, then\nad_spend_sources.create with template. content: true returns the texts.\n",
+        "description": "The script source pack: ready-made scripts for tiktok_ads, microsoft_ads, reddit_ads, snapchat_ads,\npinterest_ads and x_ads with version, API, repo path (scripts/ad-spend-<platform>/index.ts), cron job, hosts and\nthe secrets each needs (set: has a value in this env). status compares the repo copy on the env branch (or ref):\nmissing, current, update_available (an older shipped version, safe to replace) or edited (never overwritten:\nshow the diff). To add one: write content to path with git_commits.create on env/<env> with parent: commit\n(409 if the branch moved since), set the secrets, then ad_spend_sources.create with template. content: true\nreturns the texts.\n",
         "operationId": "ad_spend_sources.templates",
         "parameters": [
           {
@@ -85718,6 +85725,7 @@
                   "example1": {
                     "summary": "one template, not in the repo yet",
                     "value": {
+                      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                       "ref": "env/production",
                       "templates": [
                         {

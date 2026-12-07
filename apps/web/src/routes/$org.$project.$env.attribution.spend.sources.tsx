@@ -179,6 +179,8 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
             vars,
           ),
           files: [{ path: tp.path, content: tp.content ?? "" }],
+          // 409 when the branch moved since the status was read: never overwrite a newer edit
+          ...(q.data?.commit ? { parent: q.data.commit } : {}),
         });
       for (const [name, value] of Object.entries(values)) if (value) await setSecret(name, value);
       if (!tp.source_id)
