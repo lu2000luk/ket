@@ -1,0 +1,1 @@
+-- ket:noop the columns this version adds are in the deliveries CREATE of 0116 (a DuckDB database starts at the final schema)

@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0420_delivery_stats.sql (11 §6.1).
+-- ket:noop run_id, variant, link_index and machine_open are in the deliveries CREATE TABLE of 0116 (run_id in its bloom filter columns)
