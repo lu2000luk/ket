@@ -214,17 +214,33 @@ defmodule Ket.UiKit.Delivery do
   end
 
   @doc """
-  The env's survey UI for served survey `survey_id` (19 §7.1: the `ui` key of a served survey): the descriptors of
-  `survey:<id>` or the env default `survey` and of `survey_kit:<id>` or `survey_kit`, from `descriptors`.
+  The env's survey UI for served survey `survey_id` (19 §7.1, §9.2: the `ui` key of a served survey), from
+  `descriptors`: the template is the `survey:<id>` binding, else the survey's own `ui.template` item (`items`, its
+  version deployed in `env_id`), else the env default `survey`; the kit likewise (`survey_kit:<id>`, `ui.kit`,
+  `survey_kit`). `locale` picks the strings of an own item.
   """
-  def survey_ui(descriptors, survey_id) do
+  def survey_ui(descriptors, survey_id, items \\ nil, env_id \\ nil, locale \\ nil) do
+    own = fn k -> own_descriptor(env_id, (items || %{})[k], locale) end
+
     %{
-      "template" => descriptors["survey:" <> survey_id] || descriptors["survey"],
-      "kit" => descriptors["survey_kit:" <> survey_id] || descriptors["survey_kit"]
+      "template" =>
+        descriptors["survey:" <> survey_id] || own.("template") || descriptors["survey"],
+      "kit" => descriptors["survey_kit:" <> survey_id] || own.("kit") || descriptors["survey_kit"]
     }
     |> Map.reject(fn {_, x} -> is_nil(x) end)
     |> then(&if &1 == %{}, do: nil, else: &1)
   end
+
+  defp own_descriptor(env_id, item_id, locale) when is_binary(env_id) and is_binary(item_id) do
+    with %Item{} = item <- Repo.get(Item, item_id),
+         %Version{} = v <- Ket.UiKit.env_version(env_id, item_id) do
+      descriptor(item, v, nil, locale)
+    else
+      _ -> nil
+    end
+  end
+
+  defp own_descriptor(_env_id, _item_id, _locale), do: nil
 
   # --- files (19 §7.2) -------------------------------------------------------------------------------------------
 

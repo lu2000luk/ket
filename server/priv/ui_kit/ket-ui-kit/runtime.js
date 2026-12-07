@@ -5,7 +5,10 @@
 // createElement + createRoot). Here: the mount (Shadow DOM with constructed stylesheets, or the document of the
 // iframe host page), look tokens as --ket-* properties, strings, dir, the focus trap of modal kinds, reduced motion,
 // motion presets, the HTML snippet binder and the action bridge.
-import { mountComponent } from "@ket/ui-kit/render";
+import { Host, h, mountComponent } from "@ket/ui-kit/render";
+import { kit, kitProps, mountKitInput, setSurvey } from "./kit.js";
+
+export { kit, kitProps, mountKitInput };
 
 export const KIT_RUNTIME = 2;
 
@@ -14,15 +17,15 @@ export function htmlUi(html, behaviours) {
   return { kind: "html", html, behaviours: behaviours || [] };
 }
 
-/** A survey kit: question type => lazy input module, custom types with their schemas. */
-export function kit(inputs, custom) {
-  return { kind: "kit", inputs: inputs || {}, custom: custom || {} };
-}
+// a kit made by an older compiler or a test has no mount: this family's renders it
+const kitMount = (el, p) => mountKitInput(el, p, mountComponent);
 
-/** Renders the kit input of `props.question` through the kit the template received. */
+/**
+ * Renders the kit input of `props.question` (19 §9.1): the survey's kit's input for its type, else the built-in
+ * kit's. The value, onChange and kit come from the survey on screen unless given.
+ */
 export function KitInput(props) {
-  const k = props?.kit;
-  return k && typeof k.render === "function" ? k.render(props) : null;
+  return h(Host, { mount: kitMount, args: props });
 }
 
 // --- motion presets (19 §13.4): [keyframes, ms, easing]; exits run reversed and faster -----------------------
@@ -120,7 +123,7 @@ const safeUrl = (v) => /^(https?:|mailto:|\.\/|\/(?!\/)|#)/i.test(v.trim());
 /**
  * Binds an HTML snippet into `root` (19 §6.5): `{{ path }}` text and attribute bindings, `data-ket-each` on a
  * `<template>` (`data-ket-as`, default `item`; `index`), `data-ket-if`, `data-ket-action` (click, or submit on a
- * form with its fields as the argument; `data-ket-arg`), `data-ket-input` (an answer), `data-ket-motion`.
+ * form with its fields as the argument; `data-ket-arg`), `data-ket-input` (an answer), `data-ket-kit` (the kit input of a question id, or `current` for the step's, 19 §9.1), `data-ket-motion`.
  * Returns `update(props)`.
  */
 export function bindHtml(root, html, props) {
@@ -235,6 +238,19 @@ export function bindHtml(root, html, props) {
         else if (el.type === "radio") el.checked = v != null && String(v) === el.value;
         else if (v != null && document.activeElement !== el && el.value !== String(v))
           el.value = String(v);
+      });
+    }
+    const kq = el.getAttribute("data-ket-kit");
+    if (kq) {
+      let input;
+      binds.push(() => {
+        const qs = current.survey?.questions || [];
+        // "current": the question of the step on screen
+        const q = kq === "current" ? qs[current.step || 0] : qs.find((x) => x.id === kq);
+        if (!q) return;
+        const args = { ...current, question: q };
+        if (input) input.update(args);
+        else input = kitMount(el, args);
       });
     }
     const mo = el.getAttribute("data-ket-motion");
@@ -383,14 +399,18 @@ export function mountUi(ui, o) {
       }
     : {};
   const track = o.track || (() => {});
-  const props = (p) => ({
-    ...p,
-    look: tokens,
-    strings: o.strings || {},
-    env,
-    ket: { track },
-    actions: o.actions || {},
-  });
+  const props = (p) => {
+    const all = {
+      ...p,
+      look: tokens,
+      strings: o.strings || {},
+      env,
+      ket: { track },
+      actions: o.actions || {},
+    };
+    setSurvey(all);
+    return all;
+  };
 
   let render;
   let cleanups = [];

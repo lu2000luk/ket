@@ -15,8 +15,19 @@ defmodule Ket.Ops.Surveys.Question do
       },
       type: %Schema{
         type: :string,
-        enum: ~w(nps csat ces rating single_choice multi_choice open_text),
-        description: "nps 0..10, csat 1..5, ces 1..7, rating 1..scale"
+        description:
+          "nps (0..10), csat (1..5), ces (1..7), rating (1..scale), single_choice, multi_choice, open_text, or " <>
+            "custom:<name> (a survey kit's custom input type)"
+      },
+      settings: %Schema{
+        type: :object,
+        additionalProperties: true,
+        description:
+          "custom types only: the question's settings (the kit's settings_schema), at most 8 KB"
+      },
+      value_schema: %Schema{
+        description:
+          "custom types only: the JSON Schema an answer must match (copied from the kit when left out)"
       },
       prompt: %Schema{type: :string, minLength: 1, maxLength: 500},
       required: %Schema{type: :boolean},
@@ -131,10 +142,54 @@ defmodule Ket.Ops.Surveys.State do
       )
 end
 
+defmodule Ket.Ops.Surveys.Ui do
+  @moduledoc false
+  # a survey's UI Kit template and kit (19 §9.2, #376)
+  alias OpenApiSpex.Schema
+
+  @doc false
+  def output,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      properties: %{
+        template: %Schema{
+          type: :string,
+          nullable: true,
+          description: "`uik_` id of a survey item"
+        },
+        kit: %Schema{type: :string, nullable: true, description: "`uik_` id of a survey_kit item"}
+      },
+      description:
+        "the survey's UI Kit template and input kit; null: the environment's survey / survey_kit bindings"
+    }
+
+  @doc false
+  def input,
+    do: %Schema{
+      type: :object,
+      nullable: true,
+      properties: %{
+        template: %Schema{
+          type: :string,
+          nullable: true,
+          description: "survey item: `uik_` id or repo path (ui/survey/<name>)"
+        },
+        kit: %Schema{
+          type: :string,
+          nullable: true,
+          description: "survey_kit item: `uik_` id or repo path (ui/survey_kit/<name>)"
+        }
+      },
+      additionalProperties: false,
+      description: "the survey's UI Kit template and input kit (19 §9); null clears both"
+    }
+end
+
 defmodule Ket.Ops.Surveys.Item do
   @moduledoc false
   require OpenApiSpex
-  alias Ket.Ops.Surveys.{Question, State}
+  alias Ket.Ops.Surveys.{Question, State, Ui}
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -148,6 +203,7 @@ defmodule Ket.Ops.Surveys.Item do
       description: %Schema{type: :string, nullable: true},
       type: %Schema{type: :string, nullable: true, description: "the first question's type"},
       questions: %Schema{type: :array, items: Question},
+      ui: Ui.output(),
       archived: %Schema{type: :boolean},
       states: %Schema{
         type: :array,
@@ -190,6 +246,7 @@ defmodule Ket.Ops.Surveys.Item do
           description: nil,
           type: "nps",
           questions: questions(),
+          ui: nil,
           archived: false,
           inserted_at: "2026-11-21T10:00:00.000000Z",
           updated_at: "2026-11-21T10:00:00.000000Z"

@@ -78,18 +78,43 @@ defmodule Ket.UiKit.Compile do
   @render %{
     "preact" => """
     import { h, render } from "preact";
+    import { useLayoutEffect, useRef } from "preact/hooks";
+    export { h };
     export function mountComponent(C, el, props) {
       render(h(C, props), el);
       return { update(p) { render(h(C, p), el); }, unmount() { render(null, el); } };
     }
+    // a DOM island the family does not manage: `mount(el, args)` returns {update, unmount} (KitInput, 19 §9.1)
+    export function Host(p) {
+      const el = useRef(null);
+      const m = useRef(null);
+      useLayoutEffect(() => {
+        if (m.current) m.current.update(p.args);
+        else m.current = p.mount(el.current, p.args);
+      });
+      useLayoutEffect(() => () => { if (m.current) m.current.unmount(); m.current = null; }, []);
+      return h("div", { ref: el, "data-ket-kit-input": "" });
+    }
     """,
     "react" => """
-    import { createElement } from "react";
+    import { createElement as h, useLayoutEffect, useRef } from "react";
     import { createRoot } from "react-dom/client";
+    export { h };
     export function mountComponent(C, el, props) {
       const root = createRoot(el);
-      root.render(createElement(C, props));
-      return { update(p) { root.render(createElement(C, p)); }, unmount() { root.unmount(); } };
+      root.render(h(C, props));
+      return { update(p) { root.render(h(C, p)); }, unmount() { queueMicrotask(() => root.unmount()); } };
+    }
+    // a DOM island the family does not manage: `mount(el, args)` returns {update, unmount} (KitInput, 19 §9.1)
+    export function Host(p) {
+      const el = useRef(null);
+      const m = useRef(null);
+      useLayoutEffect(() => {
+        if (m.current) m.current.update(p.args);
+        else m.current = p.mount(el.current, p.args);
+      });
+      useLayoutEffect(() => () => { if (m.current) m.current.unmount(); m.current = null; }, []);
+      return h("div", { ref: el, "data-ket-kit-input": "" });
     }
     """
   }

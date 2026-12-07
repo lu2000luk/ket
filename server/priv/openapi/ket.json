@@ -23884,6 +23884,61 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.DevBridge.Output",
         "x-validate": null
       },
+      "UiKitPreviewFilesOutput": {
+        "properties": {
+          "base": {
+            "description": "path prefix of the files (relative to the API origin), valid for one hour",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "descriptor": {
+                  "additionalProperties": true,
+                  "description": "the SDK descriptor (js, css, str, pre…); null without a compiled version",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ref": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitPreviewFilesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.PreviewFiles.Output",
+        "x-validate": null
+      },
       "GitTreeEntry": {
         "properties": {
           "mode": {
@@ -35418,18 +35473,21 @@
             "x-struct": null,
             "x-validate": null
           },
+          "settings": {
+            "additionalProperties": true,
+            "description": "custom types only: the question's settings (the kit's settings_schema), at most 8 KB",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "type": {
-            "description": "nps 0..10, csat 1..5, ces 1..7, rating 1..scale",
-            "enum": [
-              "nps",
-              "csat",
-              "ces",
-              "rating",
-              "single_choice",
-              "multi_choice",
-              "open_text"
-            ],
+            "description": "nps (0..10), csat (1..5), ces (1..7), rating (1..scale), single_choice, multi_choice, open_text, or custom:<name> (a survey kit's custom input type)",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value_schema": {
+            "description": "custom types only: the JSON Schema an answer must match (copied from the kit when left out)",
             "x-struct": null,
             "x-validate": null
           }
@@ -36558,6 +36616,29 @@
             "description": "the first question's type",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ui": {
+            "description": "the survey's UI Kit template and input kit; null: the environment's survey / survey_kit bindings",
+            "nullable": true,
+            "properties": {
+              "kit": {
+                "description": "`uik_` id of a survey_kit item",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "template": {
+                "description": "`uik_` id of a survey item",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -57615,6 +57696,146 @@
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/ui-kit/preview-files": {
+      "post": {
+        "callbacks": {},
+        "description": "Returns the SDK descriptors of up to 10 UI Kit items (the version env_id runs, else each item's newest) and a\nbase path, valid for one hour, that serves the project's compiled UI files to the caller, so a dashboard\npreview imports base + descriptor.js and mounts it with its __ket_mount export (the survey editor's template\nand kit preview). A descriptor is null when the item has no compiled version.\n",
+        "operationId": "ui_kit.preview_files",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "the version this env runs (default: each item's newest version)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "items": {
+                    "items": {
+                      "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+                      "maxLength": 300,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "description": "strings locale, e.g. de-AT",
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.PreviewFiles.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the survey editor's template preview",
+                    "value": {
+                      "base": "/api/v1/ui-preview/eyJrIjoidWkvcHJqXzAxIn0.c2ln/",
+                      "expires_at": "2026-12-01T11:00:00Z",
+                      "items": [
+                        {
+                          "descriptor": {
+                            "id": "uik_01h455vb4pex5vsknk084sn02q",
+                            "js": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.js",
+                            "kind": "survey",
+                            "pre": [],
+                            "v": "uiv_01h455vb4pex5vsknk084sn02q"
+                          },
+                          "id": "uik_01h455vb4pex5vsknk084sn02q",
+                          "kind": "survey",
+                          "ref": "ui/survey/calm-nps"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitPreviewFilesOutput"
+                }
+              }
+            },
+            "description": "Load UI Kit items for a preview"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Load UI Kit items for a preview",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "items": [
+                "ui/survey/calm-nps"
+              ],
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the survey editor's template preview"
+          }
+        ],
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/schema": {
@@ -80593,6 +80814,7 @@
                             }
                           ],
                           "type": "nps",
+                          "ui": null,
                           "updated_at": "2026-11-21T10:00:00.000000Z"
                         }
                       ]
@@ -80648,7 +80870,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Defines a survey for the project (a draft in every environment until surveys.set_state activates it). key is\nunique per project. questions: 1..20 of {id unique, type nps (0..10) | csat (1..5) | ces (1..7) | rating\n(1..scale, scale 2..10) | single_choice | multi_choice (choices 2..20 {value, label}) | open_text, prompt,\nrequired, low_label, high_label}; a rating or csat question may carry its own sentiment_options (the\nfeedback_settings option schema), which win over the environment's options for that question. The first\nanswered nps/csat/ces/rating question sets the response's rating.\n",
+        "description": "Defines a survey for the project (a draft in every environment until surveys.set_state activates it). key is\nunique per project. questions: 1..20 of {id unique, type nps (0..10) | csat (1..5) | ces (1..7) | rating\n(1..scale, scale 2..10) | single_choice | multi_choice (choices 2..20 {value, label}) | open_text, prompt,\nrequired, low_label, high_label}; a rating or csat question may carry its own sentiment_options (the\nfeedback_settings option schema), which win over the environment's options for that question. The first\nanswered nps/csat/ces/rating question sets the response's rating. A custom:<name> type is a survey kit's custom\ninput (settings checked against the kit's settings_schema; answers against its value_schema, copied in). ui:\n{template, kit}, UI Kit items (uik_ id or path) that render this survey instead of the environment's.\n",
         "operationId": "surveys.create",
         "parameters": [
           {
@@ -80898,18 +81120,21 @@
                           "x-struct": null,
                           "x-validate": null
                         },
+                        "settings": {
+                          "additionalProperties": true,
+                          "description": "custom types only: the question's settings (the kit's settings_schema), at most 8 KB",
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
                         "type": {
-                          "description": "nps 0..10, csat 1..5, ces 1..7, rating 1..scale",
-                          "enum": [
-                            "nps",
-                            "csat",
-                            "ces",
-                            "rating",
-                            "single_choice",
-                            "multi_choice",
-                            "open_text"
-                          ],
+                          "description": "nps (0..10), csat (1..5), ces (1..7), rating (1..scale), single_choice, multi_choice, open_text, or custom:<name> (a survey kit's custom input type)",
                           "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value_schema": {
+                          "description": "custom types only: the JSON Schema an answer must match (copied from the kit when left out)",
                           "x-struct": null,
                           "x-validate": null
                         }
@@ -80927,6 +81152,30 @@
                     "maxItems": 20,
                     "minItems": 1,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ui": {
+                    "additionalProperties": false,
+                    "description": "the survey's UI Kit template and input kit (19 §9); null clears both",
+                    "nullable": true,
+                    "properties": {
+                      "kit": {
+                        "description": "survey_kit item: `uik_` id or repo path (ui/survey_kit/<name>)",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "template": {
+                        "description": "survey item: `uik_` id or repo path (ui/survey/<name>)",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -80976,6 +81225,7 @@
                         }
                       ],
                       "type": "nps",
+                      "ui": null,
                       "updated_at": "2026-11-21T10:00:00.000000Z"
                     }
                   }
@@ -155192,6 +155442,7 @@
                         }
                       ],
                       "type": "nps",
+                      "ui": null,
                       "updated_at": "2026-11-21T10:00:00.000000Z"
                     }
                   }
@@ -155318,6 +155569,7 @@
                         }
                       ],
                       "type": "nps",
+                      "ui": null,
                       "updated_at": "2026-11-21T10:00:00.000000Z"
                     }
                   }
@@ -155368,7 +155620,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a survey's name, description (null clears it), questions (replaced whole, same rules as\nsurveys.create) or archived flag (an archived survey is never served; its responses stay). The key cannot\nchange. Stored responses keep the answers and the sentiment label and score they were given.\n",
+        "description": "Changes a survey's name, description (null clears it), questions (replaced whole, same rules as\nsurveys.create, custom:<name> kit types included) or archived flag (an archived survey is never served; its\nresponses stay); ui {template, kit} picks UI Kit items (uik_ id or path) that render it (null: the environment's\nsurvey / survey_kit bindings). The key cannot change. Stored responses keep the answers and the sentiment label and score they were given.\n",
         "operationId": "surveys.update",
         "parameters": [
           {
@@ -155631,18 +155883,21 @@
                           "x-struct": null,
                           "x-validate": null
                         },
+                        "settings": {
+                          "additionalProperties": true,
+                          "description": "custom types only: the question's settings (the kit's settings_schema), at most 8 KB",
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
                         "type": {
-                          "description": "nps 0..10, csat 1..5, ces 1..7, rating 1..scale",
-                          "enum": [
-                            "nps",
-                            "csat",
-                            "ces",
-                            "rating",
-                            "single_choice",
-                            "multi_choice",
-                            "open_text"
-                          ],
+                          "description": "nps (0..10), csat (1..5), ces (1..7), rating (1..scale), single_choice, multi_choice, open_text, or custom:<name> (a survey kit's custom input type)",
                           "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value_schema": {
+                          "description": "custom types only: the JSON Schema an answer must match (copied from the kit when left out)",
                           "x-struct": null,
                           "x-validate": null
                         }
@@ -155660,6 +155915,30 @@
                     "maxItems": 20,
                     "minItems": 1,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ui": {
+                    "additionalProperties": false,
+                    "description": "the survey's UI Kit template and input kit (19 §9); null clears both",
+                    "nullable": true,
+                    "properties": {
+                      "kit": {
+                        "description": "survey_kit item: `uik_` id or repo path (ui/survey_kit/<name>)",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "template": {
+                        "description": "survey item: `uik_` id or repo path (ui/survey/<name>)",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -155704,6 +155983,41 @@
                         }
                       ],
                       "type": "nps",
+                      "ui": null,
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  },
+                  "example2": {
+                    "summary": "render it with a UI Kit template and input kit",
+                    "value": {
+                      "archived": false,
+                      "description": null,
+                      "id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "nps-q4",
+                      "name": "NPS Q4",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "questions": [
+                        {
+                          "high_label": "Very likely",
+                          "id": "nps",
+                          "low_label": "Not likely",
+                          "prompt": "How likely are you to recommend us to a friend?",
+                          "required": true,
+                          "type": "nps"
+                        },
+                        {
+                          "id": "why",
+                          "prompt": "What is the main reason for your score?",
+                          "required": false,
+                          "type": "open_text"
+                        }
+                      ],
+                      "type": "nps",
+                      "ui": {
+                        "kit": "uik_01h455vb4pex5vsknk084sn03r",
+                        "template": "uik_01h455vb4pex5vsknk084sn02q"
+                      },
                       "updated_at": "2026-11-21T10:00:00.000000Z"
                     }
                   }
@@ -155750,6 +156064,17 @@
               "project_id": "prj_01h455vb4pex5vsknk084sn02q"
             },
             "note": "rename"
+          },
+          {
+            "input": {
+              "id": "nps-q4",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "ui": {
+                "kit": "ui/survey_kit/rounded",
+                "template": "ui/survey/calm-nps"
+              }
+            },
+            "note": "render it with a UI Kit template and input kit"
           }
         ],
         "x-ket-idempotent": true,
