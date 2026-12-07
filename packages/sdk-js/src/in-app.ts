@@ -1,7 +1,8 @@
 // In-app messages (05 §11.6), the lazy `@ket/js/in-app` chunk (≤ 15 KB gz): Ket decides eligibility (audience,
 // caps, schedule) in `/f/v1/evaluate` (`include: ["messages"]`) and pushes changes on the flag stream (`message`
 // events); this chunk checks each message's trigger locally (event, screen, URL glob or flag variant, plus the
-// `where` KIR through the micro-evaluator) and renders it in a Shadow DOM host (no CSS leaks either way): banner,
+// `where` KIR through the micro-evaluator) and renders it in a Shadow DOM host (no CSS leaks either way), or in the
+// custom UI of the UI Kit bound to `in_app:<key>` / `in_app` (19 §8.5, with this renderer as its fallback): banner,
 // modal and fullscreen (focus trap, Esc, focus restored), slide-in, tooltip (anchored to `content.anchor`), and
 // kind `survey` through the shared survey renderer (`./surveys.ts`, `@ket/ui/survey`). Motion honors
 // `prefers-reduced-motion`. Kind `custom`, and any message an `onMessage` callback returns false for, is the app's
@@ -95,8 +96,12 @@ export function createInApp(api: KetPluginApi, d: InAppDeps): InApp {
     return res.json();
   };
 
+  // 19 §8.5: a custom in-app UI bound to `in_app:<key>` (else `in_app`) replaces the built-in renderer
+  const slot = (m: InAppMessage) => `in_app:${m.key}`;
   const put = (m: InAppMessage) => {
     if (typeof m?.id !== "string") return;
+    // an eligible message's custom UI may prefetch (its `idle` mode)
+    if (!eligible.has(m.id)) api.ket.ui.eligible(slot(m));
     eligible.set(m.id, m);
     known.set(m.id, m);
     if (done.has(m.id) && done.get(m.id) !== m.version) done.delete(m.id);
@@ -216,29 +221,79 @@ export function createInApp(api: KetPluginApi, d: InAppDeps): InApp {
       report("$message_shown", m.id);
       return true;
     }
-    const h = render(m, d.options, {
-      click(i, b) {
-        const a = b.action ?? {};
-        if (a.type === "dismiss") report("$message_dismissed", m.id);
-        else
-          report("$message_clicked", m.id, {
-            $button: i,
-            ...(safeUrl(a.url) ? { $url: a.url } : {}),
-          });
-        if (a.type === "event" && typeof a.event === "string")
-          api.ket.track(a.event, { $message_key: m.key });
-        if (a.type === "url" && safeUrl(a.url)) {
-          if (a.new_tab) window.open(a.url, "_blank", "noopener");
-          else location.assign(a.url);
-        }
+    const click = (i: number, b: Button) => {
+      const a = b.action ?? {};
+      if (a.type === "dismiss") report("$message_dismissed", m.id);
+      else
+        report("$message_clicked", m.id, {
+          $button: i,
+          ...(safeUrl(a.url) ? { $url: a.url } : {}),
+        });
+      if (a.type === "event" && typeof a.event === "string")
+        api.ket.track(a.event, { $message_key: m.key });
+      if (a.type === "url" && safeUrl(a.url)) {
+        if (a.new_tab) window.open(a.url, "_blank", "noopener");
+        else location.assign(a.url);
+      }
+    };
+    const builtin = () => {
+      const h = render(m, d.options, {
+        click,
+        dismiss: () => report("$message_dismissed", m.id),
+        closed: next,
+      });
+      if (h) current = { id: m.id, close: h.close };
+      return !!h;
+    };
+    const ui = api.ket.ui;
+    await ui.ready();
+    if (gone) return false;
+    if (!ui.descriptor(slot(m))) {
+      if (!builtin()) return false;
+      report("$message_shown", m.id);
+      return true;
+    }
+    // the custom UI: the same events and button actions as the built-in renderer; it is its fallback
+    let shown = false;
+    const buttons = ((m.content ?? {}) as Content).buttons ?? [];
+    const h = await ui.show(slot(m), {
+      props: {
+        message: {
+          id: m.id,
+          key: m.key,
+          kind: m.kind,
+          content: m.content ?? {},
+          ...(m.variant ? { variant: m.variant } : {}),
+        },
       },
-      dismiss: () => report("$message_dismissed", m.id),
-      closed: next,
+      actions: {
+        click(i: number) {
+          const b = buttons[i];
+          if (b) click(i, b);
+          next();
+        },
+        dismiss() {
+          report("$message_dismissed", m.id);
+          next();
+        },
+        track: (name: string, p?: Record<string, unknown>) =>
+          api.ket.track(name, { ...p, $message_key: m.key }),
+      },
+      closeOn: ["click", "dismiss", "close"],
+      fallback: () => {
+        shown = builtin();
+      },
     });
-    if (!h) return false;
-    current = { id: m.id, close: h.close };
-    report("$message_shown", m.id);
-    return true;
+    if (gone) {
+      await h.close();
+      return false;
+    }
+    if (h.custom) {
+      current = { id: m.id, close: () => void h.close() };
+      shown = true;
+    }
+    if (shown) report("$message_shown", m.id);
+    return shown;
   }
 
   const ready = refresh().catch((e) => api.log("in-app messages failed", e));
