@@ -31,7 +31,9 @@ defmodule Ket.AdSpend do
       Ket.Egress,
       Ket.Error,
       Ket.ID,
+      Ket.Insights,
       Ket.Integrations,
+      Ket.Query,
       Ket.Repo,
       Ket.Revenue,
       Ket.Scripts,
@@ -39,7 +41,22 @@ defmodule Ket.AdSpend do
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: [Files, Rows, Run, Source, Store, Jobs.Daily, Jobs.Run, Jobs.Schedule]
+    exports: [
+      CampaignMap,
+      Files,
+      Goals,
+      Mapping,
+      Report,
+      Roas,
+      Rows,
+      Run,
+      Settings,
+      Source,
+      Store,
+      Jobs.Daily,
+      Jobs.Run,
+      Jobs.Schedule
+    ]
 
   import Ecto.Query, only: [from: 2]
 
