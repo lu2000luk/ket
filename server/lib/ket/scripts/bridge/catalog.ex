@@ -110,9 +110,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "behavior.vector" => {"users:read", {:op, "behavior.vector_get"}},
     "behavior.clusters" =>
       {"policies:read", {:op, "behavior_spaces.clusters", "experiments:read"}},
-    "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},
-    "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},
-    "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},
+    "offers.active" => {"offers:read", {H, :offers_active}},
+    "offers.grant" => {"offers:write", {H, :offers_grant}},
+    "offers.revoke" => {"offers:write", {H, :offers_revoke}},
     "journeys.enroll" => {"messaging:write", {:op, "journeys.enroll", "messaging:send"}},
     "log.flush" => {nil, {H, :log_flush}},
     # utils.notify (12 §2.5): per-integration grants and the request-path refusal are the handler's

@@ -266,6 +266,37 @@ defmodule Ket.Insights do
   end
 
   @doc """
+  Attribution, campaign and landing-page reports (05 §13.2-§13.3, `Ket.Query.Attribution`, shaped by
+  `Ket.Insights.Attribution`): `kind` is `:attribution`, `:campaigns` or `:landing_pages`. Options as `web/2` plus
+  `:models` and `:group_by` (attribution) and `:model` (campaigns).
+  """
+  @spec attribution(:attribution | :campaigns | :landing_pages, map, keyword) ::
+          {:ok, map} | {:error, Error.t()}
+  def attribution(kind, query, opts) do
+    {shape, opts} = Keyword.split(opts, [:models, :group_by, :model])
+    {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
+    conn = Keyword.get(exec, :conn, :read)
+    executor = Keyword.get(exec, :executor, &Query.execute/2)
+    ctx_opts = Keyword.put_new(ctx_opts, :op, "#{kind}.report")
+
+    with {:ok, q, prep, ctx} <- Query.Attribution.prepare(query, ctx_opts),
+         compiled = Query.Attribution.compile(kind, q, prep, ctx),
+         {:ok, results} <-
+           execute_all(
+             compiled,
+             ctx,
+             &executor.(&1, conn: conn, query_id: &2),
+             cache_opts(exec, prep, ctx, conn),
+             nil
+           ) do
+      {:ok,
+       kind
+       |> Ket.Insights.Attribution.shape(q, prep, shape, Enum.zip(compiled, results))
+       |> cache_meta(results)}
+    end
+  end
+
+  @doc """
   Release adoption (02 §3.3, `Ket.Query.Web.compile_releases/2`, shaped by
   `Ket.Insights.Web.shape_releases/2`). Same options as `run/2`.
   """
