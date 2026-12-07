@@ -7010,6 +7010,38 @@
         "x-struct": "Elixir.Ket.Ops.Artifacts.List.Output",
         "x-validate": null
       },
+      "InAppEvaluateOutput": {
+        "properties": {
+          "inbox": {
+            "items": {
+              "additionalProperties": true,
+              "description": "SDK form: id, key, version, kind, priority, delayMs, trigger (where as KIR), content, variant?, survey?, surveyDef?",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "description": "SDK form: id, key, version, kind, priority, delayMs, trigger (where as KIR), content, variant?, survey?, surveyDef?",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InAppEvaluateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.InAppEvaluate.Output",
+        "x-validate": null
+      },
       "AiEvalDatasetsPreprocessOutput": {
         "properties": {
           "after": {
@@ -16695,6 +16727,36 @@
         "title": "ScriptHandlersListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptHandlers.List.Output",
+        "x-validate": null
+      },
+      "InAppInboxAddOutput": {
+        "properties": {
+          "at": {
+            "description": "unix ms",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "description": "unix ms",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InAppInboxAddOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.InAppInboxAdd.Output",
         "x-validate": null
       },
       "BehaviorVectorGetOutput": {
@@ -28442,6 +28504,29 @@
         "x-struct": "Elixir.Ket.Ops.Agent.EventsList.Output",
         "x-validate": null
       },
+      "InAppListOutput": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/InAppMessage"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InAppListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.InAppList.Output",
+        "x-validate": null
+      },
       "MCPSettings": {
         "properties": {
           "allowed_client_hosts": {
@@ -29175,6 +29260,31 @@
         "title": "AiCatalogOverrideOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.Override.Output",
+        "x-validate": null
+      },
+      "InAppInboxGetOutput": {
+        "properties": {
+          "inbox": {
+            "items": {
+              "additionalProperties": true,
+              "description": "SDK form: id, key, version, kind, priority, delayMs, trigger (where as KIR), content, variant?, survey?, surveyDef?",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InAppInboxGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.InAppInboxGet.Output",
         "x-validate": null
       },
       "ProxySettingsOutput": {
@@ -34048,6 +34158,92 @@
         "title": "MessagingChannelConnection",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Messaging.Connection",
+        "x-validate": null
+      },
+      "InAppMessage": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ends_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`iam_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "banner",
+              "modal",
+              "slide_in",
+              "tooltip",
+              "fullscreen",
+              "survey",
+              "custom"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spec": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "starts_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "live",
+              "paused",
+              "archived"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "InAppMessage",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.InAppView",
         "x-validate": null
       },
       "ReportsRunsListOutput": {
@@ -56960,6 +57156,147 @@
         ],
         "x-ket-permission": "dsr:write",
         "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/inbox": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists one user's in-app inbox as the SDK gets it: unexpired entries of messages that are not archived, newest\nfirst, each in the SDK form plus inbox (at, read). Identify the user by user_id or app_user_id.\n",
+        "operationId": "in_app.inbox_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "your id of the user",
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "description": "your id of the user",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id (or pass app_user_id)",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id (or pass app_user_id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one unread message",
+                    "value": {
+                      "inbox": [
+                        {
+                          "content": {
+                            "body": "Unlimited projects and priority support.",
+                            "buttons": [
+                              {
+                                "action": {
+                                  "type": "url",
+                                  "url": "/upgrade"
+                                },
+                                "label": "Upgrade"
+                              }
+                            ],
+                            "title": "Upgrade to Pro"
+                          },
+                          "delayMs": 2000,
+                          "id": "iam_01h455vb4pex5vsknk084sn02q",
+                          "inbox": {
+                            "at": 1772359200000,
+                            "read": false
+                          },
+                          "key": "upgrade-modal",
+                          "kind": "modal",
+                          "priority": 50,
+                          "trigger": {
+                            "event": "$pageview",
+                            "regex": {},
+                            "where": [
+                              "fn",
+                              "startsWith",
+                              [
+                                "v",
+                                "ctx.path"
+                              ],
+                              "/billing"
+                            ]
+                          },
+                          "version": 2
+                        }
+                      ],
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppInboxGetOutput"
+                }
+              }
+            },
+            "description": "Read a user's inbox"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a user's inbox",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one unread message"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -85522,6 +85859,134 @@
         ],
         "x-ket-long-running": true,
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/in_app/{key}/archive": {
+      "post": {
+        "callbacks": {},
+        "description": "Archives an in-app message for good: it is no longer served, leaves users' inboxes and cannot change or go live\nagain (create a new message instead). Its key stays taken; its events and counters are kept.\n",
+        "operationId": "in_app.archive",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "key or `iam_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "key or `iam_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "retire the campaign",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "iam_01h455vb4pex5vsknk084sn02q",
+                      "key": "upgrade-modal",
+                      "kind": "modal",
+                      "spec": {
+                        "audience": "user.props.plan == 'free'",
+                        "content": {
+                          "body": "Unlimited projects and priority support.",
+                          "buttons": [
+                            {
+                              "action": {
+                                "type": "url",
+                                "url": "/upgrade"
+                              },
+                              "label": "Upgrade"
+                            }
+                          ],
+                          "title": "Upgrade to Pro"
+                        },
+                        "delay_ms": 2000,
+                        "frequency": {
+                          "dismiss_forever": true,
+                          "max_impressions": 3,
+                          "per_ms": 604800000
+                        },
+                        "priority": 50,
+                        "trigger": {
+                          "event": "$pageview",
+                          "where": "ctx.path.startsWith('/billing')"
+                        }
+                      },
+                      "starts_at": null,
+                      "status": "archived",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "version": 4
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppMessage"
+                }
+              }
+            },
+            "description": "Archive an in-app message"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Archive an in-app message",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "upgrade-modal"
+            },
+            "note": "retire the campaign"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -115250,6 +115715,137 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/in_app/{key}/inbox": {
+      "post": {
+        "callbacks": {},
+        "description": "Puts an in-app message (not archived) at the top of one user's inbox, unread, for ttl_ms (default 30 days).\nThe SDK's inbox() lists it and open streams are told; it does not depend on the message's trigger, audience or\ncaps. One entry per message (a repeat moves it to the top), at most 20 (the oldest drop). Identify the user by\nuser_id or app_user_id. It reaches an end user, so an agent always asks a human to confirm.\n",
+        "operationId": "in_app.inbox_add",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "message key or `iam_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "message key or `iam_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_user_id": {
+                    "description": "your id of the user",
+                    "maxLength": 255,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttl_ms": {
+                    "description": "how long it stays (default 30 days)",
+                    "maximum": 31622400000,
+                    "minimum": 60000,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id (or pass app_user_id)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.InAppInboxAdd.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "drop the offer into one user's inbox",
+                    "value": {
+                      "at": 1772359200000,
+                      "expires_at": 1774951200000,
+                      "key": "upgrade-modal",
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppInboxAddOutput"
+                }
+              }
+            },
+            "description": "Put a message in a user's inbox"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Put a message in a user's inbox",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "upgrade-modal"
+            },
+            "note": "drop the offer into one user's inbox"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/audit/verify": {
       "get": {
         "callbacks": {},
@@ -118648,6 +119244,151 @@
           }
         ],
         "x-ket-permission": "experiments:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/in_app/evaluate": {
+      "post": {
+        "callbacks": {},
+        "description": "Evaluates the environment's live in-app messages for a flag context as POST /f/v1/evaluate with include\nmessages and inbox does for SDKs, without recording anything: window, frequency caps from the user's\nimpressions, consent and the env's in_app caps for marketing messages, audience, the placed survey's own rules\nand the variants flag. Returns the messages in the SDK form (highest priority first; the SDK still checks each\ntrigger) and the user's inbox. The context is trusted (profile props, cohorts and User Store are filled).\n",
+        "operationId": "in_app.evaluate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "context": {
+                    "additionalProperties": true,
+                    "description": "the flag evaluation context, e.g. {\"user\": {\"appId\": \"u_1\", \"props\": {\"plan\": \"free\"}}}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "context"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.InAppEvaluate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a free user gets the upgrade modal on billing pages",
+                    "value": {
+                      "inbox": [],
+                      "messages": [
+                        {
+                          "content": {
+                            "body": "Unlimited projects and priority support.",
+                            "buttons": [
+                              {
+                                "action": {
+                                  "type": "url",
+                                  "url": "/upgrade"
+                                },
+                                "label": "Upgrade"
+                              }
+                            ],
+                            "title": "Upgrade to Pro"
+                          },
+                          "delayMs": 2000,
+                          "id": "iam_01h455vb4pex5vsknk084sn02q",
+                          "key": "upgrade-modal",
+                          "kind": "modal",
+                          "priority": 50,
+                          "trigger": {
+                            "event": "$pageview",
+                            "regex": {},
+                            "where": [
+                              "fn",
+                              "startsWith",
+                              [
+                                "v",
+                                "ctx.path"
+                              ],
+                              "/billing"
+                            ]
+                          },
+                          "version": 2
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppEvaluateOutput"
+                }
+              }
+            },
+            "description": "Preview a user's in-app messages"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a user's in-app messages",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "context": {
+                "user": {
+                  "appId": "u_1",
+                  "props": {
+                    "plan": "free"
+                  }
+                }
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a free user gets the upgrade modal on billing pages"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -130262,6 +131003,390 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/in_app": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's in-app messages by key with their kind, status (draft, live, paused, archived), spec,\nwindow and version. Filters: status, kind. limit per page (default 50; pass next as after).\n",
+        "operationId": "in_app.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "banner",
+                "modal",
+                "slide_in",
+                "tooltip",
+                "fullscreen",
+                "survey",
+                "custom"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "draft",
+                "live",
+                "paused",
+                "archived"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "what is live now",
+                    "value": {
+                      "messages": [
+                        {
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "ends_at": null,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "iam_01h455vb4pex5vsknk084sn02q",
+                          "key": "upgrade-modal",
+                          "kind": "modal",
+                          "spec": {
+                            "audience": "user.props.plan == 'free'",
+                            "content": {
+                              "body": "Unlimited projects and priority support.",
+                              "buttons": [
+                                {
+                                  "action": {
+                                    "type": "url",
+                                    "url": "/upgrade"
+                                  },
+                                  "label": "Upgrade"
+                                }
+                              ],
+                              "title": "Upgrade to Pro"
+                            },
+                            "delay_ms": 2000,
+                            "frequency": {
+                              "dismiss_forever": true,
+                              "max_impressions": 3,
+                              "per_ms": 604800000
+                            },
+                            "priority": 50,
+                            "trigger": {
+                              "event": "$pageview",
+                              "where": "ctx.path.startsWith('/billing')"
+                            }
+                          },
+                          "starts_at": null,
+                          "status": "live",
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "version": 2
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppListOutput"
+                }
+              }
+            },
+            "description": "List in-app messages"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List in-app messages",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "status": "live"
+            },
+            "note": "what is live now"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "messages"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a draft in-app message of the environment; in_app.publish makes it live. kind: banner, modal, slide_in,\ntooltip, fullscreen (Ket's renderer), survey (places a survey: spec.survey, its targeting and cooldown still\napply) or custom (content is your JSON for your own renderer). spec: trigger (one of {event, where?},\n{screen, where?}, {url: \"/path*\", where?}, {flag, variant}, {manual: true}; where is KEX over ctx, device and app\nonly, run by the SDK), audience (KEX run by Ket: cohorts, props), content (title, body, image, buttons with\naction url|dismiss|event, theme, position, anchor for tooltips), frequency (max_impressions, per_ms,\nmin_gap_ms, dismiss_forever), priority 0..100, delay_ms, category marketing|transactional, variants_flag with\nvariants (content overrides per flag variant). starts_at/ends_at bound when it may show.\n",
+        "operationId": "in_app.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ends_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "banner",
+                      "modal",
+                      "slide_in",
+                      "tooltip",
+                      "fullscreen",
+                      "survey",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "spec": {
+                    "additionalProperties": true,
+                    "description": "05 §11.6 spec",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "starts_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "kind",
+                  "spec"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.InAppCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an upgrade modal for free users on billing pages",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "iam_01h455vb4pex5vsknk084sn02q",
+                      "key": "upgrade-modal",
+                      "kind": "modal",
+                      "spec": {
+                        "audience": "user.props.plan == 'free'",
+                        "content": {
+                          "body": "Unlimited projects and priority support.",
+                          "buttons": [
+                            {
+                              "action": {
+                                "type": "url",
+                                "url": "/upgrade"
+                              },
+                              "label": "Upgrade"
+                            }
+                          ],
+                          "title": "Upgrade to Pro"
+                        },
+                        "delay_ms": 2000,
+                        "frequency": {
+                          "dismiss_forever": true,
+                          "max_impressions": 3,
+                          "per_ms": 604800000
+                        },
+                        "priority": 50,
+                        "trigger": {
+                          "event": "$pageview",
+                          "where": "ctx.path.startsWith('/billing')"
+                        }
+                      },
+                      "starts_at": null,
+                      "status": "draft",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "version": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppMessage"
+                }
+              }
+            },
+            "description": "Create an in-app message"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an in-app message",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "upgrade-modal",
+              "kind": "modal",
+              "spec": {
+                "audience": "user.props.plan == 'free'",
+                "content": {
+                  "body": "Unlimited projects and priority support.",
+                  "buttons": [
+                    {
+                      "action": {
+                        "type": "url",
+                        "url": "/upgrade"
+                      },
+                      "label": "Upgrade"
+                    }
+                  ],
+                  "title": "Upgrade to Pro"
+                },
+                "delay_ms": 2000,
+                "frequency": {
+                  "dismiss_forever": true,
+                  "max_impressions": 3,
+                  "per_ms": 604800000
+                },
+                "priority": 50,
+                "trigger": {
+                  "event": "$pageview",
+                  "where": "ctx.path.startsWith('/billing')"
+                }
+              }
+            },
+            "note": "an upgrade modal for free users on billing pages"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/jobs/{id}": {
       "get": {
         "callbacks": {},
@@ -131070,6 +132195,134 @@
         ],
         "x-ket-permission": "analytics:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/in_app/{key}/pause": {
+      "post": {
+        "callbacks": {},
+        "description": "Pauses a live in-app message: SDKs stop getting it (open streams are told at once); impressions, caps and inbox\nentries are kept. in_app.publish resumes it.\n",
+        "operationId": "in_app.pause",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "key or `iam_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "key or `iam_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop showing it for now",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "iam_01h455vb4pex5vsknk084sn02q",
+                      "key": "upgrade-modal",
+                      "kind": "modal",
+                      "spec": {
+                        "audience": "user.props.plan == 'free'",
+                        "content": {
+                          "body": "Unlimited projects and priority support.",
+                          "buttons": [
+                            {
+                              "action": {
+                                "type": "url",
+                                "url": "/upgrade"
+                              },
+                              "label": "Upgrade"
+                            }
+                          ],
+                          "title": "Upgrade to Pro"
+                        },
+                        "delay_ms": 2000,
+                        "frequency": {
+                          "dismiss_forever": true,
+                          "max_impressions": 3,
+                          "per_ms": 604800000
+                        },
+                        "priority": 50,
+                        "trigger": {
+                          "event": "$pageview",
+                          "where": "ctx.path.startsWith('/billing')"
+                        }
+                      },
+                      "starts_at": null,
+                      "status": "paused",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "version": 3
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppMessage"
+                }
+              }
+            },
+            "description": "Pause an in-app message"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause an in-app message",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "upgrade-modal"
+            },
+            "note": "stop showing it for now"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -145126,6 +146379,307 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/in_app/{key}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one in-app message (by key or iam_ id) with its spec, status, window and version.",
+        "operationId": "in_app.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "key or `iam_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "key or `iam_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one message",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "iam_01h455vb4pex5vsknk084sn02q",
+                      "key": "upgrade-modal",
+                      "kind": "modal",
+                      "spec": {
+                        "audience": "user.props.plan == 'free'",
+                        "content": {
+                          "body": "Unlimited projects and priority support.",
+                          "buttons": [
+                            {
+                              "action": {
+                                "type": "url",
+                                "url": "/upgrade"
+                              },
+                              "label": "Upgrade"
+                            }
+                          ],
+                          "title": "Upgrade to Pro"
+                        },
+                        "delay_ms": 2000,
+                        "frequency": {
+                          "dismiss_forever": true,
+                          "max_impressions": 3,
+                          "per_ms": 604800000
+                        },
+                        "priority": 50,
+                        "trigger": {
+                          "event": "$pageview",
+                          "where": "ctx.path.startsWith('/billing')"
+                        }
+                      },
+                      "starts_at": null,
+                      "status": "draft",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "version": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppMessage"
+                }
+              }
+            },
+            "description": "Read an in-app message"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an in-app message",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "upgrade-modal"
+            },
+            "note": "one message"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an in-app message's kind, spec (replaced whole, validated as in in_app.create), starts_at or ends_at\n(null clears); omitted fields are kept and version goes up by one. A live message changes for users at once\n(their open SDK streams are told). Archived messages cannot change.\n",
+        "operationId": "in_app.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "key or `iam_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "key or `iam_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ends_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "banner",
+                      "modal",
+                      "slide_in",
+                      "tooltip",
+                      "fullscreen",
+                      "survey",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "spec": {
+                    "additionalProperties": true,
+                    "description": "the whole new spec",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "starts_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.InAppUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "end the campaign on April 1",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "ends_at": "2026-04-01T00:00:00.000000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "iam_01h455vb4pex5vsknk084sn02q",
+                      "key": "upgrade-modal",
+                      "kind": "modal",
+                      "spec": {
+                        "audience": "user.props.plan == 'free'",
+                        "content": {
+                          "body": "Unlimited projects and priority support.",
+                          "buttons": [
+                            {
+                              "action": {
+                                "type": "url",
+                                "url": "/upgrade"
+                              },
+                              "label": "Upgrade"
+                            }
+                          ],
+                          "title": "Upgrade to Pro"
+                        },
+                        "delay_ms": 2000,
+                        "frequency": {
+                          "dismiss_forever": true,
+                          "max_impressions": 3,
+                          "per_ms": 604800000
+                        },
+                        "priority": 50,
+                        "trigger": {
+                          "event": "$pageview",
+                          "where": "ctx.path.startsWith('/billing')"
+                        }
+                      },
+                      "starts_at": null,
+                      "status": "draft",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "version": 2
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppMessage"
+                }
+              }
+            },
+            "description": "Change an in-app message"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an in-app message",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "ends_at": "2026-04-01T00:00:00Z",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "upgrade-modal"
+            },
+            "note": "end the campaign on April 1"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks": {
       "get": {
         "callbacks": {},
@@ -145983,6 +147537,134 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "destructive",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/in_app/{key}/publish": {
+      "post": {
+        "callbacks": {},
+        "description": "Makes a draft or paused in-app message live: from now on SDKs asking /f/v1/evaluate for messages (and open\nstreams) get it for users matching its audience and caps, and show it at its trigger. It reaches end users, so\nan agent always asks a human to confirm. Publishing a live message changes nothing.\n",
+        "operationId": "in_app.publish",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "key or `iam_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "key or `iam_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "go live",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "iam_01h455vb4pex5vsknk084sn02q",
+                      "key": "upgrade-modal",
+                      "kind": "modal",
+                      "spec": {
+                        "audience": "user.props.plan == 'free'",
+                        "content": {
+                          "body": "Unlimited projects and priority support.",
+                          "buttons": [
+                            {
+                              "action": {
+                                "type": "url",
+                                "url": "/upgrade"
+                              },
+                              "label": "Upgrade"
+                            }
+                          ],
+                          "title": "Upgrade to Pro"
+                        },
+                        "delay_ms": 2000,
+                        "frequency": {
+                          "dismiss_forever": true,
+                          "max_impressions": 3,
+                          "per_ms": 604800000
+                        },
+                        "priority": 50,
+                        "trigger": {
+                          "event": "$pageview",
+                          "where": "ctx.path.startsWith('/billing')"
+                        }
+                      },
+                      "starts_at": null,
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "version": 2
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InAppMessage"
+                }
+              }
+            },
+            "description": "Make an in-app message live"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Make an in-app message live",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "upgrade-modal"
+            },
+            "note": "go live"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/resolve": {

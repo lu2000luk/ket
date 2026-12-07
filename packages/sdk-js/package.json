@@ -14,6 +14,10 @@
       "types": "./dist/ai.d.ts",
       "default": "./dist/ai.js"
     },
+    "./in-app": {
+      "types": "./dist/in-app.d.ts",
+      "default": "./dist/in-app.js"
+    },
     "./feedback": {
       "types": "./dist/feedback-widget.d.ts",
       "default": "./dist/feedback-widget.js"

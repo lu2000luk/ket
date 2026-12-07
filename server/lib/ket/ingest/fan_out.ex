@@ -6,7 +6,8 @@ defmodule Ket.Ingest.FanOut do
       with a deadline). Return `nil`, or the `%{ok:, timed_out:, failed:}` map the response reports as `hooks`.
     * `after_ack/2` runs in the request process after the response is sent: background hooks (of events without
       a sync hook; the others went with `sync/2`),
-      `Ket.Shard.record_activity/2`, the tail, and identity processing (`Ket.Users.Identity.process/3`; each
+      `Ket.Shard.record_activity/2`, the tail, the configured `observers` (modules with `observe(ctx, events)`,
+      e.g. `Ket.Messaging.InApp` for `$message_*` events, 05 §11.6), and identity processing (`Ket.Users.Identity.process/3`; each
       `:conflict` result counts the ingestion warning `identify_conflict` on its event name). The batchers are not
       fed from here: the WAL log notifies them after each fsync (`{:wal_committed, from, to}`, `Ket.Ingest.Batcher`).
 
@@ -40,6 +41,7 @@ defmodule Ket.Ingest.FanOut do
 
     if hooks = event_hooks(), do: hooks.background(ctx, rows)
     if journeys = config()[:journeys], do: journeys.handle(ctx, rows)
+    for o <- observers(), do: o.observe(ctx, events)
     Tail.publish(ctx.env_id, rows)
   end
 
@@ -47,6 +49,9 @@ defmodule Ket.Ingest.FanOut do
   # (03 §6.3, 05 §11.2): configured, since those contexts depend on ingest (they append events), not the other way round
   defp event_hooks, do: config()[:event_hooks]
   defp config, do: Application.get_env(:ket, __MODULE__, [])
+
+  # `observers: [Ket.Messaging.InApp]`: configured for the same reason (those contexts depend on ingest)
+  defp observers, do: Application.get_env(:ket, __MODULE__, [])[:observers] || []
 
   defp plain({ev, %{}}), do: ev
   defp plain(ev), do: ev

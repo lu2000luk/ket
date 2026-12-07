@@ -14,9 +14,10 @@ defmodule Ket.UserKV do
 
   Write options: `ttl_ms:` (set/cas/incr; `incr` keeps the expiry when omitted), `idem:` (a retry with the same id
   never applies twice; the owner remembers the last 64 per user, 02 §9.5), `durable: true`, `timeout:`.
-  A successful write of a `$flags.`, `$offer.` or `$policy.` key broadcasts `{:uflag_changed, env_id, user_id}` on
-  `flag_topic/2` (`uflag:<env_id>:<usr_id>`, 05 §8), which open client flag streams of that user follow; a TTL
-  expiry broadcasts nothing (the evaluator checks `expiresAt` itself).
+  A successful write of a `$flags.`, `$offer.`, `$policy.`, `$iam.` or `$inbox` key broadcasts
+  `{:uflag_changed, env_id, user_id}` on `flag_topic/2` (`uflag:<env_id>:<usr_id>`, 05 §8), which open client flag
+  streams of that user follow (in-app eligibility, 05 §11.6); a TTL expiry broadcasts nothing (the evaluator checks
+  `expiresAt` itself).
 
   Not done yet: the 24 h age limit of idem keys.
   """
@@ -36,7 +37,7 @@ defmodule Ket.UserKV do
   @update_tries 5
   @write_opts [:idem, :durable, :timeout]
   # 05 §8: writes of these namespaces reach the user's open flag streams
-  @notify ["$flags.", "$offer.", "$policy."]
+  @notify ["$flags.", "$offer.", "$policy.", "$iam.", "$inbox"]
 
   @type entry :: %{
           key: String.t(),
