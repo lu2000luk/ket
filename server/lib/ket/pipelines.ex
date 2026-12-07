@@ -879,6 +879,8 @@ defmodule Ket.Pipelines do
     do: invalid("a dashboard file is #{Enum.join(@dashboard_formats, ", ")}")
 
   defp adhoc_format("report_file", f) when f in @report_formats, do: :ok
+  defp adhoc_format("broadcast_file", f) when f in [:csv, :xlsx], do: :ok
+  defp adhoc_format("broadcast_file", _f), do: invalid("a broadcast stats file is csv or xlsx")
 
   defp adhoc_format("report_file", _f),
     do: invalid("a report file is #{Enum.join(@report_formats, ", ")}")

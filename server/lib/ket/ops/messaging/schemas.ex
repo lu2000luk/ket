@@ -204,7 +204,7 @@ defmodule Ket.Ops.Messaging.Delivery do
   alias OpenApiSpex.Schema
 
   @fields ~w(id env_id user_id channel connection_id provider category topic template_id template_version journey_id
-             journey_version node_id source status reason provider_message_id attempts sent_at)a
+             journey_version node_id run_id variant source status reason provider_message_id attempts sent_at)a
 
   OpenApiSpex.schema(%{
     title: "MessagingDelivery",
@@ -223,6 +223,16 @@ defmodule Ket.Ops.Messaging.Delivery do
       journey_id: %Schema{type: :string, nullable: true},
       journey_version: %Schema{type: :integer, nullable: true},
       node_id: %Schema{type: :string, nullable: true},
+      run_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "`bcr_`: the broadcast run that sent it"
+      },
+      variant: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the broadcast variant it carried"
+      },
       source: %Schema{
         type: :string,
         description: "api, script, agent, journey, broadcast or test"
@@ -281,6 +291,8 @@ defmodule Ket.Ops.Messaging.Delivery do
           journey_id: nil,
           journey_version: nil,
           node_id: nil,
+          run_id: nil,
+          variant: nil,
           source: "journey",
           status: "delivered",
           reason: nil,
