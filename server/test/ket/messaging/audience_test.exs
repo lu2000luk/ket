@@ -11,6 +11,7 @@ defmodule Ket.Messaging.AudienceTest do
   alias Ket.{Cohorts, Ops, Storage}
   alias Ket.Messaging.{Audience, AudienceList, AudienceLists, Journeys}
   alias Ket.Messaging.Broadcasts.Estimate
+  alias Ket.Ops.Messaging.EnrollmentView
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, ProjectGrant}
   alias Ket.Test.ConnectorsFixture
@@ -265,6 +266,91 @@ defmodule Ket.Messaging.AudienceTest do
 
     {:ok, page} = Ops.run("audience_lists.members", c.admin, %{env_id: c.env, id: l.id})
     assert Ket.ID.derive_user(c.env, :anonymous, anon) in Enum.map(page.members, & &1.user_id)
+  end
+
+  test "a profile whose events ingest rejected is not created and stays unmatched", c do
+    me = self()
+
+    emit = fn _env, events ->
+      send(me, {:emitted, events})
+      # rejects the $set of the second created profile
+      {:ok, %{rejected: [%{index: 3, code: "invalid_event"}]}}
+    end
+
+    Application.put_env(:ket, AudienceLists, c.cfg ++ [emit: emit])
+
+    l =
+      list!(c, "Email,First name
+new1@example.com,A
+new2@example.com,B
+", %{
+        unmatched_policy: "create_profiles",
+        consent_basis: "attested"
+      })
+
+    assert Map.take(l.import, ~w(matched unmatched created members)) ==
+             %{"matched" => 0, "unmatched" => 1, "created" => 1, "members" => 1}
+
+    assert_received {:emitted, [first | _]}
+    {:ok, page} = Ops.run("audience_lists.members", c.admin, %{env_id: c.env, id: l.id})
+
+    assert Enum.map(page.members, & &1.user_id) ==
+             [Ket.ID.derive_user(c.env, :anonymous, first["anonymous_id"])]
+  end
+
+  test "enrollment views mask the list columns in vars without pii:read" do
+    e =
+      Map.new(
+        ~w(id journey_id version user_id app_user_id node step_seq state waiting_for next_at goal_reached_at test
+           trace inserted_at updated_at)a,
+        &{&1, nil}
+      )
+      |> Map.put(:vars, %{"$broadcast_run" => 1, "$list" => %{"Name" => "Ada"}})
+
+    assert EnrollmentView.render(e).vars["$list"] == %{"Name" => "Ada"}
+
+    assert EnrollmentView.render(e, true).vars ==
+             %{"$broadcast_run" => 1, "$list" => %{"Name" => "[pii]"}}
+  end
+
+  test "previewing a URL list masks its rows without pii:read", c do
+    Application.put_env(
+      :ket,
+      AudienceLists,
+      c.cfg ++ [fetch: fn _url -> {:ok, "Email,Name
+ada@example.com,Ada
+"} end]
+    )
+
+    {:ok, l} =
+      Ops.run("audience_lists.create", c.admin, %{
+        env_id: c.env,
+        name: "U",
+        source: "url",
+        url: "https://lists.example.com/l.csv",
+        refresh_s: 3600,
+        id_column: "Email",
+        id_kind: "email"
+      })
+
+    dev = Repo.insert!(%Member{email: "d@b.c"})
+    Repo.insert!(%ProjectGrant{project_id: c.project, member_id: dev.id, role: "developer"})
+    dev = %Ket.Actor{kind: :member, id: dev.id, org_id: c.org}
+
+    assert {:ok, %{rows: [["ada@example.com", "Ada"]]}} =
+             Ops.run("audience_lists.preview", c.admin, %{env_id: c.env, id: l.id})
+
+    assert {:ok, %{rows: [["[pii]", "[pii]"]]}} =
+             Ops.run("audience_lists.preview", dev, %{env_id: c.env, id: l.id})
+
+    # a file the caller sends is its own data
+    assert {:ok, %{rows: [["ada@example.com", "Ada"]]}} =
+             Ops.run("audience_lists.preview", dev, %{
+               env_id: c.env,
+               content: "Email,Name
+ada@example.com,Ada
+"
+             })
   end
 
   test "union, intersection, exclusion, cohorts and the MD5 sample give the same recipients on every backend",

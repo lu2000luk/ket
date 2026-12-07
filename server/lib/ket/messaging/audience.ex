@@ -34,6 +34,8 @@ defmodule Ket.Messaging.Audience do
   @max_rules 20
   @max_audience 10_000_000
   @page 1_000
+  # a broadcast plan job's 50 chunks of 1000, read with one audience query
+  @max_page 50_000
 
   @doc "The most recipients one run may have."
   def max_audience, do: @max_audience
@@ -296,12 +298,12 @@ defmodule Ket.Messaging.Audience do
 
   @doc """
   One page of members (`usr_` ids ascending by canonical id) after the `usr_` id `after`: `{:ok, %{members, next}}`.
-  `opts`: `:limit` (1..#{@page}, default #{@page}) plus the analytics options.
+  `opts`: `:limit` (1..#{@max_page}, default #{@page}) plus the analytics options.
   """
   @spec page(String.t(), map(), String.t() | nil, keyword()) ::
           {:ok, %{members: [String.t()], next: String.t() | nil}} | {:error, Error.t()}
   def page(env_id, a, after_id, opts \\ []) do
-    n = opts |> Keyword.get(:limit, @page) |> max(1) |> min(@page)
+    n = opts |> Keyword.get(:limit, @page) |> max(1) |> min(@max_page)
     d = Ket.Analytics.dialect()
 
     with {:ok, st} <- st(env_id, opts),
