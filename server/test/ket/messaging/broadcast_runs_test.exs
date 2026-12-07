@@ -405,6 +405,26 @@ defmodule Ket.Messaging.BroadcastRunsTest do
 
     {:ok, got} = Ops.run("broadcasts.get", c.admin, %{env_id: c.env, id: "promo"})
     assert got.run["state"] == "completed" and got.run["winner"] == "b"
+
+    # #420: the run's webhook events, in order, each with the run as broadcasts.runs shows it
+    events =
+      Repo.all(
+        from(x in Oban.Job,
+          where: x.worker == "Ket.Webhooks.Dispatch",
+          order_by: x.id,
+          select: x.args
+        )
+      )
+
+    assert Enum.map(events, & &1["type"]) ==
+             ~w(broadcast.run_planned broadcast.run_started broadcast.winner_selected broadcast.run_completed)
+
+    assert Enum.all?(
+             events,
+             &(&1["object"]["run"]["id"] == r.id and &1["object"]["key"] == "promo")
+           )
+
+    assert Enum.at(events, 2)["object"]["run"]["winner"] == "b"
   end
 
   test "split: pause before the first page, resume where it stopped; a stale page job does nothing",

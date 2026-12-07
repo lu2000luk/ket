@@ -58,6 +58,11 @@ endpoints.
 | `ai.budget.threshold` | yes | An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the current window; once per budget, measured id (the env, a key, a user or an alias), window and threshold. |
 | `approval.decided` | yes | An approval request was decided: `applied` (approved and run), `failed` (approved but the change no longer applies), `rejected` (or withdrawn by its requester) or `expired`. |
 | `approval.requested` | yes | A change in a protected environment waits for a second member (`require_approval`): `op` and `subject` say what, `url` where to decide it (approval_requests.approve / reject). |
+| `broadcast.run_completed` | yes | A broadcast run has every recipient's send queued (22 §7.2), or planned no recipients (`run.status` empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them. |
+| `broadcast.run_failed` | yes | A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients already sent keep their deliveries. |
+| `broadcast.run_planned` | yes | A broadcast run's recipient snapshot is written (22 §7.1): `run.counts` has the recipients per phase (holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients). |
+| `broadcast.run_started` | yes | A broadcast run sends its first page of recipients (22 §7.2); `run.status` is sending. |
+| `broadcast.winner_selected` | yes | A test_then_winner run has its winner (22 §5.2): `run.winner`, `run.winner_reason` (auto, fallback or manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The remainder is sent next. |
 | `computed.updated` | yes | A computed value of a webhook-enabled key was set, deleted or expired early; at most one per (environment, key, subject) and second, carrying the latest version. `value` is left out above 16 KiB. |
 | `connector.failing` | yes | An app-DB connector failed 5 times in a row on a node and its circuit opened; `error` is the last connection error. Scripts and connectors.query get `unavailable` for 30 s, then one call retries. |
 | `connector.recovered` | yes | A failing app-DB connector answered again and its circuit closed. |
@@ -223,6 +228,229 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "status": "ok",
   "verify_level": "deep",
   "verify_status": "failed"
+}
+```
+
+### `broadcast.run_completed`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": "2026-12-10T13:10:00.000000Z",
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "completed",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": "b",
+    "winner_reason": "auto"
+  }
+}
+```
+
+### `broadcast.run_failed`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": "recipients could not be written (timeout)",
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "failed",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": null,
+    "winner_reason": null
+  }
+}
+```
+
+### `broadcast.run_planned`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "scheduled",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": null,
+    "winner_reason": null
+  }
+}
+```
+
+### `broadcast.run_started`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "sending",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": null,
+    "winner_reason": null
+  }
+}
+```
+
+### `broadcast.winner_selected`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": {
+      "metric": "click_rate",
+      "reason": "b is best with probability 0.98",
+      "variants": {
+        "a": {
+          "prob_best": 0.02,
+          "rate": 0.031
+        },
+        "b": {
+          "prob_best": 0.98,
+          "rate": 0.044
+        }
+      }
+    },
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "sending",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": "b",
+    "winner_reason": "auto"
+  }
 }
 ```
 
