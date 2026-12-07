@@ -84,7 +84,7 @@ defmodule Ket.Webhooks do
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
                   dsr.export_ready ad_spend.sync_failed ad_spend.source_degraded
-                  ad_spend.api_version_sunsetting)
+                  ad_spend.api_version_sunsetting message.sent crm_sync.failing crm_sync.recovered)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
@@ -414,6 +414,35 @@ defmodule Ket.Webhooks do
         error: nil
       }
     },
+    "crm_sync.failing" => %{
+      description:
+        "A CRM sync (audiences.create_sync) had 3 runs in a row whose writes all failed, or that failed as a " <>
+          "whole (credentials, schema setup, cohort); `error` is the last failure. It keeps running on its schedule.",
+      example: %{
+        sync_id: "asy_01h455vb4pex5vsknk084sn02q",
+        destination_id: "sdn_01h455vb4pex5vsknk084sn02q",
+        destination: "HubSpot",
+        kind: "hubspot",
+        cohort_id: "coh_01h455vb4pex5vsknk084sn02q",
+        status: "failing",
+        failures: 3,
+        error: "http 401: Authentication credentials not found"
+      }
+    },
+    "crm_sync.recovered" => %{
+      description:
+        "A failing CRM sync wrote records again (or was resumed and ran without failures).",
+      example: %{
+        sync_id: "asy_01h455vb4pex5vsknk084sn02q",
+        destination_id: "sdn_01h455vb4pex5vsknk084sn02q",
+        destination: "HubSpot",
+        kind: "hubspot",
+        cohort_id: "coh_01h455vb4pex5vsknk084sn02q",
+        status: "active",
+        failures: 0,
+        error: nil
+      }
+    },
     "dsr.export_ready" => %{
       description:
         "An access request's export is ready: `download_url` is a link to the zip valid until " <>
@@ -441,6 +470,22 @@ defmodule Ket.Webhooks do
             download_expires_at: "2026-11-28T10:00:00.000000Z"
           }
         )
+    },
+    "message.sent" => %{
+      description:
+        "A message to a user through a `webhook` channel connection (channels.connect): the rendered " <>
+          "content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like " <>
+          "payloads. Only the endpoint the connection names receives it, subscribed or not.",
+      example: %{
+        delivery_id: "dlv_01h455vb4pex5vsknk084sn02q",
+        user_id: "usr_01h455vb4pex5vsknk084sn02q",
+        channel: "webhook",
+        category: "marketing",
+        topic: "product_updates",
+        subject: "New in March",
+        text: "Three things shipped this month.",
+        vars: %{"plan" => "pro"}
+      }
     },
     "feedback.created" => %{
       description:

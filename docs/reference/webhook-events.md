@@ -61,6 +61,8 @@ endpoints.
 | `computed.updated` | yes | A computed value of a webhook-enabled key was set, deleted or expired early; at most one per (environment, key, subject) and second, carrying the latest version. `value` is left out above 16 KiB. |
 | `connector.failing` | yes | An app-DB connector failed 5 times in a row on a node and its circuit opened; `error` is the last connection error. Scripts and connectors.query get `unavailable` for 30 s, then one call retries. |
 | `connector.recovered` | yes | A failing app-DB connector answered again and its circuit closed. |
+| `crm_sync.failing` | yes | A CRM sync (audiences.create_sync) had 3 runs in a row whose writes all failed, or that failed as a whole (credentials, schema setup, cohort); `error` is the last failure. It keeps running on its schedule. |
+| `crm_sync.recovered` | yes | A failing CRM sync wrote records again (or was resumed and ran without failures). |
 | `dsr.completed` | yes | A data subject request finished: erasure physically applied, export built, objection or restriction in force, or rectification applied. Propagate it to your own copies of the person's data. |
 | `dsr.export_ready` | yes | An access request's export is ready: `download_url` is a link to the zip valid until `download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person. |
 | `dsr.failed` | yes | A data subject request failed: `error` says which stores could not be erased or why the subject could not be resolved. dsr.get shows the per-store tasks. |
@@ -82,6 +84,7 @@ endpoints.
 | `flags.rules_changed` | yes | The flag rules of an environment changed (at most one per environment and second, carrying the newest rules): `payload` is the SDK rule payload `GET /f/v1/rules` serves, `etag` its ETag, so an edge deployment can store it in its KV (`@ket/js/edge` handleRulesWebhook). Above 256 KiB `payload` is null and `payload_omitted` true: fetch /f/v1/rules. |
 | `git_remote.failing` | yes | A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying. |
 | `git_remote.recovered` | yes | A failing linked git remote synced again. |
+| `message.sent` | yes | A message to a user through a `webhook` channel connection (channels.connect): the rendered content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like payloads. Only the endpoint the connection names receives it, subscribed or not. |
 | `policy.halted` | yes | A behavior policy halted: its guardrails found harm in the policy arm of its experiment (`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it (`manual`). Every user of its flags' policy rules gets the fallback until policies.resume. |
 | `script.canary_promoted` | yes | The canary monitor promoted a healthy canary at its last step: it is now the stable deployment. |
 | `script.canary_rolled_back` | yes | The canary monitor rolled a script's canary back: its error rate or p99 crossed the policy limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary without an active stable leaves the script unserved. |
@@ -264,6 +267,36 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "kind": "postgres",
   "name": "main",
   "status": "ok"
+}
+```
+
+### `crm_sync.failing`
+
+```json
+{
+  "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+  "destination": "HubSpot",
+  "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+  "error": "http 401: Authentication credentials not found",
+  "failures": 3,
+  "kind": "hubspot",
+  "status": "failing",
+  "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
+}
+```
+
+### `crm_sync.recovered`
+
+```json
+{
+  "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+  "destination": "HubSpot",
+  "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+  "error": null,
+  "failures": 0,
+  "kind": "hubspot",
+  "status": "active",
+  "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
 }
 ```
 
@@ -735,6 +768,23 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "name": "Ada",
   "project_id": null,
   "role": "developer"
+}
+```
+
+### `message.sent`
+
+```json
+{
+  "category": "marketing",
+  "channel": "webhook",
+  "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+  "subject": "New in March",
+  "text": "Three things shipped this month.",
+  "topic": "product_updates",
+  "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+  "vars": {
+    "plan": "pro"
+  }
 }
 ```
 

@@ -7,6 +7,7 @@ defmodule KetWeb.FlagStreamTest do
   alias Ket.Fixtures.UserToken
   alias Ket.Flags.{Eval, Expr, Payload, Snapshot, StreamHub}
   alias Ket.Ingest.RateLimit
+  alias Ket.Messaging.InApp
 
   setup do
     on_exit(fn -> Application.delete_env(:ket, StreamHub) end)
@@ -576,5 +577,47 @@ defmodule KetWeb.FlagStreamTest do
     for v <- 2..5, do: snap(c, v, [row("a", %{version: v})])
     assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
     assert pids(c) == []
+  end
+
+  test "POST: include messages sends the eligible in-app messages, then a message event per change",
+       c do
+    live = fn key ->
+      {:ok, _} =
+        InApp.create(%{project_id: c.env_struct.project_id, env_id: c.env}, %{
+          key: key,
+          kind: "banner",
+          spec: %{
+            "trigger" => %{"manual" => true},
+            "category" => "transactional",
+            "content" => %{"title" => key}
+          }
+        })
+
+      {:ok, _} = InApp.set_status(c.env, key, "live")
+    end
+
+    live.("one")
+    body = %{context: %{user: %{anonymousId: "d1"}}, include: ["messages"]}
+
+    {s, pid} =
+      open_pid!(c, fn -> request(c, "POST", "/f/v1/stream", c.pk, [], Jason.encode!(body)) end)
+
+    {%{"event" => "values"}, s} = next(s)
+    {%{"event" => "message", "data" => %{"key" => "one", "eligible" => true} = m}, s} = next(s)
+    assert m["content"]["title"] == "one"
+
+    live.("two")
+    {%{"event" => "message", "data" => %{"key" => "two", "eligible" => true}}, s} = next(s)
+
+    {:ok, _} = InApp.set_status(c.env, "one", "paused")
+    {%{"event" => "message", "data" => data}, s} = next(s)
+    assert data == %{"id" => m["id"], "eligible" => false}
+    quiet!(s, pid)
+
+    # a stream that did not ask gets no message events
+    {plain, pp} = open_pid!(c, fn -> client(c, %{user: %{anonymousId: "d2"}}) end)
+    {%{"event" => "values"}, plain} = next(plain)
+    live.("three")
+    quiet!(plain, pp)
   end
 end

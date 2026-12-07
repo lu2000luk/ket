@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys"]}` → `{"version", "flags": {key: result}, "surveys"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \| "all" \| "none", "include"?: ["surveys", "messages", "inbox", "offers"]}` → `{"version", "flags": {key: result}, "surveys"?, "messages"?, "inbox"?, "offers"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
@@ -25,7 +25,12 @@ defmodule KetWeb.Edge.Flags do
   without a valid token for `context.user.appId`); the edge adds `request.ip`, `request.userAgent` and
   `geo.country` (`Ket.Ingest.Region`). `include: ["surveys"]` adds `surveys`, the surveys the user may see now
   (06 §3.5, `Ket.Feedback.Surveys.for_request/3`: at most one; serving it records `$survey_last_shown` after the
-  response); `include` of messages and offers is not served yet.
+  response). `include: ["messages"]` adds `messages`, the in-app messages eligible now, and `"inbox"` adds `inbox`,
+  the user's inbox (05 §11.6, `Ket.Messaging.InApp.for_request/3`, SDK form `InApp.wire/4`; `[]` for a claimed
+  `appId` without a valid user token); nothing is recorded (impressions come as `$message_shown` events).
+  `include: ["offers"]` adds `offers`, the user's active offer grants (05 §11.7,
+  `Ket.Growth.Offers.for_request/3`: a pk, or an sk with `client_only`, sees client-visible offers only; an
+  unverified pk caller claiming an `appId` gets `[]`).
 
   Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
   `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
@@ -43,7 +48,9 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Feedback.Surveys
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
+  alias Ket.Growth.Offers
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
+  alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
   alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
@@ -169,8 +176,13 @@ defmodule KetWeb.Edge.Flags do
          {:ok, version, results} <- run(conn, a, req.context, req.keys, req.client_only) do
       flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
       {surveys, shown} = surveys(conn, a, req)
-      body = %{version: version, flags: flags}
-      conn = json(conn, 200, if(surveys, do: Map.put(body, :surveys, surveys), else: body))
+
+      body =
+        %{version: version, flags: flags}
+        |> put_some(:surveys, surveys)
+        |> Map.merge(messages(conn, a, req))
+
+      conn = json(conn, 200, offers(a, req, body))
 
       exposed =
         case {req.mode, req.keys} do
@@ -239,6 +251,43 @@ defmodule KetWeb.Edge.Flags do
           request: facts(conn)
         ),
       else: {nil, &noop/0}
+  end
+
+  # 05 §11.6: `include: ["messages", "inbox"]`; only the asked keys are added
+  defp messages(conn, a, %{include: include, context: ctx}) do
+    case Enum.filter(include, &(&1 in ["messages", "inbox"])) do
+      [] ->
+        %{}
+
+      asked ->
+        a.env_id
+        |> InApp.for_request(ctx,
+          include: asked,
+          trusted: a.kind == :sk,
+          user_token: a.user_token,
+          request: facts(conn)
+        )
+        |> Map.reject(&is_nil(elem(&1, 1)))
+    end
+  end
+
+  defp put_some(map, _k, nil), do: map
+  defp put_some(map, k, v), do: Map.put(map, k, v)
+
+  # 05 §11.7: `include: ["offers"]` adds the user's active grants (client-visible ones for a pk)
+  defp offers(a, %{include: include, context: ctx, client_only: co}, body) do
+    if "offers" in include,
+      do:
+        Map.put(
+          body,
+          :offers,
+          Offers.for_request(a.env_id, ctx,
+            trusted: a.kind == :sk,
+            user_token: a.user_token,
+            client_only: a.kind == :pk or co
+          )
+        ),
+      else: body
   end
 
   defp evaluate_body(body) do

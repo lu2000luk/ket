@@ -343,13 +343,17 @@ function register(id, h) {
     throw new TypeError(`hook ${id}: expected a function or hook(...)`);
   }
 }
+function addOptions(id, extra) {
+  const s = registry.get(id);
+  if (s) s.options = { ...s.options, ...extra };
+}
 function slot(id) {
   const s = {};
   Object.defineProperty(s, "background", {
     enumerable: true,
     get: () => void 0,
     set: (h) => {
-      if (id.startsWith("ai.provider.")) {
+      if (/^(ai|messaging)\.provider\./.test(id)) {
         throw new KetError("invalid_input", "no_background_variant", {
           reason: "no_background_variant"
         });
@@ -1166,7 +1170,25 @@ var journeys = {
     return (await cur().call("journeys.enroll", { journey, user: uref(user), vars })).status;
   }
 };
-var messaging = defs({}, { beforeSend: "messaging.beforeSend" });
+var messaging = defs(
+  {
+    /** A script email provider (05 §11.4.1): the definition rides on the send registration's options. */
+    provider(slug, def) {
+      const sendId = `messaging.provider.send:${slug}`;
+      const hooks = defs({}, { send: sendId, callback: `messaging.provider.callback:${slug}` });
+      const send = Object.getOwnPropertyDescriptor(hooks, "send");
+      Object.defineProperty(hooks, "send", {
+        ...send,
+        set: (h) => {
+          send.set?.(h);
+          addOptions(sendId, { provider: def });
+        }
+      });
+      return hooks;
+    }
+  },
+  { beforeSend: "messaging.beforeSend" }
+);
 var schedules2 = {
   cron(name, expr, opts) {
     schedules.push({ name, cron: expr, tz: opts?.timezone });

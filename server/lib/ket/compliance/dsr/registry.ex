@@ -4,7 +4,7 @@ defmodule Ket.Compliance.DSR.Registry do
   (`test/ket/compliance/dsr_coverage_test.exs`) fails when a ClickHouse table with a `subject_columns` header or a
   schema whose `__data_classes__/0` lists an `:identifier` is covered by no store here (and is not exempt).
 
-  Stores of contexts that themselves depend on `Ket.Compliance` (feedback, AI, revenue) are listed by module name
+  Stores of contexts that themselves depend on `Ket.Compliance` (feedback, AI, revenue, growth) are listed by module name
   and called only through the behaviour, the plugin direction Boundary cannot express without a cycle (as
   `Ket.Policies` calls its hook runner).
   """
@@ -20,6 +20,7 @@ defmodule Ket.Compliance.DSR.Registry do
     Stores.AI,
     Stores.Scripts,
     Stores.Flags,
+    Stores.Deliveries,
     Stores.Policies,
     Stores.Revenue,
     Stores.Cohorts,
@@ -29,7 +30,9 @@ defmodule Ket.Compliance.DSR.Registry do
     Stores.Otel,
     Ket.Feedback.DSRStore,
     Ket.AI.DSRStore,
-    Ket.Revenue.DSRStore
+    Ket.Revenue.DSRStore,
+    Ket.Growth.DSRStore,
+    Ket.Messaging.Sync.DSRStore
   ]
 
   @doc "The registered store modules (`config :ket, Ket.Compliance.DSR, stores:` replaces them in tests)."

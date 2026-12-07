@@ -56,3 +56,6 @@ config :ket, Ket.Scripts.GitDeploy, builder: Ket.Test.FakeBuilder
 
 # alert node metrics (12 §4.2): tests record snapshots themselves; no 15 s publisher
 config :ket, Ket.AlertRules, node_metrics_ms: false
+
+# the delivery log batcher (05 §2.4 `deliveries`): tests read the app-DB rows and the telemetry event instead
+config :ket, Ket.Messaging.Log, enabled: false

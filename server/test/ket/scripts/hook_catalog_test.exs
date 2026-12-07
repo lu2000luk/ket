@@ -14,15 +14,16 @@ defmodule Ket.Scripts.HookCatalogTest do
               ai.provider.convertError ai.onResponse ai.satisfactionEstimated ai.budgetExceeded ai.eval.score
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
               messaging.beforeSend journeys.step insights.transform policies.target policies.decide
-              dataset.preprocess ai.onRequest.resolveAlias)
+              dataset.preprocess ai.onRequest.resolveAlias messaging.provider.send messaging.provider.callback)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
             computed.compute http.route webhooks.receive journeys.step insights.transform policies.target
-            policies.decide)
+            policies.decide messaging.provider.send messaging.provider.callback)
 
   @sync_only ~w(ai.provider.convertRequest ai.provider.convertResponse ai.provider.convertStream
-                ai.provider.convertError insights.transform dataset.preprocess)
+                ai.provider.convertError insights.transform dataset.preprocess messaging.provider.send
+                messaging.provider.callback)
 
   defp reason(hook_id) do
     assert {:error, %Ket.Error{code: :invalid_input, details: %{reason: r}}} = C.parse_id(hook_id)
@@ -174,6 +175,20 @@ defmodule Ket.Scripts.HookCatalogTest do
 
     {:ok, f} = C.family("ai.provider.convertStream")
     assert %{max_handlers: 1, fanout: :single, fail_mode: :closed} = C.variant(f, :sync)
+
+    # R-28: script email providers, one handler per slug, no cache, no transactional send from inside
+    for {id, timeouts} <- [
+          {"messaging.provider.send", {10_000, 30_000}},
+          {"messaging.provider.callback", {2_000, 10_000}}
+        ] do
+      {:ok, f} = C.family(id)
+      v = C.variant(f, :sync)
+      assert %{max_handlers: 1, fanout: :single, fail_mode: :closed, effects_allowed: []} = v
+      assert {v.default_timeout_ms, v.max_timeout_ms} == timeouts
+      refute f.cacheable? or f.request_path?
+      refute "messages.send" in f.ops_allowed.sync
+      assert "net.fetch" in f.ops_allowed.sync
+    end
 
     {:ok, f} = C.family("users.deleted")
 

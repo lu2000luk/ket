@@ -25,6 +25,10 @@ export interface FlagDeps {
   mayExpose(): boolean;
   /** True while flags are off (`flags.disableWhenOptedOut` and opted out): no requests, defaults. */
   disabled(): boolean;
+  /** In-app messages (05 §11.6): true while the stream should also carry `message` events. */
+  messages?(): boolean;
+  /** A `message` event of the client stream. */
+  message?(d: Record<string, unknown>): void;
   log(...a: unknown[]): void;
 }
 
@@ -224,6 +228,7 @@ export function createFlags(d: FlagDeps): FlagsInternal {
           ...(d.appVersion ? { app: { version: d.appVersion } } : {}),
         },
         exposures: "none",
+        ...(path === "stream" && d.messages?.() ? { include: ["messages"] } : {}),
       }),
     });
   };
@@ -303,6 +308,8 @@ export function createFlags(d: FlagDeps): FlagsInternal {
         s = m.openStream({
           open: (signal) => post("stream", signal),
           data(ev, j: StreamData) {
+            if (ev === "message" && !gone && ctx === ctxKey())
+              d.message?.(j as Record<string, unknown>);
             if (gone || ctx !== ctxKey() || (ev !== "values" && ev !== "changed")) return;
             lastFetch = Date.now();
             poll(false);

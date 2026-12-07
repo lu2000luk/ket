@@ -288,7 +288,8 @@ defmodule Ket.AlertRules.Metrics do
     {"ai.budget.threshold", nil, "AI budget threshold"},
     {"ad_spend.sync_failed", nil, "Ad spend sync failed"},
     {"backup.failed", "backup.succeeded", "Backup failed"},
-    {"backup.verify_failed", "backup.succeeded", "Backup verification failed"}
+    {"backup.verify_failed", "backup.succeeded", "Backup verification failed"},
+    {"crm_sync.failing", "crm_sync.recovered", "CRM sync failing"}
   ]
 
   @doc "Every metric of the catalog (threshold metrics first, then event metrics)."

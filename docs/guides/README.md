@@ -19,3 +19,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
 - [Query builder and agent help](query-builder.md)
 - [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking
+- [Offers, referrals, tracked links and attribution](growth.md): grants and redemption, share links and conversions, short links, attribution models

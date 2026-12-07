@@ -26,6 +26,22 @@ defmodule Ket.Cohorts do
   cache (`Ket.Cohorts.Membership`), and a run for one cohort (save, `cohorts.materialize`) bumps the env's
   `config_version`, so cached insight results filtered on the cohort are recomputed. Edits bump it too.
 
+  Membership diff (05 §12.4, #217): a dynamic cohort that is watched (`emit_events`, or a script handles
+  `cohorts.entered:<key>` / `cohorts.left:<key>`, the key being the cohort's `key` or else its `coh_` id) and was
+  materialized before gets its entered and left members computed before each run writes. After the run they become
+  `$cohort_entered` / `$cohort_exited` events (`$cohort`, `$cohort_key`, `$cohort_name`; with `emit_events`; through
+  server ingest on an edge node, a deterministic uuid per cohort, version, user and kind, so at most one per user
+  per refresh) and the always-durable hooks (one trigger per user). Emission failures are logged; the run stays.
+  shortcut: events need a distinct id, so a member without an app user id (anonymous only) gets the hooks but no
+  event; add a user -> distinct id lookup if anonymous journeys need them.
+  shortcut: the diff runs the member SELECT once more just before the insert, so a user whose rules flip within
+  those seconds can get an event for a membership the run did not write (or miss one); diff the written versions
+  when ClickHouse is the only backend.
+
+  Lifecycle (05 §12.4, `Ket.Cohorts.Lifecycle`): the cron creates the seven `$` cohorts in every project
+  (`ensure_lifecycle/1`) and every env-wide run writes the `$lifecycle` user property of the users whose segment
+  changed (`user_properties`, version = now in ms, like a `$set`), unsetting it for users in none.
+
   Beyond 02 §10.6 (as the mature products do): `duplicate/3`, CSV upload (`import_csv/2`, `Ket.Cohorts.CSV`),
   "save as cohort" from an insight (`create_from_insight/4`, `Ket.Cohorts.Actors`), `size_history/3`, and
   `export/3` (members with user properties, JSON or CSV pages).
@@ -36,6 +52,7 @@ defmodule Ket.Cohorts do
   use Boundary,
     deps: [
       Ket.Analytics,
+      Ket.Cluster,
       Ket.Error,
       Ket.Groups,
       Ket.ID,
@@ -50,7 +67,7 @@ defmodule Ket.Cohorts do
 
   require Logger
 
-  alias Ket.Cohorts.{Actors, Cohort, CSV, Definition, Membership, SizePoint, State}
+  alias Ket.Cohorts.{Actors, Cohort, CSV, Definition, Lifecycle, Membership, SizePoint, State}
   alias Ket.Cohorts.Jobs.Materialize
   alias Ket.{Error, Repo, Tenancy}
   alias Ket.Query.{Ctx, Executor}
@@ -61,6 +78,8 @@ defmodule Ket.Cohorts do
   @max_export_props 20
   @history_days 400
   @member_cols ~w(env_id cohort_id user_id version is_deleted)
+  @prop_cols ~w(env_id user_id key value value_type version is_deleted ts source_uuid)
+  @emit_batch 500
 
   @doc false
   # every node: the `member_of/3` cache, after Ket.PubSub
@@ -79,6 +98,7 @@ defmodule Ket.Cohorts do
     serialize(project_id)
 
     with {:ok, definition} <- Definition.check(kind, attrs[:definition]),
+         :ok <- key_free(project_id, nil, attrs[:key]),
          :ok <- check_refs(project_id, nil, definition),
          :ok <- check_insight(project_id, definition),
          {:ok, c} <-
@@ -98,6 +118,7 @@ defmodule Ket.Cohorts do
     serialize(project_id)
 
     with {:ok, c} <- get(project_id, id),
+         :ok <- key_free(project_id, c.id, attrs[:key]),
          {:ok, attrs} <- checked_definition(c, Map.delete(attrs, :kind)),
          {:ok, c} <- c |> Cohort.changeset(attrs) |> Repo.update() |> result() do
       enqueue(c)
@@ -121,6 +142,7 @@ defmodule Ket.Cohorts do
     serialize(project_id)
 
     with {:ok, c} <- get(project_id, id),
+         :ok <- not_builtin(c),
          :ok <- unreferenced(c),
          {:ok, c} <-
            c |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() |> result() do
@@ -376,6 +398,27 @@ defmodule Ket.Cohorts do
   defp too_deep?(graph, id, d),
     do: Enum.any?(Map.get(graph, id, []), &too_deep?(graph, &1, d + 1))
 
+  # under `serialize/1`; the partial unique index is the backstop
+  defp key_free(_project_id, _id, nil), do: :ok
+
+  defp key_free(project_id, id, key) do
+    q = from c in live(project_id), where: c.key == ^key, select: c.id
+
+    case Repo.all(q) -- [id] do
+      [] ->
+        :ok
+
+      _ ->
+        {:error,
+         Error.new(:conflict, "another cohort of the project has the key #{inspect(key)}")}
+    end
+  end
+
+  defp not_builtin(%Cohort{key: "$" <> _}),
+    do: {:error, Error.new(:conflict, "a built-in lifecycle cohort cannot be deleted")}
+
+  defp not_builtin(_), do: :ok
+
   defp unreferenced(c) do
     if Enum.any?(list(c.project_id), &(c.id in Definition.refs(&1.definition))),
       do: {:error, Error.new(:conflict, "another cohort references this cohort")},
@@ -404,6 +447,8 @@ defmodule Ket.Cohorts do
   """
   @spec enqueue_all() :: :ok
   def enqueue_all do
+    for org <- Tenancy.list_orgs(), p <- Tenancy.list_projects(org.id), do: ensure_lifecycle(p.id)
+
     projects =
       Repo.all(
         from c in Cohort,
@@ -417,6 +462,32 @@ defmodule Ket.Cohorts do
     for p <- projects,
         env <- Tenancy.list_environments(p),
         do: {:ok, _} = Oban.insert(Materialize.new(%{env_id: env.id}))
+
+    :ok
+  end
+
+  @doc """
+  Creates the lifecycle cohorts (`Ket.Cohorts.Lifecycle`) the project lacks, without queueing runs: the env-wide
+  runs materialize them.
+  """
+  @spec ensure_lifecycle(String.t()) :: :ok
+  def ensure_lifecycle(project_id) do
+    keys = Lifecycle.keys()
+    have = Repo.all(from c in live(project_id), where: c.key in ^keys, select: c.key)
+
+    for {key, name, definition} <- Lifecycle.segments(), key not in have do
+      # a concurrent cron on another node may insert it first: the partial unique index keeps one
+      Repo.insert(
+        %Cohort{
+          project_id: project_id,
+          key: key,
+          name: name,
+          kind: :dynamic,
+          definition: definition
+        },
+        on_conflict: :nothing
+      )
+    end
 
     :ok
   end
@@ -445,14 +516,15 @@ defmodule Ket.Cohorts do
               order_by: c.id
           )
 
-        cohorts
-        |> Enum.sort_by(&level(graph, &1.id, 0))
-        |> Kernel.++(deleted)
-        |> Enum.reject(&match?({:ok, _}, materialize(env_id, &1, opts)))
-        |> case do
-          [] -> :ok
-          failed -> {:error, Enum.map(failed, & &1.id)}
-        end
+        failed =
+          cohorts
+          |> Enum.sort_by(&level(graph, &1.id, 0))
+          |> Kernel.++(deleted)
+          |> Enum.reject(&match?({:ok, _}, materialize(env_id, &1, opts)))
+
+        lifecycle_traits(env_id, cohorts, opts)
+
+        if failed == [], do: :ok, else: {:error, Enum.map(failed, & &1.id)}
     end
   end
 
@@ -499,15 +571,22 @@ defmodule Ket.Cohorts do
   end
 
   defp run_materialize(env_id, %Cohort{deleted_at: nil} = c, opts) do
-    version = next_version(env_id, c)
+    prev = Repo.get_by(State, env_id: env_id, cohort_id: c.id)
+    version = next_version(prev)
 
     with {:ok, ch} <- ch(env_id, c, :write, opts),
+         {:ok, diff} <- diff(env_id, c, ch, prev),
          :ok <- insert_members(c, ch, version),
          :ok <- tombstone(ch, version),
          {:ok, size} <- size(ch) do
       at = now()
       history(env_id, c.id, version, size, at)
-      record(env_id, c.id, version: version, size: size, materialized_at: at, last_error: nil)
+
+      res =
+        record(env_id, c.id, version: version, size: size, materialized_at: at, last_error: nil)
+
+      notify(env_id, c, ch, version, diff)
+      res
     else
       {:error, e} ->
         Logger.warning("cohort #{c.id} in #{env_id}: materialization failed (#{e.code})")
@@ -519,7 +598,7 @@ defmodule Ket.Cohorts do
   # the state row stays until the tombstone lands, so the cron retries it (`materialize_env/2`)
   defp run_materialize(env_id, %Cohort{} = c, opts) do
     with {:ok, ch} <- ch(env_id, c, :write, opts),
-         :ok <- tombstone(ch, next_version(env_id, c)) do
+         :ok <- tombstone(ch, next_version(Repo.get_by(State, env_id: env_id, cohort_id: c.id))) do
       Repo.delete_all(from s in State, where: s.env_id == ^env_id and s.cohort_id == ^c.id)
       {:ok, :deleted}
     else
@@ -531,9 +610,258 @@ defmodule Ket.Cohorts do
   end
 
   # above the last version even when this node's clock is behind the one that wrote it
-  defp next_version(env_id, c) do
-    prev = Repo.get_by(State, env_id: env_id, cohort_id: c.id)
-    max(System.os_time(:microsecond), ((prev && prev.version) || 0) + 1)
+  defp next_version(prev),
+    do: max(System.os_time(:microsecond), ((prev && prev.version) || 0) + 1)
+
+  # ---- membership diff: $cohort_entered / $cohort_exited and the cohorts.entered/left hooks ----
+
+  # no diff on a first run (everyone would "enter") or for an unwatched cohort
+  defp diff(env_id, %Cohort{kind: :dynamic} = c, ch, %State{materialized_at: %DateTime{}}) do
+    if c.emit_events or hooked?(env_id, c) do
+      {select, params} = Definition.select_sql(c.definition, ch.ctx)
+      params = Map.put(params, "coh", ch.cohort)
+
+      old = """
+      SELECT user_id FROM #{members(ch)}
+      WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0
+      """
+
+      with {:ok, entered} <-
+             ids(ch, "SELECT user_id FROM (#{select}) WHERE user_id NOT IN (#{old})", params),
+           {:ok, left} <-
+             ids(ch, "SELECT user_id FROM (#{old}) WHERE user_id NOT IN (#{select})", params),
+           do: {:ok, {entered, left}}
+    else
+      {:ok, nil}
+    end
+  end
+
+  defp diff(_env_id, _c, _ch, _prev), do: {:ok, nil}
+
+  defp ids(ch, select, params) do
+    with {:ok, %{rows: rows}} <-
+           query(ch, "SELECT toString(user_id) FROM (#{select})", params, []),
+         do: {:ok, for([u] <- rows, do: u)}
+  end
+
+  defp hook_key(c), do: c.key || c.id
+
+  defp hooked?(env_id, c) do
+    for(
+      f <- ~w(cohorts.entered cohorts.left),
+      v <- ["", ".background"],
+      do: "#{f}#{v}:#{hook_key(c)}"
+    )
+    |> Enum.any?(&(hooks().handlers(env_id, &1) != []))
+  end
+
+  defp notify(_env_id, _c, _ch, _version, nil), do: :ok
+  defp notify(_env_id, _c, _ch, _version, {[], []}), do: :ok
+
+  defp notify(env_id, c, ch, version, {entered, left}) do
+    apps = app_ids(ch, entered ++ left)
+    at = System.os_time(:millisecond)
+
+    for {kind, hook, users} <- [
+          {"$cohort_entered", "cohorts.entered", entered},
+          {"$cohort_exited", "cohorts.left", left}
+        ] do
+      if c.emit_events, do: emit(env_id, c, version, kind, users, apps, at)
+      run_hooks(env_id, c, version, hook, users, apps)
+    end
+
+    :ok
+  end
+
+  # canonical member -> its latest app user id (members without one are anonymous)
+  defp app_ids(ch, users) do
+    users |> Enum.chunk_every(1000) |> Enum.flat_map(&app_ids_page(ch, &1)) |> Map.new()
+  end
+
+  defp app_ids_page(ch, chunk) do
+    sql = """
+    SELECT toString(u), app FROM (
+      SELECT #{ch.ctx.canon_fn}(user_id) AS u, argMaxIfMerge(app_user_id) AS app
+      FROM #{ch.ctx.database}.users
+      WHERE env_id = {env:UUID} AND #{ch.ctx.canon_fn}(user_id) IN {ids:Array(UUID)}
+      GROUP BY u
+    )
+    """
+
+    case query(ch, sql, %{"env" => ch.ctx.env_id, "ids" => chunk}, []) do
+      {:ok, %{rows: rows}} -> for [u, a] <- rows, is_binary(a) and a != "", do: {u, a}
+      {:error, _} -> []
+    end
+  end
+
+  defp emit(env_id, c, version, kind, users, apps, at) do
+    props =
+      %{"$cohort" => c.id, "$cohort_key" => c.key, "$cohort_name" => c.name}
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    users
+    |> Enum.flat_map(fn u ->
+      case apps do
+        %{^u => app} ->
+          [
+            %{
+              "event" => kind,
+              "uuid" => event_uuid([kind, c.id, Integer.to_string(version), u]),
+              "ts" => at,
+              "app_user_id" => app,
+              "properties" => props
+            }
+          ]
+
+        _ ->
+          []
+      end
+    end)
+    |> Enum.chunk_every(@emit_batch)
+    |> Enum.each(fn batch ->
+      case emitter().(env_id, batch) do
+        {:ok, _} ->
+          :ok
+
+        {:error, e} ->
+          Logger.warning("cohort #{c.id} in #{env_id}: #{kind} not emitted (#{inspect(e)})")
+      end
+    end)
+  end
+
+  # the same uuid on a retry of the same run, so ingest dedup keeps one event
+  defp event_uuid(parts),
+    do: :sha256 |> :crypto.hash(Enum.join(parts, "|")) |> binary_part(0, 16) |> Ecto.UUID.load!()
+
+  # `enqueue` is `:none` without handlers (an ETS read), so an emit-only cohort costs nothing here
+  defp run_hooks(env_id, c, version, family, users, apps) do
+    hook = "#{family}:#{hook_key(c)}"
+    Enum.each(users, &enqueue_hook(env_id, c, version, hook, &1, apps[&1]))
+  end
+
+  defp enqueue_hook(env_id, c, version, hook, u, app) do
+    usr = Ket.ID.encode("usr", Ecto.UUID.dump!(u))
+
+    ctx = fn ->
+      %{
+        user: %{id: usr, appId: app, anonymousId: nil, verified: true, props: %{}, counts: %{}},
+        cohort: %{key: hook_key(c), id: c.id}
+      }
+    end
+
+    case hooks().enqueue(env_id, hook, ctx, trigger_id: "#{c.id}:#{version}:#{usr}", user: usr) do
+      {:error, e} -> Logger.warning("cohort #{c.id} in #{env_id}: #{hook} not queued (#{e.code})")
+      _ -> :ok
+    end
+  end
+
+  defp hooks, do: Application.get_env(:ket, __MODULE__, [])[:hooks] || Ket.Scripts.Dispatch
+
+  defp emitter, do: Application.get_env(:ket, __MODULE__, [])[:emit] || (&append_events/2)
+
+  @doc false
+  # server ingest runs where the WAL is: an edge node (this one when it is one, or there is no cluster)
+  @spec append_events(String.t(), [map]) :: {:ok, map} | {:error, term}
+  def append_events(env_id, events) do
+    target =
+      case Ket.Cluster.members(:edge) do
+        [] -> node()
+        nodes -> if node() in nodes, do: node(), else: Enum.random(nodes)
+      end
+
+    :erpc.call(target, Ket.Ingest, :append_server, [env_id, events, [key_id: "cohorts"]], 60_000)
+  catch
+    kind, e -> {:error, {kind, e}}
+  end
+
+  # ---- the $lifecycle trait ----
+
+  defp lifecycle_traits(env_id, cohorts, opts) do
+    ranked =
+      Lifecycle.segments()
+      |> Enum.with_index(1)
+      |> Enum.flat_map(fn {{key, _, _}, i} ->
+        case Enum.find(cohorts, &(&1.key == key)) do
+          nil -> []
+          c -> [{i, coh_uuid(c.id), Jason.encode!(Lifecycle.trait(key))}]
+        end
+      end)
+
+    with [_ | _] <- ranked,
+         {:ok, ch} <- conn_ctx(env_id, :write, opts),
+         :ok <- write_traits(ch, ranked) do
+      :ok
+    else
+      [] ->
+        :ok
+
+      {:error, e} ->
+        Logger.warning("lifecycle traits in #{env_id} not written (#{e.code})")
+        :ok
+    end
+  end
+
+  defp write_traits(ch, ranked) do
+    db = ch.ctx.database
+    canon = ch.ctx.canon_fn
+    rank = Enum.map_join(ranked, " ", fn {i, _, _} -> "WHEN {c#{i}:UUID} THEN #{i}" end)
+    value = Enum.map_join(ranked, " ", fn {i, _, _} -> "WHEN #{i} THEN {v#{i}:String}" end)
+
+    seg = """
+    SELECT user_id AS u, CASE min(r) #{value} END AS v FROM (
+      SELECT user_id, CASE cohort_id #{rank} END AS r FROM #{Ket.Analytics.dialect().final("#{db}.cohort_members")}
+      WHERE env_id = {env:UUID} AND cohort_id IN {ids:Array(UUID)} AND is_deleted = 0
+    ) GROUP BY user_id
+    """
+
+    current = """
+    SELECT #{canon}(user_id) AS u, argMax(value, version) AS v, argMax(is_deleted, version) AS d
+    FROM #{db}.user_properties WHERE env_id = {env:UUID} AND key = {k:String} GROUP BY u
+    """
+
+    params =
+      Enum.reduce(ranked, %{}, fn {i, c, v}, acc ->
+        Map.merge(acc, %{"c#{i}" => c, "v#{i}" => v})
+      end)
+      |> Map.merge(%{
+        "env" => ch.ctx.env_id,
+        "ids" => for({_, c, _} <- ranked, do: c),
+        "k" => "$lifecycle",
+        "ver" => System.os_time(:millisecond),
+        "now" => System.os_time(:millisecond),
+        "zero" => "00000000-0000-0000-0000-000000000000"
+      })
+
+    row = "{ver:UInt64}, %DEL, fromUnixTimestamp64Milli({now:Int64}), {zero:UUID}"
+
+    set = """
+    SELECT {env:UUID}, s.u, {k:String}, s.v, 'string', #{String.replace(row, "%DEL", "0")} FROM (#{seg}) AS s
+    WHERE concat(toString(s.u), '|', s.v) NOT IN (
+      SELECT concat(toString(u), '|', v) FROM (#{current}) WHERE d = 0
+    )
+    """
+
+    unset = """
+    SELECT {env:UUID}, o.u, {k:String}, 'null', 'null', #{String.replace(row, "%DEL", "1")} FROM (#{current}) AS o
+    WHERE o.d = 0 AND o.u NOT IN (SELECT u FROM (#{seg}))
+    """
+
+    with :ok <- write_props(ch, set, params), do: write_props(ch, unset, params)
+  end
+
+  defp write_props(ch, select, params) do
+    case Ket.Analytics.insert_select("#{ch.ctx.database}.user_properties", {select, params},
+           columns: @prop_cols,
+           conn: ch.conn,
+           timeout: 610_000
+         ) do
+      :ok -> :ok
+      {:error, %Ket.Analytics.Error{} = e} -> {:error, Executor.map_error(e)}
+      {:error, %Ket.Error{}} = e -> e
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
+    end
+  catch
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
   defp insert_members(%Cohort{kind: :dynamic} = c, ch, version) do
@@ -819,6 +1147,74 @@ defmodule Ket.Cohorts do
   end
 
   @doc """
+  The ids among `user_ids` (canonical `usr_` ids, at most #{@max_members_page}) that are live members of the cohort
+  in `env_id` (CRM sync removals, 05 §14.3). `opts` as `members/3`.
+  """
+  @spec members_among(String.t(), Cohort.t(), [String.t()], keyword) ::
+          {:ok, MapSet.t(String.t())} | {:error, Error.t()}
+  def members_among(env_id, c, user_ids, opts \\ [])
+  def members_among(_env_id, _c, [], _opts), do: {:ok, MapSet.new()}
+
+  def members_among(env_id, %Cohort{} = c, user_ids, opts)
+      when length(user_ids) <= @max_members_page do
+    with {:ok, uuids} <- user_uuids(user_ids),
+         {:ok, ch} <- ch(env_id, c, :read, opts),
+         {:ok, %{rows: rows}} <-
+           query(
+             ch,
+             """
+             SELECT toString(user_id) FROM #{ch.ctx.database}.cohort_members FINAL
+             WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0 AND user_id IN {ids:Array(UUID)}
+             """,
+             %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ids" => uuids},
+             []
+           ) do
+      {:ok, MapSet.new(for [u] <- rows, do: Ket.ID.encode("usr", Ecto.UUID.dump!(u)))}
+    end
+  end
+
+  @doc """
+  The latest app user id of each of `user_ids` (canonical `usr_` ids, at most #{@max_members_page}) in `env_id`,
+  over their merged identities: `%{usr_id => app_user_id}`, users without one left out (CRM sync matching on
+  `app_user_id`, 05 §14.3). `opts` as `members/3`.
+  """
+  @spec app_user_ids(String.t(), Cohort.t(), [String.t()], keyword) ::
+          {:ok, %{String.t() => String.t()}} | {:error, Error.t()}
+  def app_user_ids(env_id, c, user_ids, opts \\ [])
+  def app_user_ids(_env_id, _c, [], _opts), do: {:ok, %{}}
+
+  def app_user_ids(env_id, %Cohort{} = c, user_ids, opts)
+      when length(user_ids) <= @max_members_page do
+    with {:ok, uuids} <- user_uuids(user_ids),
+         {:ok, ch} <- ch(env_id, c, :read, opts),
+         {:ok, %{rows: rows}} <-
+           query(
+             ch,
+             """
+             SELECT toString(u), app FROM (
+               SELECT #{ch.ctx.canon_fn}(user_id) AS u, argMaxIfMerge(app_user_id) AS app
+               FROM #{ch.ctx.database}.users
+               WHERE env_id = {env:UUID} AND #{ch.ctx.canon_fn}(user_id) IN {ids:Array(UUID)}
+               GROUP BY u
+             ) WHERE app != ''
+             """,
+             %{"env" => ch.ctx.env_id, "ids" => uuids},
+             []
+           ) do
+      {:ok, Map.new(rows, fn [u, app] -> {Ket.ID.encode("usr", Ecto.UUID.dump!(u)), app} end)}
+    end
+  end
+
+  defp user_uuids(ids) do
+    Enum.reduce_while(ids, {:ok, []}, fn id, {:ok, acc} ->
+      case user_uuid(id) do
+        {:ok, u} -> {:cont, {:ok, [u | acc]}}
+        _ -> {:halt, bad("user ids must be usr_ ids")}
+      end
+    end)
+  end
+
+  @doc """
   One page of members with the latest value of up to #{@max_export_props} user properties each (02 §10.6
   consumers: exports). `opts`: `:properties` (keys), `:format` (`"json"` default, or `"csv"`: the page also as
   CSV text, header `user_id,<keys>`), `:limit` (1..#{@max_export_page}, default 1000), `:after`, `:mask` (a `MapSet`
@@ -946,7 +1342,7 @@ defmodule Ket.Cohorts do
   end
 
   @doc """
-  Whether `user_id` (`usr_`) is a member of cohort `ref` (a `coh_` id or the cohort's name) in `env_id`: one
+  Whether `user_id` (`usr_`) is a member of cohort `ref` (a `coh_` id, the cohort's key or its name) in `env_id`: one
   `cohort_members` point read (the bridge op `users.in_cohort`, 03 §5.4). `opts` as `members/3`.
   shortcut: matches the stored (canonical) id only; a pre-merge id reads as not a member until it is resolved (#27).
   """
@@ -972,8 +1368,13 @@ defmodule Ket.Cohorts do
 
   defp by_ref(project_id, "coh_" <> _ = id), do: get(project_id, id)
 
+  # a key first, then a name
   defp by_ref(project_id, name) when is_binary(name) do
-    case Repo.one(from c in live(project_id), where: c.name == ^name, limit: 1) do
+    by = fn field ->
+      Repo.one(from c in live(project_id), where: field(c, ^field) == ^name, limit: 1)
+    end
+
+    case by.(:key) || by.(:name) do
       nil -> {:error, Error.new(:not_found, "cohort not found")}
       c -> {:ok, c}
     end

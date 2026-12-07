@@ -74,6 +74,24 @@ defmodule Ket.Hooks.API do
         msg |> Map.new(fn {k, v} -> {to_string(k), v} end) |> Map.put("integration", integration)
       )
 
+  @doc """
+  The plaintext of a project secret in the invocation's environment (bridge op `secrets.get`, scrubbed from the
+  invocation's logs). `ref_or_name` is a secret ref `https://ket-secret.invalid/<name>` (how a script email
+  provider's `ket-secret` config fields arrive, 05 §11.4.1) or the bare name. Prefer passing the ref to
+  `net.fetch`, which substitutes it outside the hook.
+  """
+  @spec secret(t(), String.t()) :: {:ok, String.t()} | {:error, Ket.Error.t()}
+  def secret(api, "https://ket-secret.invalid/" <> name), do: secret(api, name)
+
+  def secret(api, name) when is_binary(name) do
+    case call(api, "secrets.get", %{"name" => name}) do
+      {:ok, %{value: v}} -> {:ok, v}
+      {:ok, %{"value" => v}} -> {:ok, v}
+      {:ok, _} -> {:error, Ket.Error.new(:unavailable, "secrets.get returned no value")}
+      {:error, _} = e -> e
+    end
+  end
+
   @doc "Adds a line (`level` :debug | :info | :warn | :error) to the invocation's logs (500 lines, 4 KB each)."
   @spec log(t(), atom(), iodata()) :: :ok
   def log(%__MODULE__{log: fun}, level, message) when is_function(fun, 2) do
