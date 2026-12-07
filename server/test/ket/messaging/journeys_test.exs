@@ -279,8 +279,8 @@ defmodule Ket.Messaging.JourneysTest do
       assert Enum.map(types, & &1.type) -- Graph.types() == []
       refute Enum.any?(types, &(&1.type == "custom"))
 
-      # a broadcast trigger belongs to broadcasts.schedule (#118)
-      assert {:ok, %{valid: false, errors: [%{field: "trigger.type"} | _]}} =
+      # a broadcast trigger needs an existing cohort (#118)
+      assert {:ok, %{valid: false, errors: [%{field: "trigger.cohort"} | _]}} =
                Ops.run("journeys.validate", c.admin, %{
                  env_id: c.env,
                  id: "onb",
