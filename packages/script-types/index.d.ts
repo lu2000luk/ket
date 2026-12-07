@@ -1509,7 +1509,8 @@ declare global {
     interface AdSpendReport {
       model: string; groupBy: string; currency: string; goals: ReadonlyArray<JsonObject>; kpis: ReadonlyArray<string>;
       rows: ReadonlyArray<JsonObject>; unattributed: JsonObject | null; unpaid: JsonObject | null; totals: JsonObject;
-      series: ReadonlyArray<JsonObject>; coverage: number | null; truncated: boolean; [k: string]: JsonValue;
+      series: ReadonlyArray<JsonObject>; coverage: number | null; coverageTarget: number; truncated: boolean;
+      splitBy: string; timezone: string;
     }
     interface AdSpendUtils {
       /** Writes rows to a source (id or name), ≤ 10 000 per call: same (date, campaign, ad group, ad) rows are replaced;
