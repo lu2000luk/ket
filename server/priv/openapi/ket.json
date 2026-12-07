@@ -4700,6 +4700,13 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "run_id": {
+                "description": "`bcr_` id of a send_broadcast run (broadcasts.runs)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "started_at": {
                 "format": "date-time",
                 "type": "string",
@@ -4707,11 +4714,19 @@
                 "x-validate": null
               },
               "state": {
+                "description": "a send_broadcast run (run_id set) has the run's status",
                 "enum": [
                   "planning",
                   "planned",
                   "empty",
-                  "cancelled"
+                  "cancelled",
+                  "scheduled",
+                  "sending",
+                  "deciding",
+                  "waiting_for_winner",
+                  "paused",
+                  "completed",
+                  "failed"
                 ],
                 "type": "string",
                 "x-struct": null,
@@ -4721,6 +4736,13 @@
                 "description": "the published version it sends",
                 "nullable": true,
                 "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "winner": {
+                "description": "the run's A/B winner",
+                "nullable": true,
+                "type": "string",
                 "x-struct": null,
                 "x-validate": null
               }
@@ -15725,6 +15747,29 @@
         "title": "Project",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Projects.Output",
+        "x-validate": null
+      },
+      "BroadcastsRunsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/BroadcastRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsRunsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsRuns.Output",
         "x-validate": null
       },
       "InsightsWebLiveOutput": {
@@ -29867,6 +29912,157 @@
         "x-struct": "Elixir.Ket.Ops.Integrations.Health.Output",
         "x-validate": null
       },
+      "BroadcastRun": {
+        "properties": {
+          "at": {
+            "description": "when the run sends",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cancelled_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "completed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "counts": {
+            "additionalProperties": true,
+            "description": "planned recipients, per phase (holdout, test, remainder, all) and per variant",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decide_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decision": {
+            "additionalProperties": true,
+            "description": "metric, per-variant rates and probability to be best, guardrail exclusions, reason",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`bcr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "split",
+              "test_then_winner"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "paused_from": {
+            "description": "the status a paused run resumes",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "phase": {
+            "description": "the phase being sent",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "planned_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run": {
+            "description": "1 for the first run",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "planning",
+              "scheduled",
+              "sending",
+              "deciding",
+              "waiting_for_winner",
+              "paused",
+              "completed",
+              "cancelled",
+              "failed",
+              "empty"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "test_sent_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the published version it sends",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "winner": {
+            "description": "the A/B winner's variant key",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "winner_reason": {
+            "description": "auto, fallback, manual or reused (a recurring run sending the last winner)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastRun",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastRunView",
+        "x-validate": null
+      },
       "FlagsEvaluateOutput": {
         "properties": {
           "flags": {
@@ -31980,6 +32176,95 @@
         "title": "ExportDestinationsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.List.Output",
+        "x-validate": null
+      },
+      "BroadcastsRecipientsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "recipients": {
+            "items": {
+              "properties": {
+                "deliveries": {
+                  "items": {
+                    "properties": {
+                      "channel": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "delivery_id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "reason": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "status": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "phase": {
+                  "enum": [
+                    "holdout",
+                    "test",
+                    "remainder",
+                    "all"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "slot_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variant": {
+                  "description": "the remainder's is the winner",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsRecipientsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsRecipients.Output",
         "x-validate": null
       },
       "CohortsMembersOutput": {
@@ -36308,6 +36593,83 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.SourcesList.Output",
         "x-validate": null
       },
+      "BroadcastsPreviewOutput": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "data": {
+            "description": "json bodies (webhook): the rendered value",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "description": "unknown variables and render errors",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "html": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "locale": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preheader": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "template": {
+            "description": "the template key",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "text": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the template version sent",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsPreview.Output",
+        "x-validate": null
+      },
       "InsightsExportOutput": {
         "properties": {
           "bytes": {
@@ -40054,6 +40416,48 @@
         "title": "InsightDateRange",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+        "x-validate": null
+      },
+      "BroadcastsSendTestOutput": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_message_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "description": "email: the member's own address",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsSendTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSendTest.Output",
         "x-validate": null
       },
       "OtelTracesGetOutput": {
@@ -61584,6 +61988,146 @@
         "x-ket-permission": "cohorts:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/pause": {
+      "post": {
+        "callbacks": {},
+        "description": "Pauses a broadcast run (default the latest): no new pages of recipients are sent and queued chunks wait; a\npending A/B decision waits too. Messages already handed to the send pipeline still go out. broadcasts.resume\ncontinues where it stopped. Pausing the broadcast's future runs is broadcasts.cancel.\n",
+        "operationId": "broadcasts.pause",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "description": "`bcr_` id (default: the latest run)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastRunRef",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "hold a run mid-send",
+                    "value": {
+                      "at": "2026-12-10T09:00:00.000000Z",
+                      "cancelled_at": null,
+                      "completed_at": null,
+                      "counts": {
+                        "phases": {
+                          "remainder": 9600,
+                          "test": 2400
+                        },
+                        "recipients": 12000,
+                        "variants": {
+                          "a": 1200,
+                          "b": 1200
+                        }
+                      },
+                      "created_at": "2026-12-10T08:55:00.000000Z",
+                      "decide_at": "2026-12-10T13:04:00.000000Z",
+                      "decision": null,
+                      "error": null,
+                      "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                      "mode": "test_then_winner",
+                      "paused_from": "sending",
+                      "phase": "test",
+                      "planned_at": "2026-12-10T09:00:00.000000Z",
+                      "run": 1,
+                      "status": "paused",
+                      "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                      "version": 1,
+                      "winner": null,
+                      "winner_reason": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastRun"
+                }
+              }
+            },
+            "description": "Pause a broadcast run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a broadcast run",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "hold a run mid-send"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/catalog": {
@@ -84666,6 +85210,166 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Renders one variant (default the first) of a broadcast's draft on one channel (default the first) as a user of\nthe environment would get it (user_id or app_id; else a sample user), with the variant's vars plus sample vars,\nin a locale. Stored templates render the version the draft pins, repo templates the env's deploy. Unknown\nvariables are errors here. Nothing is sent or recorded.\n",
+        "operationId": "broadcasts.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the user's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "message channel",
+                    "enum": [
+                      "email",
+                      "webhook",
+                      "slack",
+                      "discord",
+                      "in_app"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id to render for (default: a sample user)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "variant key (default: the first)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "extra sample vars",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsPreview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "variant b for one user",
+                    "value": {
+                      "channel": "email",
+                      "data": null,
+                      "errors": [],
+                      "html": "<p>Hi Ada</p>",
+                      "locale": "en",
+                      "preheader": null,
+                      "subject": "Ada, your December picks",
+                      "template": "news-b",
+                      "text": "Hi Ada",
+                      "variant": "b",
+                      "version": 2
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview a broadcast variant"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a broadcast variant",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_id": "user-42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "variant": "b"
+            },
+            "note": "variant b for one user"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/docs/search": {
       "get": {
         "callbacks": {},
@@ -88745,6 +89449,159 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/winner": {
+      "post": {
+        "callbacks": {},
+        "description": "Picks the winner of a test_then_winner broadcast run (default the latest) by hand while it is deciding or\nwaiting for a manual pick (fallback manual): the winner is recorded (winner_reason manual) and the remainder\nof the audience is sent the winner's content at once. Fails once a winner is chosen. Always asks for\nconfirmation from agents and MCP clients.\n",
+        "operationId": "broadcasts.select_winner",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "description": "`bcr_` id (default: the latest run)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "the winning variant's key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "variant"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSelectWinner.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "send variant b to the rest",
+                    "value": {
+                      "at": "2026-12-10T09:00:00.000000Z",
+                      "cancelled_at": null,
+                      "completed_at": null,
+                      "counts": {
+                        "phases": {
+                          "remainder": 9600,
+                          "test": 2400
+                        },
+                        "recipients": 12000,
+                        "variants": {
+                          "a": 1200,
+                          "b": 1200
+                        }
+                      },
+                      "created_at": "2026-12-10T08:55:00.000000Z",
+                      "decide_at": "2026-12-10T13:04:00.000000Z",
+                      "decision": {
+                        "metric": "click_rate",
+                        "reason": "picked by hand"
+                      },
+                      "error": null,
+                      "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                      "mode": "test_then_winner",
+                      "paused_from": null,
+                      "phase": "remainder",
+                      "planned_at": "2026-12-10T09:00:00.000000Z",
+                      "run": 1,
+                      "status": "sending",
+                      "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                      "version": 1,
+                      "winner": "b",
+                      "winner_reason": "manual"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastRun"
+                }
+              }
+            },
+            "description": "Pick a broadcast A/B winner"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pick a broadcast A/B winner",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "variant": "b"
+            },
+            "note": "send variant b to the rest"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/proposals/{id}": {
       "get": {
         "callbacks": {},
@@ -88995,6 +89852,162 @@
         "x-ket-risk": "write",
         "x-ket-scope": "org",
         "x-ket-sensitive": true
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Renders one variant of a broadcast's draft like broadcasts.preview (unknown variables refuse the send) and sends\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to the\nchannel's connection. Outside the send pipeline, the run and the delivery log. Needs a member (or an agent\nacting for one).\n",
+        "operationId": "broadcasts.send_test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the user's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "message channel",
+                    "enum": [
+                      "email",
+                      "webhook",
+                      "slack",
+                      "discord",
+                      "in_app"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id to render for (default: a sample user)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "variant key (default: the first)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "extra sample vars",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSendTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "variant a to my inbox",
+                    "value": {
+                      "channel": "email",
+                      "error": null,
+                      "ok": true,
+                      "provider_message_id": "b7bc2f4a-e38e-4336-af7d-e6c392c2f817",
+                      "to": "me@example.com",
+                      "variant": "a"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsSendTestOutput"
+                }
+              }
+            },
+            "description": "Send a broadcast variant test to yourself"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a broadcast variant test to yourself",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "variant": "a"
+            },
+            "note": "variant a to my inbox"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/events": {
@@ -103279,6 +104292,176 @@
         ],
         "x-ket-permission": "keys:write",
         "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/duplicate": {
+      "post": {
+        "callbacks": {},
+        "description": "Copies a broadcast's draft (audience, channels, variants, A/B test, holdout, schedule settings, goal) into a new draft broadcast with key (and name, default the name + (copy)). The schedule time and recurrence are not copied; nothing is sent before broadcasts.schedule.",
+        "operationId": "broadcasts.duplicate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "default: the name + (copy)",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsDuplicate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "start next month's newsletter from this one",
+                    "value": {
+                      "at": null,
+                      "audience": null,
+                      "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "nodes": {
+                          "exit": {
+                            "canvas": {
+                              "x": 320,
+                              "y": 0
+                            },
+                            "type": "exit"
+                          },
+                          "send": {
+                            "canvas": {
+                              "x": 0,
+                              "y": 0
+                            },
+                            "channel": "email",
+                            "next": "exit",
+                            "template": "newsletter",
+                            "topic": "product_updates",
+                            "type": "send"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "send",
+                        "trigger": {
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "type": "broadcast"
+                        }
+                      },
+                      "draft_rev": 1,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "eta_seconds": null,
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "january-newsletter",
+                      "kind": "broadcast",
+                      "live_version": null,
+                      "name": "December newsletter (copy)",
+                      "next_run_at": null,
+                      "recurrence": null,
+                      "run": null,
+                      "runs": 0,
+                      "status": "draft",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Broadcast"
+                }
+              }
+            },
+            "description": "Duplicate a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Duplicate a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "key": "january-newsletter"
+            },
+            "note": "start next month's newsletter from this one"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -133930,6 +135113,179 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/recipients": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the recipients of a broadcast run (default the latest) by user id: their phase (holdout: never sent;\ntest; remainder; all), variant (the remainder's is the winner once chosen), send slot and the deliveries the\nrun made for them (channel, status, reason; holdout recipients have none). Filter by phase or variant; limit\nper page (default 50, at most 200; pass next as after).\n",
+        "operationId": "broadcasts.recipients",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "enum": [
+                "holdout",
+                "test",
+                "remainder",
+                "all"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bcr_` id (default: the latest run)",
+            "in": "query",
+            "name": "run",
+            "required": false,
+            "schema": {
+              "description": "`bcr_` id (default: the latest run)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "who got the test",
+                    "value": {
+                      "next": null,
+                      "recipients": [
+                        {
+                          "deliveries": [
+                            {
+                              "channel": "email",
+                              "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+                              "reason": null,
+                              "status": "clicked"
+                            }
+                          ],
+                          "phase": "test",
+                          "slot_at": "2026-12-10T09:00:00.000Z",
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                          "variant": "b"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsRecipientsOutput"
+                }
+              }
+            },
+            "description": "List a broadcast run's recipients"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a broadcast run's recipients",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "phase": "test"
+            },
+            "note": "who got the test"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "recipients"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/layers/{id}": {
       "delete": {
         "callbacks": {},
@@ -157415,6 +158771,157 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/runs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a broadcast's runs, newest first: status (planning, scheduled, sending, deciding, waiting_for_winner, paused, completed, cancelled, failed, empty), planned recipients per phase and variant, the A/B winner with its reason and decision data, and times; limit per page (default 50; pass next as after).",
+        "operationId": "broadcasts.runs",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a run deciding its A/B test",
+                    "value": {
+                      "next": null,
+                      "runs": [
+                        {
+                          "at": "2026-12-10T09:00:00.000000Z",
+                          "cancelled_at": null,
+                          "completed_at": null,
+                          "counts": {
+                            "phases": {
+                              "remainder": 9600,
+                              "test": 2400
+                            },
+                            "recipients": 12000,
+                            "variants": {
+                              "a": 1200,
+                              "b": 1200
+                            }
+                          },
+                          "created_at": "2026-12-10T08:55:00.000000Z",
+                          "decide_at": "2026-12-10T13:04:00.000000Z",
+                          "decision": null,
+                          "error": null,
+                          "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                          "mode": "test_then_winner",
+                          "paused_from": null,
+                          "phase": null,
+                          "planned_at": "2026-12-10T09:00:00.000000Z",
+                          "run": 1,
+                          "status": "deciding",
+                          "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                          "version": 1,
+                          "winner": null,
+                          "winner_reason": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsRunsOutput"
+                }
+              }
+            },
+            "description": "List a broadcast's runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a broadcast's runs",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "a run deciding its A/B test"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/journeys/{id}/test": {
       "post": {
         "callbacks": {},
@@ -161929,6 +163436,146 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/resume": {
+      "post": {
+        "callbacks": {},
+        "description": "Resumes a paused broadcast run (default the latest) from where it stopped: the remaining recipients of the\nphase being sent are messaged (nobody twice), or a pending A/B decision is taken. Always asks for confirmation\nfrom agents and MCP clients: it sends messages to real users.\n",
+        "operationId": "broadcasts.resume",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "description": "`bcr_` id (default: the latest run)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastRunRef",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "continue a paused run",
+                    "value": {
+                      "at": "2026-12-10T09:00:00.000000Z",
+                      "cancelled_at": null,
+                      "completed_at": null,
+                      "counts": {
+                        "phases": {
+                          "remainder": 9600,
+                          "test": 2400
+                        },
+                        "recipients": 12000,
+                        "variants": {
+                          "a": 1200,
+                          "b": 1200
+                        }
+                      },
+                      "created_at": "2026-12-10T08:55:00.000000Z",
+                      "decide_at": "2026-12-10T13:04:00.000000Z",
+                      "decision": null,
+                      "error": null,
+                      "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                      "mode": "test_then_winner",
+                      "paused_from": null,
+                      "phase": "test",
+                      "planned_at": "2026-12-10T09:00:00.000000Z",
+                      "run": 1,
+                      "status": "sending",
+                      "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                      "version": 1,
+                      "winner": null,
+                      "winner_reason": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastRun"
+                }
+              }
+            },
+            "description": "Resume a broadcast run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a broadcast run",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "continue a paused run"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/deploy-requests/{id}/approve": {
       "post": {
         "callbacks": {},
@@ -163150,6 +164797,357 @@
               "reason": "manual"
             },
             "note": "stop mailing an address"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one broadcast (by jrn_ id or key): its draft (with the broadcast block: audience, channels, variants, A/B test, holdout, schedule, goal), status, schedule and latest run (status, planned recipients, winner). broadcasts.runs lists every run.",
+        "operationId": "broadcasts.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a scheduled broadcast",
+                    "value": {
+                      "at": "2026-12-10T09:00:00Z",
+                      "audience": null,
+                      "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "nodes": {
+                          "exit": {
+                            "canvas": {
+                              "x": 320,
+                              "y": 0
+                            },
+                            "type": "exit"
+                          },
+                          "send": {
+                            "canvas": {
+                              "x": 0,
+                              "y": 0
+                            },
+                            "channel": "email",
+                            "next": "exit",
+                            "template": "newsletter",
+                            "topic": "product_updates",
+                            "type": "send"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "send",
+                        "trigger": {
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "type": "broadcast"
+                        }
+                      },
+                      "draft_rev": 3,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "eta_seconds": null,
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "december-newsletter",
+                      "kind": "broadcast",
+                      "live_version": 1,
+                      "name": "December newsletter",
+                      "next_run_at": "2026-12-10T09:00:00.000000Z",
+                      "recurrence": null,
+                      "run": null,
+                      "runs": 0,
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Broadcast"
+                }
+              }
+            },
+            "description": "Read a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "a scheduled broadcast"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Saves a broadcast's draft block (broadcast, replaced whole: audience, channels and delivery, variants with\ncontent per channel, ab mode/metric/decision settings, holdout, schedule time mode and throttle, goal) and/or its\nname and description. A broadcast still on the one-send shortcut becomes a send_broadcast broadcast. Runs keep\nsending the published version until broadcasts.schedule publishes the draft; journeys.validate checks it. Pass\nexpected_rev to fail with conflict instead of overwriting someone else's save.\n",
+        "operationId": "broadcasts.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "broadcast": {
+                    "additionalProperties": true,
+                    "description": "the broadcast block, replaced whole: audience, channels, delivery, variants, ab, holdout, schedule, goal",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected_rev": {
+                    "description": "the draft_rev you edited; a newer saved draft is a conflict",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an A/B test of two subject lines",
+                    "value": {
+                      "at": "2026-12-10T09:00:00Z",
+                      "audience": null,
+                      "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "nodes": {
+                          "exit": {
+                            "canvas": {
+                              "x": 320,
+                              "y": 0
+                            },
+                            "type": "exit"
+                          },
+                          "send": {
+                            "canvas": {
+                              "x": 0,
+                              "y": 0
+                            },
+                            "channel": "email",
+                            "next": "exit",
+                            "template": "newsletter",
+                            "topic": "product_updates",
+                            "type": "send"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "send",
+                        "trigger": {
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "type": "broadcast"
+                        }
+                      },
+                      "draft_rev": 4,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "eta_seconds": null,
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "december-newsletter",
+                      "kind": "broadcast",
+                      "live_version": 1,
+                      "name": "December newsletter",
+                      "next_run_at": "2026-12-10T09:00:00.000000Z",
+                      "recurrence": null,
+                      "run": null,
+                      "runs": 0,
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Broadcast"
+                }
+              }
+            },
+            "description": "Edit a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Edit a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "broadcast": {
+                "ab": {
+                  "mode": "test_then_winner",
+                  "test_fraction": 20000
+                },
+                "audience": {
+                  "include": [
+                    {
+                      "cohort": "vip"
+                    }
+                  ]
+                },
+                "channels": [
+                  {
+                    "channel": "email"
+                  }
+                ],
+                "variants": [
+                  {
+                    "content": {
+                      "email": {
+                        "template": "news-a"
+                      }
+                    },
+                    "key": "a",
+                    "weight": 50000
+                  },
+                  {
+                    "content": {
+                      "email": {
+                        "template": "news-b"
+                      }
+                    },
+                    "key": "b",
+                    "weight": 50000
+                  }
+                ]
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "expected_rev": 3,
+              "id": "december-newsletter"
+            },
+            "note": "an A/B test of two subject lines"
           }
         ],
         "x-ket-idempotent": true,
