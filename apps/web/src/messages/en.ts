@@ -17,6 +17,7 @@ import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
 import { integrationsEn } from "./integrations";
 import { issuesEn } from "./issues";
+import { journeysEn } from "./journeys";
 import { mcpEn } from "./mcp";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
@@ -59,6 +60,7 @@ export const en = {
   ...sqlAssistEn,
   ...queryBuilderEn,
   ...issuesEn,
+  ...journeysEn,
   ...mcpEn,
   ...opsAlertsEn,
   ...peopleEn,
