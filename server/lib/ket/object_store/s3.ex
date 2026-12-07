@@ -281,7 +281,7 @@ defmodule Ket.ObjectStore.S3 do
   end
 
   @doc """
-  `ListObjectsV2` under `prefix` (every page): `{:ok, [%{key, size, last_modified}]}`. Opts: `delimiter` (`"/"`
+  `ListObjectsV2` under `prefix` (every page): `{:ok, [%{key, size, last_modified, etag}]}`. Opts: `delimiter` (`"/"`
   only), `max` (stop after this many keys).
   """
   @spec list(t(), String.t(), keyword()) :: {:ok, [map()]} | error()
@@ -310,7 +310,12 @@ defmodule Ket.ObjectStore.S3 do
 
   defp contents(xml) do
     for [_, c] <- Regex.scan(~r{<Contents>(.*?)</Contents>}s, xml) do
-      %{key: tag(c, "Key"), size: to_int(tag(c, "Size")), last_modified: tag(c, "LastModified")}
+      %{
+        key: tag(c, "Key"),
+        size: to_int(tag(c, "Size")),
+        last_modified: tag(c, "LastModified"),
+        etag: tag(c, "ETag")
+      }
     end
   end
 

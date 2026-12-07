@@ -19,6 +19,7 @@ export const OPS = {
   "ad_spend_sources.runs": ["GET", "/environments/{env_id}/ad-spend-sources/{id}/runs", "List an ad spend source's runs"],
   "ad_spend_sources.set_state": ["PUT", "/environments/{env_id}/ad-spend-sources/{id}/state", "Set a script source's state"],
   "ad_spend_sources.sync": ["POST", "/environments/{env_id}/ad-spend-sources/{id}/sync", "Sync an ad spend source now"],
+  "ad_spend_sources.test_mapping": ["POST", "/environments/{env_id}/ad-spend-sources/test-mapping", "Test an ad spend column map"],
   "ad_spend_sources.update": ["PATCH", "/environments/{env_id}/ad-spend-sources/{id}", "Update an ad spend source"],
   "ad_spend_sources.versions": ["GET", "/environments/{env_id}/ad-spend-versions", "List the pinned ad API versions"],
   "ad_spend.delete_range": ["POST", "/environments/{env_id}/ad-spend/delete-range", "Delete a source's ad spend for a date range"],

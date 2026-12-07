@@ -1,0 +1,4 @@
+[
+  {"day": "2026-11-01", "campaign": {"name": "Winter Sale"}, "metrics": {"spend": 12.5, "clicks": 40}, "currency": "USD"},
+  {"day": "2026-11-02", "campaign": {"name": "Winter Sale"}, "metrics": {"spend": 8, "clicks": 10}, "currency": "EUR"}
+]

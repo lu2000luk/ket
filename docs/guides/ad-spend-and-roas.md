@@ -9,6 +9,8 @@ Ket's own attribution. Spend comes from *spend sources* of an environment:
 | `integration` | the Google Ads, Meta Ads or LinkedIn Ads API, through an integration install with your own developer app |
 | `upload` | CSV or XLSX files you upload (`ad_spend.upload`), with presets for the platforms' own exports |
 | `sheet` | an HTTPS CSV or XLSX URL (a Google Sheets "publish to web" CSV link works), fetched on a schedule |
+| `object_store` | CSV, XLSX, JSON or NDJSON files in S3, R2, GCS or Azure Blob, listed on a schedule |
+| `table` | a table or view of your analytics backend that the SQL editor reads, queried on a schedule |
 | `script` | a script's cron job that calls `utils.adSpend.upsert` (TikTok, Microsoft, Reddit, X, Snapchat, Pinterest, anything else) |
 
 Each row is one source, reporting day and object (campaign, ad group or ad, by the source's `level`). Money is
@@ -88,13 +90,73 @@ Fields: `date` and `spend` (required), `campaign_id` or `campaign_name` (require
 `account_id`, `ad_group_id`, `ad_group_name`, `ad_id`, `impressions`, `clicks`, `platform_conversions`,
 `platform_conversion_value`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`. Each maps to
 `{"column": "<header>"}` (case-insensitive; a trailing `*` matches by prefix, as in `Amount spent*`) or
-`{"const": "<value>"}`. The header row may sit below a title and a date range, as platform exports have it;
+`{"const": "<value>"}` (table sources also take `{"expr": "<SQL>"}`). The header row may sit below a title and a date range, as platform exports have it;
 `Total` rows are skipped. Presets (`ad_spend_sources.presets`): `google_ads`, `meta_ads`, `linkedin_ads`,
 `tiktok_ads`, `microsoft_ads`, `reddit_ads`.
 
 An upload replaces the source's rows of the dates in the file (`replace_dates: false` adds instead). The upload
 run lists rejected rows with their file line and reason. Sheet sources use the same map; unchanged files are
 skipped (ETag, Last-Modified and a content hash).
+
+## Object-store sources
+
+An `object_store` source lists a bucket prefix on its schedule (`schedule_hours`, default 6) and imports the
+matching files with its column map:
+
+```json
+{
+  "kind": "object_store",
+  "name": "exports",
+  "file": {"provider": "s3", "bucket": "acme-spend", "prefix": "ads/", "glob": "*.csv", "pick": "latest"},
+  "credentials": {"access_key_id": "AKIA...", "secret_access_key": "..."},
+  "column_map": {"preset": "tiktok_ads"}
+}
+```
+
+- `provider`: `s3` (AWS, or any S3-compatible `endpoint` such as MinIO), `r2` (`account_id` or `endpoint`), `gcs`
+  (HMAC keys from the bucket's interoperability settings) or `azure` (`bucket` is the container; credentials are
+  the storage `account` and its base64 `key`). Credentials are sealed in the vault and never returned.
+- `glob` matches the key below the prefix: `*` any characters but `/`, `**` anything, `?` one character.
+- `format`: `csv`, `xlsx`, `json` (an array of objects, or one under `data`, `rows`, `items`, `results` or
+  `records`) or `ndjson`; by default each file's extension decides. JSON keys of nested objects become dotted
+  columns: map `{"column": "metrics.spend"}`.
+- `pick: "latest"` imports the newest matching file and replaces the dates it holds; `pick: "all"` imports every
+  new or changed file, oldest first. Files already imported with the same ETag are skipped; files over 200 MiB are
+  skipped and listed on the run.
+
+## Table sources
+
+A `table` source reads spend that already sits in your warehouse: a table or view the SQL editor can read (an
+imported or ELT table, or a saved SQL view of the project). Each field maps to a column, a constant or a SQL
+expression in the editor's dialect:
+
+```json
+{
+  "kind": "table",
+  "name": "warehouse",
+  "table": {"table": "ad_costs"},
+  "column_map": {"fields": {
+    "date": {"column": "day"},
+    "campaign_name": {"column": "campaign"},
+    "spend": {"expr": "cost_micros / 1e6"},
+    "currency": {"const": "USD"}
+  }}
+}
+```
+
+Each run selects the restatement window (every row on the first run) as the environment's own SQL user, so it can
+read only what the SQL editor shows for that environment, and replaces the source's rows of the window. A run
+reads at most 99 999 rows: aggregate by day and campaign in a view when the raw table is larger. Creating or
+testing a table source needs `sql:read` and `pii:read` as well, since it copies raw values.
+
+## Testing a column map
+
+`ad_spend_sources.test_mapping` runs a map without writing: against a file (`content`, base64), a sheet URL, the
+newest matching object-store file or a table's last 90 days. Pass `source` for a saved source (its map and
+settings, overridden by what you give) or `kind` with its settings for a new one. It returns the rows read, valid
+and rejected, the first 20 normalized rows, the errors per field with counts and samples, the date range, the
+currencies and the spend total per currency. `blocking` is true while a required field (date, spend, the
+campaign, currency) has errors or the map cannot read the input; the source form does not save then.
 
 ## Script sources
 

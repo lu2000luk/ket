@@ -4,8 +4,11 @@ defmodule Ket.AdSpend do
   analytics table it lands in.
 
     * **Sources** (`Ket.AdSpend.Source`, `ads_`): `integration` (an install of `google_ads`, `meta_ads` or
-      `linkedin_ads`, `Ket.Integrations.AdSpend`), `upload`, `sheet`, `script`; `object_store` and `table` are
-      #542 and refused here.
+      `linkedin_ads`, `Ket.Integrations.AdSpend`), `upload`, `sheet`, `script`, `object_store` (files in S3, R2,
+      GCS or Azure Blob, `Ket.AdSpend.Bucket`, credentials sealed in the vault) and `table` (an analytics table
+      or view read through the SQL editor, `Ket.AdSpend.Table`).
+    * **Test mapping** (`test_mapping/2`, `Ket.AdSpend.MappingPreview`): a column map against an uploaded file, the
+      URL, the newest object-store file or the table, normalized without writing.
     * **Sync** (`Ket.AdSpend.Sync`): API and sheet sources sync every `schedule_hours` (the 15-minute tick
       `Ket.AdSpend.Jobs.Schedule`) over the restatement window `[last_synced_day − restatement_days, today]`, so
       restated days replace earlier rows; `backfill/4` runs month windows with resume. Runs are `isr_` rows of
@@ -33,6 +36,7 @@ defmodule Ket.AdSpend do
       Ket.ID,
       Ket.Insights,
       Ket.Integrations,
+      Ket.ObjectStore,
       Ket.Query,
       Ket.Repo,
       Ket.Revenue,
@@ -42,10 +46,12 @@ defmodule Ket.AdSpend do
       Ket.Webhooks
     ],
     exports: [
+      Bucket,
       CampaignMap,
       Files,
       Goals,
       Mapping,
+      MappingPreview,
       Report,
       Roas,
       Rows,
@@ -53,6 +59,7 @@ defmodule Ket.AdSpend do
       Settings,
       Source,
       Store,
+      Table,
       Jobs.Daily,
       Jobs.Run,
       Jobs.Schedule
@@ -61,7 +68,7 @@ defmodule Ket.AdSpend do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Actor, Error, Repo, Webhooks}
-  alias Ket.AdSpend.{Files, Rows, Run, Source, Store, Sync}
+  alias Ket.AdSpend.{Bucket, Files, MappingPreview, Rows, Run, Source, Store, Sync, Table}
   alias Ket.AdSpend.Jobs.{Daily, Schedule}
   alias Ket.AdSpend.Jobs.Run, as: RunJob
   alias Ket.Integrations.AdSpend, as: Kinds
@@ -80,6 +87,9 @@ defmodule Ket.AdSpend do
   @run_days 90
   @backfill_months %{"google_ads" => 37, "meta_ads" => 37, "linkedin_ads" => 24}
   @system %Actor{kind: :system, id: "system"}
+  @scheduled ~w(integration sheet object_store table)
+  @mappable ~w(upload sheet object_store table)
+  @preview_days 90
 
   @doc "Oban queue and crons (`Ket.Application.jobs/0`)."
   def jobs, do: [queues: [ad_spend: 3], crontab: [Schedule.cron(), Daily.cron()]]
@@ -125,18 +135,23 @@ defmodule Ket.AdSpend do
   @doc """
   Creates a source. `attrs` (string keys): `name`, `kind`, and per kind `integration` (install id or name, with
   `accounts`, `level`, `api_version` defaulting to the kind's, `conversions`), `url` and `column_map` (sheet),
-  `script` and `job` (script), `column_map` (upload); `platform` defaults to the install's kind, else the
-  column map's preset, else `other`.
+  `script` and `job` (script), `column_map` (upload), `file` and `credentials` (object_store), `table` and
+  `column_map` (table); `platform` defaults to the install's kind, else the column map's preset, else `other`.
   """
   @spec create(target(), map(), String.t()) :: {:ok, Source.t()} | {:error, Error.t()}
   def create(target, attrs, created_by) do
     kind = attrs["kind"]
     attrs = Map.put_new_lazy(attrs, "platform", fn -> default_platform(attrs["column_map"]) end)
+    id = Ket.ID.generate("ads")
 
     with :ok <- creatable(kind),
+         :ok <- check_map(attrs["column_map"], kind),
          {:ok, extra} <- kind_attrs(target, kind, attrs, nil),
-         :ok <- check_map(attrs["column_map"]) do
+         {:ok, sealed} <- credentials_attrs(id, kind, extra[:file], attrs, nil) do
+      extra = extra ++ sealed
+
       %Source{
+        id: id,
         org_id: target.org_id,
         project_id: target.project_id,
         env_id: target.env_id,
@@ -147,7 +162,7 @@ defmodule Ket.AdSpend do
       |> Source.changeset(Map.merge(attrs, Map.new(extra, fn {k, v} -> {to_string(k), v} end)))
       |> Ecto.Changeset.put_change(
         :next_sync_at,
-        if(kind in ~w(integration sheet), do: DateTime.utc_now())
+        if(kind in @scheduled, do: DateTime.utc_now())
       )
       |> Repo.insert()
       |> changeset_error()
@@ -157,17 +172,15 @@ defmodule Ket.AdSpend do
   defp default_platform(%{"preset" => p}) when is_binary(p), do: p
   defp default_platform(_), do: "other"
 
-  defp creatable(k) when k in ~w(integration upload sheet script), do: :ok
-
-  defp creatable(k) when k in ~w(object_store table),
-    do:
-      {:error,
-       Error.new(:invalid_input, "#{k} sources are not available yet (#542)", %{
-         reason: "not_available"
-       })}
+  defp creatable(k) when k in ~w(integration upload sheet script object_store table), do: :ok
 
   defp creatable(_),
-    do: {:error, Error.new(:invalid_input, "kind must be integration, upload, sheet or script")}
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "kind must be integration, upload, sheet, object_store, table or script"
+       )}
 
   defp kind_attrs(target, "integration", attrs, current) do
     ref = attrs["integration"] || (current && current.integration_id)
@@ -192,7 +205,61 @@ defmodule Ket.AdSpend do
          do: {:ok, []}
   end
 
+  defp kind_attrs(_target, "object_store", attrs, current) do
+    case Bucket.validate(attrs["file"] || (current && current.file)) do
+      {:ok, file} -> {:ok, [file: file]}
+      {:error, msg} -> {:error, Error.new(:invalid_input, msg)}
+    end
+  end
+
+  defp kind_attrs(_target, "table", attrs, current) do
+    ref = attrs["table"] || (current && current.table_ref)
+    map = attrs["column_map"] || (current && current.column_map) || %{}
+
+    with :ok <- invalid(Table.validate_ref(ref)),
+         :ok <- invalid(Table.validate_fields(map["fields"] || %{})),
+         do: {:ok, [table_ref: ref]}
+  end
+
   defp kind_attrs(_target, _kind, _attrs, _current), do: {:ok, []}
+
+  defp invalid(:ok), do: :ok
+  defp invalid({:error, msg}), do: {:error, Error.new(:invalid_input, msg)}
+
+  # an object-store source's credentials, sealed under its id (required on create, replaced when given)
+  defp credentials_attrs(id, "object_store", file, attrs, current) do
+    case attrs["credentials"] do
+      nil when current != nil ->
+        {:ok, []}
+
+      creds ->
+        with :ok <- invalid(Bucket.validate_credentials(file["provider"], creds)),
+             do: seal_credentials(id, creds)
+    end
+  end
+
+  defp credentials_attrs(_id, _kind, _file, _attrs, _current), do: {:ok, []}
+
+  defp seal_credentials(id, creds) do
+    case Ket.Vault.encrypt(Jason.encode!(creds), creds_aad(id)) do
+      {:ok, enc, kid} -> {:ok, [credentials_enc: enc, credentials_kid: kid]}
+      {:error, _} -> {:error, Error.new(:unavailable, "no vault key to seal the credentials")}
+    end
+  end
+
+  defp creds_aad(id), do: "ad_spend_sources:credentials:" <> id
+
+  @doc false
+  # an object-store source's credentials in clear (for its runs and test_mapping)
+  def credentials(%Source{credentials_enc: nil}),
+    do: {:error, Error.new(:invalid_input, "the source has no credentials")}
+
+  def credentials(%Source{} = s) do
+    case Ket.Vault.decrypt(s.credentials_enc, creds_aad(s.id)) do
+      {:ok, json} -> {:ok, Jason.decode!(json)}
+      _ -> {:error, Error.new(:unavailable, "the credentials cannot be decrypted (key missing)")}
+    end
+  end
 
   defp required(v, _name) when is_binary(v) and v != "", do: {:ok, v}
 
@@ -241,10 +308,10 @@ defmodule Ket.AdSpend do
   defp conversions(_kind, _c),
     do: {:error, Error.new(:invalid_input, "conversions must be an object")}
 
-  defp check_map(nil), do: :ok
+  defp check_map(nil, _kind), do: :ok
 
-  defp check_map(m) do
-    case Files.validate_map(m) do
+  defp check_map(m, kind) do
+    case Files.validate_map(m, kind) do
       :ok -> :ok
       {:error, msg} -> {:error, Error.new(:invalid_input, msg)}
     end
@@ -255,11 +322,13 @@ defmodule Ket.AdSpend do
           {:ok, {Source.t(), Source.t()}} | {:error, Error.t()}
   def update(target, ref, attrs) do
     with {:ok, s} <- get(target, ref),
+         :ok <- check_map(attrs["column_map"], s.kind),
          {:ok, extra} <- update_kind(target, s, attrs),
-         :ok <- check_map(attrs["column_map"]),
+         {:ok, sealed} <-
+           credentials_attrs(s.id, s.kind, extra[:file] || s.file, attrs, s),
          {:ok, new} <-
            s
-           |> Ecto.Changeset.change(extra)
+           |> Ecto.Changeset.change(extra ++ sealed)
            |> Source.changeset(
              Map.drop(
                attrs,
@@ -308,7 +377,7 @@ defmodule Ket.AdSpend do
   def sync(target, ref, created_by) do
     with {:ok, s} <- get(target, ref) do
       case s.kind do
-        k when k in ~w(integration sheet) ->
+        k when k in @scheduled ->
           start_run(s, "sync", %{}, created_by)
 
         "script" ->
@@ -546,7 +615,7 @@ defmodule Ket.AdSpend do
     map = opts["column_map"] || %{}
 
     with {:ok, s} <- get(target, ref),
-         :ok <- check_map(opts["column_map"]),
+         :ok <- check_map(opts["column_map"], s.kind),
          map = if(map == %{}, do: s.column_map, else: map),
          {:ok, rows, bad} <- read(content, map),
          {ok, rejected} = Rows.normalize(rows, defaults(s), Rows.fx(s.env_id)),
@@ -584,6 +653,125 @@ defmodule Ket.AdSpend do
 
   defp iso(nil), do: nil
   defp iso(d), do: Date.to_iso8601(d)
+
+  # --- test mapping -------------------------------------------------------------------------------------------------
+
+  @doc """
+  The test-mapping preview (22 §9.6, `Ket.AdSpend.MappingPreview.preview/4`) of a column map, writing nothing. `params`
+  (string keys): `source` (a saved source, id or name; its settings are the defaults of the rest), `kind`,
+  `column_map`, `content` (file bytes; any kind) with `format`, `url` (sheet), `file` and `credentials` (object
+  store: the newest matching file), `table` (the last #{@preview_days} days of it), `currency`, `platform`,
+  `level`. The result names its `input` (`upload`, `sheet`, `object_store`, `table`) and `file` (the object key).
+  """
+  @spec test_mapping(target(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def test_mapping(target, params) do
+    with {:ok, s} <- draft(target, params),
+         :ok <- check_map(params["column_map"], s.kind),
+         s = if(params["column_map"], do: %{s | column_map: params["column_map"]}, else: s),
+         {:ok, read, extra} <- mapping_input(s, params) do
+      {:ok, MappingPreview.preview(read, defaults(s), Rows.fx(s.env_id), extra)}
+    end
+  end
+
+  # the saved source with the given settings over it, or a new one (never stored)
+  defp draft(target, %{"source" => ref} = params) when is_binary(ref) do
+    with {:ok, s} <- get(target, ref), do: overlay(target, s, params)
+  end
+
+  defp draft(target, params) do
+    kind = params["kind"] || "upload"
+
+    with :ok <- creatable(kind) do
+      overlay(
+        target,
+        %Source{
+          id: Ket.ID.generate("ads"),
+          org_id: target.org_id,
+          project_id: target.project_id,
+          env_id: target.env_id,
+          kind: kind,
+          platform: params["platform"] || default_platform(params["column_map"]),
+          level: "campaign",
+          column_map: %{},
+          cursor: %{}
+        },
+        params
+      )
+    end
+  end
+
+  defp overlay(target, s, params) do
+    s = %{
+      s
+      | currency: params["currency"] || s.currency,
+        platform: params["platform"] || s.platform,
+        level: params["level"] || s.level,
+        url: params["url"] || s.url
+    }
+
+    case s.kind do
+      k when k in ~w(object_store table) and not is_map_key(params, "content") ->
+        with {:ok, extra} <- kind_attrs(target, k, params, s), do: {:ok, struct(s, extra)}
+
+      _ ->
+        {:ok, s}
+    end
+  end
+
+  defp mapping_input(s, %{"content" => content} = params) when is_binary(content),
+    do:
+      {:ok, Files.read(content, s.column_map || %{}, params["format"]),
+       %{input: "upload", file: nil}}
+
+  defp mapping_input(%Source{kind: k}, _params) when k not in @mappable,
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "test_mapping reads a file (content), a sheet, an object store or a table"
+       )}
+
+  defp mapping_input(%Source{kind: "upload"}, _params),
+    do:
+      {:error,
+       Error.new(:invalid_input, "an upload source's test_mapping needs the file (content)")}
+
+  defp mapping_input(%Source{kind: "sheet"} = s, _params) do
+    with {:ok, body} <- Sync.fetch_url(s.url),
+         do: {:ok, Files.read(body, s.column_map || %{}), %{input: "sheet", file: nil}}
+  end
+
+  defp mapping_input(%Source{kind: "object_store"} = s, params) do
+    with {:ok, creds} <- mapping_creds(s, params),
+         {:ok, listed} <- Bucket.list(s.file, creds) do
+      listed |> Enum.reject(&(&1.size > Bucket.max_file())) |> newest_file(s, creds)
+    end
+  end
+
+  defp mapping_input(%Source{kind: "table"} = s, _params) do
+    today = Date.utc_today()
+    {:ok, Table.fetch(s, Date.add(today, -@preview_days), today), %{input: "table", file: nil}}
+  end
+
+  defp newest_file([], s, _creds),
+    do:
+      {:ok, {:error, "no file under the prefix matches #{inspect(s.file["glob"])}"},
+       %{input: "object_store", file: nil}}
+
+  defp newest_file(files, s, creds) do
+    %{key: key} = List.last(files)
+
+    with {:ok, body} <- Bucket.get(s.file, creds, key),
+         do:
+           {:ok, Files.read(body, s.column_map || %{}, Bucket.format(s.file, key)),
+            %{input: "object_store", file: key}}
+  end
+
+  defp mapping_creds(s, %{"credentials" => c}) when is_map(c) do
+    with :ok <- invalid(Bucket.validate_credentials(s.file["provider"], c)), do: {:ok, c}
+  end
+
+  defp mapping_creds(s, _params), do: credentials(s)
 
   @doc "Spend aggregates (`Ket.AdSpend.Store.query/2`); `sources` are ids or names of the env's sources."
   @spec query(target(), map()) :: {:ok, [map()]} | {:error, Error.t()}
@@ -929,12 +1117,12 @@ defmodule Ket.AdSpend do
     end
   end
 
-  @doc "Integration sources due for a scheduled sync at `now` (the 15-minute tick): a run each."
+  @doc "Scheduled sources (API, sheet, object store, table) due for a sync at `now` (the 15-minute tick): a run each."
   @spec enqueue_due(DateTime.t()) :: non_neg_integer()
   def enqueue_due(now \\ DateTime.utc_now()) do
     from(s in Source,
       where:
-        s.enabled and s.kind in ["integration", "sheet"] and
+        s.enabled and s.kind in @scheduled and
           (is_nil(s.next_sync_at) or s.next_sync_at <= ^now),
       order_by: s.next_sync_at,
       limit: 500

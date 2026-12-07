@@ -133,6 +133,7 @@ defmodule Ket.Ops do
     Ket.Ops.AdSpendSources.Runs,
     Ket.Ops.AdSpendSources.SetState,
     Ket.Ops.AdSpendSources.Sync,
+    Ket.Ops.AdSpendSources.TestMapping,
     Ket.Ops.AdSpendSources.Update,
     Ket.Ops.AdSpendSources.Versions,
     Ket.Ops.AI.Aliases.Create,

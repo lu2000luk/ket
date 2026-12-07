@@ -1,0 +1,1 @@
+SELECT event AS campaign_name, to_date((to_date(timestamp))) AS date, (size(event) * 0.5) AS spend FROM events WHERE to_date((to_date(timestamp))) >= {from:Date} AND to_date((to_date(timestamp))) <= {to:Date}
