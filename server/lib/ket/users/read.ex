@@ -529,6 +529,16 @@ defmodule Ket.Users.Read do
     )
   end
 
+  @doc """
+  The current properties of canonical users `uuids` (UUID strings), one statement: `{:ok, %{uuid => props}}`
+  (users without properties are absent). `opts`: `:conn`, `:database`, `:canon_fn`. Broadcast estimates read the
+  addresses and consent flags of their sample through it (#417).
+  """
+  @spec props(String.t(), [String.t()], keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def props(env_id, uuids, opts \\ []) do
+    with {:ok, ctx} <- ctx(env_id, opts), do: props_of(ctx, opts, uuids)
+  end
+
   defp props_of(_ctx, _opts, []), do: {:ok, %{}}
 
   defp props_of(ctx, opts, uuids) do

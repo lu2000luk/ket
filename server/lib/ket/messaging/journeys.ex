@@ -18,6 +18,7 @@ defmodule Ket.Messaging.Journeys do
   alias Ket.{Error, Repo}
 
   alias Ket.Messaging.{
+    Audience,
     Delivery,
     Enrollment,
     Journey,
@@ -492,14 +493,31 @@ defmodule Ket.Messaging.Journeys do
   end
 
   @doc """
-  The audience estimate of a journey's draft (05 §16 publish dry run): `basis` `cohort` (the cohort's latest size
-  and up to 10 members), `event` (the trigger event's 30-day volume, an upper bound on entries per day) or `api`.
+  The audience estimate of a journey's draft (05 §16 publish dry run): `basis` `audience` (a broadcast block's
+  audience, #417: its exact size and up to 10 members), `cohort` (the cohort's latest size and up to 10 members),
+  `event` (the trigger event's 30-day volume, an upper bound on entries per day) or `api`.
   """
   @spec estimate(map(), Journey.t()) :: map()
   def estimate(env, %Journey{} = j) do
     {compiled, _, _} = Graph.check(env, j.draft)
 
-    case compiled["trigger"] do
+    case {get_in(compiled, ["broadcast", "audience"]), compiled["trigger"]} do
+      {%{} = a, _} -> audience_estimate(env, a)
+      {_, trigger} -> trigger_estimate(env, trigger)
+    end
+  end
+
+  defp audience_estimate(env, a) do
+    with {:ok, %{audience: n}} <- Audience.count(env.id, a),
+         {:ok, %{members: m}} <- Audience.page(env.id, a, nil, limit: 10) do
+      %{basis: "audience", audience: n, entries_per_day: nil, sample: m}
+    else
+      _ -> %{basis: "audience", audience: nil, entries_per_day: nil, sample: []}
+    end
+  end
+
+  defp trigger_estimate(env, trigger) do
+    case trigger do
       %{"type" => t, "cohort" => coh} when t in ~w(cohort_entered cohort_exited broadcast) ->
         cohort_estimate(env, coh)
 

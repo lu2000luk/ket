@@ -9,14 +9,14 @@ defmodule Ket.Messaging.Templates.Context do
   `vars_schema.kv` (and never `$`-reserved ones), invocation internals.
 
   `build/2` input: `env_id`, `user_id` and optionally `profile` (props the caller already has), `event`
-  (`%{name, ts, props}`), `vars`, `nodes`, `journey`, `offer`, `message`, `locale`, `now`, `flags` (keys the
-  template references), `vars_schema`.
+  (`%{name, ts, props}`), `vars`, `nodes`, `journey`, `offer`, `list` (the recipient's audience list columns,
+  `list.<column>`, #417), `message`, `locale`, `now`, `flags` (keys the template references), `vars_schema`.
   """
   alias Ket.Flags.Snapshot
   alias Ket.Messaging.{Links, Settings}
   alias Ket.Scripts.HookUser
 
-  @roots ~w(user traits event vars nodes journey flags offers offer project env config message ket locale now tz)
+  @roots ~w(user traits event vars nodes journey flags offers offer list project env config message ket locale now tz)
 
   @doc "The top-level names of the namespace."
   def roots, do: @roots
@@ -38,7 +38,7 @@ defmodule Ket.Messaging.Templates.Context do
     message = i[:message] || %{}
 
     i
-    |> Map.take([:event, :journey, :offer, :locale])
+    |> Map.take([:event, :journey, :offer, :list, :locale])
     |> Map.new(fn {k, v} -> {Atom.to_string(k), v} end)
     |> Map.merge(%{
       "user" => user(hook_user, props, i, i[:vars_schema] || %{}),
@@ -55,7 +55,12 @@ defmodule Ket.Messaging.Templates.Context do
       "now" => DateTime.to_iso8601(now),
       "tz" => tz
     })
-    |> then(&Map.merge(%{"event" => nil, "journey" => nil, "offer" => nil, "locale" => nil}, &1))
+    |> then(
+      &Map.merge(
+        %{"event" => nil, "journey" => nil, "offer" => nil, "list" => %{}, "locale" => nil},
+        &1
+      )
+    )
     |> plain()
   end
 

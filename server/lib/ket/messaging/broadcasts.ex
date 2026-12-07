@@ -26,8 +26,8 @@ defmodule Ket.Messaging.Broadcasts do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo}
+  alias Ket.Messaging.{Audience, AudienceLists, Enrollment, Journey, Journeys, JourneyVersion}
   alias Ket.Messaging.Broadcasts.Recurrence
-  alias Ket.Messaging.{Enrollment, Journey, Journeys, JourneyVersion}
   alias Ket.Messaging.Jobs.{BroadcastChunk, BroadcastPlan, Step}
   alias Ket.Messaging.Journeys.Engine
 
@@ -62,8 +62,32 @@ defmodule Ket.Messaging.Broadcasts do
     end
   end
 
-  @doc "The one-node shortcut graph: the broadcast trigger, one `send` node, an exit."
+  @doc """
+  The one-node shortcut graph: the broadcast trigger, one `send` node, an exit. With `audience` or `broadcast`
+  (#417, 22 §3): a `send_broadcast` node and the `broadcast` block (the given block, or one built from `audience`,
+  `channel`, `connection`, `topic`, `template` and `locale`).
+  """
   @spec shortcut(map()) :: map()
+  def shortcut(%{broadcast: b} = a) when is_map(b), do: block_shortcut(a, b)
+
+  def shortcut(%{audience: aud} = a) when is_map(aud) do
+    content =
+      %{"template" => a[:template], "locale" => a[:locale]}
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    channel =
+      %{"channel" => a[:channel] || "email", "connection" => a[:connection], "topic" => a[:topic]}
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    block_shortcut(a, %{
+      "audience" => aud,
+      "channels" => [channel],
+      "variants" => [
+        %{"key" => "a", "weight" => 100_000, "content" => %{channel["channel"] => content}}
+      ]
+    })
+  end
+
   def shortcut(a) do
     send =
       %{
@@ -84,6 +108,25 @@ defmodule Ket.Messaging.Broadcasts do
       "start" => "send",
       "nodes" => %{
         "send" => send,
+        "exit" => %{"type" => "exit", "canvas" => %{"x" => 320, "y" => 0}}
+      }
+    }
+  end
+
+  defp block_shortcut(a, block) do
+    %{
+      "schema" => 1,
+      "trigger" =>
+        %{"type" => "broadcast"}
+        |> Map.merge(if(a[:cohort], do: %{"cohort" => a[:cohort]}, else: %{})),
+      "broadcast" => block,
+      "start" => "send",
+      "nodes" => %{
+        "send" => %{
+          "type" => "send_broadcast",
+          "next" => "exit",
+          "canvas" => %{"x" => 0, "y" => 0}
+        },
         "exit" => %{"type" => "exit", "canvas" => %{"x" => 320, "y" => 0}}
       }
     }
@@ -218,6 +261,7 @@ defmodule Ket.Messaging.Broadcasts do
 
     %{
       cohort: t["cohort"],
+      audience: get_in(j.draft, ["broadcast", "audience"]),
       at: t["at"],
       recurrence: t["recurrence"],
       next_run_at: j.next_run_at,
@@ -331,8 +375,8 @@ defmodule Ket.Messaging.Broadcasts do
     with %Journey{} = j <- Repo.get(Journey, jid),
          true <- active?(j, run),
          %JourneyVersion{} = v <- Repo.get_by(JourneyVersion, journey_id: jid, version: ver),
-         coh when is_binary(coh) <- get_in(v.compiled, ["trigger", "cohort"]) do
-      st = %{j: j, run: run, ver: ver, cohort: coh, page: args["page"] || 0}
+         src when not is_nil(src) <- source(v.compiled) do
+      st = %{j: j, run: run, ver: ver, cohort: src, page: args["page"] || 0}
       pages(st, args["after"], args["planned"] || 0, @pages_per_plan)
     else
       _ -> :ok
@@ -402,6 +446,17 @@ defmodule Ket.Messaging.Broadcasts do
     )
   end
 
+  # the block audience (22 §4, #417) when the version has one, else the trigger's cohort
+  defp source(compiled) do
+    case {get_in(compiled, ["broadcast", "audience"]), get_in(compiled, ["trigger", "cohort"])} do
+      {%{} = a, _} -> {:audience, a}
+      {nil, coh} when is_binary(coh) -> coh
+      _ -> nil
+    end
+  end
+
+  defp members(env_id, {:audience, a}, after_id), do: Audience.page(env_id, a, after_id)
+
   defp members(env_id, cohort, after_id) do
     case Application.get_env(:ket, __MODULE__, [])[:members] do
       f when is_function(f, 3) ->
@@ -437,9 +492,11 @@ defmodule Ket.Messaging.Broadcasts do
   defp enroll(j, v, run, users) do
     at = Engine.now()
     start = v.compiled["start"]
+    users = for u <- Enum.uniq(users), match?({:ok, _}, Ket.ID.decode(u, "usr")), do: u
+    lists = list_attrs(j.env_id, get_in(v.compiled, ["broadcast", "audience"]), users)
 
     rows =
-      for u <- Enum.uniq(users), match?({:ok, _}, Ket.ID.decode(u, "usr")) do
+      for u <- users do
         %{
           id: enrollment_id(j.id, run, u),
           env_id: j.env_id,
@@ -449,7 +506,7 @@ defmodule Ket.Messaging.Broadcasts do
           node: start,
           step_seq: 0,
           state: "active",
-          vars: %{"$broadcast_run" => run},
+          vars: vars(run, lists[u]),
           test: false,
           inserted_at: at,
           updated_at: at
@@ -469,6 +526,18 @@ defmodule Ket.Messaging.Broadcasts do
     end
 
     {:ok, length(new)}
+  end
+
+  defp vars(run, nil), do: %{"$broadcast_run" => run}
+  defp vars(run, attrs), do: %{"$broadcast_run" => run, "$list" => attrs}
+
+  # the `list.<column>` template variables of the recipients from the audience's include lists (first list wins)
+  defp list_attrs(_env_id, nil, _users), do: %{}
+
+  defp list_attrs(env_id, a, users) do
+    imports = Audience.imports(a)
+    lists = for %{"list" => id} <- a["include"] || [], do: {id, imports[id]}
+    AudienceLists.attrs(env_id, lists, users)
   end
 
   @doc "The enrollment id of `user_id` in run `run` of broadcast `jid` (deterministic)."

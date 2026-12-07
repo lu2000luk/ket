@@ -116,6 +116,38 @@ defmodule Ket.Messaging.Send do
     end
   end
 
+  @doc """
+  Steps 2–5 without sending or writing anything (the reachability of `broadcasts.estimate`, 22 §4.3). `prepare/1`
+  checks `s` (its `user_id` may be any `usr_` id) and loads its template, connection and env settings once;
+  `reachable/3` then answers for one user and the profile given (`%{props, country}`): `:ok`, or
+  `{:suppressed, reason}` (`no_address`, `consent`, `unsubscribed`, `topic`, `list`).
+  """
+  @spec prepare(t()) :: {:ok, map()} | {:error, Error.t()}
+  def prepare(%__MODULE__{} = s) do
+    with :ok <- validate(s),
+         {:ok, env} <- env(s.env_id),
+         {:ok, s} <- with_template(s, env),
+         {:ok, _conn} <- connection(s),
+         do: {:ok, %{s: s, env: env, settings: Settings.get(env)}}
+  end
+
+  @doc "See `prepare/1`."
+  @spec reachable(map(), String.t(), map() | nil) :: :ok | {:suppressed, String.t()}
+  def reachable(%{s: s, env: env, settings: settings}, user_id, profile) do
+    s = %{s | user_id: user_id, profile: profile || %{}}
+    st = %{env_id: s.env_id, settings: settings, profile: profile(s)}
+
+    with {:ok, st} <- address(s, st),
+         :ok <- consent(s, st),
+         :ok <- topic(s, env, st),
+         :ok <- suppression(s, st) do
+      :ok
+    else
+      {:suppressed, reason, _st} -> {:suppressed, reason}
+      {:suppressed, reason} -> {:suppressed, reason}
+    end
+  end
+
   defp validate(s) do
     with :ok <- validate_kind(s), do: validate_payload(s)
   end

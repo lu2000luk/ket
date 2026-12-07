@@ -6,8 +6,9 @@ defmodule Ket.Messaging.Journeys.Graph do
   warnings are `%{"node", "field", "message"}` (`node` nil for journey-level ones), the shape the builder pins on
   nodes and ports. Checked: `schema` 1; the trigger (`event` with an optional `where` KEX over `event.*` and the
   user, `cohort_entered` / `cohort_exited` of a cohort with `emit_events`, `api`, `broadcast` of any cohort with an
-  optional `at` (ISO 8601) and `recurrence` (`Ket.Messaging.Broadcasts.Recurrence`), run by `broadcasts.*`); the
-  entry rules (`reentry`, `max_concurrent_per_user` 1..10, `audience` KEX,
+  optional `at` (ISO 8601) and `recurrence` (`Ket.Messaging.Broadcasts.Recurrence`), run by `broadcasts.*`; a
+  broadcast names a `cohort` or carries a `broadcast` block, `Ket.Messaging.Broadcasts.Block`, which its
+  `send_broadcast` nodes need, #417); the entry rules (`reentry`, `max_concurrent_per_user` 1..10, `audience` KEX,
   `consent_purpose`); `exit_on`, `goal`, `on_error`; at most 200 nodes with valid ids; every node's own fields
   (templates exist with the node's channel, stored ones get pinned to their current version, repo ones follow the
   env's deployed commit; flags and variants exist; webhook connections exist); every `next` / case / arm / port
@@ -16,18 +17,18 @@ defmodule Ket.Messaging.Journeys.Graph do
   deployed in the env (#219 registers them; until then every `custom` node is reported). Unreachable nodes are
   warnings.
 
-  `compiled`: `trigger`, `entry`, `exit_on` (event names), `goal`, `on_error`, `start`, `nodes` (normalized:
+  `compiled`: `trigger`, `broadcast` (the compiled block, if any), `entry`, `exit_on` (event names), `goal`, `on_error`, `start`, `nodes` (normalized:
   `send` nodes carry `template_id` and, for stored templates, `template_version`) and `events` (`start`, `wait`,
   `exit`, `goal` name lists for `Ket.Messaging.Journeys.Triggers`).
   """
   alias Ket.Flags.{Expr, KIR}
   alias Ket.Flags.Store, as: FlagStore
-  alias Ket.Messaging.Broadcasts.Recurrence
+  alias Ket.Messaging.Broadcasts.{Block, Recurrence}
   alias Ket.Messaging.{Connections, Providers, Subscriptions, Templates}
 
   @max_nodes 200
   @node_id ~r/\A[A-Za-z0-9_-]{1,64}\z/
-  @types ~w(wait wait_until branch split send in_app action grant_offer custom exit)
+  @types ~w(wait wait_until branch split send send_broadcast in_app action grant_offer custom exit)
   @actions ~w(kv.set kv.delete flag.override event.track webhook)
   @triggers ~w(event cohort_entered cohort_exited api broadcast)
   @max_wait_ms 365 * 86_400_000
@@ -76,6 +77,7 @@ defmodule Ket.Messaging.Journeys.Graph do
       st
       |> schema(graph)
       |> trigger(graph["trigger"])
+      |> broadcast(graph["trigger"], graph["broadcast"])
       |> entry(graph["entry"])
       |> exit_on(graph["exit_on"])
       |> goal(graph["goal"])
@@ -153,6 +155,43 @@ defmodule Ket.Messaging.Journeys.Graph do
         "trigger",
         "needs type event (with event), cohort_entered, cohort_exited or broadcast (with cohort), or api"
       )
+
+  # the `broadcast` block (22 §3, #417): on broadcast journeys only; a broadcast needs a cohort or a block audience
+  defp broadcast(st, %{"type" => "broadcast"} = trigger, nil) do
+    # a cohort that does not resolve is reported by the trigger check already
+    if get_in(st.compiled, ["trigger", "cohort"]) || trigger["cohort"],
+      do: st,
+      else:
+        err(
+          st,
+          nil,
+          "trigger.cohort",
+          "a broadcast needs a cohort or a broadcast block with an audience"
+        )
+  end
+
+  defp broadcast(st, %{"type" => "broadcast"}, b) do
+    case Block.check(st.env, b) do
+      {:ok, compiled} ->
+        put(st, "broadcast", compiled)
+
+      {:error, errors} ->
+        Enum.reduce(errors, st, fn {field, msg}, st -> err(st, nil, field, msg) end)
+    end
+  end
+
+  defp broadcast(st, _trigger, nil), do: st
+
+  defp broadcast(st, _trigger, _b),
+    do:
+      err(
+        st,
+        nil,
+        "broadcast",
+        "only a broadcast journey (trigger type broadcast) has a broadcast block"
+      )
+
+  defp broadcast_cohort(_st, nil), do: {:ok, %{id: nil, key: nil}}
 
   defp broadcast_cohort(st, ref) do
     case cohort(st.env.project_id, ref) do
@@ -396,6 +435,13 @@ defmodule Ket.Messaging.Journeys.Graph do
   end
 
   defp typed(st, id, "send", n), do: send_node(st, id, n)
+
+  # sends the `broadcast` block's content (22 §3): the block is checked at the journey level
+  defp typed(st, id, "send_broadcast", n) do
+    if is_map(st.compiled["broadcast"]) or Enum.any?(st.errors, &(&1["field"] =~ "broadcast")),
+      do: {st, Map.take(n, ~w(type next))},
+      else: {err(st, id, "type", "send_broadcast needs the journey's broadcast block"), nil}
+  end
 
   defp typed(st, id, "in_app", n) do
     cond do
