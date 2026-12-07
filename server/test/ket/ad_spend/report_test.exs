@@ -243,6 +243,48 @@ defmodule Ket.AdSpend.ReportTest do
 
       assert conv(r.unpaid) == 2 and r.unpaid.revenue == 85.0
     end
+
+    test "linear and position based split each purchase over its two touches (22 §10.5)", %{
+      fx: fx
+    } do
+      for model <- ["linear", "position_based"] do
+        r = report(fx, %{model: model})
+        by = rows(r)
+        assert r.model == model and r.half_life_days == 7
+
+        assert conv(by["campaign:google_ads:111"]) == 0.5 and
+                 by["campaign:google_ads:111"].revenue == 50.0
+
+        assert conv(by["campaign:google_ads:111"], "signup") == 0.5
+
+        assert conv(by["campaign:meta_ads:222"]) == 0.5 and
+                 by["campaign:meta_ads:222"].revenue == 30.0
+
+        # user 2 signed up before the direct visit: the Meta touch is the only one
+        assert conv(by["campaign:meta_ads:222"], "signup") == 1
+        # the organic and direct halves and user 4's sessionless purchase
+        assert conv(r.unpaid) == 2 and r.unpaid.revenue == 105.0
+        assert r.truncated == false and r.truncated_counts == %{conversions: 0, touchpoints: 0}
+      end
+    end
+
+    test "time decay weighs the later touch by the half-life", %{fx: fx} do
+      w = fn mins, h -> :math.pow(2, -(mins / 1440) / h) end
+
+      for h <- [7, 1] do
+        r = report(fx, %{model: "time_decay", half_life_days: h})
+        winter = w.(5, h) / (w.(5, h) + w.(6 * 1440 + 5, h))
+        meta = w.(125, h) / (w.(125, h) + w.(5, h))
+
+        assert_in_delta conv(rows(r)["campaign:google_ads:111"]), winter, 1.0e-9
+        assert_in_delta rows(r)["campaign:google_ads:111"].revenue, 100 * winter, 1.0e-6
+        assert_in_delta conv(rows(r)["campaign:meta_ads:222"]), meta, 1.0e-9
+        assert_in_delta conv(r.unpaid), 3 - winter - meta, 1.0e-9
+      end
+
+      assert {:error, %{code: :invalid_input}} =
+               Report.run(env(), %{date_range: @range, half_life_days: 91}, env_id: F.env())
+    end
   end
 
   test "the test-account filter, include_unpaid", %{fx: fx} do

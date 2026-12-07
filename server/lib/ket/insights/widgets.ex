@@ -11,6 +11,7 @@ defmodule Ket.Insights.Widgets do
   """
 
   alias Ket.Error
+  alias Ket.Query.Attribution
 
   # KPI metric → the permission its data needs (web and revenue figures come from insights:read Ops)
   @kpis %{
@@ -209,7 +210,7 @@ defmodule Ket.Insights.Widgets do
       permissions: ["ad_spend:read"],
       config: %{
         "group_by" => {:enum, ~w(channel platform source campaign)},
-        "model" => {:enum, ~w(first_touch last_touch last_non_direct)},
+        "model" => {:enum, Attribution.models()},
         "limit" => @limit
       }
     }

@@ -44,6 +44,11 @@ defmodule Ket.Ops.Attribution.Campaigns do
         model: %Schema{type: :string},
         timezone: %Schema{type: :string},
         lookback_days: %Schema{type: :integer},
+        half_life_days: %Schema{type: :integer},
+        truncated: %Schema{
+          type: :object,
+          description: "conversions and touchpoints over the caps of 500 per user, left out"
+        },
         rows: %Schema{
           type: :array,
           items: %Schema{type: :object},
@@ -89,6 +94,8 @@ defmodule Ket.Ops.Attribution.Campaigns do
           model: "last_non_direct",
           timezone: "UTC",
           lookback_days: 30,
+          half_life_days: 7,
+          truncated: %{conversions: 0, touchpoints: 0},
           rows: [
             %{
               campaign: "spring",

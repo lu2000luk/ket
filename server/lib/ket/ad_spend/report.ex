@@ -23,10 +23,10 @@ defmodule Ket.AdSpend.Report do
   alias Ket.AdSpend.{Goals, Mapping, Settings}
   alias Ket.Error
   alias Ket.Query.AdSpend, as: Q
-  alias Ket.Query.{Ast, Result, Validate}
+  alias Ket.Query.{Ast, Attribution, Result, Validate}
   alias Ket.Revenue.Money
 
-  @models ~w(first_touch last_touch last_non_direct)
+  @models Attribution.models()
   @group_bys ~w(channel channel_source platform source campaign ad_group ad utm_medium utm_content utm_term)
   @limited ~w(ad_group ad utm_medium utm_content utm_term)
   @splits ~w(none platform campaign)
@@ -57,7 +57,13 @@ defmodule Ket.AdSpend.Report do
          {:ok, goals} <- goals(input[:goals], settings),
          {:ok, q, prep, ctx} <- Q.prepare(query(input, p), ctx_opts),
          {:ok, compiled_goals} <- compile_goals(goals, ctx),
-         opts = %{goals: compiled_goals, model: p.model, lookback: p.lookback, fx: fx(env)},
+         opts = %{
+           goals: compiled_goals,
+           model: p.model,
+           lookback: p.lookback,
+           half_life: p.half_life,
+           fx: fx(env)
+         },
          {:ok, cur} <- period(q, prep, ctx, :current, opts, exec),
          {:ok, prev} <- compare(input, p, {q, prep, ctx, ctx_opts}, opts, exec) do
       maps = Mapping.compile_maps(env.maps)
@@ -109,6 +115,7 @@ defmodule Ket.AdSpend.Report do
     p = %{
       model: input[:model] || "last_non_direct",
       lookback: input[:lookback_days] || 30,
+      half_life: input[:half_life_days] || 7,
       group_by: input[:group_by] || "campaign",
       split_by: input[:split_by] || "none",
       interval: input[:interval] || "day",
@@ -118,9 +125,14 @@ defmodule Ket.AdSpend.Report do
       limit: input[:limit] || 100
     }
 
+    check_params(p)
+  end
+
+  defp check_params(p) do
     checks = [
       {p.model in @models, "model is one of #{Enum.join(@models, ", ")}"},
       {p.lookback in 1..180, "lookback_days must be 1..180"},
+      {p.half_life in 1..90, "half_life_days must be 1..90"},
       {p.group_by in @group_bys, "group_by is one of #{Enum.join(@group_bys, ", ")}"},
       {p.split_by in @splits, "split_by is one of #{Enum.join(@splits, ", ")}"},
       {p.interval in ~w(day week), "interval is day or week"},
@@ -286,7 +298,7 @@ defmodule Ket.AdSpend.Report do
   end
 
   # one period: spend rows and conversions grouped by the key, plus the side rows and the series
-  defp build([conv, ses, spend], goals, maps, aliases, p) do
+  defp build([conv, ses, spend, caps], goals, maps, aliases, p) do
     rows = spend_rows(spend)
     ix = Mapping.index(rows, maps, Mapping.alias_index(aliases))
     ids = memo_identities(ix, conv.rows, ses.rows)
@@ -333,13 +345,25 @@ defmodule Ket.AdSpend.Report do
         end
       end)
 
+    capped = caps_counts(caps)
+
     truncated =
       length(conv.rows) > Q.max_rows() or length(spend.rows) > Q.max_rows() or
-        length(ses.rows) > Q.max_touches()
+        length(ses.rows) > Q.max_touches() or capped != %{conversions: 0, touchpoints: 0}
 
     coverage = coverage(linked_rows)
-    Map.merge(acc, %{goals: goals, truncated: truncated, coverage: coverage, ix: ix})
+
+    Map.merge(acc, %{
+      goals: goals,
+      truncated: truncated,
+      truncated_counts: capped,
+      coverage: coverage,
+      ix: ix
+    })
   end
+
+  defp caps_counts(%Result{rows: [[c, t]]}), do: %{conversions: int(c), touchpoints: int(t)}
+  defp caps_counts(_), do: %{conversions: 0, touchpoints: 0}
 
   defp memo_identities(ix, conv_rows, ses_rows) do
     tvs = Enum.map(conv_rows, &Enum.at(&1, 1)) ++ Enum.map(ses_rows, &hd/1)
@@ -567,6 +591,7 @@ defmodule Ket.AdSpend.Report do
       split_by: p.split_by,
       interval: p.interval,
       lookback_days: p.lookback,
+      half_life_days: p.half_life,
       timezone: prep.timezone,
       currency: env.reporting_currency,
       goals: Enum.map(goals, &Map.take(&1, [:key, :name, :kind, :revenue, :customer])),
@@ -579,6 +604,7 @@ defmodule Ket.AdSpend.Report do
       coverage: cur.coverage,
       coverage_target: env.settings.match_coverage_target / 100,
       truncated: cur.truncated,
+      truncated_counts: cur.truncated_counts,
       meta: meta(results)
     }
   end

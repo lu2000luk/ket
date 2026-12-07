@@ -208,7 +208,7 @@ defmodule Ket.Ops.AdSpend.Report do
   alias Ket.AdSpend.{Report, Roas}
   alias Ket.{Authz, Error}
   alias Ket.Ops.AdSpend.{RoasSchemas, Schemas}
-  alias Ket.Query.Ast
+  alias Ket.Query.{Ast, Attribution}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -238,6 +238,7 @@ defmodule Ket.Ops.AdSpend.Report do
             maximum: 180,
             description: "default 30"
           },
+          half_life_days: Attribution.half_life_schema(),
           goals: RoasSchemas.goals(),
           group_by: %Schema{
             type: :string,
@@ -290,6 +291,7 @@ defmodule Ket.Ops.AdSpend.Report do
         split_by: %Schema{type: :string},
         interval: %Schema{type: :string},
         lookback_days: %Schema{type: :integer},
+        half_life_days: %Schema{type: :integer},
         timezone: %Schema{type: :string},
         currency: %Schema{type: :string},
         goals: %Schema{type: :array, items: %Schema{type: :object, additionalProperties: true}},
@@ -313,6 +315,14 @@ defmodule Ket.Ops.AdSpend.Report do
         },
         coverage_target: %Schema{type: :number},
         truncated: %Schema{type: :boolean},
+        truncated_counts: %Schema{
+          type: :object,
+          properties: %{
+            conversions: %Schema{type: :integer},
+            touchpoints: %Schema{type: :integer}
+          },
+          description: "conversions and touchpoints over the caps of 500 per user, left out"
+        },
         meta: %Schema{type: :object, additionalProperties: true}
       },
       required: [:rows, :totals, :series, :goals]
@@ -345,7 +355,8 @@ defmodule Ket.Ops.AdSpend.Report do
     Ad spend joined with Ket's attribution. Each goal (1-10; default the ad spend settings' goals; kinds event,
     saved, table) gives conversions and cost per conversion; the goal with revenue: true gives revenue and ROAS,
     customer: true cost per customer. Conversions are credited by model (first_touch, last_touch,
-    last_non_direct) to the user's sessions within lookback_days. Spend maps to touchpoints by manual maps
+    last_non_direct, linear, time_decay with half_life_days (default 7), position_based 40/20/40) to the user's
+    sessions within lookback_days (newest 500 touchpoints and conversions per user; truncated_counts). Spend maps to touchpoints by manual maps
     (ad_campaign_maps), utm_id = campaign id, normalized utm_campaign = campaign name, then platform (click ids,
     source aliases). Rows by group_by (channel, channel_source, platform, source, campaign, ad_group, ad,
     utm_medium, utm_content, utm_term; null where a side has no key) with the platforms' reported numbers,
@@ -372,6 +383,7 @@ defmodule Ket.Ops.AdSpend.Report do
           split_by: "none",
           interval: "day",
           lookback_days: 30,
+          half_life_days: 7,
           timezone: "UTC",
           currency: "USD",
           goals: [
@@ -402,6 +414,7 @@ defmodule Ket.Ops.AdSpend.Report do
           coverage: 1.0,
           coverage_target: 0.8,
           truncated: false,
+          truncated_counts: %{conversions: 0, touchpoints: 0},
           meta: %{query_ms: 40}
         },
         note: "purchases of the last 30 days by campaign"
