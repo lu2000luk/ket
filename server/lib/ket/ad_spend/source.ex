@@ -3,8 +3,10 @@ defmodule Ket.AdSpend.Source do
   A spend source (`ad_spend_sources`, `ads_`, 22 §9.1): where one environment's ad spend comes from. `kind`
   `integration` (an ad spend install of `Ket.Integrations`, its `accounts` and pinned `api_version`), `upload`
   (files through `ad_spend.upload`), `sheet` (an HTTPS CSV/XLSX `url` fetched on the schedule), `script` (a
-  script's cron `job` writes through `utils.adSpend.upsert`); `object_store` and `table` are #542. Rows land in the
-  analytics table `ad_spend` (`Ket.AdSpend.Store`). `script_state_enc` is a `Ket.Vault` envelope, never returned.
+  script's cron `job` writes through `utils.adSpend.upsert`), `object_store` (files under a bucket prefix, `file`,
+  with `credentials_enc`) and `table` (an analytics table or view the SQL editor reads, `table_ref`). Rows land in
+  the analytics table `ad_spend` (`Ket.AdSpend.Store`). `script_state_enc` and `credentials_enc` are `Ket.Vault`
+  envelopes, never returned.
   """
   use Ket.ID.Schema, prefix: "ads"
 
@@ -16,7 +18,7 @@ defmodule Ket.AdSpend.Source do
   @name ~r/\A[a-z0-9][a-z0-9_\-]{0,62}\z/
   @platform ~r/\A[a-z0-9][a-z0-9_\-]{0,39}\z/
 
-  @derive {Inspect, except: [:script_state_enc]}
+  @derive {Inspect, except: [:script_state_enc, :credentials_enc]}
   schema "ad_spend_sources" do
     field :org_id, Ket.ID.Type, prefix: "org"
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -41,6 +43,8 @@ defmodule Ket.AdSpend.Source do
     field :table_ref, Ket.Types.JSON
     field :script_state_enc, :binary, redact: true
     field :kid, :string
+    field :credentials_enc, :binary, redact: true
+    field :credentials_kid, :string
     field :status, :string, default: "new"
     field :status_reason, :string
     field :failures, :integer, default: 0

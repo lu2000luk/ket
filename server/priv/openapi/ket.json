@@ -11940,7 +11940,7 @@
         "x-validate": null
       },
       "AdSpendSource": {
-        "description": "a spend source (`ads_`); script_state is never returned",
+        "description": "a spend source (`ads_`); script_state and credentials are never returned",
         "properties": {
           "enabled": {
             "type": "boolean",
@@ -12059,6 +12059,14 @@
             "x-struct": null,
             "x-validate": null
           },
+          "table": {
+            "additionalProperties": true,
+            "description": "kind table: {table}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "env_id": {
             "type": "string",
             "x-struct": null,
@@ -12141,6 +12149,20 @@
           },
           "failures": {
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_credentials": {
+            "description": "object_store credentials are set",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "file": {
+            "additionalProperties": true,
+            "description": "kind object_store: provider, bucket, prefix, glob, format, pick",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -22528,6 +22550,174 @@
         "title": "SqlHistoryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.History.Output",
+        "x-validate": null
+      },
+      "AdSpendSourcesTestMappingOutput": {
+        "properties": {
+          "blocking": {
+            "description": "a required field (date, spend, campaign, currency) has errors: do not save",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "currencies": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "date_range": {
+            "nullable": true,
+            "properties": {
+              "from": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "to": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "the map cannot read the input",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "field": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "samples": {
+                  "items": {
+                    "properties": {
+                      "line": {
+                        "nullable": true,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "reason": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "file": {
+            "description": "object store: the key read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "input": {
+            "enum": [
+              "upload",
+              "sheet",
+              "object_store",
+              "table"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rejected": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "the first 20 normalized rows (spend in major units)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows_read": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "totals": {
+            "items": {
+              "properties": {
+                "currency": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "spend": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "valid": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "input",
+          "rows_read",
+          "rows",
+          "errors",
+          "blocking"
+        ],
+        "title": "AdSpendSourcesTestMappingOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.TestMapping.Output",
         "x-validate": null
       },
       "AiRoutingRulesReorderOutput": {
@@ -73791,6 +73981,7 @@
                       "script": null,
                       "column_map": {},
                       "schedule_hours": 6,
+                      "table": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "template": null,
                       "integration_id": "int_01h455vb4pex5vsknk084sn02q",
@@ -73807,6 +73998,8 @@
                         "metric": "conversions"
                       },
                       "failures": 0,
+                      "has_credentials": false,
+                      "file": null,
                       "freshness_hours": 1.5,
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "job": null
@@ -73916,6 +74109,7 @@
                       "script": null,
                       "column_map": {},
                       "schedule_hours": 6,
+                      "table": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "template": null,
                       "integration_id": "int_01h455vb4pex5vsknk084sn02q",
@@ -73951,6 +74145,8 @@
                         "metric": "conversions"
                       },
                       "failures": 0,
+                      "has_credentials": false,
+                      "file": null,
                       "freshness_hours": 1.5,
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "job": null
@@ -74003,7 +74199,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes an ad spend source's settings (those given): accounts, level, restatement window, schedule, conversions, column map, URL, script job, enabled. api_version here pins without a test; ad_spend_sources.repin tests the new version first. The kind cannot change.",
+        "description": "Changes an ad spend source's settings (those given): accounts, level, restatement window, schedule, conversions, column map, URL, script job, object-store file and credentials, table, enabled. api_version here pins without a test; ad_spend_sources.repin tests the new version first. The kind cannot change.",
         "operationId": "ad_spend_sources.update",
         "parameters": [
           {
@@ -74058,7 +74254,7 @@
                   },
                   "column_map": {
                     "additionalProperties": true,
-                    "description": "upload and sheet: {preset?, fields: {field: {column}|{const}}, decimal?, date_format?, delimiter?}",
+                    "description": "upload, sheet, object_store, table: {preset?, fields: {field: {column}|{const}|{expr}}, decimal?, date_format?, delimiter?}; {expr} (SQL) for table sources only",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -74066,6 +74262,41 @@
                   "conversions": {
                     "additionalProperties": true,
                     "description": "platform-reported conversions (22 §9.8): Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions|all_conversions), conversion_actions; LinkedIn conversion_ids",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "credentials": {
+                    "additionalProperties": false,
+                    "description": "kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned",
+                    "properties": {
+                      "access_key_id": {
+                        "maxLength": 256,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "account": {
+                        "description": "Azure storage account",
+                        "maxLength": 256,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "key": {
+                        "description": "Azure account key (base64)",
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "secret_access_key": {
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -74079,6 +74310,87 @@
                   },
                   "enabled": {
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "file": {
+                    "additionalProperties": false,
+                    "description": "kind object_store: where the spend files are (22 §9.6)",
+                    "properties": {
+                      "account_id": {
+                        "description": "R2 account id",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "bucket": {
+                        "description": "bucket, or the Azure container",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "endpoint": {
+                        "description": "custom endpoint (MinIO, an emulator, R2 by URL)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "format": {
+                        "description": "default: by extension",
+                        "enum": [
+                          "csv",
+                          "xlsx",
+                          "json",
+                          "ndjson"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "glob": {
+                        "description": "matched below the prefix: * (not /), ** (anything), ? (default *)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pick": {
+                        "description": "default latest",
+                        "enum": [
+                          "latest",
+                          "all"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prefix": {
+                        "description": "listed prefix (default none)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "provider": {
+                        "enum": [
+                          "s3",
+                          "r2",
+                          "gcs",
+                          "azure"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "region": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "bucket"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -74143,6 +74455,25 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "table": {
+                    "additionalProperties": false,
+                    "description": "kind table: the analytics table or view holding spend (needs sql:read and pii:read)",
+                    "properties": {
+                      "table": {
+                        "description": "a table or view the SQL editor reads (name or database.name)",
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "table"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "url": {
                     "description": "kind sheet: an https CSV or XLSX URL",
                     "maxLength": 2048,
@@ -74186,6 +74517,7 @@
                       "script": null,
                       "column_map": {},
                       "schedule_hours": 6,
+                      "table": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "template": null,
                       "integration_id": "int_01h455vb4pex5vsknk084sn02q",
@@ -74221,6 +74553,8 @@
                         "metric": "conversions"
                       },
                       "failures": 0,
+                      "has_credentials": false,
+                      "file": null,
                       "freshness_hours": 1.5,
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "job": null
@@ -76915,6 +77249,346 @@
         ],
         "x-ket-permission": "compliance:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend-sources/test-mapping": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs a column map against an uploaded file (content, base64), a sheet URL, the newest matching object-store\nfile or an analytics table (its last 90 days) and returns what an import would make of it, writing nothing:\nrows read, valid and rejected, the first 20 normalized rows, errors per field with counts and samples, the\ndate range, currencies and the spend total per currency. blocking is true while a required field (date,\nspend, campaign, currency) has errors or the map cannot read the input (error). Give source to test a saved\nsource (its map and settings, overridden by what is given), or kind with url, file and credentials, or\ntable for one not saved yet. Table sources need sql:read and pii:read.\n",
+        "operationId": "ad_spend_sources.test_mapping",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "column_map": {
+                    "additionalProperties": true,
+                    "description": "upload, sheet, object_store, table: {preset?, fields: {field: {column}|{const}|{expr}}, decimal?, date_format?, delimiter?}; {expr} (SQL) for table sources only",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "description": "a file to test the map on, base64 (at most 50 MiB decoded)",
+                    "maxLength": 70000000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "credentials": {
+                    "additionalProperties": false,
+                    "description": "kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned",
+                    "properties": {
+                      "access_key_id": {
+                        "maxLength": 256,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "account": {
+                        "description": "Azure storage account",
+                        "maxLength": 256,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "key": {
+                        "description": "Azure account key (base64)",
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "secret_access_key": {
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "currency": {
+                    "description": "default currency of rows without one",
+                    "pattern": "^[A-Za-z]{3}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "file": {
+                    "additionalProperties": false,
+                    "description": "kind object_store: where the spend files are (22 §9.6)",
+                    "properties": {
+                      "account_id": {
+                        "description": "R2 account id",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "bucket": {
+                        "description": "bucket, or the Azure container",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "endpoint": {
+                        "description": "custom endpoint (MinIO, an emulator, R2 by URL)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "format": {
+                        "description": "default: by extension",
+                        "enum": [
+                          "csv",
+                          "xlsx",
+                          "json",
+                          "ndjson"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "glob": {
+                        "description": "matched below the prefix: * (not /), ** (anything), ? (default *)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pick": {
+                        "description": "default latest",
+                        "enum": [
+                          "latest",
+                          "all"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prefix": {
+                        "description": "listed prefix (default none)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "provider": {
+                        "enum": [
+                          "s3",
+                          "r2",
+                          "gcs",
+                          "azure"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "region": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "bucket"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "description": "of content (default sniffed)",
+                    "enum": [
+                      "csv",
+                      "xlsx",
+                      "json",
+                      "ndjson"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "without source: the kind to test (default upload)",
+                    "enum": [
+                      "upload",
+                      "sheet",
+                      "object_store",
+                      "table"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "level": {
+                    "description": "campaign (default), ad_group or ad",
+                    "enum": [
+                      "campaign",
+                      "ad_group",
+                      "ad"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "platform": {
+                    "description": "a label such as tiktok_ads (integration sources: the install's kind)",
+                    "maxLength": 40,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "a saved source (id or name); its settings are the defaults of the rest",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "table": {
+                    "additionalProperties": false,
+                    "description": "kind table: the analytics table or view holding spend (needs sql:read and pii:read)",
+                    "properties": {
+                      "table": {
+                        "description": "a table or view the SQL editor reads (name or database.name)",
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "table"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "kind sheet: an https CSV or XLSX URL",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpendSources.TestMapping.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Google Ads export against its preset",
+                    "value": {
+                      "blocking": false,
+                      "currencies": [
+                        "USD"
+                      ],
+                      "date_range": {
+                        "from": "2026-12-01",
+                        "to": "2026-12-01"
+                      },
+                      "error": null,
+                      "errors": [],
+                      "file": null,
+                      "input": "upload",
+                      "rejected": 0,
+                      "rows": [
+                        {
+                          "campaign_id": "name:Brand",
+                          "campaign_name": "Brand",
+                          "currency": "USD",
+                          "date": "2026-12-01",
+                          "platform": "google_ads",
+                          "spend": 12.5,
+                          "spend_reporting": 12.5
+                        }
+                      ],
+                      "rows_read": 1,
+                      "totals": [
+                        {
+                          "currency": "USD",
+                          "spend": 12.5
+                        }
+                      ],
+                      "valid": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesTestMappingOutput"
+                }
+              }
+            },
+            "description": "Test an ad spend column map"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test an ad spend column map",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "column_map": {
+                "preset": "google_ads"
+              },
+              "content": "RGF5LENhbXBhaWduLENvc3QsQ3VycmVuY3kgY29kZQoyMDI2LTEyLTAxLEJyYW5kLDEyLjUwLFVTRAo=",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "upload"
+            },
+            "note": "a Google Ads export against its preset"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "environment"
       }
     },
@@ -90422,6 +91096,7 @@
                         "script": null,
                         "column_map": {},
                         "schedule_hours": 6,
+                        "table": null,
                         "env_id": "env_01h455vb4pex5vsknk084sn02q",
                         "template": null,
                         "integration_id": "int_01h455vb4pex5vsknk084sn02q",
@@ -90438,6 +91113,8 @@
                           "metric": "conversions"
                         },
                         "failures": 0,
+                        "has_credentials": false,
+                        "file": null,
                         "freshness_hours": 1.5,
                         "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                         "job": null
@@ -106147,7 +106824,7 @@
     "/api/v1/environments/{env_id}/ad-spend-sources/{id}/sync": {
       "post": {
         "callbacks": {},
-        "description": "Syncs a source now, outside its schedule. integration: a run over the restatement window\n[last_synced_day - restatement_days, today] for every account; restated days replace earlier rows and nothing\nis written unless every account answered. sheet: fetches the URL (skipped when unchanged). script: runs the\nscript's cron job now. Returns the run (running; poll ad_spend_sources.runs). Conflict while one runs.\n",
+        "description": "Syncs a source now, outside its schedule. integration: a run over the restatement window\n[last_synced_day - restatement_days, today] for every account; restated days replace earlier rows and nothing\nis written unless every account answered. sheet: fetches the URL (skipped when unchanged). object_store: lists\nthe prefix and imports new or changed files (by ETag). table: reads the window through the SQL editor. script:\nruns the script's cron job now. Returns the run (running; poll ad_spend_sources.runs). Conflict while one runs.\n",
         "operationId": "ad_spend_sources.sync",
         "parameters": [
           {
@@ -115563,6 +116240,7 @@
                           "script": null,
                           "column_map": {},
                           "schedule_hours": 6,
+                          "table": null,
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
                           "template": null,
                           "integration_id": "int_01h455vb4pex5vsknk084sn02q",
@@ -115598,6 +116276,8 @@
                             "metric": "conversions"
                           },
                           "failures": 0,
+                          "has_credentials": false,
+                          "file": null,
                           "freshness_hours": 1.5,
                           "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                           "job": null
@@ -115655,7 +116335,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an ad spend source. kind integration: an install of google_ads, meta_ads or linkedin_ads (integration;\ncapability ad_spend), optional accounts (default all), level, restatement_days (default 7, max 28),\nschedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on\nits schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or\ntiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind\nscript: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels non-API\nsources (e.g. tiktok_ads; default the column_map preset, else other); currency is the default for rows\nwithout one.\n",
+        "description": "Creates an ad spend source. kind integration: an install of google_ads, meta_ads or linkedin_ads (integration;\ncapability ad_spend), optional accounts (default all), level, restatement_days (default 7, max 28),\nschedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on\nits schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or\ntiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind\nobject_store: file (provider s3, r2, gcs or azure, bucket, prefix, glob, format csv/xlsx/json/ndjson, pick\nlatest or all) and credentials (sealed); unchanged files are skipped by ETag. kind table: table (a table or\nview the SQL editor reads; needs sql:read and pii:read) with column_map fields as {column}, {const} or {expr}.\nkind script: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels\nnon-API sources (default the column_map preset, else other); currency is the default for rows without one.\nCheck a map first with ad_spend_sources.test_mapping.\n",
         "operationId": "ad_spend_sources.create",
         "parameters": [
           {
@@ -115698,7 +116378,7 @@
                   },
                   "column_map": {
                     "additionalProperties": true,
-                    "description": "upload and sheet: {preset?, fields: {field: {column}|{const}}, decimal?, date_format?, delimiter?}",
+                    "description": "upload, sheet, object_store, table: {preset?, fields: {field: {column}|{const}|{expr}}, decimal?, date_format?, delimiter?}; {expr} (SQL) for table sources only",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -115706,6 +116386,41 @@
                   "conversions": {
                     "additionalProperties": true,
                     "description": "platform-reported conversions (22 §9.8): Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions|all_conversions), conversion_actions; LinkedIn conversion_ids",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "credentials": {
+                    "additionalProperties": false,
+                    "description": "kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned",
+                    "properties": {
+                      "access_key_id": {
+                        "maxLength": 256,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "account": {
+                        "description": "Azure storage account",
+                        "maxLength": 256,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "key": {
+                        "description": "Azure account key (base64)",
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "secret_access_key": {
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -115719,6 +116434,87 @@
                   },
                   "enabled": {
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "file": {
+                    "additionalProperties": false,
+                    "description": "kind object_store: where the spend files are (22 §9.6)",
+                    "properties": {
+                      "account_id": {
+                        "description": "R2 account id",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "bucket": {
+                        "description": "bucket, or the Azure container",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "endpoint": {
+                        "description": "custom endpoint (MinIO, an emulator, R2 by URL)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "format": {
+                        "description": "default: by extension",
+                        "enum": [
+                          "csv",
+                          "xlsx",
+                          "json",
+                          "ndjson"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "glob": {
+                        "description": "matched below the prefix: * (not /), ** (anything), ? (default *)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "pick": {
+                        "description": "default latest",
+                        "enum": [
+                          "latest",
+                          "all"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prefix": {
+                        "description": "listed prefix (default none)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "provider": {
+                        "enum": [
+                          "s3",
+                          "r2",
+                          "gcs",
+                          "azure"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "region": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "bucket"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -115736,7 +116532,7 @@
                     "x-validate": null
                   },
                   "kind": {
-                    "description": "integration, upload, sheet or script (object_store and table: #542)",
+                    "description": "integration, upload, sheet, object_store, table or script",
                     "enum": [
                       "integration",
                       "upload",
@@ -115797,6 +116593,25 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "table": {
+                    "additionalProperties": false,
+                    "description": "kind table: the analytics table or view holding spend (needs sql:read and pii:read)",
+                    "properties": {
+                      "table": {
+                        "description": "a table or view the SQL editor reads (name or database.name)",
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "table"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "url": {
                     "description": "kind sheet: an https CSV or XLSX URL",
                     "maxLength": 2048,
@@ -115844,6 +116659,7 @@
                       "script": null,
                       "column_map": {},
                       "schedule_hours": 6,
+                      "table": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "template": null,
                       "integration_id": "int_01h455vb4pex5vsknk084sn02q",
@@ -115860,6 +116676,8 @@
                         "metric": "conversions"
                       },
                       "failures": 0,
+                      "has_credentials": false,
+                      "file": null,
                       "freshness_hours": 1.5,
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "job": null
@@ -115887,6 +116705,7 @@
                       "script": "scripts/ad-spend/tiktok_ads.ts",
                       "column_map": {},
                       "schedule_hours": 6,
+                      "table": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "template": null,
                       "integration_id": null,
@@ -115899,6 +116718,8 @@
                       "id": "ads_01h455vb4pex5vsknk084sn02q",
                       "conversions": {},
                       "failures": 0,
+                      "has_credentials": false,
+                      "file": null,
                       "freshness_hours": 1.5,
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "job": "tiktokSpend"

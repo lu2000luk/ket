@@ -74,8 +74,12 @@ defmodule Ket.Ops.AdSpend.Schemas do
         ),
       column_map:
         map(
-          "upload and sheet: {preset?, fields: {field: {column}|{const}}, decimal?, date_format?, delimiter?}"
+          "upload, sheet, object_store, table: {preset?, fields: {field: {column}|{const}|{expr}}, decimal?, " <>
+            "date_format?, delimiter?}; {expr} (SQL) for table sources only"
         ),
+      file: file(),
+      credentials: credentials(),
+      table: table(),
       currency: %Schema{
         type: :string,
         pattern: "^[A-Za-z]{3}$",
@@ -98,6 +102,83 @@ defmodule Ket.Ops.AdSpend.Schemas do
       },
       enabled: %Schema{type: :boolean}
     }
+
+  def file,
+    do: %Schema{
+      type: :object,
+      properties: %{
+        provider: %Schema{type: :string, enum: ~w(s3 r2 gcs azure)},
+        bucket: %Schema{type: :string, description: "bucket, or the Azure container"},
+        prefix: %Schema{type: :string, description: "listed prefix (default none)"},
+        glob: %Schema{
+          type: :string,
+          description: "matched below the prefix: * (not /), ** (anything), ? (default *)"
+        },
+        format: %Schema{
+          type: :string,
+          enum: ~w(csv xlsx json ndjson),
+          description: "default: by extension"
+        },
+        pick: %Schema{type: :string, enum: ~w(latest all), description: "default latest"},
+        endpoint: %Schema{
+          type: :string,
+          description: "custom endpoint (MinIO, an emulator, R2 by URL)"
+        },
+        region: %Schema{type: :string},
+        account_id: %Schema{type: :string, description: "R2 account id"}
+      },
+      required: [:provider, :bucket],
+      additionalProperties: false,
+      description: "kind object_store: where the spend files are (22 §9.6)"
+    }
+
+  def credentials,
+    do: %Schema{
+      type: :object,
+      properties: %{
+        access_key_id: %Schema{type: :string, maxLength: 256},
+        secret_access_key: %Schema{type: :string, maxLength: 512},
+        account: %Schema{type: :string, maxLength: 256, description: "Azure storage account"},
+        key: %Schema{type: :string, maxLength: 512, description: "Azure account key (base64)"}
+      },
+      additionalProperties: false,
+      description:
+        "kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and " <>
+          "key; sealed in the vault, never returned"
+    }
+
+  def table,
+    do: %Schema{
+      type: :object,
+      properties: %{
+        table: %Schema{
+          type: :string,
+          maxLength: 128,
+          description: "a table or view the SQL editor reads (name or database.name)"
+        }
+      },
+      required: [:table],
+      additionalProperties: false,
+      description:
+        "kind table: the analytics table or view holding spend (needs sql:read and pii:read)"
+    }
+
+  @doc false
+  # a table source runs SQL as the env's editor user and copies its values: sql:read and pii:read, as the editor
+  def table_allowed(%Ket.Actor{kind: :script}, _target, _kind), do: :ok
+
+  def table_allowed(actor, target, "table") do
+    case Enum.reject(~w(sql:read pii:read), &Ket.Authz.can?(actor, &1, target)) do
+      [] ->
+        :ok
+
+      [p | _] ->
+        {:error,
+         Ket.Error.new(:forbidden, "table sources need sql:read and pii:read", %{permission: p})}
+    end
+  end
+
+  def table_allowed(_actor, _target, _kind), do: :ok
 
   @doc false
   # string keys all the way down (Op inputs are atom-keyed structs)
@@ -175,6 +256,9 @@ defmodule Ket.Ops.AdSpend.Schemas do
       script: s.script,
       job: s.job,
       template: s.template,
+      file: s.file,
+      table: s.table_ref,
+      has_credentials: s.credentials_enc != nil,
       has_script_state: s.script_state_enc != nil,
       status: s.status,
       status_reason: s.status_reason,
@@ -271,6 +355,9 @@ defmodule Ket.Ops.AdSpend.Schemas do
           script: nil,
           job: nil,
           template: nil,
+          file: nil,
+          table: nil,
+          has_credentials: false,
           has_script_state: false,
           status: "ok",
           status_reason: nil,
@@ -339,7 +426,7 @@ defmodule Ket.Ops.AdSpend.SourceView do
   OpenApiSpex.schema(%{
     title: "AdSpendSource",
     type: :object,
-    description: "a spend source (`ads_`); script_state is never returned",
+    description: "a spend source (`ads_`); script_state and credentials are never returned",
     properties: %{
       id: %Schema{type: :string, description: "`ads_` id"},
       env_id: %Schema{type: :string},
@@ -364,6 +451,19 @@ defmodule Ket.Ops.AdSpend.SourceView do
       script: str,
       job: str,
       template: str,
+      file: %Schema{
+        type: :object,
+        nullable: true,
+        additionalProperties: true,
+        description: "kind object_store: provider, bucket, prefix, glob, format, pick"
+      },
+      table: %Schema{
+        type: :object,
+        nullable: true,
+        additionalProperties: true,
+        description: "kind table: {table}"
+      },
+      has_credentials: %Schema{type: :boolean, description: "object_store credentials are set"},
       has_script_state: %Schema{type: :boolean},
       status: %Schema{type: :string, enum: Source.statuses()},
       status_reason: str,

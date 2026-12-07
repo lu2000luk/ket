@@ -1,11 +1,15 @@
 defmodule Ket.AdSpend.Files do
   @moduledoc """
   Spend files (22 §9.3, §9.6): CSV (RFC 4180, quoted fields with newlines, `,` `;` or tab detected from the header
-  line unless the map sets `delimiter`) and XLSX (the first worksheet, shared and inline strings, numbers; date
-  cells as Excel serials), read into string-keyed rows for `Ket.AdSpend.Rows` through a column map.
+  line unless the map sets `delimiter`), XLSX (the first worksheet, shared and inline strings, numbers; date
+  cells as Excel serials), JSON (an array of objects, or an object holding one under `data`, `rows`, `items`,
+  `results` or `records`) and NDJSON (one object per line), read into string-keyed rows for `Ket.AdSpend.Rows`
+  through a column map. JSON objects are flattened with dotted keys (`{"metrics": {"spend": 1}}` has the column
+  `metrics.spend`); their keys, in order of first appearance, are the header.
 
-  A column map is `%{"preset" => name, "fields" => %{field => %{"column" => header} | %{"const" => value}},
-  "decimal" => "." | ",", "date_format" => fmt}`: `fields` override the preset's. Headers match case-insensitively;
+  A column map is `%{"preset" => name, "fields" => %{field => %{"column" => header} | %{"const" => value} |
+  %{"expr" => sql}}, "decimal" => "." | ",", "date_format" => fmt}`: `fields` override the preset's; `expr`
+  (an expression in the SQL editor's dialect) is for `table` sources only (`Ket.AdSpend.Table`). Headers match case-insensitively;
   a header ending in `*` matches by prefix (Meta's `Amount spent (EUR)`). The header row is the first of the first
   20 rows holding the date column (platform exports put a title and a date range above it); rows whose date cell
   is empty or `Total…` are skipped. Date formats: `YYYY-MM-DD` (default), `MM/DD/YYYY`, `DD/MM/YYYY`,
@@ -21,6 +25,8 @@ defmodule Ket.AdSpend.Files do
     utm_content utm_term)
   @numeric ~w(spend impressions clicks platform_conversions platform_conversion_value)
   @formats ~w(YYYY-MM-DD MM/DD/YYYY DD/MM/YYYY DD.MM.YYYY YYYY/MM/DD YYYYMMDD)
+  @file_formats ~w(csv xlsx json ndjson)
+  @json_keys ~w(data rows items results records)
   @max_rows 1_000_000
 
   @presets %{
@@ -133,11 +139,17 @@ defmodule Ket.AdSpend.Files do
   @spec presets() :: %{String.t() => map()}
   def presets, do: @presets
 
-  @doc "Validates a column map: `:ok` or `{:error, message}`."
-  @spec validate_map(term()) :: :ok | {:error, String.t()}
-  def validate_map(m) when m == %{}, do: :ok
+  @doc "The file formats."
+  def file_formats, do: @file_formats
 
-  def validate_map(%{} = m) do
+  @doc """
+  Validates a column map of a source of `kind` (`{expr}` fields only for `"table"`): `:ok` or `{:error, message}`.
+  """
+  @spec validate_map(term(), String.t() | nil) :: :ok | {:error, String.t()}
+  def validate_map(m, kind \\ nil)
+  def validate_map(m, _kind) when m == %{}, do: :ok
+
+  def validate_map(%{} = m, kind) do
     cond do
       Map.keys(m) -- ~w(preset fields decimal date_format delimiter) != [] ->
         {:error, "column_map takes preset, fields, decimal, date_format and delimiter"}
@@ -155,27 +167,39 @@ defmodule Ket.AdSpend.Files do
         {:error, "delimiter must be , ; tab or |"}
 
       true ->
-        validate_fields(m["fields"] || %{})
+        validate_fields(m["fields"] || %{}, kind)
     end
   end
 
-  def validate_map(_), do: {:error, "column_map must be an object"}
+  def validate_map(_, _kind), do: {:error, "column_map must be an object"}
 
-  defp validate_fields(%{} = f) do
-    bad =
-      Enum.find(f, fn {k, v} ->
-        k not in @fields or
-          (not match?(%{"column" => c} when is_binary(c), v) and
-             not match?(%{"const" => c} when is_binary(c) or is_number(c), v))
-      end)
+  defp validate_fields(%{} = f, kind) do
+    bad = Enum.find(f, fn {k, v} -> k not in @fields or not field_spec?(v, kind) end)
 
     case bad do
-      nil -> :ok
-      {k, _} -> {:error, "column_map field #{k}: an unknown field or not {column} / {const}"}
+      nil ->
+        :ok
+
+      {k, %{"expr" => _}} when kind != "table" ->
+        {:error, "column_map field #{k}: {expr} is for table sources only"}
+
+      {k, _} ->
+        {:error, "column_map field #{k}: an unknown field or not {column} / {const} / {expr}"}
     end
   end
 
-  defp validate_fields(_), do: {:error, "column_map fields must be an object"}
+  defp validate_fields(_, _kind), do: {:error, "column_map fields must be an object"}
+
+  defp field_spec?(%{"column" => c} = v, _kind) when map_size(v) == 1,
+    do: is_binary(c) and c != "" and byte_size(c) <= 200
+
+  defp field_spec?(%{"const" => c} = v, _kind) when map_size(v) == 1,
+    do: (is_binary(c) and byte_size(c) <= 512) or is_number(c)
+
+  defp field_spec?(%{"expr" => e} = v, "table") when map_size(v) == 1,
+    do: is_binary(e) and e != "" and byte_size(e) <= 1000
+
+  defp field_spec?(_v, _kind), do: false
 
   @doc "The effective map: the preset's fields and options under the map's own."
   @spec effective(map()) :: map()
@@ -187,21 +211,44 @@ defmodule Ket.AdSpend.Files do
     |> Map.put("fields", Map.merge(base["fields"] || %{}, m["fields"] || %{}))
   end
 
-  @doc "`:csv` or `:xlsx` from the bytes (a ZIP header is XLSX)."
-  @spec format(binary()) :: :csv | :xlsx
+  @doc """
+  The format of `content`: `:xlsx` for a ZIP header, `:json` or `:ndjson` when the first non-blank byte is `[` or
+  `{` (one JSON document is `:json`, several lines of objects `:ndjson`), else `:csv`.
+  """
+  @spec format(binary()) :: :csv | :xlsx | :json | :ndjson
   def format(<<"PK", 3, 4, _::binary>>), do: :xlsx
-  def format(_), do: :csv
+
+  def format(content) do
+    case String.trim_leading(binary_part(content, 0, min(byte_size(content), 64))) do
+      "[" <> _ -> :json
+      "{" <> _ -> if match?({:ok, _}, Jason.decode(content)), do: :json, else: :ndjson
+      _ -> :csv
+    end
+  end
+
+  @doc "The format of a file name's extension (`.csv`, `.tsv`, `.txt`, `.xlsx`, `.json`, `.ndjson`, `.jsonl`), or nil."
+  @spec format_of_name(String.t()) :: String.t() | nil
+  def format_of_name(name) do
+    case name |> Path.extname() |> String.downcase() do
+      e when e in [".csv", ".tsv", ".txt"] -> "csv"
+      ".xlsx" -> "xlsx"
+      ".json" -> "json"
+      e when e in [".ndjson", ".jsonl"] -> "ndjson"
+      _ -> nil
+    end
+  end
 
   @doc """
   Reads `content` (CSV or XLSX) with column map `map` into `{:ok, rows, errors}`: rows are string-keyed maps for
   `Ket.AdSpend.Rows.normalize/3` (with `"_line"`, the file row), errors `%{line, reason}` of cells that do not
   parse. `{:error, message}` when the file or the map's required columns are unusable.
   """
-  @spec read(binary(), map()) :: {:ok, [map()], [map()]} | {:error, String.t()}
-  def read(content, map) do
+  @spec read(binary(), map(), String.t() | atom() | nil) ::
+          {:ok, [map()], [map()]} | {:error, String.t()}
+  def read(content, map, format \\ nil) do
     map = effective(map)
 
-    with {:ok, table} <- table(content, map),
+    with {:ok, table} <- table(content, map, format),
          {:ok, header_at, header} <- header(table, map),
          {:ok, cols} <- columns(header, map) do
       {rows, errors} =
@@ -214,10 +261,12 @@ defmodule Ket.AdSpend.Files do
     end
   end
 
-  defp table(content, map) do
-    case format(content) do
-      :xlsx -> xlsx(content)
-      :csv -> csv(content, map["delimiter"])
+  defp table(content, map, format) do
+    case to_string(format || format(content)) do
+      "xlsx" -> xlsx(content)
+      "json" -> json(content)
+      "ndjson" -> ndjson(content)
+      _ -> csv(content, map["delimiter"])
     end
   end
 
@@ -472,6 +521,78 @@ defmodule Ket.AdSpend.Files do
 
   defp finish(rows, [], ""), do: Enum.reverse(rows)
   defp finish(rows, cells, cell), do: Enum.reverse(row(rows, cells, cell))
+
+  # --- JSON -----------------------------------------------------------------------------------------------------------
+
+  @doc "Reads JSON (an array of objects, or an object holding one) into a header row and rows of cells."
+  @spec json(binary()) :: {:ok, [[term()]]} | {:error, String.t()}
+  def json(content) do
+    case Jason.decode(content) do
+      {:ok, list} when is_list(list) ->
+        objects(list)
+
+      {:ok, %{} = obj} ->
+        case Enum.find_value(@json_keys, &(is_list(obj[&1]) && obj[&1])) do
+          nil ->
+            {:error,
+             "the JSON holds no array of rows (top level, or under #{Enum.join(@json_keys, ", ")})"}
+
+          list ->
+            objects(list)
+        end
+
+      _ ->
+        {:error, "the file is not valid JSON"}
+    end
+  end
+
+  @doc "Reads NDJSON (one object per line; blank lines skipped) into a header row and rows of cells."
+  @spec ndjson(binary()) :: {:ok, [[term()]]} | {:error, String.t()}
+  def ndjson(content) do
+    content
+    |> String.split(["\r\n", "\n"])
+    |> Enum.with_index(1)
+    |> Enum.reject(fn {l, _} -> String.trim(l) == "" end)
+    |> Enum.take(@max_rows)
+    |> Enum.reduce_while({:ok, []}, fn {l, n}, {:ok, acc} ->
+      case Jason.decode(l) do
+        {:ok, %{} = o} -> {:cont, {:ok, [o | acc]}}
+        _ -> {:halt, {:error, "line #{n} is not a JSON object"}}
+      end
+    end)
+    |> case do
+      {:ok, list} -> objects(Enum.reverse(list))
+      err -> err
+    end
+  end
+
+  defp objects(list) do
+    flat =
+      list
+      |> Enum.take(@max_rows)
+      |> Enum.map(fn o -> if is_map(o), do: flatten(o, ""), else: [] end)
+
+    header = flat |> Enum.flat_map(fn pairs -> Enum.map(pairs, &elem(&1, 0)) end) |> Enum.uniq()
+
+    rows =
+      Enum.map(flat, fn pairs ->
+        m = Map.new(pairs)
+        Enum.map(header, &m[&1])
+      end)
+
+    {:ok, [header | rows]}
+  end
+
+  defp flatten(map, prefix) do
+    map
+    |> Enum.sort()
+    |> Enum.flat_map(fn
+      {k, %{} = v} when map_size(v) > 0 -> flatten(v, prefix <> to_string(k) <> ".")
+      {k, v} when is_list(v) or is_map(v) -> [{prefix <> to_string(k), Jason.encode!(v)}]
+      {k, v} when is_boolean(v) -> [{prefix <> to_string(k), to_string(v)}]
+      {k, v} -> [{prefix <> to_string(k), v}]
+    end)
+  end
 
   # --- XLSX ---------------------------------------------------------------------------------------------------------
 
