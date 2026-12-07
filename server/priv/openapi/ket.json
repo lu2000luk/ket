@@ -158115,7 +158115,7 @@
     "/api/v1/environments/{env_id}/insights/{id}/run": {
       "post": {
         "callbacks": {},
-        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as\notel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24\nhours). Cached like the direct calls.\n",
+        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as\notel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24\nhours), an `ad_spend` insight as ad_spend.query does (it also needs ad_spend:read; default its range, else 30\ndays). Cached like the direct calls.\n",
         "operationId": "insights.run",
         "parameters": [
           {

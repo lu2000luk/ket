@@ -4,7 +4,9 @@ defmodule Ket.Ops.AdSpendRoasOpsTest do
   use Ket.RepoCase
 
   alias Ket.AdSpend.Mapping
+  alias Ket.Insights.Saved
   alias Ket.{Ops, Repo}
+  alias Ket.Ops.Dashboards.Runner
   alias Ket.Test.ConnectorsFixture
 
   setup do
@@ -119,5 +121,41 @@ defmodule Ket.Ops.AdSpendRoasOpsTest do
              Ops.run("ad_campaign_maps.delete", c.admin, %{env_id: c.env, id: m.id})
 
     assert Repo.aggregate(Ket.AdSpend.CampaignMap, :count) == 1
+  end
+
+  test "an ad_spend insight saves, and its dashboard tile reads ad_spend.query over the window's days",
+       c do
+    query = %{"kind" => "ad_spend", "group_by" => ["date", "platform"], "range" => "30d"}
+
+    assert {:ok, %{query: ^query}} =
+             Ops.run("insights.create", c.admin, %{
+               "project_id" => c.project,
+               "name" => "Spend",
+               "query" => query
+             })
+
+    for bad <- [
+          %{"group_by" => ["country"]},
+          %{"range" => "1h"},
+          %{"oops" => 1},
+          %{"sources" => "x"}
+        ] do
+      assert {:error, %{code: :invalid_input}} =
+               Saved.check_query(Map.merge(query, bad)),
+             inspect(bad)
+    end
+
+    tile = %{"type" => "query", "query" => Map.delete(query, "range")}
+
+    assert {:ok, [{"ad_spend.query", input}]} =
+             Runner.tile_calls(
+               tile,
+               %{"date_from" => "2026-05-01", "date_to" => "2026-05-07"},
+               %{env_id: c.env},
+               ~U[2026-06-01 12:00:00Z]
+             )
+
+    assert %{"env_id" => env, "group_by" => ["date", "platform"], "sources" => []} = input
+    assert env == c.env and input["from"] == "2026-05-01" and input["to"] == "2026-05-07"
   end
 end
