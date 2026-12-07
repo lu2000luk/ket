@@ -171,12 +171,24 @@ defmodule Ket.Pipelines.Sign do
       Enum.join([method, "", "", length | List.duplicate("", 8)], "\n") <>
         "\n" <>
         Enum.map_join(ms, "", fn {k, v} -> "#{k}:#{v}\n" end) <>
-        "/#{creds.account}#{uri.path}"
+        "/#{creds.account}#{uri.path}" <> azure_query(uri.query)
 
     {:ok, key} = Base.decode64(creds.key)
     sig = Base.encode64(hmac(key, to_sign))
     length_header = if body, do: [{"content-length", length}], else: []
     [{"authorization", "SharedKey #{creds.account}:#{sig}"} | ms] ++ length_header
+  end
+
+  # the canonicalized resource's query part: each parameter on its own line, names lowercased and sorted, values
+  # decoded (List Blobs: `comp:list`, `prefix:…`, `restype:container`)
+  defp azure_query(nil), do: ""
+
+  defp azure_query(q) do
+    q
+    |> URI.query_decoder()
+    |> Enum.group_by(fn {k, _} -> String.downcase(k) end, &elem(&1, 1))
+    |> Enum.sort()
+    |> Enum.map_join(fn {k, vs} -> "\n#{k}:#{vs |> Enum.sort() |> Enum.join(",")}" end)
   end
 
   defp sha256(data), do: :crypto.hash(:sha256, data)
