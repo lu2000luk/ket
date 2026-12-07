@@ -61,6 +61,8 @@ endpoints.
 | `computed.updated` | yes | A computed value of a webhook-enabled key was set, deleted or expired early; at most one per (environment, key, subject) and second, carrying the latest version. `value` is left out above 16 KiB. |
 | `connector.failing` | yes | An app-DB connector failed 5 times in a row on a node and its circuit opened; `error` is the last connection error. Scripts and connectors.query get `unavailable` for 30 s, then one call retries. |
 | `connector.recovered` | yes | A failing app-DB connector answered again and its circuit closed. |
+| `crm_sync.failing` | yes | A CRM sync (audiences.create_sync) had 3 runs in a row whose writes all failed, or that failed as a whole (credentials, schema setup, cohort); `error` is the last failure. It keeps running on its schedule. |
+| `crm_sync.recovered` | yes | A failing CRM sync wrote records again (or was resumed and ran without failures). |
 | `dsr.completed` | yes | A data subject request finished: erasure physically applied, export built, objection or restriction in force, or rectification applied. Propagate it to your own copies of the person's data. |
 | `dsr.export_ready` | yes | An access request's export is ready: `download_url` is a link to the zip valid until `download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person. |
 | `dsr.failed` | yes | A data subject request failed: `error` says which stores could not be erased or why the subject could not be resolved. dsr.get shows the per-store tasks. |
@@ -265,6 +267,36 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "kind": "postgres",
   "name": "main",
   "status": "ok"
+}
+```
+
+### `crm_sync.failing`
+
+```json
+{
+  "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+  "destination": "HubSpot",
+  "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+  "error": "http 401: Authentication credentials not found",
+  "failures": 3,
+  "kind": "hubspot",
+  "status": "failing",
+  "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
+}
+```
+
+### `crm_sync.recovered`
+
+```json
+{
+  "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+  "destination": "HubSpot",
+  "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+  "error": null,
+  "failures": 0,
+  "kind": "hubspot",
+  "status": "active",
+  "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
 }
 ```
 
