@@ -313,6 +313,42 @@ defmodule Ket.Messaging.BroadcastsTest do
       assert FakeESP.log(c.esp) == []
     end
 
+    test "cancel racing the tick: no run starts after a cancel, a run claimed before it is cancelled",
+         c do
+      b = create!(c, "race")
+      at = DateTime.add(c.t0, 3600, :second)
+
+      {:ok, _} =
+        Ops.run("broadcasts.schedule", c.admin, %{
+          env_id: c.env,
+          id: "race",
+          at: DateTime.to_iso8601(at),
+          recurrence: "rrule:FREQ=DAILY;COUNT=3"
+        })
+
+      advance(c, 3600)
+      # the tick's read, then a cancel commits before its claim
+      stale = Repo.get!(Journey, b.id)
+      {:ok, _} = Ops.run("broadcasts.cancel", c.admin, %{env_id: c.env, id: "race"})
+      assert Broadcasts.start_run(stale, now(c)) == {:ok, :stale}
+      j = Repo.get!(Journey, b.id)
+      assert j.run_seq == 0 and j.next_run_at == nil
+
+      # a run already claimed is the one cancelled
+      b2 = create!(c, "race2")
+      {:ok, _} = Ops.run("broadcasts.schedule", c.admin, %{env_id: c.env, id: "race2"})
+      j2 = Repo.get!(Journey, b2.id)
+      assert j2.run_seq == 1
+      assert {:ok, _, _} = Broadcasts.cancel(%{env_id: c.env}, "race2")
+      j2 = Repo.get!(Journey, b2.id)
+
+      assert j2.cancelled_run == 1 and j2.last_run["run"] == 1 and
+               j2.last_run["state"] == "cancelled"
+
+      drain()
+      assert enrollments(b2.id) == []
+    end
+
     test "errors, full graphs and the list", c do
       assert {:error, %{code: :invalid_input}} =
                Ops.run("broadcasts.create", c.admin, %{env_id: c.env, key: "x", name: "x"})
