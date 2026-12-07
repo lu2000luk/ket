@@ -189,7 +189,7 @@ function Deliveries({ filters }: { filters: Omit<Search, "tab"> }) {
               aria-label={t("mk.user")}
               placeholder={t("mk.filter_user")}
               value={user}
-              className="h-8 w-52 font-mono text-meta"
+              className="h-8 w-36 font-mono text-meta"
               onChange={(e) => {
                 setUser(e.target.value);
                 set({ user_id: e.target.value.trim() || undefined });
@@ -216,17 +216,19 @@ function Deliveries({ filters }: { filters: Omit<Search, "tab"> }) {
               prefix="src"
               onChange={(v) => set({ source: v })}
             />
-            <div className="w-48">
+            <div className="w-36">
               <TemplatePicker
                 by="id"
                 optional
+                size="sm"
                 value={filters.template_id ?? null}
                 onChange={(v) => set({ template_id: v ?? undefined })}
               />
             </div>
-            <div className="w-48">
+            <div className="w-36">
               <Picker
                 label={t("mk.journey")}
+                size="sm"
                 className="w-full"
                 placeholder={t("mk.any_journey")}
                 options={[
@@ -237,7 +239,7 @@ function Deliveries({ filters }: { filters: Omit<Search, "tab"> }) {
                     group: j.kind === "broadcast" ? t("mk.broadcasts") : t("mk.journeys"),
                   })),
                 ]}
-                value={filters.journey_id ?? ""}
+                value={filters.journey_id ?? null}
                 onChange={(v) => set({ journey_id: v || undefined })}
               />
             </div>

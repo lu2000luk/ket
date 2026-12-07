@@ -553,6 +553,8 @@ function Buttons({
               <Button
                 size="icon-sm"
                 variant="ghost"
+                // one column for every row's remove, whatever fields the action shows
+                className="ms-auto"
                 aria-label={t("mk.remove_button", { label: b.label })}
                 onClick={() => onChange(buttons.filter((_, j) => j !== i))}
               >

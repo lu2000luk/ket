@@ -66,7 +66,6 @@ function OfferPage() {
       <PageHeader
         breadcrumb={[{ label: t("mk.offers"), href: `${base}/offers` }, { label: o.name }]}
         title={o.name}
-        description={o.description ?? undefined}
         meta={
           <>
             <Mono>{o.key}</Mono>
@@ -213,7 +212,7 @@ function Grants({ offer: o, write }: { offer: Offer; write: boolean }) {
   return (
     <Section title={t("mk.grants")} wide variant="flush">
       <div className="flex flex-col gap-4 p-4">
-        <F label={t("mk.user")} hint={t("mk.user_lookup_hint")}>
+        <F label={t("mk.user")}>
           <Input
             value={user}
             className="w-72 font-mono"
@@ -342,6 +341,7 @@ function Definition({ offer: o, write }: { offer: Offer; write: boolean }) {
       name: "ttl",
       label: t("mk.default_ttl"),
       kind: "text",
+      short: true,
       placeholder: "7d",
       help: t("mk.duration_help"),
     },

@@ -81,10 +81,22 @@ function EndpointPicker({
   );
 }
 
+// the server's descriptions of these only restate the label ("From address": "sender address")
+const PLAIN_FIELDS = new Set([
+  "from",
+  "from_name",
+  "reply_to",
+  "username",
+  "password",
+  "api_key",
+  "token",
+]);
+
 /** The fields of a provider's form: name first, then the schema's; the special pickers are left to `PickerFields`. */
 function formFields(p: Provider, stored?: Connection): FieldSpec[] {
   const fields = providerFields(p.config_schema, fieldLabel)
     .filter((f) => !(p.provider === "webhook" && f.name === "endpoint_id"))
+    .map((f) => (PLAIN_FIELDS.has(f.name) ? { ...f, help: undefined } : f))
     .map((f) =>
       f.kind === "secret" && stored?.secrets_set.includes(f.name)
         ? { ...f, required: false, placeholder: t("mk.secret_stored") }
