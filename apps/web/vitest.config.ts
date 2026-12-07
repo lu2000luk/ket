@@ -10,6 +10,8 @@ export default defineConfig({
     environment: "happy-dom",
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
+    // iframes (the UI Kit preview frame) stay empty: no server to load their src from
+    environmentOptions: { happyDOM: { settings: { disableIframePageLoading: true } } },
     restoreMocks: true,
     // a multi-step route test is ~2 s of real rendering here and several times that on a loaded CI runner
     testTimeout: 20_000,

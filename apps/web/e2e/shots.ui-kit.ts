@@ -115,18 +115,17 @@ const items = [
   },
 ];
 
-const BANNER_TSX = `import { useUi } from "@ket/ui-kit";
+const BANNER_TSX = `import type { ConsentUiProps } from "@ket/ui-kit";
 
-export default function Banner() {
-  const { t, actions, look } = useUi();
+export default function Banner({ strings: t, actions }: ConsentUiProps) {
   return (
     <div class="fixed inset-x-4 bottom-4 ms-auto max-w-sm rounded-ket border border-ket-line bg-ket-surface p-4 text-ket-fg shadow-lg">
-      <h2 class="text-sm font-semibold">{t("title")}</h2>
-      <p class="mt-1 text-sm text-ket-muted">{t("body")}</p>
+      <h2 class="text-sm font-semibold">{t.title}</h2>
+      <p class="mt-1 text-sm text-ket-muted">{t.body}</p>
       <div class="mt-3 flex justify-end gap-2">
-        <button class="rounded-ket px-3 py-1.5 text-sm" onClick={actions.denyAll}>{t("deny")}</button>
+        <button class="rounded-ket px-3 py-1.5 text-sm" onClick={actions.denyAll}>{t.deny}</button>
         <button class="rounded-ket bg-ket-accent px-3 py-1.5 text-sm text-ket-accent-fg" onClick={actions.grantAll}>
-          {t("accept")}
+          {t.accept}
         </button>
       </div>
     </div>
@@ -308,8 +307,8 @@ export const UI_KIT_OPS: Record<string, unknown> = {
               "   return (",
               '-    <div class="fixed inset-x-4 bottom-4 rounded-ket bg-ket-surface p-4">',
               '+    <div class="fixed inset-x-4 bottom-4 ms-auto max-w-sm rounded-ket border border-ket-line bg-ket-surface p-4 text-ket-fg shadow-lg">',
-              '+      <h2 class="text-sm font-semibold">{t("title")}</h2>',
-              '       <p class="mt-1 text-sm text-ket-muted">{t("body")}</p>',
+              '+      <h2 class="text-sm font-semibold">{t.title}</h2>',
+              '       <p class="mt-1 text-sm text-ket-muted">{t.body}</p>',
             ],
           },
         ],
@@ -369,20 +368,22 @@ const area = "ui-kit";
 const base = "/acme/app/production/ui-kit";
 const item = `${base}/uik_banner`;
 
-export const UI_KIT_SHOTS: Shot[] = [
-  { area, name: "gallery", route: base, ops },
-  { area, name: "gallery-new", route: base, ops, click: "New UI" },
-  {
-    area,
-    name: "gallery-empty",
-    route: base,
-    ops: { ...ops, "ui_kit.list": { items: [], next: null } },
-  },
-  { area, name: "starters", route: `${base}/starters`, ops },
-  { area, name: "bindings", route: `${base}/bindings`, ops },
-  { area, name: "editor-code", route: item, ops },
-  { area, name: "editor-bind", route: item, ops, click: "Bind" },
-  { area, name: "editor-locales", route: `${item}?tab=locales`, ops },
-  { area, name: "editor-variants", route: `${item}?tab=variants`, ops },
-  { area, name: "editor-history", route: `${item}?tab=history`, ops },
-];
+export const UI_KIT_SHOTS: Shot[] = (
+  [
+    { area, name: "gallery", route: base, ops },
+    { area, name: "gallery-new", route: base, ops, click: "New UI" },
+    {
+      area,
+      name: "gallery-empty",
+      route: base,
+      ops: { ...ops, "ui_kit.list": { items: [], next: null } },
+    },
+    { area, name: "starters", route: `${base}/starters`, ops },
+    { area, name: "bindings", route: `${base}/bindings`, ops },
+    { area, name: "editor-code", route: item, ops },
+    { area, name: "editor-bind", route: item, ops, click: "Bind" },
+    { area, name: "editor-locales", route: `${item}?tab=locales`, ops },
+    { area, name: "editor-variants", route: `${item}?tab=variants`, ops },
+    { area, name: "editor-history", route: `${item}?tab=history`, ops },
+  ] as Shot[]
+).map((s) => ({ ...s, frames: true }));

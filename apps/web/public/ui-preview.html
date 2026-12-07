@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UI preview</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif}
+.bd{position:fixed;inset:0;background-size:cover;background-position:top center}
+.bd.light{background-color:#fff}.bd.dark{background-color:#0f1115}
+.bd .app{display:none}
+.bd.app .app{display:grid;grid-template-columns:200px 1fr;grid-template-rows:48px 1fr;height:100%}
+.app>header{grid-column:1/3;border-bottom:1px solid var(--l)}
+.app>nav{border-right:1px solid var(--l);padding:16px;display:grid;gap:10px;align-content:start}
+.app>main{padding:24px;display:grid;gap:16px;align-content:start;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.app i{display:block;border-radius:6px;background:var(--i)}
+.app nav i{height:10px}.app main i{height:120px;background:none;border:1px solid var(--l)}
+.light{--l:#e5e7eb;--i:#eef0f3}.dark{--l:#262a33;--i:#1c2029}
+@media (max-width:640px){.bd.app .app{grid-template-columns:1fr}.app>nav{display:none}}
+#ov{position:fixed;inset:0;pointer-events:none;z-index:2147483647}
+#ov .badge{position:absolute;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e11d48;color:#fff;font:600 11px/16px system-ui;text-align:center}
+#ov .ring{position:absolute;outline:2px solid #e11d48;outline-offset:1px;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="bd" class="bd blank light"><div class="app"><header></header><nav><i></i><i></i><i></i><i></i></nav><main><i></i><i></i><i></i><i></i><i></i><i></i></main></div></div>
+<div id="stage"></div>
+<div id="ov"></div>
+<script src="/ui-preview.js"></script>
+</body>
+</html>

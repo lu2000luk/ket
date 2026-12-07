@@ -65,6 +65,8 @@ export interface Shot {
   clicks?: string[];
   /** only these viewport widths (default: every width of the harness) */
   widths?: number[];
+  /** the page holds sandboxed preview frames: settle on the page's own requests instead of Chromium's networkidle */
+  frames?: boolean;
 }
 
 const env = (slug: string, kind: string) => ({
