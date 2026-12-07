@@ -4,7 +4,8 @@ defmodule Ket.Messaging.Delivery do
   (`idempotency_key`, unique per env), the rendered `message` until the provider took it (then cleared), the
   provider's message id callbacks look up, the current `status` and `reason`, and `history` (`[{status, reason,
   at}]`, newest last, at most 50). Statuses: queued, deferred, suppressed, sent, failed, delivered, opened,
-  clicked, bounced, complained, unsubscribed.
+  clicked, bounced, complained, unsubscribed. Broadcast runs (#418) set `run_id` (`bcr_`) and the recipient's
+  `variant`.
   """
   use Ket.ID.Schema, prefix: "dlv"
 
@@ -23,6 +24,8 @@ defmodule Ket.Messaging.Delivery do
     field :journey_id, Ket.ID.Type, prefix: "jrn"
     field :journey_version, :integer
     field :node_id, :string
+    field :run_id, Ket.ID.Type, prefix: "bcr"
+    field :variant, :string
     field :source, :string
     field :status, :string
     field :reason, :string
