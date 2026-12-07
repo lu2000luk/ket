@@ -1293,6 +1293,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_PLUGINS_ENABLED` / `KET_PLUGINS_DIR` | `true` / — | Elixir hook modules loaded dynamically by admins (OD-08, 03 §13); `false` turns the feature off |
 | `KET_TSC_BIN` / `KET_ESBUILD_BIN` | bundled (`/opt/tsc/lib/tsc`, `esbuild` on `PATH`; elsewhere `tsc` / `esbuild` on `PATH`) | script build (03 §9.2); without tsc the advisory type-check is skipped with an info diagnostic |
 | `KET_TAILWIND_BIN` / `KET_UI_VENDOR_DIR` / `KET_UI_COMPILE_CONCURRENCY` | bundled (`tailwindcss` 4.3.5 standalone on `PATH`) / `/opt/ket/ui-vendor` / 2 | UI Kit compiler (19 §6): the Tailwind v4 binary, the vendored library allow-list with its lock, compiles at once per node |
+| `KET_UI_NPM_REGISTRY` | `https://registry.npmjs.org` | the npm registry that ui_kit.vendor_add downloads admin-vendored UI packages from (19 §5); compiles never use it |
 | `KET_ESM_URL` | `https://esm.sh` | npm imports of script builds (03 §9.2 step 2, OD-76); a self-hosted esm.sh for air-gapped installs |
 | `KET_CONNECTORS_ALLOW_LOCAL_FILES` | `false` | SQLite connector files (03 §12) |
 | `KET_WORKERD_MODE` | `process` (the image and compose set `nocgroup`) | `process`, `sidecar` (k8s, accepted once the Helm chart lands), `nocgroup` (no cgroup delegation; the non-root image) |
