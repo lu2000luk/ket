@@ -11,7 +11,10 @@ import {
   type Inv,
   type Json,
   KetError,
+  register,
+  registry,
   schedules as schedulesList,
+  slot,
   type TraceAttrs,
 } from "./core.ts";
 
@@ -189,9 +192,8 @@ const FX: [RegExp, Fx][] = [
     } as unknown as Fx,
   ],
   [
-    /^journeys\.step/,
+    /^journeys\.node/,
     {
-      next: (node: string) => ({ t: "journeys.next", node }),
       setVar: (key: string, value: unknown) => ({ t: "journeys.set_var", key, value }),
     } as unknown as Fx,
   ],
@@ -1014,9 +1016,20 @@ export const flags = {
 };
 
 export const journeys = {
-  journey: (key: string) => ({
-    step: (node: string) => defs({}, { run: `journeys.step:${key}:${node}` }),
-  }),
+  /** A custom journey node (05 §11.1.1): the definition rides on the hook's `node` option (manifest). */
+  node(slug: string, def: Obj) {
+    const id = `journeys.node:${slug}`;
+    return Object.defineProperty({}, "run", {
+      enumerable: true,
+      configurable: true,
+      get: () => slot(id),
+      set: (h: unknown) => {
+        register(id, h);
+        const s = registry.get(id);
+        if (s) s.options = { ...s.options, node: def };
+      },
+    });
+  },
   async enroll(journey: string, user: unknown, vars?: Obj) {
     return (
       await cur().call<{ status: string }>("journeys.enroll", { journey, user: uref(user), vars })

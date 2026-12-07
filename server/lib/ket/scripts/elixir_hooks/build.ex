@@ -16,7 +16,7 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   @max_files 50
   @file_name ~r/\A[a-z0-9_][a-z0-9_\-\/]{0,99}\.exs?\z/
   @ext_name ~r/\A[a-zA-Z_][a-zA-Z0-9_]{0,63}\z/
-  @hook_opts ~w(priority timeout_ms durable fail_mode sample decide ttl_ms auth when cors rate_limit)a
+  @hook_opts ~w(priority timeout_ms durable fail_mode sample decide ttl_ms auth when cors rate_limit node)a
   # roots a version may not define: they would capture references to Ket itself or the standard library
   @reserved ~w(Ket KetWeb KetHooks Elixir Kernel)a
 

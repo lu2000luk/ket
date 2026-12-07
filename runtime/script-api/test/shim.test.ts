@@ -178,6 +178,19 @@ describe("invoke", () => {
     expect(seen).toEqual([]);
   });
 
+  test("a custom journey node returns {port, data} and sets vars", async () => {
+    g.journeys.node("lead_score", { name: "Lead score", outputs: ["hot", "cold"] }).run = (
+      ctx: G,
+    ) => {
+      ctx.setVar("tier", ctx.input.plan);
+      return { port: ctx.input.min > 40 ? "hot" : "cold", data: { score: 72 } };
+    };
+    const ctx = { user: { id: "usr_1" }, input: { plan: "pro", min: 50 }, testMode: true };
+    const out = (await entry(fake().env).e.invoke(call("journeys.node:lead_score", { ctx }))) as G;
+    expect(out.result).toEqual({ port: "hot", data: { score: 72 } });
+    expect(out.effects).toEqual([{ t: "journeys.set_var", key: "tier", value: "pro" }]);
+  });
+
   test("a throw becomes {error} and discards effects", async () => {
     g.crash.report = (ctx: G) => {
       ctx.setPriority(5);
@@ -469,11 +482,15 @@ describe("globals", () => {
     g.crash.report.background = g.hook({ durable: true }, () => {});
     g.events.event("signup").trigger = () => {};
     g.flags.flag("f").evaluate.background = () => {};
-    g.journeys.journey("j").step("n").run = () => {};
+    const def = { name: "Lead score", outputs: ["hot", "cold"], execution: "sync" };
+    g.journeys.node("lead_score", def).run = g.hook({ priority: 2 }, () => ({ port: "hot" }));
     g.schedules.cron("nightly", "0 3 * * *", { timezone: "UTC" }).run = () => {};
     g.capabilities({ kv: "read" });
     expect(() => {
       g.ai.provider("p").convertRequest.background = () => {};
+    }).toThrowError(/no_background_variant/);
+    expect(() => {
+      g.journeys.node("x", def).run.background = () => {};
     }).toThrowError(/no_background_variant/);
     expect(() => {
       g.crash.report = 5;
@@ -485,12 +502,16 @@ describe("globals", () => {
         "crash.report.background",
         "events.trigger:signup",
         "flags.evaluate.background:f",
-        "journeys.step:j:n",
+        "journeys.node:lead_score",
         "schedules.cron:nightly",
       ].sort(),
     );
     expect(m.hooks.find((h: G) => h.id === "crash.report.background").options).toEqual({
       durable: true,
+    });
+    expect(m.hooks.find((h: G) => h.id === "journeys.node:lead_score").options).toEqual({
+      priority: 2,
+      node: def,
     });
     expect(m.schedules).toEqual([{ name: "nightly", cron: "0 3 * * *", tz: "UTC" }]);
     expect(m.capabilities).toEqual({ kv: "read" });

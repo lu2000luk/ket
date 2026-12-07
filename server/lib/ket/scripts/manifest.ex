@@ -7,17 +7,18 @@ defmodule Ket.Scripts.Manifest do
   family and variant (`timeoutMs` up to the variant's max, `durable` only on `.background` ids, `onError: "closed"`
   only where the family allows it, route/compute options only on their families, `deps` (at most 16 ctx paths the
   family's ctx has, `HookCatalog` `dep_roots`) and `cacheTtlMs` (1 s..7 d, with `deps`) only on the sync variant of a
-  cacheable family, 03 §6.4); capabilities per
+  cacheable family, 03 §6.4), `node` (the `journeys.node(slug, def)` definition, required there and stored
+  normalized, `Ket.Scripts.JourneyNode`); capabilities per
   `Ket.Scripts.Capabilities`; schedules need a unique name and a valid cron. Unknown options and options that are
   stored but not enforced yet are warnings.
 
   `check/1` returns `{:ok, manifest, hook_rows, warnings}` (the stored manifest, the `script_hooks` rows) or
   `{:error, diagnostics}`. A diagnostic is `%{"source" => "manifest", "severity", "message", "hook"?}`.
   """
-  alias Ket.Scripts.{Capabilities, HookCatalog, Schedules}
+  alias Ket.Scripts.{Capabilities, HookCatalog, JourneyNode, Schedules}
 
   @known ~w(timeoutMs durable maxAttempts priority when sample prefetch onError catchUp needs auth cors rateLimit ttlMs
-            deps cacheTtlMs)
+            deps cacheTtlMs node)
   @name ~r/^[A-Za-z0-9_.\-]{1,64}$/
   @max_hooks 500
   # 03 §6.4 (R-27): hook output cache
@@ -140,7 +141,24 @@ defmodule Ket.Scripts.Manifest do
     end
   end
 
-  defp options(id, ctx, opts) do
+  defp options(id, %{fam: "journeys.node"} = ctx, opts) do
+    case JourneyNode.normalize(opts["node"]) do
+      {:ok, def} ->
+        # the definition's timeout bounds the invocation (05 §11.1.1)
+        opts = Map.merge(opts, %{"node" => def, "timeoutMs" => def["timeoutMs"]})
+        options_checked(id, ctx, opts)
+
+      {:error, _} when not is_map_key(opts, "node") ->
+        {:error, error("journeys.node(slug, def) needs a node definition", id)}
+
+      {:error, msg} ->
+        {:error, error("node: " <> msg, id)}
+    end
+  end
+
+  defp options(id, ctx, opts), do: options_checked(id, ctx, opts)
+
+  defp options_checked(id, ctx, opts) do
     ctx =
       Map.merge(ctx, %{durable: ctx.v.durable? or opts["durable"] == true, opts: opts})
 
@@ -217,6 +235,7 @@ defmodule Ket.Scripts.Manifest do
   defp valid?("rateLimit", r, ctx), do: ctx.fam == "http.route" and rate?(r)
   defp valid?("ttlMs", t, ctx), do: is_integer(t) and t >= 1 and ctx.fam == "computed.compute"
   defp valid?("deps", d, ctx), do: deps_problem(d, ctx) == nil
+  defp valid?("node", _d, ctx), do: ctx.fam == "journeys.node"
 
   defp valid?("cacheTtlMs", t, ctx),
     do:
@@ -313,6 +332,7 @@ defmodule Ket.Scripts.Manifest do
 
   defp message("ttlMs", _), do: "ttlMs is a positive integer on computed.compute"
   defp message("deps", ctx), do: deps_problem(ctx.opts["deps"], ctx)
+  defp message("node", _), do: "node is the journeys.node(slug, def) definition"
 
   defp message("cacheTtlMs", _),
     do: "cacheTtlMs is #{@min_cache_ttl_ms}..#{@max_cache_ttl_ms} ms and needs deps"

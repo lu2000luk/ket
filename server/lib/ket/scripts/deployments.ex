@@ -49,6 +49,7 @@ defmodule Ket.Scripts.Deployments do
     GitDeploy,
     Hook,
     HookCatalog,
+    JourneyNode,
     Runtime,
     Schedules,
     Script,
@@ -756,10 +757,13 @@ defmodule Ket.Scripts.Deployments do
 
   @doc false
   # the registry shapes of a hook's (JS-named) options; Elixir handlers reuse them (Ket.Scripts.ElixirHooks)
-  def handler_options(o),
-    do: %{
+  def handler_options(o) do
+    node = node_def(o["node"])
+
+    %{
       sample: o["sample"],
-      timeout_ms: o["timeoutMs"],
+      # a custom journey node's own timeout bounds its invocation (05 §11.1.1)
+      timeout_ms: o["timeoutMs"] || (node && node["timeoutMs"]),
       fail_mode: if(o["onError"] == "closed", do: :closed),
       ttl_ms: o["ttlMs"],
       auth: auth(o["auth"]),
@@ -769,8 +773,20 @@ defmodule Ket.Scripts.Deployments do
       needs: if("messages" in List.wrap(o["needs"]), do: ["messages"]),
       # 03 §6.4 (R-27): the hook output cache; a list (even empty) turns it on
       deps: if(is_list(o["deps"]), do: o["deps"]),
-      cache_ttl_ms: o["cacheTtlMs"]
+      cache_ttl_ms: o["cacheTtlMs"],
+      # journeys.node:<slug> (05 §11.1.1): the node definition, normalized
+      node: node
     }
+  end
+
+  defp node_def(nil), do: nil
+
+  defp node_def(d) do
+    case JourneyNode.normalize(d) do
+      {:ok, n} -> n
+      {:error, _} -> nil
+    end
+  end
 
   # the hook's position in the version's manifest (registration order)
   defp reg_index(v, hook_id),

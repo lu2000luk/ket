@@ -16,10 +16,8 @@ e:KET_EDGE_PUBLIC_URL
 h:events.trigger.background
 h:ai.provider.convertError
 h:ai.onResponse.completed
-# R-28 hook families planned before code: #213 adds messaging.provider.*, #219 adds journeys.node (delete these lines then).
-h:journeys.node:<slug>
+# R-28 hook families planned before code: #213 adds messaging.provider.* (delete these lines then).
 h:messaging.provider.send:<slug>
 h:messaging.provider.callback:<slug>
-h:journeys.node:*
 h:messaging.provider.send:*
 h:messaging.provider.callback:*

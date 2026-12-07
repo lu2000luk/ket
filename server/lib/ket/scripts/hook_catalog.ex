@@ -34,7 +34,7 @@ defmodule Ket.Scripts.HookCatalog do
                @crash_fx ++
                ~w(crash.set_fingerprint feedback.set_category feedback.add_tags feedback.set_sentiment
                   ai.set_params ai.set_messages ai.add_fallback ai.block messaging.cancel messaging.set_var
-                  journeys.next journeys.set_var)
+                  journeys.set_var)
            )
 
   # §6.2: rejected from a .background invocation (`messaging.*` is matched by prefix)
@@ -186,10 +186,13 @@ defmodule Ket.Scripts.HookCatalog do
      "before each message delivery (05 §11.3)", "the delivery", {50, 200}, :open,
      "MessageBeforeSendContext", nil, ~w(messaging.cancel messaging.set_var),
      request_path: true, fanout: :chain},
-    {36, "journeys.step", "journeys.journey(key).step(node).run", :journeys,
-     "a journey reaches a script node (05 §11.2)", "the journey advances", {30_000, 900_000},
-     :retry, "JourneyStepContext", nil, ~w(journeys.next journeys.set_var),
-     keyed: true, always_durable: true},
+    # R-28 replaced the per-journey journeys.step hook (never released) with custom nodes in its slot; the timeout
+    # is the definition's (sync 5 s / 30 s, durable 30 s / 15 min, Ket.Scripts.JourneyNode)
+    {36, "journeys.node", "journeys.node(slug, def).run", :journeys,
+     "a journey reaches a custom node using this slug (05 §11.1.1)",
+     "the enrollment advances on the returned port", {5_000, 900_000}, :closed,
+     "JourneyNodeContext", "JourneyNodeResult", ~w(journeys.set_var),
+     keyed: true, no_background: true, fanout: :single, max_handlers: 1},
     {37, "insights.transform", "insights.transform(name).run", :insights,
      "an SQL insight or view tile using the transform renders, or insights.transforms.test (02 §10.9); " <>
        "sandbox pool", "the tile result", {2_000, 10_000}, :open, "InsightTransformContext",
@@ -314,7 +317,7 @@ defmodule Ket.Scripts.HookCatalog do
 
   @doc """
   Parses `<family>[.background][:<key>]`. The key is everything after the first `:` (it may hold `:`, `.` and
-  spaces: `journeys.step:onboard:n1`, `http.route:GET /x/:id`). Errors are `invalid_input` with `details.reason`
+  spaces: `journeys.node:lead_score`, `http.route:GET /x/:id`). Errors are `invalid_input` with `details.reason`
   `unknown_hook`, `key_required`, `key_forbidden` or `no_background_variant`.
   """
   @spec parse_id(String.t()) ::
