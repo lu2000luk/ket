@@ -29,7 +29,7 @@ defmodule Ket.Backups.Tables do
     integration_env_overrides integrations ai_alias_env_mappings ai_batches ai_budgets ai_conversations
     ai_direct_models ai_eval_runs ai_files ai_guardrails ai_jobs ai_online_evals ai_preset_labels
     ai_prompt_labels ai_provider_disables ai_providers ai_rate_limits ai_routing_rules ai_virtual_key_settings
-    api_keys approval_requests audit_entries channel_connections journey_enrollments journeys message_deliveries suppressions user_subscriptions user_unsubscribes behavior_space_models behavior_space_states cohort_materializations
+    api_keys approval_requests audience_lists audit_entries channel_connections journey_enrollments journeys message_deliveries suppressions user_subscriptions user_unsubscribes behavior_space_models behavior_space_states cohort_materializations
     cohort_size_history computed_values config_values connector_env_configs cookieless_salts crash_alert_rules
     dashboard_view_opens data_subject_requests deploy_requests dsr_tasks env_data_keys experiments
     export_destinations export_runs feedback feedback_clusters findings flag_env_states flag_revisions

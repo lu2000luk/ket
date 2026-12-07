@@ -392,6 +392,9 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   @impl true
   def str(x), do: "CAST(#{x} AS VARCHAR)"
 
+  @impl true
+  def md5_hex(x), do: "md5(#{x})"
+
   # the session time zone is UTC (`Ket.Analytics.DuckDB.Owner`), so the cast keeps UTC wall time
   @impl true
   def now64, do: "CAST(now() AS TIMESTAMP)"
