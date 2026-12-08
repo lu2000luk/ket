@@ -16,6 +16,8 @@ defmodule Ket.Query.AdSpend do
     * `:spend_rows` - the env's `ad_spend` rows of the range's local days (`FINAL`), summed per day and key.
     * `:spend_caps` - the conversions (per goal and person) and touchpoints the per-user caps of
       `Ket.Query.Attribution.cap/0` leave out (#540).
+    * `:revenue_events` (#544, not in the default set) - the 5 events of the range that carry a `revenue`
+      property most often, with their counts: the `add_goal` fix of the readiness checklist.
 
   As built (#423): one statement per side and the join in Elixir rather than one `FULL OUTER JOIN` template; the
   tables are small (campaign aggregates and grouped touches, ≤ 50 000 rows each, `truncated` when a cap is hit).
@@ -246,6 +248,19 @@ defmodule Ket.Query.AdSpend do
     GROUP BY touch
     ORDER BY sessions DESC, touch
     LIMIT #{@max_touches + 1}
+    """
+
+    {sql, params}
+  end
+
+  defp body(:revenue_events, _q, _prep, ctx, _opts, params) do
+    sql = """
+    SELECT event, count() AS n
+    FROM #{ctx.database}.events
+    WHERE env_id = {env:UUID} AND ts >= from_ts AND ts < to_ts AND properties.`revenue` IS NOT NULL
+    GROUP BY event
+    ORDER BY n DESC, event
+    LIMIT 5
     """
 
     {sql, params}

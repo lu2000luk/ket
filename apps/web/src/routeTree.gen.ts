@@ -175,6 +175,7 @@ import { Route as OrgProjectEnvAiRequestsRequestIdRouteImport } from './routes/$
 import { Route as OrgProjectEnvAiSpendIndexRouteImport } from './routes/$org.$project.$env.ai.spend.index'
 import { Route as OrgProjectEnvAiSpendExploreRouteImport } from './routes/$org.$project.$env.ai.spend.explore'
 import { Route as OrgProjectEnvAttributionSpendIndexRouteImport } from './routes/$org.$project.$env.attribution.spend.index'
+import { Route as OrgProjectEnvAttributionSpendAuditRouteImport } from './routes/$org.$project.$env.attribution.spend.audit'
 import { Route as OrgProjectEnvAttributionSpendMappingRouteImport } from './routes/$org.$project.$env.attribution.spend.mapping'
 import { Route as OrgProjectEnvAttributionSpendSettingsRouteImport } from './routes/$org.$project.$env.attribution.spend.settings'
 import { Route as OrgProjectEnvAttributionSpendSourcesRouteImport } from './routes/$org.$project.$env.attribution.spend.sources'
@@ -1150,6 +1151,12 @@ const OrgProjectEnvAttributionSpendIndexRoute =
     path: '/attribution/spend/',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvAttributionSpendAuditRoute =
+  OrgProjectEnvAttributionSpendAuditRouteImport.update({
+    id: '/attribution/spend/audit',
+    path: '/attribution/spend/audit',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvAttributionSpendMappingRoute =
   OrgProjectEnvAttributionSpendMappingRouteImport.update({
     id: '/attribution/spend/mapping',
@@ -1580,6 +1587,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
   '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/ai/spend/explore': typeof OrgProjectEnvAiSpendExploreRoute
+  '/$org/$project/$env/attribution/spend/audit': typeof OrgProjectEnvAttributionSpendAuditRoute
   '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
   '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
   '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
@@ -1785,6 +1793,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
   '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/ai/spend/explore': typeof OrgProjectEnvAiSpendExploreRoute
+  '/$org/$project/$env/attribution/spend/audit': typeof OrgProjectEnvAttributionSpendAuditRoute
   '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
   '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
   '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
@@ -1999,6 +2008,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
   '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/ai/spend/explore': typeof OrgProjectEnvAiSpendExploreRoute
+  '/$org/$project/$env/attribution/spend/audit': typeof OrgProjectEnvAttributionSpendAuditRoute
   '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
   '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
   '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
@@ -2214,6 +2224,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/$promptId'
     | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/ai/spend/explore'
+    | '/$org/$project/$env/attribution/spend/audit'
     | '/$org/$project/$env/attribution/spend/mapping'
     | '/$org/$project/$env/attribution/spend/settings'
     | '/$org/$project/$env/attribution/spend/sources'
@@ -2419,6 +2430,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/$promptId'
     | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/ai/spend/explore'
+    | '/$org/$project/$env/attribution/spend/audit'
     | '/$org/$project/$env/attribution/spend/mapping'
     | '/$org/$project/$env/attribution/spend/settings'
     | '/$org/$project/$env/attribution/spend/sources'
@@ -2632,6 +2644,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/prompts/$promptId'
     | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/ai/spend/explore'
+    | '/$org/$project/$env/attribution/spend/audit'
     | '/$org/$project/$env/attribution/spend/mapping'
     | '/$org/$project/$env/attribution/spend/settings'
     | '/$org/$project/$env/attribution/spend/sources'
@@ -3865,6 +3878,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvAttributionSpendIndexRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/attribution/spend/audit': {
+      id: '/$org/$project/$env/attribution/spend/audit'
+      path: '/attribution/spend/audit'
+      fullPath: '/$org/$project/$env/attribution/spend/audit'
+      preLoaderRoute: typeof OrgProjectEnvAttributionSpendAuditRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/attribution/spend/mapping': {
       id: '/$org/$project/$env/attribution/spend/mapping'
       path: '/attribution/spend/mapping'
@@ -4381,6 +4401,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAiPromptsPromptIdRoute: typeof OrgProjectEnvAiPromptsPromptIdRoute
   OrgProjectEnvAiRequestsRequestIdRoute: typeof OrgProjectEnvAiRequestsRequestIdRoute
   OrgProjectEnvAiSpendExploreRoute: typeof OrgProjectEnvAiSpendExploreRoute
+  OrgProjectEnvAttributionSpendAuditRoute: typeof OrgProjectEnvAttributionSpendAuditRoute
   OrgProjectEnvAttributionSpendMappingRoute: typeof OrgProjectEnvAttributionSpendMappingRoute
   OrgProjectEnvAttributionSpendSettingsRoute: typeof OrgProjectEnvAttributionSpendSettingsRoute
   OrgProjectEnvAttributionSpendSourcesRoute: typeof OrgProjectEnvAttributionSpendSourcesRoute
@@ -4547,6 +4568,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvAiPromptsPromptIdRoute: OrgProjectEnvAiPromptsPromptIdRoute,
   OrgProjectEnvAiRequestsRequestIdRoute: OrgProjectEnvAiRequestsRequestIdRoute,
   OrgProjectEnvAiSpendExploreRoute: OrgProjectEnvAiSpendExploreRoute,
+  OrgProjectEnvAttributionSpendAuditRoute:
+    OrgProjectEnvAttributionSpendAuditRoute,
   OrgProjectEnvAttributionSpendMappingRoute:
     OrgProjectEnvAttributionSpendMappingRoute,
   OrgProjectEnvAttributionSpendSettingsRoute:

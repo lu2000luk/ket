@@ -57,6 +57,7 @@ export function spendTabs(base: string): PageTab[] {
     { label: t("mk.spend_report"), href: b, exact: true },
     { label: t("mk.spend_sources"), href: `${b}/sources` },
     { label: t("mk.spend_mapping"), href: `${b}/mapping` },
+    { label: t("as.audit"), href: `${b}/audit` },
     { label: t("mk.spend_settings"), href: `${b}/settings` },
   ];
 }

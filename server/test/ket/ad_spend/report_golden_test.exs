@@ -97,4 +97,13 @@ defmodule Ket.AdSpend.ReportGoldenTest do
     [_, _, _, _] =
       Golden.check!("ad_spend", {:filters, f}, fn -> compile("last_non_direct", :current, f) end)
   end
+
+  test "revenue_events (the add_goal fix of #544)" do
+    params = %{"date_range" => @range}
+
+    Golden.check!("ad_spend", :revenue_events, fn ->
+      with {:ok, q, prep, ctx} <- Q.prepare(params, @opts),
+           do: Q.compile(q, prep, ctx, :current, %{}, [:revenue_events])
+    end)
+  end
 end

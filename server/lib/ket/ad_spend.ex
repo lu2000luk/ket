@@ -46,10 +46,13 @@ defmodule Ket.AdSpend do
       Ket.Webhooks
     ],
     exports: [
+      Audit,
       Bucket,
       CampaignMap,
+      Diagnose,
       Explorer,
       Files,
+      Fixes,
       Goals,
       Mapping,
       MappingPreview,

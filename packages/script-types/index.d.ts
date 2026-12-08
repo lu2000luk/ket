@@ -1524,6 +1524,17 @@ declare global {
       truncatedCounts: { conversions: number; touchpoints: number }; halfLifeDays: number;
       splitBy: string; timezone: string;
     }
+    interface AdSpendFix {
+      id: string; kind: string; safe: boolean; title: string; op: string | null; input: JsonObject | null;
+      preview: ReadonlyArray<JsonObject>; undo: { op: string; input: JsonObject; from_result: ReadonlyArray<string> } | null;
+      page: string | null; params: JsonObject | null;
+    }
+    interface AdSpendDiagnosis {
+      ready: number; total: number;
+      readiness: ReadonlyArray<{ key: string; ok: boolean; detail: JsonObject | null; fixes: ReadonlyArray<AdSpendFix> }>;
+      sources: ReadonlyArray<JsonObject>; coverage: JsonObject; issues: Record<string, number>;
+      detected: ReadonlyArray<JsonObject>; fixes: ReadonlyArray<AdSpendFix>; currency: string; analytics_error: string | null;
+    }
     interface AdSpendUtils {
       /** Writes rows to a source (id or name), ≤ 10 000 per call: same (date, campaign, ad group, ad) rows are replaced;
        *  replaceDates also removes the source's other rows of those dates. Needs adSpend: "write". */
@@ -1533,6 +1544,13 @@ declare global {
       /** ROAS and cost per conversion: spend joined with Ket's attribution per model (ad_spend.report; query and goal keys go
        *  snake_case, top-level result keys camelCase). Goals default to the ad spend settings' goals. Needs adSpend: "read" and insights read. */
       report(q: AdSpendReportQuery): Promise<AdSpendReport>;
+      /** Why ROAS is empty or wrong, in one call (ad_spend.diagnose): the readiness checklist (ready of 6), source
+       *  health, coverage per platform, the UTM audit's issue counts, platforms with paid traffic and no source, and
+       *  typed fixes (a safe fix is an Op call with its undo). Needs adSpend: "read" and insights read. */
+      diagnose(q?: { dateRange?: JsonObject }): Promise<AdSpendDiagnosis>;
+      /** The UTM audit (ad_spend.audit): typed issues with samples and fixes, the spend campaigns and utm_campaign
+       *  values of the map picker, coverage per platform. Needs adSpend: "read" and insights read. */
+      audit(q?: { dateRange?: JsonObject }): Promise<JsonObject>;
       /** The script source's script_state: cursors and rotated refresh tokens; ≤ 16 KiB. Needs adSpend: "write". */
       state(source: string): Promise<JsonValue | null>;
       setState(source: string, value: JsonValue): Promise<void>;

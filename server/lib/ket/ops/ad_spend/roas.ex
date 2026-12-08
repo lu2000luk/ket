@@ -1026,3 +1026,334 @@ defmodule Ket.Ops.AdCampaignMaps.Preview do
     end
   end
 end
+
+defmodule Ket.Ops.AdSpend.AuditSchemas do
+  @moduledoc false
+  # shared parts of ad_spend.audit and ad_spend.diagnose (22 §10.6, #544)
+  alias Ket.AdSpend.{Audit, Fixes}
+  alias Ket.{Authz, Error}
+  alias Ket.Ops.AdSpend.{RoasSchemas, Schemas}
+  alias OpenApiSpex.Schema
+
+  def input(title),
+    do: %{
+      title: title,
+      type: :object,
+      properties:
+        Map.merge(RoasSchemas.env(), %{
+          date_range: RoasSchemas.range("default the last 30 days"),
+          refresh: %Schema{type: :boolean, description: "skip the result cache"}
+        }),
+      required: [:env_id],
+      additionalProperties: false
+    }
+
+  def objects(description),
+    do: %Schema{
+      type: :array,
+      items: %Schema{type: :object, additionalProperties: true},
+      description: description
+    }
+
+  def fix_schema,
+    do: %Schema{
+      type: :array,
+      items: %Schema{type: :object, additionalProperties: true},
+      description:
+        "{id, kind (#{Enum.join(Fixes.kinds(), ", ")}), safe, title, op, input, preview [{path, before, " <>
+          "after}], undo {op, input, from_result: keys of the applied call's output to add}, page, params}"
+    }
+
+  def fix_example,
+    do: %{
+      id: "add_source_alias:1x2y3z",
+      kind: "add_source_alias",
+      safe: true,
+      title: "Count utm_source bingads as microsoft_ads",
+      op: "ad_spend_settings.update",
+      input: %{
+        env_id: Schemas.ids().env_id,
+        source_aliases: %{"microsoft_ads" => ["bing", "microsoft", "msads", "bingads"]}
+      },
+      preview: [
+        %{
+          path: "source_aliases.microsoft_ads",
+          before: ["bing", "microsoft", "msads"],
+          after: ["bing", "microsoft", "msads", "bingads"]
+        }
+      ],
+      undo: %{
+        op: "ad_spend_settings.update",
+        input: %{env_id: Schemas.ids().env_id, reset_aliases: true},
+        from_result: []
+      },
+      page: nil,
+      params: nil
+    }
+
+  def counts(over \\ %{}), do: Map.merge(Map.new(Audit.types(), &{&1, 0}), over)
+
+  def params(input), do: %{date_range: input.date_range || %{from: "-30d"}}
+
+  def allowed(actor, target, name) do
+    if Authz.can?(actor, "insights:read", target),
+      do: :ok,
+      else: {:error, Error.new(:forbidden, "#{name} needs insights:read too")}
+  end
+end
+
+defmodule Ket.Ops.AdSpend.Audit do
+  @moduledoc "Op `ad_spend.audit` (22 §10.6)."
+  alias Ket.AdSpend.Roas
+  alias Ket.Ops.AdSpend.{AuditSchemas, RoasSchemas, Schemas}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    OpenApiSpex.schema(AuditSchemas.input("AdSpendAuditInput"))
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AdSpendAuditOutput",
+      type: :object,
+      properties: %{
+        currency: %Schema{type: :string},
+        issues:
+          AuditSchemas.objects(
+            "type, count, spend (reporting currency) or sessions, samples (≤ 10), fixes (as diagnose)"
+          ),
+        counts: %Schema{type: :object, additionalProperties: %Schema{type: :integer}},
+        spend_campaigns:
+          AuditSchemas.objects("platform, campaign_id, campaign_name, spend, linked (≤ 200)"),
+        utm_campaigns:
+          AuditSchemas.objects("utm_campaign, sessions, sources, matched, platform (≤ 200)"),
+        coverage: %Schema{type: :number, nullable: true},
+        platforms: AuditSchemas.objects("platform, spend, mapped, coverage")
+      },
+      required: [:issues, :counts, :spend_campaigns, :utm_campaigns]
+    })
+  end
+
+  use Ket.Op,
+    name: "ad_spend.audit",
+    summary: "Audit UTM tagging against ad spend",
+    description: """
+    Typed issues of how sessions' UTM tags meet ad spend in date_range (default 30 days): not_linked (a campaign
+    with spend no session maps to), name_collision (campaigns whose normalized names are equal), missing_source
+    (utm_campaign without utm_source), unknown_source (a paid-medium utm_source no alias knows), source_mismatch
+    (utm_campaign of one platform's campaign with another platform's source) and untagged_spend (a platform with
+    spend and no sessions). Each issue has counts, samples and typed fixes (an Op call with its undo). Also the two
+    lists of the map picker (spend campaigns, utm_campaign values with sessions) and coverage per platform.
+    Needs insights:read too.
+    """,
+    permission: "ad_spend:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/environments/:env_id/ad-spend/audit"},
+    risk: :read,
+    toolset: :ad_spend,
+    examples: [
+      %{
+        input: %{env_id: Schemas.ids().env_id},
+        output: %{
+          currency: "USD",
+          issues: [
+            %{
+              type: "unknown_source",
+              count: 1,
+              spend: nil,
+              sessions: 412,
+              samples: [
+                %{
+                  utm_source: "bingads",
+                  sessions: 412,
+                  utm_campaigns: ["brand_exact"],
+                  platform: "microsoft_ads"
+                }
+              ],
+              fixes: [AuditSchemas.fix_example()]
+            }
+          ],
+          counts: AuditSchemas.counts(%{"unknown_source" => 1}),
+          spend_campaigns: [
+            %{
+              platform: "microsoft_ads",
+              campaign_id: "9001",
+              campaign_name: "Brand Exact",
+              spend: 310.0,
+              linked: false
+            }
+          ],
+          utm_campaigns: [
+            %{
+              utm_campaign: "brand_exact",
+              sessions: 412,
+              sources: ["bingads"],
+              matched: true,
+              platform: "microsoft_ads"
+            }
+          ],
+          coverage: 0.0,
+          platforms: [
+            %{platform: "microsoft_ads", spend: 310.0, mapped: 0.0, coverage: 0.0}
+          ]
+        },
+        note: "a Microsoft Ads source no alias knows"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    target = opts[:target]
+
+    with :ok <- AuditSchemas.allowed(actor, target, "ad_spend.audit"),
+         do: Roas.audit(target, AuditSchemas.params(input), RoasSchemas.exec(actor, input, opts))
+  end
+end
+
+defmodule Ket.Ops.AdSpend.Diagnose do
+  @moduledoc "Op `ad_spend.diagnose` (22 §10.6)."
+  alias Ket.AdSpend.Roas
+  alias Ket.Ops.AdSpend.{AuditSchemas, RoasSchemas, Schemas}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    OpenApiSpex.schema(AuditSchemas.input("AdSpendDiagnoseInput"))
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AdSpendDiagnoseOutput",
+      type: :object,
+      properties: %{
+        ready: %Schema{type: :integer},
+        total: %Schema{type: :integer},
+        readiness:
+          AuditSchemas.objects(
+            "key (spend_connected, goal, revenue_goal, customer_goal, coverage, versions), ok, detail, fixes"
+          ),
+        sources:
+          AuditSchemas.objects(
+            "id, name, kind, platform, enabled, status, status_reason, last_error, last_success_at, " <>
+              "freshness_hours, stale, api_version, sunset, sunsetting"
+          ),
+        coverage: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description: "value (mapped share of spend), target, platforms"
+        },
+        issues: %Schema{type: :object, additionalProperties: %Schema{type: :integer}},
+        detected:
+          AuditSchemas.objects(
+            "platform, sessions, click_sessions, kind (integration or template): paid traffic of the last 7 " <>
+              "days without a source"
+          ),
+        fixes: AuditSchemas.fix_schema(),
+        currency: %Schema{type: :string},
+        analytics_error: %Schema{type: :string, nullable: true}
+      },
+      required: [:ready, :total, :readiness, :sources, :issues, :detected, :fixes]
+    })
+  end
+
+  use Ket.Op,
+    name: "ad_spend.diagnose",
+    summary: "Diagnose ad spend and ROAS",
+    description: """
+    One call that explains why ROAS or cost per conversion is empty or wrong: the readiness checklist (ready of 6:
+    spend_connected, goal, revenue_goal, customer_goal, coverage of mapped spend vs the target, versions near
+    sunset), each source's health (status, freshness, stale, last error, API version and sunset), coverage per
+    platform, the UTM audit's issue counts, platforms with paid sessions in the last 7 days but no spend source,
+    and typed fixes. A safe fix is an Op call (op, input) with its undo; apply it with that Op (it is audited),
+    then call diagnose again. Unsafe fixes name the page to open. Needs insights:read too.
+    """,
+    permission: "ad_spend:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/environments/:env_id/ad-spend/diagnose"},
+    risk: :read,
+    toolset: :insights,
+    core: true,
+    examples: [
+      %{
+        input: %{env_id: Schemas.ids().env_id},
+        output: %{
+          ready: 4,
+          total: 6,
+          readiness: [
+            %{key: "spend_connected", ok: true, detail: %{sources: 1, stale: []}, fixes: []},
+            %{key: "goal", ok: true, detail: %{goals: 1}, fixes: []},
+            %{key: "revenue_goal", ok: true, detail: nil, fixes: []},
+            %{key: "customer_goal", ok: false, detail: nil, fixes: []},
+            %{
+              key: "coverage",
+              ok: false,
+              detail: %{value: 0.62, target: 0.8},
+              fixes: [AuditSchemas.fix_example()]
+            },
+            %{key: "versions", ok: true, detail: %{due: []}, fixes: []}
+          ],
+          sources: [
+            %{
+              id: Schemas.ids().id,
+              name: "google-main",
+              kind: "integration",
+              platform: "google_ads",
+              enabled: true,
+              status: "ok",
+              freshness_hours: 3.2,
+              stale: false,
+              api_version: "v23",
+              sunset: "2027-02-01",
+              sunsetting: false
+            }
+          ],
+          coverage: %{
+            value: 0.62,
+            target: 0.8,
+            platforms: [
+              %{platform: "google_ads", spend: 1520.25, mapped: 942.0, coverage: 0.62}
+            ]
+          },
+          issues: AuditSchemas.counts(%{"not_linked" => 2, "unknown_source" => 1}),
+          detected: [
+            %{
+              platform: "microsoft_ads",
+              sessions: 1240,
+              click_sessions: 1240,
+              kind: "template"
+            }
+          ],
+          fixes: [AuditSchemas.fix_example()],
+          currency: "USD",
+          analytics_error: nil
+        },
+        note: "coverage below the target and an unknown utm_source"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    target = opts[:target]
+
+    with :ok <- AuditSchemas.allowed(actor, target, "ad_spend.diagnose"),
+         do:
+           Roas.diagnose(
+             target,
+             AuditSchemas.params(input),
+             RoasSchemas.exec(actor, input, opts)
+           )
+  end
+end

@@ -716,8 +716,8 @@ const camelKeys = (o: Obj): Obj =>
     ]),
   );
 
-/** Bridge ops ad_spend.upsert / ad_spend.query / ad_spend.report / ad_spend_sources.get_state|set_state;
- *  rows and report options go snake_case. */
+/** Bridge ops ad_spend.upsert / ad_spend.query / ad_spend.report / ad_spend.diagnose / ad_spend.audit /
+ *  ad_spend_sources.get_state|set_state; rows and report options go snake_case. */
 const adSpend = {
   upsert: (source: string, rows: readonly Obj[], o: { replaceDates?: boolean } = {}) =>
     cur().call("ad_spend.upsert", {
@@ -747,6 +747,8 @@ const adSpend = {
         ...(Array.isArray(q.goals) ? { goals: (q.goals as Obj[]).map(snakeKeys) } : {}),
       }),
     ),
+  diagnose: (q: Obj = {}) => cur().call("ad_spend.diagnose", snakeKeys(q)),
+  audit: (q: Obj = {}) => cur().call("ad_spend.audit", snakeKeys(q)),
   state: async (source: string) =>
     (await cur().call<{ state: unknown }>("ad_spend_sources.get_state", { id: source })).state ??
     null,
