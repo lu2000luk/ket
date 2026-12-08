@@ -9,7 +9,7 @@ import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
 import { SuggestField } from "@/components/insights/fields";
 import { useVocab } from "@/components/insights/vocab";
-import { money } from "@/components/marketing/ad-spend";
+import { money, type SpendSettings } from "@/components/marketing/ad-spend";
 import { attributionTabs, MODELS, RANGES } from "@/components/marketing/attribution";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader, Panel } from "@/components/page";
@@ -20,7 +20,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { ApiError, useOpQuery } from "@/lib/api";
-import { formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { formatNumber, locale, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
 const BYS = ["channel", "channel_source", "source", "campaign"] as const;
@@ -30,6 +30,22 @@ const METRICS = ["conversions", "conversion_rate", "value"] as const;
 const LENGTHS = ["1", "2", "3", "4", "5"] as const;
 
 type Metric = (typeof METRICS)[number];
+
+// one fixed decimal per column, so credit sums and shares line up
+const oneDecimal = new Intl.NumberFormat(locale, {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const sharePct = new Intl.NumberFormat(locale, {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const fmtShare = (v: number | null | undefined) => (v == null ? "—" : sharePct.format(v));
+/** `30m`, `3d` rather than `30m 0s`, `3d 0h` */
+const fmtSpan = (s: number | null) => fmtDuration(s).replace(/ 0(h|m|s)$/, "");
+/** An env default goal in the goal picker (a saved goal); anything else is an event name. */
+const GOAL_PREFIX = "goal:";
 
 export interface ExplorerSearch {
   range?: (typeof RANGES)[number];
@@ -123,7 +139,13 @@ function explorerInput(s: ExplorerSearch, envId: string, timezone: string) {
   return {
     env_id: envId,
     date_range: { from: `-${days}d`, timezone },
-    ...(s.goal ? { goal: { name: s.goal, event: s.goal } } : {}),
+    ...(s.goal
+      ? {
+          goal: s.goal.startsWith(GOAL_PREFIX)
+            ? { kind: "saved", key: s.goal.slice(GOAL_PREFIX.length) }
+            : { name: s.goal, event: s.goal },
+        }
+      : {}),
     lookback_days: Number(s.lookback ?? "30"),
     exclude_direct: s.direct !== "include",
     include_unattributed: s.unattributed === "1",
@@ -209,6 +231,18 @@ function Controls({
 }) {
   const { project, env } = useScope();
   const vocab = useVocab(project, env);
+  const settings = useOpQuery<SpendSettings>(
+    "ad_spend_settings.get",
+    { env_id: env.id },
+    { enabled: can(project, "ad_spend:read") },
+  );
+  const goals = new Map<string, string>(
+    (settings.data?.goals ?? []).flatMap((g) =>
+      typeof g.key === "string"
+        ? [[`${GOAL_PREFIX}${g.key}`, typeof g.name === "string" ? g.name : g.key] as const]
+        : [],
+    ),
+  );
   const bys = paths ? PATH_BYS : BYS;
   const options: { key: keyof ExplorerSearch; label: MessageKey; on: boolean; value: string }[] = [
     {
@@ -248,8 +282,9 @@ function Controls({
         className="w-56"
         placeholder={t("mk.goal_placeholder")}
         value={search.goal ?? ""}
-        items={vocab.events}
+        items={[...goals.keys(), ...vocab.events]}
         icons={vocab.eventIcons}
+        itemLabel={(i) => goals.get(i)}
         onChange={(v) => set({ goal: v || undefined })}
       />
       <Choice
@@ -329,7 +364,7 @@ function fmtMetric(v: number | null, metric: Metric, currency: string) {
   if (v == null) return "—";
   if (metric === "value") return money(v, currency);
   if (metric === "conversion_rate") return fmtRatio(v);
-  return formatNumber(Math.round(v * 100) / 100);
+  return oneDecimal.format(v);
 }
 
 function ModelsView({
@@ -379,7 +414,7 @@ function ModelsView({
           const c = x.models[m];
           const v = cellValue(c, metric);
           return metric === "conversions" && c?.share != null ? (
-            <TwoLine primary={fmtMetric(v, metric, currency)} secondary={fmtRatio(c.share)} />
+            <TwoLine primary={fmtMetric(v, metric, currency)} secondary={fmtShare(c.share)} />
           ) : (
             fmtMetric(v, metric, currency)
           );
@@ -545,7 +580,7 @@ function PathsView({
       id: "share",
       header: t("mk.share"),
       numeric: true,
-      cell: (p) => (p.share == null ? "—" : fmtRatio(p.share)),
+      cell: (p) => fmtShare(p.share),
     },
     {
       id: "value",
@@ -559,7 +594,7 @@ function PathsView({
       header: t("mk.median_time"),
       numeric: true,
       hideable: true,
-      cell: (p) => (p.length === 0 ? "—" : fmtDuration(p.median_seconds)),
+      cell: (p) => (p.length === 0 ? "—" : fmtSpan(p.median_seconds)),
     },
   ];
   return (

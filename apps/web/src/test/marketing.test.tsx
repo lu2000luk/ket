@@ -154,6 +154,18 @@ describe("attribution explorer", () => {
     expect(calls(a, "attribution.paths")).toHaveLength(0);
   });
 
+  it("sends an env default goal as a saved goal", async () => {
+    const a = api("explorer");
+    const { findAllByText } = renderRoute(
+      "/acme/app/production/attribution/explorer?goal=goal:purchase",
+      { api: a },
+    );
+    await findAllByText("Paid Social");
+    expect(calls(a, "attribution.compare").at(-1)).toMatchObject({
+      goal: { kind: "saved", key: "purchase" },
+    });
+  });
+
   it("filters paths by length", async () => {
     const a = api("explorer-paths");
     const { findAllByText, findByRole, user } = renderRoute(

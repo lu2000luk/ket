@@ -247,12 +247,28 @@ defmodule Ket.AdSpend.ExplorerTest do
       steps = r.paths |> Enum.map(& &1.steps) |> Enum.sort()
       assert steps == [["Organic Search", "Paid Search"], ["Paid Social", "Direct"]]
 
-      r = paths(fx, %{include_unattributed: true, lengths: [1]})
+      r = paths(fx, %{include_unattributed: true})
       assert r.total_conversions == 3
       assert Enum.any?(r.paths, &(&1.steps == [] and &1.length == 0 and &1.value == 25.0))
 
       r = paths(fx, %{group_by: "source"})
       assert r.paths |> Enum.map(& &1.steps) |> Enum.sort() == [["", "google"], ["facebook"]]
+    end
+
+    test "a newline in a visitor's UTM value stays one step" do
+      fx = F.setup_db()
+      on_exit(fn -> F.drop(fx) end)
+
+      insert_events(fx, [
+        {"n1", 1, "$pageview", "2026-05-01 10:00:00", 2, %{src: "google", cmp: "x\ny"}, %{}},
+        {"n2", 1, "purchase", "2026-05-01 10:05:00", 2, %{}, %{"revenue" => 10}}
+      ])
+
+      assert [%{steps: ["x y"], length: 1}] = paths(fx, %{group_by: "campaign"}).paths
+    end
+
+    test "5+ leaves out the unattributed path", %{fx: fx} do
+      assert paths(fx, %{include_unattributed: true, lengths: [5]}).paths == []
     end
 
     test "a table goal without a person has no paths; bad lengths", %{fx: fx} do

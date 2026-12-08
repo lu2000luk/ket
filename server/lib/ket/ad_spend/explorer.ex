@@ -305,12 +305,12 @@ defmodule Ket.AdSpend.Explorer do
   end
 
   # "1001Email\n1002Paid Search": each step carries its 4-digit rank
-  # shortcut: a touch value with a newline splits into two steps; UTM values with newlines are not expected
+  # (the SQL turns newlines in a value into spaces; the guard keeps a malformed step from raising)
   defp steps(""), do: []
   defp steps(nil), do: []
 
   defp steps(path),
-    do: path |> String.split("\n") |> Enum.map(&binary_part(&1, 4, byte_size(&1) - 4))
+    do: for(<<_rank::binary-size(4), step::binary>> <- String.split(path, "\n"), do: step)
 
   defp base(p, s, caps) do
     %{

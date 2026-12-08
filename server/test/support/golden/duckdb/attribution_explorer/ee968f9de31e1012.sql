@@ -11,7 +11,7 @@ FROM (
     FROM (
       SELECT cid, any(val) AS val, sum(keep) AS len,
              max(if(ok = 1, date_diff('second', st, ts), 0)) AS secs,
-             arrayStringConcat(arraySort(groupArray(if(keep = 1, concat(toString(1000 + rn), dim), NULL))), '\n') AS path
+             arrayStringConcat(arraySort(groupArray(if(keep = 1, concat(toString(1000 + rn), regexp_replace(dim, '\n', ' ', 'g')), NULL))), '\n') AS path
       FROM (
         SELECT cid, val, ts, st, ok, dim, rn, if(ok = 1 AND (rn = 1 OR dim != pd), 1, 0) AS keep
         FROM (

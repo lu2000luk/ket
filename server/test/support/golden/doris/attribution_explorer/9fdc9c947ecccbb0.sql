@@ -7,7 +7,7 @@ FROM (
     FROM (
       SELECT cid, any_value(val) AS val, sum(keep) AS len,
              max(if(ok = 1, timestampdiff(SECOND, st, ts), 0)) AS secs,
-             array_join(array_sort(collect_list(if(keep = 1, concat(cast(1000 + rn AS STRING), dim), NULL))), '\n') AS path
+             array_join(array_sort(collect_list(if(keep = 1, concat(cast(1000 + rn AS STRING), regexp_replace(dim, '\n', ' ')), NULL))), '\n') AS path
       FROM (
         SELECT cid, val, ts, st, ok, dim, rn, if(ok = 1 AND (rn = 1 OR dim != pd), 1, 0) AS keep
         FROM (
