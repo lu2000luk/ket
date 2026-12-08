@@ -32,6 +32,7 @@ __export(api_exports, {
   sessions: () => sessions,
   toResult: () => toResult,
   trace: () => trace,
+  ui: () => ui,
   uref: () => uref,
   users: () => users,
   utils: () => utils,
@@ -1387,6 +1388,7 @@ var computed = {
   delete: (key, o = {}) => cur().call("computed.delete", { key, user: o.user ? uref(o.user) : void 0 }).then(() => void 0)
 };
 var http = { route: (spec) => defs({}, { handle: `http.route:${spec}` }) };
+var ui = { item: (path) => defs({}, { props: `ui.props:${path}` }) };
 var webhooks = {
   incoming: (name) => defs({}, { receive: `webhooks.receive:${name}` })
 };
@@ -1492,7 +1494,8 @@ Object.assign(globalThis, {
       "behavior",
       "policies",
       "http",
-      "webhooks"
+      "webhooks",
+      "ui"
     ].map((k) => [k, rest[k]])
   ),
   utils: utils2,

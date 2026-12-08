@@ -8999,7 +8999,7 @@
     },
     {
       "id": "ui.props",
-      "index": 42,
+      "index": 44,
       "api": "ui.item(path).props",
       "fires": "POST /f/v1/ui/props when a custom UI whose item has props: script is about to show (19 §8)",
       "call_site": "ui",
@@ -9035,6 +9035,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -9080,6 +9081,7 @@
           "jobs.enqueue",
           "journeys.enroll",
           "log.flush",
+          "messages.send",
           "metrics.get",
           "metrics.list",
           "net.fetch",
@@ -9118,6 +9120,7 @@
         ],
         "background": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -9173,6 +9176,7 @@
           "jobs.enqueue",
           "journeys.enroll",
           "log.flush",
+          "messages.send",
           "metrics.get",
           "metrics.list",
           "net.fetch",
