@@ -1,8 +1,9 @@
 // The UI Kit kinds wired to the SDK paths (roadmap #377, 19 §3, §8): fixture custom UIs for the consent banner,
 // the feedback widget (with a screenshot), the crash dialog and an in-app message act through the same endpoints as
 // the built-in UIs; script props from POST /f/v1/ui/props (fail-open); the built-in UI is each kind's fallback.
-import type { InAppMessage, KetEvent, UiDescriptor, UiModule } from "../src/index.ts";
+
 import { describe, expect, test, vi } from "vitest";
+import type { InAppMessage, KetEvent, UiDescriptor, UiModule } from "../src/index.ts";
 import { type Handler, mk, mockEdge, type Req, settle } from "./helpers.ts";
 
 const json = (r: Req) => JSON.parse(r.body as string);

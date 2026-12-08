@@ -1,6 +1,6 @@
 // Custom UIs (19 §7, roadmap #375): the kit runtime (mount, binder, look, focus trap) and the SDK's lazy loader
 // (descriptors, preload with SRI, import, fallback, prefetch modes, $ui_* events, the consent banner, previews).
-import type { KetEvent, UiDescriptor, UiModule } from "../src/index.ts";
+
 import {
   bindHtml,
   htmlUi,
@@ -11,6 +11,7 @@ import {
   test as when,
 } from "@ket/ui-kit/runtime";
 import { describe, expect, test, vi } from "vitest";
+import type { KetEvent, UiDescriptor, UiModule } from "../src/index.ts";
 import { uiLook } from "../src/ui.ts";
 import { mk, mockEdge, type Req, settle } from "./helpers.ts";
 
