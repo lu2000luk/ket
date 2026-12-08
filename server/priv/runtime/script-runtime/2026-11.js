@@ -909,6 +909,8 @@ var adSpend = {
     sources: q.sources
   })).rows,
   report: (q) => cur().call("ad_spend.report", snakeKeys(q)),
+  diagnose: (q = {}) => cur().call("ad_spend.diagnose", snakeKeys(q)),
+  audit: (q = {}) => cur().call("ad_spend.audit", snakeKeys(q)),
   state: async (source) => (await cur().call("ad_spend_sources.get_state", { id: source })).state ?? null,
   setState: async (source, value) => {
     await cur().call("ad_spend_sources.set_state", { id: source, state: value });
