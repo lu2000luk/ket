@@ -134,3 +134,61 @@ describe("ad spend", () => {
     expect(calls(a, "ad_campaign_maps.create")[0]).toMatchObject({ platform: "meta_ads" });
   });
 });
+
+describe("ad spend readiness and audit", () => {
+  it("shows the readiness checklist with its failing items and their fixes", async () => {
+    const a = api("ad-spend");
+    const { findByText, findAllByText } = renderRoute("/acme/app/production/attribution/spend", {
+      api: a,
+    });
+    await findAllByText("3 of 6 ready");
+    await findByText("A customer goal");
+    await findByText("Count Sign-up as new customers");
+    expect(calls(a, "ad_spend.diagnose")[0]).toMatchObject({ env_id: "env_production" });
+  });
+
+  it("applies a fix through its Op and Undo calls the inverse with the created id", async () => {
+    const a = api("ad-spend-audit", {
+      "ad_campaign_maps.create": (i) => ({ id: "acm_new", ...i }),
+      "ad_campaign_maps.delete": () => ({ ok: true }),
+    });
+    const { findAllByRole, findByRole, user } = renderRoute(
+      "/acme/app/production/attribution/spend/audit?issue=not_linked",
+      { api: a },
+    );
+    await user.click((await findAllByRole("button", { name: "Apply" }))[0]);
+    await waitFor(() => expect(calls(a, "ad_campaign_maps.create")).toHaveLength(1));
+    expect(calls(a, "ad_campaign_maps.create")[0]).toMatchObject({ campaign_id: "cmp_2" });
+    await user.click(await findByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(calls(a, "ad_campaign_maps.delete")[0]).toMatchObject({ id: "acm_new" }),
+    );
+  });
+
+  it("lists the issue types with counts and filters by one", async () => {
+    const a = api("ad-spend-audit");
+    const { findAllByText, findByRole, findByText, user } = renderRoute(
+      "/acme/app/production/attribution/spend/audit",
+      { api: a },
+    );
+    await findAllByText("Spring Prospecting");
+    const chip = await findByRole("button", { name: /Unknown utm_source/ });
+    await user.click(chip);
+    await findByText("b2b_q3, webinar_eu");
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("applies the safe batch in sequence", async () => {
+    const a = api("ad-spend-audit", {
+      "ad_campaign_maps.create": (i) => ({ id: "acm_new", ...i }),
+      "ad_spend_settings.update": (i) => i,
+    });
+    const { findByRole, user } = renderRoute("/acme/app/production/attribution/spend/audit", {
+      api: a,
+    });
+    await user.click(await findByRole("button", { name: "Review 2 safe changes" }));
+    await user.click(await findByRole("button", { name: "Apply 2 changes" }));
+    await waitFor(() => expect(calls(a, "ad_spend_settings.update")).toHaveLength(1));
+    expect(calls(a, "ad_campaign_maps.create")).toHaveLength(1);
+  });
+});

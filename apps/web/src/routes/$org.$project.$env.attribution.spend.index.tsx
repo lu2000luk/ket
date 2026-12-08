@@ -25,6 +25,7 @@ import {
   type SpendSearch,
   spendTabs,
 } from "@/components/marketing/ad-spend";
+import { ReadinessPanel, ReadyChip, useDiagnosis } from "@/components/marketing/ad-spend-readiness";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -68,6 +69,7 @@ function SpendReportPage() {
     },
     { enabled: allowed },
   );
+  const diagnosis = useDiagnosis(days);
   if (!allowed) return <NoAccess />;
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const r = q.data;
@@ -81,6 +83,7 @@ function SpendReportPage() {
       <PageHeader
         title={t("mk.ad_spend")}
         tabs={spendTabs(base)}
+        actions={<ReadyChip d={diagnosis.data} />}
         description={
           r?.coverage != null
             ? t("mk.spend_facts", {
@@ -140,6 +143,7 @@ function SpendReportPage() {
           ]}
         />
       </div>
+      <ReadinessPanel d={diagnosis.data} />
       {noGoals ? (
         <EmptyState
           icon={<Target aria-hidden />}
@@ -154,7 +158,8 @@ function SpendReportPage() {
         <QueryError error={q.error} retry={() => q.refetch()} />
       ) : (
         <>
-          {lowCoverage && r && (
+          {/* the checklist's coverage item says the same once it loads */}
+          {lowCoverage && r && !diagnosis.data && (
             <Alert variant="warning">
               <TriangleAlert aria-hidden />
               <AlertDescription>

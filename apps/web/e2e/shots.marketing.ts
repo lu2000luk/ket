@@ -1257,8 +1257,262 @@ const MAPS = [
     inserted_at: ago(20000),
   },
 ];
+// the typed fixes of #544 (ad_spend.diagnose / ad_spend.audit)
+const fixAlias = {
+  id: "add_source_alias:1kq2",
+  kind: "add_source_alias",
+  safe: true,
+  title: "Add utm_source alias",
+  op: "ad_spend_settings.update",
+  input: { env_id: "env_production", source_aliases: { linkedin_ads: ["linkedin", "li"] } },
+  preview: [
+    { path: "source_aliases.linkedin_ads", before: ["linkedin"], after: ["linkedin", "li"] },
+  ],
+  undo: {
+    op: "ad_spend_settings.update",
+    input: { env_id: "env_production", reset_aliases: true },
+    from_result: [],
+  },
+  page: null,
+  params: null,
+};
+const fixMap = {
+  id: "add_campaign_map:9xd1",
+  kind: "add_campaign_map",
+  safe: true,
+  title: "Map campaign",
+  op: "ad_campaign_maps.create",
+  input: {
+    env_id: "env_production",
+    platform: "meta_ads",
+    campaign_id: "cmp_2",
+    utm_campaign: "spring_prospecting",
+  },
+  preview: [
+    {
+      path: "ad_campaign_maps",
+      before: null,
+      after: { platform: "meta_ads", campaign_id: "cmp_2", utm_campaign: "spring_prospecting" },
+    },
+  ],
+  undo: { op: "ad_campaign_maps.delete", input: {}, from_result: ["id"] },
+  page: null,
+  params: null,
+};
+const fixCustomer = {
+  id: "set_customer_goal:3a0p",
+  kind: "set_customer_goal",
+  safe: true,
+  title: "Count Sign-up as new customers",
+  op: "ad_spend_settings.update",
+  input: { env_id: "env_production", goals: [] },
+  preview: [
+    {
+      path: "goals.signup",
+      before: { kind: "event", name: "Sign-up", event: "signup_completed" },
+      after: { kind: "event", name: "Sign-up", event: "signup_completed", customer: true },
+    },
+  ],
+  undo: {
+    op: "ad_spend_settings.update",
+    input: { env_id: "env_production", goals: [] },
+    from_result: [],
+  },
+  page: null,
+  params: null,
+};
+const fixReconnect = {
+  id: "reconnect_install:77ab",
+  kind: "reconnect_install",
+  safe: false,
+  title: "Reconnect Meta Ads",
+  op: null,
+  input: null,
+  preview: [],
+  undo: null,
+  page: "integrations",
+  params: { source_id: "ads_meta", integration_id: "int_meta" },
+};
+const fixConnect = {
+  id: "connect_source:q81z",
+  kind: "connect_source",
+  safe: false,
+  title: "Connect a spend source",
+  op: null,
+  input: null,
+  preview: [],
+  undo: null,
+  page: "sources",
+  params: { platform: "linkedin_ads", kind: "integration" },
+};
+const diagnosis = {
+  ready: 3,
+  total: 6,
+  readiness: [
+    {
+      key: "spend_connected",
+      ok: false,
+      detail: { sources: 4, stale: ["Meta Ads"] },
+      fixes: [fixReconnect],
+    },
+    { key: "goal", ok: true, detail: { goals: 2 }, fixes: [] },
+    { key: "revenue_goal", ok: true, detail: null, fixes: [] },
+    { key: "customer_goal", ok: false, detail: null, fixes: [fixCustomer] },
+    { key: "coverage", ok: false, detail: { value: 0.714, target: 0.9 }, fixes: [fixMap] },
+    { key: "versions", ok: true, detail: { due: [] }, fixes: [] },
+  ],
+  sources: [],
+  coverage: { value: 0.714, target: 0.9, platforms: [] },
+  issues: {
+    not_linked: 2,
+    name_collision: 1,
+    missing_source: 1,
+    unknown_source: 1,
+    source_mismatch: 0,
+    untagged_spend: 1,
+  },
+  detected: [{ platform: "linkedin_ads", sessions: 840, click_sessions: 312, kind: "integration" }],
+  fixes: [fixReconnect, fixCustomer, fixMap, fixAlias, fixConnect],
+  currency: "EUR",
+  analytics_error: null,
+};
+const audit = {
+  currency: "EUR",
+  coverage: 0.714,
+  counts: diagnosis.issues,
+  issues: [
+    {
+      type: "not_linked",
+      count: 2,
+      spend: 5090,
+      sessions: null,
+      samples: [
+        {
+          platform: "meta_ads",
+          campaign_id: "cmp_2",
+          campaign_name: "Spring Prospecting",
+          spend: 3910,
+        },
+        {
+          platform: "tiktok_ads",
+          campaign_id: "cmp_4",
+          campaign_name: "Creator launch (wave 2)",
+          spend: 1180,
+        },
+      ],
+      fixes: [fixMap],
+    },
+    {
+      type: "name_collision",
+      count: 1,
+      spend: 2400,
+      sessions: null,
+      samples: [
+        {
+          name: "retargeting",
+          spend: 2400,
+          campaigns: [
+            {
+              platform: "google_ads",
+              campaign_id: "cmp_7",
+              campaign_name: "Retargeting",
+              spend: 1500,
+            },
+            {
+              platform: "meta_ads",
+              campaign_id: "cmp_8",
+              campaign_name: "Retargeting",
+              spend: 900,
+            },
+          ],
+        },
+      ],
+      fixes: [],
+    },
+    {
+      type: "missing_source",
+      count: 1,
+      spend: null,
+      sessions: 214,
+      samples: [
+        {
+          utm_campaign: "summer_launch",
+          platform: "google_ads",
+          sessions: 214,
+          hint: "tracking_template",
+        },
+      ],
+      fixes: [],
+    },
+    {
+      type: "unknown_source",
+      count: 1,
+      spend: null,
+      sessions: 312,
+      samples: [{ utm_source: "li", utm_campaigns: ["b2b_q3", "webinar_eu"], sessions: 312 }],
+      fixes: [fixAlias],
+    },
+    {
+      type: "untagged_spend",
+      count: 1,
+      spend: 640,
+      sessions: null,
+      samples: [{ platform: "reddit_ads", campaigns: 3, spend: 640, hint: "tracking_template" }],
+      fixes: [],
+    },
+  ],
+  spend_campaigns: [
+    {
+      platform: "google_ads",
+      campaign_id: "cmp_1",
+      campaign_name: "Brand search EU",
+      spend: 4820,
+      linked: true,
+    },
+    {
+      platform: "meta_ads",
+      campaign_id: "cmp_2",
+      campaign_name: "Spring Prospecting",
+      spend: 3910,
+      linked: false,
+    },
+    {
+      platform: "tiktok_ads",
+      campaign_id: "cmp_4",
+      campaign_name: "Creator launch (wave 2)",
+      spend: 1180,
+      linked: false,
+    },
+  ],
+  utm_campaigns: [
+    {
+      utm_campaign: "brand_eu",
+      sessions: 3112,
+      sources: ["google"],
+      matched: true,
+      platform: "google_ads",
+    },
+    {
+      utm_campaign: "spring_prospecting",
+      sessions: 4210,
+      sources: ["facebook", "ig"],
+      matched: false,
+      platform: "meta_ads",
+    },
+    {
+      utm_campaign: "creator-launch-w2",
+      sessions: 610,
+      sources: ["tiktok"],
+      matched: false,
+      platform: "tiktok_ads",
+    },
+    { utm_campaign: "b2b_q3", sessions: 180, sources: ["li"], matched: false, platform: null },
+  ],
+};
 const adSpendOps = {
   "ad_spend.report": spendReport,
+  "ad_spend.diagnose": diagnosis,
+  "ad_spend.audit": audit,
   "ad_spend_sources.list": {
     sources: [
       spendSource({
@@ -1414,4 +1668,8 @@ export const MARKETING_SHOTS: Shot[] = [
   s("ad-spend-mapping", "/attribution/spend/mapping", adSpendOps),
   s("ad-spend-map-new", "/attribution/spend/mapping", adSpendOps, { click: "New map" }),
   s("ad-spend-settings", "/attribution/spend/settings", adSpendOps),
+  s("ad-spend-audit", "/attribution/spend/audit", adSpendOps),
+  s("ad-spend-audit-batch", "/attribution/spend/audit", adSpendOps, {
+    click: "Review 2 safe changes",
+  }),
 ];
