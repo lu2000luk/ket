@@ -63,9 +63,24 @@ export interface Me {
   member: { id: string; email: string; name: string | null };
   orgs: MeOrg[];
   csrf_token: string;
-  session: { id: string; expires_at: string; sudo_until: string | null };
+  session: {
+    id: string;
+    expires_at: string;
+    sudo_until: string | null;
+    auth_method?: "password" | "sso";
+  };
+  two_factor?: TwoFactorStatus;
+  /** orgs this session may not act in yet, by slug (08 §2.8, §9.3) */
+  org_gates?: Record<string, "sso_required" | "two_factor_required">;
   /** dashboard feature flags (08 §2.6) */
   features: Record<string, boolean>;
+}
+export interface TwoFactorStatus {
+  enabled: boolean;
+  enabled_at: string | null;
+  recovery_codes_left: number;
+  /** slugs of the orgs that require it */
+  required_by: string[];
 }
 export interface Instance {
   version: string;
@@ -111,10 +126,32 @@ export const sessionsQuery = (api: Api) =>
       api.request<{ items: SessionRow[] }>("GET", "/me/sessions", undefined, { signal }),
   });
 
-export async function login(api: Api, qc: QueryClient, email: string, password: string) {
-  const me = remember(api, await api.request<Me>("POST", "/session", { email, password }));
+/** `second`: the authenticator code or a recovery code, once the first try answered `totp_required`. */
+export async function login(
+  api: Api,
+  qc: QueryClient,
+  email: string,
+  password: string,
+  second?: { code?: string; recovery_code?: string },
+) {
+  const me = remember(
+    api,
+    await api.request<Me>("POST", "/session", { email, password, ...second }),
+  );
   qc.setQueryData(meQuery(api).queryKey, me);
   return me;
+}
+
+/**
+ * Where the browser goes to start an org's SSO sign-in (the server redirects to the IdP). `next` must be a relative
+ * path; the server checks it again.
+ */
+export function ssoStartUrl(slug: string, next?: string, loginHint?: string) {
+  const q = new URLSearchParams();
+  if (next?.startsWith("/") && !next.startsWith("//")) q.set("next", next);
+  if (loginHint) q.set("login_hint", loginHint);
+  const qs = q.toString();
+  return `/api/v1/session/sso/${encodeURIComponent(slug)}${qs ? `?${qs}` : ""}`;
 }
 
 export async function logout(api: Api, qc: QueryClient) {
