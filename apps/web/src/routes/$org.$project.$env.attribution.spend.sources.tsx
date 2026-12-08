@@ -3,7 +3,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RefreshCw, Wallet } from "lucide-react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { platformName, spendTabs } from "@/components/marketing/ad-spend";
+import { platformName, spendCrumbs, spendTabs } from "@/components/marketing/ad-spend";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader } from "@/components/page";
 import { Ago, useSave } from "@/components/settings/kit";
@@ -54,9 +54,11 @@ function SourcesPage() {
       cell: (s) => (
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{s.name}</span>
-          <span className="truncate text-meta text-muted-foreground">
-            {platformName(s.platform)}
-          </span>
+          {s.platform && (
+            <span className="truncate text-meta text-muted-foreground">
+              {platformName(s.platform)}
+            </span>
+          )}
         </span>
       ),
     },
@@ -119,7 +121,7 @@ function SourcesPage() {
   ];
   return (
     <Page>
-      <PageHeader title={t("mk.ad_spend")} tabs={spendTabs(base)} />
+      <PageHeader title={t("mk.ad_spend")} tabs={spendTabs(base)} breadcrumb={spendCrumbs(base)} />
       {q.isError && !q.data ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
       ) : (

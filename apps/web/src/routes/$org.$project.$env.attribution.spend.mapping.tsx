@@ -5,7 +5,13 @@ import { Plus, Waypoints } from "lucide-react";
 import { useState } from "react";
 import { DataTable } from "@/components/charts/chart-frame";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { type CampaignMap, money, platformName, spendTabs } from "@/components/marketing/ad-spend";
+import {
+  type CampaignMap,
+  money,
+  platformName,
+  spendCrumbs,
+  spendTabs,
+} from "@/components/marketing/ad-spend";
 import { useScope } from "@/components/marketing/shared";
 import { Page, PageHeader, Section } from "@/components/page";
 import { ConfirmButton, type FieldSpec, SettingsForm, useSave } from "@/components/settings/kit";
@@ -75,14 +81,15 @@ interface Preview {
 }
 
 const fields = (): FieldSpec[] => [
-  { name: "name", label: t("mk.map_name"), kind: "text" },
+  { name: "name", label: t("mk.map_name"), kind: "text", placeholder: "Brand search" },
   {
     name: "platform",
     label: t("mk.map_platform"),
     kind: "select",
+    placeholder: t("mk.map_platform_pick"),
     options: PLATFORMS.map((p) => ({ value: p, label: platformName(p) })),
   },
-  { name: "campaign_id", label: t("mk.map_campaign_id"), kind: "text" },
+  { name: "campaign_id", label: t("mk.map_campaign_id"), kind: "text", placeholder: "1234567890" },
   {
     name: "campaign_pattern",
     label: t("mk.map_campaign_pattern"),
@@ -146,6 +153,7 @@ function MappingPage() {
       <PageHeader
         title={t("mk.ad_spend")}
         tabs={spendTabs(base)}
+        breadcrumb={spendCrumbs(base)}
         actions={
           write && (
             <Button onClick={() => setCreating(true)}>

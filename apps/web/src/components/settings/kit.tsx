@@ -715,9 +715,9 @@ function FieldInput({
         >
           <SelectTrigger aria-label={f.label}>
             {f.options?.some((o) => o.icon) ? (
-              <SelectIconValue items={f.options} />
+              <SelectIconValue items={f.options} placeholder={f.placeholder} />
             ) : (
-              <SelectValue />
+              <SelectValue placeholder={f.placeholder} />
             )}
           </SelectTrigger>
           <SelectPopup>
