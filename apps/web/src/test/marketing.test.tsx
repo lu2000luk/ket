@@ -134,3 +134,39 @@ describe("ad spend", () => {
     expect(calls(a, "ad_campaign_maps.create")[0]).toMatchObject({ platform: "meta_ads" });
   });
 });
+
+describe("attribution explorer", () => {
+  it("compares every model with the default options", async () => {
+    const a = api("explorer");
+    const { findAllByText } = renderRoute(
+      "/acme/app/production/attribution/explorer?goal=subscription_started&lookback=90",
+      { api: a },
+    );
+    await findAllByText("Paid Social");
+    expect(calls(a, "attribution.compare").at(-1)).toMatchObject({
+      goal: { event: "subscription_started" },
+      group_by: "channel",
+      lookback_days: 90,
+      exclude_direct: true,
+      include_unattributed: false,
+      repeat_conversions: false,
+    });
+    expect(calls(a, "attribution.paths")).toHaveLength(0);
+  });
+
+  it("filters paths by length", async () => {
+    const a = api("explorer-paths");
+    const { findAllByText, findByRole, user } = renderRoute(
+      "/acme/app/production/attribution/explorer?goal=subscription_started&view=paths&repeat=1",
+      { api: a },
+    );
+    await findAllByText("Organic Search");
+    expect(calls(a, "attribution.paths").at(-1)).not.toHaveProperty("lengths");
+    expect(calls(a, "attribution.paths").at(-1)).toMatchObject({ repeat_conversions: true });
+    const lengths = await findByRole("group", { name: "Path length" });
+    await user.click(within(lengths).getByRole("button", { name: "5+" }));
+    await waitFor(() =>
+      expect(calls(a, "attribution.paths").at(-1)).toMatchObject({ lengths: [5] }),
+    );
+  });
+});

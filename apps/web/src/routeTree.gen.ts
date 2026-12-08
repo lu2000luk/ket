@@ -82,6 +82,7 @@ import { Route as OrgProjectEnvAiSettingsRouteImport } from './routes/$org.$proj
 import { Route as OrgProjectEnvAiStatusRouteImport } from './routes/$org.$project.$env.ai.status'
 import { Route as OrgProjectEnvAttributionIndexRouteImport } from './routes/$org.$project.$env.attribution.index'
 import { Route as OrgProjectEnvAttributionCampaignsRouteImport } from './routes/$org.$project.$env.attribution.campaigns'
+import { Route as OrgProjectEnvAttributionExplorerRouteImport } from './routes/$org.$project.$env.attribution.explorer'
 import { Route as OrgProjectEnvAttributionLandingPagesRouteImport } from './routes/$org.$project.$env.attribution.landing-pages'
 import { Route as OrgProjectEnvCohortsIndexRouteImport } from './routes/$org.$project.$env.cohorts.index'
 import { Route as OrgProjectEnvCohortsCohortIdRouteImport } from './routes/$org.$project.$env.cohorts.$cohortId'
@@ -587,6 +588,12 @@ const OrgProjectEnvAttributionCampaignsRoute =
   OrgProjectEnvAttributionCampaignsRouteImport.update({
     id: '/attribution/campaigns',
     path: '/attribution/campaigns',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAttributionExplorerRoute =
+  OrgProjectEnvAttributionExplorerRouteImport.update({
+    id: '/attribution/explorer',
+    path: '/attribution/explorer',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvAttributionLandingPagesRoute =
@@ -1431,6 +1438,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/ai/settings': typeof OrgProjectEnvAiSettingsRoute
   '/$org/$project/$env/ai/status': typeof OrgProjectEnvAiStatusRoute
   '/$org/$project/$env/attribution/campaigns': typeof OrgProjectEnvAttributionCampaignsRoute
+  '/$org/$project/$env/attribution/explorer': typeof OrgProjectEnvAttributionExplorerRoute
   '/$org/$project/$env/attribution/landing-pages': typeof OrgProjectEnvAttributionLandingPagesRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
@@ -1630,6 +1638,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/ai/settings': typeof OrgProjectEnvAiSettingsRoute
   '/$org/$project/$env/ai/status': typeof OrgProjectEnvAiStatusRoute
   '/$org/$project/$env/attribution/campaigns': typeof OrgProjectEnvAttributionCampaignsRoute
+  '/$org/$project/$env/attribution/explorer': typeof OrgProjectEnvAttributionExplorerRoute
   '/$org/$project/$env/attribution/landing-pages': typeof OrgProjectEnvAttributionLandingPagesRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
@@ -1832,6 +1841,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/ai/settings': typeof OrgProjectEnvAiSettingsRoute
   '/$org/$project/$env/ai/status': typeof OrgProjectEnvAiStatusRoute
   '/$org/$project/$env/attribution/campaigns': typeof OrgProjectEnvAttributionCampaignsRoute
+  '/$org/$project/$env/attribution/explorer': typeof OrgProjectEnvAttributionExplorerRoute
   '/$org/$project/$env/attribution/landing-pages': typeof OrgProjectEnvAttributionLandingPagesRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
@@ -2038,6 +2048,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/settings'
     | '/$org/$project/$env/ai/status'
     | '/$org/$project/$env/attribution/campaigns'
+    | '/$org/$project/$env/attribution/explorer'
     | '/$org/$project/$env/attribution/landing-pages'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
@@ -2237,6 +2248,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/settings'
     | '/$org/$project/$env/ai/status'
     | '/$org/$project/$env/attribution/campaigns'
+    | '/$org/$project/$env/attribution/explorer'
     | '/$org/$project/$env/attribution/landing-pages'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
@@ -2438,6 +2450,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/settings'
     | '/$org/$project/$env/ai/status'
     | '/$org/$project/$env/attribution/campaigns'
+    | '/$org/$project/$env/attribution/explorer'
     | '/$org/$project/$env/attribution/landing-pages'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
@@ -3096,6 +3109,13 @@ declare module '@tanstack/react-router' {
       path: '/attribution/campaigns'
       fullPath: '/$org/$project/$env/attribution/campaigns'
       preLoaderRoute: typeof OrgProjectEnvAttributionCampaignsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/attribution/explorer': {
+      id: '/$org/$project/$env/attribution/explorer'
+      path: '/attribution/explorer'
+      fullPath: '/$org/$project/$env/attribution/explorer'
+      preLoaderRoute: typeof OrgProjectEnvAttributionExplorerRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/attribution/landing-pages': {
@@ -4115,6 +4135,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAiSettingsRoute: typeof OrgProjectEnvAiSettingsRoute
   OrgProjectEnvAiStatusRoute: typeof OrgProjectEnvAiStatusRoute
   OrgProjectEnvAttributionCampaignsRoute: typeof OrgProjectEnvAttributionCampaignsRoute
+  OrgProjectEnvAttributionExplorerRoute: typeof OrgProjectEnvAttributionExplorerRoute
   OrgProjectEnvAttributionLandingPagesRoute: typeof OrgProjectEnvAttributionLandingPagesRoute
   OrgProjectEnvCohortsCohortIdRoute: typeof OrgProjectEnvCohortsCohortIdRoute
   OrgProjectEnvComplianceConsentRoute: typeof OrgProjectEnvComplianceConsentRoute
@@ -4262,6 +4283,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvAiStatusRoute: OrgProjectEnvAiStatusRoute,
   OrgProjectEnvAttributionCampaignsRoute:
     OrgProjectEnvAttributionCampaignsRoute,
+  OrgProjectEnvAttributionExplorerRoute: OrgProjectEnvAttributionExplorerRoute,
   OrgProjectEnvAttributionLandingPagesRoute:
     OrgProjectEnvAttributionLandingPagesRoute,
   OrgProjectEnvCohortsCohortIdRoute: OrgProjectEnvCohortsCohortIdRoute,
