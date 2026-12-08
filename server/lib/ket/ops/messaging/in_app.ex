@@ -678,13 +678,32 @@ defmodule Ket.Ops.Messaging.InAppInboxAdd do
       }
     ]
 
+  # the inbox is a user KV entry written by its shard owner: write before the Op's transaction (like users.kv_set),
+  # so the owner never waits on the connection the transaction holds
+  @impl true
+  def prepare(_actor, input, opts),
+    do: with({:ok, r} <- add(input, opts), do: {:ok, Keyword.put(opts, :written, r)})
+
   @impl true
   def run(_actor, input, opts) do
+    with {:ok, {usr, e}} <- written(input, opts) do
+      {:ok, %{user_id: usr, key: e["key"], at: e["at"], expires_at: e["expires_at"]}}
+    end
+  end
+
+  defp written(input, opts) do
+    case Keyword.fetch(opts, :written) do
+      {:ok, r} -> {:ok, r}
+      :error -> add(input, opts)
+    end
+  end
+
+  defp add(input, opts) do
     env_id = opts[:target].env_id
 
     with {:ok, usr} <- SubscriptionsGetUser.user(env_id, input),
          {:ok, e} <- InApp.inbox_add(env_id, usr, input.key, ttl_ms: input.ttl_ms) do
-      {:ok, %{user_id: usr, key: e["key"], at: e["at"], expires_at: e["expires_at"]}}
+      {:ok, {usr, e}}
     end
   end
 end
