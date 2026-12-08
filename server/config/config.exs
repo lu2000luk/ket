@@ -39,4 +39,7 @@ config :ket, Ket.Scripts.Deployments, deploy_checks: [Ket.AI.Adapter.Custom]
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)
 config :ket, Ket.Flags.Store, branch_routing: Ket.Scripts.BranchRouting
 
+# messaging email (05 §11.4): Swoosh adapters post through Ket.Egress (SSRF guard); no local mailbox process
+config :swoosh, api_client: Ket.Messaging.Email.ApiClient, local: false
+
 import_config "#{config_env()}.exs"

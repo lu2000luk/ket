@@ -83,7 +83,7 @@ defmodule Ket.Webhooks do
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
-                  dsr.export_ready)
+                  dsr.export_ready message.sent)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
@@ -386,6 +386,22 @@ defmodule Ket.Webhooks do
             download_expires_at: "2026-11-28T10:00:00.000000Z"
           }
         )
+    },
+    "message.sent" => %{
+      description:
+        "A message to a user through a `webhook` channel connection (channels.connect): the rendered " <>
+          "content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like " <>
+          "payloads. Only the endpoint the connection names receives it, subscribed or not.",
+      example: %{
+        delivery_id: "dlv_01h455vb4pex5vsknk084sn02q",
+        user_id: "usr_01h455vb4pex5vsknk084sn02q",
+        channel: "webhook",
+        category: "marketing",
+        topic: "product_updates",
+        subject: "New in March",
+        text: "Three things shipped this month.",
+        vars: %{"plan" => "pro"}
+      }
     },
     "feedback.created" => %{
       description:

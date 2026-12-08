@@ -58,6 +58,10 @@ SELECT DISTINCT `env_id`, `kind`, `retention_days`, `ts` FROM object_refs WHERE 
 
 DELETE FROM object_refs WHERE `env_id` = 'v_env_id' AND `kind` = 'v_kind' AND `retention_days` = 'v_retention_days' AND `ts` IN ('v_ts');
 
+SELECT DISTINCT `env_id`, `retention_days`, `ts` FROM deliveries WHERE cast(least(ts + INTERVAL (retention_days) DAY, cast('2106-02-07 06:28:15' AS DATETIME(3))) AS DATETIME(3)) <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;
+
+DELETE FROM deliveries WHERE `env_id` = 'v_env_id' AND `retention_days` = 'v_retention_days' AND `ts` IN ('v_ts');
+
 DELETE FROM user_behavior_vectors WHERE window_end + INTERVAL 90 DAY <= cast('2026-09-21 14:13:20' AS DATETIME(3));
 
 SELECT DISTINCT `env_id`, `ts`, `flag_key`, `variant`, `source` FROM flag_eval_counts WHERE cast(ts AS DATETIME(3)) + INTERVAL 400 DAY <= cast('2026-09-21 14:13:20' AS DATETIME(3)) LIMIT 10000;

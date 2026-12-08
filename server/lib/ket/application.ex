@@ -35,6 +35,7 @@ defmodule Ket.Application do
       Ket.Jobs,
       Ket.Keys,
       Ket.Maintenance,
+      Ket.Messaging,
       Ket.Ops,
       Ket.Otel,
       Ket.Pipelines,
@@ -52,6 +53,7 @@ defmodule Ket.Application do
       KetWeb
     ]
 
+  alias Ket.Messaging.Log, as: MessagingLog
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
 
@@ -130,6 +132,7 @@ defmodule Ket.Application do
     # agent runs live on the node that started them (07 §5.1)
     # alert node metrics: every node publishes and keeps every node's (12 §4.2)
     # per-env OTLP export: scripts, the AI proxy and the crash pipeline report on any node (12 §6.3)
+    # the analytics side of the delivery log, batched per node (05 §2.4)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       # request trace settings cache, expression error counters and write budgets (13 §16)
@@ -170,7 +173,8 @@ defmodule Ket.Application do
       ] ++
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
-      Ket.AlertRules.child_specs()
+      Ket.AlertRules.child_specs() ++
+      MessagingLog.child_specs()
   end
 
   @doc false
@@ -202,7 +206,8 @@ defmodule Ket.Application do
       Ket.Integrations.jobs(),
       Ket.Proxy.jobs(),
       Ket.AlertRules.jobs(),
-      Ket.Backups.jobs()
+      Ket.Backups.jobs(),
+      Ket.Messaging.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

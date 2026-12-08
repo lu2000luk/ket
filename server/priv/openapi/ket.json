@@ -951,6 +951,184 @@
         "x-struct": "Elixir.Ket.Ops.AI.EvalRuns.List.Output",
         "x-validate": null
       },
+      "MessagingDelivery": {
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "category": {
+            "enum": [
+              "marketing",
+              "transactional",
+              "operational"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "channel": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "connection_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "history": {
+            "description": "status changes, oldest first (at most 50)",
+            "items": {
+              "properties": {
+                "at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`dlv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "journey_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "journey_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_message_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "description": "suppressed: no_address, consent, topic, list, cap, hook_cancel; deferred: cap, quiet_hours; failed: provider_rejected, provider_error, connection_removed; bounced: hard, soft",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sent_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "api, script, agent, journey, broadcast or test",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "deferred",
+              "suppressed",
+              "sent",
+              "failed",
+              "delivered",
+              "opened",
+              "clicked",
+              "bounced",
+              "complained",
+              "unsubscribed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "template_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "template_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "topic": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessagingDelivery",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.Delivery",
+        "x-validate": null
+      },
       "ScriptDeadLettersRetryOutput": {
         "description": "{id, state}",
         "properties": {},
@@ -1201,6 +1379,39 @@
         "title": "RequestTraceVariables",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.RequestTraces.Variables.Output",
+        "x-validate": null
+      },
+      "ChannelsTestOutput": {
+        "properties": {
+          "error": {
+            "description": "the provider's answer, without credentials",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_message_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ChannelsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.ChannelsTest.Output",
         "x-validate": null
       },
       "UsersTimelineOutput": {
@@ -10480,6 +10691,29 @@
         "title": "UsersLinkedProfile",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Users.LinkedGet.Output",
+        "x-validate": null
+      },
+      "SuppressionsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "suppressions": {
+            "items": {
+              "$ref": "#/components/schemas/MessagingSuppression"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SuppressionsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.SuppressionsList.Output",
         "x-validate": null
       },
       "DocsSearchOutput": {
@@ -20251,6 +20485,29 @@
         "x-struct": "Elixir.Ket.Ops.ScriptInvocations.Get.Output",
         "x-validate": null
       },
+      "DeliveriesListOutput": {
+        "properties": {
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/MessagingDelivery"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DeliveriesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.DeliveriesList.Output",
+        "x-validate": null
+      },
       "GitRemotesListOutput": {
         "properties": {
           "next": {
@@ -20785,6 +21042,85 @@
         "title": "RetentionPoliciesUpdateOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.RetentionPolicies.Update.Output",
+        "x-validate": null
+      },
+      "TopicsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/MessagingTopic"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TopicsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TopicsList.Output",
+        "x-validate": null
+      },
+      "SubscriptionsGetUserOutput": {
+        "properties": {
+          "subscriptions": {
+            "items": {
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "where the choice came from; null: the topic default",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "opted_in",
+                    "opted_out"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "topic": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SubscriptionsGetUserOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.SubscriptionsGetUser.Output",
         "x-validate": null
       },
       "ComputedDefinition": {
@@ -25222,6 +25558,66 @@
         "x-struct": "Elixir.Ket.Ops.Users.KvList.Output",
         "x-validate": null
       },
+      "MessagingTopic": {
+        "properties": {
+          "channels": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default_status": {
+            "enum": [
+              "opted_in",
+              "opted_out"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`sub_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessagingTopic",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.Topic",
+        "x-validate": null
+      },
       "AuditCheckpointsOutput": {
         "properties": {
           "checkpoints": {
@@ -27968,6 +28364,43 @@
         "title": "SqlDownloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Download.Output",
+        "x-validate": null
+      },
+      "MessagingSuppression": {
+        "properties": {
+          "address_hash": {
+            "description": "hex sha256 of the normalized address",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "channel": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "enum": [
+              "hard_bounce",
+              "complaint",
+              "unsubscribe_all",
+              "manual",
+              "invalid"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessagingSuppression",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.Suppression",
         "x-validate": null
       },
       "AiAlias": {
@@ -30901,6 +31334,131 @@
         "x-struct": "Elixir.Ket.Ops.Git.Blame.Output",
         "x-validate": null
       },
+      "MessagingSettings": {
+        "properties": {
+          "caps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "enum": [
+                    "marketing",
+                    "transactional",
+                    "operational"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "channel": {
+                  "description": "a channel or * (all channels together)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max": {
+                  "minimum": 1,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "per_ms": {
+                  "description": "rolling window",
+                  "minimum": 1000,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "window": {
+                  "description": "calendar window (UTC), instead of per_ms",
+                  "enum": [
+                    "minute",
+                    "hour",
+                    "day",
+                    "week",
+                    "month",
+                    "year"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "channel",
+                "category",
+                "max"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "on_cap": {
+            "enum": [
+              "drop",
+              "defer"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "opt_in_everywhere": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "quiet_hours": {
+            "additionalProperties": false,
+            "properties": {
+              "channels": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "fallback_tz": {
+                "description": "IANA zone for users without $timezone",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "from": {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "to": {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessagingSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.SettingsView",
+        "x-validate": null
+      },
       "FlagsStaleReportOutput": {
         "properties": {
           "flags": {
@@ -31684,6 +32242,29 @@
         "x-struct": "Elixir.Ket.Ops.Exports.Backfill.Output",
         "x-validate": null
       },
+      "ChannelsListOutput": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/MessagingChannelConnection"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ChannelsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.ChannelsList.Output",
+        "x-validate": null
+      },
       "PluginFilesListOutput": {
         "properties": {
           "dir": {
@@ -31739,6 +32320,98 @@
         "title": "FlagsUploadTargetsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.UploadTargets.Output",
+        "x-validate": null
+      },
+      "MessagingChannelConnection": {
+        "properties": {
+          "callback_path": {
+            "description": "where the provider posts delivery events (configure it at the provider)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "webhook",
+              "slack",
+              "discord"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config": {
+            "additionalProperties": true,
+            "description": "non-secret settings",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`chn_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "is_default": {
+            "description": "the channel's default connection of the env",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider": {
+            "description": "ses, postmark, resend, sendgrid, mailgun, smtp, webhook, slack, discord",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secrets_set": {
+            "description": "names of the stored secret fields (values are never returned)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "description": "last passing channels.test since the settings changed",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessagingChannelConnection",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.Connection",
         "x-validate": null
       },
       "ReportsRunsListOutput": {
@@ -38387,6 +39060,60 @@
         "x-struct": "Elixir.Ket.Ops.Members.Member",
         "x-validate": null
       },
+      "ChannelsProvidersOutput": {
+        "properties": {
+          "providers": {
+            "items": {
+              "properties": {
+                "callbacks": {
+                  "description": "accepts signed delivery callbacks",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "channel": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "config_schema": {
+                  "additionalProperties": true,
+                  "description": "JSON Schema of config and secrets (secret fields are writeOnly)",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "label": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "provider": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "builtin",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ChannelsProvidersOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.ChannelsProviders.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesClustersOutput": {
         "properties": {
           "clusters": {
@@ -43251,6 +43978,324 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/messaging-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the send pipeline's environment rules: frequency caps (per channel or * and category, max per rolling\nper_ms or calendar window), on_cap (drop: suppressed, defer: sent once the cap allows), quiet hours (channels,\nfrom/to in the user's $timezone or fallback_tz; deferred sends get 0-10 min jitter; email has none by default)\nand opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in).\n",
+        "operationId": "messaging_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one weekly email cap",
+                    "value": {
+                      "caps": [
+                        {
+                          "category": "marketing",
+                          "channel": "email",
+                          "max": 3,
+                          "per_ms": 604800000
+                        }
+                      ],
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "on_cap": "drop",
+                      "opt_in_everywhere": false,
+                      "quiet_hours": {
+                        "channels": [],
+                        "fallback_tz": null,
+                        "from": "21:00",
+                        "to": "08:00"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingSettings"
+                }
+              }
+            },
+            "description": "Read an environment's messaging rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's messaging rules",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one weekly email cap"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the send pipeline's environment rules (omitted fields are kept; caps replaces the whole list, at most\n20; quiet_hours fields merge). Caps and quiet hours apply to marketing sends only; transactional and\noperational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules apply to the next\nsend decision.\n",
+        "operationId": "messaging_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "caps": {
+                    "description": "replaces the list",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "category": {
+                          "enum": [
+                            "marketing",
+                            "transactional",
+                            "operational"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "channel": {
+                          "description": "a channel or * (all channels together)",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "max": {
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "per_ms": {
+                          "description": "rolling window",
+                          "minimum": 1000,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "window": {
+                          "description": "calendar window (UTC), instead of per_ms",
+                          "enum": [
+                            "minute",
+                            "hour",
+                            "day",
+                            "week",
+                            "month",
+                            "year"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "channel",
+                        "category",
+                        "max"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on_cap": {
+                    "enum": [
+                      "drop",
+                      "defer"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "opt_in_everywhere": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "quiet_hours": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channels": {
+                        "items": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "fallback_tz": {
+                        "description": "IANA zone for users without $timezone",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "from": {
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "no Slack or Discord messages at night",
+                    "value": {
+                      "caps": [],
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "on_cap": "drop",
+                      "opt_in_everywhere": false,
+                      "quiet_hours": {
+                        "channels": [
+                          "slack",
+                          "discord"
+                        ],
+                        "fallback_tz": "Europe/Rome",
+                        "from": "21:00",
+                        "to": "08:00"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingSettings"
+                }
+              }
+            },
+            "description": "Change an environment's messaging rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's messaging rules",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "quiet_hours": {
+                "channels": [
+                  "slack",
+                  "discord"
+                ],
+                "fallback_tz": "Europe/Rome",
+                "from": "21:00",
+                "to": "08:00"
+              }
+            },
+            "note": "no Slack or Discord messages at night"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/i/v1/compat/posthog/i/v0/e": {
       "post": {
         "callbacks": {},
@@ -45150,6 +46195,228 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/deliveries": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's delivery log, newest first: one row per message to one user with its channel,\nprovider, category, current status (queued, deferred, suppressed, sent, failed, delivered, opened, clicked,\nbounced, complained, unsubscribed), reason (why it was suppressed, deferred or failed) and status history.\nFilters: user_id, status, channel, source, connection_id. limit per page (default 50; pass next as after).\nMessage bodies are not returned.\n",
+        "operationId": "deliveries.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "message channel",
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "description": "message channel",
+              "enum": [
+                "email",
+                "webhook",
+                "slack",
+                "discord",
+                "in_app"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`chn_` id",
+            "in": "query",
+            "name": "connection_id",
+            "required": false,
+            "schema": {
+              "description": "`chn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "enum": [
+                "api",
+                "script",
+                "agent",
+                "journey",
+                "broadcast",
+                "test"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queued",
+                "deferred",
+                "suppressed",
+                "sent",
+                "failed",
+                "delivered",
+                "opened",
+                "clicked",
+                "bounced",
+                "complained",
+                "unsubscribed"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sends a frequency cap dropped",
+                    "value": {
+                      "deliveries": [
+                        {
+                          "attempts": 0,
+                          "category": "marketing",
+                          "channel": "email",
+                          "connection_id": "chn_01h455vb4pex5vsknk084sn02q",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "history": [
+                            {
+                              "at": "2026-03-01T10:00:00.000Z",
+                              "reason": "cap",
+                              "status": "suppressed"
+                            }
+                          ],
+                          "id": "dlv_01h455vb4pex5vsknk084sn02q",
+                          "journey_id": null,
+                          "journey_version": null,
+                          "node_id": null,
+                          "provider": "postmark",
+                          "provider_message_id": null,
+                          "reason": "cap",
+                          "sent_at": null,
+                          "source": "journey",
+                          "status": "suppressed",
+                          "template_id": null,
+                          "template_version": null,
+                          "topic": "product_updates",
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveriesListOutput"
+                }
+              }
+            },
+            "description": "List message deliveries"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List message deliveries",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "status": "suppressed"
+            },
+            "note": "sends a frequency cap dropped"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "deliveries"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/dashboards/{id}/tiles": {
@@ -78612,6 +79879,102 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/channel-providers": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the providers a channel connection can use, with their channel, label, whether they accept delivery\ncallbacks and the JSON Schema of their config and secrets fields (secret fields are writeOnly and go in\nchannels.connect secrets). Built-in: ses, postmark, resend, sendgrid, mailgun, smtp (email), webhook, slack,\ndiscord.\n",
+        "operationId": "channels.providers",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one entry shown",
+                    "value": {
+                      "providers": [
+                        {
+                          "callbacks": false,
+                          "channel": "discord",
+                          "config_schema": {
+                            "properties": {
+                              "url": {
+                                "description": "webhook URL",
+                                "type": "string",
+                                "writeOnly": true
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ],
+                            "type": "object"
+                          },
+                          "label": "Discord",
+                          "provider": "discord",
+                          "source": "builtin"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelsProvidersOutput"
+                }
+              }
+            },
+            "description": "List messaging providers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List messaging providers",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one entry shown"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/git/trees": {
       "get": {
         "callbacks": {},
@@ -91442,6 +92805,122 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/suppressions/remove": {
+      "post": {
+        "callbacks": {},
+        "description": "Removes an address from the suppression list so messages reach it again (for example after a fixed mailbox or\na complaint the user withdrew). not_found when it is not listed. Removing a hard bounce risks sender reputation.\n",
+        "operationId": "suppressions.remove",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "maxLength": 320,
+                    "minLength": 3,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "default email",
+                    "enum": [
+                      "email"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "address"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.SuppressionsRemove.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the entry that was removed",
+                    "value": {
+                      "address_hash": "973dfe463ec85785f5f95af5ba3906eedb2d931c24e69824a89ea65dba4e813b",
+                      "channel": "email",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "reason": "hard_bounce"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingSuppression"
+                }
+              }
+            },
+            "description": "Unsuppress an address"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unsuppress an address",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "address": "bounced@example.com",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the entry that was removed"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/jobs": {
       "get": {
         "callbacks": {},
@@ -96603,6 +98082,326 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/channels": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's channel connections, oldest first, optionally of one channel; limit per page (default\n50; pass next as after). Secrets are never returned, secrets_set names the stored ones.\n",
+        "operationId": "channels.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "message channel",
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "description": "message channel",
+              "enum": [
+                "email",
+                "webhook",
+                "slack",
+                "discord",
+                "in_app"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the email connections",
+                    "value": {
+                      "connections": [
+                        {
+                          "callback_path": "/api/v1/messaging/callbacks/postmark/chn_01h455vb4pex5vsknk084sn02q",
+                          "channel": "email",
+                          "config": {
+                            "from": "hello@example.com",
+                            "from_name": "Example"
+                          },
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "chn_01h455vb4pex5vsknk084sn02q",
+                          "is_default": true,
+                          "name": "Postmark",
+                          "provider": "postmark",
+                          "secrets_set": [
+                            "api_key",
+                            "webhook_password",
+                            "webhook_user"
+                          ],
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "verified_at": null
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelsListOutput"
+                }
+              }
+            },
+            "description": "List channel connections"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List channel connections",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "channel": "email",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the email connections"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "connections"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds a channel connection to the environment: email through ses, postmark, resend, sendgrid, mailgun or smtp\n(Swoosh), webhook (config.endpoint_id: a webhooks.create endpoint of the env or org, signed and retried there),\nslack (secrets.url incoming webhook, or secrets.token with config.channel) or discord (secrets.url). config and\nsecrets follow the provider's config_schema from channels.providers; config.rate_per_s caps the send rate.\nsecrets are write-only: stored encrypted and never returned (secrets_set lists the names). The first connection\nof a channel is its default; the send pipeline uses the default unless a send names a connection. Providers\nwith callbacks get a callback_path to configure at the provider (delivered, bounced, complained, opened,\nclicked; signed with the webhook secrets). Run channels.test to verify.\n",
+        "operationId": "channels.connect",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "non-secret settings",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "is_default": {
+                    "description": "make it the channel's default (the first one is)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provider": {
+                    "description": "see channels.providers",
+                    "enum": [
+                      "discord",
+                      "mailgun",
+                      "postmark",
+                      "resend",
+                      "sendgrid",
+                      "ses",
+                      "slack",
+                      "smtp",
+                      "webhook"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secrets": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "credentials, write-only (sealed in the vault)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "provider",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.ChannelsConnect.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "Postmark with basic-auth callbacks",
+                    "value": {
+                      "callback_path": "/api/v1/messaging/callbacks/postmark/chn_01h455vb4pex5vsknk084sn02q",
+                      "channel": "email",
+                      "config": {
+                        "from": "hello@example.com",
+                        "from_name": "Example"
+                      },
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "chn_01h455vb4pex5vsknk084sn02q",
+                      "is_default": true,
+                      "name": "Postmark",
+                      "provider": "postmark",
+                      "secrets_set": [
+                        "api_key",
+                        "webhook_password",
+                        "webhook_user"
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingChannelConnection"
+                }
+              }
+            },
+            "description": "Connect a messaging channel"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Connect a messaging channel",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "from": "hello@example.com",
+                "from_name": "Example"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "name": "Postmark",
+              "provider": "postmark",
+              "secrets": {
+                "api_key": "pm-server-token",
+                "webhook_password": "s3cret",
+                "webhook_user": "ket"
+              }
+            },
+            "note": "Postmark with basic-auth callbacks"
+          }
+        ],
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/identity": {
       "get": {
         "callbacks": {},
@@ -98187,6 +99986,277 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/topics": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's subscription topics by key; limit per page (default 50; pass next as after).",
+        "operationId": "topics.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one topic",
+                    "value": {
+                      "next": null,
+                      "topics": [
+                        {
+                          "channels": [
+                            "email"
+                          ],
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "default_status": "opted_in",
+                          "id": "sub_01h455vb4pex5vsknk084sn02q",
+                          "key": "product_updates",
+                          "name": "Product updates",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "updated_at": "2026-03-01T10:00:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TopicsListOutput"
+                }
+              }
+            },
+            "description": "List subscription topics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List subscription topics",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one topic"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "topics"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a subscription topic of the project (what a user opts in to or out of per channel; the preference\ncenter and subscriptions.set_user show it). A marketing send naming the topic is suppressed for users opted\nout on that channel. default_status (opted_in by default) applies to users without a choice; an opted_in default\nreads opted_out for users in an opt-in consent region, or everywhere with messaging_settings\nopt_in_everywhere, until they opt in. The key is fixed after creation.\n",
+        "operationId": "topics.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "channels": {
+                    "items": {
+                      "description": "message channel",
+                      "enum": [
+                        "email",
+                        "webhook",
+                        "slack",
+                        "discord",
+                        "in_app"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_status": {
+                    "description": "default opted_in",
+                    "enum": [
+                      "opted_in",
+                      "opted_out"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "channels"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.TopicsCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an email newsletter topic",
+                    "value": {
+                      "channels": [
+                        "email"
+                      ],
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_status": "opted_in",
+                      "id": "sub_01h455vb4pex5vsknk084sn02q",
+                      "key": "product_updates",
+                      "name": "Product updates",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingTopic"
+                }
+              }
+            },
+            "description": "Create a subscription topic"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a subscription topic",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "channels": [
+                "email"
+              ],
+              "key": "product_updates",
+              "name": "Product updates",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an email newsletter topic"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/orgs/{org_id}/shares": {
@@ -111060,6 +113130,268 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/channels/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a channel connection: queued and deferred deliveries through it fail with reason connection_removed,\nits callbacks stop being accepted, and the oldest other connection of the channel becomes the default.\nDelivery history is kept.\n",
+        "operationId": "channels.remove",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`chn_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`chn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "remove the Postmark connection",
+                    "value": {
+                      "callback_path": "/api/v1/messaging/callbacks/postmark/chn_01h455vb4pex5vsknk084sn02q",
+                      "channel": "email",
+                      "config": {
+                        "from": "hello@example.com",
+                        "from_name": "Example"
+                      },
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "chn_01h455vb4pex5vsknk084sn02q",
+                      "is_default": false,
+                      "name": "Postmark",
+                      "provider": "postmark",
+                      "secrets_set": [
+                        "api_key",
+                        "webhook_password",
+                        "webhook_user"
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingChannelConnection"
+                }
+              }
+            },
+            "description": "Remove a channel connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove a channel connection",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "chn_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "remove the Postmark connection"
+          }
+        ],
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a channel connection: name, config and secrets are merged into the stored ones (a null value removes a\nfield; secrets stay write-only), is_default true makes it the channel's default. The provider cannot change\n(connect a new one instead). Changing config or secrets clears verified_at until the next passing\nchannels.test.\n",
+        "operationId": "channels.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`chn_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`chn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "merged; a null value removes a field",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "is_default": {
+                    "description": "true: make it the channel's default",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secrets": {
+                    "additionalProperties": true,
+                    "description": "merged; a null value removes a field",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.ChannelsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "send through Postmark's broadcast stream",
+                    "value": {
+                      "callback_path": "/api/v1/messaging/callbacks/postmark/chn_01h455vb4pex5vsknk084sn02q",
+                      "channel": "email",
+                      "config": {
+                        "from": "hello@example.com",
+                        "from_name": "Example",
+                        "message_stream": "broadcast"
+                      },
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "chn_01h455vb4pex5vsknk084sn02q",
+                      "is_default": true,
+                      "name": "Postmark",
+                      "provider": "postmark",
+                      "secrets_set": [
+                        "api_key",
+                        "webhook_password",
+                        "webhook_user"
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingChannelConnection"
+                }
+              }
+            },
+            "description": "Change a channel connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a channel connection",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "message_stream": "broadcast"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "chn_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "send through Postmark's broadcast stream"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/feedback": {
       "get": {
         "callbacks": {},
@@ -112284,6 +114616,291 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/subscriptions": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists every subscription topic of the project per channel with the user's status: their choice (source\npreference_center, one_click, api, sdk or import) or the topic default (source null), which reads opted_out for\nusers in an opt-in consent region or with opt_in_everywhere. For custom preference pages; identify the user\nby user_id or app_user_id.\n",
+        "operationId": "subscriptions.get_user",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "your id of the user",
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "description": "your id of the user",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id (or pass app_user_id)",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id (or pass app_user_id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a user who opted out",
+                    "value": {
+                      "subscriptions": [
+                        {
+                          "channel": "email",
+                          "name": "Product updates",
+                          "source": "api",
+                          "status": "opted_out",
+                          "topic": "product_updates"
+                        }
+                      ],
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionsGetUserOutput"
+                }
+              }
+            },
+            "description": "Read a user's subscription choices"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a user's subscription choices",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a user who opted out"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Records a user's opt-ins and opt-outs: each choice names a topic, optionally a channel (else every channel of\nthe topic) and opted_in or opted_out. All-or-nothing: an unknown topic or a channel the topic lacks writes\nnothing. source (default api) is kept with the choice. Returns the user's statuses as subscriptions.get_user.\n",
+        "operationId": "subscriptions.set_user",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_user_id": {
+                    "maxLength": 255,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "choices": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "channel": {
+                          "description": "omitted: every channel of the topic",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "status": {
+                          "enum": [
+                            "opted_in",
+                            "opted_out"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "topic": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "topic",
+                        "status"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "default api",
+                    "enum": [
+                      "preference_center",
+                      "one_click",
+                      "api",
+                      "sdk",
+                      "import"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id (or pass app_user_id)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "choices"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.SubscriptionsSetUser.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an opt-out from a custom preference page",
+                    "value": {
+                      "subscriptions": [
+                        {
+                          "channel": "email",
+                          "name": "Product updates",
+                          "source": "api",
+                          "status": "opted_out",
+                          "topic": "product_updates"
+                        }
+                      ],
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionsGetUserOutput"
+                }
+              }
+            },
+            "description": "Set a user's subscription choices"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a user's subscription choices",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "u_42",
+              "choices": [
+                {
+                  "status": "opted_out",
+                  "topic": "product_updates"
+                }
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an opt-out from a custom preference page"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/dsr/{id}": {
@@ -134073,6 +136690,84 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/messaging/callbacks/{provider}/{chn_id}": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Delivery events from `ses` (SNS), `postmark`, `resend`, `sendgrid` or `mailgun` for a channel connection; the provider's signature with the connection's callback credentials is the only credential (401 otherwise). `{events, applied}`.",
+        "operationId": "edge.api_v1_messaging_callbacks_provider_chn_id_.post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "chn_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Email provider callback"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Email provider callback",
+        "tags": [
+          "edge"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/ai/conversations": {
       "get": {
         "callbacks": {},
@@ -149462,6 +152157,296 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/suppressions": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's suppression list, newest first: addresses no message goes to on a channel (hard_bounce\nand complaint from provider callbacks, unsubscribe_all, manual, invalid). Only the sha256 of the normalized\n(trimmed, lowercased) address is stored; pass address to check one. Marketing sends skip every entry;\ntransactional sends skip hard_bounce, complaint and unsubscribe_all; operational sends skip none. limit per page\n(default 50; pass next as after).\n",
+        "operationId": "suppressions.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "look up one address (matched by hash)",
+            "in": "query",
+            "name": "address",
+            "required": false,
+            "schema": {
+              "description": "look up one address (matched by hash)",
+              "maxLength": 320,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "message channel",
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "description": "message channel",
+              "enum": [
+                "email",
+                "webhook",
+                "slack",
+                "discord",
+                "in_app"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "enum": [
+                "hard_bounce",
+                "complaint",
+                "unsubscribe_all",
+                "manual",
+                "invalid"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "is this address suppressed?",
+                    "value": {
+                      "next": null,
+                      "suppressions": [
+                        {
+                          "address_hash": "973dfe463ec85785f5f95af5ba3906eedb2d931c24e69824a89ea65dba4e813b",
+                          "channel": "email",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "reason": "hard_bounce"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SuppressionsListOutput"
+                }
+              }
+            },
+            "description": "List suppressed addresses"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List suppressed addresses",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "address": "bounced@example.com",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "is this address suppressed?"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "suppressions"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds an address to the environment's suppression list (manual by default; invalid; unsubscribe_all also stops\ntransactional mail). An address already listed keeps its first reason. Only its hash is stored.\n",
+        "operationId": "suppressions.add",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "maxLength": 320,
+                    "minLength": 3,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "default email",
+                    "enum": [
+                      "email"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reason": {
+                    "description": "default manual",
+                    "enum": [
+                      "manual",
+                      "invalid",
+                      "unsubscribe_all"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "address"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.SuppressionsAdd.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop mailing an address",
+                    "value": {
+                      "address_hash": "973dfe463ec85785f5f95af5ba3906eedb2d931c24e69824a89ea65dba4e813b",
+                      "channel": "email",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "reason": "manual"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingSuppression"
+                }
+              }
+            },
+            "description": "Suppress an address"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Suppress an address",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "address": "bounced@example.com",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "reason": "manual"
+            },
+            "note": "stop mailing an address"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}": {
       "get": {
         "callbacks": {},
@@ -156331,6 +159316,131 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/deliveries/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one delivery with its status history (each status change with its reason and time, oldest first, at most\n50). Use it to see why a message was suppressed, deferred or failed, or what the provider reported after it was\nsent.\n",
+        "operationId": "deliveries.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dlv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dlv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a delivered newsletter",
+                    "value": {
+                      "attempts": 1,
+                      "category": "marketing",
+                      "channel": "email",
+                      "connection_id": "chn_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "history": [
+                        {
+                          "at": "2026-03-01T10:00:00.000Z",
+                          "reason": null,
+                          "status": "queued"
+                        },
+                        {
+                          "at": "2026-03-01T10:00:01.000Z",
+                          "reason": null,
+                          "status": "sent"
+                        },
+                        {
+                          "at": "2026-03-01T10:00:03.000Z",
+                          "reason": null,
+                          "status": "delivered"
+                        }
+                      ],
+                      "id": "dlv_01h455vb4pex5vsknk084sn02q",
+                      "journey_id": null,
+                      "journey_version": null,
+                      "node_id": null,
+                      "provider": "postmark",
+                      "provider_message_id": "b7bc2f4a-e38e-4336-af7d-e6c392c2f817",
+                      "reason": null,
+                      "sent_at": "2026-03-01T10:00:01.000Z",
+                      "source": "journey",
+                      "status": "delivered",
+                      "template_id": null,
+                      "template_version": null,
+                      "topic": "product_updates",
+                      "updated_at": "2026-03-01T10:00:03.000Z",
+                      "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingDelivery"
+                }
+              }
+            },
+            "description": "Read one message delivery"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read one message delivery",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "dlv_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a delivered newsletter"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/metrics": {
       "get": {
         "callbacks": {},
@@ -157617,6 +160727,369 @@
         "x-ket-risk": "write",
         "x-ket-scope": "project",
         "x-ket-secret-output": true
+      }
+    },
+    "/api/v1/environments/{env_id}/channels/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends one test message through a connection, outside the send pipeline (no consent, cap or suppression checks,\nno delivery row): an email to `to` (required for email connections), a message.sent webhook delivery, or a\nSlack/Discord post. ok true marks the connection verified; ok false gives the provider's error (never the\ncredentials). Use it after channels.connect or a credentials change.\n",
+        "operationId": "channels.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`chn_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`chn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "to": {
+                    "description": "email: the recipient",
+                    "format": "email",
+                    "maxLength": 320,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.ChannelsTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a test email",
+                    "value": {
+                      "error": null,
+                      "ok": true,
+                      "provider_message_id": "b7bc2f4a-e38e-4336-af7d-e6c392c2f817",
+                      "verified_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelsTestOutput"
+                }
+              }
+            },
+            "description": "Send a test message through a channel connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a test message through a channel connection",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "chn_01h455vb4pex5vsknk084sn02q",
+              "to": "me@example.com"
+            },
+            "note": "a test email"
+          }
+        ],
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/topics/{key}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a topic and every user's choice for it, in every environment of the project. Sends naming the deleted\ntopic then pass the topic check. Cannot be undone.\n",
+        "operationId": "topics.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "drop the topic",
+                    "value": {
+                      "channels": [
+                        "email"
+                      ],
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_status": "opted_in",
+                      "id": "sub_01h455vb4pex5vsknk084sn02q",
+                      "key": "product_updates",
+                      "name": "Product updates",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingTopic"
+                }
+              }
+            },
+            "description": "Delete a subscription topic"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a subscription topic",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "key": "product_updates",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "drop the topic"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a topic's name, channels or default_status (omitted fields are kept). Users' explicit choices are kept;\na channel removed from the topic no longer shows in the preference center.\n",
+        "operationId": "topics.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "channels": {
+                    "items": {
+                      "description": "message channel",
+                      "enum": [
+                        "email",
+                        "webhook",
+                        "slack",
+                        "discord",
+                        "in_app"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_status": {
+                    "enum": [
+                      "opted_in",
+                      "opted_out"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.TopicsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "require an explicit opt-in",
+                    "value": {
+                      "channels": [
+                        "email"
+                      ],
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_status": "opted_out",
+                      "id": "sub_01h455vb4pex5vsknk084sn02q",
+                      "key": "product_updates",
+                      "name": "Product updates",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagingTopic"
+                }
+              }
+            },
+            "description": "Change a subscription topic"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a subscription topic",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "default_status": "opted_out",
+              "key": "product_updates",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "require an explicit opt-in"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/views": {
@@ -160148,6 +163621,9 @@
     },
     {
       "name": "keys"
+    },
+    {
+      "name": "messaging"
     },
     {
       "name": "meta"
