@@ -1,6 +1,7 @@
 // `/insights/$insightId` (08 §2.5): a saved insight in the builder (edit, save, save as, add to a dashboard,
-// delete); `otel_metric` insights in the metric builder. SQL insights (`kind: "sql"`) live in the SQL editor: they redirect to `/sql?insight=<id>`.
+// delete); `otel_metric` insights in the metric builder, `ad_spend` ones in the spend builder. SQL insights (`kind: "sql"`) live in the SQL editor: they redirect to `/sql?insight=<id>`.
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { SpendInsightEditor, type SpendQuery } from "@/components/ad-spend/spend-insight-editor";
 import { InsightEditor } from "@/components/insights/editor";
 import type { Viz } from "@/components/insights/result-view";
 import { MetricInsightEditor } from "@/components/otel/metric-editor";
@@ -45,6 +46,17 @@ function SavedInsightPage() {
         env={env}
         saved={ins}
         initial={ins.query as unknown as MetricQuery}
+      />
+    );
+  if (ins.query.kind === "ad_spend")
+    return (
+      <SpendInsightEditor
+        key={key}
+        org={org}
+        project={project}
+        env={env}
+        saved={ins}
+        initial={ins.query as unknown as SpendQuery}
       />
     );
   const { viz, ...ast } = ins.query as InsightQuery & { viz?: Viz };

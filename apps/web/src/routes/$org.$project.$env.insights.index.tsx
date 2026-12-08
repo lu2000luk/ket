@@ -167,6 +167,7 @@ function InsightsList() {
               base={base}
               canSql={can(project, "sql:read")}
               canMetric={can(project, "analytics:read")}
+              canSpend={can(project, "ad_spend:read")}
             />
           )
         }
@@ -232,6 +233,7 @@ function InsightsList() {
                       base={base}
                       canSql={can(project, "sql:read")}
                       canMetric={can(project, "analytics:read")}
+                      canSpend={can(project, "ad_spend:read")}
                       variant="outline"
                     />
                   )

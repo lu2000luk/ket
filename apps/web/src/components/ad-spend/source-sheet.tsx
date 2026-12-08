@@ -8,7 +8,14 @@ import { F, useScope } from "@/components/marketing/shared";
 import { useSave } from "@/components/settings/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetBody, SheetFooter, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetBody,
+  SheetFooter,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import type { ColumnMap, MappingPreview } from "@/lib/ad-spend";
 import { type MessageKey, t } from "@/lib/i18n";
 
@@ -100,7 +107,8 @@ export function NewSourceSheet({ kind: initial, onClose }: { kind: NewKind; onCl
   const set = (k: keyof Draft) => (e: { target: { value: string } }) =>
     setD((x) => ({ ...x, [k]: e.target.value }));
   const input = sourceInput(kind, d);
-  const ok = d.name.trim() !== "" && input !== null && !!preview && !preview.blocking && !preview.error;
+  const ok =
+    d.name.trim() !== "" && input !== null && !!preview && !preview.blocking && !preview.error;
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetPopup size="lg">
@@ -140,16 +148,32 @@ export function NewSourceSheet({ kind: initial, onClose }: { kind: NewKind; onCl
                 />
               </F>
               <F label={t("mk.name")}>
-                <Input required value={d.name} onChange={set("name")} placeholder="tiktok-exports" />
+                <Input
+                  required
+                  value={d.name}
+                  onChange={set("name")}
+                  placeholder="tiktok-exports"
+                />
               </F>
               {kind === "sheet" && (
                 <F label={t("ads.sheet_url")} wide hint={t("ads.sheet_url_hint")}>
-                  <Input type="url" value={d.url} onChange={set("url")} placeholder="https://…" className="font-mono" />
+                  <Input
+                    type="url"
+                    value={d.url}
+                    onChange={set("url")}
+                    placeholder="https://…"
+                    className="font-mono"
+                  />
                 </F>
               )}
               {kind === "table" && (
                 <F label={t("ads.table")} wide hint={t("ads.table_hint")}>
-                  <Input value={d.table} onChange={set("table")} placeholder="marketing.spend_daily" className="font-mono" />
+                  <Input
+                    value={d.table}
+                    onChange={set("table")}
+                    placeholder="marketing.spend_daily"
+                    className="font-mono"
+                  />
                 </F>
               )}
               {kind === "object_store" && (
@@ -170,10 +194,20 @@ export function NewSourceSheet({ kind: initial, onClose }: { kind: NewKind; onCl
                     <Input value={d.bucket} onChange={set("bucket")} className="font-mono" />
                   </F>
                   <F label={`${t("ads.prefix")} ${t("journeys.optional")}`}>
-                    <Input value={d.prefix} onChange={set("prefix")} placeholder="exports/" className="font-mono" />
+                    <Input
+                      value={d.prefix}
+                      onChange={set("prefix")}
+                      placeholder="exports/"
+                      className="font-mono"
+                    />
                   </F>
                   <F label={`${t("ads.glob")} ${t("journeys.optional")}`} hint={t("ads.glob_hint")}>
-                    <Input value={d.glob} onChange={set("glob")} placeholder="*.csv" className="font-mono" />
+                    <Input
+                      value={d.glob}
+                      onChange={set("glob")}
+                      placeholder="*.csv"
+                      className="font-mono"
+                    />
                   </F>
                   <F label={t("ads.format")}>
                     <Choice
@@ -193,7 +227,10 @@ export function NewSourceSheet({ kind: initial, onClose }: { kind: NewKind; onCl
                       className="w-full"
                       value={d.pick}
                       onChange={(v) => setD((x) => ({ ...x, pick: v }))}
-                      options={["latest", "all"].map((p) => ({ value: p, label: t(`ads.pick_${p}` as MessageKey) }))}
+                      options={["latest", "all"].map((p) => ({
+                        value: p,
+                        label: t(`ads.pick_${p}` as MessageKey),
+                      }))}
                     />
                   </F>
                   {d.provider === "azure" ? (
@@ -202,34 +239,72 @@ export function NewSourceSheet({ kind: initial, onClose }: { kind: NewKind; onCl
                         <Input value={d.account} onChange={set("account")} autoComplete="off" />
                       </F>
                       <F label={t("ads.azure_key")}>
-                        <Input type="password" value={d.key} onChange={set("key")} autoComplete="off" />
+                        <Input
+                          type="password"
+                          value={d.key}
+                          onChange={set("key")}
+                          autoComplete="off"
+                        />
                       </F>
                     </>
                   ) : (
                     <>
                       <F label={t("ads.access_key_id")}>
-                        <Input value={d.access_key_id} onChange={set("access_key_id")} autoComplete="off" className="font-mono" />
+                        <Input
+                          value={d.access_key_id}
+                          onChange={set("access_key_id")}
+                          autoComplete="off"
+                          className="font-mono"
+                        />
                       </F>
                       <F label={t("ads.secret_access_key")}>
-                        <Input type="password" value={d.secret_access_key} onChange={set("secret_access_key")} autoComplete="off" />
+                        <Input
+                          type="password"
+                          value={d.secret_access_key}
+                          onChange={set("secret_access_key")}
+                          autoComplete="off"
+                        />
                       </F>
                     </>
                   )}
                   {d.provider === "r2" && (
                     <F label={t("ads.r2_account")}>
-                      <Input value={d.account_id} onChange={set("account_id")} className="font-mono" />
+                      <Input
+                        value={d.account_id}
+                        onChange={set("account_id")}
+                        className="font-mono"
+                      />
                     </F>
                   )}
                   <F label={`${t("ads.endpoint")} ${t("journeys.optional")}`}>
-                    <Input value={d.endpoint} onChange={set("endpoint")} placeholder="https://…" className="font-mono" />
+                    <Input
+                      value={d.endpoint}
+                      onChange={set("endpoint")}
+                      placeholder="https://…"
+                      className="font-mono"
+                    />
                   </F>
                   <F label={`${t("ads.region")} ${t("journeys.optional")}`}>
-                    <Input value={d.region} onChange={set("region")} placeholder="eu-west-1" className="font-mono" />
+                    <Input
+                      value={d.region}
+                      onChange={set("region")}
+                      placeholder="eu-west-1"
+                      className="font-mono"
+                    />
                   </F>
                 </>
               )}
-              <F label={`${t("mk.spend_currency")} ${t("journeys.optional")}`} hint={t("ads.currency_hint")}>
-                <Input value={d.currency} onChange={set("currency")} placeholder="USD" maxLength={3} className="w-24 font-mono uppercase" />
+              <F
+                label={`${t("mk.spend_currency")} ${t("journeys.optional")}`}
+                hint={t("ads.currency_hint")}
+              >
+                <Input
+                  value={d.currency}
+                  onChange={set("currency")}
+                  placeholder="USD"
+                  maxLength={3}
+                  className="w-24 font-mono uppercase"
+                />
               </F>
             </div>
             {input ? (
@@ -243,7 +318,9 @@ export function NewSourceSheet({ kind: initial, onClose }: { kind: NewKind; onCl
                 onPreview={setPreview}
               />
             ) : (
-              <p className="text-body text-muted-foreground">{t(`ads.fill_${kind}` as MessageKey)}</p>
+              <p className="text-body text-muted-foreground">
+                {t(`ads.fill_${kind}` as MessageKey)}
+              </p>
             )}
           </SheetBody>
           <SheetFooter>
