@@ -228,6 +228,12 @@ defmodule Ket.Analytics.DuckDB.Values do
     end
   end
 
+  # a DECIMAL wider than 18 digits: duckdbex gives `{{lower, upper}, width, scale}` (its INT128 form); a float, as
+  # ClickHouse's JSON gives a Decimal (`length(x) * 0.5` is DECIMAL(21,1))
+  def decode({{lower, upper}, width, scale})
+      when is_integer(lower) and is_integer(upper) and is_integer(width) and is_integer(scale),
+      do: (upper * 18_446_744_073_709_551_616 + lower) / Integer.pow(10, scale)
+
   def decode({upper, lower}) when is_integer(upper) and is_integer(lower),
     do: Duckdbex.hugeint_to_integer({upper, lower})
 

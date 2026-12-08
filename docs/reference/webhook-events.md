@@ -55,12 +55,22 @@ endpoints.
 
 | Type | Subscribable | Description |
 |---|---|---|
+| `ad_spend.api_version_sunsetting` | yes | A spend source's pinned API version ends within 30 days (22 §9.9): repin it with ad_spend_sources.repin (to `default` unless another is chosen). Once per source and version. |
+| `ad_spend.source_degraded` | yes | A spend source turned degraded: its pinned API version ends within 30 days (22 §9.9); `reason` says why. |
+| `ad_spend.sync_failed` | yes | A spend source's sync or backfill failed (22 §9.2): nothing of the failed window was written; `failures` counts failures in a row (3: status failing). At most once per source and day. |
 | `ai.budget.threshold` | yes | An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the current window; once per budget, measured id (the env, a key, a user or an alias), window and threshold. |
 | `approval.decided` | yes | An approval request was decided: `applied` (approved and run), `failed` (approved but the change no longer applies), `rejected` (or withdrawn by its requester) or `expired`. |
 | `approval.requested` | yes | A change in a protected environment waits for a second member (`require_approval`): `op` and `subject` say what, `url` where to decide it (approval_requests.approve / reject). |
+| `broadcast.run_completed` | yes | A broadcast run has every recipient's send queued (22 §7.2), or planned no recipients (`run.status` empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them. |
+| `broadcast.run_failed` | yes | A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients already sent keep their deliveries; queued pages not yet sent are dropped. |
+| `broadcast.run_planned` | yes | A broadcast run's recipient snapshot is written (22 §7.1): `run.counts` has the recipients per phase (holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients). |
+| `broadcast.run_started` | yes | A broadcast run sends its first page of recipients (22 §7.2); `run.status` is sending. |
+| `broadcast.winner_selected` | yes | A test_then_winner run has its winner (22 §5.2): `run.winner`, `run.winner_reason` (auto, fallback or manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The remainder is sent next. |
 | `computed.updated` | yes | A computed value of a webhook-enabled key was set, deleted or expired early; at most one per (environment, key, subject) and second, carrying the latest version. `value` is left out above 16 KiB. |
 | `connector.failing` | yes | An app-DB connector failed 5 times in a row on a node and its circuit opened; `error` is the last connection error. Scripts and connectors.query get `unavailable` for 30 s, then one call retries. |
 | `connector.recovered` | yes | A failing app-DB connector answered again and its circuit closed. |
+| `crm_sync.failing` | yes | A CRM sync (audiences.create_sync) had 3 runs in a row whose writes all failed, or that failed as a whole (credentials, schema setup, cohort); `error` is the last failure. It keeps running on its schedule. |
+| `crm_sync.recovered` | yes | A failing CRM sync wrote records again (or was resumed and ran without failures). |
 | `dsr.completed` | yes | A data subject request finished: erasure physically applied, export built, objection or restriction in force, or rectification applied. Propagate it to your own copies of the person's data. |
 | `dsr.export_ready` | yes | An access request's export is ready: `download_url` is a link to the zip valid until `download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person. |
 | `dsr.failed` | yes | A data subject request failed: `error` says which stores could not be erased or why the subject could not be resolved. dsr.get shows the per-store tasks. |
@@ -82,6 +92,7 @@ endpoints.
 | `flags.rules_changed` | yes | The flag rules of an environment changed (at most one per environment and second, carrying the newest rules): `payload` is the SDK rule payload `GET /f/v1/rules` serves, `etag` its ETag, so an edge deployment can store it in its KV (`@ket/js/edge` handleRulesWebhook). Above 256 KiB `payload` is null and `payload_omitted` true: fetch /f/v1/rules. |
 | `git_remote.failing` | yes | A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying. |
 | `git_remote.recovered` | yes | A failing linked git remote synced again. |
+| `message.sent` | yes | A message to a user through a `webhook` channel connection (channels.connect): the rendered content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like payloads. Only the endpoint the connection names receives it, subscribed or not. |
 | `policy.halted` | yes | A behavior policy halted: its guardrails found harm in the policy arm of its experiment (`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it (`manual`). Every user of its flags' policy rules gets the fallback until policies.resume. |
 | `script.canary_promoted` | yes | The canary monitor promoted a healthy canary at its last step: it is now the stable deployment. |
 | `script.canary_rolled_back` | yes | The canary monitor rolled a script's canary back: its error rate or p99 crossed the policy limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary without an active stable leaves the script unserved. |
@@ -96,6 +107,7 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 
 | Type | Subscribable | Description |
 |---|---|---|
+| `ad_spend.token_refresh_failed` | yes | The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 days, a LinkedIn refresh token near its expiry, 22 §9.2): the install turned degraded; reconnect it before `token_expires_at`. `project_id`/`env_id` are the install's scope. |
 | `backup.failed` | yes | A backup run or its upload failed; `error` says why. Retention never runs after one. |
 | `backup.succeeded` | yes | A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); `name` is its plan's name (the backup id without a plan). |
 | `backup.verify_failed` | yes | A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode. |
@@ -114,6 +126,60 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `sso.connection_changed` | yes | Not sent yet (no Op emits it in this version). An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included. |
 
 ## Examples (`data.object`)
+
+### `ad_spend.api_version_sunsetting`
+
+```json
+{
+  "api_version": "v23",
+  "default": "v25",
+  "name": "google-main",
+  "platform": "google_ads",
+  "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+  "sunset": "2027-02-01"
+}
+```
+
+### `ad_spend.source_degraded`
+
+```json
+{
+  "name": "google-main",
+  "platform": "google_ads",
+  "reason": "API version v23 ends on 2027-02-01",
+  "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+  "status": "degraded"
+}
+```
+
+### `ad_spend.sync_failed`
+
+```json
+{
+  "error": "account 1234567890: HTTP 401: Request had invalid authentication credentials.",
+  "failures": 1,
+  "kind": "sync",
+  "name": "google-main",
+  "platform": "google_ads",
+  "run_id": "isr_01h455vb4pex5vsknk084sn02q",
+  "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+  "status": "ok"
+}
+```
+
+### `ad_spend.token_refresh_failed`
+
+```json
+{
+  "env_id": null,
+  "error": "the token has expired: reconnect",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "kind": "meta_ads",
+  "name": "meta-ads",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "token_expires_at": "2026-12-10T08:00:00Z"
+}
+```
 
 ### `ai.budget.threshold`
 
@@ -225,6 +291,229 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `broadcast.run_completed`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": "2026-12-10T13:10:00.000000Z",
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "completed",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": "b",
+    "winner_reason": "auto"
+  }
+}
+```
+
+### `broadcast.run_failed`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": "recipients could not be written (timeout)",
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "failed",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": null,
+    "winner_reason": null
+  }
+}
+```
+
+### `broadcast.run_planned`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "scheduled",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": null,
+    "winner_reason": null
+  }
+}
+```
+
+### `broadcast.run_started`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": null,
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "sending",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": null,
+    "winner_reason": null
+  }
+}
+```
+
+### `broadcast.winner_selected`
+
+```json
+{
+  "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+  "key": "december-newsletter",
+  "name": "December newsletter",
+  "run": {
+    "at": "2026-12-10T09:00:00.000000Z",
+    "cancelled_at": null,
+    "completed_at": null,
+    "counts": {
+      "phases": {
+        "holdout": 600,
+        "remainder": 9120,
+        "test": 2280
+      },
+      "recipients": 12000,
+      "variants": {
+        "a": 1140,
+        "b": 1140
+      }
+    },
+    "created_at": "2026-12-10T08:55:00.000000Z",
+    "decide_at": null,
+    "decision": {
+      "metric": "click_rate",
+      "reason": "b is best with probability 0.98",
+      "variants": {
+        "a": {
+          "prob_best": 0.02,
+          "rate": 0.031
+        },
+        "b": {
+          "prob_best": 0.98,
+          "rate": 0.044
+        }
+      }
+    },
+    "error": null,
+    "id": "bcr_01h455vb4pex5vsknk084sn02q",
+    "mode": "test_then_winner",
+    "paused_from": null,
+    "phase": null,
+    "planned_at": "2026-12-10T08:55:00.000000Z",
+    "run": 1,
+    "status": "sending",
+    "test_sent_at": null,
+    "version": 3,
+    "winner": "b",
+    "winner_reason": "auto"
+  }
+}
+```
+
 ### `computed.updated`
 
 ```json
@@ -264,6 +553,36 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "kind": "postgres",
   "name": "main",
   "status": "ok"
+}
+```
+
+### `crm_sync.failing`
+
+```json
+{
+  "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+  "destination": "HubSpot",
+  "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+  "error": "http 401: Authentication credentials not found",
+  "failures": 3,
+  "kind": "hubspot",
+  "status": "failing",
+  "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
+}
+```
+
+### `crm_sync.recovered`
+
+```json
+{
+  "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+  "destination": "HubSpot",
+  "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+  "error": null,
+  "failures": 0,
+  "kind": "hubspot",
+  "status": "active",
+  "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
 }
 ```
 
@@ -735,6 +1054,23 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "name": "Ada",
   "project_id": null,
   "role": "developer"
+}
+```
+
+### `message.sent`
+
+```json
+{
+  "category": "marketing",
+  "channel": "webhook",
+  "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+  "subject": "New in March",
+  "text": "Three things shipped this month.",
+  "topic": "product_updates",
+  "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+  "vars": {
+    "plan": "pro"
+  }
 }
 ```
 

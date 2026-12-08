@@ -18,7 +18,7 @@ defmodule Ket.AI.Observe.Read do
   ket_overhead_us, attempts, finish_reason, abort_action, ingress_format, egress_format, route_reason, client,
   trace_id, log_level, log_level_source, body_key, toJSONString(properties), model_kind, units_audio_s_in,
   units_audio_s_out, app, insured, provider_cost_micros, toString(alias_id), model_alias, origin, purpose,
-  error_message
+  error_message, toString(script_version), toString(invocation_id)
   """
 
   @filters [
@@ -32,13 +32,21 @@ defmodule Ket.AI.Observe.Read do
     {:conversation_id, "conversation_id = {conversation_id:String}", "String"},
     {:log_level, "log_level = {log_level:String}", "String"},
     {:app, "app = {app:String}", "String"},
-    {:origin, "origin = {origin:String}", "String"}
+    {:origin, "origin = {origin:String}", "String"},
+    {:invocation_id, "invocation_id = {invocation_id:UUID}", "UUID"}
   ]
-  @prefixes %{provider_id: "prv", key_id: "key", user_id: "usr", alias_id: "mdl"}
+  @prefixes %{
+    provider_id: "prv",
+    key_id: "key",
+    user_id: "usr",
+    alias_id: "mdl",
+    invocation_id: "inv"
+  }
 
   @doc """
   Requests of `env_id`, newest first. `filters`: `from`/`to` (DateTime), `status`, `provider_id`,
-  `upstream_model`, `requested_model`, `key_id`, `user_id`, `conversation_id`, `log_level`, `app`, `origin`, `limit` (1..200,
+  `upstream_model`, `requested_model`, `key_id`, `user_id`, `conversation_id`, `log_level`, `app`, `origin`,
+  `invocation_id`, `limit` (1..200,
   default 50), `after`. `{:ok, %{requests: [...], next: cursor | nil}}`.
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -759,7 +767,9 @@ defmodule Ket.AI.Observe.Read do
            alias,
            origin,
            purpose,
-           error_message
+           error_message,
+           scv,
+           inv
          ],
          opts
        ) do
@@ -819,7 +829,9 @@ defmodule Ket.AI.Observe.Read do
       alias_id: enc("mdl", alias_id),
       alias: blank(alias),
       origin: origin,
-      purpose: blank(purpose)
+      purpose: blank(purpose),
+      script_version: enc("scv", scv),
+      invocation_id: enc("inv", inv)
     }
   end
 

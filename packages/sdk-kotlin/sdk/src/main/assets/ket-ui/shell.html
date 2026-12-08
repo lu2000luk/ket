@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>html,body{margin:0;background:transparent;min-height:100%}</style>
+<script type="module">
+// Ket's local shell page for custom UIs on Android (19 §7.7), loaded by KetUiHost into a WebView with the base URL
+// <host>/u/v1/<pk>/, so the item's chunks resolve as on the web and the host serves them from its cache by hash.
+// The same protocol as the web frame page (server/priv/ui_kit/frame/frame.js): the host sends
+// {t: "ket-ui:init", ...} through window.__ketUi; this page preloads the static graph with SRI, imports the entry,
+// mounts it with the kit runtime and turns every action into a message the host answers over KetBridge.
+let seq = 0;
+let handle;
+const waiting = new Map();
+const post = (m) => window.KetBridge.post(JSON.stringify(m));
+window.__ketUi = async (d) => {
+  if (!d || typeof d.t !== "string") return;
+  if (d.t === "ket-ui:result") {
+    const w = waiting.get(d.id);
+    waiting.delete(d.id);
+    if (w) d.ok ? w[0](d.value) : w[1](new Error(String(d.error || "action failed")));
+    return;
+  }
+  if (d.t === "ket-ui:update") return handle?.update(d.props);
+  if (d.t === "ket-ui:close") {
+    const h = handle;
+    handle = undefined;
+    await h?.unmount?.();
+    return post({ t: "ket-ui:closed" });
+  }
+  if (d.t !== "ket-ui:init" || handle) return;
+  try {
+    const env = d.env || {};
+    document.documentElement.lang = env.locale || "";
+    document.documentElement.dir = env.dir || "ltr";
+    document.documentElement.style.colorScheme = env.scheme || "light";
+    await Promise.all(
+      (d.pre || []).map(
+        ([href, integrity]) =>
+          new Promise((ok, no) => {
+            const l = document.createElement("link");
+            l.rel = "modulepreload";
+            l.href = d.base + href;
+            if (integrity) l.integrity = integrity;
+            l.crossOrigin = "anonymous";
+            l.onload = ok;
+            l.onerror = () => no(new Error("sri"));
+            document.head.append(l);
+          }),
+      ),
+    );
+    const m = await import(d.base + d.js);
+    const call =
+      (name) =>
+      (...args) =>
+        new Promise((ok, no) => {
+          const id = ++seq;
+          waiting.set(id, [ok, no]);
+          post({ t: "ket-ui:action", id, name, args });
+        });
+    const actions = Object.fromEntries((d.actions || []).map((n) => [n, call(n)]));
+    handle = m.__ket_mount(m.default, {
+      sandbox: "none",
+      target: document.body,
+      css: d.css,
+      look: d.look,
+      strings: d.strings || {},
+      env,
+      props: d.props || {},
+      actions,
+      track: (name, props) => post({ t: "ket-ui:track", name, props }),
+      modal: d.modal,
+      motion: d.motion,
+      id: d.id,
+    });
+    post({ t: "ket-ui:mounted" });
+  } catch (err) {
+    post({ t: "ket-ui:failed", reason: String(err?.message || err) });
+  }
+};
+post({ t: "ket-ui:ready" });
+</script>
+</head>
+<body></body>
+</html>

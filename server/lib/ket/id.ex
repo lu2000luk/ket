@@ -11,8 +11,8 @@ defmodule Ket.ID do
     dst eaf enr env ept epv evl evo evr evt exp exr fbk fcl file flg fnd fpr frp fsc fwr gfd grd hca hcc hlp iam inc
     ins int inv isr iss job jrn kbc kbd kbl kbq kbs key kpr krm krp krv ksh kvk ldv lgd lge lgp lgs lgt lnk lrp lrq lyr
     mcs mdl mem met msg mss oac ofr org pdm pif plm pmv pol prj prm prp prv pst rcm ref rel repo req res rev rfp rmt
-    rpl rpr rpt rsc rst rtl rtr scr scv sec ses shl sla spc sps sqh srr srv ssc sso stm sub tea tfm tkm tkt tpl uik uip
-    uiv usr vk wdl whk wsc wsp wst wsv)
+    rpl rpr rpt rsc rst rtl rtr scr scv sdn sec ses shl sla spc sps sqh srr srv ssc sso stm sub tea tfm tkm tkt tpl uik
+    uip uiv usr vk wdl whk wsc wsp wst wsv)
 
   @alphabet ~c"0123456789abcdefghjkmnpqrstvwxyz"
   @encode @alphabet |> Enum.with_index() |> Map.new(fn {c, i} -> {i, c} end)

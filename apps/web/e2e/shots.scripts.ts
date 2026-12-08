@@ -596,6 +596,102 @@ const hooksOps: Record<string, Fixture> = {
     ],
   },
   "script_handlers.stats": { hooks: {} },
+  // custom journey nodes (journeys.node(slug, def)) next to a few built-in types the tab filters out
+  "journeys.node_types": {
+    node_types: [
+      { type: "wait", name: "Wait", fields: ["duration"], outputs: ["next"] },
+      {
+        type: "custom",
+        custom: true,
+        node: "lead_score",
+        name: "Lead score",
+        icon: "gauge",
+        description: "Scores a lead from its company size and plan.",
+        fields: ["threshold", "plan", "notify", "weights"],
+        outputs: ["hot", "cold", "error"],
+        input: {
+          type: "object",
+          properties: {
+            threshold: {
+              type: "integer",
+              title: "Threshold",
+              default: 50,
+              minimum: 0,
+              maximum: 100,
+            },
+            plan: { type: "string", title: "Plan", description: "The plan to score against." },
+            notify: { type: "boolean", title: "Notify sales", default: false },
+            weights: { type: "object", title: "Weights" },
+            region: { enum: ["eu", "us", "apac"], title: "Region" },
+          },
+          required: ["plan"],
+        },
+        output: { type: "object", properties: { score: { type: "number" } } },
+        execution: "sync",
+        timeout_ms: 5000,
+        max_attempts: 1,
+        script: "lead-scoring",
+        schema_hash: "9f2c4a1e7b3d5c60a8e1f4b2d6c9e0a3b5f7d1c2e4a6b8d0f1e3c5a7b9d2f4e6",
+        conflict: false,
+        used_by: [
+          {
+            journey_id: "jrn_01h455vb4pex5vsknk084sn02q",
+            journey_key: "onboarding",
+            journey_name: "Onboarding",
+            version: 4,
+            node: "n3",
+            status: "current",
+          },
+          {
+            journey_id: "jrn_01h455vb4pex5vsknk084sn02r",
+            journey_key: "trial-ending",
+            journey_name: "Trial ending",
+            version: 2,
+            node: "n7",
+            status: "mismatch",
+          },
+        ],
+      },
+      {
+        type: "custom",
+        custom: true,
+        node: "crm_sync",
+        name: "Sync to CRM",
+        icon: "refresh-cw",
+        description: null,
+        fields: ["pipeline"],
+        outputs: ["next", "error"],
+        input: { type: "object", properties: { pipeline: { type: "string" } } },
+        output: null,
+        execution: "durable",
+        timeout_ms: 30000,
+        max_attempts: 5,
+        script: "crm-sync",
+        schema_hash: "1c3e5a7b9d2f4e6a8c0e2b4d6f8a1c3e5b7d9f2a4c6e8b0d2f4a6c8e1b3d5f7a",
+        conflict: false,
+        used_by: [],
+      },
+      {
+        type: "custom",
+        custom: true,
+        node: "enrich-with-a-very-long-custom-node-slug-from-the-legacy-pipeline",
+        name: "Enrich the user from every legacy data provider we still pay for",
+        icon: "sparkles",
+        description: null,
+        fields: [],
+        outputs: ["found", "not_found", "rate_limited", "error"],
+        input: { type: "object", properties: {} },
+        output: null,
+        execution: "durable",
+        timeout_ms: 900000,
+        max_attempts: 20,
+        script: "legacy-enrichment-of-every-provider",
+        schema_hash: "aa",
+        conflict: true,
+        used_by: [],
+      },
+    ],
+  },
 };
 
 const route = (p: string) => `/acme/app/production${p}`;
@@ -779,6 +875,17 @@ export const SCRIPT_SHOTS: Shot[] = [
       // the id cell also holds its copy button: click the id text, not the button
       await page.getByRole("cell").getByText("events.trigger:signup", { exact: true }).click();
       await page.getByText("(ctx: EventContext) => Promise<void>").waitFor();
+    },
+  },
+  { area: "scripts", name: "hooks-journey-nodes", route: route("/hooks?tab=nodes"), ops: hooksOps },
+  {
+    area: "scripts",
+    name: "hooks-journey-node-detail",
+    route: route("/hooks?tab=nodes"),
+    ops: hooksOps,
+    play: async (page) => {
+      await page.getByRole("cell").getByText("Lead score", { exact: true }).click();
+      await page.getByRole("dialog").getByText("Notify sales").waitFor();
     },
   },
 ];

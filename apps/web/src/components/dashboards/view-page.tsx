@@ -92,6 +92,7 @@ const AREAS = [
   "experiments",
   "flags",
   "revenue",
+  "marketing",
 ] as const;
 
 type DialogState = "insight" | "text" | "query" | "copy" | "review" | { text: Tile } | null;

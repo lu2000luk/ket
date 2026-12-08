@@ -1,0 +1,6 @@
+Campaign Performance Report
+Report Start: 11/01/2026, Report End: 11/02/2026
+
+Start Date (in UTC),Campaign Group Name,Campaign Group ID,Campaign Name,Campaign ID,Currency,Total Spent,Impressions,Clicks,Conversions,Total Conversion Value
+11/01/2026,Q4 Pipeline,610000001,Decision makers,520000001,USD,1234.50,10000,250,12,2400
+11/02/2026,Q4 Pipeline,610000001,Decision makers,520000001,USD,99.99,800,20,1,120

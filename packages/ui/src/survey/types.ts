@@ -9,7 +9,9 @@ export type QuestionType =
   | "rating"
   | "single_choice"
   | "multi_choice"
-  | "open_text";
+  | "open_text"
+  /** a UI Kit kit's custom input type (19 §9.2) */
+  | `custom:${string}`;
 
 export interface LogicRule {
   if: "answered" | "skipped" | "eq" | "neq" | "lt" | "lte" | "gt" | "gte" | "is" | "is_not";
@@ -38,6 +40,9 @@ export interface SurveyQuestion {
   /** open_text. */
   placeholder?: string;
   logic?: LogicRule[];
+  /** custom types: the question's settings and the answer's JSON Schema */
+  settings?: Record<string, unknown>;
+  value_schema?: unknown;
 }
 
 /** One survey in the SDK form (what `/f/v1/evaluate` returns under `surveys`). */
@@ -49,7 +54,8 @@ export interface SurveyDef {
   questions: SurveyQuestion[];
 }
 
-export type Answer = number | string | string[];
+/** A custom type's answer is any JSON value its kit's value schema allows. */
+export type Answer = number | string | string[] | boolean | Record<string, unknown> | unknown[];
 /** `{question_id: answer}`; an Other choice's text under `"<id>.other"`. */
 export type Answers = Record<string, Answer>;
 

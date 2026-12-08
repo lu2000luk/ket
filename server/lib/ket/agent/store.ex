@@ -214,7 +214,20 @@ defmodule Ket.Agent.Store do
 " <> block
       end
 
-    %{"role" => "user", "content" => content}
+    # 19 §12: a screenshot of the customer's site to match rides along as an image part
+    case Workspace.image(get_in(p, ["workspace", "site_image"])) do
+      nil ->
+        %{"role" => "user", "content" => content}
+
+      url ->
+        %{
+          "role" => "user",
+          "content" => [
+            %{"type" => "text", "text" => content},
+            %{"type" => "image_url", "image_url" => %{"url" => url}}
+          ]
+        }
+    end
   end
 
   # the finished turn's assistant message and its tool results, pushed onto the reversed list
@@ -239,12 +252,32 @@ defmodule Ket.Agent.Store do
           "role" => "tool",
           "tool_call_id" => c["call_id"],
           "content" =>
-            (r && r["content"]) ||
-              "interrupted: the run stopped before this call returned; it may or may not have applied"
+            tool_content(
+              (r && r["content"]) ||
+                "interrupted: the run stopped before this call returned; it may or may not have applied",
+              r && r["image"]
+            )
         }
       end
 
     Enum.reverse(results) ++ [assistant | acc]
+  end
+
+  @doc """
+  A tool message's content: the text, or the text and an image part when a dashboard-side tool (19 §12
+  `ui_preview_snapshot`) returned a screenshot.
+  """
+  def tool_content(text, image) do
+    case Workspace.image(image) do
+      nil ->
+        text
+
+      url ->
+        [
+          %{"type" => "text", "text" => text},
+          %{"type" => "image_url", "image_url" => %{"url" => url}}
+        ]
+    end
   end
 
   defp call(p),

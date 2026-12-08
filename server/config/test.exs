@@ -54,5 +54,12 @@ config :argon2_elixir, t_cost: 1, m_cost: 8
 # from comments; Ket.Scripts.GitDeployTest's real-build test switches to Ket.Scripts.Build
 config :ket, Ket.Scripts.GitDeploy, builder: Ket.Test.FakeBuilder
 
+# UI Kit pushes validate items without compiling them; Ket.UiKit.CompileTest turns the compiler on with a fixture
+# vendor directory and a stand-in Tailwind binary
+config :ket, Ket.UiKit, compile: false
+
 # alert node metrics (12 §4.2): tests record snapshots themselves; no 15 s publisher
 config :ket, Ket.AlertRules, node_metrics_ms: false
+
+# the delivery log batcher (05 §2.4 `deliveries`): tests read the app-DB rows and the telemetry event instead
+config :ket, Ket.Messaging.Log, enabled: false

@@ -222,9 +222,11 @@ defmodule Ket.Ingest.EnrichTest do
            }, %{host: "b.example", pathname: "/y", utm_source: "prop"},
            %{"utm_source" => "prop"}},
           {"click ids go to properties, the first occurrence wins",
-           %{"$current_url" => "https://a.example/?gclid=g1&gclid=g2&fbclid=f&li_fat_id=l"},
-           %{host: "a.example", pathname: "/"},
-           %{"$gclid" => "g1", "$fbclid" => "f", "$li_fat_id" => "l"}},
+           %{
+             "$current_url" =>
+               "https://a.example/?gclid=g1&gclid=g2&fbclid=f&li_fat_id=l&utm_id=123"
+           }, %{host: "a.example", pathname: "/"},
+           %{"$gclid" => "g1", "$fbclid" => "f", "$li_fat_id" => "l", "$utm_id" => "123"}},
           {"percent-encoded and plus-encoded params are decoded",
            %{"$current_url" => "https://a.example/?utm_campaign=black%20friday&utm_term=a+b"},
            %{utm_campaign: "black friday", utm_term: "a b"}, %{}},

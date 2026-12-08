@@ -83,13 +83,41 @@ defmodule Ket.Webhooks do
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
-                  dsr.export_ready)
+                  dsr.export_ready message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
+                  broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed
+                  ad_spend.sync_failed ad_spend.source_degraded ad_spend.api_version_sunsetting)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
+  @broadcast_run_example %{
+    id: "bcr_01h455vb4pex5vsknk084sn02q",
+    run: 1,
+    version: 3,
+    status: "scheduled",
+    paused_from: nil,
+    at: "2026-12-10T09:00:00.000000Z",
+    mode: "test_then_winner",
+    counts: %{
+      "recipients" => 12_000,
+      "phases" => %{"holdout" => 600, "test" => 2280, "remainder" => 9120},
+      "variants" => %{"a" => 1140, "b" => 1140}
+    },
+    phase: nil,
+    winner: nil,
+    winner_reason: nil,
+    decision: nil,
+    error: nil,
+    planned_at: "2026-12-10T08:55:00.000000Z",
+    test_sent_at: nil,
+    decide_at: nil,
+    completed_at: nil,
+    cancelled_at: nil,
+    created_at: "2026-12-10T08:55:00.000000Z"
+  }
+
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
                       environment.created environment.deleted sso.connection_changed integration.failing
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
-                      restore.started restore.finished restore.failed)
+                      restore.started restore.finished restore.failed ad_spend.token_refresh_failed)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -159,6 +187,21 @@ defmodule Ket.Webhooks do
   }
 
   @org_catalog %{
+    "ad_spend.token_refresh_failed" => %{
+      description:
+        "The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 " <>
+          "days, a LinkedIn refresh token near its expiry, 22 §9.2): the install turned degraded; reconnect it " <>
+          "before `token_expires_at`. `project_id`/`env_id` are the install's scope.",
+      example: %{
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        name: "meta-ads",
+        kind: "meta_ads",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        env_id: nil,
+        token_expires_at: "2026-12-10T08:00:00Z",
+        error: "the token has expired: reconnect"
+      }
+    },
     "restore.started" => %{
       description:
         "A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is " <>
@@ -265,6 +308,45 @@ defmodule Ket.Webhooks do
   }
 
   @catalog %{
+    "ad_spend.sync_failed" => %{
+      description:
+        "A spend source's sync or backfill failed (22 §9.2): nothing of the failed window was written; " <>
+          "`failures` counts failures in a row (3: status failing). At most once per source and day.",
+      example: %{
+        source_id: "ads_01h455vb4pex5vsknk084sn02q",
+        name: "google-main",
+        platform: "google_ads",
+        run_id: "isr_01h455vb4pex5vsknk084sn02q",
+        kind: "sync",
+        failures: 1,
+        status: "ok",
+        error: "account 1234567890: HTTP 401: Request had invalid authentication credentials."
+      }
+    },
+    "ad_spend.source_degraded" => %{
+      description:
+        "A spend source turned degraded: its pinned API version ends within 30 days (22 §9.9); `reason` says why.",
+      example: %{
+        source_id: "ads_01h455vb4pex5vsknk084sn02q",
+        name: "google-main",
+        platform: "google_ads",
+        status: "degraded",
+        reason: "API version v23 ends on 2027-02-01"
+      }
+    },
+    "ad_spend.api_version_sunsetting" => %{
+      description:
+        "A spend source's pinned API version ends within 30 days (22 §9.9): repin it with " <>
+          "ad_spend_sources.repin (to `default` unless another is chosen). Once per source and version.",
+      example: %{
+        source_id: "ads_01h455vb4pex5vsknk084sn02q",
+        name: "google-main",
+        platform: "google_ads",
+        api_version: "v23",
+        sunset: "2027-02-01",
+        default: "v25"
+      }
+    },
     "ai.budget.threshold" => %{
       description:
         "An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the " <>
@@ -359,6 +441,35 @@ defmodule Ket.Webhooks do
         error: nil
       }
     },
+    "crm_sync.failing" => %{
+      description:
+        "A CRM sync (audiences.create_sync) had 3 runs in a row whose writes all failed, or that failed as a " <>
+          "whole (credentials, schema setup, cohort); `error` is the last failure. It keeps running on its schedule.",
+      example: %{
+        sync_id: "asy_01h455vb4pex5vsknk084sn02q",
+        destination_id: "sdn_01h455vb4pex5vsknk084sn02q",
+        destination: "HubSpot",
+        kind: "hubspot",
+        cohort_id: "coh_01h455vb4pex5vsknk084sn02q",
+        status: "failing",
+        failures: 3,
+        error: "http 401: Authentication credentials not found"
+      }
+    },
+    "crm_sync.recovered" => %{
+      description:
+        "A failing CRM sync wrote records again (or was resumed and ran without failures).",
+      example: %{
+        sync_id: "asy_01h455vb4pex5vsknk084sn02q",
+        destination_id: "sdn_01h455vb4pex5vsknk084sn02q",
+        destination: "HubSpot",
+        kind: "hubspot",
+        cohort_id: "coh_01h455vb4pex5vsknk084sn02q",
+        status: "active",
+        failures: 0,
+        error: nil
+      }
+    },
     "dsr.export_ready" => %{
       description:
         "An access request's export is ready: `download_url` is a link to the zip valid until " <>
@@ -386,6 +497,100 @@ defmodule Ket.Webhooks do
             download_expires_at: "2026-11-28T10:00:00.000000Z"
           }
         )
+    },
+    "broadcast.run_planned" => %{
+      description:
+        "A broadcast run's recipient snapshot is written (22 §7.1): `run.counts` has the recipients per phase " <>
+          "(holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients).",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: @broadcast_run_example
+      }
+    },
+    "broadcast.run_started" => %{
+      description:
+        "A broadcast run sends its first page of recipients (22 §7.2); `run.status` is sending.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{@broadcast_run_example | status: "sending"}
+      }
+    },
+    "broadcast.winner_selected" => %{
+      description:
+        "A test_then_winner run has its winner (22 §5.2): `run.winner`, `run.winner_reason` (auto, fallback or " <>
+          "manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The " <>
+          "remainder is sent next.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{
+          @broadcast_run_example
+          | status: "sending",
+            winner: "b",
+            winner_reason: "auto",
+            decision: %{
+              "metric" => "click_rate",
+              "reason" => "b is best with probability 0.98",
+              "variants" => %{
+                "a" => %{"rate" => 0.031, "prob_best" => 0.02},
+                "b" => %{"rate" => 0.044, "prob_best" => 0.98}
+              }
+            }
+        }
+      }
+    },
+    "broadcast.run_completed" => %{
+      description:
+        "A broadcast run has every recipient's send queued (22 §7.2), or planned no recipients (`run.status` " <>
+          "empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{
+          @broadcast_run_example
+          | status: "completed",
+            winner: "b",
+            winner_reason: "auto",
+            completed_at: "2026-12-10T13:10:00.000000Z"
+        }
+      }
+    },
+    "broadcast.run_failed" => %{
+      description:
+        "A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients " <>
+          "already sent keep their deliveries; queued pages not yet sent are dropped.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{
+          @broadcast_run_example
+          | status: "failed",
+            error: "recipients could not be written (timeout)"
+        }
+      }
+    },
+    "message.sent" => %{
+      description:
+        "A message to a user through a `webhook` channel connection (channels.connect): the rendered " <>
+          "content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like " <>
+          "payloads. Only the endpoint the connection names receives it, subscribed or not.",
+      example: %{
+        delivery_id: "dlv_01h455vb4pex5vsknk084sn02q",
+        user_id: "usr_01h455vb4pex5vsknk084sn02q",
+        channel: "webhook",
+        category: "marketing",
+        topic: "product_updates",
+        subject: "New in March",
+        text: "Three things shipped this month.",
+        vars: %{"plan" => "pro"}
+      }
     },
     "feedback.created" => %{
       description:

@@ -9,7 +9,8 @@ defmodule Ket.Scripts.GitDeploy do
   - `prebuild/3` (outside any transaction, before the ref update): every `scripts/<slug>/` directory of the pushed
     commits gets a version, deduped by `(script, tree_sha)` (ready or building ones are reused; a failed one is
     rebuilt), at most 4 builds in parallel; a new slug creates the script (`origin: git`, name and runtime from
-    `script.json`). Returns the `building scripts/<slug> ... ok` progress lines.
+    `script.json`). Other contexts' `prebuilds` plug-ins run after (the UI Kit compiles, 19 §6). Returns the
+    `building scripts/<slug> ... ok` progress lines.
   - `check/3`, `commit/4` (`Ket.Git.Effects`): the build gate (any changed directory without a ready version → `ng
     build failed: scripts/<slug>: <first diagnostic>`), then for `env/<env>` the deploy diff against the live set:
     changed directories deploy (stable, or as a canary with `ket.canary`), removed ones end. When the env requires
@@ -36,6 +37,7 @@ defmodule Ket.Scripts.GitDeploy do
     Capabilities,
     Deployment,
     Deployments,
+    DeployRequest,
     DeployRequests,
     Script,
     Version
@@ -321,10 +323,22 @@ defmodule Ket.Scripts.GitDeploy do
     env = Tenancy.get_environment(env_id)
     repo = repo(env.project_id)
     via = opts[:via] || if(by == "system", do: :system, else: :api)
-    sync(repo, env, by, via, message, opts[:deploy_request_id])
+    dpr_id = opts[:deploy_request_id]
+
+    # the non-script trees (ui/, templates/) go live only with the request that carries them, never with an
+    # unrelated deploy while a gated push waits (or after it was rejected)
+    rest =
+      case dpr_id && Repo.get!(DeployRequest, dpr_id) do
+        %DeployRequest{branch: "env/" <> slug, commit_sha: sha} when slug == env.slug -> sha
+        # no request, or a routing request (no commit of the env branch)
+        _ -> :deployed
+      end
+
+    sync(repo, env, by, via, message, dpr_id, rest)
   end
 
-  defp sync(repo, env, by, via, message, dpr_id) do
+  # `rest`: the commit whose non-script top-level entries the live set keeps (`:head`: a push that passed the gates)
+  defp sync(repo, env, by, via, message, dpr_id, rest) do
     pid = env.project_id
     live = live_dirs(env.id)
     head = GitStore.ref(repo, env_ref(env.slug))
@@ -348,19 +362,43 @@ defmodule Ket.Scripts.GitDeploy do
         c
       end
 
-    live_sha =
-      if dirs(pid, head_sha) == live do
-        head_sha
-      else
-        {:ok, root} = root_tree(pid, head_sha)
-        tree = put_scripts(pid, root, live)
-        write_commit(pid, tree, [deployed.sha], by, "Ket: the live set of #{env.slug}")
-      end
+    live_sha = live_commit(env, live, head_sha, deployed.sha, rest, by)
 
-    if live_sha != deployed.sha, do: move!(repo, deployed, live_sha, by, via, dpr_id)
+    if live_sha != deployed.sha do
+      move!(repo, deployed, live_sha, by, via, dpr_id)
+      for mod <- plugins(:deploy_hooks), do: :ok = mod.deployed(env, live_sha)
+    end
+
     # everything on the env branch is live: nothing is left for a pending request of it
     if live_sha == head_sha, do: DeployRequests.supersede(env.id, "env/" <> env.slug, nil, by)
     :ok
+  end
+
+  # the commit of the live set: `live` scripts plus the other top-level entries of `rest`'s commit
+  defp live_commit(env, live, head_sha, deployed_sha, rest, by) do
+    pid = env.project_id
+
+    base =
+      case rest do
+        :head -> head_sha
+        :deployed -> deployed_sha
+        sha -> sha
+      end
+
+    tree = put_scripts(pid, root_or_nil(pid, base), live)
+
+    cond do
+      tree == root_or_nil(pid, head_sha) -> head_sha
+      tree == root_or_nil(pid, deployed_sha) -> deployed_sha
+      true -> write_commit(pid, tree, [deployed_sha], by, "Ket: the live set of #{env.slug}")
+    end
+  end
+
+  defp root_or_nil(pid, commit) do
+    case root_tree(pid, commit) do
+      {:ok, t} -> t
+      _ -> nil
+    end
   end
 
   defp put_dir(dirs, slug, nil), do: Map.delete(dirs, slug)
@@ -453,6 +491,7 @@ defmodule Ket.Scripts.GitDeploy do
       timeout: :infinity
     )
     |> Enum.flat_map(fn {:ok, lines} -> lines end)
+    |> Enum.concat(Enum.flat_map(plugins(:prebuilds), & &1.prebuild(pid, Enum.uniq(shas))))
   end
 
   # a `building` row whose build was interrupted (no build process, past the stale limit) counts as failed
@@ -625,6 +664,7 @@ defmodule Ket.Scripts.GitDeploy do
 
     # envs whose branch flags route this branch get its changed dirs as branch deployments at commit (03 §21.7)
     with :ok <- gate(pid, changed),
+         :ok <- tree_checks(pid, nil, u.new),
          do: {:ok, %{free: String.replace_prefix(u.name, "refs/heads/", "")}}
   end
 
@@ -634,15 +674,52 @@ defmodule Ket.Scripts.GitDeploy do
     pid = ctx.project.id
 
     with {:ok, env} <- env_by_slug(pid, slug),
+         :ok <- tree_checks(pid, env, u.new),
          {:ok, changes, cap_diff} <- env_changes(pid, env, dirs(pid, u.new), ctx.options) do
+      gate = deploy_gate(ctx, env, u.new)
+
       {:ok,
        %{
          env: env,
          changes: changes,
          cap_diff: cap_diff,
-         approval: approval(ctx.actor, ctx.project, env, cap_diff, ctx.options)
+         gated: gate != nil,
+         approval: gate || approval(ctx.actor, ctx.project, env, cap_diff, ctx.options)
        }}
     end
+  end
+
+  # other contexts' gates on what an env branch move changes besides scripts (`config :ket, Ket.Scripts.GitDeploy,
+  # deploy_gates: [mod]`, each `deploy_gate(ctx, env, deployed_sha, new_sha) :: nil | {:request, why}`; e.g. the UI
+  # Kit items of `Ket.UiKit`): the first request turns the push into a deploy request
+  defp deploy_gate(ctx, env, sha) do
+    deployed = GitStore.ref(ctx.repo, deployed_ref(env.slug))
+
+    Enum.find_value(
+      plugins(:deploy_gates),
+      &mod_gate(&1, ctx, env, deployed && deployed.sha, sha)
+    )
+  end
+
+  defp mod_gate(mod, ctx, env, from, to), do: mod.deploy_gate(ctx, env, from, to)
+
+  # modules other contexts plug in (`tree_checks`, `deploy_gates`, `deploy_hooks`: each `deployed(env, commit_sha)`
+  # after `refs/ket/deployed/<env>` moved, in the same transaction; `prebuilds`: each `prebuild(project_id, shas)`
+  # beside the script builds, outside the transaction, returning progress lines, e.g. the UI Kit compiles)
+  defp plugins(key), do: :ket |> Application.get_env(__MODULE__, []) |> Keyword.get(key, [])
+
+  # checks other contexts own on the commit a branch moves to (`config :ket, Ket.Scripts.GitDeploy,
+  # tree_checks: [mod]`, each `check_tree(project_id, env | nil, commit_sha) :: :ok | {:ng, reason}`; env is nil
+  # for a free branch; e.g. the repo templates of `Ket.Messaging`, which depends on scripts)
+  defp tree_checks(pid, env, sha) do
+    :tree_checks
+    |> plugins()
+    |> Enum.find_value(:ok, fn mod ->
+      case mod.check_tree(pid, env, sha) do
+        :ok -> nil
+        ng -> ng
+      end
+    end)
   end
 
   defp env_by_slug(pid, slug) do
@@ -809,8 +886,9 @@ defmodule Ket.Scripts.GitDeploy do
          do: {:ok, %{messages: lines}}
   end
 
-  def commit(ctx, _u, _before, %{env: env, changes: []}) do
-    sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil)
+  # nothing to deploy and no gate: the env branch and the deployed commit move together
+  def commit(ctx, _u, _before, %{env: env, changes: [], gated: false}) do
+    sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil, :head)
     {:ok, %{messages: []}}
   end
 
@@ -842,7 +920,7 @@ defmodule Ket.Scripts.GitDeploy do
 
     case apply_changes(ctx.actor, t, changes, message: message) do
       {:ok, ds} ->
-        sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil)
+        sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil, :head)
         lines = for c <- changes, do: "#{verb(c)} scripts/#{c["slug"]} in #{env.slug}#{track(c)}"
         {:ok, %{deployment_ids: Enum.map(ds, & &1.id), messages: lines}}
 

@@ -53,7 +53,11 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "jobs.enqueue" => {"jobs:write", {:unavailable, "script jobs, #61"}},
     # Ket.AI depends on this boundary, so its module is named at run time (no compile-time cycle)
     "ai.smart_decide" => {"ai:read", {Module.concat(["Ket", "AI", "Decide"]), :bridge}},
-    "ai.complete" => {"ai:write", {:unavailable, "the AI proxy, #73"}},
+    # R-29 (04 §16.1): direct model inference through the AI proxy (KetWeb, named at run time like Decide)
+    "ai.complete" =>
+      {"ai:write", {Module.concat(["KetWeb", "AI", "ScriptInference"]), :complete}},
+    "ai.inference" =>
+      {"ai:write", {Module.concat(["KetWeb", "AI", "ScriptInference"]), :inference}},
     # ai.prompts.get (04 §15.1): a prompt's text or rendered messages; render is an ai:write Op of risk read
     "ai.prompts.get" => {"ai:read", {:op, "ai_prompts.render", "ai:write"}},
     "secrets.get" => {nil, {Ket.Scripts.Bridge.Secrets, :get}},
@@ -110,15 +114,27 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "behavior.vector" => {"users:read", {:op, "behavior.vector_get"}},
     "behavior.clusters" =>
       {"policies:read", {:op, "behavior_spaces.clusters", "experiments:read"}},
-    "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},
-    "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},
-    "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},
-    "journeys.enroll" => {"messaging:write", {:unavailable, "journeys, #117"}},
+    "offers.active" => {"offers:read", {H, :offers_active}},
+    "offers.grant" => {"offers:write", {H, :offers_grant}},
+    "offers.revoke" => {"offers:write", {H, :offers_revoke}},
+    # journeys and transactional sends reach end users: messaging:send (R-28)
+    "journeys.enroll" => {"messaging:send", {:op, "journeys.enroll", "messaging:send"}},
+    "messages.send" => {"messaging:send", {H, :messages_send}},
     "log.flush" => {nil, {H, :log_flush}},
     # utils.notify (12 §2.5): per-integration grants and the request-path refusal are the handler's
     "notify.send" => {nil, {Ket.Scripts.Bridge.Notify, :send}},
     # utils.scratchpad.* (03 §22): scratch runs only; the read Op of each kind checks the caller's permission
-    "scratchpad.load" => {nil, {Ket.Scripts.Scratch, :load}}
+    "scratchpad.load" => {nil, {Ket.Scripts.Scratch, :load}},
+    # utils.adSpend (22 §9.4): spend rows and the script source's state
+    "ad_spend.upsert" => {"ad_spend:write", {:op, "ad_spend.upsert"}},
+    "ad_spend.query" => {"ad_spend:read", {:op, "ad_spend.query"}},
+    # utils.adSpend.report (22 §10.3, #423): ROAS with Ket's attribution
+    "ad_spend.report" => {"ad_spend:read", {:op, "ad_spend.report"}},
+    # utils.adSpend.diagnose / .audit (22 §10.3, §10.6, #544): readiness, source health, the UTM audit, fixes
+    "ad_spend.diagnose" => {"ad_spend:read", {:op, "ad_spend.diagnose"}},
+    "ad_spend.audit" => {"ad_spend:read", {:op, "ad_spend.audit"}},
+    "ad_spend_sources.get_state" => {"ad_spend:write", {:op, "ad_spend_sources.get_state"}},
+    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

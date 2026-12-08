@@ -5,7 +5,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
   alias Ket.Error
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
-  alias Ket.Scripts.Bridge.{Dispatch, Secrets}
+  alias Ket.Scripts.Bridge.{Dispatch, Registry, Secrets}
   alias Ket.Scripts.FlagHook
   alias Ket.Scripts.Observe
 
@@ -73,6 +73,35 @@ defmodule Ket.Scripts.Bridge.Handlers do
   end
 
   def user_kv_get(_call, _args), do: invalid("user.kv.get needs user and keys")
+
+  # messages.send (03 §5.4 #27, 05 §11.3.1): `{template, user, channel?, vars?, event?, locale?, idem?}` runs the Op
+  # as the script actor. The shim sends `idem` (`<invocation key>:<hook>:<seq>`); without one (an Elixir hook that
+  # passes none) it is `<invocation>:messages.send:<this call's sequence number>`
+  def messages_send(call, %{"template" => t, "user" => user} = args) when is_binary(t) do
+    with {:ok, who} <- recipient(user) do
+      idem =
+        args["idem"] || "#{call.inv}:messages.send:#{Registry.count(call.inv, :bridge_calls, 0)}"
+
+      input =
+        args
+        |> Map.take(~w(template channel vars event locale))
+        |> Map.merge(who)
+        |> Map.put("idempotency_key", idem)
+
+      Dispatch.run_op("messages.send", call, input)
+    end
+  end
+
+  def messages_send(_call, _args), do: invalid("messages.send needs template and user")
+
+  defp recipient(%{"app_id" => app}) when is_binary(app), do: {:ok, %{"app_id" => app}}
+  defp recipient(%{"id" => id}), do: recipient(id)
+
+  defp recipient(id) when is_binary(id) do
+    with {:ok, id} <- user_id(id), do: {:ok, %{"user_id" => id}}
+  end
+
+  defp recipient(_), do: invalid("user must be a usr_ id or {app_id}")
 
   # no `expect_ver` = unconditional, null = the key must not exist; value null = delete
   def user_kv_cas(call, %{"user" => user, "key" => key, "idem" => idem} = args)
@@ -235,6 +264,62 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
   defp log_warning(call, w),
     do: late(call, [%{"ts" => System.os_time(:millisecond), "lvl" => "warn", "msg" => w}], [], [])
+
+  # ctx.user.offers (05 §10.3, §11.7): the offers.list_active / offers.grant / offers.revoke Ops, so a script's grant
+  # is validated and audited as the API's (as the script actor, source `script:<id>`)
+  def offers_active(call, %{"user" => user}) do
+    with {:ok, id} <- computed_user(call, user),
+         {:ok, out} <-
+           Dispatch.run_op("offers.list_active", call, %{"user_id" => id},
+             timeout: remaining(call)
+           ) do
+      {:ok,
+       for g <- out.offers do
+         %{
+           key: g.key,
+           value: g.value,
+           grantedAt: g.granted_at,
+           expiresAt: g.expires_at,
+           source: g.source
+         }
+       end}
+    end
+  end
+
+  def offers_active(_call, _args), do: invalid("offers.active needs user")
+
+  def offers_grant(call, %{"key" => key, "user" => user} = args) when is_binary(key) do
+    with {:ok, id} <- computed_user(call, user) do
+      params =
+        Map.reject(
+          %{
+            "key" => key,
+            "user_id" => id,
+            "value" => args["value"],
+            "ttl_ms" => args["ttl_ms"],
+            "replace" => args["replace"],
+            "idem" => args["idem"]
+          },
+          &is_nil(elem(&1, 1))
+        )
+
+      with {:ok, out} <- Dispatch.run_op("offers.grant", call, params, timeout: remaining(call)),
+           do: {:ok, %{status: out.status}}
+    end
+  end
+
+  def offers_grant(_call, _args), do: invalid("offers.grant needs key, user and value")
+
+  def offers_revoke(call, %{"key" => key, "user" => user}) when is_binary(key) do
+    with {:ok, id} <- computed_user(call, user),
+         {:ok, out} <-
+           Dispatch.run_op("offers.revoke", call, %{"key" => key, "user_id" => id},
+             timeout: remaining(call)
+           ),
+         do: {:ok, %{revoked: out.revoked}}
+  end
+
+  def offers_revoke(_call, _args), do: invalid("offers.revoke needs key and user")
 
   # flags.get_override [added]: `{key, user}` -> `{override: {variant, expiresAt} | null}`, so ctx.user.flags.get
   # needs flags:read like the rest of UserFlags (a plain user.kv.get of "$flags." would need kv:read)

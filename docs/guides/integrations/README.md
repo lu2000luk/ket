@@ -40,6 +40,9 @@ what it can provide. Ket ships these today:
 | `r2` | backup target | Account ID, jurisdiction, bucket, prefix, R2 access key (credential); see [Backups](../self-hosting/backups.md#cloudflare-r2-r2) |
 | `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../self-hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../opentelemetry.md#exporting-to-your-own-backend) |
+| `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../ad-spend-and-roas.md) |
+| `meta_ads` | ad spend | App ID, app secret and access token (credentials); connect with `integrations.oauth_start`; see [Ad spend](../ad-spend-and-roas.md) |
+| `linkedin_ads` | ad spend | Client ID, client secret, refresh or access token (credentials); see [Ad spend](../ad-spend-and-roas.md) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`

@@ -2,7 +2,8 @@ defmodule Ket.Feedback.Survey do
   @moduledoc """
   A survey definition (06 §3.5, `surveys`): project scoped, `key` unique per project, `questions` the validated
   question list (`Ket.Feedback.Surveys.validate_questions/1`, string keys). Per-environment state is
-  `Ket.Feedback.SurveyState`.
+  `Ket.Feedback.SurveyState`. `ui` (19 §9.2) names its UI Kit template and input kit (`%{"template" => uik_…,
+  "kit" => uik_…}`), nil for the env's bindings.
   """
   use Ecto.Schema
 
@@ -16,6 +17,7 @@ defmodule Ket.Feedback.Survey do
     field :name, :string
     field :description, :string
     field :questions, Ket.Types.JSON, default: []
+    field :ui, Ket.Types.JSON
     field :archived_at, :utc_datetime_usec
     timestamps()
   end

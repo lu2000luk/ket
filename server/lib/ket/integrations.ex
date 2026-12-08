@@ -43,6 +43,8 @@ defmodule Ket.Integrations do
       Ket.Webhooks
     ],
     exports: [
+      AdSpend,
+      AdSpend.Versions,
       EnvOverride,
       Integration,
       Kind,
@@ -68,7 +70,7 @@ defmodule Ket.Integrations do
 
   @capabilities ~w(notification_channel alert_sink alert_source script_source data_source event_source annotation_sink
     telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
-    survey_source)
+    survey_source ad_spend)
   @failing_after 3
   @secret_ref ~r"\Ahttps://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})\z"
   @min_mask 6
@@ -915,6 +917,24 @@ defmodule Ket.Integrations do
 
   defp received({:ok, _}, _inst), do: :ok
   defp received(other, inst), do: {:error, kind_error(other, inst, "the kind")}
+
+  @doc """
+  Runs a kind callback of `inst` the way the framework does: a raise or exit is that call's failure, and an
+  `{:error, message}` has every credential value masked. Other results pass unchanged (`Ket.Integrations.AdSpend`).
+  """
+  @spec guarded(Ket.Integrations.Kind.install(), (-> term())) :: term()
+  def guarded(inst, fun), do: fun |> safe() |> mask_result(inst.credentials)
+
+  @doc """
+  Stores `cursor` on install `i` with `status` and `last_error` (the ad spend token job: `degraded` with the
+  reason, `ok` after a new token). `{:ok, install}`.
+  """
+  @spec put_cursor(Integration.t(), map(), atom(), String.t() | nil) :: {:ok, Integration.t()}
+  def put_cursor(%Integration{} = i, cursor, status, error) do
+    i
+    |> Ecto.Changeset.change(cursor: cursor, status: status, last_error: error)
+    |> Repo.update()
+  end
 
   # --- helpers ------------------------------------------------------------------------------------------------------
 

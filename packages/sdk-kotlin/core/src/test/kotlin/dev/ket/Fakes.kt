@@ -60,6 +60,7 @@ class FakeHttp : HttpTransport {
     var caps: (Req) -> HttpResponse? = { ok("{\"kpk_versions\":[1],\"codecs\":[\"none\",\"deflate-raw\"]}") }
     var envelope: (Req) -> HttpResponse? = { ok("{\"accepted\":1}") }
     var computed: (Req) -> HttpResponse? = { ok("{}") }
+    var ui: (Req) -> HttpResponse? = { status(404) }
 
     val batches get() = requests.filter { it.url.endsWith("/i/v1/batch") }
     val evaluations get() = requests.filter { it.url.endsWith("/f/v1/evaluate") }
@@ -74,6 +75,7 @@ class FakeHttp : HttpTransport {
             url.endsWith("/i/v1/capabilities") -> caps(r)
             url.endsWith("/i/v1/envelope") -> envelope(r)
             "/c/v1/" in url -> computed(r)
+            "/u/v1/" in url -> ui(r)
             else -> ok("{}")
         }
         return res ?: throw IOException("network down")
@@ -103,7 +105,7 @@ class Env(val store: QueueStore = MemoryQueueStore(), val prefs: MapPrefs = MapP
     val logs = ArrayList<String>()
     var online: () -> Boolean = { true }
 
-    fun ket(config: KetConfig = KetConfig(host = HOST), crashDir: java.io.File? = null): Ket = Ket(
+    fun ket(config: KetConfig = KetConfig(host = HOST), crashDir: java.io.File? = null, uiDir: java.io.File? = null): Ket = Ket(
         "ket_pk_test",
         config,
         KetPlatform(
@@ -118,6 +120,7 @@ class Env(val store: QueueStore = MemoryQueueStore(), val prefs: MapPrefs = MapP
             random = { 0.5 },
             online = { online() },
             crashDir = crashDir,
+            uiDir = uiDir,
         ),
     ).also { s.run() }
 

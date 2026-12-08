@@ -86,14 +86,25 @@ defmodule Ket.Ops.AI.Request do
       alias: %Schema{type: :string, nullable: true},
       origin: %Schema{
         type: :string,
-        enum: ["app", "ket_agent", "ket_feature"],
-        description: "app traffic, the dashboard agent (ket_agent) or a Ket feature (04 §17.2)"
+        enum: ["app", "ket_agent", "ket_feature", "script"],
+        description:
+          "app traffic, the dashboard agent (ket_agent), a Ket feature or a script's own inference (04 §17.2)"
       },
       purpose: %Schema{
         type: :string,
         nullable: true,
         description:
-          "ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ..."
+          "ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ...; script: the hook id"
+      },
+      script_version: %Schema{
+        type: :string,
+        nullable: true,
+        description: "script: the calling script version (`scv_...`)"
+      },
+      invocation_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "script: the calling invocation (`inv_...`)"
       }
     }
   })
@@ -156,7 +167,9 @@ defmodule Ket.Ops.AI.Request do
           alias_id: nil,
           alias: nil,
           origin: "app",
-          purpose: nil
+          purpose: nil,
+          script_version: nil,
+          invocation_id: nil
         },
         extra
       )
@@ -193,8 +206,12 @@ defmodule Ket.Ops.AI.Requests.List do
             app: %Schema{type: :string, maxLength: 128, description: "the app attribution"},
             origin: %Schema{
               type: :string,
-              enum: ["app", "ket_agent", "ket_feature"],
-              description: "app traffic only, or Ket's own (agent, features)"
+              enum: ["app", "ket_agent", "ket_feature", "script"],
+              description: "app traffic only, Ket's own (agent, features) or scripts' inference"
+            },
+            invocation_id: %Schema{
+              type: :string,
+              description: "`inv_...`: the model calls of one script invocation"
             }
           },
           Page.input()
@@ -222,8 +239,9 @@ defmodule Ket.Ops.AI.Requests.List do
     Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,
     latency, log level and whether bodies are stored. Requests at log level none have no row (they still count in
     spend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,
-    conversation_id, log_level, app, origin (app, ket_agent for the dashboard agent, ket_feature). app_user_id is
-    null without pii:read. Paged with limit (default 50) and after.
+    conversation_id, log_level, app, origin (app, ket_agent for the dashboard agent, ket_feature, script for a
+    script's own inference) and invocation_id. app_user_id is null without pii:read. Paged with limit (default 50)
+    and after.
     """,
     permission: "ai:read",
     scope: :environment,

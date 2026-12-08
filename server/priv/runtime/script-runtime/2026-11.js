@@ -32,6 +32,7 @@ __export(api_exports, {
   sessions: () => sessions,
   toResult: () => toResult,
   trace: () => trace,
+  ui: () => ui,
   uref: () => uref,
   users: () => users,
   utils: () => utils,
@@ -343,13 +344,17 @@ function register(id, h) {
     throw new TypeError(`hook ${id}: expected a function or hook(...)`);
   }
 }
+function addOptions(id, extra) {
+  const s = registry.get(id);
+  if (s) s.options = { ...s.options, ...extra };
+}
 function slot(id) {
   const s = {};
   Object.defineProperty(s, "background", {
     enumerable: true,
     get: () => void 0,
     set: (h) => {
-      if (id.startsWith("ai.provider.")) {
+      if (/^(ai|messaging)\.provider\./.test(id) || id.startsWith("journeys.node:")) {
         throw new KetError("invalid_input", "no_background_variant", {
           reason: "no_background_variant"
         });
@@ -466,6 +471,7 @@ function makeUser(inv, snap) {
   };
 }
 var modelId = (m) => typeof m === "string" ? m : m.id ?? m.alias;
+var inference = (inv, kind, model, body, opts) => inv.call("ai.inference", { kind, model: modelId(model), body, timeout_ms: opts?.timeoutMs });
 var aliasName = (m) => typeof m === "string" ? m : m.alias ?? m.id;
 var crashFx = {
   setPriority: (v) => ({ t: "crash.set_priority", v }),
@@ -508,9 +514,8 @@ var FX = [
     }
   ],
   [
-    /^journeys\.step/,
+    /^journeys\.node/,
     {
-      next: (node) => ({ t: "journeys.next", node }),
       setVar: (key, value) => ({ t: "journeys.set_var", key, value })
     }
   ],
@@ -609,6 +614,8 @@ async function buildCtx(inv, call) {
       ])
     ),
     waitUntil: (p) => inv.track(p),
+    textModelInference: (model, request, opts) => inference(inv, "chat", model, request, opts),
+    embeddingModelInference: (model, request, opts) => inference(inv, "embeddings", model, request, opts),
     toJSON: () => snap
   };
   const reg = ctx.models;
@@ -890,6 +897,40 @@ var trace = {
   }
 };
 var duration = (ms) => (n) => n * ms;
+var snake = (k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+var snakeKeys = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [snake(k), v]));
+var camelKeys = (o) => Object.fromEntries(
+  Object.entries(o).map(([k, v]) => [
+    k.replace(/_([a-z])/g, (_, c) => c.toUpperCase()),
+    v
+  ])
+);
+var adSpend = {
+  upsert: (source, rows, o = {}) => cur().call("ad_spend.upsert", {
+    source,
+    rows: rows.map(snakeKeys),
+    replace_dates: o.replaceDates
+  }),
+  query: async (q) => (await cur().call("ad_spend.query", {
+    from: q.from,
+    to: q.to,
+    group_by: q.groupBy,
+    sources: q.sources
+  })).rows,
+  // goal keys (valueProperty…) go snake_case too; their `columns`/`filters` values stay as given
+  report: async (q) => camelKeys(
+    await cur().call("ad_spend.report", {
+      ...snakeKeys(q),
+      ...Array.isArray(q.goals) ? { goals: q.goals.map(snakeKeys) } : {}
+    })
+  ),
+  diagnose: (q = {}) => cur().call("ad_spend.diagnose", snakeKeys(q)),
+  audit: (q = {}) => cur().call("ad_spend.audit", snakeKeys(q)),
+  state: async (source) => (await cur().call("ad_spend_sources.get_state", { id: source })).state ?? null,
+  setState: async (source, value) => {
+    await cur().call("ad_spend_sources.set_state", { id: source, state: value });
+  }
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -941,6 +982,7 @@ var utils = {
   }),
   verifyHmac,
   scratchpad,
+  adSpend,
   ext: new Proxy(
     {},
     {
@@ -1159,14 +1201,62 @@ var flags = {
   override: (user, key, variant, opts) => flagsApi(cur(), uref(user)).set(key, variant, opts)
 };
 var journeys = {
-  journey: (key) => ({
-    step: (node) => defs({}, { run: `journeys.step:${key}:${node}` })
-  }),
+  /** A custom journey node (05 §11.1.1): the definition rides on the hook's `node` option (manifest). */
+  node(slug, def) {
+    const id = `journeys.node:${slug}`;
+    return Object.defineProperty({}, "run", {
+      enumerable: true,
+      configurable: true,
+      get: () => slot(id),
+      set: (h) => {
+        register(id, h);
+        const s = registry.get(id);
+        if (s) s.options = { ...s.options, node: def };
+      }
+    });
+  },
   async enroll(journey, user, vars) {
     return (await cur().call("journeys.enroll", { journey, user: uref(user), vars })).status;
   }
 };
-var messaging = defs({}, { beforeSend: "messaging.beforeSend" });
+var messaging = defs(
+  {
+    /** A script email provider (05 §11.4.1): the definition rides on the send registration's options. */
+    provider(slug, def) {
+      const sendId = `messaging.provider.send:${slug}`;
+      const hooks = defs({}, { send: sendId, callback: `messaging.provider.callback:${slug}` });
+      const send = Object.getOwnPropertyDescriptor(hooks, "send");
+      Object.defineProperty(hooks, "send", {
+        ...send,
+        set: (h) => {
+          send.set?.(h);
+          addOptions(sendId, { provider: def });
+        }
+      });
+      return hooks;
+    },
+    /** Transactional send (bridge op messages.send, 05 §11.3.1); the key defaults to `<invocation key>:<hook>:<seq>`. */
+    async send(req) {
+      const inv = cur();
+      const r = await inv.call("messages.send", {
+        template: req.template,
+        user: uref(req.user),
+        channel: req.channel,
+        vars: req.vars,
+        event: req.event,
+        locale: req.locale,
+        idem: req.idempotencyKey ?? inv.nextIdem()
+      });
+      return {
+        deliveryId: r.delivery_id,
+        status: r.status,
+        ...r.reason ? { reason: r.reason } : {},
+        replayed: r.replayed
+      };
+    }
+  },
+  { beforeSend: "messaging.beforeSend" }
+);
 var schedules2 = {
   cron(name, expr, opts) {
     schedules.push({ name, cron: expr, tz: opts?.timezone });
@@ -1333,6 +1423,7 @@ var computed = {
   delete: (key, o = {}) => cur().call("computed.delete", { key, user: o.user ? uref(o.user) : void 0 }).then(() => void 0)
 };
 var http = { route: (spec) => defs({}, { handle: `http.route:${spec}` }) };
+var ui = { item: (path) => defs({}, { props: `ui.props:${path}` }) };
 var webhooks = {
   incoming: (name) => defs({}, { receive: `webhooks.receive:${name}` })
 };
@@ -1438,7 +1529,8 @@ Object.assign(globalThis, {
       "behavior",
       "policies",
       "http",
-      "webhooks"
+      "webhooks",
+      "ui"
     ].map((k) => [k, rest[k]])
   ),
   utils: utils2,

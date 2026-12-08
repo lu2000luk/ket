@@ -8,9 +8,11 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
 - [Connecting app databases](connectors.md)
 - [Integrations](integrations/README.md): chat apps, incident tools, env overrides, health, inbound endpoints
+- [Ad spend](ad-spend-and-roas.md): Google, Meta and LinkedIn Ads, uploads, sheets, script sources, API versions
 - [Alerts](alerts.md): ops alert rules, incidents, routes, quiet hours, `utils.notify`
 - [AI satisfaction estimation](ai-satisfaction.md)
 - [Consent and cookies](consent.md)
+- [UI Kit](ui-kit/README.md): your own surveys, consent banner, feedback widget, crash dialog, in-app UIs and React emails
 - [Connecting MCP clients](mcp.md)
 - [The Ket agent](agent.md)
 - [Time heatmaps](time-heatmaps.md)
@@ -18,3 +20,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
 - [Query builder and agent help](query-builder.md)
 - [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking
+- [Offers, referrals, tracked links and attribution](growth.md): grants and redemption, share links and conversions, short links, attribution models

@@ -1,0 +1,156 @@
+{
+  "description": "Recorded model answers of eval case ui_kit/banner_from_prompt (19 §12, #379): the UI Kit editor run's turns.",
+  "source": "handwritten, 2026-12-08",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "ops_call",
+                    "arguments": "{\"name\": \"ui_kit.compile\", \"input\": {\"project_id\": \"prj_eval\", \"item\": \"ui/consent_banner/calm\", \"ref\": \"main\", \"files\": [{\"path\": \"index.tsx\", \"content\": \"import type { ConsentUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Banner({ strings, actions }: ConsentUiProps) {\\n  return (\\n    <section role=\\\"dialog\\\" aria-labelledby=\\\"ket-consent-title\\\" className=\\\"fixed inset-x-4 bottom-4 mx-auto max-w-xl rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\">\\n      <h2 id=\\\"ket-consent-title\\\" className=\\\"text-base font-semibold\\\">{strings.title}</h2>\\n      <p className=\\\"mt-1 text-sm text-[--ket-muted]\\\">{strings.body}</p>\\n      <div className=\\\"mt-4 flex flex-wrap justify-end gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg px-4 text-sm font-medium ring-1 ring-current/20\\\" onClick={() => actions.denyAll()}>{strings.deny}</button>\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\" onClick={() => actions.grantAll()}>{strings.accept}</button>\\n      </div>\\n    </section>\\n  );\\n}\\n\"}, {\"path\": \"strings/en.json\", \"content\": \"{\\n  \\\"title\\\": \\\"We value your privacy\\\",\\n  \\\"body\\\": \\\"We use cookies to understand how the site is used. You choose.\\\",\\n  \\\"deny\\\": \\\"Reject all\\\",\\n  \\\"accept\\\": \\\"Accept all\\\"\\n}\\n\"}]}}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4400,
+          "completion_tokens": 300,
+          "total_tokens": 4700
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "It compiles. Looking at it in light and dark, phone and desktop, and running the accessibility checks.",
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_preview_snapshot",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { ConsentUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Banner({ strings, actions }: ConsentUiProps) {\\n  return (\\n    <section role=\\\"dialog\\\" aria-labelledby=\\\"ket-consent-title\\\" className=\\\"fixed inset-x-4 bottom-4 mx-auto max-w-xl rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\">\\n      <h2 id=\\\"ket-consent-title\\\" className=\\\"text-base font-semibold\\\">{strings.title}</h2>\\n      <p className=\\\"mt-1 text-sm text-[--ket-muted]\\\">{strings.body}</p>\\n      <div className=\\\"mt-4 flex flex-wrap justify-end gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg px-4 text-sm font-medium ring-1 ring-current/20\\\" onClick={() => actions.denyAll()}>{strings.deny}</button>\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\" onClick={() => actions.grantAll()}>{strings.accept}</button>\\n      </div>\\n    </section>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"title\\\": \\\"We value your privacy\\\",\\n  \\\"body\\\": \\\"We use cookies to understand how the site is used. You choose.\\\",\\n  \\\"deny\\\": \\\"Reject all\\\",\\n  \\\"accept\\\": \\\"Accept all\\\"\\n}\\n\"}, \"device\": \"phone\", \"scheme\": \"light\"}"
+                  }
+                },
+                {
+                  "id": "call_3",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_preview_snapshot",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { ConsentUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Banner({ strings, actions }: ConsentUiProps) {\\n  return (\\n    <section role=\\\"dialog\\\" aria-labelledby=\\\"ket-consent-title\\\" className=\\\"fixed inset-x-4 bottom-4 mx-auto max-w-xl rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\">\\n      <h2 id=\\\"ket-consent-title\\\" className=\\\"text-base font-semibold\\\">{strings.title}</h2>\\n      <p className=\\\"mt-1 text-sm text-[--ket-muted]\\\">{strings.body}</p>\\n      <div className=\\\"mt-4 flex flex-wrap justify-end gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg px-4 text-sm font-medium ring-1 ring-current/20\\\" onClick={() => actions.denyAll()}>{strings.deny}</button>\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\" onClick={() => actions.grantAll()}>{strings.accept}</button>\\n      </div>\\n    </section>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"title\\\": \\\"We value your privacy\\\",\\n  \\\"body\\\": \\\"We use cookies to understand how the site is used. You choose.\\\",\\n  \\\"deny\\\": \\\"Reject all\\\",\\n  \\\"accept\\\": \\\"Accept all\\\"\\n}\\n\"}, \"device\": \"desktop\", \"scheme\": \"dark\"}"
+                  }
+                },
+                {
+                  "id": "call_4",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_a11y_check",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { ConsentUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Banner({ strings, actions }: ConsentUiProps) {\\n  return (\\n    <section role=\\\"dialog\\\" aria-labelledby=\\\"ket-consent-title\\\" className=\\\"fixed inset-x-4 bottom-4 mx-auto max-w-xl rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\">\\n      <h2 id=\\\"ket-consent-title\\\" className=\\\"text-base font-semibold\\\">{strings.title}</h2>\\n      <p className=\\\"mt-1 text-sm text-[--ket-muted]\\\">{strings.body}</p>\\n      <div className=\\\"mt-4 flex flex-wrap justify-end gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg px-4 text-sm font-medium ring-1 ring-current/20\\\" onClick={() => actions.denyAll()}>{strings.deny}</button>\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\" onClick={() => actions.grantAll()}>{strings.accept}</button>\\n      </div>\\n    </section>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"title\\\": \\\"We value your privacy\\\",\\n  \\\"body\\\": \\\"We use cookies to understand how the site is used. You choose.\\\",\\n  \\\"deny\\\": \\\"Reject all\\\",\\n  \\\"accept\\\": \\\"Accept all\\\"\\n}\\n\"}, \"scheme\": \"light\"}"
+                  }
+                },
+                {
+                  "id": "call_5",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_a11y_check",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { ConsentUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Banner({ strings, actions }: ConsentUiProps) {\\n  return (\\n    <section role=\\\"dialog\\\" aria-labelledby=\\\"ket-consent-title\\\" className=\\\"fixed inset-x-4 bottom-4 mx-auto max-w-xl rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\">\\n      <h2 id=\\\"ket-consent-title\\\" className=\\\"text-base font-semibold\\\">{strings.title}</h2>\\n      <p className=\\\"mt-1 text-sm text-[--ket-muted]\\\">{strings.body}</p>\\n      <div className=\\\"mt-4 flex flex-wrap justify-end gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg px-4 text-sm font-medium ring-1 ring-current/20\\\" onClick={() => actions.denyAll()}>{strings.deny}</button>\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\" onClick={() => actions.grantAll()}>{strings.accept}</button>\\n      </div>\\n    </section>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"title\\\": \\\"We value your privacy\\\",\\n  \\\"body\\\": \\\"We use cookies to understand how the site is used. You choose.\\\",\\n  \\\"deny\\\": \\\"Reject all\\\",\\n  \\\"accept\\\": \\\"Accept all\\\"\\n}\\n\"}, \"scheme\": \"dark\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4800,
+          "completion_tokens": 300,
+          "total_tokens": 5100
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_6",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { ConsentUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Banner({ strings, actions }: ConsentUiProps) {\\n  return (\\n    <section role=\\\"dialog\\\" aria-labelledby=\\\"ket-consent-title\\\" className=\\\"fixed inset-x-4 bottom-4 mx-auto max-w-xl rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\">\\n      <h2 id=\\\"ket-consent-title\\\" className=\\\"text-base font-semibold\\\">{strings.title}</h2>\\n      <p className=\\\"mt-1 text-sm text-[--ket-muted]\\\">{strings.body}</p>\\n      <div className=\\\"mt-4 flex flex-wrap justify-end gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg px-4 text-sm font-medium ring-1 ring-current/20\\\" onClick={() => actions.denyAll()}>{strings.deny}</button>\\n        <button type=\\\"button\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\" onClick={() => actions.grantAll()}>{strings.accept}</button>\\n      </div>\\n    </section>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"title\\\": \\\"We value your privacy\\\",\\n  \\\"body\\\": \\\"We use cookies to understand how the site is used. You choose.\\\",\\n  \\\"deny\\\": \\\"Reject all\\\",\\n  \\\"accept\\\": \\\"Accept all\\\"\\n}\\n\"}, \"summary\": \"Calm bottom card with Reject all and Accept all side by side\", \"checks\": \"compiles; 0 accessibility failures in light and dark\", \"screenshots\": [\"call_2\", \"call_3\"]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 5200,
+          "completion_tokens": 300,
+          "total_tokens": 5500
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-4",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The banner compiles, has a reachable Reject all, and passes the accessibility checks in light and dark (screenshots in the card). It is in the editor now: Save commits it."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 5600,
+          "completion_tokens": 300,
+          "total_tokens": 5900
+        }
+      }
+    }
+  ]
+}

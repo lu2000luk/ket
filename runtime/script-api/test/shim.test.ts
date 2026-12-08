@@ -178,6 +178,19 @@ describe("invoke", () => {
     expect(seen).toEqual([]);
   });
 
+  test("a custom journey node returns {port, data} and sets vars", async () => {
+    g.journeys.node("lead_score", { name: "Lead score", outputs: ["hot", "cold"] }).run = (
+      ctx: G,
+    ) => {
+      ctx.setVar("tier", ctx.input.plan);
+      return { port: ctx.input.min > 40 ? "hot" : "cold", data: { score: 72 } };
+    };
+    const ctx = { user: { id: "usr_1" }, input: { plan: "pro", min: 50 }, testMode: true };
+    const out = (await entry(fake().env).e.invoke(call("journeys.node:lead_score", { ctx }))) as G;
+    expect(out.result).toEqual({ port: "hot", data: { score: 72 } });
+    expect(out.effects).toEqual([{ t: "journeys.set_var", key: "tier", value: "pro" }]);
+  });
+
   test("a throw becomes {error} and discards effects", async () => {
     g.crash.report = (ctx: G) => {
       ctx.setPriority(5);
@@ -464,16 +477,42 @@ describe("globals", () => {
     expect((seen[0].args as G).id).toMatch(/^evt_/);
   });
 
+  test("messaging.send calls messages.send with a default idempotency key per call", async () => {
+    const { env, seen } = fake((op) => ({
+      ok: true,
+      data:
+        op === "messages.send" ? { delivery_id: "dlv_1", status: "queued", replayed: false } : {},
+    }));
+    g.crash.report = async (ctx: G) => [
+      await g.messaging.send({ template: "receipt", user: ctx.user, vars: { n: 1 } }),
+      await g.messaging.send({
+        template: "receipt",
+        user: { appId: "a2" },
+        idempotencyKey: "order-9",
+      }),
+    ];
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result[0]).toEqual({ deliveryId: "dlv_1", status: "queued", replayed: false });
+    const args = seen.filter((s) => s.op === "messages.send").map((s) => s.args as G);
+    expect(args[0]).toMatchObject({ template: "receipt", user: "usr_1", vars: { n: 1 } });
+    expect(args[0].idem).toBe("inv_1:crash.report:1");
+    expect(args[1]).toMatchObject({ user: { app_id: "a2" }, idem: "order-9" });
+  });
+
   test("hook registration: accessors, background, keyed ids, manifest", async () => {
     g.crash.report = (ctx: G) => ctx;
     g.crash.report.background = g.hook({ durable: true }, () => {});
     g.events.event("signup").trigger = () => {};
     g.flags.flag("f").evaluate.background = () => {};
-    g.journeys.journey("j").step("n").run = () => {};
+    const def = { name: "Lead score", outputs: ["hot", "cold"], execution: "sync" };
+    g.journeys.node("lead_score", def).run = g.hook({ priority: 2 }, () => ({ port: "hot" }));
     g.schedules.cron("nightly", "0 3 * * *", { timezone: "UTC" }).run = () => {};
     g.capabilities({ kv: "read" });
     expect(() => {
       g.ai.provider("p").convertRequest.background = () => {};
+    }).toThrowError(/no_background_variant/);
+    expect(() => {
+      g.journeys.node("x", def).run.background = () => {};
     }).toThrowError(/no_background_variant/);
     expect(() => {
       g.crash.report = 5;
@@ -485,15 +524,35 @@ describe("globals", () => {
         "crash.report.background",
         "events.trigger:signup",
         "flags.evaluate.background:f",
-        "journeys.step:j:n",
+        "journeys.node:lead_score",
         "schedules.cron:nightly",
       ].sort(),
     );
     expect(m.hooks.find((h: G) => h.id === "crash.report.background").options).toEqual({
       durable: true,
     });
+    expect(m.hooks.find((h: G) => h.id === "journeys.node:lead_score").options).toEqual({
+      priority: 2,
+      node: def,
+    });
     expect(m.schedules).toEqual([{ name: "nightly", cron: "0 3 * * *", tz: "UTC" }]);
     expect(m.capabilities).toEqual({ kv: "read" });
+    // R-28: a script email provider; the definition rides on the send registration (manifest extraction)
+    const providerDef = { label: "Acme Mail", configSchema: { type: "object", properties: {} } };
+    const acme = g.messaging.provider("acme", providerDef);
+    acme.send = g.hook({ timeoutMs: 20_000 }, () => ({ status: "sent" }));
+    acme.callback = () => ({ events: [] });
+    expect(() => {
+      acme.send.background = () => {};
+    }).toThrowError(/no_background_variant/);
+    const m2 = (await entry(fake().env).e.manifest()) as G;
+    expect(m2.hooks.find((h: G) => h.id === "messaging.provider.send:acme").options).toEqual({
+      timeoutMs: 20_000,
+      provider: providerDef,
+    });
+    expect(m2.hooks.find((h: G) => h.id === "messaging.provider.callback:acme").options).toEqual(
+      {},
+    );
     g.capabilities("all"); // R-26: stored as {all: true}
     expect(((await entry(fake().env).e.manifest()) as G).capabilities).toEqual({ all: true });
     g.crash.report = undefined;
@@ -635,6 +694,81 @@ describe("globals", () => {
     });
   });
 
+  test("utils.adSpend: snake_case rows to ad_spend.upsert, query rows, state through the source ops", async () => {
+    const { env, seen } = fake((op) =>
+      op === "ad_spend.upsert"
+        ? { ok: true, data: { written: 1, rejected: [] } }
+        : op === "ad_spend.query"
+          ? { ok: true, data: { rows: [{ platform: "tiktok_ads", spend: 12.5 }] } }
+          : op === "ad_spend.report"
+            ? {
+                ok: true,
+                data: { rows: [{ key: "campaign:google_ads:1", roas: 4 }], coverage_target: 0.8 },
+              }
+            : op === "ad_spend.diagnose"
+              ? { ok: true, data: { ready: 3, total: 6 } }
+              : op === "ad_spend_sources.get_state"
+                ? { ok: true, data: { source_id: "ads_1", state: { cursor: "2026-12-04" } } }
+                : { ok: true, data: { source_id: "ads_1", bytes: 23 } },
+    );
+    g.crash.report = async () => {
+      const w = await g.utils.adSpend.upsert(
+        "tiktok",
+        [{ date: "2026-12-04", spend: 12.5, campaignId: "c1", platformConversionValue: 3 }],
+        { replaceDates: true },
+      );
+      const rows = await g.utils.adSpend.query({
+        from: "2026-12-01",
+        to: "2026-12-04",
+        groupBy: ["platform"],
+      });
+      const st = await g.utils.adSpend.state("tiktok");
+      await g.utils.adSpend.setState("tiktok", { cursor: "2026-12-05" });
+      const rep = await g.utils.adSpend.report({
+        dateRange: { from: "-30d" },
+        groupBy: "platform",
+        goals: [{ event: "purchase", valueProperty: "amount", columns: { userId: "uid" } }],
+      });
+      const dx = await g.utils.adSpend.diagnose({ dateRange: { from: "-7d" } });
+      return [
+        w.written,
+        rows[0].platform,
+        st.cursor,
+        rep.rows[0].roas,
+        rep.coverageTarget,
+        dx.ready,
+      ];
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual([1, "tiktok_ads", "2026-12-04", 4, 0.8, 3]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "ad_spend.report")?.args).toEqual({
+      date_range: { from: "-30d" },
+      group_by: "platform",
+      goals: [{ event: "purchase", value_property: "amount", columns: { userId: "uid" } }],
+    });
+    expect(ops.find((o) => o.op === "ad_spend.diagnose")?.args).toEqual({
+      date_range: { from: "-7d" },
+    });
+    expect(ops).toContainEqual({
+      op: "ad_spend.upsert",
+      args: {
+        source: "tiktok",
+        rows: [
+          { date: "2026-12-04", spend: 12.5, campaign_id: "c1", platform_conversion_value: 3 },
+        ],
+        replace_dates: true,
+      },
+    });
+    expect(ops.find((o) => o.op === "ad_spend.query")?.args).toMatchObject({
+      group_by: ["platform"],
+    });
+    expect(ops).toContainEqual({
+      op: "ad_spend_sources.set_state",
+      args: { id: "tiktok", state: { cursor: "2026-12-05" } },
+    });
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")
@@ -733,6 +867,44 @@ describe("globals", () => {
       call("ai.onRequest.resolveAlias", { ctx: { models, alias: "a" } }),
     )) as G;
     expect(r.result).toMatchObject({ id: "$$ket:alias=cheaper" });
+  });
+
+  test("ctx.textModelInference / embeddingModelInference send ai.inference and return the OpenAI object (R-29)", async () => {
+    const completion = {
+      object: "chat.completion",
+      choices: [{ index: 0, message: { role: "assistant", content: "hi" }, finish_reason: "stop" }],
+      ket: { requestId: "air_1", droppedParams: ["seed"] },
+    };
+    const { env, seen } = fake((op, args) =>
+      op === "ai.inference"
+        ? { ok: true, data: args.kind === "chat" ? completion : { object: "list", data: [] } }
+        : { ok: true, data: {} },
+    );
+    let got: G[] = [];
+    g.crash.report = async (ctx: G) => {
+      got = [
+        await ctx.textModelInference(
+          ctx.models("cheaper"),
+          { messages: [{ role: "user", content: "x" }], seed: 1 },
+          { timeoutMs: 900 },
+        ),
+        await ctx.embeddingModelInference("oai/emb", { input: ["a"] }),
+      ];
+    };
+    const models = [{ alias: "cheaper", id: "$$ket:alias=cheaper", resolvedId: "mdl_c", tags: [] }];
+    await entry(env).e.invoke(call("crash.report", { ctx: { models } }));
+    expect(got[0]).toEqual(completion);
+    expect(got[1]).toEqual({ object: "list", data: [] });
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.filter((o) => o.op === "ai.inference").map((o) => o.args)).toEqual([
+      {
+        kind: "chat",
+        model: "$$ket:alias=cheaper",
+        body: { messages: [{ role: "user", content: "x" }], seed: 1 },
+        timeout_ms: 900,
+      },
+      { kind: "embeddings", model: "oai/emb", body: { input: ["a"] } },
+    ]);
   });
 
   test("utils helpers", async () => {

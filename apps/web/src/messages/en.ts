@@ -1,8 +1,10 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
+import { adSpendEn } from "./ad-spend";
 import { agentEn } from "./agent";
 import { aiConfigEn } from "./ai-config";
 import { aiObsEn } from "./ai-obs";
 import { backupsEn } from "./backups";
+import { broadcastsEn } from "./broadcasts";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
@@ -17,6 +19,8 @@ import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
 import { integrationsEn } from "./integrations";
 import { issuesEn } from "./issues";
+import { journeysEn } from "./journeys";
+import { marketingEn } from "./marketing";
 import { mcpEn } from "./mcp";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
@@ -31,12 +35,17 @@ import { sharesEn } from "./shares";
 import { sqlAssistEn } from "./sql-assist";
 import { sqlChartEn } from "./sql-chart";
 import { timeHeatmapEn } from "./time-heatmap";
+import { uiKitEn } from "./ui-kit";
 import { viewsEn } from "./views";
 import { widgetsEn } from "./widgets";
 
 export const en = {
+  ...marketingEn,
+  ...broadcastsEn,
+  ...adSpendEn,
   ...otelEn,
   ...widgetsEn,
+  ...uiKitEn,
   ...backupsEn,
   ...timeHeatmapEn,
   ...exportUiEn,
@@ -59,6 +68,7 @@ export const en = {
   ...sqlAssistEn,
   ...queryBuilderEn,
   ...issuesEn,
+  ...journeysEn,
   ...mcpEn,
   ...opsAlertsEn,
   ...peopleEn,

@@ -1,0 +1,1 @@
+-- ket:noop script_version and invocation_id are in the ai_requests CREATE of 0005 (a DuckDB database starts at the final schema)

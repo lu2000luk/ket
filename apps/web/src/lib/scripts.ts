@@ -101,11 +101,13 @@ export type HookFamily = Schemas["ScriptHookFamily"];
 
 // a readable stand-in for an argument the hook id does not give (no key: the family row of the catalog)
 const SAMPLE_ARG: Record<string, string> = { spec: "GET /hello", expr: "0 * * * *" };
+// stand-ins written as code, not as a string (a custom journey node's definition)
+const SAMPLE_CODE: Record<string, string> = { def: '{ name: "My node", outputs: ["next"] }' };
 const ARGS = /\(([^)]*)\)/g;
 
 /**
  * The script-API path that registers hook `family` (its `api`, e.g. `events.event(name).trigger`) with `key` in
- * place of the arguments: one argument takes the whole key, several split it on `:` (`journeys.step:onboard:n1`).
+ * place of the arguments: one argument takes the whole key, several split it on `:` (`schedules.cron:nightly`).
  */
 export function hookPath(family: HookFamily, key: string | null | undefined, background: boolean) {
   const api = family.api ?? family.id ?? "";
@@ -117,7 +119,12 @@ export function hookPath(family: HookFamily, key: string | null | undefined, bac
     (_, list: string) =>
       `(${list
         .split(",")
-        .map((a) => JSON.stringify(parts[i++] ?? SAMPLE_ARG[a.trim()] ?? a.trim()))
+        .map((a) => {
+          const part = parts[i++];
+          const name = a.trim();
+          if (part == null && SAMPLE_CODE[name]) return SAMPLE_CODE[name];
+          return JSON.stringify(part ?? SAMPLE_ARG[name] ?? name);
+        })
         .join(", ")})`,
   );
   return background ? `${path}.background` : path;

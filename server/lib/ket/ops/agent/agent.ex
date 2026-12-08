@@ -223,7 +223,10 @@ defmodule Ket.Ops.Agent.Schemas do
     do: %Schema{
       type: :object,
       properties: %{
-        kind: %Schema{type: :string, enum: ["scratch", "script", "sql", "query_builder"]},
+        kind: %Schema{
+          type: :string,
+          enum: ["scratch", "script", "sql", "query_builder", "ui_kit"]
+        },
         source: %Schema{type: :string, maxLength: 262_144, description: "scratch: the source"},
         lang: %Schema{type: :string, enum: ["ts", "js"]},
         allow_writes: %Schema{type: :boolean, description: "scratch: the member allows writes"},
@@ -276,12 +279,37 @@ defmodule Ket.Ops.Agent.Schemas do
           type: :string,
           maxLength: 262_144,
           description: "query_builder: the KetQL it builds"
+        },
+        project_id: %Schema{type: :string, maxLength: 200, description: "ui_kit: `prj_...`"},
+        item: %Schema{type: :string, maxLength: 200, description: "ui_kit: `uik_...`"},
+        path: %Schema{
+          type: :string,
+          maxLength: 1024,
+          description: "ui_kit: the item's repo path (ui/<kind>/<name>)"
+        },
+        ui_kind: %Schema{type: :string, maxLength: 64, description: "ui_kit: the item's kind"},
+        preview: %Schema{
+          type: :boolean,
+          description:
+            "ui_kit: the editor's preview is open, so the agent may call ui_preview_snapshot and ui_a11y_check"
+        },
+        problems: %Schema{
+          type: :array,
+          maxItems: 100,
+          items: %Schema{type: :string, maxLength: 1000},
+          description: "ui_kit: the editor's failing checks and diagnostics, one line each"
+        },
+        site_image: %Schema{
+          type: :string,
+          maxLength: 2_000_000,
+          description:
+            "ui_kit: a screenshot of the customer's site to match (PNG, JPEG or WebP data URL), sent as an image"
         }
       },
       required: [:kind],
       additionalProperties: false,
       description:
-        "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools"
+        "the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools"
     }
 
   @doc false
@@ -1047,7 +1075,8 @@ defmodule Ket.Ops.Agent.ProposalsDecide do
         run_id: %Schema{type: :string, description: "`agr_...`"},
         proposal_id: %Schema{
           type: :string,
-          description: "`prp_...` of a pending card, or `wsp_...` of a workspace proposal"
+          description:
+            "`prp_...` of a pending card, `wsp_...` of a workspace proposal or `wsc_...` of a dashboard-side tool"
         },
         decision: %Schema{type: :string, enum: ["approve", "reject"]},
         note: %Schema{
@@ -1059,6 +1088,21 @@ defmodule Ket.Ops.Agent.ProposalsDecide do
           type: :string,
           maxLength: 200,
           description: "the environment slug, typed to approve an irreversible change"
+        },
+        output: %Schema{
+          type: :object,
+          properties: %{
+            text: %Schema{type: :string, maxLength: 32_000},
+            image: %Schema{
+              type: :string,
+              maxLength: 2_000_000,
+              description: "a PNG, JPEG or WebP data URL"
+            }
+          },
+          required: [:text],
+          additionalProperties: false,
+          description:
+            "a dashboard-side tool card (`wsc_...`): what the tool returned, given to the agent as its result"
         }
       },
       required: [:env_id, :run_id, :proposal_id, :decision],
@@ -1074,8 +1118,10 @@ defmodule Ket.Ops.Agent.ProposalsDecide do
     on the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the
     environment slug) and records how to undo it; reject answers the agent "not applied" with the note. Once no
     card of the turn is pending, the run continues with the results. A workspace proposal (`wsp_...`, the agent's
-    workspace_propose for the SQL editor or the query builder, 15 §8.2) changes nothing here: approve tells the agent
-    the member accepted it into the page, which the dashboard applies. Member dashboard sessions only: models, keys
+    workspace_propose for the SQL editor, the query builder or the UI Kit editor) changes nothing here: approve
+    tells the agent the member accepted it into the page, which the dashboard applies. A dashboard-side tool card
+    (`wsc_...`, ui_preview_snapshot or ui_a11y_check, 19 §12) is answered by the open editor: approve with output
+    {text, image} as the tool's result, reject when it cannot run. Member dashboard sessions only: models, keys
     and tokens cannot decide.
     """,
     permission: "agent:write",
@@ -1103,7 +1149,7 @@ defmodule Ket.Ops.Agent.ProposalsDecide do
   @impl true
   def prepare(actor, input, opts) do
     decision = if input.decision == "approve", do: :approve, else: :reject
-    extra = %{note: input.note, confirm: input.confirm}
+    extra = %{note: input.note, confirm: input.confirm, output: input.output}
 
     with {:ok, run} <-
            Ket.Agent.decide(

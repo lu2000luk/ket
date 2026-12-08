@@ -108,7 +108,7 @@ Risks
 | Realtime | `phoenix` (npm, matches server Phoenix 1.8.x) | pinned to server | §2.7 |
 | Panels | `react-resizable-panels` | pinned | editor/test/log split views |
 | Dashboard grid | `react-grid-layout` **[verify React 19 support; fallback `@dnd-kit/core` + CSS grid]** | pinned | dashboards tile layout |
-| Journey canvas (v1) | `@xyflow/react` | pinned | messaging journeys builder |
+| Journey canvas (v1) | `@xyflow/react` 12.x + `@dagrejs/dagre` (on-demand "tidy up" only) | pinned | messaging journeys builder: free canvas, manual wiring (05 §11.9, R-28) |
 | Tile drag and drop (R-33) | `@dnd-kit/core` 6.3.1, `@dnd-kit/sortable` 10.0.0, `@dnd-kit/utilities` 3.2.2 | pinned | view and dashboard edit mode (15 §5.4); the grid stays CSS grid |
 | Chart capture (R-33) | `modern-screenshot` 4.7.0 | pinned | client "as shown" PNG and Copy image (15 §6.2) |
 | Markdown | `react-markdown` + `rehype-sanitize` (lazy) | pinned | agent messages, feedback, release notes, help sheet rendering the bundled docs (§4.5) |
@@ -285,7 +285,8 @@ As built (owner request, 2026-12-01, `feat/sql-dash-actions`): **SQL chart → i
 | `/alerts`, `/alerts/$alertId` | insight alerts, digests; tabs Rules (ops alert rules with live preview), Incidents (all sources, ack/resolve) and Settings (default routes, quiet hours) (12 §4.6, R-30) | E | v1 |
 | `/traces`, `/traces/$traceId`, `/logs` | OTLP traces list and waterfall, logs search with live mode; metrics are an insight source (12 §6.4, R-30) | E | v1 |
 | `/requests`, `/requests/$requestId` | last kept requests with filters and id lookup, Settings tab (percentage, KEX expression, TTL); flamegraph/waterfall with critical path, cached and post-response markers, links to the handlers' own records (13 §19, R-31) | E | v1 |
-| `/attribution` | UTM / attribution reports | E | v1 |
+| `/attribution` | UTM / attribution reports (first/last/last non-direct touch, channel incl. AI Assistant) | E | v1 |
+| `/attribution/campaigns`, `/attribution/landing-pages` | campaign (UTM campaign × channel) and landing-page dashboards (05 §13.3) | E | v1 |
 | `/replay`, `/replay/$sessionId` | session replay | E | later |
 
 As built (Milestone B, #100): `/users` (users.list: search by app user id, exact anonymous/app user id, `usr_` id or the `email`/`name` properties; user-property and cohort filters; "Save as cohort" makes a dynamic cohort from the filters), `/users/$userId` (tabs: overview with profile, properties edited through users.set_properties, devices, activity chart and event counts; events timeline; identities with distinct ids, merged ids, merge and unmerge; User Store; cohorts; groups; computed values with edit; behavior vectors; per-user flag overrides with set/clear), `/events/explore` (events.list, window, names, event/user/cohort filters, bots, context and property columns kept in `ket:grid:events-explore`), `/events/live` (the `events.tail` SSE route with server-side filters, 10k-row buffer, pause, per-frame render), `/events/definitions[/$name]`, `/properties` (PII policy edited inline), `/events/warnings` (ingest.list_warnings), `/cohorts` (list, new from rules, CSV import, duplicate, delete), `/cohorts/$cohortId` (rules editor with match all/any and user/behavior/cohort rules, static CSV replace/append, refresh, size history, members, a CSV export of every page with chosen properties), `/groups` (type picker with display names, groups with key search and group-property filters, property keys), `/groups/$groupType/$groupKey` (the plan's `/groups/$groupId`: properties, users, latest events) and `/user-store` (find a user, browse/edit keys, read one key). Charts are uPlot with the numbers in a visually hidden table. The insight pages reuse `SaveCohortDialog` with an insight source (cohorts.create_from_insight). AI conversations, feedback, crashes, consent and DSR actions on the user page wait for tracks D/E.
@@ -381,11 +382,18 @@ As built (Milestone F, OXU-344 part 2, observability half): `/ai/requests` (ai_r
 
 | Route | Screen | Level |
 |---|---|---|
-| `/messaging/journeys`, `/messaging/journeys/$journeyId` | journey canvas (`@xyflow/react`), stats per node | E |
-| `/messaging/templates`, `/messaging/templates/$templateId` | email/in-app templates, preview | P |
-| `/messaging/broadcasts` | one-off sends | E |
-| `/messaging/channels` | SMTP/ESP, push (later), SMS (later) | E |
-| `/messaging/preferences` | subscription categories, frequency caps | E |
+| `/messaging/journeys`, `/messaging/journeys/$journeyId` | journey builder: a free canvas on `@xyflow/react` (05 §11.9): drag nodes from a palette that grows from its trigger (built-ins plus the env's custom script nodes), wire ports by hand, positions saved, a node settings side sheet (custom nodes get a form generated from their input schema with binding chips for variables), keyboard support, an undoable "Tidy up"; live stats per node and port; test mode with an n8n-style execution view (input/output per node run) | E |
+| `/messaging/templates`, `/messaging/templates/$templateId` | template editor: Monaco with Liquid + MJML (or raw HTML when the MJML NIF is unavailable), live preview per locale (desktop/mobile/plain text) for a chosen user and sample vars, variable completion from the 05 §11.5.2 namespace, validation markers, test send; repo templates (source `repo`) open read-only with their path, commit per env and "Edit in the repo browser" | P |
+| `/messaging/broadcasts` | one-off and recurring sends to a cohort, audience size and ETA | E |
+| `/messaging/channels` | channel connections: the six email providers, script providers (form from their `configSchema`), webhook, Slack, Discord; test; push and SMS are later (R-28) | E |
+| `/messaging/in-app`, `/messaging/in-app/$messageId` | in-app messages: kind, trigger, audience KEX, content with live preview in the SDK renderer, frequency, survey placement (`srv_`) | E |
+| `/messaging/deliveries` | delivery log (status history, reason, provider id) filtered by user, template, journey, source (`messages.send`, journey, broadcast) | E |
+| `/messaging/links` | tracked short links and referral programs: create, UTM builder, click and conversion stats | E |
+| `/messaging/crm`, `/messaging/crm/$syncId` | CRM sync: destinations (signed webhook, HubSpot, Salesforce, Intercom, Twenty) with test, syncs (cohort, membership mode, property mapping, schedule), last run results and errors, preview (R-28) | E |
+| `/messaging/preferences` | subscription topics, frequency caps, quiet hours, preference-center branding | E |
+| `/offers`, `/offers/$offerId` | offer definitions (kind, constraints, eligibility KEX), grants and redemptions per source | E |
+
+As built (Milestone G, #216 / OXU-389): the sidebar gains a Marketing section (journeys, broadcasts, templates, in-app, deliveries, links and referrals, offers, attribution, CRM sync, channels, preferences); journeys stay a placeholder until #219. `/messaging/templates/$templateId` is keyed by template key and has Editor, Versions and Settings tabs: Monaco `liquid` per part (subject and preheader as inputs, MJML or HTML by `templates.capabilities` `mjml`, text, JSON) with completion from the capability namespace, markers from a debounced `templates.validate` (a "line N" in the message places it, else line 1; errors of other parts and warnings are listed), locales added as copies of the default, and a preview of the unsaved draft (`templates.render_preview`, a `usr_` id or app user id, sample vars and event as JSON) as desktop, mobile (375 px) or plain text in a sandboxed iframe on a white page; test send (`templates.send_test`) goes to the member for email or to a chosen connection; any version loads back into the draft. Repo templates open read-only with their files per locale, the commit `templates.get` reports for each env, and "Edit in the repo browser" (`/git?path=&ref=env/<slug>`). `/messaging/channels` builds every provider's form from its `config_schema` (write-only fields to `secrets`, `format: ket-secret` fields as a project-secret picker, a webhook connection picks an env endpoint), with the callback URL and `channels.test` in the drawer. CRM destinations reuse the same generated forms from the per-kind field lists. In-app previews call the SDK's own `render` (`@ket/js/in-app`, a tsconfig path, no new dependency) inside a `contain: paint` stage; survey and custom kinds show a note instead. `deliveries.list` gained `template_id` and `journey_id` (a journey or broadcast) filters for this page. Broadcasts schedule through a `dry_run` first (audience and ETA) with a repeat of daily, weekly or monthly as an rrule. Attribution pages keep range, goal event, model and grouping in the URL. Not built: preference-center branding (no server fields in `messaging_settings`; the page has topics, caps, quiet hours, opt-in and postal address). Strings in `apps/web/src/messages/marketing.ts`.
 
 **Compliance**
 
@@ -1204,7 +1212,7 @@ CI wiring: micro (Benchee) and browser benches compare to the `main` baseline (>
 | Compliance | DSR Ops with progress on `job:<id>`; consent snippet generator. |
 | Flags | `flags.validate_expression` Op; exposure chart query shape. |
 | Ingest SDK plan | browser SDK offline buffer behavior during upgrades (§6); explicit host required, no default domain (OD-75), pointing at the single public hostname (OD-86). |
-| Messaging (v1) | journey graph schema for `@xyflow/react` canvas. |
+| Messaging (v1) | journey graph schema for the `@xyflow/react` canvas (node `canvas` positions, ports, custom node definitions from `journeys.node_types`), `journeys.validate` errors per node/port, `journeys.test_run` execution records, `templates.capabilities` (MJML availability, variable namespace) and `channels.providers` (R-28). |
 | Accounts (keys) | `api_keys.last_deprecated_call_at`, `last_deprecated_op` columns (§3.2). |
 
 ### 11.2 Additions this file requests in `01-architecture.md`

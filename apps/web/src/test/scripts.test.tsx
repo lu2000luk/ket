@@ -1272,8 +1272,12 @@ describe("hooks list", () => {
   });
 
   it("builds the registration path from the hook's API and key", () => {
-    const j = { id: "journeys.step", api: "journeys.journey(key).step(node).run" };
-    expect(hookPath(j, "onboard:n1", false)).toBe('journeys.journey("onboard").step("n1").run');
+    const j = { id: "journeys.node", api: "journeys.node(slug, def).run" };
+    expect(hookPath(j, "lead_score", false)).toBe(
+      'journeys.node("lead_score", { name: "My node", outputs: ["next"] }).run',
+    );
+    const c = { id: "schedules.cron", api: "schedules.cron(name, expr).run" };
+    expect(hookPath(c, "nightly", false)).toBe('schedules.cron("nightly", "0 * * * *").run');
     const r = { id: "http.route", api: "http.route(spec).handle" };
     expect(hookPath(r, "GET /x/:id", false)).toBe('http.route("GET /x/:id").handle');
     expect(hookPath(r, null, false)).toBe('http.route("GET /hello").handle');

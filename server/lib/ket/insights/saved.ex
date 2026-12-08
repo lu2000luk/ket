@@ -3,7 +3,8 @@ defmodule Ket.Insights.Saved do
   Saved insights (`insights`, `ins_` ids, project level; 02 §10.9, §15 `insights.create/update/delete/get/list`).
   `query` is an insight AST (`trends`, `funnel`, ...; checked with `Ket.Query.Ast.cast/1`), an OpenTelemetry metric
   (`%{"kind" => "otel_metric", "name", "aggregation", "group_by", "filters", "interval", "range", "viz"}`, run by
-  `Ket.Otel.Metrics`, #237) or a SQL insight:
+  `Ket.Otel.Metrics`, #237), raw ad spend (`%{"kind" => "ad_spend", "group_by", "sources", "range", "viz"}`, run
+  by `Ket.AdSpend.query/2`, 22 §10.3) or a SQL insight:
 
       %{"kind" => "sql", "dialect" => "ketql" | "clickhouse", "query" => "SELECT …",
         "params" => %{name => %{"type", "default"}}, "viz" => %{...}, "transform" => %{"name"}}
@@ -33,6 +34,9 @@ defmodule Ket.Insights.Saved do
     window with)
   @sql_keys ~w(kind dialect query params viz transform builder)
   @metric_keys ~w(kind name aggregation group_by filters interval range viz)
+  @spend_keys ~w(kind group_by sources range viz)
+  # Ket.AdSpend.Store.dims/0 (Ket.AdSpend sits above this context)
+  @spend_dims ~w(platform source campaign ad_group ad date)
 
   schema "insights" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -141,6 +145,7 @@ defmodule Ket.Insights.Saved do
     case q do
       %{"kind" => "sql"} -> sql_query(q)
       %{"kind" => "otel_metric"} -> metric_query(q)
+      %{"kind" => "ad_spend"} -> spend_query(q)
       _ -> ast_query(q)
     end
   end
@@ -152,6 +157,30 @@ defmodule Ket.Insights.Saved do
       do: with({:ok, _} <- Ast.cast(Map.delete(q, "viz")), do: {:ok, q}),
       else: bad("viz is an object")
   end
+
+  # 22 §10.3: raw ad spend by day and dimension; the window comes from where it runs
+  defp spend_query(q) do
+    checks = [
+      {map_size(Map.drop(q, @spend_keys)) == 0,
+       "an ad spend insight takes #{Enum.join(@spend_keys, ", ")}"},
+      {opt?(q["viz"], &is_map/1), "viz is an object"},
+      {opt?(q["range"], &(&1 in ~w(7d 30d 90d))), "range is 7d, 30d or 90d"},
+      {opt?(q["group_by"], &list_of?(&1, fn d -> d in @spend_dims end)),
+       "group_by is a list of #{Enum.join(@spend_dims, ", ")}"},
+      {opt?(q["sources"], &list_of?(&1, fn id -> is_binary(id) end)),
+       "sources is a list of source ids"}
+    ]
+
+    case Enum.find(checks, &(not elem(&1, 0))) do
+      nil -> {:ok, q}
+      {_, msg} -> bad(msg)
+    end
+  end
+
+  defp opt?(nil, _check), do: true
+  defp opt?(v, check), do: check.(v)
+
+  defp list_of?(l, check), do: is_list(l) and Enum.all?(l, check)
 
   # 12 §6.4: one OpenTelemetry metric (`Ket.Otel.Metrics.query/3`); the window comes from where it runs
   defp metric_query(q) do

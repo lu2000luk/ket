@@ -8,7 +8,7 @@ defmodule Ket.Ops.Dashboards.Runner do
 
     * `insight`, `stat`, `view` tiles: a saved AST insight → `insights.query` with the variables applied, a saved
       SQL insight → `insights.run` with the range as `{date_from}`/`{date_to}`, a saved `otel_metric` insight →
-      `otel_metrics.query` over the window; `query` tiles the same inline (`sql.query` for SQL). `text` and `action` tiles have no data.
+      `otel_metrics.query` over the window, a saved `ad_spend` insight → `ad_spend.query` over the window's days; `query` tiles the same inline (`sql.query` for SQL). `text` and `action` tiles have no data.
     * `widget` tiles: the catalog's calls (`widget_calls/4`). Every `web.*` widget and web KPI asks
       `insights.web` for the `sections` it draws; all of them merge into one call (sections joined, the largest
       `limit`, `compare` when any KPI wants it), so a whole web view is one `insights.web` call.
@@ -208,6 +208,14 @@ defmodule Ket.Ops.Dashboards.Runner do
       ),
       do: {:ok, [{"otel_metrics.query", metric_input(q, window(vars, tile, now), target)}]}
 
+  def tile_calls(
+        %{"type" => "query", "query" => %{"kind" => "ad_spend"} = q} = tile,
+        vars,
+        target,
+        now
+      ),
+      do: {:ok, [{"ad_spend.query", spend_input(q, window(vars, tile, now), target)}]}
+
   def tile_calls(%{"type" => "query", "query" => %{} = q} = tile, vars, target, now),
     do: {:ok, [{"insights.query", ast(q, window(vars, tile, now), vars, target)}]}
 
@@ -240,6 +248,9 @@ defmodule Ket.Ops.Dashboards.Runner do
   defp insight_calls(%{query: %{"kind" => "otel_metric"} = q}, tile, vars, target, now),
     do: [{"otel_metrics.query", metric_input(q, window(vars, tile, now), target)}]
 
+  defp insight_calls(%{query: %{"kind" => "ad_spend"} = q}, tile, vars, target, now),
+    do: [{"ad_spend.query", spend_input(q, window(vars, tile, now), target)}]
+
   defp insight_calls(ins, tile, vars, target, now),
     do: [{"insights.query", ast(ins.query, window(vars, tile, now), vars, target)}]
 
@@ -253,6 +264,24 @@ defmodule Ket.Ops.Dashboards.Runner do
       "to" => w.to,
       "interval" => if(w.interval in ~w(minute hour day), do: w.interval, else: "day")
     })
+  end
+
+  # an `ad_spend` insight (22 §10.3): raw spend over the window's days, by day unless it groups otherwise
+  defp spend_input(q, w, target) do
+    %{
+      "env_id" => target.env_id,
+      "from" => w.day_from,
+      # the window ends at a midnight or now: its last day is the one holding the second before
+      "to" =>
+        w.to
+        |> DateTime.from_iso8601()
+        |> elem(1)
+        |> DateTime.add(-1)
+        |> DateTime.to_date()
+        |> Date.to_iso8601(),
+      "group_by" => q["group_by"] || ["date"],
+      "sources" => q["sources"] || []
+    }
   end
 
   defp ast(query, w, vars, target) do
@@ -435,6 +464,21 @@ defmodule Ket.Ops.Dashboards.Runner do
     do: [{"flags.stale_report", %{"project_id" => t.project_id, "status" => "stale"}}]
 
   def widget_calls("revenue.movements", _c, w, ctx), do: [revenue("mrr", w, ctx)]
+
+  # the env's default goals (ad spend settings); the report also needs insights:read
+  def widget_calls("ad_spend.roas", c, w, {_, t}),
+    do: [
+      {"ad_spend.report",
+       %{
+         "env_id" => t.env_id,
+         "date_range" => w.date_range,
+         "group_by" => c["group_by"] || "platform",
+         "model" => c["model"] || "last_non_direct",
+         "include_unpaid" => false,
+         "limit" => c["limit"] || 10
+       }}
+    ]
+
   def widget_calls(_key, _config, _w, _ctx), do: []
 
   defp kpi_calls("events", w, {_, t}) do

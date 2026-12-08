@@ -8,6 +8,7 @@ defmodule Ket.Application do
 
   use Boundary,
     deps: [
+      Ket.AdSpend,
       Ket.AI,
       Ket.Accounts,
       Ket.AlertRules,
@@ -28,6 +29,7 @@ defmodule Ket.Application do
       Ket.Experiments,
       Ket.Flags,
       Ket.Git,
+      Ket.Growth,
       Ket.Idempotency,
       Ket.Ingest,
       Ket.Insights,
@@ -35,6 +37,8 @@ defmodule Ket.Application do
       Ket.Jobs,
       Ket.Keys,
       Ket.Maintenance,
+      Ket.Messaging,
+      Ket.Messaging.Sync,
       Ket.Ops,
       Ket.Otel,
       Ket.Pipelines,
@@ -46,12 +50,17 @@ defmodule Ket.Application do
       Ket.Secrets,
       Ket.Telemetry,
       Ket.Traces,
+      Ket.UiKit,
       Ket.Users,
       Ket.Vault,
       Ket.Webhooks,
       KetWeb
     ]
 
+  alias Ket.Messaging.Journeys.Triggers, as: JourneyTriggers
+  alias Ket.Messaging.Log, as: MessagingLog
+  alias Ket.Messaging.Sync, as: MessagingSync
+  alias Ket.Messaging.Templates, as: MessagingTemplates
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
 
@@ -130,6 +139,7 @@ defmodule Ket.Application do
     # agent runs live on the node that started them (07 §5.1)
     # alert node metrics: every node publishes and keeps every node's (12 §4.2)
     # per-env OTLP export: scripts, the AI proxy and the crash pipeline report on any node (12 §6.3)
+    # the analytics side of the delivery log, batched per node (05 §2.4)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       # request trace settings cache, expression error counters and write budgets (13 §16)
@@ -153,6 +163,8 @@ defmodule Ket.Application do
       Ket.Connectors,
       # flag snapshots: the edge evaluates, the API serves flags.evaluate (05 §6.1)
       Ket.Flags.Snapshot,
+      # referral and tracked-link redirect cache (05 §14.1-§14.2)
+      Ket.Growth,
       # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)
       {Ket.Scripts.Dispatch.Registry, load: boot[:app_db_url] != nil},
       # durable .background hooks fired on this node become Oban jobs, batched (03 §10.1)
@@ -170,7 +182,11 @@ defmodule Ket.Application do
       ] ++
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
-      Ket.AlertRules.child_specs()
+      Ket.AlertRules.child_specs() ++
+      MessagingLog.child_specs() ++
+      MessagingTemplates.child_specs() ++
+      JourneyTriggers.child_specs() ++
+      Ket.UiKit.child_specs()
   end
 
   @doc false
@@ -202,7 +218,11 @@ defmodule Ket.Application do
       Ket.Integrations.jobs(),
       Ket.Proxy.jobs(),
       Ket.AlertRules.jobs(),
-      Ket.Backups.jobs()
+      Ket.Backups.jobs(),
+      Ket.Messaging.jobs(),
+      Ket.Growth.jobs(),
+      MessagingSync.jobs(),
+      Ket.AdSpend.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

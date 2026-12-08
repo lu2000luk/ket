@@ -1,11 +1,12 @@
 // /hooks (08 §2.5, 03 §6, §13): the hook registry of this env (sync and `.background` variants listed apart,
 // R-5) with per-hook metrics, the hooks list (every hook point plus what live scripts register, `?tab=list`),
 // circuit breakers (reset), registry reload, and the Elixir hook modules admin (build, load/unload on every node,
-// dry-run test, delete).
+// dry-run test, delete), and the custom journey nodes scripts register (`?tab=nodes`).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useUrlFilter } from "@/components/filter-bar";
+import { NodeTypes } from "@/components/journeys/node-types";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { HooksList } from "@/components/scripts/hooks-list";
 import {
@@ -94,6 +95,9 @@ function HooksPage() {
           <TabsTab value="list">{t("hooks.list")}</TabsTab>
           <TabsTab value="breakers">{t("hooks.breakers")}</TabsTab>
           {can(project, "scripts:read") && <TabsTab value="elixir">{t("hooks.elixir")}</TabsTab>}
+          {can(project, "messaging:read") && (
+            <TabsTab value="nodes">{t("journeys.nodes_tab")}</TabsTab>
+          )}
         </TabsList>
         <TabsPanel value="registry">
           <Registry />
@@ -103,6 +107,9 @@ function HooksPage() {
         </TabsPanel>
         <TabsPanel value="breakers">
           <Breakers />
+        </TabsPanel>
+        <TabsPanel value="nodes">
+          <NodeTypes />
         </TabsPanel>
         <TabsPanel value="elixir">
           <ElixirHooks />

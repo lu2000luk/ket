@@ -11,6 +11,7 @@ import {
   type AgentRun,
   type AgentSettings,
   buildThread,
+  CLIENT_TOOLS,
   isWaiting,
   isWorking,
   type PageContext,
@@ -23,7 +24,7 @@ import { opQuery, useApi, useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useActiveInsertTarget, withInsertTarget } from "@/lib/insert-target";
 import { can, envSwitch, type MeEnv, type MeProject } from "@/lib/session";
-import { toast } from "@/lib/toast";
+import { errorMessage, toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Composer, type SendOptions } from "./composer";
 import { ThreadView } from "./thread";
@@ -159,7 +160,7 @@ export function Conversation({
   const decideOne = (
     id: string,
     decision: "approve" | "reject",
-    extra: { note?: string; confirm?: string } = {},
+    extra: { note?: string; confirm?: string; output?: { text: string; image?: string } } = {},
   ) =>
     runId
       ? decide.mutateAsync({ env_id: env.id, run_id: runId, proposal_id: id, decision, ...extra })
@@ -215,7 +216,36 @@ export function Conversation({
   const batch = thread.pending.filter(
     (p) => p.policy !== "card_typed" && !RISKY.has(p.risk) && canApprove(workspace, p),
   );
-  const single = thread.pending.length - batch.length;
+  // dashboard-side tool cards are answered by the editor, not counted as the member's
+  const single = thread.pending.filter((p) => !CLIENT_TOOLS.has(p.op)).length - batch.length;
+
+  // 19 §12: the open UI Kit editor runs its dashboard-side tool cards itself and answers each with the output
+  const ranTools = useRef(new Set<string>());
+  // cards whose answer did not reach the server: the card offers Retry and Reject
+  const [failedTools, setFailedTools] = useState<ReadonlySet<string>>(new Set());
+  const retryTool = (id: string) => {
+    ranTools.current.delete(id);
+    setFailedTools((s) => new Set([...s].filter((x) => x !== id)));
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: per pending list, with the current workspace
+  useEffect(() => {
+    const runTool = workspace?.runTool;
+    if (!runTool || !runId || !canAct) return;
+    for (const p of thread.pending) {
+      if (!CLIENT_TOOLS.has(p.op) || ranTools.current.has(p.id)) continue;
+      ranTools.current.add(p.id);
+      runTool(p)
+        .then(
+          (output) => decideOne(p.id, "approve", { output }),
+          (e) => decideOne(p.id, "reject", { note: errorMessage(e) }),
+        )
+        .catch((e) => {
+          setFailedTools((s) => new Set(s).add(p.id));
+          toast.error(e);
+        })
+        .finally(() => live.refresh());
+    }
+  }, [thread.pending, runId, canAct, failedTools]);
 
   // the thread follows new content while the member is at its end; a turn that ends on cards scrolls to the first
   const end = useRef<HTMLDivElement>(null);
@@ -332,6 +362,8 @@ export function Conversation({
               busy,
               several: batch.length > 1,
               onDecide,
+              failedTools,
+              onRetryTool: retryTool,
               onUndo: doUndo,
               onAnswer: (a) => send(a, noOpts),
             }}

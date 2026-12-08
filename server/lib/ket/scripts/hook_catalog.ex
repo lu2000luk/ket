@@ -34,7 +34,7 @@ defmodule Ket.Scripts.HookCatalog do
                @crash_fx ++
                ~w(crash.set_fingerprint feedback.set_category feedback.add_tags feedback.set_sentiment
                   ai.set_params ai.set_messages ai.add_fallback ai.block messaging.cancel messaging.set_var
-                  journeys.next journeys.set_var)
+                  journeys.set_var)
            )
 
   # §6.2: rejected from a .background invocation (`messaging.*` is matched by prefix)
@@ -44,6 +44,8 @@ defmodule Ket.Scripts.HookCatalog do
   @ops Enum.sort(Ops.names())
   # §9.4: request-path sync hooks never toggle flags or move rollouts (the call site waits on them; these writes are
   # audited and confirm-gated); every other variant gets the whole table, `insights.transform` none (§6.2)
+  # 05 §11.3.1: no transactional send from inside the send pipeline's own hooks (a loop)
+  @send_loop ~w(messages.send)
   @request_path_denied ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.resume_rollout
                           flags.cancel_rollout flags.advance_rollout flags.check_rollout_guards
                           flags.schedule_change flags.update_scheduled_change flags.cancel_scheduled_change)
@@ -70,7 +72,7 @@ defmodule Ket.Scripts.HookCatalog do
 
   # {index, id, api, call_site, fires, waits_before, {default_ms, max_ms}, fail_mode, ctx_schema, result_schema,
   #  effects, opts}; opts: keyed, request_path, always_durable, no_background, fanout, decide, allow_fail_closed,
-  #  provider, ops, tier. Indexes are stable: append new families, never renumber.
+  #  provider, ops, tier, test (R-37 test fields). Indexes are stable: append new families, never renumber.
   # fanout :pick on http.route, insights.transform, policies.*: the plan is silent; the first non-nil wins
   @rows [
     {0, "events.trigger", "events.event(name).trigger", :ingest,
@@ -186,10 +188,13 @@ defmodule Ket.Scripts.HookCatalog do
      "before each message delivery (05 §11.3)", "the delivery", {50, 200}, :open,
      "MessageBeforeSendContext", nil, ~w(messaging.cancel messaging.set_var),
      request_path: true, fanout: :chain},
-    {36, "journeys.step", "journeys.journey(key).step(node).run", :journeys,
-     "a journey reaches a script node (05 §11.2)", "the journey advances", {30_000, 900_000},
-     :retry, "JourneyStepContext", nil, ~w(journeys.next journeys.set_var),
-     keyed: true, always_durable: true},
+    # R-28 replaced the per-journey journeys.step hook (never released) with custom nodes in its slot; the timeout
+    # is the definition's (sync 5 s / 30 s, durable 30 s / 15 min, Ket.Scripts.JourneyNode)
+    {36, "journeys.node", "journeys.node(slug, def).run", :journeys,
+     "a journey reaches a custom node using this slug (05 §11.1.1)",
+     "the enrollment advances on the returned port", {5_000, 900_000}, :closed,
+     "JourneyNodeContext", "JourneyNodeResult", ~w(journeys.set_var),
+     keyed: true, no_background: true, fanout: :single, max_handlers: 1},
     {37, "insights.transform", "insights.transform(name).run", :insights,
      "an SQL insight or view tile using the transform renders, or insights.transforms.test (02 §10.9); " <>
        "sandbox pool", "the tile result", {2_000, 10_000}, :open, "InsightTransformContext",
@@ -211,11 +216,49 @@ defmodule Ket.Scripts.HookCatalog do
     {41, "ai.onRequest.resolveAlias", "ai.onRequest.resolveAlias", :ai,
      "stage 4b of the routing pipeline: a $$ket:alias=<alias> placeholder is resolved (04 §7.3b, R-27)",
      "routing", {20, 200}, :open, "ResolveAliasContext", "AliasResolution", [],
-     request_path: true, fanout: :pick}
+     request_path: true, fanout: :pick},
+    {42, "messaging.provider.send", "messaging.provider(slug, def).send", :messaging,
+     "step 11 of the send pipeline for a channel connection with provider script:<slug>, inside the " <>
+       "delivery job (05 §11.4.1)", "the delivery status", {10_000, 30_000}, :closed,
+     "ProviderSendContext", "ProviderSendResult", [], messaging_provider: true},
+    {43, "messaging.provider.callback", "messaging.provider(slug, def).callback", :messaging,
+     "POST /api/v1/messaging/callbacks/script/<chn_id> for a script-provider connection (05 §11.4.1)",
+     "the HTTP answer to the provider", {2_000, 10_000}, :closed, "ProviderCallbackContext",
+     "ProviderCallbackResult", [], messaging_provider: true},
+    {44, "ui.props", "ui.item(path).props", :ui,
+     "POST /f/v1/ui/props when a custom UI whose item has props: script is about to show (19 §8)",
+     "the UI shows (fail-open: the static props stand)", {200, 1_000}, :open, "UiPropsContext",
+     "UiPropsResult | undefined", [],
+     keyed: true,
+     request_path: true,
+     fanout: :pick,
+     test: %{
+       kind: "user_context",
+       input: %{
+         "type" => "object",
+         "properties" => %{
+           "slot" => %{
+             "type" => "string",
+             "description" => "the bound slot, e.g. in_app or survey:srv_…"
+           },
+           "context" => %{
+             "type" => "object",
+             "description" => "the evaluation context (user, locale, …)"
+           }
+         },
+         "required" => ["slot"]
+       },
+       example: %{
+         "slot" => "in_app",
+         "context" => %{"user" => %{"appId" => "user-42"}, "locale" => "en"}
+       }
+     }}
   ]
 
-  # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script)
+  # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script); no model
+  # inference there (R-29: it would recurse into the proxy that is running the conversion)
   @provider [
+    ops: @ops -- (@request_path_denied ++ ~w(ai.complete ai.inference)),
     keyed: true,
     request_path: true,
     no_background: true,
@@ -223,23 +266,48 @@ defmodule Ket.Scripts.HookCatalog do
     max_handlers: 1
   ]
 
+  # messaging.provider.* (R-28): keyed by slug, sync only, one handler per slug and env; no transactional send
+  # from inside the transport (loop)
+  @messaging_provider [
+    keyed: true,
+    no_background: true,
+    fanout: :single,
+    max_handlers: 1,
+    ops: @ops -- ~w(messages.send)
+  ]
+
   @families (for {index, id, api, site, fires, waits, {dt, mt}, fail, ctx, result, fx, opts} <-
                    @rows do
-               opts = if opts[:provider], do: @provider, else: opts
+               opts =
+                 cond do
+                   opts[:provider] -> @provider
+                   opts[:messaging_provider] -> @messaging_provider
+                   true -> opts
+                 end
+
                rp = Keyword.get(opts, :request_path, false)
                {dd, dm} = Keyword.get(opts, :decide, {nil, nil})
 
-               ops =
-                 Keyword.get(opts, :ops, if(rp, do: @ops -- @request_path_denied, else: @ops))
+               all_ops =
+                 if String.starts_with?(id, "messaging."), do: @ops -- @send_loop, else: @ops
 
-               bg_ops = Keyword.get(opts, :ops, @ops)
+               ops =
+                 Keyword.get(
+                   opts,
+                   :ops,
+                   if(rp, do: all_ops -- @request_path_denied, else: all_ops)
+                 )
+
+               bg_ops = Keyword.get(opts, :ops, all_ops)
                no_bg = Keyword.get(opts, :no_background, false)
                durable = Keyword.get(opts, :always_durable, false)
 
-               # §6.4: a sync result can be cached unless it is a route response or a provider conversion
+               # §6.4: a sync result can be cached unless it is a route response, a provider conversion or a
+               # provider's transport (each call sends a message or answers a callback)
                cacheable =
                  result != nil and id != "http.route" and
-                   not String.starts_with?(id, "ai.provider.")
+                   not String.starts_with?(id, "ai.provider.") and
+                   not String.starts_with?(id, "messaging.provider.")
 
                bg_fx =
                  if durable,
@@ -287,7 +355,9 @@ defmodule Ket.Scripts.HookCatalog do
                    background: if(no_bg, do: nil, else: if(durable, do: ops, else: bg_ops))
                  },
                  max_handlers: Keyword.get(opts, :max_handlers, if(rp, do: 3, else: 20)),
-                 tier: Keyword.get(opts, :tier, :v1)
+                 tier: Keyword.get(opts, :tier, :v1),
+                 # R-37 test fields (`kind`, `input` JSON Schema, `example`); #364 gives every family one
+                 test: Keyword.get(opts, :test)
                }
              end)
 
@@ -314,7 +384,7 @@ defmodule Ket.Scripts.HookCatalog do
 
   @doc """
   Parses `<family>[.background][:<key>]`. The key is everything after the first `:` (it may hold `:`, `.` and
-  spaces: `journeys.step:onboard:n1`, `http.route:GET /x/:id`). Errors are `invalid_input` with `details.reason`
+  spaces: `journeys.node:lead_score`, `http.route:GET /x/:id`). Errors are `invalid_input` with `details.reason`
   `unknown_hook`, `key_required`, `key_forbidden` or `no_background_variant`.
   """
   @spec parse_id(String.t()) ::
@@ -485,7 +555,28 @@ defmodule Ket.Scripts.HookCatalog do
       background: f.background && obj(effects_allowed: f.background.effects_allowed),
       ops_allowed: obj(sync: f.ops_allowed.sync, background: f.ops_allowed.background)
     )
+    |> test_json(f.test)
   end
+
+  defp test_json(o, nil), do: o
+
+  defp test_json(o, t),
+    do:
+      Jason.OrderedObject.new(
+        o.values ++
+          [
+            test_kind: t.kind,
+            test_input: sorted(t.input),
+            test_example: sorted(t.example)
+          ]
+      )
+
+  # deterministic key order for the generated file
+  defp sorted(%{} = m),
+    do: m |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(fn {k, v} -> {k, sorted(v)} end) |> obj()
+
+  defp sorted(l) when is_list(l), do: Enum.map(l, &sorted/1)
+  defp sorted(v), do: v
 
   defp obj(kv), do: Jason.OrderedObject.new(kv)
 

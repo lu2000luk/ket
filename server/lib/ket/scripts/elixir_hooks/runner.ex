@@ -216,7 +216,8 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
   # ops that change state: captured instead of run by a dry run
   def write?(op) do
     case Bridge.Catalog.fetch(op) do
-      {:ok, {cap, _}} when is_binary(cap) -> String.ends_with?(cap, ":write")
+      # `messaging:send` writes too (R-28)
+      {:ok, {cap, _}} when is_binary(cap) -> not String.ends_with?(cap, ":read")
       _ -> op == "net.fetch"
     end
   end

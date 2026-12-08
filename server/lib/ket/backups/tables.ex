@@ -25,25 +25,27 @@ defmodule Ket.Backups.Tables do
           | {:via, String.t(), String.t(), String.t()}
           | {:excluded, String.t()}
 
-  @env ~w(action_proposals adhoc_exports agent_runs alert_incidents alert_rules alert_settings backup_plans
+  @env ~w(action_proposals ad_campaign_maps ad_spend_runs ad_spend_settings ad_spend_sources adhoc_exports agent_runs alert_incidents alert_rules alert_settings backup_plans
     integration_env_overrides integrations ai_alias_env_mappings ai_batches ai_budgets ai_conversations
     ai_direct_models ai_eval_runs ai_files ai_guardrails ai_jobs ai_online_evals ai_preset_labels
     ai_prompt_labels ai_provider_disables ai_providers ai_rate_limits ai_routing_rules ai_virtual_key_settings
-    api_keys approval_requests audit_entries behavior_space_models behavior_space_states cohort_materializations
+    api_keys approval_requests audience_lists audit_entries broadcast_runs channel_connections in_app_messages journey_enrollments journeys message_deliveries suppressions user_subscriptions user_unsubscribes behavior_space_models behavior_space_states cohort_materializations
     cohort_size_history computed_values config_values connector_env_configs cookieless_salts crash_alert_rules
     dashboard_view_opens data_subject_requests deploy_requests dsr_tasks env_data_keys experiments
     export_destinations export_runs feedback feedback_clusters findings flag_env_states flag_revisions
     flag_rollout_plans flag_scheduled_changes flag_target_sets flag_target_uploads git_remotes
-    issue_fingerprints issues layers pii_findings policies release_deploys report_runs reports
+    issue_fingerprints issues layers pii_findings policies referral_codes referral_conversions referral_programs
+    release_deploys report_runs reports
     retention_policies revenue_customers revenue_settings revenue_sources script_deployments script_schedules
-    secret_values shard_state share_links sql_query_history subject_suppressions survey_states user_kv_entries
-    webhook_endpoints webhook_incoming webhook_incoming_deliveries)
+    secret_values shard_state share_links sql_query_history subject_suppressions survey_states tracked_links
+    ui_bindings ui_env_versions ui_preview_links user_kv_entries webhook_endpoints webhook_incoming
+    webhook_incoming_deliveries sync_destinations audience_syncs audience_sync_members)
   @project ~w(ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
-    flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights metrics
+    flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
-    surveys event_permissions)
+    subscription_topics surveys ui_items event_permissions)
   @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants)
 
   @special %{
@@ -61,13 +63,19 @@ defmodule Ket.Backups.Tables do
     "git_refs" => {:via, "repo_id", "git_repos", "id"},
     "integration_runs" => {:via, "integration_id", "integrations", "id"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
+    "journey_node_counts" => {:via, "journey_id", "journeys", "id"},
+    "journey_versions" => {:via, "journey_id", "journeys", "id"},
+    "message_template_versions" => {:via, "template_id", "message_templates", "id"},
     "policy_models" => {:via, "policy_id", "policies", "id"},
     "revenue_subscriptions" => {:via, "source_id", "revenue_sources", "id"},
     "script_hooks" => {:via, "script_version_id", "script_versions", "id"},
+    "ui_versions" => {:via, "item_id", "ui_items", "id"},
     "webhook_deliveries" => {:via, "endpoint_id", "webhook_endpoints", "id"},
     "instance_settings" => :instance,
     "ai_catalog_entries" => :instance,
     "oauth_clients" => :instance,
+    # UI Kit packages an instance admin vendored (19 §5); their tarballs are objects
+    "ui_vendor_packages" => :instance,
     # only available/scheduled/retryable jobs (13 §3.2, `filter/1`)
     "oban_jobs" => :instance,
     "ai_file_parse_cache" => {:excluded, "a cache, rebuilt on use"},

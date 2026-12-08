@@ -31,6 +31,7 @@ defmodule Ket.AlertRules do
   """
   use Boundary,
     deps: [
+      Ket.AdSpend,
       Ket.Alerts,
       Ket.Analytics,
       Ket.Backups,

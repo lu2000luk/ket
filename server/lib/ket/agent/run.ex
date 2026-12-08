@@ -19,7 +19,7 @@ defmodule Ket.Agent.Run do
 
   require Logger
 
-  alias Ket.Agent.{AgentRun, Store, Tools}
+  alias Ket.Agent.{AgentRun, Store, Tools, Workspace}
   alias Ket.AI.{AgentCall, AgentModels}
   alias Ket.Error
 
@@ -46,7 +46,7 @@ defmodule Ket.Agent.Run do
   def init({run, opts}) do
     {messages, results} = Store.history(run.id)
     actor = Keyword.fetch!(opts, :actor)
-    {tools, index} = Tools.definitions(run.mode, actor)
+    {tools, index} = Tools.definitions(run.mode, actor, ui_kit: ui_kit_run?(run.id))
     env = Ket.Tenancy.get_environment(run.env_id)
 
     state = %{
@@ -234,7 +234,9 @@ defmodule Ket.Agent.Run do
     body =
       Map.reject(
         %{
-          "messages" => [%{"role" => "system", "content" => system(state)} | state.messages],
+          "messages" => [
+            %{"role" => "system", "content" => system(state)} | recent_images(state.messages)
+          ],
           "tools" => state.tools,
           "max_tokens" => @max_tokens,
           "reasoning_effort" => effort
@@ -408,8 +410,38 @@ defmodule Ket.Agent.Run do
       {:workspace, change} ->
         p = workspace_card(id, name, change)
         {st, evs ++ [{"proposal.created", %{"proposal" => p, "turn" => n}}], pend ++ [p], ask}
+
+      {:client, %{"tool" => tool, "input" => input}} ->
+        p = client_card(id, tool, input)
+        {st, evs ++ [{"proposal.created", %{"proposal" => p, "turn" => n}}], pend ++ [p], ask}
     end
   end
+
+  # 19 §12: a run started from the UI Kit editor (its first message carries a ui_kit workspace) gets the editor's
+  # dashboard-side tools; the tool list stays fixed for the run (prompt caching)
+  defp ui_kit_run?(run_id) do
+    case Store.events(run_id, 0, 1) do
+      [%{type: "msg.user", payload: %{"workspace" => %{"kind" => "ui_kit"}}} | _] -> true
+      _ -> false
+    end
+  end
+
+  # 19 §12: a dashboard-side tool call (ui_preview_snapshot, ui_a11y_check): a card the open editor answers with
+  # the tool's output (agent.proposals_decide approve + output); like a workspace card it has no action_proposals row
+  defp client_card(id, tool, input),
+    do: %{
+      "proposal_id" => "wsc_" <> Base.encode16(:crypto.strong_rand_bytes(10), case: :lower),
+      "kind" => "client",
+      "op" => tool,
+      "input" => input,
+      "risk" => "read",
+      "policy" => "card",
+      "dry_run" => nil,
+      "undo" => "none",
+      "call_id" => id,
+      "tool" => tool,
+      "status" => "pending"
+    }
 
   # 15 §8.2: a workspace_propose card; no action_proposals row (nothing runs on the server when it is accepted), so
   # its id is the run's own and only this run decides it
@@ -443,7 +475,7 @@ defmodule Ket.Agent.Run do
 
     payload =
       r
-      |> Map.take(~w(ok content summary ms result_ref stored code evidence blocks))
+      |> Map.take(~w(ok content summary ms result_ref stored code evidence blocks image))
       |> Map.merge(%{"call_id" => id, "turn" => n})
 
     # 07 §5.11: a renderer's result and ui_render draw blocks under the tool card
@@ -452,7 +484,11 @@ defmodule Ket.Agent.Run do
           do: {"ui.block", %{"block" => b, "call_id" => id, "turn" => n}}
 
     {%{state | results: results, evidence: evidence}, [{"tool.result", payload} | blocks],
-     %{"role" => "tool", "tool_call_id" => id, "content" => r["content"]}}
+     %{
+       "role" => "tool",
+       "tool_call_id" => id,
+       "content" => Store.tool_content(r["content"], r["image"])
+     }}
   end
 
   # the answers to a waiting run's pending calls: `payload` (a member message) or `:cancelled`
@@ -476,7 +512,7 @@ defmodule Ket.Agent.Run do
     cancelled = payload == :cancelled
 
     open
-    |> Enum.reject(&(&1["kind"] == "workspace"))
+    |> Enum.reject(&(&1["kind"] in ["workspace", "client"]))
     |> Enum.map(& &1["proposal_id"])
     |> Enum.filter(&is_binary/1)
     |> Tools.withdraw(if cancelled, do: "run cancelled", else: "answered by a message")
@@ -536,7 +572,7 @@ defmodule Ket.Agent.Run do
            open || {:error, Error.new(:not_found, "no pending change #{inspect(id)} here")},
          :ok <- typed(call, decision, opts[:confirm], state.env),
          {:ok, _} <- record(call, opts.member, state.run.org_id, decision, opts[:note]) do
-      {r, undo, status} = outcome(state, call, decision, opts[:note])
+      {r, undo, status} = outcome(state, call, decision, opts)
       {state, ev, msg} = result(state, call["call_id"], pending["turn"], r)
       calls = Enum.map(calls, &mark(&1, id, status))
 
@@ -559,13 +595,15 @@ defmodule Ket.Agent.Run do
     end
   end
 
-  defp record(%{"kind" => "workspace"}, _member, _org_id, _decision, _note), do: {:ok, nil}
+  defp record(%{"kind" => k}, _member, _org_id, _decision, _note)
+       when k in ["workspace", "client"],
+       do: {:ok, nil}
 
   defp record(call, member, org_id, decision, note),
     do: Tools.decide(member, org_id, call["proposal_id"], decision, note)
 
   # an accepted workspace change is the dashboard's to apply: the run only learns the answer
-  defp outcome(_state, %{"kind" => "workspace", "input" => input}, :approve, _note) do
+  defp outcome(_state, %{"kind" => "workspace", "input" => input}, :approve, _opts) do
     where = if Map.has_key?(input, "state"), do: "builder", else: "editor"
 
     {%{
@@ -576,12 +614,38 @@ defmodule Ket.Agent.Run do
      }, nil, "applied"}
   end
 
-  defp outcome(state, call, :approve, _note) do
+  # the editor ran a dashboard-side tool: its output is the call's result (a screenshot goes to the model as an image)
+  defp outcome(_state, %{"kind" => "client"} = call, :approve, opts) do
+    out = opts[:output] || %{}
+    text = out |> Map.get(:text, out["text"]) |> to_string() |> String.slice(0, 32_000)
+    text = if text == "", do: "done (no output)", else: text
+    image = Workspace.image(Map.get(out, :image, out["image"]))
+    # models do not see tool-call ids, yet workspace_propose.screenshots names snapshots by them
+    text = if image, do: "screenshot #{call["call_id"]}: " <> text, else: text
+
+    r = %{"ok" => true, "content" => text, "summary" => "done", "ms" => 0}
+    {if(image, do: Map.put(r, "image", image), else: r), nil, "applied"}
+  end
+
+  defp outcome(_state, %{"kind" => "client"}, :reject, opts) do
+    note = opts[:note]
+    reason = if note in [nil, ""], do: "", else: ": " <> String.slice(note, 0, 500)
+
+    {%{
+       "ok" => false,
+       "content" => "the editor could not run this tool" <> reason,
+       "summary" => "not run",
+       "code" => "client_unavailable",
+       "ms" => 0
+     }, nil, "rejected"}
+  end
+
+  defp outcome(state, call, :approve, _opts) do
     {r, undo} = Tools.apply_call(ctx(state, call["call_id"]), call)
     {r, undo, if(r["ok"], do: "applied", else: "failed")}
   end
 
-  defp outcome(_state, _call, :reject, note), do: {rejected(note), nil, "rejected"}
+  defp outcome(_state, _call, :reject, opts), do: {rejected(opts[:note]), nil, "rejected"}
 
   defp mark(%{"proposal_id" => id} = call, id, status), do: Map.put(call, "status", status)
   defp mark(call, _id, _status), do: call
@@ -691,6 +755,32 @@ defmodule Ket.Agent.Run do
 
     %{state | run: run}
   end
+
+  @keep_images 4
+
+  @doc false
+  # 19 §12: only the latest few tool screenshots travel with each request (size limits, cost); older ones become text
+  def recent_images(messages) do
+    {msgs, _} =
+      messages
+      |> Enum.reverse()
+      |> Enum.map_reduce(0, fn
+        %{"role" => "tool", "content" => [_ | _] = parts} = m, n ->
+          {parts, n} = Enum.map_reduce(parts, n, &drop_image/2)
+          {%{m | "content" => parts}, n}
+
+        m, n ->
+          {m, n}
+      end)
+
+    Enum.reverse(msgs)
+  end
+
+  defp drop_image(%{"type" => "image_url"}, n) when n >= @keep_images,
+    do: {%{"type" => "text", "text" => "[screenshot omitted]"}, n}
+
+  defp drop_image(%{"type" => "image_url"} = part, n), do: {part, n + 1}
+  defp drop_image(part, n), do: {part, n}
 
   defp append(state, msgs), do: %{state | messages: state.messages ++ msgs}
 

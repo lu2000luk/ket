@@ -96,6 +96,7 @@ defmodule Ket.Scripts do
       Jobs.Scheduler,
       Jobs.SyncRemote,
       Jobs.WebhookReceive,
+      JourneyNode,
       Manifest,
       Observe,
       Observe.Read,

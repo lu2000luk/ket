@@ -8,11 +8,12 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys"]}` → `{"version", "flags": {key: result}, "surveys"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "offers", "messages", "inbox", "ui"], "ui_preview"?, "ui_platform"?: "web" \| "android"}` → `{"version", "flags": {key: result}, "surveys"?, "offers"?, "messages"?, "inbox"?, "ui"?, "ui_look"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
-  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap) | → `{"consent_region", "consent_mode", "gpc", "banner"}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
+  | `POST /f/v1/ui/props` | pk (+ token) or sk | `{"slot", "context"?, "ui_preview"?}` → `{"props", "source": "script" \| "static", "reason"?}` (19 §8, `Ket.UiKit.Props`: the `ui.props:<item path>` hook of the UI bound to the slot, fail-open) |
+  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap; `?include=ui&anonymous_id=&app_id=&locale=&ui_preview=&ui_platform=`) | → `{"consent_region", "consent_mode", "gpc", "banner", "ui"?}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
 
   `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
   `"variant": null`, `flags.clear_user_override`) run as the key, audited like any API call.
@@ -25,7 +26,17 @@ defmodule KetWeb.Edge.Flags do
   without a valid token for `context.user.appId`); the edge adds `request.ip`, `request.userAgent` and
   `geo.country` (`Ket.Ingest.Region`). `include: ["surveys"]` adds `surveys`, the surveys the user may see now
   (06 §3.5, `Ket.Feedback.Surveys.for_request/3`: at most one; serving it records `$survey_last_shown` after the
-  response); `include` of messages and offers is not served yet.
+  response). `include: ["offers"]` adds `offers`, the user's active offer grants (05 §11.7,
+  `Ket.Growth.Offers.for_request/3`: a pk, or an sk with `client_only`, sees client-visible offers only; an
+  unverified pk caller claiming an `appId` gets `[]`). `include: ["messages"]` adds `messages`, the in-app messages
+  eligible now, and `"inbox"` adds `inbox`, the user's inbox (05 §11.6, `Ket.Messaging.InApp.for_request/3`, SDK
+  form `InApp.wire/4`; `[]` for a claimed `appId` without a valid user token); nothing is recorded (impressions
+  come as `$message_shown` events). `include: ["ui"]` adds `ui`, the descriptors of
+  the env's custom UIs (19 §7.1, `Ket.UiKit.Delivery.descriptors/2`: variants resolved for the user, whose flag
+  exposures are recorded with source `ui`; a live `ui_preview` token's version replaces its slot; `ui_platform`
+  `android`, sent by the Android SDK's webview host (19 §7.7), keeps only items whose `platforms` include it), and `ui_look`
+  (the env's widget look inputs); served surveys carry their `ui` (template and kit descriptors) whenever a UI is
+  bound for them.
 
   Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
   `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
@@ -43,8 +54,12 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Feedback.Surveys
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
+  alias Ket.Growth.Offers
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
+  alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
+  alias Ket.UiKit.Delivery
+  alias Ket.UiKit.Props, as: UiProps
   alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
@@ -52,6 +67,8 @@ defmodule KetWeb.Edge.Flags do
   @max_items 1000
   @dedupe_ms 3_600_000
   @modes ~w(auto all none)
+  # 19 §7.7: the clients a custom UI can render on
+  @ui_platforms ~w(web android)
 
   @doc "Serves a `/f/v1/…` request."
   def call(%{path_info: ["f", "v1" | path]} = conn) do
@@ -89,6 +106,7 @@ defmodule KetWeb.Edge.Flags do
 
   defp route("POST", ["evaluate"], conn, a), do: admit(conn, a, :flags, &evaluate/2)
   defp route("GET", ["bootstrap"], conn, a), do: admit(conn, a, :flags, &bootstrap/2)
+  defp route("POST", ["ui", "props"], conn, a), do: admit(conn, a, :flags, &ui_props/2)
 
   defp route(_, path, conn, %{kind: :pk}) when path in [["rules"], ["overrides"]],
     do: Problem.send(conn, Error.new(:forbidden, "this endpoint needs a secret key"))
@@ -157,9 +175,135 @@ defmodule KetWeb.Edge.Flags do
     # the widget studio's look styles the banner too (06 §3.6); nil keeps the banner's own defaults
     look = Ket.Feedback.banner_look(a.env_id)
     body = %{body | banner: Map.put(body.banner, :look, look)}
+    q = conn.query_params
 
-    {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body), &noop/0}
+    {body, exposed, ctx} =
+      if "ui" in String.split(q["include"] || "", ","),
+        do: boot_ui(conn, a, body, q),
+        else: {body, [], nil}
+
+    {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body),
+     fn -> record(conn, a, ctx, exposed, "ui") end}
   end
+
+  # 19 §7.1: `?include=ui` (with the user as `anonymous_id` / `app_id` and `locale`, `ui_preview`) adds the UI
+  # descriptors; a user's variants need the user
+  defp boot_ui(conn, a, body, q) do
+    user =
+      %{"anonymousId" => str(q["anonymous_id"]), "appId" => str(q["app_id"])}
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    ctx = %{"user" => user, "locale" => str(q["locale"])}
+    {ui, exposed} = ui(conn, a, ctx, Map.put(q, "ui_platform", platform(q["ui_platform"])))
+    {Map.put(body, :ui, ui), exposed, ctx}
+  end
+
+  # --- custom UIs (19 §7.1): descriptors of the bound slots, variants resolved for the user ---
+
+  defp ui(conn, a, ctx, q) do
+    results = ui_variants(conn, a, ctx)
+    variant = fn key -> results[key] && results[key].variant end
+
+    ui =
+      Delivery.descriptors(a.env_id,
+        variant: variant,
+        locale: locale(conn, ctx),
+        preview: str(q["ui_preview"]),
+        platform: q["ui_platform"]
+      )
+
+    {ui, for({_, r} <- results, r.variant != nil, do: r)}
+  end
+
+  defp ui_variants(conn, a, ctx) do
+    case Delivery.variant_flags(a.env_id) do
+      [] ->
+        %{}
+
+      keys ->
+        # the binding names the flag: it is read on the server, visible to clients or not
+        case Snapshot.evaluate_all(a.env_id, ctx,
+               client_only: false,
+               trusted: a.kind == :sk,
+               user_token: a.user_token,
+               keys: keys,
+               request: facts(conn)
+             ) do
+          {:ok, _v, results} -> results
+          _ -> %{}
+        end
+    end
+  end
+
+  # an unknown bootstrap value is the web, like an absent one
+  defp platform(p) when p in @ui_platforms, do: p
+  defp platform(_), do: nil
+
+  defp locale(conn, ctx) do
+    with nil <- str(ctx["locale"]),
+         nil <- str(get_in(ctx, ["user", "props", "$locale"])),
+         [h | _] <- get_req_header(conn, "accept-language") do
+      h |> String.split([",", ";"]) |> hd() |> String.trim() |> str()
+    else
+      l when is_binary(l) -> String.slice(l, 0, 35)
+      _ -> nil
+    end
+  end
+
+  # 19 §8: the script-driven props of the UI bound to `slot`, for the request's user only (fail-open)
+  defp ui_props(conn, a) do
+    with {:ok, body, conn} <- body(conn),
+         {:ok, b} <- decode(body),
+         {:ok, ctx} <- context(b),
+         {:slot, slot} when is_binary(slot) and slot != "" and byte_size(slot) <= 200 <-
+           {:slot, b["slot"]},
+         {:ui_preview, pv} when is_nil(pv) or is_binary(pv) <- {:ui_preview, b["ui_preview"]},
+         {:ok, out} <-
+           UiProps.for_slot(a.env_id, slot, ctx,
+             trusted: a.kind == :sk,
+             user_token: a.user_token,
+             request: facts(conn),
+             locale: locale(conn, ctx),
+             preview: pv,
+             request_id: KetWeb.RequestId.id(conn)
+           ) do
+      body = Map.take(out, ["props", "source", "reason"])
+      {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body), &noop/0}
+    else
+      {:error, %Error{} = e} ->
+        {Problem.send(conn, e), &noop/0}
+
+      {:slot, _} ->
+        {Problem.send(conn, invalid("slot must be a slot name")), &noop/0}
+
+      {:ui_preview, _} ->
+        {Problem.send(conn, invalid("ui_preview must be a uip_ token")), &noop/0}
+
+      %Plug.Conn{} = sent ->
+        {sent, &noop/0}
+    end
+  end
+
+  defp with_ui(surveys, nil, _env_id, _locale), do: Enum.map(surveys, &Map.delete(&1, "ui_items"))
+
+  defp with_ui(surveys, ui, env_id, locale) do
+    for s <- surveys do
+      {items, s} = Map.pop(s, "ui_items")
+
+      case Delivery.survey_ui(ui, s["id"], items, env_id, locale) do
+        nil -> s
+        su -> Map.put(s, "ui", su)
+      end
+    end
+  end
+
+  defp put_some(body, _k, nil), do: body
+  defp put_some(body, k, v), do: Map.put(body, k, v)
+
+  defp put_ui(body, false, _ui, _a), do: body
+
+  defp put_ui(body, true, ui, a),
+    do: Map.merge(body, %{ui: ui || %{}, ui_look: Ket.Feedback.banner_look(a.env_id)})
 
   # --- evaluate ---
 
@@ -169,8 +313,26 @@ defmodule KetWeb.Edge.Flags do
          {:ok, version, results} <- run(conn, a, req.context, req.keys, req.client_only) do
       flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
       {surveys, shown} = surveys(conn, a, req)
-      body = %{version: version, flags: flags}
-      conn = json(conn, 200, if(surveys, do: Map.put(body, :surveys, surveys), else: body))
+
+      {ui, ui_exposed} =
+        if "ui" in req.include or (surveys != nil and surveys != []),
+          do:
+            ui(conn, a, req.context, %{
+              "ui_preview" => req.ui_preview,
+              "ui_platform" => req.ui_platform
+            }),
+          else: {nil, []}
+
+      body =
+        %{version: version, flags: flags}
+        |> put_some(
+          :surveys,
+          surveys && with_ui(surveys, ui, a.env_id, locale(conn, req.context))
+        )
+        |> put_ui("ui" in req.include, ui, a)
+        |> Map.merge(messages(conn, a, req))
+
+      conn = json(conn, 200, offers(a, req, body))
 
       exposed =
         case {req.mode, req.keys} do
@@ -183,6 +345,7 @@ defmodule KetWeb.Edge.Flags do
        fn ->
          shown.()
          record(conn, a, req.context, exposed, "remote")
+         record(conn, a, req.context, ui_exposed, "ui")
        end}
     else
       {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
@@ -241,6 +404,40 @@ defmodule KetWeb.Edge.Flags do
       else: {nil, &noop/0}
   end
 
+  # 05 §11.7: `include: ["offers"]` adds the user's active grants (client-visible ones for a pk)
+  defp offers(a, %{include: include, context: ctx, client_only: co}, body) do
+    if "offers" in include,
+      do:
+        Map.put(
+          body,
+          :offers,
+          Offers.for_request(a.env_id, ctx,
+            trusted: a.kind == :sk,
+            user_token: a.user_token,
+            client_only: a.kind == :pk or co
+          )
+        ),
+      else: body
+  end
+
+  # 05 §11.6: `include: ["messages", "inbox"]`; only the asked keys are added
+  defp messages(conn, a, %{include: include, context: ctx}) do
+    case Enum.filter(include, &(&1 in ["messages", "inbox"])) do
+      [] ->
+        %{}
+
+      asked ->
+        a.env_id
+        |> InApp.for_request(ctx,
+          include: asked,
+          trusted: a.kind == :sk,
+          user_token: a.user_token,
+          request: facts(conn)
+        )
+        |> Map.reject(&is_nil(elem(&1, 1)))
+    end
+  end
+
   defp evaluate_body(body) do
     with {:ok, b} <- decode(body),
          {:ok, ctx} <- context(b),
@@ -248,13 +445,26 @@ defmodule KetWeb.Edge.Flags do
          {:mode, mode} when mode in @modes <- {:mode, b["exposures"] || "auto"},
          {:client_only, co} when is_boolean(co) <-
            {:client_only, Map.get(b, "client_only", false)},
-         {:include, inc} when is_list(inc) <- {:include, Map.get(b, "include", [])} do
-      {:ok, %{context: ctx, keys: keys, mode: mode, client_only: co, include: inc}}
+         {:include, inc} when is_list(inc) <- {:include, Map.get(b, "include", [])},
+         {:ui_preview, pv} when is_nil(pv) or is_binary(pv) <- {:ui_preview, b["ui_preview"]},
+         {:ui_platform, pl} when pl in [nil | @ui_platforms] <- {:ui_platform, b["ui_platform"]} do
+      {:ok,
+       %{
+         context: ctx,
+         keys: keys,
+         mode: mode,
+         client_only: co,
+         include: inc,
+         ui_preview: pv,
+         ui_platform: pl
+       }}
     else
       {:error, _} = error -> error
       {:mode, _} -> {:error, invalid(~s(exposures must be "auto", "all" or "none"))}
       {:client_only, _} -> {:error, invalid("client_only must be a boolean")}
       {:include, _} -> {:error, invalid("include must be a list")}
+      {:ui_preview, _} -> {:error, invalid("ui_preview must be a uip_ token")}
+      {:ui_platform, _} -> {:error, invalid(~s(ui_platform must be "web" or "android"))}
     end
   end
 

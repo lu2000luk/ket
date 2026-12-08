@@ -31,12 +31,35 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
 # ingest's event hooks (03 §6.3): the scripts context, by config (it depends on ingest); stored-history counter
 # bootstrap from ClickHouse
-config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks
+config :ket, Ket.Ingest.FanOut,
+  event_hooks: Ket.Scripts.EventHooks,
+  observers: [Ket.Messaging.InApp],
+  journeys: Ket.Messaging.Journeys.Triggers
+
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
-# a custom AI provider's conversion script must register both directions (04 §4.4)
-config :ket, Ket.Scripts.Deployments, deploy_checks: [Ket.AI.Adapter.Custom]
+
+# a custom AI provider's conversion script must register both directions (04 §4.4); one script per custom
+# journey node slug in an env (05 §11.1.1)
+config :ket, Ket.Scripts.Deployments,
+  deploy_checks: [
+    Ket.AI.Adapter.Custom,
+    Ket.Messaging.ScriptProviders,
+    Ket.Messaging.Journeys.CustomNodes
+  ]
+
+# a push that moves an env's deployed commit validates the repo templates it changes (05 §11.5.1); every branch push
+# validates the UI Kit items it holds, UI changes to protected envs wait for a deploy request and the env's UI
+# versions follow its deployed commit (19 §4.2); pushes compile new UI items before the ref update (19 §6)
+config :ket, Ket.Scripts.GitDeploy,
+  tree_checks: [Ket.Messaging.Templates.RepoSource, Ket.UiKit.Source],
+  deploy_gates: [Ket.UiKit.Source],
+  deploy_hooks: [Ket.UiKit.Source],
+  prebuilds: [Ket.UiKit.Source]
 
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)
 config :ket, Ket.Flags.Store, branch_routing: Ket.Scripts.BranchRouting
+
+# messaging email (05 §11.4): Swoosh adapters post through Ket.Egress (SSRF guard); no local mailbox process
+config :swoosh, api_client: Ket.Messaging.Email.ApiClient, local: false
 
 import_config "#{config_env()}.exs"

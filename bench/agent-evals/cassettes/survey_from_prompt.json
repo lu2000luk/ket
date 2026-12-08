@@ -1,0 +1,156 @@
+{
+  "description": "Recorded model answers of eval case ui_kit/survey_from_prompt (19 §12, #379): the UI Kit editor run's turns.",
+  "source": "handwritten, 2026-12-08",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "ops_call",
+                    "arguments": "{\"name\": \"ui_kit.compile\", \"input\": {\"project_id\": \"prj_eval\", \"item\": \"ui/survey/short-nps\", \"ref\": \"main\", \"files\": [{\"path\": \"index.tsx\", \"content\": \"import type { SurveyUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Survey({ survey, step, answers, strings, actions }: SurveyUiProps) {\\n  const q = survey.questions[step];\\n  const last = step === survey.questions.length - 1;\\n  return (\\n    <form\\n      aria-labelledby=\\\"ket-q\\\"\\n      className=\\\"fixed right-4 bottom-4 w-80 rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\"\\n      onSubmit={(e) => {\\n        e.preventDefault();\\n        last ? actions.submit() : actions.next();\\n      }}\\n    >\\n      <p id=\\\"ket-q\\\" className=\\\"text-sm font-semibold\\\">{q.title}</p>\\n      <div role=\\\"radiogroup\\\" aria-labelledby=\\\"ket-q\\\" className=\\\"mt-3 grid grid-cols-11 gap-1\\\">\\n        {Array.from({ length: 11 }, (_, n) => (\\n          <button key={n} type=\\\"button\\\" role=\\\"radio\\\" aria-checked={answers[q.id] === n} aria-label={String(n)} className=\\\"min-h-6 rounded-md text-xs ring-1 ring-current/20 aria-checked:bg-[--ket-accent] aria-checked:text-[--ket-on-accent]\\\" onClick={() => actions.answer(q.id, n)}>{n}</button>\\n        ))}\\n      </div>\\n      <div className=\\\"mt-4 flex justify-between gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 px-3 text-sm\\\" onClick={() => actions.dismiss()}>{strings.close}</button>\\n        <button type=\\\"submit\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\">{last ? strings.submit : strings.next}</button>\\n      </div>\\n    </form>\\n  );\\n}\\n\"}, {\"path\": \"strings/en.json\", \"content\": \"{\\n  \\\"close\\\": \\\"Not now\\\",\\n  \\\"next\\\": \\\"Next\\\",\\n  \\\"submit\\\": \\\"Send\\\"\\n}\\n\"}]}}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4400,
+          "completion_tokens": 300,
+          "total_tokens": 4700
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "It compiles. Looking at it in light and dark, phone and desktop, and running the accessibility checks.",
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_preview_snapshot",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { SurveyUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Survey({ survey, step, answers, strings, actions }: SurveyUiProps) {\\n  const q = survey.questions[step];\\n  const last = step === survey.questions.length - 1;\\n  return (\\n    <form\\n      aria-labelledby=\\\"ket-q\\\"\\n      className=\\\"fixed right-4 bottom-4 w-80 rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\"\\n      onSubmit={(e) => {\\n        e.preventDefault();\\n        last ? actions.submit() : actions.next();\\n      }}\\n    >\\n      <p id=\\\"ket-q\\\" className=\\\"text-sm font-semibold\\\">{q.title}</p>\\n      <div role=\\\"radiogroup\\\" aria-labelledby=\\\"ket-q\\\" className=\\\"mt-3 grid grid-cols-11 gap-1\\\">\\n        {Array.from({ length: 11 }, (_, n) => (\\n          <button key={n} type=\\\"button\\\" role=\\\"radio\\\" aria-checked={answers[q.id] === n} aria-label={String(n)} className=\\\"min-h-6 rounded-md text-xs ring-1 ring-current/20 aria-checked:bg-[--ket-accent] aria-checked:text-[--ket-on-accent]\\\" onClick={() => actions.answer(q.id, n)}>{n}</button>\\n        ))}\\n      </div>\\n      <div className=\\\"mt-4 flex justify-between gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 px-3 text-sm\\\" onClick={() => actions.dismiss()}>{strings.close}</button>\\n        <button type=\\\"submit\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\">{last ? strings.submit : strings.next}</button>\\n      </div>\\n    </form>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"close\\\": \\\"Not now\\\",\\n  \\\"next\\\": \\\"Next\\\",\\n  \\\"submit\\\": \\\"Send\\\"\\n}\\n\"}, \"device\": \"phone\", \"scheme\": \"light\", \"fixture\": \"first\"}"
+                  }
+                },
+                {
+                  "id": "call_3",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_preview_snapshot",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { SurveyUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Survey({ survey, step, answers, strings, actions }: SurveyUiProps) {\\n  const q = survey.questions[step];\\n  const last = step === survey.questions.length - 1;\\n  return (\\n    <form\\n      aria-labelledby=\\\"ket-q\\\"\\n      className=\\\"fixed right-4 bottom-4 w-80 rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\"\\n      onSubmit={(e) => {\\n        e.preventDefault();\\n        last ? actions.submit() : actions.next();\\n      }}\\n    >\\n      <p id=\\\"ket-q\\\" className=\\\"text-sm font-semibold\\\">{q.title}</p>\\n      <div role=\\\"radiogroup\\\" aria-labelledby=\\\"ket-q\\\" className=\\\"mt-3 grid grid-cols-11 gap-1\\\">\\n        {Array.from({ length: 11 }, (_, n) => (\\n          <button key={n} type=\\\"button\\\" role=\\\"radio\\\" aria-checked={answers[q.id] === n} aria-label={String(n)} className=\\\"min-h-6 rounded-md text-xs ring-1 ring-current/20 aria-checked:bg-[--ket-accent] aria-checked:text-[--ket-on-accent]\\\" onClick={() => actions.answer(q.id, n)}>{n}</button>\\n        ))}\\n      </div>\\n      <div className=\\\"mt-4 flex justify-between gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 px-3 text-sm\\\" onClick={() => actions.dismiss()}>{strings.close}</button>\\n        <button type=\\\"submit\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\">{last ? strings.submit : strings.next}</button>\\n      </div>\\n    </form>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"close\\\": \\\"Not now\\\",\\n  \\\"next\\\": \\\"Next\\\",\\n  \\\"submit\\\": \\\"Send\\\"\\n}\\n\"}, \"device\": \"desktop\", \"scheme\": \"dark\", \"fixture\": \"first\"}"
+                  }
+                },
+                {
+                  "id": "call_4",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_a11y_check",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { SurveyUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Survey({ survey, step, answers, strings, actions }: SurveyUiProps) {\\n  const q = survey.questions[step];\\n  const last = step === survey.questions.length - 1;\\n  return (\\n    <form\\n      aria-labelledby=\\\"ket-q\\\"\\n      className=\\\"fixed right-4 bottom-4 w-80 rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\"\\n      onSubmit={(e) => {\\n        e.preventDefault();\\n        last ? actions.submit() : actions.next();\\n      }}\\n    >\\n      <p id=\\\"ket-q\\\" className=\\\"text-sm font-semibold\\\">{q.title}</p>\\n      <div role=\\\"radiogroup\\\" aria-labelledby=\\\"ket-q\\\" className=\\\"mt-3 grid grid-cols-11 gap-1\\\">\\n        {Array.from({ length: 11 }, (_, n) => (\\n          <button key={n} type=\\\"button\\\" role=\\\"radio\\\" aria-checked={answers[q.id] === n} aria-label={String(n)} className=\\\"min-h-6 rounded-md text-xs ring-1 ring-current/20 aria-checked:bg-[--ket-accent] aria-checked:text-[--ket-on-accent]\\\" onClick={() => actions.answer(q.id, n)}>{n}</button>\\n        ))}\\n      </div>\\n      <div className=\\\"mt-4 flex justify-between gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 px-3 text-sm\\\" onClick={() => actions.dismiss()}>{strings.close}</button>\\n        <button type=\\\"submit\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\">{last ? strings.submit : strings.next}</button>\\n      </div>\\n    </form>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"close\\\": \\\"Not now\\\",\\n  \\\"next\\\": \\\"Next\\\",\\n  \\\"submit\\\": \\\"Send\\\"\\n}\\n\"}, \"scheme\": \"light\"}"
+                  }
+                },
+                {
+                  "id": "call_5",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_a11y_check",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { SurveyUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Survey({ survey, step, answers, strings, actions }: SurveyUiProps) {\\n  const q = survey.questions[step];\\n  const last = step === survey.questions.length - 1;\\n  return (\\n    <form\\n      aria-labelledby=\\\"ket-q\\\"\\n      className=\\\"fixed right-4 bottom-4 w-80 rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\"\\n      onSubmit={(e) => {\\n        e.preventDefault();\\n        last ? actions.submit() : actions.next();\\n      }}\\n    >\\n      <p id=\\\"ket-q\\\" className=\\\"text-sm font-semibold\\\">{q.title}</p>\\n      <div role=\\\"radiogroup\\\" aria-labelledby=\\\"ket-q\\\" className=\\\"mt-3 grid grid-cols-11 gap-1\\\">\\n        {Array.from({ length: 11 }, (_, n) => (\\n          <button key={n} type=\\\"button\\\" role=\\\"radio\\\" aria-checked={answers[q.id] === n} aria-label={String(n)} className=\\\"min-h-6 rounded-md text-xs ring-1 ring-current/20 aria-checked:bg-[--ket-accent] aria-checked:text-[--ket-on-accent]\\\" onClick={() => actions.answer(q.id, n)}>{n}</button>\\n        ))}\\n      </div>\\n      <div className=\\\"mt-4 flex justify-between gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 px-3 text-sm\\\" onClick={() => actions.dismiss()}>{strings.close}</button>\\n        <button type=\\\"submit\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\">{last ? strings.submit : strings.next}</button>\\n      </div>\\n    </form>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"close\\\": \\\"Not now\\\",\\n  \\\"next\\\": \\\"Next\\\",\\n  \\\"submit\\\": \\\"Send\\\"\\n}\\n\"}, \"scheme\": \"dark\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 4800,
+          "completion_tokens": 300,
+          "total_tokens": 5100
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_6",
+                  "type": "function",
+                  "function": {
+                    "name": "workspace_propose",
+                    "arguments": "{\"files\": {\"index.tsx\": \"import type { SurveyUiProps } from \\\"@ket/ui-kit\\\";\\n\\nexport default function Survey({ survey, step, answers, strings, actions }: SurveyUiProps) {\\n  const q = survey.questions[step];\\n  const last = step === survey.questions.length - 1;\\n  return (\\n    <form\\n      aria-labelledby=\\\"ket-q\\\"\\n      className=\\\"fixed right-4 bottom-4 w-80 rounded-2xl bg-[--ket-bg] p-5 text-[--ket-fg] ring-1 ring-black/10\\\"\\n      onSubmit={(e) => {\\n        e.preventDefault();\\n        last ? actions.submit() : actions.next();\\n      }}\\n    >\\n      <p id=\\\"ket-q\\\" className=\\\"text-sm font-semibold\\\">{q.title}</p>\\n      <div role=\\\"radiogroup\\\" aria-labelledby=\\\"ket-q\\\" className=\\\"mt-3 grid grid-cols-11 gap-1\\\">\\n        {Array.from({ length: 11 }, (_, n) => (\\n          <button key={n} type=\\\"button\\\" role=\\\"radio\\\" aria-checked={answers[q.id] === n} aria-label={String(n)} className=\\\"min-h-6 rounded-md text-xs ring-1 ring-current/20 aria-checked:bg-[--ket-accent] aria-checked:text-[--ket-on-accent]\\\" onClick={() => actions.answer(q.id, n)}>{n}</button>\\n        ))}\\n      </div>\\n      <div className=\\\"mt-4 flex justify-between gap-2\\\">\\n        <button type=\\\"button\\\" className=\\\"min-h-10 px-3 text-sm\\\" onClick={() => actions.dismiss()}>{strings.close}</button>\\n        <button type=\\\"submit\\\" className=\\\"min-h-10 rounded-lg bg-[--ket-accent] px-4 text-sm font-medium text-[--ket-on-accent]\\\">{last ? strings.submit : strings.next}</button>\\n      </div>\\n    </form>\\n  );\\n}\\n\", \"strings/en.json\": \"{\\n  \\\"close\\\": \\\"Not now\\\",\\n  \\\"next\\\": \\\"Next\\\",\\n  \\\"submit\\\": \\\"Send\\\"\\n}\\n\"}, \"summary\": \"Compact bottom-right NPS card with a 0-10 radio row\", \"checks\": \"compiles; 0 accessibility failures in light and dark\", \"screenshots\": [\"call_2\", \"call_3\"]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 5200,
+          "completion_tokens": 300,
+          "total_tokens": 5500
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-4",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The survey compiles and passes the accessibility checks in light and dark (screenshots in the card). It is in the editor now: Save commits it."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 5600,
+          "completion_tokens": 300,
+          "total_tokens": 5900
+        }
+      }
+    }
+  ]
+}

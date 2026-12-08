@@ -1,0 +1,9 @@
+"Report Name: Campaign performance"
+"Report Time: 11/1/2026 - 11/2/2026"
+
+"Gregorian date","Campaign name","Campaign ID","Ad group","Ad group ID","Currency code","Spend","Impressions","Clicks","Conversions","Revenue"
+"2026-11-01","Winter Sale","430000001","Shoes","1250000001","USD","1,234.50","10,000","250","12","2,400.00"
+"2026-11-02","Winter Sale","430000001","Shoes","1250000001","USD","99.99","800","20","1","120.00"
+"Total","","","","","","1,334.49","10,800","270","13","2,520.00"
+
+"©2026 Microsoft Corporation. All rights reserved. "

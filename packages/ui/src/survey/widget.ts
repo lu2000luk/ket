@@ -295,7 +295,7 @@ export function createSurvey(
 }
 
 /** The answer control of question `q`; `change(v, go)` reports a new answer (`go`: move on now). */
-function field(
+export function field(
   q: SurveyQuestion,
   s: SurveyStrings,
   answers: Answers,
@@ -352,6 +352,24 @@ function field(
     );
     paint(typeof cur === "number" ? cur : undefined);
     return group;
+  }
+
+  // a custom kit type (19 §9.2) without its kit: a text field, read as JSON when it parses
+  if (q.type.startsWith("custom:")) {
+    const input = h("input", { type: "text", "aria-labelledby": `${uid}-q` });
+    const cur = answers[q.id];
+    input.value = cur === undefined ? "" : typeof cur === "string" ? cur : JSON.stringify(cur);
+    input.addEventListener("input", () => {
+      const t = input.value.trim();
+      let v: Answer | undefined = t || undefined;
+      try {
+        if (t) v = JSON.parse(t);
+      } catch {
+        // plain text
+      }
+      change(v, false);
+    });
+    return input;
   }
 
   if (q.type === "open_text") {

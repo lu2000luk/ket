@@ -136,6 +136,25 @@ defmodule Ket.Compliance.DSR.Stores do
     use Ket.Compliance.DSR.Store, name: "ch:flag_exposures", tables: ~w(flag_exposures)
   end
 
+  defmodule Deliveries do
+    @moduledoc "`ch:deliveries`: the message delivery log (05 §2.4); the app-DB rows are `Ket.Messaging`'s."
+    use Ket.Compliance.DSR.Store, name: "ch:deliveries", tables: ~w(deliveries)
+  end
+
+  defmodule AudienceLists do
+    @moduledoc "`ch:audience_list_members`: broadcast audience list members (22 §4.2, #417; identifiers only hashed)."
+    use Ket.Compliance.DSR.Store,
+      name: "ch:audience_list_members",
+      tables: ~w(audience_list_members)
+  end
+
+  defmodule BroadcastRecipients do
+    @moduledoc "`ch:broadcast_recipients`: broadcast run recipient snapshots (22 §7.1, #418; user ids only)."
+    use Ket.Compliance.DSR.Store,
+      name: "ch:broadcast_recipients",
+      tables: ~w(broadcast_recipients)
+  end
+
   defmodule Policies do
     @moduledoc "`ch:policy_assignments`: behavior policy assignments."
     use Ket.Compliance.DSR.Store, name: "ch:policy_assignments", tables: ~w(policy_assignments)

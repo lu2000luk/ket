@@ -132,6 +132,8 @@ public class KetPlatform(
     public val random: () -> Double = { Math.random() },
     /** Where crash envelopes wait for the next start; null keeps them in memory (no persistence, cookieless). */
     public val crashDir: java.io.File? = null,
+    /** Where custom UI files (19 §7.7, content-addressed) are cached; null keeps them in memory. */
+    public val uiDir: java.io.File? = null,
     /** Called by [Ket.shutdown] (the Android layer unregisters its callbacks). */
     public val onShutdown: () -> Unit = {},
 )
@@ -204,6 +206,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     private var flagsInst: KetFlags? = null
     private var tokenPool: ExecutorService? = null
     private val platformDevice = platform.device
+    private val uiDir = platform.uiDir
 
     // Send-loop state: only touched on `net`.
     private var pausedUntil = 0L
@@ -827,6 +830,8 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         val clock get() = this@Ket.clock
         val prefs get() = this@Ket.prefs
         val flagsKey = "ket:$h:flags"
+        val uiKey = "ket:$h:ui"
+        val ket get() = this@Ket
         val appVersion get() = context["\$app_version"] as? String
         val device get() = platformDevice
 
@@ -1279,6 +1284,81 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         }
         onShutdown()
     }
+
+    // ---- feedback (06 §3.6) and custom UIs (19 §7.7) -------------------------------------------
+
+    /**
+     * Sends a `ket.feedback` item in an envelope to `/i/v1/envelope` and returns its server id. Blocking: call it off
+     * the main thread ([sendFeedback] is the asynchronous form). A survey response has `source = "survey"` and
+     * `metadata = {survey_id, answers}`. Throws [java.io.IOException] on a network error or a refusal.
+     */
+    public fun postFeedback(
+        message: String,
+        source: String? = null,
+        metadata: Map<String, Any?>? = null,
+        kind: String? = null,
+        email: String? = null,
+        sentiment: String? = null,
+        /** `crash_id`, `event_id`, … (06 §3.6). */
+        links: Map<String, Any?>? = null,
+    ): String? {
+        require(message.isNotBlank() || source == "survey") { "a message is required" }
+        val now = clock.now()
+        val item = LinkedHashMap<String, Any?>()
+        val header = LinkedHashMap<String, Any?>()
+        header["sent_at"] = isoUtc(now)
+        header["sdk"] = mapOf("name" to (context["\$lib"] ?: "ket-kotlin"), "version" to LIB_VERSION)
+        item["feedback_id"] = uuidv7(now)
+        item["timestamp"] = now
+        kind?.let { item["kind"] = it }
+        sentiment?.let { item["sentiment"] = it }
+        if (message.isNotEmpty()) item["message"] = message
+        email?.let { item["email"] = it }
+        metadata?.let { item["metadata"] = it }
+        links?.let { item["links"] = it }
+        source?.let { item["source"] = it }
+        c.client?.let { item["client"] = it }
+        (context["\$app_version"] as? String)?.let { item["release"] = it }
+        synchronized(lock) {
+            check(!stopped) { "Ket was shut down" }
+            header["consent"] = consentBits()
+            if (consentState() == ConsentMode.GRANTED) {
+                ses?.let { item["session_id"] = it.id }
+                item["user"] = LinkedHashMap<String, Any?>().apply {
+                    if (!c.cookieless) put("anonymous_id", aid)
+                    uid?.let { put("app_user_id", it) }
+                }
+                uid?.let { tokens[it] }?.let { header["user_token"] = it }
+            }
+        }
+        val body = encodeEnvelope(toJson(header), listOf(EnvelopeItem("ket.feedback", toJson(item).toByteArray(Charsets.UTF_8))))
+        val res = http.request("POST", "$host/i/v1/envelope", mapOf("authorization" to "Bearer $key", "content-type" to ENVELOPE_CONTENT_TYPE), body)
+        if (res.status !in 200..299) throw java.io.IOException("feedback refused (${res.status})")
+        val fb = (jsonObject(String(res.body, Charsets.UTF_8))?.get("feedback") as? List<*>)?.firstOrNull() as? Map<*, *>
+        return fb?.get("id") as? String
+    }
+
+    /** [postFeedback] on an SDK thread; [callback] gets the id or the error. */
+    public fun sendFeedback(
+        message: String,
+        source: String? = null,
+        metadata: Map<String, Any?>? = null,
+        kind: String? = null,
+        callback: ((String?, Exception?) -> Unit)? = null,
+    ) {
+        net.execute {
+            val r = try {
+                postFeedback(message, source, metadata, kind) to null
+            } catch (e: Exception) {
+                log("feedback send failed: $e")
+                null to e
+            }
+            callback?.invoke(r.first, r.second)
+        }
+    }
+
+    /** Custom UIs from the UI Kit (19 §7.7): descriptors, the file cache, and sessions for the webview host. */
+    public val ui: KetUi by lazy { KetUi(Internals(), uiDir) }
 
     /** Computed values (`/c/v1`, 02 §11.2) for the app and the current user. */
     public val computed: KetComputed by lazy { KetComputed(Internals()) }

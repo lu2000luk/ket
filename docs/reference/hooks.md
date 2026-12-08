@@ -50,9 +50,12 @@ call site moves on, `retry` = retried as a job. Timeouts are default / max.
 | `http.route:<key>` | `http.route(spec).handle` | computed | 1 s / 10 s | closed | the response | `Response \| JsonValue` | — | effects: — | v1 |
 | `webhooks.receive:<key>` | `webhooks.incoming(name).receive` | pipelines | 30 s / 15 min | retry | the job finishes | — | — | alias (always durable) | v1 |
 | `messaging.beforeSend` | `messaging.beforeSend` | messaging | 50 ms / 200 ms | open | the delivery | — | `messaging.cancel`, `messaging.set_var` | effects: — | v1 |
-| `journeys.step:<key>` | `journeys.journey(key).step(node).run` | journeys | 30 s / 15 min | retry | the journey advances | — | `journeys.next`, `journeys.set_var` | alias (always durable) | v1 |
+| `journeys.node:<key>` | `journeys.node(slug, def).run` | journeys | 5 s / 15 min | closed | the enrollment advances on the returned port | `JourneyNodeResult` | `journeys.set_var` | none (sync only) | v1 |
 | `insights.transform:<key>` | `insights.transform(name).run` | insights | 2 s / 10 s | open | the tile result | `InsightTransformResult` | — | none (sync only) | v1 |
 | `policies.target:<key>` | `policies.policy(key).target` | policies | 30 s / 15 min | retry | the fit uses the target | `PolicyTargetResult \| undefined` | — | alias (always durable) | v1 |
 | `policies.decide:<key>` | `policies.policy(key).decide` | policies | 30 s / 15 min | retry | the batch is written | `Record<string, PolicyAssignment \| null> \| undefined` | — | alias (always durable) | v1 |
 | `dataset.preprocess` | `ai.dataset.preprocess` | ai | 10 s / 1 min | closed | the batch is written to the new dataset | `DatasetEntry[] \| undefined` | — | none (sync only) | v1 |
 | `ai.onRequest.resolveAlias` | `ai.onRequest.resolveAlias` | ai | 20 ms / 200 ms | open | routing | `AliasResolution` | — | effects: — | v1 |
+| `messaging.provider.send:<key>` | `messaging.provider(slug, def).send` | messaging | 10 s / 30 s | closed | the delivery status | `ProviderSendResult` | — | none (sync only) | v1 |
+| `messaging.provider.callback:<key>` | `messaging.provider(slug, def).callback` | messaging | 2 s / 10 s | closed | the HTTP answer to the provider | `ProviderCallbackResult` | — | none (sync only) | v1 |
+| `ui.props:<key>` | `ui.item(path).props` | ui | 200 ms / 1 s | open | the UI shows (fail-open: the static props stand) | `UiPropsResult \| undefined` | — | effects: — | v1 |

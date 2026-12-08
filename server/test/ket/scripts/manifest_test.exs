@@ -255,7 +255,8 @@ defmodule Ket.Scripts.ManifestTest do
             {"jobs.enqueue", %{}},
             {"offers.grant", %{}},
             {"offers.revoke", %{}},
-            {"journeys.enroll", %{}}
+            {"journeys.enroll", %{}},
+            {"messages.send", %{}}
           ],
           do: assert(Grants.check(call, op, args) == :ok, op)
 

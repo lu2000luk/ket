@@ -12,13 +12,15 @@ defmodule Ket.Ops.Cohorts.Create do
     OpenApiSpex.schema(%{
       title: "CohortsCreateInput",
       type: :object,
-      properties: %{
-        project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
-        name: %Schema{type: :string, minLength: 1, maxLength: 200},
-        description: %Schema{type: :string, maxLength: 1000},
-        kind: %Schema{type: :string, enum: ["dynamic", "static"], default: "dynamic"},
-        definition: Cohort.definition_schema()
-      },
+      properties:
+        %{
+          project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+          name: %Schema{type: :string, minLength: 1, maxLength: 200},
+          description: %Schema{type: :string, maxLength: 1000},
+          kind: %Schema{type: :string, enum: ["dynamic", "static"], default: "dynamic"},
+          definition: Cohort.definition_schema()
+        }
+        |> Map.merge(Cohort.flag_properties()),
       required: [:project_id, :name, :definition],
       additionalProperties: false
     })
@@ -32,7 +34,10 @@ defmodule Ket.Ops.Cohorts.Create do
     times in the last D days", nested cohorts) are re-evaluated every 15 minutes in every environment; a static
     cohort is a list of app user ids or distinct ids. Members are materialized in the background (cohorts.get shows
     each environment's last materialization); insight queries filter on it with
-    {"scope": "cohort", "op": "in"|"nin", "value": "coh_..."}.
+    {"scope": "cohort", "op": "in"|"nin", "value": "coh_..."}. With emit_events, users who enter or leave a dynamic
+    cohort get $cohort_entered / $cohort_exited events (journey triggers); key names it for those and for script
+    hooks. Every project also has seven built-in lifecycle cohorts ($new, $activated, $engaged, $at_risk, $dormant,
+    $resurrected, $churned) that set the $lifecycle user property.
     """,
     permission: "cohorts:write",
     scope: :project,
@@ -58,6 +63,8 @@ defmodule Ket.Ops.Cohorts.Create do
           name: "Power users",
           description: nil,
           kind: "dynamic",
+          key: nil,
+          emit_events: false,
           definition: %{
             match: "all",
             rules: [%{scope: "behavior", event: "report_run", op: "gte", value: 5, days: 30}]

@@ -14,13 +14,18 @@ import type {
   ConsentMode,
   ConsentOptions,
   ConsentState,
+  InAppMessage,
   Ket,
   KetConsent,
+  KetCrash,
   KetEvent,
+  KetMessagesClient,
   KetOptions,
   KetPlugin,
   KetPluginApi,
+  KetUi,
   Purpose,
+  UiHandle,
 } from "./types.ts";
 import {
   byteLen,
@@ -1039,6 +1044,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
 
   // ---- flags (created on first use) ---------------------------------------------------
   let flagsInst: FlagsInternal | undefined;
+  let inAppP: Promise<import("./in-app.ts").InApp> | undefined;
   const flagsKey = `ket:${h}:flags`;
   const getFlags = () =>
     (flagsInst ??= createFlags({
@@ -1055,6 +1061,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       // or deduped, so the first read after an optIn is still exposed.
       mayExpose: () => consentState() !== "denied",
       disabled: () => !!o.flags?.disableWhenOptedOut && consentState() === "denied",
+      messages: () => !!inAppP,
+      message: (m) => void inAppP?.then((a) => a.streamed(m)),
       log,
     }));
 
@@ -1073,7 +1081,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
             api,
             crashOpts ?? { globalHandlers: false, breadcrumbs: false },
             (crash) => {
-              lastCrash = crash.event_id;
+              lastCrash = crash;
               // 06 §3.1: the crash report dialog after an unhandled crash, when the app opted in.
               if (
                 fbo.crashDialog &&
@@ -1101,7 +1109,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   let internalApi: KetPluginApi | undefined;
   // ---- feedback (06 §3.1): sending and the widget (with @ket/ui) are lazy chunks ------------
   const fbo = o.feedback ?? {};
-  let lastCrash: string | undefined;
+  let lastCrash: KetCrash | undefined;
   /** The crash dialog opens at most once per page load (a crash loop must not reopen it). */
   let crashDialogShown = false;
   let fbP: Promise<typeof import("./feedback.ts")> | undefined;
@@ -1111,8 +1119,13 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const widget = () =>
     (widgetP ??= import("./feedback-widget.ts").then(
       (m) => {
-        const w = m.feedbackWidget(ket, fbo.widget);
+        // with custom UIs on, the trigger opens through ket.feedback.open (a bound widget, else this one)
+        const w = m.feedbackWidget(
+          ket,
+          uiOn ? { ...fbo.widget, onTrigger: () => void ket.feedback.open() } : fbo.widget,
+        );
         teardowns.add(w.destroy);
+        if (uiOn && w.trigger) teardowns.add(ket.ui.intent(w.trigger, "feedback_widget"));
         return w;
       },
       (e) => {
@@ -1126,11 +1139,71 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const loadSurveys = () => (surveysP ??= import("./surveys.ts"));
   let shownSurvey: import("@ket/ui/survey").SurveyHandle | undefined;
 
+  // ---- in-app messages (05 §11.6): triggers, the renderer and the micro-evaluator are one lazy chunk ----
+  const msgCbs = new Set<(m: InAppMessage) => boolean | void>();
+  const loadInApp = () =>
+    (inAppP ??= import("./in-app.ts").then(
+      (m) => {
+        const a = m.createInApp(api(), {
+          listeners: msgCbs,
+          options: o.messages ?? {},
+          surveys: loadSurveys,
+        });
+        teardowns.add(a.destroy);
+        // the client flag stream carries eligibility changes (`message` events) from now on
+        if (flagsInst) flagsInst.reopen();
+        else getFlags();
+        return a;
+      },
+      (e) => {
+        inAppP = undefined; // a later call retries the chunk
+        throw e;
+      },
+    ));
+
+  // ---- custom UIs (19 §7): the loader is a lazy chunk, loaded only with `options.ui` ----
+  type UiInst = import("./types.ts").KetUi;
+  let uiInst: UiInst | undefined;
+  let uiP: Promise<UiInst> | undefined;
+  let uiMod: typeof import("./ui.ts") | undefined;
+  const uiOn = !!o.ui && typeof document !== "undefined";
+  const loadUi = () =>
+    (uiP ??= import("./ui.ts").then((m) => {
+      uiMod = m;
+      uiInst = m.createUi(api());
+      return uiInst;
+    }));
+  const uiOrNot = async () => (uiOn ? loadUi() : undefined);
+  // 19 §3: a bound feedback widget or crash dialog of the UI Kit replaces the built-in one (in the loader chunk)
+  let customFb: UiHandle | undefined; // the open custom feedback widget or crash dialog
+  const openFeedback = async (op: import("@ket/ui/feedback").OpenOptions = {}) => {
+    const builtin = async () => (await widget()).open(op);
+    if (!uiOn) return builtin();
+    const u = await loadUi();
+    const h = await uiMod?.openFeedback(u, ket, op, builtin, lastCrash, fbo.widget);
+    if (h) customFb = h;
+  };
+
   const identityChanged = (clear = false) => {
+    void inAppP?.then((a) => a.reset());
+    // variants of custom UIs are per user
+    if (uiInst) void uiInst.refresh();
     if (!flagsInst) return;
     if (clear) flagsInst.clear();
     void ensureToken().then(() => flagsInst?.reopen());
   };
+
+  // tiny stubs: each named method runs on the lazily loaded part (undefined while that part is off)
+  type Methods = Record<string, ((...a: unknown[]) => unknown) | undefined>;
+  const lazy = <T>(load: () => Promise<object | undefined>, names: string) =>
+    Object.fromEntries(
+      names
+        .split(" ")
+        .map((n) => [
+          n,
+          async (...a: unknown[]) => ((await load()) as Methods | undefined)?.[n]?.(...a),
+        ]),
+    ) as T;
 
   const ket: Ket = {
     track(event, properties, c) {
@@ -1312,8 +1385,12 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     feedback: {
       send: async (f) => (await loadFb()).send(api(), f),
       config: async () => (await loadFb()).config(api()),
-      open: async (op) => (await widget()).open(op),
-      close: () => void widgetP?.then((w) => w.close()),
+      open: (op) => openFeedback(op),
+      close: () => {
+        void customFb?.close();
+        customFb = undefined;
+        void widgetP?.then((w) => w.close());
+      },
     },
     surveys: {
       check: async () => (await loadSurveys()).check(api()),
@@ -1323,15 +1400,56 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         const s = survey ?? (await m.check(api()));
         if (!s || stopped) return false;
         shownSurvey?.destroy();
-        const h = m.show(ket, s, { ...o.surveys?.widget, ...op });
+        const h = await m.open(
+          ket,
+          s as import("./surveys.ts").ServedSurvey,
+          { ...o.surveys?.widget, ...op },
+          uiOn ? loadUi : undefined,
+        );
         shownSurvey = h;
         teardowns.add(h.destroy);
         return true;
       },
       close: () => shownSurvey?.close(),
     },
+    messages: {
+      onMessage(cb) {
+        msgCbs.add(cb);
+        if (typeof window !== "undefined")
+          void loadInApp().catch((e) => log("in-app chunk failed", e));
+        return () => void msgCbs.delete(cb);
+      },
+      ...lazy<Omit<KetMessagesClient, "onMessage">>(
+        loadInApp,
+        "show open inbox eligible refresh shown clicked dismissed",
+      ),
+    },
+    ui: {
+      ...lazy<Omit<KetUi, "descriptor" | "intent" | "show">>(
+        uiOrNot,
+        "ready prefetch eligible load refresh",
+      ),
+      descriptor: (slot) => uiInst?.descriptor(slot) ?? null,
+      intent(el, slot) {
+        let off: (() => void) | undefined;
+        let gone = false;
+        void uiOrNot().then((u) => {
+          if (u && !gone) off = u.intent(el, slot);
+        });
+        return () => {
+          gone = true;
+          off?.();
+        };
+      },
+      async show(slot, op) {
+        const u = await uiOrNot();
+        if (u) return u.show(slot, op);
+        await op?.fallback?.();
+        return { custom: false, update() {}, close: async () => {} };
+      },
+    },
     showReportDialog(op = {}) {
-      const crashId = op.crashId ?? lastCrash;
+      const crashId = op.crashId ?? lastCrash?.event_id;
       return ket.feedback.open({
         ...op,
         mode: "crash",
@@ -1442,6 +1560,9 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   if (Object.values(ac).some(Boolean))
     void loadAutocapture().then((p) => p && !stopped && ket.use(p));
   if (crashOpts && typeof window !== "undefined") void loadCrash();
+  if (o.messages?.auto && typeof document !== "undefined")
+    void loadInApp().catch((e) => log("in-app chunk failed", e));
+  if (uiOn) void loadUi().catch((e) => log("UI loader failed to load", e));
   if (o.surveys?.auto && typeof document !== "undefined")
     void ket.surveys.show().catch((e) => log("survey check failed", e));
   if (fbo.widget?.trigger && typeof document !== "undefined")

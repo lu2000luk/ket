@@ -1,0 +1,62 @@
+[
+  {
+    "account_id": "507000001",
+    "ad_group_id": "",
+    "ad_group_name": "",
+    "ad_id": "",
+    "campaign_id": "610000001",
+    "campaign_name": "Q4 Pipeline",
+    "clicks": 6,
+    "currency": "USD",
+    "date": "2026-11-01",
+    "impressions": 200,
+    "platform_conversion_value_micros": 100000000,
+    "platform_conversions": 2.0,
+    "spend_micros": 20500000
+  },
+  {
+    "account_id": "507000001",
+    "ad_group_id": "",
+    "ad_group_name": "",
+    "ad_id": "",
+    "campaign_id": "610000001",
+    "campaign_name": "Q4 Pipeline",
+    "clicks": 6,
+    "currency": "USD",
+    "date": "2026-11-02",
+    "impressions": 200,
+    "platform_conversion_value_micros": 100000000,
+    "platform_conversions": 2.0,
+    "spend_micros": 20500000
+  },
+  {
+    "account_id": "507000001",
+    "ad_group_id": "",
+    "ad_group_name": "",
+    "ad_id": "",
+    "campaign_id": "610000001",
+    "campaign_name": "Q4 Pipeline",
+    "clicks": 6,
+    "currency": "USD",
+    "date": "2026-11-03",
+    "impressions": 200,
+    "platform_conversion_value_micros": 100000000,
+    "platform_conversions": 2.0,
+    "spend_micros": 20500000
+  },
+  {
+    "account_id": "507000001",
+    "ad_group_id": "",
+    "ad_group_name": "",
+    "ad_id": "",
+    "campaign_id": "610000001",
+    "campaign_name": "Q4 Pipeline",
+    "clicks": 6,
+    "currency": "USD",
+    "date": "2026-11-04",
+    "impressions": 200,
+    "platform_conversion_value_micros": 100000000,
+    "platform_conversions": 2.0,
+    "spend_micros": 20500000
+  }
+]

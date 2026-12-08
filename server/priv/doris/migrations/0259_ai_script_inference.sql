@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0259_ai_script_inference.sql (11 §6.1).
+-- ket:noop script_version and invocation_id are in the ai_requests (and stage_ai_requests) CREATE TABLE of 0005

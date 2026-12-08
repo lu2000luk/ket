@@ -20,6 +20,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  CLIENT_TOOLS,
   type PlanItem,
   type ProposalView,
   RISKY,
@@ -55,6 +56,9 @@ export interface ThreadActions {
     decision: "approve" | "reject",
     extra?: { note?: string; confirm?: string },
   ) => void;
+  /** dashboard-side tool cards whose answer failed to reach the server */
+  failedTools?: ReadonlySet<string>;
+  onRetryTool?: (id: string) => void;
   /** `confirm` = the environment slug, for an inverse that is destructive or irreversible */
   onUndo: (id: string, confirm?: string) => void;
   onAnswer: (text: string) => void;
@@ -123,6 +127,8 @@ function Item({ item, env, actions }: { item: ThreadItem; env: MeEnv; actions: T
     case "text":
       return <AgentMarkdown text={item.text} />;
     case "tool":
+      if (item.proposal && CLIENT_TOOLS.has(item.proposal.op))
+        return <ClientToolCard item={item} proposal={item.proposal} actions={actions} />;
       if (item.proposal)
         return <ProposalCard proposal={item.proposal} env={env} actions={actions} />;
       if (item.ask) return <AskCard ask={item.ask} answered={!!item.result} actions={actions} />;
@@ -187,7 +193,8 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
             )}
           </span>
           {item.risk !== "read" && <RiskBadge risk={item.risk} />}
-          {r && (
+          {/* workspace and dashboard-side cards report 0: the member's time, not a tool's */}
+          {r && r.ms > 0 && (
             <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
               {t("agent.ms", { n: r.ms })}
             </span>
@@ -227,6 +234,66 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
         </>
       )}
     </Disclosure>
+  );
+}
+
+// --- dashboard-side tool (19 §12) ------------------------------------------------------------------------------
+
+/**
+ * A `ui_preview_snapshot` or `ui_a11y_check` call: the open UI Kit editor answers it on its own, so it reads as a
+ * tool call with its screenshot; anywhere else the member can only decline it.
+ */
+function ClientToolCard({
+  item,
+  proposal,
+  actions,
+}: {
+  item: Extract<ThreadItem, { kind: "tool" }>;
+  proposal: ProposalView;
+  actions: ThreadActions;
+}) {
+  const workspace = useWorkspace();
+  const image = item.result?.image;
+  const waiting = proposal.status === "pending" && !item.result;
+  const failed = actions.failedTools?.has(proposal.id) ?? false;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ToolCard item={item} />
+      {image && (
+        <img
+          src={image}
+          alt={t("agent.snapshot_alt", {
+            device: String(proposal.input.device ?? ""),
+            scheme: String(proposal.input.scheme ?? ""),
+          })}
+          className="max-h-48 max-w-full self-start rounded-lg border object-contain"
+        />
+      )}
+      {waiting && (!workspace?.runTool || failed) && actions.canAct && (
+        <div className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
+          <span className="min-w-0 flex-1">
+            {t(failed ? "agent.client_failed" : "agent.client_elsewhere")}
+          </span>
+          {failed && actions.onRetryTool && (
+            <Button size="xs" variant="outline" onClick={() => actions.onRetryTool?.(proposal.id)}>
+              {t("agent.client_retry")}
+            </Button>
+          )}
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={actions.busy === proposal.id}
+            onClick={() =>
+              actions.onDecide(proposal.id, "reject", {
+                note: failed ? "the editor's answer failed" : "the UI Kit editor is not open",
+              })
+            }
+          >
+            {t("agent.reject")}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -416,7 +483,11 @@ export function ProposalCard({
                 </Button>
               ) : (
                 <span className="self-center text-micro text-muted-foreground">
-                  {t("agent.workspace_elsewhere")}
+                  {t(
+                    "files" in proposal.input
+                      ? "agent.workspace_elsewhere_ui_kit"
+                      : "agent.workspace_elsewhere",
+                  )}
                 </span>
               )}
             </div>

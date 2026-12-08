@@ -21,8 +21,10 @@ defmodule Ket.Query do
   use Boundary,
     deps: [Ket.Analytics, Ket.Error, Ket.ID],
     exports: [
+      AdSpend,
       Ast,
       Ast.Breakdown,
+      Attribution,
       Ast.DateRange,
       Ast.Filter,
       Ast.Series,

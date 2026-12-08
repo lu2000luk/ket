@@ -1,0 +1,4 @@
+By Day,Campaign name,Campaign ID,Ad group name,Ad group ID,Currency,Cost,Impressions,Clicks (destination),Conversions,Total complete payment value
+2026-11-01,Winter Sale,1780000000001,Shoes,1780000000101,USD,1234.50,10000,250,12,2400
+2026-11-02,Winter Sale,1780000000001,Shoes,1780000000101,USD,99.99,800,20,1,120
+Total,,,,,,1334.49,10800,270,13,2520

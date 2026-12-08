@@ -2,7 +2,7 @@ defmodule Ket.Ops.Surveys.Create do
   @moduledoc "Op `surveys.create` (06 §3.5, §7): define a survey."
 
   alias Ket.Feedback.Surveys
-  alias Ket.Ops.Surveys.{Item, Question}
+  alias Ket.Ops.Surveys.{Item, Kit, Question, Ui}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -17,7 +17,8 @@ defmodule Ket.Ops.Surveys.Create do
         key: %Schema{type: :string, pattern: "^[a-z][a-z0-9_-]{0,63}$"},
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
         description: %Schema{type: :string, maxLength: 2000},
-        questions: %Schema{type: :array, minItems: 1, maxItems: 20, items: Question.schema()}
+        questions: %Schema{type: :array, minItems: 1, maxItems: 20, items: Question.schema()},
+        ui: Ui.input()
       },
       required: [:project_id, :key, :name, :questions],
       additionalProperties: false
@@ -33,7 +34,9 @@ defmodule Ket.Ops.Surveys.Create do
     (1..scale, scale 2..10) | single_choice | multi_choice (choices 2..20 {value, label}) | open_text, prompt,
     required, low_label, high_label}; a rating or csat question may carry its own sentiment_options (the
     feedback_settings option schema), which win over the environment's options for that question. The first
-    answered nps/csat/ces/rating question sets the response's rating.
+    answered nps/csat/ces/rating question sets the response's rating. A custom:<name> type is a survey kit's custom
+    input (settings checked against the kit's settings_schema; answers against its value_schema, copied in). ui:
+    {template, kit}, UI Kit items (uik_ id or path) that render this survey instead of the environment's.
     """,
     permission: "surveys:write",
     scope: :project,
@@ -57,9 +60,11 @@ defmodule Ket.Ops.Surveys.Create do
 
   @impl true
   def run(_actor, input, opts) do
+    pid = opts[:target].project_id
     attrs = input |> Ket.Op.params() |> Map.delete(:project_id)
 
-    with {:ok, s} <- Surveys.create(opts[:target].project_id, attrs),
+    with {:ok, attrs} <- Kit.prepare(pid, attrs),
+         {:ok, s} <- Surveys.create(pid, attrs),
          do: {:ok, Surveys.render(s), %{id: [nil, s.id], key: [nil, s.key]}}
   end
 end

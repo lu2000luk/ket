@@ -13,16 +13,18 @@ defmodule Ket.Scripts.HookCatalogTest do
               ai.onRequest.onError ai.provider.convertRequest ai.provider.convertResponse ai.provider.convertStream
               ai.provider.convertError ai.onResponse ai.satisfactionEstimated ai.budgetExceeded ai.eval.score
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
-              messaging.beforeSend journeys.step insights.transform policies.target policies.decide
-              dataset.preprocess ai.onRequest.resolveAlias)
+              messaging.beforeSend journeys.node insights.transform policies.target policies.decide
+              dataset.preprocess ai.onRequest.resolveAlias messaging.provider.send messaging.provider.callback
+              ui.props)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
-            computed.compute http.route webhooks.receive journeys.step insights.transform policies.target
-            policies.decide)
+            computed.compute http.route webhooks.receive journeys.node insights.transform policies.target
+            policies.decide messaging.provider.send messaging.provider.callback ui.props)
 
   @sync_only ~w(ai.provider.convertRequest ai.provider.convertResponse ai.provider.convertStream
-                ai.provider.convertError insights.transform dataset.preprocess)
+                ai.provider.convertError journeys.node insights.transform dataset.preprocess messaging.provider.send
+                messaging.provider.callback)
 
   defp reason(hook_id) do
     assert {:error, %Ket.Error{code: :invalid_input, details: %{reason: r}}} = C.parse_id(hook_id)
@@ -64,7 +66,7 @@ defmodule Ket.Scripts.HookCatalogTest do
       assert Map.keys(f) |> Enum.sort() ==
                Enum.sort(
                  ~w(id index api fires call_site keyed? request_path? always_durable? no_background
-                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots)a
+                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots test)a
                )
 
       assert Map.keys(f.sync) |> Enum.sort() ==
@@ -110,8 +112,10 @@ defmodule Ket.Scripts.HookCatalogTest do
     assert Enum.filter(C.families(), & &1.no_background) |> Enum.map(& &1.id) |> Enum.sort() ==
              Enum.sort(@sync_only)
 
-    assert C.parse_id("journeys.step:onboard:n1") ==
-             {:ok, %{family: "journeys.step", variant: :sync, key: "onboard:n1"}}
+    assert C.parse_id("journeys.node:lead_score") ==
+             {:ok, %{family: "journeys.node", variant: :sync, key: "lead_score"}}
+
+    assert reason("journeys.node.background:lead_score") == "no_background_variant"
 
     assert C.parse_id("http.route.background:GET /x/:id") ==
              {:ok, %{family: "http.route", variant: :background, key: "GET /x/:id"}}
@@ -174,6 +178,29 @@ defmodule Ket.Scripts.HookCatalogTest do
 
     {:ok, f} = C.family("ai.provider.convertStream")
     assert %{max_handlers: 1, fanout: :single, fail_mode: :closed} = C.variant(f, :sync)
+
+    # R-28: script email providers, one handler per slug, no cache, no transactional send from inside
+    for {id, timeouts} <- [
+          {"messaging.provider.send", {10_000, 30_000}},
+          {"messaging.provider.callback", {2_000, 10_000}}
+        ] do
+      {:ok, f} = C.family(id)
+      v = C.variant(f, :sync)
+      assert %{max_handlers: 1, fanout: :single, fail_mode: :closed, effects_allowed: []} = v
+      assert {v.default_timeout_ms, v.max_timeout_ms} == timeouts
+      refute f.cacheable? or f.request_path?
+      refute "messages.send" in f.ops_allowed.sync
+      assert "net.fetch" in f.ops_allowed.sync
+    end
+
+    # 05 §11.1.1 (R-28): one handler per slug; the definition's own timeout bounds it (up to the durable 15 min)
+    {:ok, f} = C.family("journeys.node")
+
+    assert %{max_handlers: 1, fanout: :single, fail_mode: :closed, max_timeout_ms: 900_000} =
+             C.variant(f, :sync)
+
+    assert f.sync.effects_allowed == ["journeys.set_var"] and
+             f.sync.result_schema == "JourneyNodeResult"
 
     {:ok, f} = C.family("users.deleted")
 

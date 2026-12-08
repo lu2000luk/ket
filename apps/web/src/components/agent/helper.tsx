@@ -8,7 +8,7 @@ import { Tip } from "@/components/ui/tooltip";
 import { type AgentEvent, type AgentRun, formatMicros, type PageContext } from "@/lib/agent";
 import { t } from "@/lib/i18n";
 import { can, type MeEnv, type MeProject } from "@/lib/session";
-import { Conversation } from "./conversation";
+import { Conversation, type Seed } from "./conversation";
 import { useAgent } from "./panel";
 import { Ago, RunStatusBadge } from "./parts";
 import { type AgentWorkspace, type HelperSuggestion, WorkspaceProvider } from "./workspace";
@@ -44,6 +44,8 @@ export function AgentHelper({
   introTitle,
   introBody,
   onFresh,
+  onAll,
+  seed,
   onFocusRequest,
 }: {
   project: MeProject;
@@ -61,6 +63,10 @@ export function AgentHelper({
    * the agent's work (a scratch it ran, files the member accepted). A run's history is never replayed.
    */
   onFresh?: (fresh: AgentEvent[], all: AgentEvent[]) => void;
+  /** every read of the run's events, history included (the UI Kit card's screenshots) */
+  onAll?: (all: AgentEvent[]) => void;
+  /** a first message to send (or fill) in a new conversation ("Create with agent") */
+  seed?: Seed;
   /** ⌘J or the top-bar Agent button on this page: show the helper */
   onFocusRequest: () => void;
 }) {
@@ -77,6 +83,7 @@ export function AgentHelper({
   const created = useRef<string | null>(null);
   const onEvents = (events: AgentEvent[], rid: string | null) => {
     if (!rid) return;
+    onAll?.(events);
     const last = events.at(-1)?.seq ?? 0;
     if (seen.current.run !== rid) {
       const isNew = created.current === rid;
@@ -161,6 +168,7 @@ export function AgentHelper({
           introBody={introBody}
           onEvents={onEvents}
           onRun={setRun}
+          seed={seed}
         />
       </div>
     </WorkspaceProvider>

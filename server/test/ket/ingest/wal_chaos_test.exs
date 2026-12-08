@@ -243,7 +243,10 @@ defmodule Ket.Ingest.WALChaosTest do
       {acked, sent}
     else
       pages = for _ <- 1..@pageviews, do: Ecto.UUID.generate()
-      [heat, flag] = [Ecto.UUID.generate(), Ecto.UUID.generate()]
+      heat = Ecto.UUID.generate()
+
+      # letters only: a UUID key is a Luhn-valid card number about once in 10^4 and the PII scan redacts it
+      flag = for <<n::4 <- :crypto.strong_rand_bytes(16)>>, into: "flag_", do: <<?a + n>>
       anon = "anon-#{w}"
 
       events =
@@ -258,7 +261,7 @@ defmodule Ket.Ingest.WALChaosTest do
             %{
               "event" => "$flag_exposure",
               "anonymous_id" => anon,
-              "uuid" => flag,
+              "uuid" => Ecto.UUID.generate(),
               "properties" => %{"$flag" => flag, "$variant" => "on"}
             }
           ]

@@ -304,6 +304,11 @@ defmodule Ket.AI.Router do
     end
   end
 
+  # R-29 (04 §16.1): a script's own inference skips stages 3, 3b and 4 (no conversation, no AI script hooks), so a
+  # hook that calls a model cannot re-enter itself; stage 4b (alias placeholders) still runs
+  defp stage_flags(_snap, %{auth: %{origin: :script}}),
+    do: %{hook?: false, conv: nil, conv_hook?: false, bg?: false}
+
   defp stage_flags(snap, input) do
     # 13 §15.1 `ai.hooks.check`: the deployment bitmap; no AI hook deployed is a skipped (zero-length) check
     hook? =

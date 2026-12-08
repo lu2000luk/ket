@@ -52,6 +52,16 @@ test("bodies, arrays in queries and literal routes resolve like the server route
   });
 });
 
+test("every Op's own path resolves to that Op (literal segments win over params in any route order)", async () => {
+  const api = createMockClient({
+    "request_trace_settings.get_instance": () => ({ scope: "instance" }) as never,
+  });
+  // `/admin/request-traces/settings` beside `/admin/request-traces/{id}`
+  assert.deepEqual(await api.op("request_trace_settings.get_instance", { org_id: "o" } as never), {
+    scope: "instance",
+  });
+});
+
 test("mockError answers a problem the client maps back; missing handlers are 501", async () => {
   const api = createMockClient({
     "flags.get": () => {

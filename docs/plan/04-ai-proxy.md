@@ -1237,6 +1237,19 @@ The only script-API declaration is 03 §7 (`@ket/script-types`). This plan publi
 | smartDecide `deadlineMs` | `timeoutMs`; resolves `undefined` on timeout everywhere (= keep requested model) |
 | smartDecide `classify` `options` | `labels`; `boolean` mode also exists |
 
+### 16.1 Direct inference from scripts (R-29)
+
+`ctx.textModelInference(model, request)` and `ctx.embeddingModelInference(model, request)` (03 §7, bridge op `ai.inference`) and `ai.complete` (now a thin wrapper that builds a Chat Completions body and returns `{text, usage}`) all run `Ket.AI.Internal.infer(who, kind, body)`:
+
+1. `who` = `%{org_id, env_id, origin: :script, purpose: <hook id>, script_version: scv, invocation_id: inv, user: <ctx.user id or nil>, deadline}`; the env's internal sk rights apply (aliases, or `<provider>/<model>` when direct access is on).
+2. The body is validated as an OpenAI Chat Completions request (multimodal parts, `tools`/`tool_choice`, `response_format` with `json_schema`, sampling, `max_tokens`, `stop`, `seed`, `reasoning_effort`, …) or an embeddings request; `stream: true` is rejected (no streaming in v1).
+3. Pipeline §7.1: stage 1 (resolve), 2 (env routing rules) and 4b (alias placeholder resolution, R-27) run; **stages 3, 3b and 4 and every AI script hook (`ai.conversation.*`, `ai.onRequest.*`, `ai.onResponse`) are skipped** for `origin: script`, so a hook that calls inference cannot re-enter itself; conversion hooks of a `custom` provider still run (they are the transport), and the bridge refuses `ai.inference` inside them. Then stages 5–7 (targets, ordering, attempts and fallbacks) as for any request.
+4. Budgets and rate limits (§10) count the call against the env and, when the invocation has a user, that user (`ctx.user.spending`); guardrails (§14) run pre and post; translation (§5) drops or clamps unsupported params per §5.3 and the result lists them in `ket.droppedParams` / `ket.clampedParams`.
+5. The response is the target's answer translated to the OpenAI `chat.completion` (or embeddings list) object, non-streamed, plus `ket` meta. The request is logged in `ai_requests` with `origin = 'script'`, `purpose` = the hook id, and the new columns `script_version` (UUID, zero when none) and `invocation_id`; bodies follow the env's log level (§12).
+6. Timeouts come from the invocation deadline (03 §7 note); at the timeout the upstream call is cancelled and partial usage recorded (§3.5).
+
+**As built (Milestone G, #218).** `KetWeb.AI.ScriptInference` serves the bridge ops `ai.inference` and `ai.complete` (`{model_alias, messages, params}` → `{text, usage}` in the script `Usage` shape, now live) by running the proxy's own lifecycle (`KetWeb.AI.Proxy.call/5`) in process on an in-memory conn, so every proxy stage (routing rules, 4b, budgets and rate limits, guardrails, translation, plugins, response cache, accounting) is the one apps get; `Ket.AI.Internal` stays the recorder of Ket's own feature calls. The caller is the env with `sk` rights and no key (`key_id` null: key-scoped limits do not apply), the invocation's app user is sent as `ket-user-id` (per-user budgets and `ctx.user.spending`), and the timeout is sent as `ket-timeout-ms`. `Ket.AI.Router` gives `origin: script` requests no conversation and no `ai.conversation.*` / `initialPickModel` hooks. The `ai_requests` row has `origin = 'script'`, `purpose` = the hook id and the new columns `script_version` / `invocation_id` (zero UUID otherwise; ClickHouse migration 0259); `ai_requests.list` filters by `origin: script` and `invocation_id`. `ket` meta: `requestId`, `model` (the serving alias or name), `provider` (`prv_`), `upstreamModel`, `costMicros` (the `ket-cost-micros` header), `droppedParams`, `clampedParams`, `warnings`. A provider error passed through maps by status (`429` → `rate_limited`, other `4xx` → `invalid_input` with `reason: "upstream_rejected"`, else `upstream_error`). Both ops are left out of the `ai.provider.*` op allowlists (refused with `reason: "recursion"`); in a hook with `deps` both are reads.
+
 Effects this plan applies (`Ket.AI.Hooks.apply_effects/2`), in the wire shape `{"t":"<family>.<snake_verb>","v":…}` (03 §7 effect table): `ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides`. The routing choice is the hook's `result` (`{"model":"mdl_…"}` or `{"chain":[…]}`), not an effect.
 
 The owner's examples in the final API, with their CI fixtures, are in 03 §8 (single copy).
@@ -1463,8 +1476,8 @@ CREATE TABLE IF NOT EXISTS ket.ai_requests {on_cluster}
   ts                   DateTime64(3, 'UTC'),            -- request received
   request_id           UUID,                            -- air_
   parent_request_id    Nullable(UUID),                  -- decision/judge calls
-  origin               LowCardinality(String),          -- 'app'|'ket_agent'|'ket_feature'; customer dashboards filter origin='app' by default
-  purpose              LowCardinality(String),          -- sub-field: app→'' ; ket_feature→'decision'|'judge'|'playground'|'eval'|'guardrail'|'digest'; ket_agent→'smart'|'fast' (OD-66, 07)
+  origin               LowCardinality(String),          -- 'app'|'ket_agent'|'ket_feature'|'script' (R-29); customer dashboards filter origin='app' by default
+  purpose              LowCardinality(String),          -- sub-field: app→'' ; ket_feature→'decision'|'judge'|'playground'|'eval'|'guardrail'|'digest'; ket_agent→'smart'|'fast' (OD-66, 07); script→ the hook id (R-29)
   conversation_id      Nullable(UUID),
   message_id           UUID,
   user_id              Nullable(UUID),

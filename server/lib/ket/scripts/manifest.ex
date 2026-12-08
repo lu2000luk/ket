@@ -7,17 +7,19 @@ defmodule Ket.Scripts.Manifest do
   family and variant (`timeoutMs` up to the variant's max, `durable` only on `.background` ids, `onError: "closed"`
   only where the family allows it, route/compute options only on their families, `deps` (at most 16 ctx paths the
   family's ctx has, `HookCatalog` `dep_roots`) and `cacheTtlMs` (1 s..7 d, with `deps`) only on the sync variant of a
-  cacheable family, 03 §6.4); capabilities per
+  cacheable family, 03 §6.4), `provider` (the script email provider's definition: `label`, optional `configSchema`
+  and `channel: "email"`, required on `messaging.provider.send:<slug>` and only there, 05 §11.4.1), `node` (the
+  `journeys.node(slug, def)` definition, required there and stored normalized, `Ket.Scripts.JourneyNode`); capabilities per
   `Ket.Scripts.Capabilities`; schedules need a unique name and a valid cron. Unknown options and options that are
   stored but not enforced yet are warnings.
 
   `check/1` returns `{:ok, manifest, hook_rows, warnings}` (the stored manifest, the `script_hooks` rows) or
   `{:error, diagnostics}`. A diagnostic is `%{"source" => "manifest", "severity", "message", "hook"?}`.
   """
-  alias Ket.Scripts.{Capabilities, HookCatalog, Schedules}
+  alias Ket.Scripts.{Capabilities, HookCatalog, JourneyNode, Schedules}
 
   @known ~w(timeoutMs durable maxAttempts priority when sample prefetch onError catchUp needs auth cors rateLimit ttlMs
-            deps cacheTtlMs)
+            deps cacheTtlMs provider node)
   @name ~r/^[A-Za-z0-9_.\-]{1,64}$/
   @max_hooks 500
   # 03 §6.4 (R-27): hook output cache
@@ -71,7 +73,20 @@ defmodule Ket.Scripts.Manifest do
     names = Enum.map(scheds, & &1["name"])
 
     for(n <- names -- cron_ids, do: warn("schedule #{n} has no schedules.cron:#{n} handler")) ++
-      for n <- cron_ids -- names, do: warn("schedules.cron:#{n} has no schedule; it never runs")
+      for(n <- cron_ids -- names, do: warn("schedules.cron:#{n} has no schedule; it never runs")) ++
+      provider_orphans(ids)
+  end
+
+  # 05 §11.4.1: a callback without the provider's send handler is never reached
+  defp provider_orphans(ids) do
+    sends = for "messaging.provider.send:" <> slug <- ids, do: slug
+
+    for "messaging.provider.callback:" <> slug <- ids,
+        slug not in sends,
+        do:
+          warn(
+            "messaging.provider.callback:#{slug} has no send handler; the provider is not available"
+          )
   end
 
   defp count(hooks) when is_list(hooks) and length(hooks) <= @max_hooks, do: :ok
@@ -140,14 +155,36 @@ defmodule Ket.Scripts.Manifest do
     end
   end
 
-  defp options(id, ctx, opts) do
+  defp options(id, %{fam: "journeys.node"} = ctx, opts) do
+    case JourneyNode.normalize(opts["node"]) do
+      {:ok, def} ->
+        # the definition's timeout bounds the invocation (05 §11.1.1)
+        opts = Map.merge(opts, %{"node" => def, "timeoutMs" => def["timeoutMs"]})
+        options_checked(id, ctx, opts)
+
+      {:error, _} when not is_map_key(opts, "node") ->
+        {:error, error("journeys.node(slug, def) needs a node definition", id)}
+
+      {:error, msg} ->
+        {:error, error("node: " <> msg, id)}
+    end
+  end
+
+  defp options(id, ctx, opts), do: options_checked(id, ctx, opts)
+
+  defp options_checked(id, ctx, opts) do
     ctx =
       Map.merge(ctx, %{durable: ctx.v.durable? or opts["durable"] == true, opts: opts})
 
     {default, max} = timeouts(ctx)
     ctx = Map.put(ctx, :max, max)
 
+    provider = provider_hook_problem(id, ctx.fam, opts)
+
     case Enum.find(opts, fn {k, val} -> k in @known and not valid?(k, val, ctx) end) do
+      nil when is_binary(provider) ->
+        {:error, error(provider, id)}
+
       nil ->
         {:ok,
          %{
@@ -217,6 +254,10 @@ defmodule Ket.Scripts.Manifest do
   defp valid?("rateLimit", r, ctx), do: ctx.fam == "http.route" and rate?(r)
   defp valid?("ttlMs", t, ctx), do: is_integer(t) and t >= 1 and ctx.fam == "computed.compute"
   defp valid?("deps", d, ctx), do: deps_problem(d, ctx) == nil
+  defp valid?("node", _d, ctx), do: ctx.fam == "journeys.node"
+
+  defp valid?("provider", p, ctx),
+    do: ctx.fam == "messaging.provider.send" and provider_problem(p) == nil
 
   defp valid?("cacheTtlMs", t, ctx),
     do:
@@ -246,6 +287,60 @@ defmodule Ket.Scripts.Manifest do
         Enum.find_value(d, &path_problem(&1, f.dep_roots, ctx.fam))
     end
   end
+
+  @max_label 100
+  # `script:<slug>` in channels.connect
+  @provider_slug ~r/\A[A-Za-z0-9_.\-]{1,64}\z/
+
+  # 05 §11.4.1: a provider hook needs a slug channels.connect can name, and the send hook the definition
+  defp provider_hook_problem(id, "messaging.provider." <> _ = fam, opts) do
+    [_, slug] = String.split(id, ":", parts: 2)
+
+    cond do
+      not Regex.match?(@provider_slug, slug) ->
+        "a provider slug is 1..64 letters, digits, _ . or -"
+
+      fam == "messaging.provider.send" and not Map.has_key?(opts, "provider") ->
+        "a script email provider needs its definition: messaging.provider(slug, {label, configSchema})"
+
+      true ->
+        nil
+    end
+  end
+
+  defp provider_hook_problem(_id, _fam, _opts), do: nil
+
+  # nil when `p` is a valid script email provider definition (05 §11.4.1), else what is wrong with it
+  defp provider_problem(%{"label" => l} = p)
+       when is_binary(l) and byte_size(l) in 1..@max_label do
+    cond do
+      Map.keys(p) -- ~w(label configSchema channel) != [] ->
+        "provider takes label, configSchema and channel"
+
+      p["channel"] not in [nil, "email"] ->
+        "provider channel must be email"
+
+      not config_schema?(p["configSchema"]) ->
+        "provider configSchema must be an object schema whose properties are objects"
+
+      true ->
+        nil
+    end
+  end
+
+  defp provider_problem(_p), do: "provider needs a label of 1..#{@max_label} bytes"
+
+  defp config_schema?(nil), do: true
+
+  defp config_schema?(%{} = s) do
+    props = Map.get(s, "properties", %{})
+
+    s["type"] in [nil, "object"] and is_map(props) and map_size(props) <= 64 and
+      Enum.all?(props, fn {k, v} -> is_binary(k) and is_map(v) end) and
+      is_list(Map.get(s, "required", [])) and byte_size(Jason.encode!(s)) <= 32_768
+  end
+
+  defp config_schema?(_s), do: false
 
   @doc """
   Whether `path` is a `deps` path (03 §6.4 `HookDep`) of a ctx with the roots `roots` (`HookCatalog` `dep_roots`):
@@ -313,6 +408,13 @@ defmodule Ket.Scripts.Manifest do
 
   defp message("ttlMs", _), do: "ttlMs is a positive integer on computed.compute"
   defp message("deps", ctx), do: deps_problem(ctx.opts["deps"], ctx)
+  defp message("node", _), do: "node is the journeys.node(slug, def) definition"
+
+  defp message("provider", %{fam: "messaging.provider.send"} = ctx),
+    do: provider_problem(ctx.opts["provider"])
+
+  defp message("provider", _ctx),
+    do: "provider is only for messaging.provider.send:<slug> (messaging.provider(slug, def))"
 
   defp message("cacheTtlMs", _),
     do: "cacheTtlMs is #{@min_cache_ttl_ms}..#{@max_cache_ttl_ms} ms and needs deps"

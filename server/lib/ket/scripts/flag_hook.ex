@@ -212,8 +212,12 @@ defmodule Ket.Scripts.FlagHook do
     }
   end
 
-  # verified (03 §7): a Ket user token or a server key, not the require_verified_identity opt-out
-  defp hook_user(u, verified) do
+  @doc """
+  The 03 §7 `HookUser` of an evaluation context's filled `user` (`Ket.Flags.Snapshot.context/3`); `verified`: a Ket
+  user token or a server key proved it (not the require_verified_identity opt-out). Shared with `ui.props`.
+  """
+  @spec hook_user(map(), boolean()) :: map()
+  def hook_user(u, verified) do
     kv = map(u["kv"])
     now = System.os_time(:millisecond)
 

@@ -849,8 +849,10 @@ defmodule Ket.Scripts.GitDeployTest do
 
   @tag :esbuild
   test "with the real build pipeline an esbuild error refuses the push with its diagnostic", c do
-    Application.put_env(:ket, GitDeploy, builder: Ket.Scripts.Build)
-    on_exit(fn -> Application.put_env(:ket, GitDeploy, builder: Ket.Test.FakeBuilder) end)
+    # only the builder changes: the other contexts' tree_checks/deploy_gates/hooks/prebuilds stay configured
+    env = Application.get_env(:ket, GitDeploy)
+    Application.put_env(:ket, GitDeploy, Keyword.put(env, :builder, Ket.Scripts.Build))
+    on_exit(fn -> Application.put_env(:ket, GitDeploy, env) end)
 
     assert {:error, %{code: :conflict, message: "build failed: scripts/broken: " <> diag}} =
              commit(c, c.dev, "feature", [src("broken", "export const = ;\n")])

@@ -42,6 +42,8 @@ export interface WidgetOptions extends ScreenshotOptions {
   container?: HTMLElement;
   /** Takes the screenshot; default the bundled DOM capture (a lazy chunk). */
   capture?: (o: ScreenshotOptions) => Promise<Blob>;
+  /** What the floating trigger does instead of `open()`: `@ket/js` shows a custom widget of the UI Kit (19 §3). */
+  onTrigger?(): void;
   onSubmit?(result: FeedbackResult, input: FeedbackInput): void;
   onOpen?(): void;
   onClose?(): void;
@@ -69,6 +71,8 @@ export interface FeedbackWidget {
   /** Closes and removes the host element. */
   destroy(): void;
   readonly isOpen: boolean;
+  /** The floating trigger, when there is one (a custom widget prefetches on its hover). */
+  readonly trigger?: HTMLElement;
 }
 
 const ICONS: Record<string, string> = {
@@ -159,7 +163,11 @@ export function createFeedbackWidget(
   if (wo.trigger) {
     // shown once the env's look is known (or could not be read), so it does not jump; a slow config
     // must not hide the button, so it shows after SHOW_CAP_MS anyway and takes the look when it arrives
-    trigger = h("button", { type: "button", hidden: true, onclick: () => void widget.open() });
+    trigger = h("button", {
+      type: "button",
+      hidden: true,
+      onclick: () => void (wo.onTrigger ? wo.onTrigger() : widget.open()),
+    });
     root.append(trigger);
     apply();
     const show = (c?: FeedbackConfig) => {
@@ -461,6 +469,9 @@ export function createFeedbackWidget(
     },
     get isOpen() {
       return !!backdrop;
+    },
+    get trigger() {
+      return trigger;
     },
   };
   return widget;

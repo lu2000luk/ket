@@ -161,6 +161,7 @@ function capable(caps: Obj, op: string, args: Obj): string | null {
     case "ai.smart_decide":
       return (caps.ai as string[] | undefined)?.includes("decide") ? null : deny('ai: ["decide"]');
     case "ai.complete":
+    case "ai.inference":
       return (caps.ai as string[] | undefined)?.includes("complete")
         ? null
         : deny('ai: ["complete"]');
@@ -181,6 +182,8 @@ function capable(caps: Obj, op: string, args: Obj): string | null {
       return caps.offers === true ? null : deny("offers: true");
     case "journeys.enroll":
       return caps.journeys === true ? null : deny("journeys: true");
+    case "messages.send":
+      return caps.messaging === true ? null : deny("messaging: true");
     default:
       return null; // config.get, secrets.get, net.fetch, flags.evaluate, log.flush: no capability (R-1)
   }
@@ -198,17 +201,19 @@ const WRITES = new Set([
   "net.fetch",
   "jobs.enqueue",
   "ai.complete",
+  "ai.inference",
   "offers.grant",
   "offers.revoke",
   "journeys.enroll",
+  "messages.send",
 ]);
 
 // what a hook with deps may not do (Ket.Scripts.Bridge.Dispatch cached_allows): writes, ext.call, net.fetch other
-// than GET/HEAD; ai.complete is a read there
+// than GET/HEAD; ai.complete and ai.inference are reads there
 const cachedWrite = (op: string, args: Obj) =>
   op === "net.fetch"
     ? !["GET", "HEAD"].includes(String(args.method ?? "GET").toUpperCase())
-    : op === "ext.call" || (op !== "ai.complete" && WRITES.has(op));
+    : op === "ext.call" || (op !== "ai.complete" && op !== "ai.inference" && WRITES.has(op));
 
 /** Runs one bridge op for `inv`. Never throws: failures are `{ok: false, error}` like the server's. */
 export async function runOp(inv: Invocation, op: string, args: Obj): Promise<OpResult> {
