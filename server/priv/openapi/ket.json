@@ -310,6 +310,71 @@
         "x-struct": "Elixir.Ket.Ops.AI.Cache.Stats.NodeStats",
         "x-validate": null
       },
+      "UiPreviewLink": {
+        "properties": {
+          "bookmarklet": {
+            "description": "a javascript: URL that reloads the current page with the parameter",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`uip_` id, also the token",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_path": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "param": {
+            "description": "the query parameter to add to a page that runs the SDK",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiPreviewLink",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.PreviewView.Link",
+        "x-validate": null
+      },
       "AiVirtualKeysListOutput": {
         "properties": {
           "next": {
@@ -40938,6 +41003,29 @@
         "title": "CrashAlertRulesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.List.Output",
+        "x-validate": null
+      },
+      "UiKitPreviewLinksOutput": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/UiPreviewLink"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UiKitPreviewLinksOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.UiKit.PreviewLinks.Output",
         "x-validate": null
       },
       "CrashContext": {
@@ -154522,6 +154610,105 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ui-kit/preview-links/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Revokes a preview link before it expires: pages opened with its token show the env's own UI again. Returns the\nremoved link; audited.\n",
+        "operationId": "ui_kit.revoke_preview_link",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`uip_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`uip_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "end a preview",
+                    "value": {
+                      "bookmarklet": "javascript:(function(){var u=new URL(location.href);u.searchParams.set('ket_ui_preview','uip_01h455vb4pex5vsknk084sn02q');location.href=u.href})()",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-12-02T10:00:00.000000Z",
+                      "id": "uip_01h455vb4pex5vsknk084sn02q",
+                      "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "item_path": "ui/survey/calm-nps",
+                      "param": "ket_ui_preview=uip_01h455vb4pex5vsknk084sn02q",
+                      "variant": null,
+                      "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiPreviewLink"
+                }
+              }
+            },
+            "description": "Revoke a UI preview link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Revoke a UI preview link",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "uip_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "end a preview"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/items/delete": {
       "post": {
         "callbacks": {},
@@ -169240,6 +169427,258 @@
         "x-ket-permission": "surveys:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/ui-kit/preview-links": {
+      "get": {
+        "callbacks": {},
+        "description": "The env's preview links that have not expired, newest first: the version and variant each shows and its param\nand bookmarklet.\n",
+        "operationId": "ui_kit.preview_links",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one live link",
+                    "value": {
+                      "links": [
+                        {
+                          "bookmarklet": "javascript:(function(){var u=new URL(location.href);u.searchParams.set('ket_ui_preview','uip_01h455vb4pex5vsknk084sn02q');location.href=u.href})()",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "expires_at": "2026-12-02T10:00:00.000000Z",
+                          "id": "uip_01h455vb4pex5vsknk084sn02q",
+                          "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                          "item_path": "ui/survey/calm-nps",
+                          "param": "ket_ui_preview=uip_01h455vb4pex5vsknk084sn02q",
+                          "variant": null,
+                          "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitPreviewLinksOutput"
+                }
+              }
+            },
+            "description": "List UI preview links"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List UI preview links",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one live link"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "links"
+        },
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a preview link (uip_ token, at most 24 h) that makes the SDK show one version of a UI Kit item on the\ncustomer's own pages: open a page that runs the SDK with the returned param (?ket_ui_preview=<token>) or run the\nbookmarklet on it. The version (default: the env's deployed one, else the newest pushed one, so a branch can be\npreviewed before it deploys) and variant replace the slot of the item's kind, ignoring eligibility and caps and\nsending no events. Revoke with ui_kit.revoke_preview_link; audited.\n",
+        "operationId": "ui_kit.preview_link",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "item": {
+                    "description": "`uik_` id or repo path (`ui/survey/calm-nps`, `templates/welcome/email.tsx`)",
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttl_minutes": {
+                    "description": "default 1440",
+                    "maximum": 1440,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "an item variant key",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "description": "`uiv_` version (default: the env's deployed one, else the newest)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "item"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.PreviewLink.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "preview the deployed survey template",
+                    "value": {
+                      "bookmarklet": "javascript:(function(){var u=new URL(location.href);u.searchParams.set('ket_ui_preview','uip_01h455vb4pex5vsknk084sn02q');location.href=u.href})()",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-12-02T10:00:00.000000Z",
+                      "id": "uip_01h455vb4pex5vsknk084sn02q",
+                      "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "item_path": "ui/survey/calm-nps",
+                      "param": "ket_ui_preview=uip_01h455vb4pex5vsknk084sn02q",
+                      "variant": null,
+                      "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiPreviewLink"
+                }
+              }
+            },
+            "description": "Create a UI preview link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a UI preview link",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "item": "ui/survey/calm-nps"
+            },
+            "note": "preview the deployed survey template"
+          }
+        ],
+        "x-ket-permission": "ui:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/ai/direct-models/default": {

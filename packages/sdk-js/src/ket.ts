@@ -1152,8 +1152,23 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       },
     ));
 
+  // ---- custom UIs (19 §7): the loader is a lazy chunk, loaded only with `options.ui` ----
+  type UiInst = import("./types.ts").KetUi;
+  let uiInst: UiInst | undefined;
+  let uiP: Promise<UiInst> | undefined;
+  const uiOn = !!o.ui && typeof document !== "undefined";
+  const loadUi = () =>
+    (uiP ??= import("./ui.ts").then((m) => {
+      uiInst = m.createUi(api());
+      return uiInst;
+    }));
+  const withUi = async <T>(fn: (u: UiInst) => T | Promise<T>, off: () => T | Promise<T>) =>
+    uiOn ? fn(await loadUi()) : off();
+
   const identityChanged = (clear = false) => {
     void inAppP?.then((a) => a.reset());
+    // variants of custom UIs are per user
+    if (uiInst) void uiInst.refresh();
     if (!flagsInst) return;
     if (clear) flagsInst.clear();
     void ensureToken().then(() => flagsInst?.reopen());
@@ -1377,6 +1392,51 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       clicked: (id, b) => void loadInApp().then((a) => a.clicked(id, b)),
       dismissed: (id) => void loadInApp().then((a) => a.dismissed(id)),
     },
+    ui: {
+      ready: () =>
+        withUi(
+          (u) => u.ready(),
+          () => undefined,
+        ),
+      descriptor: (slot) => uiInst?.descriptor(slot) ?? null,
+      prefetch: (slot) =>
+        withUi(
+          (u) => u.prefetch(slot),
+          () => undefined,
+        ),
+      eligible: (slot) =>
+        void withUi(
+          (u) => u.eligible(slot),
+          () => undefined,
+        ),
+      intent(el, slot) {
+        let off: (() => void) | undefined;
+        let gone = false;
+        void withUi(
+          (u) => {
+            if (!gone) off = u.intent(el, slot);
+          },
+          () => undefined,
+        );
+        return () => {
+          gone = true;
+          off?.();
+        };
+      },
+      show: (slot, op) =>
+        withUi(
+          (u) => u.show(slot, op),
+          async () => {
+            await op?.fallback?.();
+            return { custom: false, update() {}, close: async () => {} };
+          },
+        ),
+      refresh: () =>
+        withUi(
+          (u) => u.refresh(),
+          () => undefined,
+        ),
+    },
     showReportDialog(op = {}) {
       const crashId = op.crashId ?? lastCrash;
       return ket.feedback.open({
@@ -1491,6 +1551,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   if (crashOpts && typeof window !== "undefined") void loadCrash();
   if (o.messages?.auto && typeof document !== "undefined")
     void loadInApp().catch((e) => log("in-app chunk failed", e));
+  if (uiOn) void loadUi().catch((e) => log("UI loader failed to load", e));
   if (o.surveys?.auto && typeof document !== "undefined")
     void ket.surveys.show().catch((e) => log("survey check failed", e));
   if (fbo.widget?.trigger && typeof document !== "undefined")

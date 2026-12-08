@@ -8,6 +8,9 @@ import {
   type KetFlagsClient,
   type KetOptions,
   type Props,
+  type UiDescriptor,
+  type UiHandle,
+  type UiShowOptions,
 } from "@ket/js";
 import {
   type AIMessage,
@@ -50,6 +53,9 @@ export type {
   KetMessagesClient,
   KetOptions,
   ReportDialogOptions,
+  UiDescriptor,
+  UiHandle,
+  UiShowOptions,
   WidgetLook,
 } from "@ket/js";
 export type { AIMessageIds, AIPrediction, SentimentOption } from "@ket/js/ai";
@@ -146,6 +152,18 @@ function serverKet(o?: KetOptions): Ket {
       needsPrompt: false,
       banner: null,
       decidedAt: null,
+    },
+    ui: {
+      ready: async () => {},
+      descriptor: () => null,
+      prefetch: async () => {},
+      eligible: noop,
+      intent: () => noop,
+      show: async (_slot, op) => {
+        await op?.fallback?.();
+        return { custom: false, update: noop, close: async () => {} };
+      },
+      refresh: async () => {},
     },
     forgetMe: async () => {},
     flush: async () => {},
@@ -415,6 +433,86 @@ export function useComputed<T = unknown>(key: string, opts?: ComputedOptions): T
     return ket.computed.subscribe<T>([key], (_k, v) => setValue(() => v), { user });
   }, [ket, key, user]);
   return value;
+}
+
+/**
+ * A UI Kit slot (19 §7.5): the descriptor of `slot` once the loader has it (null: the built-in UI shows), and
+ * `show`/`prefetch` bound to the slot. Needs `options.ui`.
+ */
+export function useKetUi(slot: string) {
+  const ket = useKet();
+  const [descriptor, setDescriptor] = useState<UiDescriptor | null>(() => ket.ui.descriptor(slot));
+  useEffect(() => {
+    let live = true;
+    void ket.ui.ready().then(() => live && setDescriptor(ket.ui.descriptor(slot)));
+    return () => {
+      live = false;
+    };
+  }, [ket, slot]);
+  const show = useCallback((o?: UiShowOptions) => ket.ui.show(slot, o), [ket, slot]);
+  const prefetch = useCallback(() => ket.ui.prefetch(slot), [ket, slot]);
+  return { descriptor, show, prefetch };
+}
+
+export interface KetUiProps extends Omit<UiShowOptions, "target" | "fallback"> {
+  /** `consent_banner`, `survey:srv_…`, `in_app:<key>`, … */
+  slot: string;
+  /** The built-in UI, rendered when no custom UI is bound or it fails. */
+  fallback?: ReactNode;
+  className?: string;
+}
+
+/**
+ * Renders a UI Kit slot in place (19 §7.5): the custom UI mounts inside this element with its own runtime (a
+ * `runtime: "react"` item brings its own React, so it never mixes with the app's); without one, `fallback` renders.
+ * Changing `props` updates the mounted UI.
+ */
+export function KetUi({ slot, props, actions, closeOn, fallback = null, className }: KetUiProps) {
+  const ket = useKet();
+  const ref = useRef<HTMLDivElement>(null);
+  const handle = useRef<UiHandle | null>(null);
+  const [builtIn, setBuiltIn] = useState(false);
+  const latest = useRef({ props, actions });
+  latest.current = { props, actions };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: props, actions and closeOn are read per mount (props update below)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let live = true;
+    setBuiltIn(false);
+    // actions resolve at call time, so a re-render with new handlers needs no remount
+    const acts = Object.fromEntries(
+      Object.keys(latest.current.actions ?? {}).map((n) => [
+        n,
+        (...a: unknown[]) => latest.current.actions?.[n]?.(...a),
+      ]),
+    );
+    void ket.ui
+      .show(slot, {
+        target: el,
+        props: latest.current.props,
+        actions: acts,
+        closeOn,
+        fallback: () => live && setBuiltIn(true),
+      })
+      .then((h) => {
+        if (live) handle.current = h;
+        else void h.close();
+      });
+    return () => {
+      live = false;
+      void handle.current?.close();
+      handle.current = null;
+    };
+  }, [ket, slot]);
+  useEffect(() => {
+    if (props) handle.current?.update(props);
+  }, [props]);
+  return (
+    <div ref={ref} className={className} data-ket-slot={slot}>
+      {builtIn ? fallback : null}
+    </div>
+  );
 }
 
 /**

@@ -4,7 +4,7 @@ defmodule KetWeb.Edge.Router do
   (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
   `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`, the two `/ofrep/v1` evaluate routes
   `KetWeb.Edge.OFREP`, `/otlp/v1/{traces,logs,metrics}` `KetWeb.Edge.Otlp`, the referral and tracked-link redirects `/r/<code>` and
-  `/l/<slug>` `KetWeb.Edge.Redirect`.
+  `/l/<slug>` `KetWeb.Edge.Redirect`, the custom UI files `/u/v1/<key>/<file>` `KetWeb.Edge.UiFiles`.
 
   Every response carries `ket-request-id`, `x-request-id` and `traceresponse` (`KetWeb.RequestId`, 13 §12.1), and
   CORS exposes them.
@@ -23,7 +23,8 @@ defmodule KetWeb.Edge.Router do
     Hooks,
     OFREP,
     Otlp,
-    Redirect
+    Redirect,
+    UiFiles
   }
 
   alias KetWeb.Plugs.ClientIP
@@ -110,6 +111,9 @@ defmodule KetWeb.Edge.Router do
   # referral share links and tracked links (05 §14.1-§14.2)
   get("/r/:code", do: Redirect.referral(conn, code))
   get("/l/:slug", do: Redirect.link(conn, slug))
+
+  # custom UI files (19 §7.2): immutable, content-addressed, the env named by the publishable key
+  get("/u/v1/:pk/:file", do: UiFiles.call(conn, pk, file))
 
   match("/c/v1/*_path", do: Computed.call(conn))
   match("/f/v1/*_path", do: Flags.call(conn))

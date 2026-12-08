@@ -225,17 +225,94 @@ defmodule Ket.UiKit.Source do
       packages: Vendor.extra_names()
     }
 
-    with {:ok, out, warnings} <- Manifest.check(it.kind, path, bins, ctx) do
-      case compile(pid, path, it, items, bins, out) do
-        {:ok, nil, []} ->
-          {:ok, out, warnings}
+    with {:ok, out, warnings} <- Manifest.check(it.kind, path, bins, ctx),
+         {:ok, build, cwarn} <- compile(pid, path, it, items, bins, out),
+         {:ok, variants, vwarn} <-
+           if(build,
+             do: variant_builds(pid, path, it, items, bins, out, ctx),
+             else: {:ok, %{}, []}
+           ) do
+      {:ok, with_build(out, build, delivery_strings(pid, bins, out, build), variants),
+       warnings ++ cwarn ++ vwarn}
+    end
+  end
 
-        {:ok, build, cwarn} ->
-          {:ok, Map.merge(out, %{"compiled" => true, "build" => build}), warnings ++ cwarn}
+  defp with_build(out, nil, _strings, _variants), do: out
 
-        {:error, diags} ->
-          {:error, diags}
+  defp with_build(out, build, strings, variants) do
+    build =
+      build
+      |> Map.put("strings", strings)
+      |> then(&if variants == %{}, do: &1, else: Map.put(&1, "variants", variants))
+
+    Map.merge(out, %{"compiled" => true, "build" => build})
+  end
+
+  # nothing to store for an item that does not compile
+  defp delivery_strings(_pid, _bins, _out, nil), do: nil
+  defp delivery_strings(pid, bins, out, _build), do: delivery_strings(pid, bins, out)
+
+  # 19 §11.2: a `variants/<key>/` overlay replaces base files; each overlay is checked and compiled like the base
+  # (props-only variants of `ui.json` need no build)
+  defp variant_builds(pid, path, it, items, bins, out, ctx) do
+    base = Map.reject(bins, fn {p, _} -> String.starts_with?(p, "variants/") end)
+
+    Enum.reduce_while(out["variants"] || [], {:ok, %{}, []}, fn key, {:ok, acc, ws} ->
+      case variant_build({pid, path, it, items}, base, bins, ctx, key) do
+        :none -> {:cont, {:ok, acc, ws}}
+        {:ok, vb, w} -> {:cont, {:ok, Map.put(acc, key, vb), ws ++ w}}
+        {:error, diags} -> {:halt, {:error, diags}}
       end
+    end)
+  end
+
+  defp variant_build({pid, path, it, items}, base, bins, ctx, key) do
+    prefix = "variants/#{key}/"
+
+    overlay =
+      for {p, b} <- bins, String.starts_with?(p, prefix), into: %{} do
+        {String.replace_prefix(p, prefix, ""), b}
+      end
+
+    files = Map.merge(base, overlay)
+
+    with false <- overlay == %{},
+         {:ok, vout, w1} <- Manifest.check(it.kind, path, files, ctx),
+         {:ok, vb, w2} <- compile(pid, path, it, items, files, vout) do
+      vb = vb && Map.put(vb, "strings", delivery_strings(pid, files, vout))
+      {:ok, vb, variant_diags(w1 ++ w2, key)}
+    else
+      true -> :none
+      {:error, diags} -> {:error, variant_diags(diags, key)}
+    end
+  end
+
+  defp variant_diags(diags, key),
+    do: Enum.map(diags, &Map.update(&1, "message", "", fn m -> "variant #{key}: " <> m end))
+
+  @doc """
+  The strings files an SDK loads (19 §11.3): per locale, the default locale's strings under the locale's own,
+  stored content-addressed like the compiled files: `%{locale => %{"file" => <sha256>.json, "sri" => sha384}}`.
+  """
+  def delivery_strings(pid, bins, out) do
+    default = get_in(out, ["manifest", "locales", "default"]) || "en"
+    read = fn l -> decode_strings(bins["strings/#{l}.json"]) end
+    base = read.(default)
+
+    for l <- out["locales"] || [], into: %{} do
+      bin = Jason.encode!(Map.merge(base, read.(l)))
+      file = Base.encode16(:crypto.hash(:sha256, bin), case: :lower) <> ".json"
+      _ = Ket.Storage.put("ui/#{pid}/#{file}", bin)
+      {l, %{"file" => file, "sri" => "sha384-" <> Base.encode64(:crypto.hash(:sha384, bin))}}
+    end
+  end
+
+  defp decode_strings(nil), do: %{}
+
+  defp decode_strings(bin) do
+    case Jason.decode(bin) do
+      {:ok, %{} = m} -> Map.filter(m, fn {k, v} -> is_binary(k) and is_binary(v) end)
+      _ -> %{}
     end
   end
 

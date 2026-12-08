@@ -14,7 +14,9 @@ defmodule Ket.UiKit do
     chunks, content-hashed files with SRI, kind contracts, budgets, cache and concurrency) against the vendored
     allow-list of `Ket.UiKit.Vendor` (and the packages an instance admin vendors).
 
-  Delivery, kits and the dashboard area are #375–#380.
+  - `Ket.UiKit.Delivery` (#375): descriptors for `include: ["ui"]`, the `/u/v1/` files and preview links (`uip_`).
+
+  Kits and the dashboard area are #376–#380.
   """
   use Boundary,
     deps: [
@@ -34,9 +36,11 @@ defmodule Ket.UiKit do
     exports: [
       Binding,
       Compile,
+      Delivery,
       EnvVersion,
       Item,
       Manifest,
+      PreviewLink,
       Source,
       Tailwind,
       Vendor,
@@ -63,11 +67,17 @@ defmodule Ket.UiKit do
   @variant ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/
   @message_key ~r/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/
 
-  @doc "Per-node children: the compile slots (`KET_UI_COMPILE_CONCURRENCY`) and the npm client of vendor_add."
+  @doc """
+  Per-node children: the compile slots (`KET_UI_COMPILE_CONCURRENCY`), the npm client of vendor_add and the file-set
+  cache of `/u/v1/`.
+  """
   def child_specs,
     do:
       Compile.child_specs() ++
-        [{Finch, name: Ket.UiKit.Finch, pools: %{default: [size: 4, count: 1]}}]
+        [
+          {Finch, name: Ket.UiKit.Finch, pools: %{default: [size: 4, count: 1]}},
+          Ket.UiKit.Delivery
+        ]
 
   @doc "The slot bases (`consent_banner`, …); `survey`, `survey_kit` and `in_app` also take `:<target>`."
   def slots, do: @slot_kinds |> Map.keys() |> Enum.sort()

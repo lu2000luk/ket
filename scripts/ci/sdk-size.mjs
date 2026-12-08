@@ -92,6 +92,40 @@ const BUDGETS = [
     budget: 15 * KB,
   },
   { name: "+ in-app trigger micro-evaluator", entry: "kir-lite.ts", without: [], budget: 1.5 * KB },
+  // 19 §7.6: the custom UI loader (look.ts is shared with the widget chunks, the built-in banner is its fallback).
+  {
+    name: "+ UI loader (lazy)",
+    entry: "ui.ts",
+    without: [],
+    external: ["@ket/ui/look", "@ket/ui/consent-banner"],
+    budget: 2 * KB,
+  },
+  // The kit runtime chunk the server compiles into every runtime family (its render adapter is the family's).
+  {
+    name: "+ UI kit runtime (lazy, shared)",
+    entry: "../../../server/priv/ui_kit/ket-ui-kit/runtime.js",
+    without: [],
+    external: ["@ket/ui-kit/render"],
+    budget: 4 * KB,
+  },
+  // The shared runtime families (19 §7.4) as the UI compiler links them; Preact resolves from the image's vendor
+  // directory (deploy/docker/ui-vendor after `npm ci`), so the line is skipped where it is not installed.
+  {
+    name: "+ Preact runtime (lazy, shared)",
+    contents:
+      'export * from "preact";export * from "preact/hooks";export { default as compat } from "preact/compat";export { jsx, jsxs } from "preact/jsx-runtime";',
+    resolveDir: join(PKG, "../../deploy/docker/ui-vendor"),
+    optional: true,
+    budget: 6 * KB,
+  },
+  {
+    name: "+ React runtime (lazy, opt-in)",
+    contents:
+      'export * from "react";export { createRoot } from "react-dom/client";export { jsx, jsxs } from "react/jsx-runtime";',
+    resolveDir: join(PKG, "../sdk-react"),
+    optional: true,
+    budget: 62 * KB,
+  },
 ];
 
 const norm = (p) => p.replace(/\\/g, "/");
@@ -108,9 +142,10 @@ const leaveOut = (files) => ({
   },
 });
 
-async function gzSize(entry, without, external = []) {
+async function gzSize(entry, without, external = [], stdin) {
   const r = await esbuild.build({
-    entryPoints: [join(SRC, entry)],
+    ...(stdin ? { stdin: { ...stdin, loader: "js" } } : { entryPoints: [join(SRC, entry)] }),
+    define: { "process.env.NODE_ENV": '"production"' },
     bundle: true,
     minify: true,
     format: "esm",
@@ -126,8 +161,24 @@ async function gzSize(entry, without, external = []) {
 }
 
 let failed = false;
-for (const { name, entry, without, external, budget } of BUDGETS) {
-  const gz = await gzSize(entry, without, external);
+for (const {
+  name,
+  entry,
+  without = [],
+  external,
+  budget,
+  contents,
+  resolveDir,
+  optional,
+} of BUDGETS) {
+  let gz;
+  try {
+    gz = await gzSize(entry, without, external, contents ? { contents, resolveDir } : undefined);
+  } catch (e) {
+    if (!optional) throw e;
+    console.log(`skip ${name}: not installed here (${String(e.message).split(/\r?\n/)[0]})`);
+    continue;
+  }
   const ok = gz <= budget;
   failed ||= !ok;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${gz} B gz, budget ${budget} B (02 §14.4)`);

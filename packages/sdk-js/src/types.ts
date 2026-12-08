@@ -259,10 +259,108 @@ export interface KetOptions {
   /** In-app messages (05 §11.6), rendered by the lazy `@ket/js/in-app` chunk. */
   messages?: KetMessagesOptions;
   /**
+   * Custom UIs of the UI Kit (19 §7): `true` (or options) fetches the env's UI descriptors once after init (a
+   * lazy chunk); bound UIs download only when they are about to show. A custom consent banner shows by itself
+   * when a decision is needed (`auto: false` leaves that to you).
+   */
+  ui?: boolean | UiOptions;
+  /** A CSP nonce for the `<link rel="modulepreload">` tags of custom UIs (19 §7.3). */
+  nonce?: string;
+  /**
    * `forgetMe()` (06 §5.3.2): ask your backend to file the erasure request (`dsr.create` needs a
    * `ket_sk_`); called before the local wipe.
    */
   onForgetMe?: (ids: { anonymousId: string; appUserId: string | null }) => void | Promise<void>;
+}
+
+/** `options.ui` (19 §7). */
+export interface UiOptions {
+  /** Show a bound custom consent banner when `consent.needsPrompt` (default true). */
+  auto?: boolean;
+  /** Load and mount must finish within this many ms, else the built-in UI shows (default 3000). */
+  timeoutMs?: number;
+  /** Tests: imports an entry URL instead of `import()`. */
+  importer?: (url: string) => Promise<UiModule>;
+  /** Tests: preloads a module URL with its SRI instead of `<link rel="modulepreload">`. */
+  preload?: (url: string, integrity: string | undefined) => Promise<void>;
+}
+
+/** What `/f/v1/evaluate` with `include: ["ui"]` returns per bound slot (19 §7.1). */
+export interface UiDescriptor {
+  id: string;
+  kind: string;
+  v: string;
+  rt?: string | null;
+  js: string;
+  css?: string;
+  sri: { js?: string; css?: string | null };
+  /** The static module graph: `[file, sri]`, preloaded with integrity. */
+  pre: [string, string | undefined][];
+  sandbox: "shadow" | "iframe";
+  prefetch: "eager" | "idle" | "intent" | "show";
+  props: "static" | "script";
+  modal?: boolean;
+  motion?: { enter?: string; exit?: string };
+  variant?: string;
+  data?: Record<string, unknown>;
+  /** The chosen locale's strings file `[file, sri]`. */
+  str?: [string, string];
+  locale?: string;
+  dir?: "ltr" | "rtl";
+  /** Shown through a preview link: no events. */
+  preview?: boolean;
+}
+
+/** A compiled UI entry module. */
+export interface UiModule {
+  default: unknown;
+  __ket_mount?: (
+    ui: unknown,
+    o: Record<string, unknown>,
+  ) => {
+    update(p: Record<string, unknown>): void;
+    unmount(): Promise<void>;
+  };
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: actions take any arguments the UI passes
+export type UiAction = (...args: any[]) => unknown;
+
+export interface UiShowOptions {
+  /** The kind's props (19 §3), over the variant's `data`. */
+  props?: Record<string, unknown>;
+  actions?: Record<string, UiAction>;
+  /** Shows the built-in UI: no custom UI is bound, or it failed (`$ui_failed`). */
+  fallback?: () => unknown;
+  /** Where the UI mounts (default `document.body`). */
+  target?: Element;
+  /** Actions after which the UI closes (default `dismiss`, `close`). */
+  closeOn?: string[];
+}
+
+export interface UiHandle {
+  /** False when the built-in fallback shows. */
+  readonly custom: boolean;
+  update(props: Record<string, unknown>): void;
+  close(): Promise<void>;
+}
+
+/** `ket.ui`: custom UIs (19 §7), a lazy chunk; inert until `options.ui` is set. */
+export interface KetUi {
+  /** Resolves once the descriptors arrived (or failed). */
+  ready(): Promise<void>;
+  /** The descriptor of `slot` (`survey:srv_…` falls back to `survey`), or null: the built-in UI shows. */
+  descriptor(slot: string): UiDescriptor | null;
+  /** Downloads a slot's files (once; immutable). */
+  prefetch(slot: string): Promise<void>;
+  /** The UI may show soon: `eager` and `idle` (in `requestIdleCallback`) slots prefetch. */
+  eligible(slot: string): void;
+  /** `intent` prefetch: hover or focus on `el` downloads the slot's files; returns the unsubscribe. */
+  intent(el: Element, slot: string): () => void;
+  /** Mounts the slot's custom UI, or calls `fallback`. */
+  show(slot: string, o?: UiShowOptions): Promise<UiHandle>;
+  /** Fetches the descriptors again (after `identify`, for variants). */
+  refresh(): Promise<void>;
 }
 
 /** `ket.feedback`: `send` and `config` (06 §3.1, §3.6) and the widget (a lazy chunk, `@ket/ui`). */
@@ -515,6 +613,8 @@ export interface Ket {
   readonly surveys: KetSurveys;
   /** In-app messages (05 §11.6): triggers, Ket's renderer (lazy chunk) and the inbox. */
   readonly messages: KetMessagesClient;
+  /** Custom UIs of the UI Kit (19 §7). */
+  readonly ui: KetUi;
   /** The crash report dialog (06 §3.1): the widget in crash mode, linked to `crashId` (default the last crash). */
   showReportDialog(o?: ReportDialogOptions): Promise<void>;
 }

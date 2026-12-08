@@ -8,11 +8,11 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "offers", "messages", "inbox"]}` → `{"version", "flags": {key: result}, "surveys"?, "offers"?, "messages"?, "inbox"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "offers", "messages", "inbox", "ui"], "ui_preview"?}` → `{"version", "flags": {key: result}, "surveys"?, "offers"?, "messages"?, "inbox"?, "ui"?, "ui_look"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
-  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap) | → `{"consent_region", "consent_mode", "gpc", "banner"}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
+  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap; `?include=ui&anonymous_id=&app_id=&locale=&ui_preview=`) | → `{"consent_region", "consent_mode", "gpc", "banner", "ui"?}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
 
   `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
   `"variant": null`, `flags.clear_user_override`) run as the key, audited like any API call.
@@ -30,7 +30,11 @@ defmodule KetWeb.Edge.Flags do
   unverified pk caller claiming an `appId` gets `[]`). `include: ["messages"]` adds `messages`, the in-app messages
   eligible now, and `"inbox"` adds `inbox`, the user's inbox (05 §11.6, `Ket.Messaging.InApp.for_request/3`, SDK
   form `InApp.wire/4`; `[]` for a claimed `appId` without a valid user token); nothing is recorded (impressions
-  come as `$message_shown` events).
+  come as `$message_shown` events). `include: ["ui"]` adds `ui`, the descriptors of
+  the env's custom UIs (19 §7.1, `Ket.UiKit.Delivery.descriptors/2`: variants resolved for the user, whose flag
+  exposures are recorded with source `ui`; a live `ui_preview` token's version replaces its slot), and `ui_look`
+  (the env's widget look inputs); served surveys carry their `ui` (template and kit descriptors) whenever a UI is
+  bound for them.
 
   Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
   `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
@@ -52,6 +56,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
   alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
+  alias Ket.UiKit.Delivery
   alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
 
@@ -164,9 +169,94 @@ defmodule KetWeb.Edge.Flags do
     # the widget studio's look styles the banner too (06 §3.6); nil keeps the banner's own defaults
     look = Ket.Feedback.banner_look(a.env_id)
     body = %{body | banner: Map.put(body.banner, :look, look)}
+    q = conn.query_params
 
-    {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body), &noop/0}
+    {body, exposed, ctx} =
+      if "ui" in String.split(q["include"] || "", ","),
+        do: boot_ui(conn, a, body, q),
+        else: {body, [], nil}
+
+    {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body),
+     fn -> record(conn, a, ctx, exposed, "ui") end}
   end
+
+  # 19 §7.1: `?include=ui` (with the user as `anonymous_id` / `app_id` and `locale`, `ui_preview`) adds the UI
+  # descriptors; a user's variants need the user
+  defp boot_ui(conn, a, body, q) do
+    user =
+      %{"anonymousId" => str(q["anonymous_id"]), "appId" => str(q["app_id"])}
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    ctx = %{"user" => user, "locale" => str(q["locale"])}
+    {ui, exposed} = ui(conn, a, ctx, q)
+    {Map.put(body, :ui, ui), exposed, ctx}
+  end
+
+  # --- custom UIs (19 §7.1): descriptors of the bound slots, variants resolved for the user ---
+
+  defp ui(conn, a, ctx, q) do
+    results = ui_variants(conn, a, ctx)
+    variant = fn key -> results[key] && results[key].variant end
+
+    ui =
+      Delivery.descriptors(a.env_id,
+        variant: variant,
+        locale: locale(conn, ctx),
+        preview: str(q["ui_preview"])
+      )
+
+    {ui, for({_, r} <- results, r.variant != nil, do: r)}
+  end
+
+  defp ui_variants(conn, a, ctx) do
+    case Delivery.variant_flags(a.env_id) do
+      [] ->
+        %{}
+
+      keys ->
+        # the binding names the flag: it is read on the server, visible to clients or not
+        case Snapshot.evaluate_all(a.env_id, ctx,
+               client_only: false,
+               trusted: a.kind == :sk,
+               user_token: a.user_token,
+               keys: keys,
+               request: facts(conn)
+             ) do
+          {:ok, _v, results} -> results
+          _ -> %{}
+        end
+    end
+  end
+
+  defp locale(conn, ctx) do
+    with nil <- str(ctx["locale"]),
+         nil <- str(get_in(ctx, ["user", "props", "$locale"])),
+         [h | _] <- get_req_header(conn, "accept-language") do
+      h |> String.split([",", ";"]) |> hd() |> String.trim() |> str()
+    else
+      l when is_binary(l) -> String.slice(l, 0, 35)
+      _ -> nil
+    end
+  end
+
+  defp with_ui(surveys, nil), do: surveys
+
+  defp with_ui(surveys, ui) do
+    for s <- surveys do
+      case Delivery.survey_ui(ui, s["id"]) do
+        nil -> s
+        su -> Map.put(s, "ui", su)
+      end
+    end
+  end
+
+  defp put_some(body, _k, nil), do: body
+  defp put_some(body, k, v), do: Map.put(body, k, v)
+
+  defp put_ui(body, false, _ui, _a), do: body
+
+  defp put_ui(body, true, ui, a),
+    do: Map.merge(body, %{ui: ui || %{}, ui_look: Ket.Feedback.banner_look(a.env_id)})
 
   # --- evaluate ---
 
@@ -177,9 +267,15 @@ defmodule KetWeb.Edge.Flags do
       flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
       {surveys, shown} = surveys(conn, a, req)
 
+      {ui, ui_exposed} =
+        if "ui" in req.include or (surveys != nil and surveys != []),
+          do: ui(conn, a, req.context, %{"ui_preview" => req.ui_preview}),
+          else: {nil, []}
+
       body =
         %{version: version, flags: flags}
-        |> put_some(:surveys, surveys)
+        |> put_some(:surveys, surveys && with_ui(surveys, ui))
+        |> put_ui("ui" in req.include, ui, a)
         |> Map.merge(messages(conn, a, req))
 
       conn = json(conn, 200, offers(a, req, body))
@@ -195,6 +291,7 @@ defmodule KetWeb.Edge.Flags do
        fn ->
          shown.()
          record(conn, a, req.context, exposed, "remote")
+         record(conn, a, req.context, ui_exposed, "ui")
        end}
     else
       {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
@@ -297,13 +394,16 @@ defmodule KetWeb.Edge.Flags do
          {:mode, mode} when mode in @modes <- {:mode, b["exposures"] || "auto"},
          {:client_only, co} when is_boolean(co) <-
            {:client_only, Map.get(b, "client_only", false)},
-         {:include, inc} when is_list(inc) <- {:include, Map.get(b, "include", [])} do
-      {:ok, %{context: ctx, keys: keys, mode: mode, client_only: co, include: inc}}
+         {:include, inc} when is_list(inc) <- {:include, Map.get(b, "include", [])},
+         {:ui_preview, pv} when is_nil(pv) or is_binary(pv) <- {:ui_preview, b["ui_preview"]} do
+      {:ok,
+       %{context: ctx, keys: keys, mode: mode, client_only: co, include: inc, ui_preview: pv}}
     else
       {:error, _} = error -> error
       {:mode, _} -> {:error, invalid(~s(exposures must be "auto", "all" or "none"))}
       {:client_only, _} -> {:error, invalid("client_only must be a boolean")}
       {:include, _} -> {:error, invalid("include must be a list")}
+      {:ui_preview, _} -> {:error, invalid("ui_preview must be a uip_ token")}
     end
   end
 

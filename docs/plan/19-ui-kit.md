@@ -349,6 +349,32 @@ New lines: "+ UI loader (lazy)" 2 KB, "+ UI kit runtime (lazy, shared)" 4 KB, "+
 - **iOS, Flutter, React Native** are Later (R-7); each gets the same host when it ships (React Native can render `runtime: "react"` items natively later; not planned).
 - **Emails** are platform independent.
 
+**As built (Milestone G, #375).** `Ket.UiKit.Delivery`, `KetWeb.Edge.UiFiles`, `@ket/js` `ui.ts`, `<KetUi>`/`useKetUi`:
+
+*Descriptors*
+- `POST /f/v1/evaluate` with `include: ["ui"]` (and optional `ui_preview`) adds `ui` (slot → descriptor) and `ui_look` (the env's widget look inputs; the loader derives the tokens with `@ket/ui` `derive`, exported as `@ket/ui/look`). `GET /f/v1/bootstrap?include=ui` takes the user as `anonymous_id`/`app_id` plus `locale` and `ui_preview`.
+- A descriptor also carries `kind`, `pre` (every module of the static graph as `[file, sri]`: the runtime chunks, the item's chunks and the entry; a kit's lazy inputs are left out), `modal` (feedback widget, crash dialog), `motion`, `str` (`[file, sri]` of the chosen locale's strings), `locale` and `dir`. `v` is the `uiv_` id.
+- Survey slots: a served survey carries `ui: {template, kit}` (the `survey:<id>`/`survey` and `survey_kit:<id>`/`survey_kit` descriptors).
+- Variants: the binding's flag (or its experiment's flag) is evaluated on the server for the request (client visibility does not matter), its variant mapped to the item variant; the flag exposure is recorded with `$eval_source` `ui`. A `variants/<key>/` overlay is checked and compiled at push time into `build.variants.<key>` (its own files and strings); a props-only variant sends its `props` as `data`.
+- Strings: at push time each locale's strings (the default locale's keys under it) are stored content-addressed as `<sha256>.json` (`build.strings`), so a client loads only its locale. The locale is the context's `locale`, then `user.props.$locale`, then `Accept-Language`; exact tag, then language, then the default. `dir` is `rtl` for the manifest's `locales.rtl` and ar/he/fa/ur.
+
+*Files*
+- The URL is `/u/v1/<publishable key>/<sha256>.<ext>`: the env comes from the key (never a secret key), and the key sits in the path so the chunks' relative imports stay in the env. The env's file set (deployed versions with variants and strings, live preview links' versions) is cached 30 s per node and recomputed on a miss, so only removals lag. Requests take a token of the key's flag bucket. The org slug `u` is reserved.
+- `/u/v1/<key>/frame.html` and `frame.js` (`priv/ui_kit/frame`) are the iframe host page.
+
+*Mounting*
+- The kit runtime is `priv/ui_kit/ket-ui-kit/runtime.js`, compiled into every runtime family. `@ket/ui-kit/render` is generated per family (Preact `h`/`render`, React `createElement`/`createRoot`). The entry of a shown kind re-exports the item and `mountUi` as `__ket_mount`, so the loader mounts with the item's own runtime instance and a `react` item always renders with its own React. `<KetUi>` mounts it inside its element, without sharing the host app's React (§7.5's shared React is not built).
+- `mountUi`: a `<ket-ui>` host with an open shadow root and `:host{all:initial}`. It adopts the look tokens (both schemes for `auto`) and the item CSS as constructed stylesheets. It sets `dir`/`lang`, `data-reduced-motion`, runs the motion presets with WAAPI (`animate`, exits reversed at 0.7×), and traps focus with Escape for modal kinds.
+- The HTML binder supports §6.5 except `data-ket-kit` (#376). Actions on forms receive the form fields; `data-ket-arg` passes a value. Behaviour modules' default export gets the props plus `root`.
+- iframe mode: a full-viewport transparent sandboxed iframe of `frame.html`; props are sent as JSON and actions come back as messages.
+
+*Loader*
+- `options.ui` loads the lazy loader chunk; `options.nonce` goes on the modulepreload links. A failed load, a failed SRI check (a preload's `error`), a throw or more than `ui.timeoutMs` (3 s) shows the caller's `fallback` and sends `$ui_failed` with `$ui_reason`. Events carry `$ui_id`, `$ui_version`, `$ui_variant`, `$ui_slot`, `$ui_kind`; `$ui_shown` adds `$ui_load_ms`; `$ui_action` names the action. A preview link sends none.
+- `ket.ui`: `show(slot, {props, actions, fallback, target, closeOn})`, `prefetch`, `eligible` (eager/idle), `intent(el, slot)`, `descriptor`, `ready`, `refresh` (after identify).
+- A bound consent banner shows by itself while `consent.needsPrompt` (`ui.auto: false` turns this off). Its actions are `grantAll`, `denyAll`, `save`, `openPreferences`, `dismiss`. Its fallback is `<ket-consent-banner>`.
+- `?ket_ui_preview=<uip_>` is kept in sessionStorage for the tab; a pill offers Replay and Close.
+- The lazy-load contract runs in Playwright on a fixture page (`apps/web/e2e/sdk-ui`, `pnpm --filter web e2e:sdk-ui`). The sdk-size lines are in `scripts/ci/sdk-size.mjs`; the Preact line is skipped where the vendor directory is not installed.
+
 ## 8. Script-driven props (ui.props)
 
 An item with `"props": "script"` gets its props from a planned provider hook family **ui.props:&lt;item path&gt;** (script API ui.item(path).props; role provider / pick; request path; 200 ms / 1 s; fail-open: the static props stand; `test_kind` user_context, 18 §4.1) called when the UI is about to show (`POST /f/v1/ui/props` with the slot, after the trigger), so the boot payload stays small. Use cases: personalised copy ("You have 3 unused seats"), an offer to show, the user's plan. The result is merged into `data` and validated against the item's `props_schema` in `ui.json`; it never carries other users' data (the hook sees only the requesting user, as `flags.evaluate:<key>` does). The family lands with #377 in `HookCatalog` with its role fields (17 §3.3) and test fields (18 §4).
@@ -465,6 +491,11 @@ A locale matrix (keys × locales, missing in red, inline edit, "Translate with a
 - A working set is compiled but not stored. Preview URLs are left to #375/#380 with the preview links.
 - ui_kit.vendor_list: `GET /api/v1/projects/:project_id/ui-kit/vendor`.
 - ui_kit.vendor_add: `POST /api/v1/orgs/:org_id/ui-kit/vendor`, `instance:admin`. The download runs in `prepare`, outside the transaction.
+
+**As built (Milestone G, #375).**
+- ui_kit.preview_link: `POST /api/v1/environments/:env_id/ui-kit/preview-links`, `{item, version?, variant?, ttl_minutes? (1..1440)}`. The default version is the env's deployed one, else the item's newest. The answer is the link with `param` and a `bookmarklet`. The token is the `uip_` id; revoking deletes the row (migration `20261231220375_create_ui_preview_links`, env backup class).
+- ui_kit.revoke_preview_link: `DELETE …/preview-links/:id`.
+- ui_kit.preview_links (added): `GET …/preview-links`, the live links, paged.
 
 `ui` is a new permission resource (`read`, `write`, `deploy`), granted like `scripts` in the built-in roles (developer: read/write; project_admin and above: deploy). Scripts may call the read Ops. `$ui_*` events are internal events (02 §3) for analytics and experiments.
 

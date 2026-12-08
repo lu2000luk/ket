@@ -38,7 +38,7 @@ defmodule Ket.Backups.Tables do
     release_deploys report_runs reports
     retention_policies revenue_customers revenue_settings revenue_sources script_deployments script_schedules
     secret_values shard_state share_links sql_query_history subject_suppressions survey_states tracked_links
-    ui_bindings ui_env_versions user_kv_entries webhook_endpoints webhook_incoming webhook_incoming_deliveries
+    ui_bindings ui_env_versions ui_preview_links user_kv_entries webhook_endpoints webhook_incoming webhook_incoming_deliveries
     sync_destinations audience_syncs audience_sync_members)
   @project ~w(ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
