@@ -77,6 +77,37 @@ defmodule Ket.Messaging.SendTimeTest do
              t("2026-03-08T07:00:00Z")
   end
 
+  test "best_slot matches a per-quarter zone shift across DST and 30/45-minute zones" do
+    naive = fn h, from, window, tz ->
+      first = div(DateTime.to_unix(from, :millisecond) + 899_999, 900_000) * 900_000
+      last = DateTime.to_unix(from, :millisecond) + window
+
+      first
+      |> Stream.iterate(&(&1 + 900_000))
+      |> Stream.take_while(&(&1 <= last))
+      |> Enum.reduce({first, -1.0}, fn q, {bt, bs} ->
+        s = Map.get(h, SendTime.bin(DateTime.from_unix!(q, :millisecond), tz), 0.0)
+        if s > bs, do: {q, s}, else: {bt, bs}
+      end)
+      |> elem(0)
+      |> DateTime.from_unix!(:millisecond)
+    end
+
+    zones =
+      ~w(America/New_York Australia/Lord_Howe Asia/Kathmandu Asia/Kolkata Europe/Rome Etc/UTC)
+
+    froms =
+      ~w(2026-03-07T12:07:00Z 2026-04-04T10:00:00Z 2026-10-03T13:30:00Z 2026-10-31T23:59:00Z)
+
+    for tz <- zones, from <- froms, b <- [0, 2, 26, 50, 98, 145, 167] do
+      h = %{b => 1.0, rem(b + 1, 168) => 1.0}
+
+      assert SendTime.best_slot(h, t(from), 604_800_000, tz) ==
+               naive.(h, t(from), 604_800_000, tz),
+             "#{tz} #{from} #{b}"
+    end
+  end
+
   test "the messaging.sto setting validates" do
     d = Settings.defaults()
     assert length(d["sto"]["events"]) == 3
