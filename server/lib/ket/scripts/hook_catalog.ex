@@ -212,7 +212,15 @@ defmodule Ket.Scripts.HookCatalog do
      "stage 4b of the routing pipeline: a $$ket:alias=<alias> placeholder is resolved (04 §7.3b, R-27)",
      "routing", {20, 200}, :open, "ResolveAliasContext", "AliasResolution", [],
      request_path: true, fanout: :pick},
-    {42, "ui.props", "ui.item(path).props", :ui,
+    {42, "messaging.provider.send", "messaging.provider(slug, def).send", :messaging,
+     "step 11 of the send pipeline for a channel connection with provider script:<slug>, inside the " <>
+       "delivery job (05 §11.4.1)", "the delivery status", {10_000, 30_000}, :closed,
+     "ProviderSendContext", "ProviderSendResult", [], messaging_provider: true},
+    {43, "messaging.provider.callback", "messaging.provider(slug, def).callback", :messaging,
+     "POST /api/v1/messaging/callbacks/script/<chn_id> for a script-provider connection (05 §11.4.1)",
+     "the HTTP answer to the provider", {2_000, 10_000}, :closed, "ProviderCallbackContext",
+     "ProviderCallbackResult", [], messaging_provider: true},
+    {44, "ui.props", "ui.item(path).props", :ui,
      "POST /f/v1/ui/props when a custom UI whose item has props: script is about to show (19 §8)",
      "the UI shows (fail-open: the static props stand)", {200, 1_000}, :open, "UiPropsContext",
      "UiPropsResult | undefined", [],
@@ -251,9 +259,25 @@ defmodule Ket.Scripts.HookCatalog do
     max_handlers: 1
   ]
 
+  # messaging.provider.* (R-28): keyed by slug, sync only, one handler per slug and env; no transactional send
+  # from inside the transport (loop)
+  @messaging_provider [
+    keyed: true,
+    no_background: true,
+    fanout: :single,
+    max_handlers: 1,
+    ops: @ops -- ~w(messages.send)
+  ]
+
   @families (for {index, id, api, site, fires, waits, {dt, mt}, fail, ctx, result, fx, opts} <-
                    @rows do
-               opts = if opts[:provider], do: @provider, else: opts
+               opts =
+                 cond do
+                   opts[:provider] -> @provider
+                   opts[:messaging_provider] -> @messaging_provider
+                   true -> opts
+                 end
+
                rp = Keyword.get(opts, :request_path, false)
                {dd, dm} = Keyword.get(opts, :decide, {nil, nil})
 
@@ -264,10 +288,12 @@ defmodule Ket.Scripts.HookCatalog do
                no_bg = Keyword.get(opts, :no_background, false)
                durable = Keyword.get(opts, :always_durable, false)
 
-               # §6.4: a sync result can be cached unless it is a route response or a provider conversion
+               # §6.4: a sync result can be cached unless it is a route response, a provider conversion or a
+               # provider's transport (each call sends a message or answers a callback)
                cacheable =
                  result != nil and id != "http.route" and
-                   not String.starts_with?(id, "ai.provider.")
+                   not String.starts_with?(id, "ai.provider.") and
+                   not String.starts_with?(id, "messaging.provider.")
 
                bg_fx =
                  if durable,

@@ -28,6 +28,7 @@ defmodule Ket.Application do
       Ket.Experiments,
       Ket.Flags,
       Ket.Git,
+      Ket.Growth,
       Ket.Idempotency,
       Ket.Ingest,
       Ket.Insights,
@@ -36,6 +37,7 @@ defmodule Ket.Application do
       Ket.Keys,
       Ket.Maintenance,
       Ket.Messaging,
+      Ket.Messaging.Sync,
       Ket.Ops,
       Ket.Otel,
       Ket.Pipelines,
@@ -158,6 +160,8 @@ defmodule Ket.Application do
       Ket.Connectors,
       # flag snapshots: the edge evaluates, the API serves flags.evaluate (05 §6.1)
       Ket.Flags.Snapshot,
+      # referral and tracked-link redirect cache (05 §14.1-§14.2)
+      Ket.Growth,
       # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)
       {Ket.Scripts.Dispatch.Registry, load: boot[:app_db_url] != nil},
       # durable .background hooks fired on this node become Oban jobs, batched (03 §10.1)
@@ -178,7 +182,8 @@ defmodule Ket.Application do
       Ket.AlertRules.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++
-      Ket.UiKit.child_specs()
+      Ket.UiKit.child_specs() ++
+      Ket.Messaging.Journeys.Triggers.child_specs()
   end
 
   @doc false
@@ -211,7 +216,9 @@ defmodule Ket.Application do
       Ket.Proxy.jobs(),
       Ket.AlertRules.jobs(),
       Ket.Backups.jobs(),
-      Ket.Messaging.jobs()
+      Ket.Messaging.jobs(),
+      Ket.Growth.jobs(),
+      Ket.Messaging.Sync.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

@@ -16,15 +16,18 @@ defmodule Ket.Ops.Messaging.TemplateView do
   def content,
     do:
       obj(
-        "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html, text, json}}}; " <>
-          "email needs subject and mjml or html, slack/discord text, webhook and in_app json"
+        "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html | tsx, text, " <>
+          "json}}}; email needs subject and mjml, html or tsx (a React email with react-email components and " <>
+          "the V/If/Each/v helpers of @ket/ui-kit/email; front matter render: static | per_message), " <>
+          "slack/discord text, webhook and in_app json"
       )
 
   def repo_paths,
     do:
       obj(
         "repo source: {default_locale, locales: {<locale>: {body: \"templates/welcome/en.mjml\", text?: " <>
-          "\"templates/welcome/en.txt\"}}}; the body may start with subject/preheader front matter"
+          "\"templates/welcome/en.txt\"}}}; body .mjml, .html, .tsx (React email), .json or .txt; it may " <>
+          "start with subject/preheader (and for .tsx render) front matter"
       )
 
   def vars_schema,
@@ -226,7 +229,7 @@ defmodule Ket.Ops.Messaging.TemplatesCreate do
     Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,
     transactional, operational). source stored keeps content in Ket (each save a version); source repo points
     repo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid
-    (with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,
+    (with MJML, HTML or a React email in TSX for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,
     offers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).
     The save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,
     variables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and
@@ -674,7 +677,15 @@ defmodule Ket.Ops.Messaging.TemplatesValidate do
           items: %Schema{type: :string},
           description: "flag keys the content reads"
         },
-        mjml: %Schema{type: :boolean, description: "MJML is available on this server"}
+        mjml: %Schema{type: :boolean, description: "MJML is available on this server"},
+        compiled: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description:
+            "when valid: {default_locale, locales: {<locale>: parts as sent}}: MJML and React (tsx) " <>
+              "bodies compiled to html and text with their Liquid kept, plus format and render"
+        }
       }
     })
   end
@@ -683,10 +694,11 @@ defmodule Ket.Ops.Messaging.TemplatesValidate do
     name: "templates.validate",
     summary: "Check template content without saving",
     description: """
-    Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,
-    every variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal
-    address. Pass key to check against an existing template, or channel and category. Returns valid, errors per
-    locale and part, warnings (raw output of end-user data) and the flags read.
+    Runs the save-time checks on content without saving it (the editor's markers and Compile button): Liquid
+    parses, MJML compiles, a React email (tsx) compiles on the server and renders once, every variable is in the
+    namespace and vars_schema, marketing email has the unsubscribe link and postal address. Pass key to check
+    against an existing template, or channel and category. Returns valid, errors per locale and part (tsx errors
+    carry line and column), warnings, the flags read and the compiled parts (the HTML output).
     """,
     permission: "messaging:write",
     scope: :project,
@@ -722,8 +734,15 @@ defmodule Ket.Ops.Messaging.TemplatesValidate do
          do: {:ok, %{t | vars_schema: schema(input) || t.vars_schema}}
   end
 
-  defp shape(_pid, %{channel: ch, category: cat} = input) when is_binary(ch) and is_binary(cat),
-    do: {:ok, %Template{channel: ch, category: cat, vars_schema: schema(input) || %{}}}
+  defp shape(pid, %{channel: ch, category: cat} = input) when is_binary(ch) and is_binary(cat),
+    do:
+      {:ok,
+       %Template{
+         project_id: pid,
+         channel: ch,
+         category: cat,
+         vars_schema: schema(input) || %{}
+       }}
 
   defp shape(_pid, _input),
     do:

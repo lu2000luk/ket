@@ -2,9 +2,10 @@ defmodule Ket.Messaging.Templates.RepoSource do
   @moduledoc """
   Repo templates (05 §11.5.1, R-28): plain files in the project's git repository referenced by `repo_paths`
   (`{"default_locale", "locales": {<locale>: {"body": "templates/welcome/en.mjml", "text": "templates/welcome/en.txt"}}}`).
-  The body's extension picks the format: `.mjml`, `.html`, `.json` (in-app, webhook, Slack or Discord body; for
-  Slack and Discord a `.txt` body is the text); `text` is a `.txt` file. A body may start with front matter
-  (`---` / `subject:` / `preheader:` / `---`); subject and preheader are Liquid too.
+  The body's extension picks the format: `.mjml`, `.html`, `.tsx` (a React email, 19 §10: `templates/<key>/email.tsx`
+  with `render:` front matter), `.json` (in-app, webhook, Slack or Discord body; for Slack and Discord a `.txt` body
+  is the text); `text` is a `.txt` file. A body may start with front matter (`---` / `subject:` / `preheader:` /
+  `---`); subject and preheader are Liquid too.
 
   Each env sends what its deployed commit (`refs/ket/deployed/<env>`) holds: `version/2` reads the files there and
   finds or makes the `message_template_versions` row of that blob set (`digest`: sha256 over the paths and blob
@@ -28,6 +29,7 @@ defmodule Ket.Messaging.Templates.RepoSource do
     ".mjml" => "mjml",
     ".html" => "html",
     ".htm" => "html",
+    ".tsx" => "tsx",
     ".json" => "json",
     ".txt" => "text"
   }
@@ -53,7 +55,7 @@ defmodule Ket.Messaging.Templates.RepoSource do
   defp locale_error({loc, %{"body" => body} = files}) do
     cond do
       not path?(body) or ext(body) == nil ->
-        "#{loc}.body must be a .mjml, .html, .json or .txt path"
+        "#{loc}.body must be a .mjml, .html, .tsx, .json or .txt path"
 
       files["text"] != nil and not text_path?(files["text"]) ->
         "#{loc}.text must be a .txt path"
@@ -259,8 +261,10 @@ defmodule Ket.Messaging.Templates.RepoSource do
   # file contents to the stored content shape (front matter → subject, preheader)
   defp locales(files) do
     Map.new(files, fn {loc, parts} ->
-      {path, _, body} = parts["body"]
-      {front, body} = front_matter(body)
+      {path, _, source} = parts["body"]
+      {front, body} = front_matter(source)
+      # a React email keeps its front matter (render mode) and line numbers
+      body = if ext(path) == "tsx", do: source, else: body
 
       parts_map =
         %{ext(path) => body}

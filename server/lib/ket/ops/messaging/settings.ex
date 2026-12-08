@@ -36,8 +36,30 @@ defmodule Ket.Ops.Messaging.SettingsView do
     additionalProperties: false
   }
 
+  @brand %Schema{
+    type: :object,
+    properties: %{
+      logo_url: %Schema{
+        type: :string,
+        nullable: true,
+        maxLength: 2000,
+        description: "https image URL"
+      },
+      accent_color: %Schema{
+        type: :string,
+        nullable: true,
+        pattern: "^#[0-9a-fA-F]{6}$",
+        description: "#rrggbb"
+      }
+    },
+    additionalProperties: false,
+    description:
+      "branding of the hosted preference and unsubscribe pages (they show the project name)"
+  }
+
   def cap, do: @cap
   def quiet, do: @quiet
+  def brand, do: @brand
 
   OpenApiSpex.schema(%{
     title: "MessagingSettings",
@@ -52,7 +74,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
         type: :string,
         nullable: true,
         description: "sender's postal address, {{ ket.postal_address }} in marketing emails"
-      }
+      },
+      preference_center: @brand
     }
   })
 
@@ -65,7 +88,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
       on_cap: s["on_cap"],
       quiet_hours: s["quiet_hours"],
       opt_in_everywhere: s["opt_in_everywhere"],
-      postal_address: s["postal_address"]
+      postal_address: s["postal_address"],
+      preference_center: s["preference_center"]
     }
   end
 
@@ -90,7 +114,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
             "fallback_tz" => nil
           },
           opt_in_everywhere: false,
-          postal_address: "Example Inc, 1 Main St, Springfield"
+          postal_address: "Example Inc, 1 Main St, Springfield",
+          preference_center: %{"logo_url" => nil, "accent_color" => "#4f46e5"}
         },
         over
       )
@@ -168,7 +193,8 @@ defmodule Ket.Ops.Messaging.SettingsUpdate do
         on_cap: %Schema{type: :string, enum: ~w(drop defer)},
         quiet_hours: SettingsView.quiet(),
         opt_in_everywhere: %Schema{type: :boolean},
-        postal_address: %Schema{type: :string, nullable: true, maxLength: 500}
+        postal_address: %Schema{type: :string, nullable: true, maxLength: 500},
+        preference_center: SettingsView.brand()
       },
       required: [:env_id],
       additionalProperties: false
@@ -180,9 +206,9 @@ defmodule Ket.Ops.Messaging.SettingsUpdate do
     summary: "Change an environment's messaging rules",
     description: """
     Changes the send pipeline's environment rules (omitted fields are kept; caps replaces the whole list, at most
-    20; quiet_hours fields merge). Caps and quiet hours apply to marketing sends only; transactional and
-    operational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules apply to the next
-    send decision.
+    20; quiet_hours and preference_center fields merge). Caps and quiet hours apply to marketing sends only;
+    transactional and operational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules
+    apply to the next send decision. preference_center brands the hosted preference and unsubscribe pages.
     """,
     permission: "messaging:admin",
     scope: :environment,

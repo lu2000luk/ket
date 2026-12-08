@@ -33,11 +33,13 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 # bootstrap from ClickHouse
 config :ket, Ket.Ingest.FanOut,
   event_hooks: Ket.Scripts.EventHooks,
-  observers: [Ket.Messaging.InApp]
+  observers: [Ket.Messaging.InApp],
+  journeys: Ket.Messaging.Journeys.Triggers
 
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
 # a custom AI provider's conversion script must register both directions (04 §4.4)
-config :ket, Ket.Scripts.Deployments, deploy_checks: [Ket.AI.Adapter.Custom]
+config :ket, Ket.Scripts.Deployments,
+  deploy_checks: [Ket.AI.Adapter.Custom, Ket.Messaging.ScriptProviders]
 
 # a push that moves an env's deployed commit validates the repo templates it changes (05 §11.5.1); every branch push
 # validates the UI Kit items it holds, UI changes to protected envs wait for a deploy request and the env's UI

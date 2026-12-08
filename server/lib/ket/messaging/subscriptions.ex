@@ -3,12 +3,13 @@ defmodule Ket.Messaging.Subscriptions do
   Subscription topics (project level) and per-user choices (env level), 05 §2.3, §11.8, §12.3. A user's status for
   a topic on a channel is their `user_subscriptions` row, else the topic default; an `opted_in` default reads
   `opted_out` for users in an opt-in consent region (`Ket.Compliance.Consent` region map) or everywhere with the
-  env setting `opt_in_everywhere`, until an explicit opt-in.
+  env setting `opt_in_everywhere`, until an explicit opt-in. "Unsubscribe from all" (`unsubscribe_all/4`,
+  `Ket.Messaging.Unsubscribe`) suppresses every marketing send until the user opts in to a topic again.
   """
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo}
-  alias Ket.Messaging.{Subscription, Topic}
+  alias Ket.Messaging.{Subscription, Topic, Unsubscribe}
 
   @sources ~w(preference_center one_click api sdk import)
 
@@ -87,11 +88,13 @@ defmodule Ket.Messaging.Subscriptions do
 
   @doc """
   Sets the user's choices `[%{topic, channel?, status}]` (no channel: every channel of the topic) from `source`.
-  Unknown topics or channels the topic does not have are `invalid_input`; nothing is written then.
+  Unknown topics or channels the topic does not have are `invalid_input`; nothing is written then. An opt-in
+  clears the user's "unsubscribe from all"; `opts` `unsubscribe_all: true` sets it, `false` clears it. One
+  transaction: committed when this returns.
   """
-  @spec set_for_user(String.t(), String.t(), String.t(), [map()], String.t()) ::
+  @spec set_for_user(String.t(), String.t(), String.t(), [map()], String.t(), keyword()) ::
           :ok | {:error, Error.t()}
-  def set_for_user(project_id, env_id, user_id, choices, source) do
+  def set_for_user(project_id, env_id, user_id, choices, source, opts \\ []) do
     topics =
       Repo.all(from(t in Topic, where: t.project_id == ^project_id)) |> Map.new(&{&1.key, &1})
 
@@ -120,14 +123,65 @@ defmodule Ket.Messaging.Subscriptions do
         {:error, Error.new(:invalid_input, "unknown topic, channel or status")}
 
       true ->
-        Repo.insert_all(Subscription, rows,
-          on_conflict: {:replace, [:status, :source, :updated_at]},
-          conflict_target: [:env_id, :user_id, :topic_id, :channel]
-        )
-
-        :ok
+        write(env_id, user_id, rows, all_flag(choices, opts[:unsubscribe_all]), source, now)
     end
   end
+
+  # the "unsubscribed from all" mark: set or cleared as asked; any opt-in clears it; else left as is (nil)
+  defp all_flag(_choices, all) when is_boolean(all), do: all
+  defp all_flag(choices, _), do: if(Enum.any?(choices, &(&1.status == "opted_in")), do: false)
+
+  defp write(env_id, user_id, rows, all, source, now) do
+    Repo.transact_write(fn ->
+      if rows != [],
+        do:
+          Repo.insert_all(Subscription, rows,
+            on_conflict: {:replace, [:status, :source, :updated_at]},
+            conflict_target: [:env_id, :user_id, :topic_id, :channel]
+          )
+
+      case all do
+        true ->
+          Repo.insert_all(
+            Unsubscribe,
+            [%{env_id: env_id, user_id: user_id, source: source, inserted_at: now}],
+            on_conflict: :nothing,
+            conflict_target: [:env_id, :user_id]
+          )
+
+        false ->
+          Repo.delete_all(unsubscribe_q(env_id, user_id))
+
+        nil ->
+          :ok
+      end
+
+      {:ok, :ok}
+    end)
+    |> case do
+      {:ok, _} -> :ok
+      err -> err
+    end
+  end
+
+  @doc """
+  "Unsubscribe from all" (preference center, one-click unsubscribe): every topic of the project opted out on every
+  channel, and the user marked so every marketing send is suppressed until they opt in again. One transaction.
+  """
+  @spec unsubscribe_all(String.t(), String.t(), String.t(), String.t()) ::
+          :ok | {:error, Error.t()}
+  def unsubscribe_all(project_id, env_id, user_id, source) do
+    keys = Repo.all(from(t in Topic, where: t.project_id == ^project_id, select: t.key))
+    choices = for k <- keys, do: %{topic: k, status: "opted_out"}
+    set_for_user(project_id, env_id, user_id, choices, source, unsubscribe_all: true)
+  end
+
+  @doc "Whether the user unsubscribed from all marketing (and has not opted in since)."
+  @spec unsubscribed_all?(String.t(), String.t()) :: boolean()
+  def unsubscribed_all?(env_id, user_id), do: Repo.exists?(unsubscribe_q(env_id, user_id))
+
+  defp unsubscribe_q(env_id, user_id),
+    do: from(u in Unsubscribe, where: u.env_id == ^env_id and u.user_id == ^user_id)
 
   defp channels(nil, _), do: [:invalid]
   defp channels(t, nil), do: t.channels

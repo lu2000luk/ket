@@ -45,7 +45,8 @@ defmodule Ket.Ops.Messaging.Connection do
       channel: %Schema{type: :string, enum: ~w(email webhook slack discord)},
       provider: %Schema{
         type: :string,
-        description: "ses, postmark, resend, sendgrid, mailgun, smtp, webhook, slack, discord"
+        description:
+          "ses, postmark, resend, sendgrid, mailgun, smtp, webhook, slack, discord or script:<slug>"
       },
       name: %Schema{type: :string},
       config: %Schema{
@@ -79,8 +80,6 @@ defmodule Ket.Ops.Messaging.Connection do
   })
 
   def render(c) do
-    {:ok, p} = Providers.fetch(c.provider)
-
     %{
       id: c.id,
       env_id: c.env_id,
@@ -91,10 +90,19 @@ defmodule Ket.Ops.Messaging.Connection do
       secrets_set: Connections.secret_keys(c),
       is_default: c.is_default,
       verified_at: c.verified_at,
-      callback_path: if(p.callbacks, do: "/api/v1/messaging/callbacks/#{c.provider}/#{c.id}"),
+      callback_path: callback_path(c),
       created_at: c.inserted_at,
       updated_at: c.updated_at
     }
+  end
+
+  # script providers (05 §11.4.1) verify in their callback hook; the endpoint answers 404 while it has none
+  defp callback_path(%{provider: "script:" <> _, id: id}),
+    do: "/api/v1/messaging/callbacks/script/#{id}"
+
+  defp callback_path(c) do
+    {:ok, p} = Providers.fetch(c.provider)
+    if p.callbacks, do: "/api/v1/messaging/callbacks/#{c.provider}/#{c.id}"
   end
 
   def example(over \\ %{}),
@@ -232,7 +240,7 @@ defmodule Ket.Ops.Messaging.Delivery do
         type: :string,
         nullable: true,
         description:
-          "suppressed: no_address, consent, topic, list, cap, hook_cancel; deferred: cap, quiet_hours; failed: provider_rejected, provider_error, connection_removed; bounced: hard, soft"
+          "suppressed: no_address, consent, unsubscribed, topic, list, cap, hook_cancel; deferred: cap, quiet_hours; failed: provider_rejected, provider_error, connection_removed; bounced: hard, soft"
       },
       provider_message_id: %Schema{type: :string, nullable: true},
       attempts: %Schema{type: :integer},

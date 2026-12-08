@@ -9,11 +9,11 @@ defmodule KetWeb.PathDispatch do
   error); after the response started, and for client errors (a body read that timed out, a bad request), the
   exception goes on to Bandit as before.
 
-  `/i/ /f/ /c/ /ofrep/ /otlp/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
+  `/i/ /f/ /c/ /ofrep/ /otlp/` and the redirects `/r/<code>` and `/l/<slug>` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
-  (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
+  (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), the preference center and unsubscribe pages `/p/v1/prefs/<token>`, `/p/v1/u/<token>` (`KetWeb.Preferences`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
   banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
@@ -39,6 +39,7 @@ defmodule KetWeb.PathDispatch do
     Objects,
     OpsRouter,
     Plugs.ClientIP,
+    Preferences,
     Problem,
     RequestId,
     Session,
@@ -140,6 +141,10 @@ defmodule KetWeb.PathDispatch do
   defp route(%{path_info: ["l", "v1", "c", token]} = conn, roles),
     do: serve(conn, roles, :edge, fn -> MessageLinks.call(conn, token) end)
 
+  # the preference center and unsubscribe pages (05 §11.8): no session, the signed user token is the authority
+  defp route(%{path_info: ["p", "v1", kind, token]} = conn, roles) when kind in ["prefs", "u"],
+    do: serve(conn, roles, :edge, fn -> Preferences.call(conn, kind, token) end)
+
   defp route(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
     do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
 
@@ -192,6 +197,10 @@ defmodule KetWeb.PathDispatch do
 
   defp route(%{path_info: ["r", name]} = conn, roles) when name in @registry,
     do: serve(conn, roles, :api, fn -> registry(conn, name) end)
+
+  # referral share links and tracked links (05 §14.1-§14.2): edge redirects
+  defp route(%{path_info: [p, _]} = conn, roles) when p in ["r", "l"],
+    do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
 
   defp route(%{path_info: ["ai" | _]} = conn, roles),
     do: serve(conn, roles, :ai, fn -> KetWeb.AI.call(conn) end)

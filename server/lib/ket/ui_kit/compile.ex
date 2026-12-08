@@ -11,8 +11,9 @@ defmodule Ket.UiKit.Compile do
      bundled as behaviour modules and removed from the markup (the snippet rules of §6.1 step 2 are the manifest
      check's), asset references are rewritten to the hashed files; a survey kit becomes
      `kit({type: () => import("./inputs/x.tsx")}, custom)` with one lazy chunk per input; an email
-     (`templates/<key>/email.tsx`) is bundled whole (React and react-email inlined, front matter blanked) for the
-     sandbox renderer of #378.
+     (`templates/<key>/email.tsx`) is bundled whole with its renderer (a generated entry exporting `__ketRender`;
+     React, react-email and `@react-email/render` inlined, front matter blanked) for
+     `Ket.Messaging.Templates.ReactEmail` on the sandbox pool (#378).
   3. **Type-check** (TS 7 tsc, `KET_TSC_BIN`) against `@ket/ui-kit` and the vendored `.d.ts`: the project setting
      `ui.require_typecheck` (default true) makes errors fail the compile, else they are warnings.
   4. **Bundle** (esbuild, `KET_ESBUILD_BIN`): ESM, es2020, minified, automatic JSX from `preact` or `react`, the
@@ -120,6 +121,27 @@ defmodule Ket.UiKit.Compile do
   }
   # kinds the SDK loader mounts: their entry also exports the kit runtime's mountUi as `__ket_mount`
   @shown ~w(survey consent_banner feedback_widget crash_dialog in_app)
+  # the entry of an email (19 §10): the template plus its renderer, run by Ket.Messaging.Templates.ReactEmail on the
+  # sandbox pool. Renders run one at a time per isolate: the @ket/ui-kit/email helpers read the render's nonce.
+  @email_module """
+  import Email from "./email.tsx";
+  import { render } from "@react-email/render";
+  import { createElement } from "react";
+  import { __ketBegin, __ketProps } from "@ket/ui-kit/email";
+  let chain = Promise.resolve();
+  export function __ketRender(input) {
+    const run = async () => {
+      __ketBegin(input.nonce);
+      const props = input.mode === "static" ? __ketProps(input.roots) : input.props || {};
+      const el = createElement(Email, props);
+      return { html: await render(el), text: await render(el, { plainText: true }) };
+    };
+    const p = chain.then(run, run);
+    chain = p.catch(() => {});
+    return p;
+  }
+  export default Email;
+  """
   # diagnostics of the machine, not of the item: such results are not cached
   @transient ~w(ui_tool_missing ui_compile_timeout ui_internal ui_busy)
 
@@ -360,7 +382,11 @@ defmodule Ket.UiKit.Compile do
 
   # {entry path relative to dir, diagnostics}
   # generated modules sit next to the files they import
-  defp entry(_dir, %{kind: "email"}, _assets), do: {"src/item/email.tsx", []}
+  # sobelow_skip ["Traversal.FileModule"]
+  defp entry(dir, %{kind: "email"}, _assets) do
+    File.write!(Path.join([dir, "src", "item", "__ket_email.js"]), @email_module)
+    {"src/item/__ket_email.js", []}
+  end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp entry(dir, %{kind: "survey_kit", files: files}, _assets) do
@@ -985,6 +1011,7 @@ export { default } from #{src};
           Map.merge(compat, %{
             "@ket/ui-kit" => kit,
             "@ket/ui-kit/runtime" => kit,
+            "@ket/ui-kit/email" => ["./node_modules/@ket/ui-kit/email.d.ts"],
             "@ui/*" => ["./src/components/*"],
             "*" => Enum.flat_map(nps, &[Path.join(&1, "*"), Path.join(&1, "@types/*")])
           })

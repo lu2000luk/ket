@@ -537,18 +537,21 @@ defmodule Ket.Query.Web do
     """
   end
 
-  defp goal_pred(%{event: e}, params) do
+  @doc false
+  def goal_pred(%{event: e}, params) do
     {p, params} = Params.bind(params, e, "String")
     {"(event = #{p})", params}
   end
 
-  defp goal_pred(%{regex: r}, params) do
+  def goal_pred(%{regex: r}, params) do
     {p, params} = Params.bind(params, r, "String")
     {"(event = '$pageview' AND match(pathname, #{p}))", params}
   end
 
-  # the predicates over raw events of one tile: env, range, bots, filters, path prefix, test accounts
-  defp events_where(extra, q, prep, ctx, params) do
+  @doc false
+  # the predicates over raw events of one tile: env, range, bots, filters, path prefix, test accounts (also
+  # `Ket.Query.Attribution`'s conversions)
+  def events_where(extra, q, prep, ctx, params) do
     {preds, params} = event_preds(q, prep, ctx, params)
 
     where =
@@ -612,8 +615,10 @@ defmodule Ket.Query.Web do
     {preds ++ prefix ++ neg, params}
   end
 
+  @doc false
   # one row per web session that started in the range: u (canonical), st, dur_ms, bounce, conv, d_* dimensions
-  defp sessions(q, prep, ctx, params) do
+  # (also the campaign and landing-page reports of `Ket.Query.Attribution`)
+  def sessions(q, prep, ctx, params) do
     {preds, params} = event_preds(q, prep, ctx, params)
 
     # a session that starts in the range has its pageviews within a day of it (sessions end at 24 h)

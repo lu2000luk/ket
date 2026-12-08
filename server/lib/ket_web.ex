@@ -18,6 +18,7 @@ defmodule KetWeb do
       Ket.Feedback,
       Ket.Flags,
       Ket.Git,
+      Ket.Growth,
       Ket.Health,
       Ket.Idempotency,
       Ket.ID,

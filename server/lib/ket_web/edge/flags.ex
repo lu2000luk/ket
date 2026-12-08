@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "messages", "inbox", "ui"], "ui_preview"?}` → `{"version", "flags": {key: result}, "surveys"?, "messages"?, "inbox"?, "ui"?, "ui_look"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "messages", "inbox", "offers", "ui"], "ui_preview"?}` → `{"version", "flags": {key: result}, "surveys"?, "messages"?, "inbox"?, "ui"?, "ui_look"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
@@ -29,7 +29,9 @@ defmodule KetWeb.Edge.Flags do
   response). `include: ["messages"]` adds `messages`, the in-app messages eligible now, and `"inbox"` adds `inbox`,
   the user's inbox (05 §11.6, `Ket.Messaging.InApp.for_request/3`, SDK form `InApp.wire/4`; `[]` for a claimed
   `appId` without a valid user token); nothing is recorded (impressions come as `$message_shown` events).
-  `include` of offers is not served yet. `include: ["ui"]` adds `ui`, the descriptors of
+  `include: ["offers"]` adds `offers`, the user's active offer grants (05 §11.7,
+  `Ket.Growth.Offers.for_request/3`: a pk, or an sk with `client_only`, sees client-visible offers only; an
+  unverified pk caller claiming an `appId` gets `[]`). `include: ["ui"]` adds `ui`, the descriptors of
   the env's custom UIs (19 §7.1, `Ket.UiKit.Delivery.descriptors/2`: variants resolved for the user, whose flag
   exposures are recorded with source `ui`; a live `ui_preview` token's version replaces its slot), and `ui_look`
   (the env's widget look inputs); served surveys carry their `ui` (template and kit descriptors) whenever a UI is
@@ -51,6 +53,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Feedback.Surveys
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
+  alias Ket.Growth.Offers
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
   alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
@@ -317,7 +320,7 @@ defmodule KetWeb.Edge.Flags do
         |> put_ui("ui" in req.include, ui, a)
         |> Map.merge(messages(conn, a, req))
 
-      conn = json(conn, 200, body)
+      conn = json(conn, 200, offers(a, req, body))
 
       exposed =
         case {req.mode, req.keys} do
@@ -405,6 +408,22 @@ defmodule KetWeb.Edge.Flags do
         )
         |> Map.reject(&is_nil(elem(&1, 1)))
     end
+  end
+
+  # 05 §11.7: `include: ["offers"]` adds the user's active grants (client-visible ones for a pk)
+  defp offers(a, %{include: include, context: ctx, client_only: co}, body) do
+    if "offers" in include,
+      do:
+        Map.put(
+          body,
+          :offers,
+          Offers.for_request(a.env_id, ctx,
+            trusted: a.kind == :sk,
+            user_token: a.user_token,
+            client_only: a.kind == :pk or co
+          )
+        ),
+      else: body
   end
 
   defp evaluate_body(body) do
