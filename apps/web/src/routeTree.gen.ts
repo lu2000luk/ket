@@ -117,10 +117,10 @@ import { Route as OrgProjectEnvInsightsIndexRouteImport } from './routes/$org.$p
 import { Route as OrgProjectEnvInsightsInsightIdRouteImport } from './routes/$org.$project.$env.insights.$insightId'
 import { Route as OrgProjectEnvInsightsNewRouteImport } from './routes/$org.$project.$env.insights.new'
 import { Route as OrgProjectEnvIssuesIndexRouteImport } from './routes/$org.$project.$env.issues.index'
-import { Route as OrgProjectEnvMessagingBroadcastsRouteImport } from './routes/$org.$project.$env.messaging.broadcasts'
 import { Route as OrgProjectEnvMessagingChannelsRouteImport } from './routes/$org.$project.$env.messaging.channels'
 import { Route as OrgProjectEnvMessagingDeliveriesRouteImport } from './routes/$org.$project.$env.messaging.deliveries'
 import { Route as OrgProjectEnvMessagingLinksRouteImport } from './routes/$org.$project.$env.messaging.links'
+import { Route as OrgProjectEnvMessagingListsRouteImport } from './routes/$org.$project.$env.messaging.lists'
 import { Route as OrgProjectEnvMessagingPreferencesRouteImport } from './routes/$org.$project.$env.messaging.preferences'
 import { Route as OrgProjectEnvOffersIndexRouteImport } from './routes/$org.$project.$env.offers.index'
 import { Route as OrgProjectEnvOffersOfferIdRouteImport } from './routes/$org.$project.$env.offers.$offerId'
@@ -186,6 +186,7 @@ import { Route as OrgProjectEnvFlagsFlagKeyUsageRouteImport } from './routes/$or
 import { Route as OrgProjectEnvFlagsFlagKeyVariantsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.variants'
 import { Route as OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport } from './routes/$org.$project.$env.groups.$groupType.$groupKey'
 import { Route as OrgProjectEnvIssuesIssueIdIndexRouteImport } from './routes/$org.$project.$env.issues.$issueId.index'
+import { Route as OrgProjectEnvMessagingBroadcastsIndexRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.index'
 import { Route as OrgProjectEnvMessagingCrmIndexRouteImport } from './routes/$org.$project.$env.messaging.crm.index'
 import { Route as OrgProjectEnvMessagingCrmSyncIdRouteImport } from './routes/$org.$project.$env.messaging.crm.$syncId'
 import { Route as OrgProjectEnvMessagingInAppIndexRouteImport } from './routes/$org.$project.$env.messaging.in-app.index'
@@ -204,9 +205,12 @@ import { Route as OrgProjectEnvWebhooksIncomingWebhookIdRouteImport } from './ro
 import { Route as OrgProjectEnvAiEvalsDatasetsDatasetIdRouteImport } from './routes/$org.$project.$env.ai.evals.datasets.$datasetId'
 import { Route as OrgProjectEnvAiEvalsRunsRunIdRouteImport } from './routes/$org.$project.$env.ai.evals.runs.$runId'
 import { Route as OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport } from './routes/$org.$project.$env.issues.$issueId.occurrences.$crashId'
+import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.index'
 import { Route as OrgProjectEnvReportsReportIdRunsRunIdRouteImport } from './routes/$org.$project.$env.reports.$reportId.runs.$runId'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.index'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.$versionId'
+import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.runs.index'
+import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.runs.$runId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -793,12 +797,6 @@ const OrgProjectEnvIssuesIndexRoute =
     path: '/issues/',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
-const OrgProjectEnvMessagingBroadcastsRoute =
-  OrgProjectEnvMessagingBroadcastsRouteImport.update({
-    id: '/messaging/broadcasts',
-    path: '/messaging/broadcasts',
-    getParentRoute: () => OrgProjectEnvRoute,
-  } as any)
 const OrgProjectEnvMessagingChannelsRoute =
   OrgProjectEnvMessagingChannelsRouteImport.update({
     id: '/messaging/channels',
@@ -815,6 +813,12 @@ const OrgProjectEnvMessagingLinksRoute =
   OrgProjectEnvMessagingLinksRouteImport.update({
     id: '/messaging/links',
     path: '/messaging/links',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvMessagingListsRoute =
+  OrgProjectEnvMessagingListsRouteImport.update({
+    id: '/messaging/lists',
+    path: '/messaging/lists',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvMessagingPreferencesRoute =
@@ -1204,6 +1208,12 @@ const OrgProjectEnvIssuesIssueIdIndexRoute =
     path: '/issues/$issueId/',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvMessagingBroadcastsIndexRoute =
+  OrgProjectEnvMessagingBroadcastsIndexRouteImport.update({
+    id: '/messaging/broadcasts/',
+    path: '/messaging/broadcasts/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvMessagingCrmIndexRoute =
   OrgProjectEnvMessagingCrmIndexRouteImport.update({
     id: '/messaging/crm/',
@@ -1312,6 +1322,12 @@ const OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute =
     path: '/issues/$issueId/occurrences/$crashId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute =
+  OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRouteImport.update({
+    id: '/messaging/broadcasts/$broadcastId/',
+    path: '/messaging/broadcasts/$broadcastId/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvReportsReportIdRunsRunIdRoute =
   OrgProjectEnvReportsReportIdRunsRunIdRouteImport.update({
     id: '/reports/$reportId/runs/$runId',
@@ -1329,6 +1345,18 @@ const OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute =
     id: '/versions/$versionId',
     path: '/versions/$versionId',
     getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
+  } as any)
+const OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute =
+  OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRouteImport.update({
+    id: '/messaging/broadcasts/$broadcastId/runs/',
+    path: '/messaging/broadcasts/$broadcastId/runs/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute =
+  OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRouteImport.update({
+    id: '/messaging/broadcasts/$broadcastId/runs/$runId',
+    path: '/messaging/broadcasts/$broadcastId/runs/$runId',
+    getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -1426,10 +1454,10 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
-  '/$org/$project/$env/messaging/broadcasts': typeof OrgProjectEnvMessagingBroadcastsRoute
   '/$org/$project/$env/messaging/channels': typeof OrgProjectEnvMessagingChannelsRoute
   '/$org/$project/$env/messaging/deliveries': typeof OrgProjectEnvMessagingDeliveriesRoute
   '/$org/$project/$env/messaging/links': typeof OrgProjectEnvMessagingLinksRoute
+  '/$org/$project/$env/messaging/lists': typeof OrgProjectEnvMessagingListsRoute
   '/$org/$project/$env/messaging/preferences': typeof OrgProjectEnvMessagingPreferencesRoute
   '/$org/$project/$env/offers/$offerId': typeof OrgProjectEnvOffersOfferIdRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
@@ -1517,6 +1545,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
+  '/$org/$project/$env/messaging/broadcasts/': typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   '/$org/$project/$env/messaging/crm/': typeof OrgProjectEnvMessagingCrmIndexRoute
   '/$org/$project/$env/messaging/in-app/': typeof OrgProjectEnvMessagingInAppIndexRoute
   '/$org/$project/$env/messaging/templates/': typeof OrgProjectEnvMessagingTemplatesIndexRoute
@@ -1529,7 +1558,10 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -1619,10 +1651,10 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
-  '/$org/$project/$env/messaging/broadcasts': typeof OrgProjectEnvMessagingBroadcastsRoute
   '/$org/$project/$env/messaging/channels': typeof OrgProjectEnvMessagingChannelsRoute
   '/$org/$project/$env/messaging/deliveries': typeof OrgProjectEnvMessagingDeliveriesRoute
   '/$org/$project/$env/messaging/links': typeof OrgProjectEnvMessagingLinksRoute
+  '/$org/$project/$env/messaging/lists': typeof OrgProjectEnvMessagingListsRoute
   '/$org/$project/$env/messaging/preferences': typeof OrgProjectEnvMessagingPreferencesRoute
   '/$org/$project/$env/offers/$offerId': typeof OrgProjectEnvOffersOfferIdRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
@@ -1709,6 +1741,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/experiments/$experimentId': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/issues/$issueId': typeof OrgProjectEnvIssuesIssueIdIndexRoute
+  '/$org/$project/$env/messaging/broadcasts': typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   '/$org/$project/$env/messaging/crm': typeof OrgProjectEnvMessagingCrmIndexRoute
   '/$org/$project/$env/messaging/in-app': typeof OrgProjectEnvMessagingInAppIndexRoute
   '/$org/$project/$env/messaging/templates': typeof OrgProjectEnvMessagingTemplatesIndexRoute
@@ -1721,7 +1754,10 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1819,10 +1855,10 @@ export interface FileRoutesById {
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
-  '/$org/$project/$env/messaging/broadcasts': typeof OrgProjectEnvMessagingBroadcastsRoute
   '/$org/$project/$env/messaging/channels': typeof OrgProjectEnvMessagingChannelsRoute
   '/$org/$project/$env/messaging/deliveries': typeof OrgProjectEnvMessagingDeliveriesRoute
   '/$org/$project/$env/messaging/links': typeof OrgProjectEnvMessagingLinksRoute
+  '/$org/$project/$env/messaging/lists': typeof OrgProjectEnvMessagingListsRoute
   '/$org/$project/$env/messaging/preferences': typeof OrgProjectEnvMessagingPreferencesRoute
   '/$org/$project/$env/offers/$offerId': typeof OrgProjectEnvOffersOfferIdRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
@@ -1910,6 +1946,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
+  '/$org/$project/$env/messaging/broadcasts/': typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   '/$org/$project/$env/messaging/crm/': typeof OrgProjectEnvMessagingCrmIndexRoute
   '/$org/$project/$env/messaging/in-app/': typeof OrgProjectEnvMessagingInAppIndexRoute
   '/$org/$project/$env/messaging/templates/': typeof OrgProjectEnvMessagingTemplatesIndexRoute
@@ -1922,7 +1959,10 @@ export interface FileRoutesById {
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
+  '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -2021,10 +2061,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
-    | '/$org/$project/$env/messaging/broadcasts'
     | '/$org/$project/$env/messaging/channels'
     | '/$org/$project/$env/messaging/deliveries'
     | '/$org/$project/$env/messaging/links'
+    | '/$org/$project/$env/messaging/lists'
     | '/$org/$project/$env/messaging/preferences'
     | '/$org/$project/$env/offers/$offerId'
     | '/$org/$project/$env/policies/$policyId'
@@ -2112,6 +2152,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/experiments/$experimentId/'
     | '/$org/$project/$env/flags/$flagKey/'
     | '/$org/$project/$env/issues/$issueId/'
+    | '/$org/$project/$env/messaging/broadcasts/'
     | '/$org/$project/$env/messaging/crm/'
     | '/$org/$project/$env/messaging/in-app/'
     | '/$org/$project/$env/messaging/templates/'
@@ -2124,7 +2165,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -2214,10 +2258,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/feedback/clusters'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
-    | '/$org/$project/$env/messaging/broadcasts'
     | '/$org/$project/$env/messaging/channels'
     | '/$org/$project/$env/messaging/deliveries'
     | '/$org/$project/$env/messaging/links'
+    | '/$org/$project/$env/messaging/lists'
     | '/$org/$project/$env/messaging/preferences'
     | '/$org/$project/$env/offers/$offerId'
     | '/$org/$project/$env/policies/$policyId'
@@ -2304,6 +2348,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/experiments/$experimentId'
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/issues/$issueId'
+    | '/$org/$project/$env/messaging/broadcasts'
     | '/$org/$project/$env/messaging/crm'
     | '/$org/$project/$env/messaging/in-app'
     | '/$org/$project/$env/messaging/templates'
@@ -2316,7 +2361,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId'
     | '/$org/$project/$env/scripts/$scriptId/versions'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs'
   id:
     | '__root__'
     | '/'
@@ -2413,10 +2461,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
-    | '/$org/$project/$env/messaging/broadcasts'
     | '/$org/$project/$env/messaging/channels'
     | '/$org/$project/$env/messaging/deliveries'
     | '/$org/$project/$env/messaging/links'
+    | '/$org/$project/$env/messaging/lists'
     | '/$org/$project/$env/messaging/preferences'
     | '/$org/$project/$env/offers/$offerId'
     | '/$org/$project/$env/policies/$policyId'
@@ -2504,6 +2552,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/experiments/$experimentId/'
     | '/$org/$project/$env/flags/$flagKey/'
     | '/$org/$project/$env/issues/$issueId/'
+    | '/$org/$project/$env/messaging/broadcasts/'
     | '/$org/$project/$env/messaging/crm/'
     | '/$org/$project/$env/messaging/in-app/'
     | '/$org/$project/$env/messaging/templates/'
@@ -2516,7 +2565,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
+    | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -3291,13 +3343,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvIssuesIndexRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
-    '/$org/$project/$env/messaging/broadcasts': {
-      id: '/$org/$project/$env/messaging/broadcasts'
-      path: '/messaging/broadcasts'
-      fullPath: '/$org/$project/$env/messaging/broadcasts'
-      preLoaderRoute: typeof OrgProjectEnvMessagingBroadcastsRouteImport
-      parentRoute: typeof OrgProjectEnvRoute
-    }
     '/$org/$project/$env/messaging/channels': {
       id: '/$org/$project/$env/messaging/channels'
       path: '/messaging/channels'
@@ -3317,6 +3362,13 @@ declare module '@tanstack/react-router' {
       path: '/messaging/links'
       fullPath: '/$org/$project/$env/messaging/links'
       preLoaderRoute: typeof OrgProjectEnvMessagingLinksRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/messaging/lists': {
+      id: '/$org/$project/$env/messaging/lists'
+      path: '/messaging/lists'
+      fullPath: '/$org/$project/$env/messaging/lists'
+      preLoaderRoute: typeof OrgProjectEnvMessagingListsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/messaging/preferences': {
@@ -3774,6 +3826,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvIssuesIssueIdIndexRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/messaging/broadcasts/': {
+      id: '/$org/$project/$env/messaging/broadcasts/'
+      path: '/messaging/broadcasts'
+      fullPath: '/$org/$project/$env/messaging/broadcasts/'
+      preLoaderRoute: typeof OrgProjectEnvMessagingBroadcastsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/messaging/crm/': {
       id: '/$org/$project/$env/messaging/crm/'
       path: '/messaging/crm'
@@ -3900,6 +3959,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/messaging/broadcasts/$broadcastId/': {
+      id: '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
+      path: '/messaging/broadcasts/$broadcastId'
+      fullPath: '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
+      preLoaderRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/reports/$reportId/runs/$runId': {
       id: '/$org/$project/$env/reports/$reportId/runs/$runId'
       path: '/reports/$reportId/runs/$runId'
@@ -3920,6 +3986,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport
       parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+    }
+    '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': {
+      id: '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
+      path: '/messaging/broadcasts/$broadcastId/runs'
+      fullPath: '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
+      preLoaderRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': {
+      id: '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
+      path: '/messaging/broadcasts/$broadcastId/runs/$runId'
+      fullPath: '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
+      preLoaderRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
     }
   }
 }
@@ -4058,10 +4138,10 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvFlagsFlagKeyRoute: typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
-  OrgProjectEnvMessagingBroadcastsRoute: typeof OrgProjectEnvMessagingBroadcastsRoute
   OrgProjectEnvMessagingChannelsRoute: typeof OrgProjectEnvMessagingChannelsRoute
   OrgProjectEnvMessagingDeliveriesRoute: typeof OrgProjectEnvMessagingDeliveriesRoute
   OrgProjectEnvMessagingLinksRoute: typeof OrgProjectEnvMessagingLinksRoute
+  OrgProjectEnvMessagingListsRoute: typeof OrgProjectEnvMessagingListsRoute
   OrgProjectEnvMessagingPreferencesRoute: typeof OrgProjectEnvMessagingPreferencesRoute
   OrgProjectEnvOffersOfferIdRoute: typeof OrgProjectEnvOffersOfferIdRoute
   OrgProjectEnvPoliciesPolicyIdRoute: typeof OrgProjectEnvPoliciesPolicyIdRoute
@@ -4136,6 +4216,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvComplianceRequestsIndexRoute: typeof OrgProjectEnvComplianceRequestsIndexRoute
   OrgProjectEnvEventsDefinitionsIndexRoute: typeof OrgProjectEnvEventsDefinitionsIndexRoute
   OrgProjectEnvIssuesIssueIdIndexRoute: typeof OrgProjectEnvIssuesIssueIdIndexRoute
+  OrgProjectEnvMessagingBroadcastsIndexRoute: typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   OrgProjectEnvMessagingCrmIndexRoute: typeof OrgProjectEnvMessagingCrmIndexRoute
   OrgProjectEnvMessagingInAppIndexRoute: typeof OrgProjectEnvMessagingInAppIndexRoute
   OrgProjectEnvMessagingTemplatesIndexRoute: typeof OrgProjectEnvMessagingTemplatesIndexRoute
@@ -4146,6 +4227,9 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAiEvalsRunsRunIdRoute: typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   OrgProjectEnvReportsReportIdRunsRunIdRoute: typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
+  OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
+  OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
+  OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
@@ -4208,10 +4292,10 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvFlagsFlagKeyRoute: OrgProjectEnvFlagsFlagKeyRouteWithChildren,
   OrgProjectEnvInsightsInsightIdRoute: OrgProjectEnvInsightsInsightIdRoute,
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
-  OrgProjectEnvMessagingBroadcastsRoute: OrgProjectEnvMessagingBroadcastsRoute,
   OrgProjectEnvMessagingChannelsRoute: OrgProjectEnvMessagingChannelsRoute,
   OrgProjectEnvMessagingDeliveriesRoute: OrgProjectEnvMessagingDeliveriesRoute,
   OrgProjectEnvMessagingLinksRoute: OrgProjectEnvMessagingLinksRoute,
+  OrgProjectEnvMessagingListsRoute: OrgProjectEnvMessagingListsRoute,
   OrgProjectEnvMessagingPreferencesRoute:
     OrgProjectEnvMessagingPreferencesRoute,
   OrgProjectEnvOffersOfferIdRoute: OrgProjectEnvOffersOfferIdRoute,
@@ -4300,6 +4384,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvEventsDefinitionsIndexRoute:
     OrgProjectEnvEventsDefinitionsIndexRoute,
   OrgProjectEnvIssuesIssueIdIndexRoute: OrgProjectEnvIssuesIssueIdIndexRoute,
+  OrgProjectEnvMessagingBroadcastsIndexRoute:
+    OrgProjectEnvMessagingBroadcastsIndexRoute,
   OrgProjectEnvMessagingCrmIndexRoute: OrgProjectEnvMessagingCrmIndexRoute,
   OrgProjectEnvMessagingInAppIndexRoute: OrgProjectEnvMessagingInAppIndexRoute,
   OrgProjectEnvMessagingTemplatesIndexRoute:
@@ -4317,6 +4403,12 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute,
   OrgProjectEnvReportsReportIdRunsRunIdRoute:
     OrgProjectEnvReportsReportIdRunsRunIdRoute,
+  OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute:
+    OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute,
+  OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute:
+    OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute,
+  OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute:
+    OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(

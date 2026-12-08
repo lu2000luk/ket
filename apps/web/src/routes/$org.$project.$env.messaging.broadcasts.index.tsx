@@ -5,8 +5,8 @@ import { Plus, Send } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
-import { listTabs } from "@/components/marketing/broadcast-composer";
 import { useLists } from "@/components/marketing/broadcast-audience";
+import { listTabs } from "@/components/marketing/broadcast-composer";
 import {
   derivedKey,
   label,
@@ -30,9 +30,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
-import { blockOf, defaultBlock, partKind, ratePct, RUN_TONE } from "@/lib/broadcasts";
+import { blockOf, defaultBlock, partKind, RUN_TONE, ratePct } from "@/lib/broadcasts";
 import { useOpPages } from "@/lib/data";
-import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { type Broadcast, KEY_RE, STATUS_TONE } from "@/lib/marketing";
 import { can } from "@/lib/session";
 
@@ -42,7 +42,9 @@ export const Route = createFileRoute("/$org/$project/$env/messaging/broadcasts/"
 });
 
 type RunStats = { delivered: number; click_rate: number; goal_rate?: number };
-type Row = Broadcast & { run: (Broadcast["run"] & { run_id?: string | null; stats?: RunStats }) | null };
+type Row = Broadcast & {
+  run: (Broadcast["run"] & { run_id?: string | null; stats?: RunStats }) | null;
+};
 
 function BroadcastsPage() {
   const { org, project, env } = useScope();
@@ -57,7 +59,11 @@ function BroadcastsPage() {
   const lists = useLists();
   const [creating, setCreating] = useState(false);
   const [cancelling, setCancelling] = useState<Broadcast | null>(null);
-  const cancel = useSave("broadcasts.cancel", () => setCancelling(null), t("mk.broadcast_cancelled"));
+  const cancel = useSave(
+    "broadcasts.cancel",
+    () => setCancelling(null),
+    t("mk.broadcast_cancelled"),
+  );
   const duplicate = useSave<Broadcast>(
     "broadcasts.duplicate",
     (b) => open(b.key),
@@ -94,7 +100,11 @@ function BroadcastsPage() {
       id: "status",
       header: t("mk.status"),
       cell: (b) =>
-        b.run && b.run.state !== "completed" && RUN_TONE[b.run.state] && b.status === "live" && b.run.run_id ? (
+        b.run &&
+        b.run.state !== "completed" &&
+        RUN_TONE[b.run.state] &&
+        b.status === "live" &&
+        b.run.run_id ? (
           <StatusBadge tone={RUN_TONE[b.run.state]} label={label("run", b.run.state)} />
         ) : (
           <StatusBadge tone={STATUS_TONE[b.status]} label={label("status", b.status)} />
@@ -104,15 +114,20 @@ function BroadcastsPage() {
       id: "audience",
       header: t("bc.audience"),
       title: (b) => audienceText(b, nameOf),
+      className: "max-w-48",
       cell: (b) => <span className="truncate">{audienceText(b, nameOf)}</span>,
     },
     {
       id: "channels",
       header: t("bc.channels"),
       hideable: true,
+      defaultHidden: true,
+      className: "max-w-32",
       cell: (b) => (
         <span className="truncate">
-          {blockOf(b).channels.map((c) => label("channel", c.channel)).join(", ")}
+          {blockOf(b)
+            .channels.map((c) => label("channel", c.channel))
+            .join(", ")}
         </span>
       ),
     },
@@ -121,6 +136,7 @@ function BroadcastsPage() {
       header: t("bc.variants"),
       numeric: true,
       hideable: true,
+      defaultHidden: true,
       cell: (b) => blockOf(b).variants.length,
     },
     {
@@ -129,9 +145,11 @@ function BroadcastsPage() {
       cell: (b) =>
         b.next_run_at ? (
           <span className="flex min-w-0 flex-col">
-            <span className="whitespace-nowrap tabular-nums">{formatDateTime(b.next_run_at)}</span>
+            <span className="whitespace-nowrap tabular-nums">{shortDateTime(b.next_run_at)}</span>
             <span className="truncate text-meta text-muted-foreground">
-              {b.recurrence ? t(`mk.repeat_${repeatKey(b.recurrence)}` as MessageKey) : t("bc.next_run")}
+              {b.recurrence
+                ? t(`mk.repeat_${repeatKey(b.recurrence)}` as MessageKey)
+                : t("bc.next_run")}
             </span>
           </span>
         ) : b.run ? (
@@ -172,7 +190,9 @@ function BroadcastsPage() {
       cell: (b) =>
         write && (
           <RowMenu label={t("mk.actions_of", { name: b.name })}>
-            <MenuItem onClick={() => duplicate.mutate({ env_id: env.id, id: b.id, key: copyKey(b.key) })}>
+            <MenuItem
+              onClick={() => duplicate.mutate({ env_id: env.id, id: b.id, key: copyKey(b.key) })}
+            >
               {t("bc.duplicate")}
             </MenuItem>
             {(b.next_run_at || b.run?.state === "planning") && (
@@ -234,7 +254,9 @@ function BroadcastsPage() {
           }
         />
       )}
-      {creating && <CreateBroadcast onClose={() => setCreating(false)} onCreated={(b) => open(b.key)} />}
+      {creating && (
+        <CreateBroadcast onClose={() => setCreating(false)} onCreated={(b) => open(b.key)} />
+      )}
       <ConfirmDialog
         open={!!cancelling}
         onOpenChange={(o) => !o && setCancelling(null)}
@@ -248,6 +270,18 @@ function BroadcastsPage() {
     </Page>
   );
 }
+
+// "Dec 10, 9:00 AM": the year only when it is not this one
+const shortDateTime = (iso: string) => {
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+    hour: "numeric",
+    minute: "2-digit",
+  });
+};
 
 const repeatKey = (rrule: string) => {
   const m = /FREQ=(DAILY|WEEKLY|MONTHLY)/i.exec(rrule);
@@ -289,7 +323,13 @@ function CreateBroadcast({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (ok) create.mutate({ env_id: env.id, key: k, name: name.trim(), broadcast: defaultBlock() });
+            if (ok)
+              create.mutate({
+                env_id: env.id,
+                key: k,
+                name: name.trim(),
+                broadcast: defaultBlock(),
+              });
           }}
         >
           <DialogHeader>
