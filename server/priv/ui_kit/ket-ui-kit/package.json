@@ -7,6 +7,7 @@
   "exports": {
     ".": { "types": "./index.d.ts", "default": "./runtime.js" },
     "./runtime": { "types": "./index.d.ts", "default": "./runtime.js" },
-    "./render": "./render.js"
+    "./render": "./render.js",
+    "./email": { "types": "./email.d.ts", "default": "./email.js" }
   }
 }

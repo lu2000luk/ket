@@ -31,7 +31,7 @@ defmodule Ket.Messaging.Templates do
     Topic
   }
 
-  alias Ket.Messaging.Templates.{Compile, Context, Liquid, MJML, RepoSource}
+  alias Ket.Messaging.Templates.{Compile, Context, Liquid, MJML, ReactEmail, RepoSource}
 
   @cache :ket_message_templates
   @cache_entries 10_000
@@ -320,7 +320,7 @@ defmodule Ket.Messaging.Templates do
       },
       channels: Template.channels(),
       parts: %{
-        "email" => ~w(subject preheader mjml html text),
+        "email" => ~w(subject preheader mjml html tsx text),
         "slack" => ~w(subject text),
         "discord" => ~w(subject text),
         "webhook" => ~w(subject json),
@@ -416,7 +416,8 @@ defmodule Ket.Messaging.Templates do
 
     now = input[:now] || DateTime.utc_now()
     data = context(t, v, input, loc, now, opts)
-    parts = Map.drop(v.compiled["locales"][loc], ["format"])
+    compiled = v.compiled["locales"][loc]
+    parts = Map.drop(compiled, Compile.meta_parts())
 
     render_opts = [
       strict: opts[:strict] == true,
@@ -426,24 +427,51 @@ defmodule Ket.Messaging.Templates do
       channel: t.channel
     ]
 
-    results =
-      for {part, src} <- parts do
-        {part,
-         render_part(
-           {v.template_id, v.version, loc, part},
-           src,
-           t.channel,
-           part,
-           data,
-           render_opts
-         )}
-      end
+    with {:ok, parts, data, fresh} <- per_message(t, compiled, parts, data, loc) do
+      results =
+        for {part, src} <- parts,
+            do: {part, render_part(cache_key(v, loc, part, fresh), src, t.channel, part, data, render_opts)}
 
-    case for({part, {:error, es}} <- results, e <- es, do: %{locale: loc, part: part, message: e}) do
-      [] -> {:ok, rendered(t, data, results, input, opts) |> Map.put("locale", loc)}
-      errors -> {:error, Compile.invalid(errors)}
+      case part_errors(results, loc) do
+        [] -> {:ok, rendered(t, data, results, input, opts) |> Map.put("locale", loc)}
+        errors -> {:error, Compile.invalid(errors)}
+      end
     end
   end
+
+  defp part_errors(results, loc),
+    do: for({part, {:error, es}} <- results, e <- es, do: %{locale: loc, part: part, message: e})
+
+  # per-recipient sources (a per-message React render) are not cached
+  defp cache_key(v, loc, part, fresh) do
+    if part in fresh, do: {nil, nil, nil, nil}, else: {v.template_id, v.version, loc, part}
+  end
+
+  # a `per_message` React email (19 §10): the component runs for this recipient; its HTML (and text, when the
+  # template has no own text part) replace the static parts
+  defp per_message(
+         t,
+         %{"render" => "per_message", "bundle" => %{"file" => f} = b},
+         parts,
+         data,
+         loc
+       ) do
+    case ReactEmail.render_message(t.project_id, f, data) do
+      {:ok, out, segments} ->
+        fresh = if b["text"], do: ["html", "text"], else: ["html"]
+
+        {:ok, Map.merge(parts, Map.take(out, fresh)),
+         Map.put(data, ReactEmail.segment_root(), segments), fresh}
+
+      {:error, e} ->
+        {:error,
+         Compile.invalid([
+           %{locale: loc, part: "tsx", message: "the React render failed: " <> e.message}
+         ])}
+    end
+  end
+
+  defp per_message(_t, _compiled, parts, data, _loc), do: {:ok, parts, data, []}
 
   defp context(t, v, input, loc, now, opts) do
     input
@@ -519,14 +547,31 @@ defmodule Ket.Messaging.Templates do
 
     case Compile.compile(t, content) do
       {:ok, c} ->
-        {:ok, %{valid: true, errors: [], warnings: c["warnings"], flags: c["flags"], mjml: mjml}}
+        {:ok,
+         %{
+           valid: true,
+           errors: [],
+           warnings: c["warnings"],
+           flags: c["flags"],
+           mjml: mjml,
+           compiled: public(c)
+         }}
 
       {:error, %Error{code: :template_invalid, details: %{errors: errors}}} ->
-        {:ok, %{valid: false, errors: errors, warnings: [], flags: [], mjml: mjml}}
+        {:ok, %{valid: false, errors: errors, warnings: [], flags: [], mjml: mjml, compiled: nil}}
 
       {:error, _} = e ->
         e
     end
+  end
+
+  # the compiled parts per locale as the editor shows them (the HTML output tab), without the render bundle
+  defp public(c) do
+    %{
+      "default_locale" => c["default_locale"],
+      "locales" =>
+        Map.new(c["locales"], fn {loc, parts} -> {loc, Map.delete(parts, "bundle")} end)
+    }
   end
 
   @doc "The locale of `compiled` for a wanted tag: exact, then its base language, then the default."

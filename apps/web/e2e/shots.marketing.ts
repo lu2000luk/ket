@@ -207,6 +207,44 @@ const CONTENT = {
     },
   },
 };
+const TSX = `---
+render: static
+---
+import { Body, Button, Container, Heading, Html, Text } from "react-email";
+import { Each, If, V, v } from "@ket/ui-kit/email";
+
+export default function Welcome() {
+  return (
+    <Html>
+      <Body style={{ background: "#f4f4f5", fontFamily: "system-ui, sans-serif" }}>
+        <Container style={{ maxWidth: 560, padding: 24 }}>
+          <Heading>Welcome, <V path="user.props.first_name" fallback="there" />!</Heading>
+          <If when="user.props.plan == 'pro'" else={<Text>Upgrade any time from Settings.</Text>}>
+            <Text>Thanks for being on Pro.</Text>
+          </If>
+          <Each of="vars.steps" as="step">
+            {(step: any) => <Text>{"• " + step.title}</Text>}
+          </Each>
+          <Button href={v("vars.cta_url")}>Open your dashboard</Button>
+          <Text style={{ fontSize: 12 }}>
+            <V path="ket.postal_address" /> · <a href={v("ket.unsubscribe_url")}>Unsubscribe</a>
+          </Text>
+        </Container>
+      </Body>
+    </Html>
+  );
+}
+`;
+const TSX_HTML = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html dir="ltr" lang="en"><head><meta content="text/html; charset=UTF-8" http-equiv="Content-Type"/></head>
+<body style="background:#f4f4f5;font-family:system-ui, sans-serif">
+<table align="center" width="100%" role="presentation" style="max-width:560px;padding:24px"><tbody><tr><td>
+<h1>Welcome, {{ user.props.first_name | default: "there" }}!</h1>
+{% if user.props.plan == 'pro' %}<p>Thanks for being on Pro.</p>{% else %}<p>Upgrade any time from Settings.</p>{% endif %}
+{% for step in vars.steps %}<p>• {{ step.title }}</p>{% endfor %}
+<a href="{{ vars.cta_url }}" style="display:inline-block;text-decoration:none">Open your dashboard</a>
+<p style="font-size:12px">{{ ket.postal_address }} · <a href="{{ ket.unsubscribe_url }}">Unsubscribe</a></p>
+</td></tr></tbody></table></body></html>`;
 const tpl = <T extends Record<string, unknown>>(o: T) => ({
   project_id: "prj_app",
   category: "transactional",
@@ -254,6 +292,27 @@ const TEMPLATES = [
       warnings: [],
       created_at: ago(60 * 5),
       created_by: "git",
+    },
+  }),
+  tpl({
+    id: "tpl_welcome_react",
+    key: "welcome-react",
+    name: "Welcome email (React)",
+    channel: "email",
+    current_version: 3,
+    version: {
+      version: 3,
+      commit: null,
+      content: {
+        default_locale: "en",
+        locales: {
+          en: { subject: "Welcome to Acme, {{ user.props.first_name }}", tsx: TSX },
+          de: { subject: "Willkommen bei Acme", tsx: TSX.replace("Welcome,", "Willkommen,") },
+        },
+      },
+      warnings: [],
+      created_at: ago(60 * 3),
+      created_by: "mem_1",
     },
   }),
   tpl({
@@ -322,19 +381,36 @@ const templateOps = {
       vars: ["cta_url"],
     },
     parts: {
-      email: ["subject", "preheader", "mjml", "html", "text"],
+      email: ["subject", "preheader", "mjml", "html", "tsx", "text"],
       slack: ["subject", "text"],
       discord: ["subject", "text"],
       webhook: ["subject", "json"],
       in_app: ["json"],
     },
   },
-  "templates.validate": {
-    valid: true,
-    errors: [],
-    warnings: ["vars.cta_url has no default; sends without it render an empty link"],
-    flags: [],
-    mjml: true,
+  "templates.validate": (i: Record<string, unknown>) => {
+    const locales =
+      (i.content as { locales?: Record<string, Record<string, string>> } | undefined)?.locales ??
+      {};
+    const react = Object.values(locales).some((l) => l.tsx !== undefined);
+    return {
+      valid: true,
+      errors: [],
+      warnings: ["vars.cta_url has no default; sends without it render an empty link"],
+      flags: [],
+      mjml: true,
+      compiled: react
+        ? {
+            default_locale: "en",
+            locales: Object.fromEntries(
+              Object.keys(locales).map((l) => [
+                l,
+                { subject: locales[l].subject, html: TSX_HTML, format: "tsx", render: "static" },
+              ]),
+            ),
+          }
+        : null,
+    };
   },
   "templates.render_preview": (i: Record<string, unknown>) => ({
     html: PREVIEW_HTML,
@@ -1160,6 +1236,16 @@ export const MARKETING_SHOTS: Shot[] = [
     waitFor: "Welcome to Acme, Ada",
   }),
   s("template-repo", "/messaging/templates/receipt", templateOps),
+  s("template-react", "/messaging/templates/welcome-react", templateOps, {
+    waitFor: "Welcome to Acme, Ada",
+  }),
+  s("template-react-output", "/messaging/templates/welcome-react", templateOps, {
+    waitFor: "Welcome to Acme, Ada",
+    play: async (page) => {
+      await page.getByRole("tab", { name: "HTML output" }).click();
+      await page.locator(".view-lines").first().waitFor();
+    },
+  }),
   s("template-versions", "/messaging/templates/welcome?tab=versions", templateOps),
   s("broadcasts", "/messaging/broadcasts", broadcastOps),
   s("broadcasts-new", "/messaging/broadcasts", broadcastOps, { click: "New broadcast" }),

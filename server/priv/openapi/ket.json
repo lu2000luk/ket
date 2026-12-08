@@ -13295,6 +13295,14 @@
       },
       "TemplatesValidateOutput": {
         "properties": {
+          "compiled": {
+            "additionalProperties": true,
+            "description": "when valid: {default_locale, locales: {<locale>: parts as sent}}: MJML and React (tsx) bodies compiled to html and text with their Liquid kept, plus format and render",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "errors": {
             "items": {
               "properties": {
@@ -64278,7 +64286,7 @@
     "/api/v1/projects/{project_id}/template-validations": {
       "post": {
         "callbacks": {},
-        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\nlocale and part, warnings (raw output of end-user data) and the flags read.\n",
+        "description": "Runs the save-time checks on content without saving it (the editor's markers and Compile button): Liquid\nparses, MJML compiles, a React email (tsx) compiles on the server and renders once, every variable is in the\nnamespace and vars_schema, marketing email has the unsubscribe link and postal address. Pass key to check\nagainst an existing template, or channel and category. Returns valid, errors per locale and part (tsx errors\ncarry line and column), warnings, the flags read and the compiled parts (the HTML output).\n",
         "operationId": "templates.validate",
         "parameters": [
           {
@@ -64324,7 +64332,7 @@
                   },
                   "content": {
                     "additionalProperties": true,
-                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html, text, json}}}; email needs subject and mjml or html, slack/discord text, webhook and in_app json",
+                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html | tsx, text, json}}}; email needs subject and mjml, html or tsx (a React email with react-email components and the V/If/Each/v helpers of @ket/ui-kit/email; front matter render: static | per_message), slack/discord text, webhook and in_app json",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -105122,7 +105130,7 @@
                   },
                   "content": {
                     "additionalProperties": true,
-                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html, text, json}}}; email needs subject and mjml or html, slack/discord text, webhook and in_app json",
+                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html | tsx, text, json}}}; email needs subject and mjml, html or tsx (a React email with react-email components and the V/If/Each/v helpers of @ket/ui-kit/email; front matter render: static | per_message), slack/discord text, webhook and in_app json",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -105136,7 +105144,7 @@
                   },
                   "repo_paths": {
                     "additionalProperties": true,
-                    "description": "repo source: {default_locale, locales: {<locale>: {body: \"templates/welcome/en.mjml\", text?: \"templates/welcome/en.txt\"}}}; the body may start with subject/preheader front matter",
+                    "description": "repo source: {default_locale, locales: {<locale>: {body: \"templates/welcome/en.mjml\", text?: \"templates/welcome/en.txt\"}}}; body .mjml, .html, .tsx (React email), .json or .txt; it may start with subject/preheader (and for .tsx render) front matter",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -135482,7 +135490,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\n{{ ket.postal_address }}.\n",
+        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\n(with MJML, HTML or a React email in TSX for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\n{{ ket.postal_address }}.\n",
         "operationId": "templates.create",
         "parameters": [
           {
@@ -135528,7 +135536,7 @@
                   },
                   "content": {
                     "additionalProperties": true,
-                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html, text, json}}}; email needs subject and mjml or html, slack/discord text, webhook and in_app json",
+                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html | tsx, text, json}}}; email needs subject and mjml, html or tsx (a React email with react-email components and the V/If/Each/v helpers of @ket/ui-kit/email; front matter render: static | per_message), slack/discord text, webhook and in_app json",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -135548,7 +135556,7 @@
                   },
                   "repo_paths": {
                     "additionalProperties": true,
-                    "description": "repo source: {default_locale, locales: {<locale>: {body: \"templates/welcome/en.mjml\", text?: \"templates/welcome/en.txt\"}}}; the body may start with subject/preheader front matter",
+                    "description": "repo source: {default_locale, locales: {<locale>: {body: \"templates/welcome/en.mjml\", text?: \"templates/welcome/en.txt\"}}}; body .mjml, .html, .tsx (React email), .json or .txt; it may start with subject/preheader (and for .tsx render) front matter",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null

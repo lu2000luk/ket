@@ -5,16 +5,20 @@ defmodule Ket.Messaging.Templates.Compile do
   the §11.5.2 namespace and `vars_schema`, and a `marketing` email body prints `{{ ket.unsubscribe_url }}` and
   `{{ ket.postal_address }}` (CAN-SPAM). `raw` on `user.*`, `event.*` or `vars.*` is a warning.
 
-  Parts per channel: email `subject` (required), `preheader`, `mjml` or `html` (one required), `text`; Slack and
+  Parts per channel: email `subject` (required), `preheader`, `mjml`, `html` or `tsx` (one required), `text`; Slack and
   Discord `subject` (the title) and `text` (required); webhook `json` (required) and `subject`; in-app `json`.
-  `json` bodies are Liquid producing JSON (every output JSON-escaped).
+  `json` bodies are Liquid producing JSON (every output JSON-escaped). A `tsx` body is a React email (19 §10,
+  `Ket.Messaging.Templates.ReactEmail`): its front matter gives `subject` / `preheader` when the parts lack them and
+  `render` (`static`, `per_message`); it compiles to `html` and `text` Liquid (`format: "tsx"`, `render`, and for
+  `per_message` the `bundle` it renders per recipient), then gets the same checks.
 
   `compile/2`: `{:ok, compiled}` (`%{"default_locale", "locales" => %{loc => parts}, "flags", "warnings"}`) or
   `{:error, %Ket.Error{code: :template_invalid, details: %{errors: [%{locale, part, message}]}}}`.
   """
   alias Ket.Error
   alias Ket.Flags.Schema, as: FlagSchema
-  alias Ket.Messaging.Templates.{Context, Liquid, MJML}
+  alias Ket.Messaging.Templates.{Context, Liquid, MJML, ReactEmail}
+  alias Ket.UiKit.Manifest
 
   @locale ~r/\A[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}\z/
   @max_part 512 * 1024
@@ -27,6 +31,9 @@ defmodule Ket.Messaging.Templates.Compile do
     "json" => :json
   }
 
+  # compiled locale keys that are not Liquid parts
+  @meta ~w(format render bundle)
+
   @doc "The Liquid escaping mode of a compiled part."
   def mode(part), do: Map.fetch!(@modes, part)
 
@@ -34,6 +41,8 @@ defmodule Ket.Messaging.Templates.Compile do
   def mode("slack", "text"), do: :slack
   def mode("discord", "text"), do: :discord
   def mode(_ch, part), do: mode(part)
+  @doc "The keys of a compiled locale that describe it rather than being rendered."
+  def meta_parts, do: @meta
 
   @doc "Checks `vars_schema`: the JSON Schema subset of `Ket.Flags.Schema` plus `kv` and `event_counts` name lists."
   @spec check_schema(term()) :: :ok | {:error, Error.t()}
@@ -113,9 +122,9 @@ defmodule Ket.Messaging.Templates.Compile do
        ])}
 
   defp locale(t, loc, parts) when is_map(parts) do
-    with {:ok, parts} <- parts(t.channel, loc, parts),
-         {:ok, parts} <- body(loc, parts) do
-      analyze(t, loc, parts)
+    with {:ok, parts} <- parts(t.channel, loc, front(parts)),
+         {:ok, parts, warnings} <- body(t, loc, parts) do
+      analyze(t, loc, parts, warnings)
     end
   end
 
@@ -138,8 +147,8 @@ defmodule Ket.Messaging.Templates.Compile do
             do: "#{p} must be text up to 512 KiB"
 
     errors =
-      if channel == "email" and Map.has_key?(parts, "mjml") and Map.has_key?(parts, "html"),
-        do: ["give mjml or html, not both" | errors],
+      if channel == "email" and Enum.count(~w(mjml html tsx), &Map.has_key?(parts, &1)) > 1,
+        do: ["give one body: mjml, html or tsx" | errors],
         else: errors
 
     if errors == [],
@@ -147,7 +156,9 @@ defmodule Ket.Messaging.Templates.Compile do
       else: {:error, Enum.map(errors, &%{locale: loc, part: nil, message: &1})}
   end
 
-  defp spec("email"), do: {["subject", ["mjml", "html"]], ~w(subject preheader mjml html text)}
+  defp spec("email"),
+    do: {["subject", ["mjml", "html", "tsx"]], ~w(subject preheader mjml html tsx text)}
+
   defp spec(ch) when ch in ~w(slack discord), do: {["text"], ~w(subject text)}
   defp spec("webhook"), do: {["json"], ~w(subject json)}
   defp spec("in_app"), do: {["json"], ~w(json)}
@@ -155,11 +166,50 @@ defmodule Ket.Messaging.Templates.Compile do
   defp present?(parts, ps) when is_list(ps), do: Enum.any?(ps, &present?(parts, &1))
   defp present?(parts, p), do: is_binary(parts[p]) and parts[p] != ""
 
+  # a React email's front matter fills subject and preheader the parts lack
+  defp front(%{"tsx" => src} = parts) when is_binary(src) do
+    fm = Manifest.front_matter(src)
+    Enum.reduce(~w(subject preheader), parts, &put_front(&2, &1, fm[&1]))
+  end
+
+  defp front(parts), do: parts
+
+  defp put_front(parts, _k, v) when v in [nil, ""], do: parts
+  defp put_front(parts, k, v), do: Map.put_new(parts, k, v)
+
+  # TSX → static Liquid HTML and text (per_message keeps the bundle for the per-recipient render)
+  defp body(t, loc, %{"tsx" => src} = parts) do
+    path = "templates/#{t.key || "draft"}/email.tsx"
+
+    case ReactEmail.compile(Map.get(t, :project_id), path, src) do
+      {:ok, out, diags} ->
+        meta =
+          if out["render"] == "per_message",
+            do: %{
+              "bundle" => %{"file" => out["bundle"], "text" => not Map.has_key?(parts, "text")}
+            },
+            else: %{}
+
+        parts =
+          parts
+          |> Map.delete("tsx")
+          |> Map.merge(%{"html" => out["html"], "format" => "tsx", "render" => out["render"]})
+          |> Map.put_new("text", out["text"])
+          |> Map.merge(meta)
+
+        {:ok, parts,
+         for(d <- diags, d["severity"] == "warning", do: "#{loc} tsx: #{d["message"]}")}
+
+      {:error, diags} ->
+        {:error, tsx_errors(loc, Enum.filter(diags, &(&1["severity"] == "error")))}
+    end
+  end
+
   # MJML → HTML (its Liquid stays for the per-message render)
-  defp body(loc, %{"mjml" => src} = parts) do
+  defp body(_t, loc, %{"mjml" => src} = parts) do
     case MJML.to_html(src) do
       {:ok, html} ->
-        {:ok, parts |> Map.delete("mjml") |> Map.merge(%{"html" => html, "format" => "mjml"})}
+        {:ok, parts |> Map.delete("mjml") |> Map.merge(%{"html" => html, "format" => "mjml"}), []}
 
       {:error, :unavailable} ->
         {:error,
@@ -177,12 +227,26 @@ defmodule Ket.Messaging.Templates.Compile do
     end
   end
 
-  defp body(_loc, %{"html" => _} = parts), do: {:ok, Map.put(parts, "format", "html")}
-  defp body(_loc, parts), do: {:ok, parts}
+  defp body(_t, _loc, %{"html" => _} = parts), do: {:ok, Map.put(parts, "format", "html"), []}
+  defp body(_t, _loc, parts), do: {:ok, parts, []}
 
-  defp analyze(t, loc, parts) do
+  defp tsx_errors(loc, []),
+    do: [%{locale: loc, part: "tsx", message: "the React email did not compile"}]
+
+  defp tsx_errors(loc, diags) do
+    for d <- diags do
+      %{
+        locale: loc,
+        part: "tsx",
+        message: "line #{d["line"]}, column #{d["col"]}: #{d["message"]}",
+        reason: d["code"]
+      }
+    end
+  end
+
+  defp analyze(t, loc, parts, extra_warnings) do
     results =
-      for {p, src} <- parts, p != "format" do
+      for {p, src} <- parts, p not in @meta do
         case Liquid.parse(src, mode(p)) do
           {:ok, _tpl, info} -> {p, {:ok, info}}
           {:error, msgs} -> {p, {:error, Enum.map(msgs, &%{locale: loc, part: p, message: &1})}}
@@ -198,7 +262,9 @@ defmodule Ket.Messaging.Templates.Compile do
         Enum.flat_map(infos, fn {p, info} -> var_errors(info, schema, loc, p) end) ++
         can_spam(t, infos, loc)
 
-    if errors == [], do: {:ok, parts, info(infos, loc)}, else: {:error, errors}
+    if errors == [],
+      do: {:ok, parts, Map.update!(info(infos, loc), :warnings, &(&1 ++ extra_warnings))},
+      else: {:error, errors}
   end
 
   defp info(infos, loc) do

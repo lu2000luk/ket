@@ -96,6 +96,50 @@ defmodule Ket.Test.UiVendor do
     """
   }
 
+  # `build!(root, email: true)`: stand-ins of react-email and @react-email/render (a tiny tree-to-HTML renderer over
+  # the fixture React's elements, and a plain-text pass) for React email tests (19 §10)
+  @email_packages %{
+    "node_modules/react-email/package.json" =>
+      ~s({"name":"react-email","version":"6.11.14","type":"module","exports":{".":"./index.js"}}),
+    "node_modules/react-email/index.js" => """
+    import { createElement } from "react";
+    const tag = (t) => (p) => createElement(t, p);
+    export const Html = (p) => createElement("html", { lang: p.lang || "en", children: p.children });
+    export const Head = tag("head");
+    export const Body = tag("body");
+    export const Container = tag("div");
+    export const Heading = tag("h1");
+    export const Text = tag("p");
+    export const Link = tag("a");
+    export const Button = (p) => createElement("a", { href: p.href, class: "button", children: p.children });
+    """,
+    "node_modules/@react-email/render/package.json" =>
+      ~s({"name":"@react-email/render","version":"2.3.1","type":"module","exports":{".":"./index.js"}}),
+    "node_modules/@react-email/render/index.js" => ~S"""
+    const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+    function html(n) {
+      if (n == null || typeof n === "boolean") return "";
+      if (Array.isArray(n)) return n.map(html).join("");
+      if (typeof n !== "object") return esc(n);
+      if (typeof n.type === "function") return html(n.type(n.props || {}));
+      const p = n.props || {};
+      if (n.type === "react.fragment") return html(p.children);
+      let a = "";
+      for (const k of Object.keys(p)) if (k !== "children" && p[k] != null) a += ` ${k}="${esc(p[k])}"`;
+      return `<${n.type}${a}>${html(p.children)}</${n.type}>`;
+    }
+    const text = (h) => h.replace(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g, "$2 $1")
+      .replace(/<\/(p|h1|div)>/g, "\n").replace(/<[^>]+>/g, "")
+      .replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&").trim();
+    export async function render(el, opts) {
+      const h = "<!DOCTYPE html>" + html(el);
+      return opts && opts.plainText ? text(h) : h;
+    }
+    """
+  }
+
   @entries %{
     "preact" => %{"default" => false},
     "preact/hooks" => %{"default" => false},
@@ -110,18 +154,19 @@ defmodule Ket.Test.UiVendor do
     "motion/react" => %{"default" => false}
   }
 
-  @doc "Writes the fixture vendor directory under `root` and returns it."
-  def build!(root) do
+  @doc "Writes the fixture vendor directory under `root` and returns it (`email: true` adds the email stand-ins)."
+  def build!(root, opts \\ []) do
     dir = Path.join(root, "ui-vendor")
+    packages = if opts[:email], do: Map.merge(@packages, @email_packages), else: @packages
 
-    for {rel, text} <- @packages do
+    for {rel, text} <- packages do
       path = Path.join(dir, rel)
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, text)
     end
 
     files =
-      Map.new(@packages, fn {rel, text} ->
+      Map.new(packages, fn {rel, text} ->
         {rel, Base.encode16(:crypto.hash(:sha256, text), case: :lower)}
       end)
 
