@@ -35,6 +35,7 @@ defmodule Ket.AlertRules do
       Ket.Alerts,
       Ket.Analytics,
       Ket.Backups,
+      Ket.Connectors,
       Ket.Error,
       Ket.Health,
       Ket.ID,
