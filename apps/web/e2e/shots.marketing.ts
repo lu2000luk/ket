@@ -1525,14 +1525,25 @@ const adSpendOps = {
     },
     aliases_customized: false,
     goals: [
-      { kind: "event", name: "Purchase", event: "purchase_completed", revenue: true },
-      { kind: "event", name: "Sign-up", event: "signup_completed", customer: true },
+      {
+        key: "purchase",
+        kind: "event",
+        name: "Purchase",
+        event: "purchase_completed",
+        revenue: true,
+      },
+      { key: "sign_up", kind: "event", name: "Sign-up", event: "signup_completed", customer: true },
     ],
     kpis: ["spend", "revenue", "roas", "conversions:purchase", "cost_per_customer"],
     match_coverage_target: 90,
     filter_test_accounts: true,
     test_account_filters: [{ scope: "user", prop: "email", op: "contains", value: "@acme.com" }],
   },
+};
+
+const explorerShotOps = {
+  ...explorerOps,
+  "ad_spend_settings.get": adSpendOps["ad_spend_settings.get"],
 };
 
 const s = (
@@ -1592,13 +1603,22 @@ export const MARKETING_SHOTS: Shot[] = [
   s("attribution", "/attribution?goal=subscription_started", attributionOps),
   s("campaigns", "/attribution/campaigns?goal=subscription_started", attributionOps),
   s("landing-pages", "/attribution/landing-pages", attributionOps),
-  s("explorer", "/attribution/explorer?goal=subscription_started", explorerOps, {
+  s("explorer", "/attribution/explorer?goal=subscription_started", explorerShotOps, {
     widths: [1280, 1024, 768],
   }),
-  s("explorer-value", "/attribution/explorer?goal=subscription_started&metric=value", explorerOps),
-  s("explorer-paths", "/attribution/explorer?goal=subscription_started&view=paths", explorerOps, {
-    widths: [1280, 1024, 768],
-  }),
+  s(
+    "explorer-value",
+    "/attribution/explorer?goal=subscription_started&metric=value",
+    explorerShotOps,
+  ),
+  s(
+    "explorer-paths",
+    "/attribution/explorer?goal=subscription_started&view=paths",
+    explorerShotOps,
+    {
+      widths: [1280, 1024, 768],
+    },
+  ),
   s("ad-spend", "/attribution/spend?compare=previous", adSpendOps),
   s("ad-spend-sources", "/attribution/spend/sources", adSpendOps),
   s("ad-spend-mapping", "/attribution/spend/mapping", adSpendOps),

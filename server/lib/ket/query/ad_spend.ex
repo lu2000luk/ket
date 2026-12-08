@@ -190,7 +190,9 @@ defmodule Ket.Query.AdSpend do
     conv = "SELECT * FROM (#{conv}) WHERE own = ''"
     within = "t.st <= c.ts AND t.st >= addDays(c.ts, -#{opts.lookback})"
     order = "PARTITION BY cid ORDER BY ok DESC, st, dim"
-    step = "if(keep = 1, concat(toString(1000 + rn), dim), NULL)"
+    # a newline in an end user's UTM value would split the step: steps are joined by newlines
+    one_line = d().regex_replace_all("dim", "'\\n'", "' '")
+    step = "if(keep = 1, concat(toString(1000 + rn), #{one_line}), NULL)"
     unattributed = if opts.include_unattributed, do: "", else: "WHERE len > 0"
 
     sql = """
@@ -319,7 +321,12 @@ defmodule Ket.Query.AdSpend do
         n -> "len = #{n}"
       end)
 
-    conds = if opts.include_unattributed, do: ["len = 0" | conds], else: conds
+    # the empty path only when every length is shown (it is no 5+ path)
+    conds =
+      if opts.include_unattributed and Enum.sort(opts.lengths) == [1, 2, 3, 4, 5],
+        do: ["len = 0" | conds],
+        else: conds
+
     "(#{Enum.join(conds, " OR ")})"
   end
 
