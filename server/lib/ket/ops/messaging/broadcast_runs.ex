@@ -805,7 +805,12 @@ defmodule Ket.Ops.Messaging.BroadcastsRuns do
     OpenApiSpex.schema(%{
       title: "BroadcastsRunsInput",
       type: :object,
-      properties: Map.merge(Page.input(), %{env_id: Schemas.env_id(), id: V.id()}),
+      properties:
+        Map.merge(Page.input(), %{
+          env_id: Schemas.env_id(),
+          id: V.id(),
+          run: %OpenApiSpex.Schema{type: :string, description: "`bcr_` id: only this run"}
+        }),
       required: [:env_id, :id],
       additionalProperties: false
     })
@@ -832,7 +837,8 @@ defmodule Ket.Ops.Messaging.BroadcastsRuns do
     description:
       "Lists a broadcast's runs, newest first: status (planning, scheduled, sending, deciding, waiting_for_winner, " <>
         "paused, completed, cancelled, failed, empty), planned recipients per phase and variant, the A/B winner " <>
-        "with its reason and decision data, and times; limit per page (default 50; pass next as after).",
+        "with its reason and decision data, and times; limit per page (default 50; pass next as after), or one " <>
+        "run by its id (run).",
     permission: "messaging:read",
     scope: :environment,
     input: Input,
@@ -852,9 +858,16 @@ defmodule Ket.Ops.Messaging.BroadcastsRuns do
   def run(_actor, input, opts) do
     with {:ok, j} <- Journeys.get(opts[:target].env_id, input.id),
          :ok <- BroadcastRunRef.broadcast(j),
-         {:ok, {runs, next}} <- Runs.page(j, Page.opts(input)),
+         {:ok, {runs, next}} <- page(j, input),
          do: {:ok, %{runs: Enum.map(runs, &BroadcastRunView.render/1), next: next}}
   end
+
+  # one run (the run page, #421) or a page of them
+  defp page(j, %{run: id}) when is_binary(id) do
+    with {:ok, r} <- Runs.get(j, id), do: {:ok, {[r], nil}}
+  end
+
+  defp page(j, input), do: Runs.page(j, Page.opts(input))
 end
 
 defmodule Ket.Ops.Messaging.BroadcastsRecipients do

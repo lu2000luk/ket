@@ -24,11 +24,19 @@ defmodule Ket.Messaging.Broadcasts.Stats do
     * **Series**: sends, deliveries, opens, clicks, unsubscribes and bounces per hour for the first 72 h after the
       run's time, then per day.
     * `suppressed` by reason and `unsubscribes_by` (topic and source: `one_click`, `preference_center`, or `provider`).
+    * **Probability over time** (`prob_series`, #421): for an A/B metric on deliveries (`open_rate`, `click_rate`) and
+      two or more variants, each series bucket's probability to be best per variant from the recipients delivered
+      and opened or clicked up to the bucket's end.
+
+  `summaries/3` is the light form for the broadcasts list (#421): delivered, clicks, click rate and the goal rate of
+  several runs.
 
   In-app opens and clicks (`$message_shown`, `$message_clicked`) are not counted: those events name the message,
   not the delivery or run.
   """
-  alias Ket.Error
+  import Ecto.Query, only: [from: 2]
+
+  alias Ket.{Error, Repo}
   alias Ket.Messaging.{Audience, BroadcastRun, Links, Templates}
   alias Ket.Messaging.Broadcasts.Decide
   alias Ket.Messaging.Journeys.Engine
@@ -42,6 +50,8 @@ defmodule Ket.Messaging.Broadcasts.Stats do
   @where_max 20_000
   @sent ~w(sent delivered opened clicked bounced complained unsubscribed)
   @delivered ~w(delivered opened clicked complained unsubscribed)
+  # a delivered recipient in the folded per-delivery flags: delivered (or clicked) and not bounced
+  @delivered_cond "(f_dlv = 1 OR f_click = 1) AND f_hard = 0 AND f_soft = 0"
   @counts ~w(sent delivered failed opens machine_opens clicks bounces_hard bounces_soft complaints unsubscribes
              opens_total machine_opens_total clicks_total)a
 
@@ -70,8 +80,82 @@ defmodule Ket.Messaging.Broadcasts.Stats do
          {:ok, unsubs} <- by_reason(st, p, "unsubscribed", ["topic", "reason"]),
          {:ok, series} <- series(r, st, p, opts[:series] != false, machine?) do
       parts = %{links: links, suppressed: suppressed, unsubs: unsubs, series: series}
-      {:ok, assemble(r, {by, machine?}, total, groups, goals, parts)}
+      stats = assemble(r, {by, machine?}, total, groups, goals, parts)
+
+      with {:ok, ps} <- prob_series(r, st, p, stats, machine?),
+           do: {:ok, Map.put(stats, :prob_series, ps)}
     end
+  end
+
+  @doc """
+  Light stats of the runs `run_ids` (`bcr_`) of environment `env_id` for the broadcasts list: `%{run_id =>
+  %{delivered, clicks, click_rate}}` (unique recipients, as `run/2`), plus `goals` and `goal_rate` (conversions per
+  non-holdout recipient) for runs with a goal. One deliveries query for all runs, then one goal query per run with a goal.
+  """
+  @spec summaries(String.t(), [String.t()], keyword()) ::
+          {:ok, %{String.t() => map()}} | {:error, Error.t()}
+  def summaries(env_id, run_ids, opts \\ [])
+  def summaries(_env_id, [], _opts), do: {:ok, %{}}
+
+  def summaries(env_id, run_ids, opts) do
+    runs =
+      from(r in BroadcastRun, where: r.env_id == ^env_id and r.id in ^run_ids)
+      |> Repo.all()
+      |> Enum.with_index()
+
+    with {:ok, st} <- Audience.st(env_id, opts),
+         {:ok, rows} <- Audience.query(st, summary_sql(st, runs), summary_params(st, runs)) do
+      counts = Map.new(rows, fn [i | vals] -> {int(i), Enum.map(vals, &int/1)} end)
+      Enum.reduce_while(runs, {:ok, %{}}, &add_summary(&1, &2, st, counts))
+    end
+  end
+
+  defp add_summary({r, i}, {:ok, acc}, st, counts) do
+    case summary(r, st, Map.get(counts, i, [0, 0])) do
+      {:ok, one} -> {:cont, {:ok, Map.put(acc, r.id, one)}}
+      {:error, _} = e -> {:halt, e}
+    end
+  end
+
+  defp summary(r, st, [dl, cl]) do
+    base = %{delivered: dl, clicks: cl, click_rate: ratio(cl, dl)}
+
+    case goals(r, st, params(r, st)) do
+      {:ok, nil} -> {:ok, base}
+      {:ok, g} -> {:ok, Map.merge(base, goal_summary(r, g))}
+      {:error, _} = e -> e
+    end
+  end
+
+  # every run's deliveries folded per delivery, tagged with the run's index `ri` (a literal, whatever the backend's
+  # UUID rendering)
+  defp summary_sql(st, runs) do
+    ref = &"{r#{&1}:UUID}"
+    tag = Enum.map_join(runs, " ", fn {_, i} -> "WHEN run_id = #{ref.(i)} THEN #{i}" end)
+    scope = "run_id IN (#{Enum.map_join(runs, ", ", fn {_, i} -> ref.(i) end)})"
+    u = &"count(DISTINCT CASE WHEN #{&1} THEN uid END)"
+
+    "SELECT ri, #{u.(@delivered_cond)}, #{u.("f_click = 1")} " <>
+      "FROM (#{per_delivery(st, scope, "max(CASE #{tag} END) AS ri, ")}) AS d GROUP BY ri"
+  end
+
+  defp summary_params(st, runs) do
+    runs
+    |> Map.new(fn {r, i} -> {"r#{i}", Audience.uuid!(r.id, "bcr")} end)
+    |> Map.put("env", st.ctx.env_id)
+  end
+
+  defp goal_summary(r, goals) do
+    n = r |> recipients() |> Map.drop(["holdout", "remainder"]) |> Map.values() |> Enum.sum()
+
+    g =
+      goals.by
+      |> Map.drop(["holdout", "remainder"])
+      |> Map.values()
+      |> Enum.map(&(&1["goals"] || 0))
+      |> Enum.sum()
+
+    %{goals: g, goal_rate: ratio(g, n)}
   end
 
   defp params(r, st),
@@ -81,12 +165,12 @@ defmodule Ket.Messaging.Broadcasts.Stats do
 
   defp table(st, name), do: "#{st.ctx.database}.#{name}"
 
-  defp per_delivery(st) do
+  defp per_delivery(st, scope \\ "run_id = {run:UUID}", extra \\ "") do
     flag = &"max(CASE WHEN #{&1} THEN 1 ELSE 0 END)"
     total = &"sum(CASE WHEN #{&1} THEN 1 ELSE 0 END)"
 
     """
-    SELECT delivery_id, min(user_id) AS uid, max(variant) AS variant, max(channel) AS channel,
+    SELECT delivery_id, #{extra}min(user_id) AS uid, max(variant) AS variant, max(channel) AS channel,
       #{flag.("status IN (#{list(@sent)})")} AS f_sent,
       #{flag.("status IN (#{list(@delivered)})")} AS f_dlv,
       #{flag.("status = 'failed'")} AS f_failed,
@@ -101,7 +185,7 @@ defmodule Ket.Messaging.Broadcasts.Stats do
       #{total.("status = 'opened' AND machine_open")} AS n_mopen,
       #{total.("status = 'clicked'")} AS n_click
     FROM #{table(st, "deliveries")}
-    WHERE env_id = {env:UUID} AND run_id = {run:UUID}
+    WHERE env_id = {env:UUID} AND #{scope}
     GROUP BY delivery_id
     """
   end
@@ -118,7 +202,7 @@ defmodule Ket.Messaging.Broadcasts.Stats do
 
     cols = [
       u.("f_sent = 1"),
-      u.("(f_dlv = 1 OR f_click = 1) AND f_hard = 0 AND f_soft = 0"),
+      u.(@delivered_cond),
       u.("f_failed = 1 AND f_sent = 0"),
       u.(open),
       u.("f_mopen = 1 AND f_open = 0 AND f_click = 0"),
@@ -244,6 +328,82 @@ defmodule Ket.Messaging.Broadcasts.Stats do
          }
        end}
     end
+  end
+
+  # per series bucket: each variant's probability to be best on an open or click rate, from the recipients delivered
+  # and opened/clicked by the bucket's end (the first time each delivery reached that state)
+  defp prob_series(
+         %{config: config} = r,
+         st,
+         p,
+         %{group_by: "variant", groups: [_, _ | _], series: [_ | _]} = s,
+         machine?
+       ) do
+    metric = get_in(config, ["ab", "metric"]) || "click_rate"
+
+    if metric in ~w(open_rate click_rate),
+      do: prob_series(r, st, p, s, metric, machine?),
+      else: {:ok, []}
+  end
+
+  defp prob_series(_r, _st, _p, _s, _machine?), do: {:ok, []}
+
+  defp prob_series(r, st, p, s, metric, machine?) do
+    cut = DateTime.to_unix(r.at, :millisecond) + @hourly_ms
+
+    with {:ok, rows} <-
+           Audience.query(st, prob_sql(st, hit_cond(metric, machine?)), Map.put(p, "cut", cut)) do
+      rows = for [v, d, h, n] <- rows, d != nil, do: {v, int(d), h && int(h), int(n)}
+      keys = Enum.map(s.groups, & &1.key)
+      {:ok, Enum.map(s.series, &prob_point(&1.at, rows, keys, metric))}
+    end
+  end
+
+  defp hit_cond("click_rate", _machine?), do: "status = 'clicked'"
+  defp hit_cond(_open_rate, true), do: "status IN ('opened', 'clicked')"
+
+  defp hit_cond(_open_rate, false),
+    do: "(status = 'opened' AND NOT machine_open) OR status = 'clicked'"
+
+  # per variant, the deliveries by delivered bucket and first-hit bucket (NULL: bounced / no hit)
+  defp prob_sql(st, hit) do
+    ms = Ket.Analytics.dialect().to_unix_ms("ts")
+
+    bucket =
+      &"CASE WHEN #{&1} < {cut:Int64} THEN floor(#{&1} / #{@hour}) * #{@hour} ELSE floor(#{&1} / #{@day}) * #{@day} END"
+
+    """
+    SELECT v, #{bucket.("t_dlv")} AS b_dlv, #{bucket.("t_hit")} AS b_hit, count(*) FROM (
+      SELECT max(variant) AS v,
+        CASE WHEN max(CASE WHEN status = 'bounced' THEN 1 ELSE 0 END) = 1 THEN NULL
+             ELSE min(CASE WHEN status IN (#{list(@delivered)}) THEN #{ms} END) END AS t_dlv,
+        min(CASE WHEN #{hit} THEN #{ms} END) AS t_hit
+      FROM #{table(st, "deliveries")}
+      WHERE env_id = {env:UUID} AND run_id = {run:UUID}
+      GROUP BY delivery_id
+    ) AS d
+    GROUP BY v, b_dlv, b_hit
+    """
+  end
+
+  # every variant's probability to be best on the counts up to the bucket starting at `at`
+  defp prob_point(at, rows, keys, metric) do
+    t = DateTime.to_unix(at, :millisecond)
+    upto = Enum.filter(rows, fn {_, d, _, _} -> d <= t end)
+    s_key = if metric == "click_rate", do: "clicked", else: "opened"
+
+    arms =
+      Enum.map(keys, fn k ->
+        mine = Enum.filter(upto, &(elem(&1, 0) == k))
+        hits = Enum.sum(for {_, _, h, n} <- mine, h != nil and h <= t, do: n)
+
+        Decide.posterior(metric, %{
+          "delivered" => Enum.sum(Enum.map(mine, &elem(&1, 3))),
+          s_key => hits
+        })
+      end)
+
+    %{at: at, probs: keys |> Enum.zip(Decide.prob_best(arms)) |> Map.new()}
   end
 
   # --- goals ----------------------------------------------------------------------------------------------------------

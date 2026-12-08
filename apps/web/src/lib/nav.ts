@@ -208,6 +208,7 @@ const ALL_NAV: NavSection[] = [
         label: "nav.mk_broadcasts",
         icon: Send,
         perm: "messaging:read",
+        also: ["/messaging/lists"],
       },
       { to: "/messaging/templates", label: "nav.mk_templates", icon: Mail, perm: "messaging:read" },
       { to: "/messaging/in-app", label: "nav.mk_in_app", icon: PanelTop, perm: "messaging:read" },

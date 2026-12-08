@@ -13,6 +13,7 @@ import { liveStream, peopleOps } from "./people.fixtures";
 import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { ALERT_SHOTS } from "./shots.alerts";
 import { BACKUP_SHOTS } from "./shots.backups";
+import { BROADCAST_SHOTS } from "./shots.broadcasts";
 import { CRASH_SHOTS } from "./shots.crash";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
@@ -62,6 +63,8 @@ export interface Shot {
   steps?: ({ click: string; role?: "button" | "switch" } | { fill: string; value: string })[];
   /** steps after the page settled, before the shot: open a menu, hover for a tooltip, toggle a picker */
   play?: (page: Page) => Promise<void>;
+  /** caps the wait for network idle (ms) where a sandboxed preview frame can keep it from firing */
+  idleCap?: number;
   /** buttons (accessible names) clicked in order once the page is loaded: open a chip, a menu */
   clicks?: string[];
   /** only these viewport widths (default: every width of the harness) */
@@ -743,6 +746,7 @@ export const SHOTS: Shot[] = [
   ...OTEL_SHOTS,
   ...REQUEST_SHOTS,
   ...MARKETING_SHOTS,
+  ...BROADCAST_SHOTS,
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],
