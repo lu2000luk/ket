@@ -66,6 +66,15 @@ export function show(ket: Ket, survey: ServedSurvey, o: SurveyOptions = {}): Sur
   );
 }
 
+/** A survey with a UI Kit template (19 §9.2) renders through the UI loader (`ui`, with custom UIs on); else built in. */
+export const open = async (
+  ket: Ket,
+  survey: ServedSurvey,
+  o: SurveyOptions,
+  ui?: () => Promise<KetUi>,
+): Promise<SurveyHandle> =>
+  ui && survey.ui?.template ? showCustom(ket, await ui(), survey, o) : show(ket, survey, o);
+
 const empty = (v: unknown) => v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
 
 /**

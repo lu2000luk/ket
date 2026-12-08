@@ -30,6 +30,7 @@ const BUDGETS = [
       "feedback-widget.ts",
       "surveys.ts",
       "in-app.ts",
+      "ui.ts",
     ],
     budget: 16 * KB,
   },
@@ -96,7 +97,7 @@ const BUDGETS = [
   {
     name: "+ UI loader (lazy)",
     entry: "ui.ts",
-    without: [],
+    without: ["feedback-widget.ts"],
     external: ["@ket/ui/look", "@ket/ui/consent-banner"],
     budget: 2 * KB,
   },

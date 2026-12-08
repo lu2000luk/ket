@@ -5,9 +5,11 @@
 // item's own kit runtime (`__ket_mount`: Shadow DOM with constructed stylesheets) or, for `sandbox: "iframe"`, in
 // Ket's frame page. Files are content-addressed and immutable, so each downloads once. Anything that fails to load,
 // fails SRI, throws or misses the deadline shows the built-in UI instead (`fallback`) and reports `$ui_failed`.
+import type { OpenOptions, WidgetOptions } from "@ket/ui/feedback";
 import { derive, type Look } from "@ket/ui/look";
 import type {
   Ket,
+  KetCrash,
   KetPluginApi,
   KetUi,
   UiAction,
@@ -48,6 +50,73 @@ export const uiLook = (l: Look | null | undefined) => {
     font: look.font ?? "system-ui,sans-serif",
   };
 };
+
+type FbSubmit = {
+  kind?: string;
+  text?: string;
+  message?: string;
+  sentiment?: string;
+  email?: string;
+  screenshot?: Blob;
+};
+
+/**
+ * 19 §3: a bound feedback widget or crash dialog of the UI Kit replaces the built-in one (`builtin`), which is its
+ * fallback; its actions send through ket.feedback (the same envelope endpoint). Undefined when the slot is unbound.
+ */
+export async function openFeedback(
+  u: KetUi,
+  ket: Ket,
+  op: OpenOptions,
+  builtin: () => Promise<void>,
+  last: KetCrash | undefined,
+  wo: WidgetOptions | undefined,
+): Promise<UiHandle | undefined> {
+  const crash = op.mode === "crash";
+  const slot = crash ? "crash_dialog" : "feedback_widget";
+  await u.ready();
+  if (!u.descriptor(slot)) return void (await builtin());
+  const submit = (r: FbSubmit = {}) =>
+    ket.feedback.send({
+      message: r.text ?? r.message ?? "",
+      kind: crash ? "bug" : (r.kind ?? op.kind),
+      sentiment: r.sentiment ?? op.sentiment,
+      email: r.email ?? op.email,
+      screenshot: crash ? undefined : r.screenshot,
+      links: op.links,
+      metadata: op.metadata,
+      source: op.source ?? (crash ? "crash_dialog" : "widget"),
+    });
+  const common = { title: op.title, subtitle: op.subtitle, email: op.email };
+  // "Type: message" of the last crash
+  const x = last?.exception?.at(-1);
+  const summary = x ? `${x.type}: ${x.value}` : last?.message;
+  return u.show(slot, {
+    props: crash
+      ? { ...common, crashId: op.links?.crashId ?? null, summary: summary ?? "" }
+      : {
+          ...common,
+          config: await ket.feedback.config().catch(() => null),
+          kind: op.kind,
+          sentiment: op.sentiment,
+          message: op.message,
+        },
+    actions: {
+      submit,
+      close: () => {},
+      dismiss: () => {},
+      ...(crash
+        ? {}
+        : {
+            captureScreenshot: (o?: { mask?: string }) =>
+              // through the widget chunk (it re-exports @ket/ui/feedback)
+              import("./feedback-widget.ts").then((m) => m.captureScreenshot({ ...wo, ...o })),
+          }),
+    },
+    closeOn: ["submit", "close", "dismiss"],
+    fallback: builtin,
+  });
+}
 
 function readPreview(): string | undefined {
   try {

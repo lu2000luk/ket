@@ -28,7 +28,8 @@ export interface InApp {
   show(key: string): Promise<boolean>;
   open(m: InAppMessage): Promise<boolean>;
   inbox(): Promise<InAppMessage[]>;
-  eligible(): InAppMessage[];
+  /** The messages eligible now, after the first eligibility fetch. */
+  eligible(): Promise<InAppMessage[]>;
   shown(id: string): void;
   clicked(id: string, button?: number): void;
   dismissed(id: string): void;
@@ -360,7 +361,10 @@ export function createInApp(api: KetPluginApi, d: InAppDeps): InApp {
       for (const m of list) known.set(m.id, m);
       return list;
     },
-    eligible: () => [...eligible.values()],
+    eligible: async () => {
+      await ready;
+      return [...eligible.values()];
+    },
     shown: (id) => report("$message_shown", id),
     clicked: (id, button) =>
       report("$message_clicked", id, button === undefined ? {} : { $button: button }),
