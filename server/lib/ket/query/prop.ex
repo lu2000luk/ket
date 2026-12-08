@@ -42,6 +42,9 @@ defmodule Ket.Query.Prop do
   # query-time channel classification (02 §3.6), an expression over promoted columns
   def resolve("event", "$channel_type"), do: {:ok, {:expr, Channels.event_sql()}}
 
+  # 12 §9.3 `events.source` (`sdk`, `import:<kind>`); only with the `$`, a customer's own `source` property stays JSON
+  def resolve("event", "$source"), do: {:ok, {:column, "source"}}
+
   def resolve("event", name) when is_binary(name) do
     bare = String.trim_leading(name, "$")
     col = Map.get(@aliases, bare, bare)

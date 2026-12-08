@@ -5857,6 +5857,7 @@ export interface Schemas {
     event_allowlist?: Array<string> | null;
     key_settings?: { [key: string]: { [key: string]: unknown } };
     pii_props?: { [key: string]: string };
+    primary_source?: string;
     property_allowlist?: Array<string> | null;
     store_ip?: "none" | "full" | "truncated";
     strict_schema?: boolean;
@@ -18984,6 +18985,8 @@ export interface Ops {
       } };
       /** property key => hash | drop; replaces the env's map (project PII tags still apply) */
       pii_props?: { [key: string]: "hash" | "drop" };
+      /** what insights and web analytics count by default when imports run: sdk, all, import:<kind> or one import integration `int_...` */
+      primary_source?: string;
       property_allowlist?: Array<string>;
       store_ip?: "none" | "full" | "truncated";
       strict_schema?: boolean;
@@ -19286,6 +19289,8 @@ export interface Ops {
         /** numeric event property for sum, avg, min, max, median, p75, p90, p95, p99; optional for the per_user_* maths (then the per-user value is the sum of it instead of the event count) */
         prop?: string | null;
       }>;
+      /** which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source */
+      source?: string | null;
       /** kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary. */
       time_heatmap?: {
         aggregate?: "sum" | "average";
@@ -19467,6 +19472,8 @@ export interface Ops {
       refresh?: boolean | null;
       /** only these parts (default all): a dashboard tile asks for what it draws */
       sections?: Array<"overview" | "series" | "pages" | "tables" | "vitals" | "engagement" | "outbound" | "not_found" | "goals"> | null;
+      /** which collector's events count: sdk, all, import:<kind> or an import integration `int_...`; default the environment's primary analytics source */
+      source?: string | null;
     };
     output: Schemas["InsightsWebOutput"];
   };
