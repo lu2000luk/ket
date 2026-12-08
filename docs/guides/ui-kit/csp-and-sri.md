@@ -17,13 +17,15 @@ without `unsafe-inline` or `unsafe-eval`.
 
 Pass your CSP nonce to the SDK; it goes on the modulepreload links:
 
-```ts nocheck browser SDK fragment (init imported from @ket/js)
+```ts
+import { init } from "@ket/js";
+
 const ket = init("ket_pk_…", { host: "https://ket.example.com", ui: true, nonce: document.querySelector("meta[name=csp-nonce]")?.getAttribute("content") ?? undefined });
 ```
 
 ## A policy that works
 
-```
+```text
 script-src 'self' 'nonce-<nonce>' https://ket.example.com;
 connect-src 'self' https://ket.example.com;
 img-src 'self' https://ket.example.com data:;

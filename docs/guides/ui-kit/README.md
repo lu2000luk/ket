@@ -76,7 +76,12 @@ What the actions do:
 5. **Show**: init the SDK with `ui: true`. The boot payload carries a small descriptor per bound slot; files
    download only when the UI is about to show.
 
-```ts nocheck browser SDK fragment (init imported from @ket/js)
+```ts
+import { init } from "@ket/js";
+
+declare const cspNonce: string, message: string;
+declare function showBuiltIn(): void;
+
 const ket = init("ket_pk_…", { host: "https://ket.example.com", ui: true, nonce: cspNonce });
 await ket.ui.ready();
 ket.ui.descriptor("consent_banner");   // null: the built-in banner shows
