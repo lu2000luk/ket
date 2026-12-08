@@ -60,6 +60,7 @@ describe("/attribution/spend/sources", () => {
       "ad_spend_sources.list": () => ({ sources: [], next: null }),
       "ad_spend_sources.templates": () => ({
         ref: "env/production",
+        commit: "c".repeat(40),
         templates: [tpl(), tpl({ id: "x_ads", title: "X Ads", secrets: [] })],
       }),
       "git_commits.create": () => ({ branch: "refs/heads/env/production", messages: [] }),
@@ -92,6 +93,7 @@ describe("/attribution/spend/sources", () => {
     expect(api.calls.find((c) => c.name === "git_commits.create")?.input).toMatchObject({
       project_id: "prj_app",
       branch: "env/production",
+      parent: "c".repeat(40),
       files: [{ path: "scripts/ad-spend-tiktok/index.ts", content: tpl().content }],
     });
     expect(api.calls.find((c) => c.name === "secrets.create")?.input).toEqual({

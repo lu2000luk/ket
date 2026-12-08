@@ -223,6 +223,8 @@ export interface Schemas {
     state?: unknown;
   };
   AdSpendSourcesTemplatesOutput: {
+    /** the commit `ref` resolved to (null: no such ref); pass it as git_commits.create `parent` */
+    commit?: string | null;
     /** the revision compared with */
     ref?: string;
     templates?: Array<Schemas["AdSpendTemplate"]>;

@@ -7,7 +7,7 @@ defmodule Ket.Ops.AdSpendSources.Templates do
   """
   alias Ket.{AdSpend, Error, Git, Secrets}
   alias Ket.AdSpend.Templates
-  alias Ket.Git.Store
+  alias Ket.Git.{Object, Store}
   alias Ket.Ops.AdSpend.Schemas
   alias Ket.Ops.Git.Schemas, as: GitSchemas
   alias Ket.Scripts.GitDeploy
@@ -91,6 +91,12 @@ defmodule Ket.Ops.AdSpendSources.Templates do
       type: :object,
       properties: %{
         ref: %Schema{type: :string, description: "the revision compared with"},
+        commit: %Schema{
+          type: :string,
+          nullable: true,
+          description:
+            "the commit `ref` resolved to (null: no such ref); pass it as git_commits.create `parent`"
+        },
         templates: %Schema{type: :array, items: Template}
       }
     })
@@ -104,8 +110,9 @@ defmodule Ket.Ops.AdSpendSources.Templates do
     pinterest_ads and x_ads with version, API, repo path (scripts/ad-spend-<platform>/index.ts), cron job, hosts and
     the secrets each needs (set: has a value in this env). status compares the repo copy on the env branch (or ref):
     missing, current, update_available (an older shipped version, safe to replace) or edited (never overwritten:
-    show the diff). To add one: write content to path with git_commits.create on env/<env>, set the secrets, then
-    ad_spend_sources.create with template. content: true returns the texts.
+    show the diff). To add one: write content to path with git_commits.create on env/<env> with parent: commit
+    (409 if the branch moved since), set the secrets, then ad_spend_sources.create with template. content: true
+    returns the texts.
     """,
     permission: "ad_spend:read",
     scope: :environment,
@@ -119,6 +126,7 @@ defmodule Ket.Ops.AdSpendSources.Templates do
         input: %{env_id: Schemas.ids().env_id, id: "tiktok_ads"},
         output: %{
           ref: "env/production",
+          commit: String.duplicate("b", 40),
           templates: [
             %{
               id: "tiktok_ads",
@@ -154,13 +162,14 @@ defmodule Ket.Ops.AdSpendSources.Templates do
     ref = input.ref || "env/" <> t.env.slug
 
     with {:ok, list} <- pick(input.id) do
-      files = repo_files(actor, t, ref, Enum.map(list, & &1.path))
+      {commit, files} = repo_files(actor, t, ref, Enum.map(list, & &1.path))
       set = secrets_set(t, list |> Enum.flat_map(& &1.secrets) |> Enum.uniq())
       sources = AdSpend.by_template(t)
 
       {:ok,
        %{
          ref: ref,
+         commit: commit,
          templates:
            Enum.map(list, &view(&1, files[&1.path], set, sources[&1.id], input.content == true))
        }}
@@ -185,16 +194,17 @@ defmodule Ket.Ops.AdSpendSources.Templates do
     })
   end
 
-  # path => content of the files at `ref` (missing ref or path: absent)
+  # {commit sha, path => content of the files at `ref`} (missing ref: {nil, %{}}; missing path: absent)
   defp repo_files(actor, t, ref, paths) do
     project = GitSchemas.project(t)
     repo = GitDeploy.repo(t.project_id)
 
     with {:ok, sha} <- Git.resolve(actor, project, repo, ref),
          {:ok, c} <- GitSchemas.commit(t.project_id, sha) do
-      for p <- paths, {:ok, body} <- [blob(t.project_id, c.tree, p)], into: %{}, do: {p, body}
+      {Object.hex(sha),
+       for(p <- paths, {:ok, body} <- [blob(t.project_id, c.tree, p)], into: %{}, do: {p, body})}
     else
-      _ -> %{}
+      _ -> {nil, %{}}
     end
   end
 

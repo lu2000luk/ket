@@ -5,7 +5,7 @@ defmodule Ket.AdSpend.TemplatesTest do
   use Ket.RepoCase, async: false
 
   alias Ket.AdSpend.Templates
-  alias Ket.Git.Store
+  alias Ket.Git.{Object, Store}
   alias Ket.GitFixture, as: G
   alias Ket.{Ops, Secrets}
   alias Ket.Scripts.{GitDeploy, Schedules}
@@ -80,7 +80,7 @@ defmodule Ket.AdSpend.TemplatesTest do
       )
 
     {:ok, t} = Templates.get("tiktok_ads")
-    commit(c, "tpl-current", t.path, t.content)
+    current = c |> commit("tpl-current", t.path, t.content) |> Object.hex()
     commit(c, "tpl-edited", t.path, t.content <> "// mine\n")
 
     one = fn ref ->
@@ -103,6 +103,16 @@ defmodule Ket.AdSpend.TemplatesTest do
              %{name: "TIKTOK_ADS_ACCESS_TOKEN", set: true},
              %{name: "TIKTOK_ADS_ADVERTISER_IDS", set: false}
            ]
+
+    # the commit compared with, for git_commits.create `parent` (409 when the branch moved)
+    assert {:ok, %{commit: ^current}} =
+             Ops.run("ad_spend_sources.templates", c.admin, %{env_id: c.env, ref: "tpl-current"})
+
+    assert {:ok, %{commit: nil}} =
+             Ops.run("ad_spend_sources.templates", c.admin, %{
+               env_id: c.env,
+               ref: "no-such-branch"
+             })
 
     assert %{status: "edited", repo_content: mine} = one.("tpl-edited")
     assert mine == t.content <> "// mine\n"
@@ -128,6 +138,14 @@ defmodule Ket.AdSpend.TemplatesTest do
                env_id: c.env,
                template: "x_ads",
                kind: "upload"
+             })
+
+    # the script writes to SOURCE = "<template id>": another name would never get rows
+    assert {:error, %{code: :invalid_input}} =
+             Ops.run("ad_spend_sources.create", c.admin, %{
+               env_id: c.env,
+               template: "x_ads",
+               name: "X EU"
              })
 
     # template cannot be set on a plain source or changed later
@@ -159,5 +177,6 @@ defmodule Ket.AdSpend.TemplatesTest do
     {:ok, _} = Store.write(c.project, [blob, inner, mid, root, cm])
     repo = GitDeploy.repo(c.project)
     :ok = Store.cas(repo, "refs/heads/" <> name, nil, G.sha(cm), "test")
+    G.sha(cm)
   end
 end
