@@ -22,6 +22,7 @@
       "@ket/ui/feedback": ["./src/feedback/index.ts"],
       "@ket/ui/feedback/react": ["./src/feedback/react.tsx"],
       "@ket/ui/survey": ["./src/survey/index.ts"],
+      "@ket/ui/look": ["./src/look.ts"],
       "@ket/ui/consent-banner": ["./src/consent-banner/index.ts"],
       "@ket/ui/consent-banner/react": ["./src/consent-banner/react.tsx"]
     }
