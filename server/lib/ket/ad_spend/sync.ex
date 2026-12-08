@@ -11,6 +11,13 @@ defmodule Ket.AdSpend.Sync do
       SHA-256 is skipped too), read with the column map, replacing the dates the file holds.
     * **backfill**: month windows from `cursor.next`, each written before the cursor moves on, so a failed run
       resumes where it stopped (`Ket.AdSpend.backfill/4` with `resume`).
+    * **sync** of an `object_store` source (`Ket.AdSpend.Bucket`): the prefix is listed, files whose ETag the
+      source already imported (`cursor.etags`) are skipped, and `latest` imports the newest matching file while
+      `all` imports every new or changed file oldest first, each replacing the dates it holds; the cursor is saved
+      after each file, so a failed run does not read the files it finished again. Nothing new still counts as a
+      successful sync (freshness).
+    * **sync** of a `table` source (`Ket.AdSpend.Table`): one SELECT through the SQL editor over the restatement
+      window (every row on the first run), replacing the source's rows of the whole window.
     * a **script** source has no run of its own: `run_script/2` runs its cron job now.
 
   A failed sync counts `failures` (3 in a row: `failing`), keeps the last error and fires `ad_spend.sync_failed`
@@ -21,7 +28,7 @@ defmodule Ket.AdSpend.Sync do
   require Logger
 
   alias Ket.{AdSpend, Error, Repo, Webhooks}
-  alias Ket.AdSpend.{Files, Rows, Run, Source, Store}
+  alias Ket.AdSpend.{Bucket, Files, Rows, Run, Source, Store, Table}
   alias Ket.Integrations.AdSpend, as: Kinds
   alias Ket.Scripts.Schedules
 
@@ -67,6 +74,8 @@ defmodule Ket.AdSpend.Sync do
   end
 
   defp run(%Run{kind: "sync"}, %Source{kind: "sheet"} = s), do: sheet(s)
+  defp run(%Run{kind: "sync"}, %Source{kind: "object_store"} = s), do: bucket(s)
+  defp run(%Run{kind: "sync"}, %Source{kind: "table"} = s), do: table(s)
 
   defp run(%Run{kind: "backfill"} = run, %Source{kind: "integration"} = s), do: backfill(run, s)
 
@@ -233,7 +242,120 @@ defmodule Ket.AdSpend.Sync do
     end
   end
 
+  @doc "GETs a sheet URL (no conditional headers; `test_mapping`): `{:ok, body}` or a `Ket.Error`."
+  @spec fetch_url(String.t()) :: {:ok, binary()} | {:error, Error.t()}
+  def fetch_url(url) do
+    egress = [timeout: 60_000, max_body: 50 * 1_048_576, overflow: :error] ++ allow()
+
+    case Ket.Egress.request("GET", url, [], "", egress) do
+      {:ok, %{status: st, body: body}} when st in 200..299 ->
+        {:ok, body}
+
+      {:ok, %{status: st}} ->
+        {:error, Error.new(:upstream_error, "the sheet URL answered HTTP #{st}")}
+
+      {:error, reason} ->
+        {:error, Error.new(:upstream_error, "the sheet URL failed: #{inspect(reason)}")}
+    end
+  end
+
   defp allow, do: [allow_hosts: Application.get_env(:ket, AdSpend, [])[:allow_hosts] || []]
+
+  # --- object store -------------------------------------------------------------------------------------------------
+
+  defp bucket(s) do
+    etags = (s.cursor || %{})["etags"] || %{}
+
+    with {:ok, creds} <- error_msg(AdSpend.credentials(s)),
+         {:ok, listed} <- error_msg(Bucket.list(s.file, creds)) do
+      {todo, large} = Bucket.pick(listed, etags, s.file["pick"])
+
+      start = %{
+        "listed" => length(listed),
+        "files" => 0,
+        "rows_read" => 0,
+        "written" => 0,
+        "rejected" => 0
+      }
+
+      start =
+        if large == [],
+          do: start,
+          else: Map.put(start, "too_large", large |> Enum.take(20) |> Enum.map(& &1.key))
+
+      todo
+      |> Enum.reduce_while({:ok, etags, start, []}, &import_file(s, creds, &1, &2))
+      |> bucket_done(s, listed, todo)
+    end
+  end
+
+  defp bucket_done({:ok, etags, stats, dates}, s, listed, todo) do
+    AdSpend.touch(s, Enum.map(dates, &%{date: &1}))
+    keep = MapSet.new(listed, & &1.key)
+    etags = Map.filter(etags, fn {k, _} -> MapSet.member?(keep, k) end)
+    stats = if todo == [], do: Map.put(stats, "skipped", "unchanged"), else: stats
+    {:ok, stats, %{source_cursor: Map.put(s.cursor || %{}, "etags", etags)}}
+  end
+
+  defp bucket_done(error, _s, _listed, _todo), do: error
+
+  defp import_file(s, creds, obj, {:ok, etags, stats, dates}) do
+    with {:ok, body} <- error_msg(Bucket.get(s.file, creds, obj.key)),
+         {:ok, rows, bad} <- read_file(body, s, obj.key),
+         {:ok, n} <- write(s, rows, :dates) do
+      etags = Map.put(etags, obj.key, obj.etag)
+      cursor = Map.put(s.cursor || %{}, "etags", etags)
+      Repo.update_all(from(x in Source, where: x.id == ^s.id), set: [cursor: cursor])
+
+      stats =
+        stats
+        |> Map.update!("files", &(&1 + 1))
+        |> Map.update!("rows_read", &(&1 + length(rows) + length(bad)))
+        |> Map.update!("written", &(&1 + n))
+        |> Map.update!("rejected", &(&1 + length(bad)))
+
+      {:cont, {:ok, etags, stats, dates ++ Enum.map(rows, & &1["date"])}}
+    else
+      {:error, msg, st} -> {:halt, {:error, "#{obj.key}: #{msg}", Map.merge(stats, st)}}
+    end
+  end
+
+  defp read_file(body, s, key) do
+    case Files.read(body, s.column_map || %{}, Bucket.format(s.file, key)) do
+      {:ok, rows, bad} -> {:ok, rows, bad}
+      {:error, msg} -> {:error, msg, %{}}
+    end
+  end
+
+  defp error_msg({:ok, v}), do: {:ok, v}
+  defp error_msg({:error, %Error{message: m}}), do: {:error, m, %{}}
+
+  # --- table --------------------------------------------------------------------------------------------------------
+
+  defp table(s) do
+    today = Date.utc_today()
+    from = s.last_synced_day && Date.add(s.last_synced_day, -s.restatement_days)
+
+    with {:ok, rows, []} <- table_rows(s, from, today),
+         {:ok, n} <- write(s, rows, {:window, from || ~D[1970-01-01], today}) do
+      AdSpend.touch(s, [%{date: today}])
+
+      {:ok,
+       %{
+         "rows_read" => length(rows),
+         "written" => n,
+         "from" => from && iso(from),
+         "to" => iso(today)
+       }, %{}}
+    end
+  end
+
+  defp table_rows(s, from, to) do
+    case Table.fetch(s, from, to) do
+      {:ok, rows, []} -> {:ok, rows, []}
+      {:error, msg} -> {:error, msg, %{}}
+    end
+  end
 
   defp header(%{headers: h}, name) do
     case List.keyfind(h, name, 0) do

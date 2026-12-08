@@ -132,7 +132,7 @@ defmodule Ket.Ops.AdSpendSources.Create do
         |> Map.put(:kind, %Schema{
           type: :string,
           enum: Source.kinds(),
-          description: "integration, upload, sheet or script (object_store and table: #542)"
+          description: "integration, upload, sheet, object_store, table or script"
         }),
       required: [:env_id, :name, :kind],
       additionalProperties: false
@@ -148,9 +148,12 @@ defmodule Ket.Ops.AdSpendSources.Create do
     schedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on
     its schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or
     tiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind
-    script: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels non-API
-    sources (e.g. tiktok_ads; default the column_map preset, else other); currency is the default for rows
-    without one.
+    object_store: file (provider s3, r2, gcs or azure, bucket, prefix, glob, format csv/xlsx/json/ndjson, pick
+    latest or all) and credentials (sealed); unchanged files are skipped by ETag. kind table: table (a table or
+    view the SQL editor reads; needs sql:read and pii:read) with column_map fields as {column}, {const} or {expr}.
+    kind script: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels
+    non-API sources (default the column_map preset, else other); currency is the default for rows without one.
+    Check a map first with ad_spend_sources.test_mapping.
     """,
     permission: "ad_spend:write",
     scope: :environment,
@@ -200,7 +203,8 @@ defmodule Ket.Ops.AdSpendSources.Create do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, s} <-
+    with :ok <- Schemas.table_allowed(actor, opts[:target], input.kind),
+         {:ok, s} <-
            AdSpend.create(opts[:target], Schemas.params(input), Schemas.created_by(actor)),
          do: {:ok, Schemas.source(s)}
   end
@@ -229,7 +233,8 @@ defmodule Ket.Ops.AdSpendSources.Update do
     summary: "Update an ad spend source",
     description:
       "Changes an ad spend source's settings (those given): accounts, level, restatement window, schedule, " <>
-        "conversions, column map, URL, script job, enabled. api_version here pins without a test; " <>
+        "conversions, column map, URL, script job, object-store file and credentials, table, enabled. " <>
+        "api_version here pins without a test; " <>
         "ad_spend_sources.repin tests the new version first. The kind cannot change.",
     permission: "ad_spend:write",
     scope: :environment,
@@ -247,8 +252,10 @@ defmodule Ket.Ops.AdSpendSources.Update do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, {old, new}} <- AdSpend.update(opts[:target], input.id, Schemas.params(input)) do
+  def run(actor, input, opts) do
+    with {:ok, s} <- AdSpend.get(opts[:target], input.id),
+         :ok <- Schemas.table_allowed(actor, opts[:target], s.kind),
+         {:ok, {old, new}} <- AdSpend.update(opts[:target], input.id, Schemas.params(input)) do
       changes =
         for f <- Map.keys(Ket.Op.params(input)),
             Map.has_key?(new, f),
@@ -350,8 +357,9 @@ defmodule Ket.Ops.AdSpendSources.Sync do
     description: """
     Syncs a source now, outside its schedule. integration: a run over the restatement window
     [last_synced_day - restatement_days, today] for every account; restated days replace earlier rows and nothing
-    is written unless every account answered. sheet: fetches the URL (skipped when unchanged). script: runs the
-    script's cron job now. Returns the run (running; poll ad_spend_sources.runs). Conflict while one runs.
+    is written unless every account answered. sheet: fetches the URL (skipped when unchanged). object_store: lists
+    the prefix and imports new or changed files (by ETag). table: reads the window through the SQL editor. script:
+    runs the script's cron job now. Returns the run (running; poll ad_spend_sources.runs). Conflict while one runs.
     """,
     permission: "ad_spend:write",
     scope: :environment,
@@ -934,4 +942,207 @@ defmodule Ket.Ops.AdSpendSources.Presets do
     do:
       {:ok,
        %{fields: Files.fields(), date_formats: Files.date_formats(), presets: Files.presets()}}
+end
+
+defmodule Ket.Ops.AdSpendSources.TestMapping do
+  @moduledoc "Op `ad_spend_sources.test_mapping` (22 §9.6)."
+  alias Ket.AdSpend
+  alias Ket.AdSpend.Source
+  alias Ket.Ops.AdSpend.Schemas
+  alias OpenApiSpex.Schema
+
+  @max 50 * 1_048_576
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.AdSpend.Schemas
+
+    OpenApiSpex.schema(%{
+      title: "AdSpendSourcesTestMappingInput",
+      type: :object,
+      properties:
+        Schemas.env()
+        |> Map.merge(
+          Map.take(Schemas.fields(), [
+            :column_map,
+            :url,
+            :file,
+            :credentials,
+            :table,
+            :currency,
+            :platform,
+            :level
+          ])
+        )
+        |> Map.merge(%{
+          source: %Schema{
+            type: :string,
+            description: "a saved source (id or name); its settings are the defaults of the rest"
+          },
+          kind: %Schema{
+            type: :string,
+            enum: ~w(upload sheet object_store table),
+            description: "without source: the kind to test (default upload)"
+          },
+          content: %Schema{
+            type: :string,
+            maxLength: 70_000_000,
+            description: "a file to test the map on, base64 (at most 50 MiB decoded)"
+          },
+          format: %Schema{
+            type: :string,
+            enum: ~w(csv xlsx json ndjson),
+            description: "of content (default sniffed)"
+          }
+        }),
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    sample = %Schema{
+      type: :object,
+      properties: %{line: %Schema{type: :integer, nullable: true}, reason: %Schema{type: :string}}
+    }
+
+    OpenApiSpex.schema(%{
+      title: "AdSpendSourcesTestMappingOutput",
+      type: :object,
+      properties: %{
+        input: %Schema{type: :string, enum: ~w(upload sheet object_store table)},
+        file: %Schema{type: :string, nullable: true, description: "object store: the key read"},
+        rows_read: %Schema{type: :integer},
+        valid: %Schema{type: :integer},
+        rejected: %Schema{type: :integer},
+        rows: %Schema{
+          type: :array,
+          items: %Schema{type: :object, additionalProperties: true},
+          description: "the first 20 normalized rows (spend in major units)"
+        },
+        errors: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              field: %Schema{type: :string},
+              count: %Schema{type: :integer},
+              samples: %Schema{type: :array, items: sample}
+            }
+          }
+        },
+        date_range: %Schema{
+          type: :object,
+          nullable: true,
+          properties: %{from: %Schema{type: :string}, to: %Schema{type: :string}}
+        },
+        currencies: %Schema{type: :array, items: %Schema{type: :string}},
+        totals: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{currency: %Schema{type: :string}, spend: %Schema{type: :number}}
+          }
+        },
+        blocking: %Schema{
+          type: :boolean,
+          description:
+            "a required field (date, spend, campaign, currency) has errors: do not save"
+        },
+        error: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the map cannot read the input"
+        }
+      },
+      required: [:input, :rows_read, :rows, :errors, :blocking]
+    })
+  end
+
+  use Ket.Op,
+    name: "ad_spend_sources.test_mapping",
+    summary: "Test an ad spend column map",
+    description: """
+    Runs a column map against an uploaded file (content, base64), a sheet URL, the newest matching object-store
+    file or an analytics table (its last 90 days) and returns what an import would make of it, writing nothing:
+    rows read, valid and rejected, the first 20 normalized rows, errors per field with counts and samples, the
+    date range, currencies and the spend total per currency. blocking is true while a required field (date,
+    spend, campaign, currency) has errors or the map cannot read the input (error). Give source to test a saved
+    source (its map and settings, overridden by what is given), or kind with url, file and credentials, or
+    table for one not saved yet. Table sources need sql:read and pii:read.
+    """,
+    permission: "ad_spend:write",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/environments/:env_id/ad-spend-sources/test-mapping"},
+    risk: :egress,
+    toolset: :ad_spend,
+    examples: [
+      %{
+        input: %{
+          env_id: Schemas.ids().env_id,
+          kind: "upload",
+          content: Base.encode64("Day,Campaign,Cost,Currency code\n2026-12-01,Brand,12.50,USD\n"),
+          column_map: %{"preset" => "google_ads"}
+        },
+        output: %{
+          input: "upload",
+          file: nil,
+          rows_read: 1,
+          valid: 1,
+          rejected: 0,
+          rows: [
+            %{
+              "date" => "2026-12-01",
+              "platform" => "google_ads",
+              "campaign_id" => "name:Brand",
+              "campaign_name" => "Brand",
+              "currency" => "USD",
+              "spend" => 12.5,
+              "spend_reporting" => 12.5
+            }
+          ],
+          errors: [],
+          date_range: %{from: "2026-12-01", to: "2026-12-01"},
+          currencies: ["USD"],
+          totals: [%{currency: "USD", spend: 12.5}],
+          blocking: false,
+          error: nil
+        },
+        note: "a Google Ads export against its preset"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+    params = Schemas.params(input, [:env_id])
+
+    with {:ok, params} <- decode(params),
+         {:ok, kind} <- kind(t, params),
+         :ok <- Schemas.table_allowed(actor, t, kind) do
+      AdSpend.test_mapping(t, params)
+    end
+  end
+
+  defp kind(t, %{"source" => ref}) do
+    with {:ok, %Source{kind: k}} <- AdSpend.get(t, ref), do: {:ok, k}
+  end
+
+  defp kind(_t, params), do: {:ok, params["kind"] || "upload"}
+
+  defp decode(%{"content" => c} = params) when is_binary(c) do
+    case Base.decode64(c, ignore: :whitespace) do
+      {:ok, bin} when byte_size(bin) <= @max -> {:ok, %{params | "content" => bin}}
+      {:ok, _} -> {:error, Ket.Error.new(:payload_too_large, "the file is over 50 MiB")}
+      :error -> {:error, Ket.Error.new(:invalid_input, "content must be base64")}
+    end
+  end
+
+  defp decode(params), do: {:ok, params}
 end
