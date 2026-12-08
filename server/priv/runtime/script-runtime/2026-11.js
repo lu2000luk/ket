@@ -1188,6 +1188,25 @@ var messaging = defs(
         }
       });
       return hooks;
+    },
+    /** Transactional send (bridge op messages.send, 05 §11.3.1); the key defaults to `<invocation key>:<hook>:<seq>`. */
+    async send(req) {
+      const inv = cur();
+      const r = await inv.call("messages.send", {
+        template: req.template,
+        user: uref(req.user),
+        channel: req.channel,
+        vars: req.vars,
+        event: req.event,
+        locale: req.locale,
+        idem: req.idempotencyKey ?? inv.nextIdem()
+      });
+      return {
+        deliveryId: r.delivery_id,
+        status: r.status,
+        ...r.reason ? { reason: r.reason } : {},
+        replayed: r.replayed
+      };
     }
   },
   { beforeSend: "messaging.beforeSend" }
