@@ -133972,6 +133972,142 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ui-kit/props": {
+      "post": {
+        "callbacks": {},
+        "description": "The props the custom UI bound to a slot would get for one user, as the SDK gets them from POST /f/v1/ui/props\nwhen the UI is about to show: the binding, the user's variant and a live preview link resolve the item as for\ninclude: [\"ui\"]; an item with props: script runs its ui.props:<item path> script hook (fail-open, 200 ms\ndefault, 1 s max) and the result is merged over the static props and checked against the item's props_schema.\nsource says whether the script answered; reason says why the static props stand (no_handler, undefined,\nfailed, invalid_props, too_large). Runs the hook for real (its effects and logs); records no exposure.\n",
+        "operationId": "ui_kit.props",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "context": {
+                    "description": "Evaluation context of the user (user.appId, user.anonymousId, user.props, locale, …)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "description": "the user's locale",
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "preview": {
+                    "description": "a live `uip_` preview link: its version replaces the slot of its kind",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slot": {
+                    "description": "the bound slot: consent_banner, feedback_widget, in_app:<message key>, survey:<srv_id>, …",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slot"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.UiKit.Props.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a script-driven in-app layout for one user",
+                    "value": {
+                      "error": null,
+                      "item_id": "uik_01h455vb4pex5vsknk084sn02q",
+                      "props": {
+                        "headline": "You have 3 unused seats"
+                      },
+                      "reason": null,
+                      "slot": "in_app:spring-sale",
+                      "source": "script",
+                      "variant": null,
+                      "version_id": "uiv_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UiKitPropsOutput"
+                }
+              }
+            },
+            "description": "Resolve a custom UI's props"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resolve a custom UI's props",
+        "tags": [
+          "ui_kit"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "context": {
+                "user": {
+                  "appId": "u_42"
+                }
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "slot": "in_app:spring-sale"
+            },
+            "note": "a script-driven in-app layout for one user"
+          }
+        ],
+        "x-ket-permission": "ui:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/offers/active": {
       "get": {
         "callbacks": {},
