@@ -8,7 +8,7 @@ import { canUseHelper } from "@/components/agent/helper";
 import { Ago } from "@/components/detail";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -192,7 +192,7 @@ function ItemCard({
   const live = item.envs?.find((e) => e.env_id === envId);
   const slots = (item.bindings ?? []).filter((b) => b.env_id === envId);
   return (
-    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-xs/5 hover:border-ring/40">
+    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card hover:border-ring/40">
       <ItemThumb item={item} envId={envId} scheme={scheme} meter className="border-b" />
       <div className="flex min-w-0 flex-col gap-1.5 p-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -203,21 +203,16 @@ function ItemCard({
           >
             {item.title || item.path}
           </Link>
-          <Badge variant="outline" size="sm" className="shrink-0">
+          <span className="shrink-0 text-meta text-muted-foreground">
             {t(KIND_LABEL[item.kind as Kind] ?? "uikit.k_component")}
-          </Badge>
+          </span>
         </div>
         <span className="truncate font-mono text-meta text-muted-foreground">{item.path}</span>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-meta text-muted-foreground">
-          {live ? (
-            <Badge variant="success" size="sm">
-              {t("uikit.live_in", { env: envName })}
-            </Badge>
-          ) : (
-            <Badge variant="outline" size="sm">
-              {t("uikit.not_in", { env: envName })}
-            </Badge>
-          )}
+          <StatusBadge
+            tone={live ? "success" : "neutral"}
+            label={t(live ? "uikit.live_in" : "uikit.not_in", { env: envName })}
+          />
           {slots.map((b) => (
             <SlotBadge key={b.slot} slot={b.slot ?? ""} />
           ))}

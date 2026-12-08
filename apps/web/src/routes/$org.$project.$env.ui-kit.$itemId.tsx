@@ -26,7 +26,7 @@ import { branchesOf, useRepo } from "@/components/git/shared";
 import { Page, PageHeader } from "@/components/page";
 import { ConfirmDialog } from "@/components/settings/kit";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -383,19 +383,12 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
         ]}
         meta={
           <>
-            <Badge variant="outline" size="sm">
-              {t(KIND_LABEL[kind] ?? "uikit.k_component")}
-            </Badge>
+            <span>{t(KIND_LABEL[kind] ?? "uikit.k_component")}</span>
             <span className="font-mono">{path}</span>
-            {live ? (
-              <Badge variant="success" size="sm">
-                {t("uikit.live_in", { env: env.name })}
-              </Badge>
-            ) : (
-              <Badge variant="outline" size="sm">
-                {t("uikit.not_in", { env: env.name })}
-              </Badge>
-            )}
+            <StatusBadge
+              tone={live ? "success" : "neutral"}
+              label={t(live ? "uikit.live_in" : "uikit.not_in", { env: env.name })}
+            />
             {bindings.map((b) => (
               <SlotBadge key={b.slot} slot={b.slot ?? ""} />
             ))}

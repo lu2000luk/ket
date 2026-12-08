@@ -303,7 +303,7 @@ export function SlotName({ slot }: { slot: string }) {
 /** The chip of a slot this item serves: a link icon so it does not read as the item's kind badge. */
 export function SlotBadge({ slot }: { slot: string }) {
   return (
-    <Badge variant="info" size="sm" title={t("uikit.serves_slot", { slot: slotLabel(slot) })}>
+    <Badge variant="secondary" title={t("uikit.serves_slot", { slot: slotLabel(slot) })}>
       <Link2 aria-hidden />
       <SlotName slot={slot} />
     </Badge>
