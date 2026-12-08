@@ -63,9 +63,12 @@ schedules.cron("adSpend", "29 */6 * * *").run = (ctx) =>
             columns: COLUMNS,
             granularity: "DAY",
           });
-          const stats = await getJson(`${base}/v5/ad_accounts/${account}/campaigns/analytics?${q}`, {
-            headers,
-          });
+          const stats = await getJson(
+            `${base}/v5/ad_accounts/${account}/campaigns/analytics?${q}`,
+            {
+              headers,
+            },
+          );
           for (const s of stats ?? []) {
             const id = String(s.CAMPAIGN_ID);
             rows.push({

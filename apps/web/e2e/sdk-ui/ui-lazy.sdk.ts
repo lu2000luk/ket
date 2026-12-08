@@ -19,7 +19,8 @@ type UiWindow = {
 };
 
 // the fixture's own endpoints answer on either origin
-const api = async <T>(page: Page, path: string): Promise<T> => (await page.request.get(path)).json() as Promise<T>;
+const api = async <T>(page: Page, path: string): Promise<T> =>
+  (await page.request.get(path)).json() as Promise<T>;
 
 function csp(page: Page) {
   const seen: string[] = [];

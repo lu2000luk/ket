@@ -5,9 +5,18 @@
   "license": "AGPL-3.0-only",
   "sideEffects": false,
   "exports": {
-    ".": { "types": "./index.d.ts", "default": "./runtime.js" },
-    "./runtime": { "types": "./index.d.ts", "default": "./runtime.js" },
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./runtime.js"
+    },
+    "./runtime": {
+      "types": "./index.d.ts",
+      "default": "./runtime.js"
+    },
     "./render": "./render.js",
-    "./email": { "types": "./email.d.ts", "default": "./email.js" }
+    "./email": {
+      "types": "./email.d.ts",
+      "default": "./email.js"
+    }
   }
 }

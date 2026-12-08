@@ -276,7 +276,7 @@ describe("ket.messages", () => {
     await a.messages.eligible();
     a.track("checkout", { plan: "free" });
     await vi.waitFor(() => expect(rootOf("upgrade")).not.toBeNull());
-    (rootOf("upgrade")?.querySelectorAll(".row button")[1] as HTMLButtonElement).click();
+    rootOf("upgrade")?.querySelectorAll<HTMLButtonElement>(".row button")[1]?.click();
     expect(rootOf("upgrade")).toBeNull();
     await a.shutdown();
 

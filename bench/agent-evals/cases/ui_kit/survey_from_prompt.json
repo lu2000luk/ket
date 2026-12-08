@@ -114,20 +114,11 @@
           "strings/en.json": "{\n  \"close\": \"Not now\",\n  \"next\": \"Next\",\n  \"submit\": \"Send\"\n}\n"
         },
         "delete": [],
-        "screenshots": [
-          "call_2",
-          "call_3"
-        ],
+        "screenshots": ["call_2", "call_3"],
         "checks": "compiles; 0 accessibility failures in light and dark"
       }
     ],
-    "resolved": [
-      "applied",
-      "applied",
-      "applied",
-      "applied",
-      "applied"
-    ],
+    "resolved": ["applied", "applied", "applied", "applied", "applied"],
     "images": 2,
     "model_sees_images": true,
     "results_contain": [
@@ -147,9 +138,7 @@
         "contains": "accepted: the member put it into the editor"
       }
     ],
-    "text_contains": [
-      "Save"
-    ],
+    "text_contains": ["Save"],
     "saved_insights": 0,
     "model_calls": 4
   },

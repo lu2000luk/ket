@@ -51,7 +51,10 @@ schedules.cron("adSpend", "19 */6 * * *").run = (ctx) =>
       const acct = await getJson(`${base}/api/v3/ad_accounts/${account}`, { headers });
       const currency = acct.data?.currency || undefined;
       const names = new Map<string, string>();
-      for (const p of await pages(`${base}/api/v3/ad_accounts/${account}/campaigns?page.size=1000`, { headers }))
+      for (const p of await pages(
+        `${base}/api/v3/ad_accounts/${account}/campaigns?page.size=1000`,
+        { headers },
+      ))
         for (const c of p.data ?? []) names.set(String(c.id), c.name);
 
       for (const [a, b] of windows(from, to, 30)) {
@@ -63,7 +66,13 @@ schedules.cron("adSpend", "19 */6 * * *").run = (ctx) =>
               starts_at: `${a}T00:00:00Z`,
               ends_at: `${addDays(b, 1)}T00:00:00Z`,
               breakdowns: ["DATE", "CAMPAIGN_ID"],
-              fields: ["SPEND", "IMPRESSIONS", "CLICKS", "CONVERSION_PURCHASE_CLICKS", "CONVERSION_PURCHASE_TOTAL_VALUE"],
+              fields: [
+                "SPEND",
+                "IMPRESSIONS",
+                "CLICKS",
+                "CONVERSION_PURCHASE_CLICKS",
+                "CONVERSION_PURCHASE_TOTAL_VALUE",
+              ],
             },
           },
         });

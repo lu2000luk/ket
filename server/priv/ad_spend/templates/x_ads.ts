@@ -19,7 +19,10 @@ const VERSION = "12";
 
 /** RFC 3986 percent-encoding (OAuth 1.0a, RFC 5849 §3.6). */
 const pct = (s: string) =>
-  encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  encodeURIComponent(s).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 
 interface OAuth1 {
   consumerKey: string;
@@ -81,7 +84,8 @@ schedules.cron("adSpend", "37 */6 * * *").run = (ctx) =>
       do {
         const q = query({ count: 1000, cursor, with_deleted: "true" });
         const page = await signedGet(`${base}/${VERSION}/accounts/${account}/campaigns?${q}`, k);
-        for (const c of page.data ?? []) campaigns.set(String(c.id), { name: c.name, currency: c.currency });
+        for (const c of page.data ?? [])
+          campaigns.set(String(c.id), { name: c.name, currency: c.currency });
         cursor = page.next_cursor || undefined;
       } while (cursor);
 
@@ -101,7 +105,9 @@ schedules.cron("adSpend", "37 */6 * * *").run = (ctx) =>
           for (const e of stats.data ?? []) {
             const c = campaigns.get(String(e.id));
             const m = e.id_data?.[0]?.metrics ?? {};
-            const days = Array.isArray(m.billed_charge_local_micro) ? m.billed_charge_local_micro.length : 0;
+            const days = Array.isArray(m.billed_charge_local_micro)
+              ? m.billed_charge_local_micro.length
+              : 0;
             for (let d = 0; d < days; d++) {
               if (m.billed_charge_local_micro[d] == null) continue; // no delivery that day
               rows.push({

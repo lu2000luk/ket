@@ -58,7 +58,10 @@ schedules.cron("adSpend", "7 */6 * * *").run = (ctx) =>
             page,
             page_size: 1000,
           });
-          const data = await tiktokPage(`${base}/open_api/${version}/report/integrated/get/?${q}`, token);
+          const data = await tiktokPage(
+            `${base}/open_api/${version}/report/integrated/get/?${q}`,
+            token,
+          );
           for (const it of data.list ?? []) {
             const m = it.metrics ?? {};
             rows.push({

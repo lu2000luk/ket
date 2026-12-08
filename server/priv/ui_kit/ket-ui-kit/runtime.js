@@ -64,7 +64,10 @@ export function springEasing({ stiffness = 170, damping = 26, mass = 1 } = {}) {
   const step = Math.max(1, Math.floor(pts.length / 48));
   const keep = pts.filter((_, i) => i % step === 0);
   keep.push(1);
-  return [`linear(${keep.map((p) => Math.round(p * 1000) / 1000).join(",")})`, Math.round(t * 1000)];
+  return [
+    `linear(${keep.map((p) => Math.round(p * 1000) / 1000).join(",")})`,
+    Math.round(t * 1000),
+  ];
 }
 
 /** A preset name, or {preset, duration, easing, spring: {stiffness, damping, mass}, stagger} from the curve editor. */
@@ -87,9 +90,9 @@ export function animate(el, name, out, reduced) {
   const a = el.animate(kf, { duration, easing, fill: "both" });
   // lists marked data-ket-list: their children follow one after another
   if (stagger && !out)
-    el.querySelectorAll("[data-ket-list] > *").forEach((c, i) =>
-      c.animate(kf, { duration, easing, delay: (i + 1) * stagger, fill: "both" }),
-    );
+    el.querySelectorAll("[data-ket-list] > *").forEach((c, i) => {
+      c.animate(kf, { duration, easing, delay: (i + 1) * stagger, fill: "both" });
+    });
   return a.finished.then(
     () => {},
     () => {},

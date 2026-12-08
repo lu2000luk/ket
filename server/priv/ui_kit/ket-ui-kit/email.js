@@ -10,7 +10,8 @@ export function __ketBegin(n) {
   nonce = String(n || "");
 }
 
-const hex = (s) => Array.from(new TextEncoder().encode(s), (b) => b.toString(16).padStart(2, "0")).join("");
+const hex = (s) =>
+  Array.from(new TextEncoder().encode(s), (b) => b.toString(16).padStart(2, "0")).join("");
 const tok = (liquid) => `[[ket${nonce}:${hex(liquid)}]]`;
 const PATH = Symbol.for("ket.email.path");
 

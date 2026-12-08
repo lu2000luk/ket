@@ -93,7 +93,11 @@ function parseCsv(text: string): string[][] {
 
 schedules.cron("adSpend", "13 */6 * * *").run = (ctx) =>
   sync(ctx, async (state, from, to) => {
-    const base = setting(ctx, "MICROSOFT_ADS_API_BASE", "https://reporting.api.bingads.microsoft.com");
+    const base = setting(
+      ctx,
+      "MICROSOFT_ADS_API_BASE",
+      "https://reporting.api.bingads.microsoft.com",
+    );
     const login = setting(ctx, "MICROSOFT_ADS_LOGIN_BASE", "https://login.microsoftonline.com");
     const access = await refreshAccess(
       state,

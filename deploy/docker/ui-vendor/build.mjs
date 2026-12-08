@@ -10,9 +10,17 @@ import { join, relative, sep } from "node:path";
 const dir = process.cwd();
 const require = createRequire(join(dir, "package.json"));
 const runtime = [
-  "preact", "preact/hooks", "preact/compat", "preact/jsx-runtime",
-  "react", "react-dom", "react-dom/client", "react/jsx-runtime",
-  "motion", "motion/mini", "motion/react",
+  "preact",
+  "preact/hooks",
+  "preact/compat",
+  "preact/jsx-runtime",
+  "react",
+  "react-dom",
+  "react-dom/client",
+  "react/jsx-runtime",
+  "motion",
+  "motion/mini",
+  "motion/react",
 ];
 const ident = /^[A-Za-z_$][\w$]*$/;
 
@@ -26,7 +34,9 @@ for (const [i, spec] of runtime.entries()) {
   } catch {
     // ESM only
   }
-  const names = [...new Set([...Object.keys(ns), ...cjs])].filter((n) => n !== "default" && ident.test(n)).sort();
+  const names = [...new Set([...Object.keys(ns), ...cjs])]
+    .filter((n) => n !== "default" && ident.test(n))
+    .sort();
   const hasDefault = "default" in ns;
   const file = `ket-esm/e${i}.js`;
   writeFileSync(
@@ -41,7 +51,10 @@ const deps = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).depende
 const packages = {};
 for (const name of Object.keys(deps).sort()) {
   const p = JSON.parse(readFileSync(join(dir, "node_modules", name, "package.json"), "utf8"));
-  packages[name] = { version: p.version, license: typeof p.license === "string" ? p.license : null };
+  packages[name] = {
+    version: p.version,
+    license: typeof p.license === "string" ? p.license : null,
+  };
 }
 
 const files = {};
@@ -52,11 +65,17 @@ const walk = (d) => {
     if (st.isDirectory()) walk(full);
     else if (st.isFile()) {
       const rel = relative(dir, full).split(sep).join("/");
-      if (rel !== "lock.json") files[rel] = createHash("sha256").update(readFileSync(full)).digest("hex");
+      if (rel !== "lock.json")
+        files[rel] = createHash("sha256").update(readFileSync(full)).digest("hex");
     }
   }
 };
 walk(dir);
 
-writeFileSync(join(dir, "lock.json"), JSON.stringify({ version: 1, packages, entries, files }, null, 1) + "\n");
-console.log(`ui-vendor: ${Object.keys(packages).length} packages, ${Object.keys(files).length} files`);
+writeFileSync(
+  join(dir, "lock.json"),
+  JSON.stringify({ version: 1, packages, entries, files }, null, 1) + "\n",
+);
+console.log(
+  `ui-vendor: ${Object.keys(packages).length} packages, ${Object.keys(files).length} files`,
+);

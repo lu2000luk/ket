@@ -66,7 +66,9 @@ async function request(url: string, init: FetchInit = {}): Promise<Response> {
     }
     if (!res.ok) {
       const text = (await res.text()).slice(0, 300);
-      throw new Error(`${init?.method ?? "GET"} ${new URL(url).pathname}: HTTP ${res.status} ${text}`);
+      throw new Error(
+        `${init?.method ?? "GET"} ${new URL(url).pathname}: HTTP ${res.status} ${text}`,
+      );
     }
     return res;
   }
@@ -123,7 +125,8 @@ async function write(ctx: Ket.ScheduleContext, rows: Row[]): Promise<number> {
     if (!batch.length) return;
     const r = await utils.adSpend.upsert(SOURCE, batch, { replaceDates: true });
     written += r.written;
-    if (r.rejected.length) ctx.log.warn(`${r.rejected.length} rows rejected`, { first: r.rejected[0] });
+    if (r.rejected.length)
+      ctx.log.warn(`${r.rejected.length} rows rejected`, { first: r.rejected[0] });
     batch = [];
   };
   for (const day of [...byDay.keys()].sort()) {

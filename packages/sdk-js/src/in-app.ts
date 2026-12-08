@@ -200,7 +200,11 @@ export function createInApp(api: KetPluginApi, d: InAppDeps): InApp {
 
   /** Queues `m` (one message on screen at a time, highest priority next). */
   function present(m: InAppMessage, force = false) {
-    if (gone || (!force && (done.get(m.id) === m.version || forgotten(m.id))) || current?.id === m.id)
+    if (
+      gone ||
+      (!force && (done.get(m.id) === m.version || forgotten(m.id))) ||
+      current?.id === m.id
+    )
       return;
     if (current) {
       if (!queue.some((q) => q.id === m.id)) queue.push(m);
