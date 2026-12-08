@@ -332,6 +332,8 @@ export function UiKitAgent({
   const imageSent = useRef(false);
 
   const onAll = useCallback((all: AgentEvent[]) => {
+    // the site screenshot went with a run that exists; a failed first send keeps it for the retry
+    if (all.length > 0) imageSent.current = true;
     const found: Record<string, string> = {};
     for (const e of all) {
       const img = e.payload.image;
@@ -346,7 +348,6 @@ export function UiKitAgent({
     label: t("uikit.agent_attached", { n: Object.keys(files).length }),
     snapshot: () => {
       const image = siteImage && !imageSent.current ? siteImage : null;
-      imageSent.current = true;
       return {
         kind: "ui_kit",
         project_id: project.id,

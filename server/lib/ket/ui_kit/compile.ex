@@ -1091,15 +1091,27 @@ export { default } from #{src};
   # --- checks --------------------------------------------------------------------------------------------------
 
   # checked on the minified item JS (entry + chunks, not the runtime), so a comment or dead string does not count
-  defp contract(%{kind: kind} = input, build) do
+  defp contract(input, build),
+    do: contract_check(input, Enum.map_join([build["entry"] | build["chunks"]], "
+", &build["blobs"][&1]))
+
+  @doc false
+  # also the agent eval's check of an accepted ui_kit proposal (#379): on the source files, no build
+  def contract(input) do
+    text =
+      [input.files | Map.values(input.components)]
+      |> Enum.flat_map(&Map.to_list/1)
+      |> Enum.filter(fn {p, _} -> Path.extname(p) in [".html" | @code_exts] end)
+      |> Enum.map_join("
+", &elem(&1, 1))
+
+    contract_check(input, text)
+  end
+
+  defp contract_check(%{kind: kind} = input, text) do
     case @contracts[kind] do
-      nil ->
-        []
-
-      {sev, re, code, msg} ->
-        text = Enum.map_join([build["entry"] | build["chunks"]], "\n", &build["blobs"][&1])
-
-        if Regex.match?(re, text), do: [], else: [diag(input.path, to_string(sev), code, msg)]
+      nil -> []
+      {sev, re, code, msg} -> if Regex.match?(re, text), do: [], else: [diag(input.path, to_string(sev), code, msg)]
     end
   end
 

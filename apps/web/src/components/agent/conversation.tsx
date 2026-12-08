@@ -221,6 +221,12 @@ export function Conversation({
 
   // 19 §12: the open UI Kit editor runs its dashboard-side tool cards itself and answers each with the output
   const ranTools = useRef(new Set<string>());
+  // cards whose answer did not reach the server: the card offers Retry and Reject
+  const [failedTools, setFailedTools] = useState<ReadonlySet<string>>(new Set());
+  const retryTool = (id: string) => {
+    ranTools.current.delete(id);
+    setFailedTools((s) => new Set([...s].filter((x) => x !== id)));
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: per pending list, with the current workspace
   useEffect(() => {
     const runTool = workspace?.runTool;
@@ -233,10 +239,13 @@ export function Conversation({
           (output) => decideOne(p.id, "approve", { output }),
           (e) => decideOne(p.id, "reject", { note: errorMessage(e) }),
         )
-        .catch((e) => toast.error(e))
+        .catch((e) => {
+          setFailedTools((s) => new Set(s).add(p.id));
+          toast.error(e);
+        })
         .finally(() => live.refresh());
     }
-  }, [thread.pending, runId, canAct]);
+  }, [thread.pending, runId, canAct, failedTools]);
 
   // the thread follows new content while the member is at its end; a turn that ends on cards scrolls to the first
   const end = useRef<HTMLDivElement>(null);
@@ -353,6 +362,8 @@ export function Conversation({
               busy,
               several: batch.length > 1,
               onDecide,
+              failedTools,
+              onRetryTool: retryTool,
               onUndo: doUndo,
               onAnswer: (a) => send(a, noOpts),
             }}

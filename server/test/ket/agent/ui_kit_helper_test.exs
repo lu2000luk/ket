@@ -4,7 +4,7 @@ defmodule Ket.Agent.UiKitHelperTest do
   # diff card) is graded by the ui_kit eval cases in test/agent_eval/insights_eval_test.exs.
   use Ket.RepoCase, async: true
 
-  alias Ket.Agent.{Store, Tools, Workspace}
+  alias Ket.Agent.{Run, Store, Tools, Workspace}
 
   @png "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
   @ctx %{
@@ -143,6 +143,23 @@ defmodule Ket.Agent.UiKitHelperTest do
 
       assert Store.tool_content("ok", "data:text/html;base64,AAAA") == "ok"
       assert Store.tool_content("ok", nil) == "ok"
+    end
+
+    test "only the latest 4 tool screenshots are replayed to the model" do
+      shot = %{"role" => "tool", "content" => Store.tool_content("shot", @png)}
+      user = %{"role" => "user", "content" => Store.tool_content("site", @png)}
+      out = Run.recent_images([user | List.duplicate(shot, 6)])
+
+      images =
+        for %{"content" => parts} <- out,
+            is_list(parts),
+            %{"type" => "image_url"} <- parts,
+            do: 1
+
+      # 4 tool screenshots and the member's site image
+      assert length(images) == 5
+      assert [_, %{"content" => [_, %{"text" => "[screenshot omitted]"}]} | _] = out
+      assert List.last(out) == shot
     end
   end
 end

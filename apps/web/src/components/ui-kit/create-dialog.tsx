@@ -180,6 +180,19 @@ export function CreateDialog({
             <DialogTitle>{agent ? t("uikit.create_with_agent") : t("uikit.new")}</DialogTitle>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
+            {agent && (
+              <Field>
+                <FieldLabel>{t("uikit.agent_prompt")}</FieldLabel>
+                <Textarea
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder={t("uikit.agent_prompt_placeholder")}
+                  rows={3}
+                  maxLength={4000}
+                  autoFocus
+                />
+              </Field>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field>
                 <FieldLabel>{t("uikit.kind")}</FieldLabel>
@@ -210,59 +223,47 @@ export function CreateDialog({
                   onChange={(e) => setName(e.target.value.toLowerCase())}
                   placeholder="calm-nps"
                   aria-invalid={name !== "" && !nameOk}
-                  autoFocus
+                  autoFocus={!agent}
                 />
               </Field>
             </div>
             {agent && (
-              <>
-                <Field>
-                  <FieldLabel>{t("uikit.agent_prompt")}</FieldLabel>
-                  <Textarea
-                    value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
-                    placeholder={t("uikit.agent_prompt_placeholder")}
-                    rows={3}
-                    maxLength={4000}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>{t("uikit.site_shot")}</FieldLabel>
-                  {shot ? (
-                    <div className="flex min-w-0 items-center gap-2">
-                      <img
-                        src={shot.url}
-                        alt=""
-                        className="h-12 w-20 shrink-0 rounded-md border object-cover object-top"
-                      />
-                      <span className="min-w-0 flex-1 truncate text-meta">{shot.name}</span>
-                      <Button type="button" size="xs" variant="ghost" onClick={() => setShot(null)}>
-                        {t("uikit.site_shot_remove")}
-                      </Button>
-                    </div>
-                  ) : (
-                    <>
-                      <input
-                        ref={fileInput}
-                        type="file"
-                        hidden
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => pickShot(e.target.files?.[0])}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="self-start"
-                        onClick={() => fileInput.current?.click()}
-                      >
-                        <ImageUp aria-hidden />
-                        {t("uikit.site_shot_add")}
-                      </Button>
-                    </>
-                  )}
-                  <FieldDescription>{t("uikit.site_shot_hint")}</FieldDescription>
-                </Field>
-              </>
+              <Field>
+                <FieldLabel>{t("uikit.site_shot")}</FieldLabel>
+                {shot ? (
+                  <div className="flex min-w-0 items-center gap-2">
+                    <img
+                      src={shot.url}
+                      alt=""
+                      className="h-12 w-20 shrink-0 rounded-md border object-cover object-top"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-meta">{shot.name}</span>
+                    <Button type="button" size="xs" variant="ghost" onClick={() => setShot(null)}>
+                      {t("uikit.site_shot_remove")}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      hidden
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => pickShot(e.target.files?.[0])}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="self-start"
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      <ImageUp aria-hidden />
+                      {t("uikit.site_shot_add")}
+                    </Button>
+                  </>
+                )}
+                <FieldDescription>{t("uikit.site_shot_hint")}</FieldDescription>
+              </Field>
             )}
             {list.length > 0 && (
               <Field>

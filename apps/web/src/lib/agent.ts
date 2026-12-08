@@ -165,7 +165,7 @@ const obj = (v: unknown) =>
 /** The Op a tool call reaches: `flags_list` → `flags.list`; `ops_call` → its `name`. */
 export function opOf(tool: string, input: Record<string, unknown>): string {
   if (tool === "ops_call" && typeof input.name === "string") return input.name;
-  if (tool.startsWith("agent_") || tool === "result_get") return tool;
+  if (tool.startsWith("agent_") || tool === "result_get" || CLIENT_TOOLS.has(tool)) return tool;
   const i = tool.indexOf("_");
   return i > 0 ? `${tool.slice(0, i)}.${tool.slice(i + 1)}` : tool;
 }

@@ -642,7 +642,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
             </div>
             {helper && (
               // mounted while hidden: a card answered earlier still lands in the buffer
-              <div hidden={side !== "agent"} className="h-[44rem] min-h-0 2xl:h-auto 2xl:flex-1">
+              <div hidden={side !== "agent"} className="h-[44rem] min-h-0">
                 <UiKitAgent
                   project={project}
                   env={env}

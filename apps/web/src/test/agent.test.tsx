@@ -128,6 +128,7 @@ describe("agent thread", () => {
     expect(th.pending.map((p) => p.id)).toEqual(["prp_a", "prp_b"]);
     expect(opOf("ops_call", { name: "flags.archive" })).toBe("flags.archive");
     expect(opOf("flags_list", {})).toBe("flags.list");
+    expect(opOf("ui_preview_snapshot", {})).toBe("ui_preview_snapshot");
   });
 
   it("a card answered by a message reads as not applied; resolved cards keep their status", () => {

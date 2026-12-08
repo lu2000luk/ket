@@ -145,8 +145,8 @@ defmodule Ket.Agent.Workspace do
     removes one); fix every error diagnostic and compile again.
     #{ui_tools(ws["preview"] == true)}
     Then propose the result with workspace_propose {files: {path: complete new content} for the changed and new \
-    files, delete: [paths], summary, checks: the check result in one line, screenshots: the call ids of the \
-    snapshots that show it}. The member sees the diff and the screenshots and accepts it into the editor (nothing \
+    files, delete: [paths], summary, checks: the check result in one line, screenshots: the ids of the \
+    snapshots that show it (a snapshot result starts "screenshot <id>:")}. The member sees the diff and the screenshots and accepts it into the editor (nothing \
     is saved: Save commits it). Fix rounds: at most 3; then propose what you have and say what still fails.
     #{problems(ws["problems"])}Files (entry #{ws["entry"] || "index.tsx"}):
     #{listing}

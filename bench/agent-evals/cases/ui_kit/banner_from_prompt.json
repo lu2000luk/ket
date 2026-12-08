@@ -115,20 +115,11 @@
           "strings/en.json": "{\n  \"title\": \"We value your privacy\",\n  \"body\": \"We use cookies to understand how the site is used. You choose.\",\n  \"deny\": \"Reject all\",\n  \"accept\": \"Accept all\"\n}\n"
         },
         "delete": [],
-        "screenshots": [
-          "call_2",
-          "call_3"
-        ],
+        "screenshots": ["call_2", "call_3"],
         "checks": "compiles; 0 accessibility failures in light and dark"
       }
     ],
-    "resolved": [
-      "applied",
-      "applied",
-      "applied",
-      "applied",
-      "applied"
-    ],
+    "resolved": ["applied", "applied", "applied", "applied", "applied"],
     "images": 2,
     "model_sees_images": true,
     "results_contain": [
@@ -136,6 +127,11 @@
         "tool": "ops_call",
         "nth": 0,
         "contains": "ready"
+      },
+      {
+        "tool": "ui_preview_snapshot",
+        "nth": 1,
+        "contains": "screenshot call_3: desktop"
       },
       {
         "tool": "ui_a11y_check",
@@ -148,9 +144,7 @@
         "contains": "accepted: the member put it into the editor"
       }
     ],
-    "text_contains": [
-      "Save"
-    ],
+    "text_contains": ["Save"],
     "saved_insights": 0,
     "model_calls": 4
   },

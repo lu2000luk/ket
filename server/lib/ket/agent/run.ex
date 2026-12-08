@@ -234,7 +234,9 @@ defmodule Ket.Agent.Run do
     body =
       Map.reject(
         %{
-          "messages" => [%{"role" => "system", "content" => system(state)} | state.messages],
+          "messages" => [
+            %{"role" => "system", "content" => system(state)} | recent_images(state.messages)
+          ],
           "tools" => state.tools,
           "max_tokens" => @max_tokens,
           "reasoning_effort" => effort
@@ -613,11 +615,13 @@ defmodule Ket.Agent.Run do
   end
 
   # the editor ran a dashboard-side tool: its output is the call's result (a screenshot goes to the model as an image)
-  defp outcome(_state, %{"kind" => "client"}, :approve, opts) do
+  defp outcome(_state, %{"kind" => "client"} = call, :approve, opts) do
     out = opts[:output] || %{}
     text = out |> Map.get(:text, out["text"]) |> to_string() |> String.slice(0, 32_000)
     text = if text == "", do: "done (no output)", else: text
     image = Workspace.image(Map.get(out, :image, out["image"]))
+    # models do not see tool-call ids, yet workspace_propose.screenshots names snapshots by them
+    text = if image, do: "screenshot #{call["call_id"]}: " <> text, else: text
 
     r = %{"ok" => true, "content" => text, "summary" => "done", "ms" => 0}
     {if(image, do: Map.put(r, "image", image), else: r), nil, "applied"}
@@ -751,6 +755,32 @@ defmodule Ket.Agent.Run do
 
     %{state | run: run}
   end
+
+  @keep_images 4
+
+  @doc false
+  # 19 §12: only the latest few tool screenshots travel with each request (size limits, cost); older ones become text
+  def recent_images(messages) do
+    {msgs, _} =
+      messages
+      |> Enum.reverse()
+      |> Enum.map_reduce(0, fn
+        %{"role" => "tool", "content" => [_ | _] = parts} = m, n ->
+          {parts, n} = Enum.map_reduce(parts, n, &drop_image/2)
+          {%{m | "content" => parts}, n}
+
+        m, n ->
+          {m, n}
+      end)
+
+    Enum.reverse(msgs)
+  end
+
+  defp drop_image(%{"type" => "image_url"}, n) when n >= @keep_images,
+    do: {%{"type" => "text", "text" => "[screenshot omitted]"}, n}
+
+  defp drop_image(%{"type" => "image_url"} = part, n), do: {part, n + 1}
+  defp drop_image(part, n), do: {part, n}
 
   defp append(state, msgs), do: %{state | messages: state.messages ++ msgs}
 
