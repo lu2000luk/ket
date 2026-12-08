@@ -10,6 +10,8 @@ defmodule Ket.Messaging.Settings do
     * `postal_address` (§11.4, CAN-SPAM): the sender's postal address, `{{ ket.postal_address }}` in templates.
     * `preference_center` (§11.8): `{logo_url, accent_color}` of the Ket-hosted preference and unsubscribe pages
       (an `https:` image URL; `#rrggbb`).
+    * `sto` (22 §7.3): `{events: [{event, weight}]}`, the signal events of broadcast send-time optimization and
+      their weights (1–20 events, weight > 0 and ≤ 100; the list is replaced whole).
 
   Unset keys take `defaults/0`.
   """
@@ -27,7 +29,14 @@ defmodule Ket.Messaging.Settings do
     "quiet_hours" => %{"channels" => [], "from" => "21:00", "to" => "08:00", "fallback_tz" => nil},
     "opt_in_everywhere" => false,
     "postal_address" => nil,
-    "preference_center" => %{"logo_url" => nil, "accent_color" => nil}
+    "preference_center" => %{"logo_url" => nil, "accent_color" => nil},
+    "sto" => %{
+      "events" => [
+        %{"event" => "$message_opened", "weight" => 3},
+        %{"event" => "$message_clicked", "weight" => 3},
+        %{"event" => "$session_start", "weight" => 1}
+      ]
+    }
   }
 
   @doc "The defaults."
@@ -57,7 +66,9 @@ defmodule Ket.Messaging.Settings do
       if(is_boolean(s["opt_in_everywhere"]),
         do: [],
         else: [err("opt_in_everywhere", "a boolean")]
-      ) ++ postal_errors(s["postal_address"]) ++ brand_errors(s["preference_center"])
+      ) ++
+      postal_errors(s["postal_address"]) ++
+      brand_errors(s["preference_center"]) ++ sto_errors(s["sto"])
   end
 
   defp cap_errors(caps) when is_list(caps) and length(caps) <= @max_caps do
@@ -113,6 +124,20 @@ defmodule Ket.Messaging.Settings do
   end
 
   defp brand_errors(_), do: [err("preference_center", "{logo_url, accent_color}")]
+
+  defp sto_errors(%{"events" => evs}) when is_list(evs) and length(evs) in 1..20 do
+    if Enum.all?(evs, &sto_event?/1),
+      do: [],
+      else: [err("sto.events", "{event (1-200 bytes), weight (> 0, <= 100)} entries")]
+  end
+
+  defp sto_errors(_), do: [err("sto", "{events: [{event, weight}]} with 1 to 20 events")]
+
+  defp sto_event?(%{"event" => e, "weight" => w} = m)
+       when is_binary(e) and byte_size(e) in 1..200 and is_number(w) and w > 0 and w <= 100,
+       do: map_size(m) == 2
+
+  defp sto_event?(_), do: false
 
   defp https?(url),
     do: match?(%URI{scheme: "https", host: h} when is_binary(h) and h != "", URI.parse(url))

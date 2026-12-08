@@ -57,7 +57,31 @@ defmodule Ket.Ops.Messaging.SettingsView do
       "branding of the hosted preference and unsubscribe pages (they show the project name)"
   }
 
+  @sto %Schema{
+    type: :object,
+    properties: %{
+      events: %Schema{
+        type: :array,
+        minItems: 1,
+        maxItems: 20,
+        description: "replaces the list",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            event: %Schema{type: :string, minLength: 1, maxLength: 200},
+            weight: %Schema{type: :number, minimum: 0, maximum: 100, description: "> 0"}
+          },
+          required: [:event, :weight],
+          additionalProperties: false
+        }
+      }
+    },
+    additionalProperties: false,
+    description: "broadcast send-time optimization signals: events and weights"
+  }
+
   def cap, do: @cap
+  def sto, do: @sto
   def quiet, do: @quiet
   def brand, do: @brand
 
@@ -75,7 +99,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
         nullable: true,
         description: "sender's postal address, {{ ket.postal_address }} in marketing emails"
       },
-      preference_center: @brand
+      preference_center: @brand,
+      sto: @sto
     }
   })
 
@@ -89,7 +114,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
       quiet_hours: s["quiet_hours"],
       opt_in_everywhere: s["opt_in_everywhere"],
       postal_address: s["postal_address"],
-      preference_center: s["preference_center"]
+      preference_center: s["preference_center"],
+      sto: s["sto"]
     }
   end
 
@@ -115,7 +141,8 @@ defmodule Ket.Ops.Messaging.SettingsView do
           },
           opt_in_everywhere: false,
           postal_address: "Example Inc, 1 Main St, Springfield",
-          preference_center: %{"logo_url" => nil, "accent_color" => "#4f46e5"}
+          preference_center: %{"logo_url" => nil, "accent_color" => "#4f46e5"},
+          sto: Settings.defaults()["sto"]
         },
         over
       )
@@ -146,8 +173,9 @@ defmodule Ket.Ops.Messaging.SettingsGet do
     Reads the send pipeline's environment rules: frequency caps (per channel or * and category, max per rolling
     per_ms or calendar window), on_cap (drop: suppressed, defer: sent once the cap allows), quiet hours (channels,
     from/to in the user's $timezone or fallback_tz; deferred sends get 0-10 min jitter; email has none by default)
-    and opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in), and the
-    postal_address marketing emails print (CAN-SPAM).
+    and opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in), the
+    postal_address marketing emails print (CAN-SPAM), and sto: the signal events and weights of broadcast
+    send-time optimization (default $message_opened 3, $message_clicked 3, $session_start 1).
     """,
     permission: "messaging:read",
     scope: :environment,
@@ -194,7 +222,8 @@ defmodule Ket.Ops.Messaging.SettingsUpdate do
         quiet_hours: SettingsView.quiet(),
         opt_in_everywhere: %Schema{type: :boolean},
         postal_address: %Schema{type: :string, nullable: true, maxLength: 500},
-        preference_center: SettingsView.brand()
+        preference_center: SettingsView.brand(),
+        sto: SettingsView.sto()
       },
       required: [:env_id],
       additionalProperties: false
@@ -209,6 +238,7 @@ defmodule Ket.Ops.Messaging.SettingsUpdate do
     20; quiet_hours and preference_center fields merge). Caps and quiet hours apply to marketing sends only;
     transactional and operational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules
     apply to the next send decision. preference_center brands the hosted preference and unsubscribe pages.
+    sto.events (1-20 {event, weight}, replaced whole) sets the signals broadcast send-time optimization counts.
     """,
     permission: "messaging:admin",
     scope: :environment,

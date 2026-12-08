@@ -28,8 +28,8 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     * `pause/2`, `resume/2`, `select_winner/4`, `cancel_all/2`; `page/3` (runs), `recipients/3` (the snapshot with
       each recipient's deliveries).
 
-  As built: every recipient's slot is the run's `at` (`recipient_local` and `sto` slots are #419); holdout
-  recipients get no deliveries row (the snapshot holds them); cancel stops sending without writing `suppressed`
+  Each recipient's slot comes from `Ket.Messaging.Broadcasts.SendTime` (`absolute`, `recipient_local`, `sto`,
+  #419). As built: holdout recipients get no deliveries row (the snapshot holds them); cancel stops sending without writing `suppressed`
   rows for the rest.
   """
   import Ecto.Query, only: [from: 2]
@@ -40,7 +40,7 @@ defmodule Ket.Messaging.Broadcasts.Runs do
   alias Ket.Flags.Hash
   alias Ket.Messaging.{Audience, BroadcastRun, Delivery, Journey, JourneyVersion}
   alias Ket.Messaging.Broadcasts
-  alias Ket.Messaging.Broadcasts.{Decide, Outcomes}
+  alias Ket.Messaging.Broadcasts.{Decide, Outcomes, SendTime}
 
   alias Ket.Messaging.Jobs.{
     BroadcastDecide,
@@ -183,12 +183,18 @@ defmodule Ket.Messaging.Broadcasts.Runs do
       %BroadcastRun{status: "planning"} = r ->
         counts = args["counts"] || %{"recipients" => 0, "phases" => %{}, "variants" => %{}}
 
-        case Audience.st(r.env_id, pool: :write) do
-          {:ok, st} ->
-            plan_pages(r, st, args["page"] || 0, args["after"], counts, @pages_per_plan)
-
-          {:error, e} ->
-            {:error, e.message}
+        with {:ok, st} <- Audience.st(r.env_id, pool: :write),
+             {:ok, time} <- SendTime.prepare(r, st, args["best"]) do
+          plan_pages(
+            r,
+            Map.put(st, :send_time, time),
+            args["page"] || 0,
+            args["after"],
+            counts,
+            @pages_per_plan
+          )
+        else
+          {:error, e} -> {:error, e.message}
         end
 
       _ ->
@@ -196,8 +202,14 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     end
   end
 
-  defp plan_pages(r, _st, page, after_id, counts, 0) do
-    args = %{"run_id" => r.id, "page" => page, "after" => after_id, "counts" => counts}
+  defp plan_pages(r, st, page, after_id, counts, 0) do
+    args = %{
+      "run_id" => r.id,
+      "page" => page,
+      "after" => after_id,
+      "counts" => counts,
+      "best" => SendTime.best(st.send_time)
+    }
 
     case Oban.insert(BroadcastRunPlan.new(args)) do
       {:ok, _} -> :ok
@@ -210,7 +222,8 @@ defmodule Ket.Messaging.Broadcasts.Runs do
       {:ok, %{members: ids, next: next}} ->
         assigned = for u <- ids, do: {u, assign(r.config, r.journey_id, r.id, u)}
 
-        with :ok <- write(r, st, assigned),
+        with {:ok, slots} <- slots(st, assigned),
+             :ok <- write(r, st, assigned, slots),
              do: plan_next(r, st, page, next, count(assigned, counts), left)
 
       {:error, e} ->
@@ -223,15 +236,32 @@ defmodule Ket.Messaging.Broadcasts.Runs do
   defp plan_next(r, st, page, next, counts, left),
     do: plan_pages(r, st, page + 1, next, counts, left - 1)
 
-  defp write(_r, _st, []), do: :ok
+  defp slots(st, assigned) do
+    case SendTime.slots(st.send_time, st, assigned) do
+      {:ok, slots} -> {:ok, slots}
+      {:error, e} -> {:error, "send times could not be computed (#{e.message})"}
+    end
+  end
 
-  defp write(r, st, assigned) do
+  defp write(_r, _st, [], _slots), do: :ok
+
+  defp write(r, st, assigned, slots) do
     now = Engine.now()
     {env, run, jrn} = {bin(r.env_id, "env"), bin(r.id, "bcr"), bin(r.journey_id, "jrn")}
 
     rows =
       for {u, {phase, variant}} <- assigned,
-          do: [env, run, jrn, bin(u, "usr"), phase, variant, r.at, now, @retention_days]
+          do: [
+            env,
+            run,
+            jrn,
+            bin(u, "usr"),
+            phase,
+            variant,
+            slots[u] || r.at,
+            now,
+            @retention_days
+          ]
 
     case Ket.Analytics.insert("#{st.ctx.database}.#{@table}", rows,
            conn: st.conn,
