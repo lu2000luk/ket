@@ -180,7 +180,8 @@ defmodule Ket.Application do
       Ket.Agent.child_specs() ++
       Ket.AlertRules.child_specs() ++
       MessagingLog.child_specs() ++
-      MessagingTemplates.child_specs()
+      MessagingTemplates.child_specs() ++
+      Ket.Messaging.Journeys.Triggers.child_specs()
   end
 
   @doc false

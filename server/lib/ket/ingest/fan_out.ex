@@ -41,12 +41,14 @@ defmodule Ket.Ingest.FanOut do
 
     if hooks = event_hooks(), do: hooks.background(ctx, rows)
     for o <- observers(), do: o.observe(ctx, events)
+    if journeys = config()[:journeys], do: journeys.handle(ctx, rows)
     Tail.publish(ctx.env_id, rows)
   end
 
-  # `config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks` (03 §6.3): configured, since the scripts
-  # context depends on ingest (its bridge appends events), not the other way round
-  defp event_hooks, do: Application.get_env(:ket, __MODULE__, [])[:event_hooks]
+  # `config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks, journeys: Ket.Messaging.Journeys.Triggers`
+  # (03 §6.3, 05 §11.2): configured, since those contexts depend on ingest (they append events), not the other way round
+  defp event_hooks, do: config()[:event_hooks]
+  defp config, do: Application.get_env(:ket, __MODULE__, [])
 
   # `observers: [Ket.Messaging.InApp]`: configured for the same reason (those contexts depend on ingest)
   defp observers, do: Application.get_env(:ket, __MODULE__, [])[:observers] || []

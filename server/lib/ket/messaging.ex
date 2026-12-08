@@ -23,16 +23,24 @@ defmodule Ket.Messaging do
       `vars` check, idempotency key, the confirmation preview).
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
+    * `Ket.Messaging.Journeys` (#117, 05 §11.1–§11.2): journeys (`jrn_`), their published versions and enrollments
+      (`enr_`). `Journeys.Graph` validates and compiles a graph; `Journeys.Engine` runs one node per
+      `Ket.Messaging.Jobs.Step` job (side effect keyed by the step, then a compare-and-set commit, so a retried or
+      re-run step never sends twice) and emits `$journey_step`; `Journeys.Triggers` takes accepted events from
+      `Ket.Ingest.FanOut` (event and cohort-event triggers, `wait_until`, `exit_on`, goals).
   """
   use Boundary,
     deps: [
       Ket.Actor,
       Ket.Alerts,
       Ket.Analytics,
+      Ket.Cluster,
+      Ket.Cohorts,
       Ket.Compliance,
       Ket.ConfigVars,
       Ket.Egress,
       Ket.Error,
+      Ket.Events,
       Ket.Feedback,
       Ket.Flags,
       Ket.Git,
@@ -40,6 +48,7 @@ defmodule Ket.Messaging do
       Ket.Idempotency,
       Ket.Ingest,
       Ket.Integrations,
+      Ket.Keys,
       Ket.Repo,
       Ket.Scripts,
       Ket.Shard,
@@ -59,10 +68,20 @@ defmodule Ket.Messaging do
       Deliveries,
       Delivery,
       Email.ApiClient,
+      Enrollment,
       InApp,
       InApp.Spec,
       InAppMessage,
       Jobs.Deliver,
+      Jobs.Resume,
+      Jobs.Step,
+      Journey,
+      JourneyNodeCount,
+      Journeys,
+      Journeys.Engine,
+      Journeys.Graph,
+      Journeys.Triggers,
+      JourneyVersion,
       Links,
       Log,
       Providers,

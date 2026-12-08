@@ -167,7 +167,8 @@ defmodule Ket.Messaging.Send do
   defp with_template(%{template_id: nil, template_key: nil} = s, _env), do: {:ok, s}
 
   defp with_template(s, env) do
-    with {:ok, t, v} <- Templates.for_send(env, s.template_id || s.template_key),
+    with {:ok, t, v} <-
+           Templates.for_send(env, s.template_id || s.template_key, s.template_version),
          :ok <- Templates.check_vars(t, s.vars) do
       if t.channel == s.channel do
         {:ok,
