@@ -439,6 +439,8 @@ export interface MessagingSettings {
     channels?: string[];
     fallback_tz?: string | null;
   } | null;
+  /** branding of the hosted preference and unsubscribe pages (#216) */
+  preference_center?: { logo_url?: string | null; accent_color?: string | null } | null;
 }
 
 // --- constants ----------------------------------------------------------------------------------------------------

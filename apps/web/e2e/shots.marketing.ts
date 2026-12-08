@@ -1005,6 +1005,7 @@ const prefOps = {
     opt_in_everywhere: false,
     postal_address: "Acme Inc, 1 Main St, Springfield",
     quiet_hours: { from: "21:00", to: "08:00", channels: [], fallback_tz: "Europe/Rome" },
+    preference_center: { logo_url: "https://acme.dev/brand/logo.svg", accent_color: "#4f46e5" },
   },
 };
 

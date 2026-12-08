@@ -749,4 +749,9 @@ export const marketingEn = {
   "mk.fallback_tz_help": "Used for users without a known time zone.",
   "mk.postal_address": "Postal address",
   "mk.postal_address_help": "Shown in marketing email footers ({{ ket.postal_address }}).",
+  "mk.preference_center": "Preference center",
+  "mk.brand_logo": "Logo URL",
+  "mk.brand_logo_help":
+    "An https image shown instead of the project name on preference and unsubscribe pages",
+  "mk.brand_accent": "Accent color",
 } as const;
