@@ -9,7 +9,7 @@ defmodule Ket.Messaging.BroadcastRunsTest do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.Messaging.{AudienceLists, BroadcastRun, Broadcasts, Delivery, Template}
+  alias Ket.Messaging.{Audience, AudienceLists, BroadcastRun, Broadcasts, Delivery, Template}
   alias Ket.Messaging.Broadcasts.{Decide, Runs}
   alias Ket.Ops
   alias Ket.QueryFixture, as: F
@@ -545,5 +545,188 @@ defmodule Ket.Messaging.BroadcastRunsTest do
 
     assert {:error, %Ket.Error{code: :not_found}} =
              Ops.run("broadcasts.recipients", c.admin, %{env_id: c.env, id: "new"})
+  end
+
+  # --- send time (#419, 22 §7.3) ------------------------------------------------------------------------------------
+
+  defp tz!(c, n, zone) do
+    F.exec!(c.fx, """
+    INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
+    SELECT toUUID('#{c.envu}'), toUUID('#{F.uuid(n)}'), '$timezone', '"#{zone}"', 'string', 2, 0, now64(3), generateUUIDv4()
+    """)
+  end
+
+  # `k` $session_start signals of user `n` at the local wall-clock time of `t` in `zone`, 1..k weeks earlier
+  defp signals(c, n, t, zone, k) do
+    local = t |> DateTime.shift_zone!(zone) |> DateTime.to_naive()
+
+    rows =
+      for i <- 1..k do
+        utc =
+          case DateTime.from_naive(NaiveDateTime.add(local, -7 * i, :day), zone) do
+            {:ok, dt} -> dt
+            {:ambiguous, dt, _} -> dt
+            {:gap, _, dt} -> dt
+          end
+          |> DateTime.shift_zone!("Etc/UTC")
+
+        ts = utc |> DateTime.to_naive() |> NaiveDateTime.to_string() |> String.slice(0, 19)
+        {"sig-#{c.env}-#{n}-#{i}", n, "$session_start", ts, env: c.envu}
+      end
+
+    F.events(c.fx, rows)
+  end
+
+  defp usr(n), do: Audience.usr(F.uuid(n))
+
+  defp slots(c, key), do: Map.new(recipients(c, key), &{&1.user_id, &1})
+
+  defp same?(a, b), do: DateTime.compare(a, b) == :eq
+
+  # the same local weekday and hour as `t` in `from_zone`, in `zone` (the audience's best hour elsewhere)
+  defp same_local(t, from_zone, zone),
+    do:
+      t
+      |> DateTime.shift_zone!(from_zone)
+      |> DateTime.to_naive()
+      |> DateTime.from_naive!(zone)
+      |> DateTime.shift_zone!("Etc/UTC")
+
+  defp hours_after(t, h), do: %{DateTime.add(t, h * 3600, :second) | minute: 0, second: 0}
+
+  test "sto: each user's best hour in their zone, sparse users the audience's best hour", c do
+    at = Agent.get(c.clock, & &1)
+    t1 = hours_after(at, 5)
+    t2 = hours_after(at, 10)
+    tz!(c, 1, "Asia/Tokyo")
+    tz!(c, 2, "America/New_York")
+    tz!(c, 3, "Europe/Rome")
+    signals(c, 1, t1, "Asia/Tokyo", 5)
+    signals(c, 2, t2, "America/New_York", 4)
+    signals(c, 3, t2, "Europe/Rome", 1)
+
+    sched = %{"time" => "sto", "sto" => %{"window_ms" => 86_400_000, "min_signals" => 3}}
+    schedule!(c, "sto", block(%{"schedule" => sched}))
+    [:ok] = step(:plan)
+
+    s = slots(c, "sto")
+    assert map_size(s) == @users
+    assert same?(s[usr(1)].slot_at, t1)
+    assert same?(s[usr(2)].slot_at, t2)
+
+    # user 3 has 1 signal (< 3): the audience's best hour (user 1's Tokyo hour) in Rome; user 4 has no zone: UTC
+    assert same?(s[usr(3)].slot_at, same_local(t1, "Asia/Tokyo", "Europe/Rome"))
+    assert same?(s[usr(4)].slot_at, same_local(t1, "Asia/Tokyo", "Etc/UTC"))
+
+    for {_, x} <- s do
+      ms = DateTime.diff(x.slot_at, at, :millisecond)
+      assert ms >= 0 and ms <= 86_400_000
+      assert rem(DateTime.to_unix(x.slot_at), 900) == 0
+    end
+
+    # the send waits for each slot: nothing is due at `at`
+    [:ok] = step(:send)
+    assert step(:chunk) == []
+  end
+
+  test "recipient_local: the wall-clock time of at in each recipient's zone", c do
+    at = Agent.get(c.clock, & &1)
+    tz!(c, 1, "Asia/Tokyo")
+    tz!(c, 2, "America/New_York")
+
+    schedule!(c, "local", block(%{"schedule" => %{"time" => "recipient_local"}}))
+    [:ok] = step(:plan)
+    s = slots(c, "local")
+    wall = DateTime.to_time(at)
+
+    for {n, zone} <- [{1, "Asia/Tokyo"}, {2, "America/New_York"}] do
+      slot = s[usr(n)].slot_at
+      assert Time.compare(slot |> DateTime.shift_zone!(zone) |> DateTime.to_time(), wall) == :eq
+      ms = DateTime.diff(slot, at, :millisecond)
+      assert ms >= 0 and ms <= 86_400_000
+    end
+
+    # no zone: the project's (UTC), so `at` itself
+    assert same?(s[usr(4)].slot_at, at)
+  end
+
+  test "sto with test_then_winner: the test phase sends at at, the remainder by STO after the decision",
+       c do
+    at = Agent.get(c.clock, & &1)
+    t1 = hours_after(at, 5)
+    tz!(c, 1, "Asia/Tokyo")
+    signals(c, 1, t1, "Asia/Tokyo", 5)
+
+    b =
+      block(%{
+        "ab" => %{
+          "mode" => "test_then_winner",
+          "test_fraction" => 50_000,
+          "decide_after_ms" => 3_600_000,
+          "min_per_variant" => 1
+        },
+        "schedule" => %{"time" => "sto"}
+      })
+
+    schedule!(c, "stoab", b)
+    [:ok] = step(:plan)
+    rs = recipients(c, "stoab")
+    {test, rest} = Enum.split_with(rs, &(&1.phase == "test"))
+    assert test != [] and rest != []
+    assert Enum.all?(test, &same?(&1.slot_at, at))
+
+    for x <- rest do
+      ms = DateTime.diff(x.slot_at, at, :millisecond)
+      assert ms >= 3_600_000 and ms <= 3_600_000 + 86_400_000
+    end
+
+    case Enum.find(rs, &(&1.user_id == usr(1))) do
+      %{phase: "remainder"} = x -> assert same?(x.slot_at, t1)
+      _ -> :ok
+    end
+  end
+
+  test "a slot inside quiet hours defers at send", c do
+    at = Agent.get(c.clock, & &1)
+    hhmm = fn t -> t |> DateTime.to_time() |> Time.to_string() |> String.slice(0, 5) end
+
+    {:ok, _} =
+      Ops.run("messaging_settings.update", c.admin, %{
+        env_id: c.env,
+        quiet_hours: %{
+          channels: ["email"],
+          from: hhmm.(DateTime.add(at, -3600, :second)),
+          to: hhmm.(DateTime.add(at, 7200, :second)),
+          fallback_tz: "Etc/UTC"
+        }
+      })
+
+    bc = schedule!(c, "quiet", block(%{"ab" => %{"mode" => "split"}}))
+    [:ok] = step(:plan)
+    [:ok] = step(:send)
+    assert Enum.all?(step(:chunk), &(&1 == :ok))
+
+    sent = deliveries(run!(bc.id).id)
+    assert length(sent) == @users
+    assert Enum.all?(sent, &({&1.status, &1.reason} == {"deferred", "quiet_hours"}))
+  end
+
+  test "messaging_settings sto: defaults, update and validation", c do
+    {:ok, got} = Ops.run("messaging_settings.get", c.admin, %{env_id: c.env})
+    assert [%{"event" => "$message_opened", "weight" => 3} | _] = got.sto["events"]
+
+    {:ok, up} =
+      Ops.run("messaging_settings.update", c.admin, %{
+        env_id: c.env,
+        sto: %{events: [%{event: "purchase", weight: 5}]}
+      })
+
+    assert up.sto == %{"events" => [%{"event" => "purchase", "weight" => 5}]}
+
+    assert {:error, %Ket.Error{code: :invalid_input}} =
+             Ops.run("messaging_settings.update", c.admin, %{
+               env_id: c.env,
+               sto: %{events: [%{event: "purchase", weight: 0}]}
+             })
   end
 end

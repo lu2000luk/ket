@@ -6152,6 +6152,15 @@ export interface Schemas {
       from?: string;
       to?: string;
     };
+    /** broadcast send-time optimization signals: events and weights */
+    sto?: {
+      /** replaces the list */
+      events?: Array<{
+        event: string;
+        /** > 0 */
+        weight: number;
+      }>;
+    };
   };
   MessagingSuppression: {
     /** hex sha256 of the normalized address */
@@ -18378,6 +18387,15 @@ export interface Ops {
         fallback_tz?: string | null;
         from?: string;
         to?: string;
+      };
+      /** broadcast send-time optimization signals: events and weights */
+      sto?: {
+        /** replaces the list */
+        events?: Array<{
+          event: string;
+          /** > 0 */
+          weight: number;
+        }>;
       };
     };
     output: Schemas["MessagingSettings"];
