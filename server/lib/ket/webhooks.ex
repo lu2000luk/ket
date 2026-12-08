@@ -83,9 +83,36 @@ defmodule Ket.Webhooks do
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
-                  dsr.export_ready message.sent crm_sync.failing crm_sync.recovered)
+                  dsr.export_ready message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
+                  broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
+  @broadcast_run_example %{
+    id: "bcr_01h455vb4pex5vsknk084sn02q",
+    run: 1,
+    version: 3,
+    status: "scheduled",
+    paused_from: nil,
+    at: "2026-12-10T09:00:00.000000Z",
+    mode: "test_then_winner",
+    counts: %{
+      "recipients" => 12_000,
+      "phases" => %{"holdout" => 600, "test" => 2280, "remainder" => 9120},
+      "variants" => %{"a" => 1140, "b" => 1140}
+    },
+    phase: nil,
+    winner: nil,
+    winner_reason: nil,
+    decision: nil,
+    error: nil,
+    planned_at: "2026-12-10T08:55:00.000000Z",
+    test_sent_at: nil,
+    decide_at: nil,
+    completed_at: nil,
+    cancelled_at: nil,
+    created_at: "2026-12-10T08:55:00.000000Z"
+  }
+
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
                       environment.created environment.deleted sso.connection_changed integration.failing
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
@@ -415,6 +442,84 @@ defmodule Ket.Webhooks do
             download_expires_at: "2026-11-28T10:00:00.000000Z"
           }
         )
+    },
+    "broadcast.run_planned" => %{
+      description:
+        "A broadcast run's recipient snapshot is written (22 §7.1): `run.counts` has the recipients per phase " <>
+          "(holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients).",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: @broadcast_run_example
+      }
+    },
+    "broadcast.run_started" => %{
+      description:
+        "A broadcast run sends its first page of recipients (22 §7.2); `run.status` is sending.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{@broadcast_run_example | status: "sending"}
+      }
+    },
+    "broadcast.winner_selected" => %{
+      description:
+        "A test_then_winner run has its winner (22 §5.2): `run.winner`, `run.winner_reason` (auto, fallback or " <>
+          "manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The " <>
+          "remainder is sent next.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{
+          @broadcast_run_example
+          | status: "sending",
+            winner: "b",
+            winner_reason: "auto",
+            decision: %{
+              "metric" => "click_rate",
+              "reason" => "b is best with probability 0.98",
+              "variants" => %{
+                "a" => %{"rate" => 0.031, "prob_best" => 0.02},
+                "b" => %{"rate" => 0.044, "prob_best" => 0.98}
+              }
+            }
+        }
+      }
+    },
+    "broadcast.run_completed" => %{
+      description:
+        "A broadcast run has every recipient's send queued (22 §7.2), or planned no recipients (`run.status` " <>
+          "empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{
+          @broadcast_run_example
+          | status: "completed",
+            winner: "b",
+            winner_reason: "auto",
+            completed_at: "2026-12-10T13:10:00.000000Z"
+        }
+      }
+    },
+    "broadcast.run_failed" => %{
+      description:
+        "A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients " <>
+          "already sent keep their deliveries.",
+      example: %{
+        broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
+        key: "december-newsletter",
+        name: "December newsletter",
+        run: %{
+          @broadcast_run_example
+          | status: "failed",
+            error: "recipients could not be written (timeout)"
+        }
+      }
     },
     "message.sent" => %{
       description:

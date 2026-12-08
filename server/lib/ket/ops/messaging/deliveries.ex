@@ -22,7 +22,9 @@ defmodule Ket.Ops.Messaging.DeliveriesList do
           source: %Schema{type: :string, enum: Send.sources()},
           connection_id: %Schema{type: :string, description: "`chn_` id"},
           template_id: %Schema{type: :string, description: "`tpl_` id"},
-          journey_id: %Schema{type: :string, description: "`jrn_` id (a journey or broadcast)"}
+          journey_id: %Schema{type: :string, description: "`jrn_` id (a journey or broadcast)"},
+          run_id: %Schema{type: :string, description: "`bcr_` id: one broadcast run's deliveries"},
+          variant: %Schema{type: :string, maxLength: 64, description: "a broadcast variant key"}
         }),
       required: [:env_id],
       additionalProperties: false
@@ -47,8 +49,8 @@ defmodule Ket.Ops.Messaging.DeliveriesList do
     Lists the environment's delivery log, newest first: one row per message to one user with its channel,
     provider, category, current status (queued, deferred, suppressed, sent, failed, delivered, opened, clicked,
     bounced, complained, unsubscribed), reason (why it was suppressed, deferred or failed) and status history.
-    Filters: user_id, status, channel, source, connection_id, template_id, journey_id (a journey or broadcast).
-    limit per page (default 50; pass next as after).
+    Filters: user_id, status, channel, source, connection_id, template_id, journey_id (a journey or broadcast),
+    run_id (a broadcast run) and variant. limit per page (default 50; pass next as after).
     Message bodies are not returned.
     """,
     permission: "messaging:read",
@@ -89,7 +91,9 @@ defmodule Ket.Ops.Messaging.DeliveriesList do
         :source,
         :connection_id,
         :template_id,
-        :journey_id
+        :journey_id,
+        :run_id,
+        :variant
       ])
 
     with {:ok, {ds, next}} <-

@@ -287,7 +287,14 @@ defmodule Ket.Ops.Exports.Adhoc do
       },
       source_kind: %Schema{
         type: :string,
-        enum: ["sql", "insight", "insight_file", "dashboard_file", "report_file"]
+        enum: [
+          "sql",
+          "insight",
+          "insight_file",
+          "dashboard_file",
+          "report_file",
+          "broadcast_file"
+        ]
       },
       format: %Schema{
         type: :string,
@@ -329,6 +336,10 @@ defmodule Ket.Ops.Exports.Adhoc do
       {:ok, %{source: %{"kind" => k}, created_by: ^me}}
       when k in ["insight_file", "dashboard_file", "report_file"] ->
         Ket.Authz.can?(actor, "insights:read", target)
+
+      # broadcasts.export_stats files (22 §8)
+      {:ok, %{source: %{"kind" => "broadcast_file"}, created_by: ^me}} ->
+        Ket.Authz.can?(actor, "messaging:read", target)
 
       _ ->
         false

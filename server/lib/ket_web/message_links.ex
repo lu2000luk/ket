@@ -2,8 +2,8 @@ defmodule KetWeb.MessageLinks do
   @moduledoc """
   `GET /l/v1/c/<token>` (05 §11.3 step 10, §14.2): a click on a link of a sent message. The token is signed
   (`Ket.Messaging.Links`) and carries the delivery id, the link's index and the URL, so the redirect needs no
-  lookup; the delivery moves to `clicked` (once, after it was sent) and the answer is a `302` to the URL. A bad or
-  tampered token is a 404.
+  lookup; the delivery moves to `clicked` (once, after it was sent; later clicks are logged for the totals, each
+  with the link's index) and the answer is a `302` to the URL. A bad or tampered token is a 404.
   """
   import Plug.Conn
 
@@ -14,8 +14,8 @@ defmodule KetWeb.MessageLinks do
   @spec call(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
   def call(%{method: m} = conn, token) when m in ["GET", "HEAD"] do
     case Links.verify_click(token) do
-      {:ok, %{delivery_id: dlv, url: url}} ->
-        if m == "GET", do: clicked(dlv)
+      {:ok, %{delivery_id: dlv, index: i, url: url}} ->
+        if m == "GET", do: clicked(dlv, i)
 
         conn
         |> put_resp_header("location", url)
@@ -31,8 +31,9 @@ defmodule KetWeb.MessageLinks do
   def call(conn, _token),
     do: Problem.send(conn, Error.new(:method_not_allowed, "links are opened with GET"))
 
-  defp clicked(dlv) do
-    Deliveries.clicked(dlv)
+  # the analytics row names the link (22 §6.1 clicks per link)
+  defp clicked(dlv, i) do
+    Deliveries.clicked(dlv, i)
   rescue
     # the redirect never fails over the delivery log
     _ -> :ok

@@ -86,6 +86,7 @@ defmodule Ket.Messaging do
       Broadcasts.Estimate,
       Broadcasts.Outcomes,
       Broadcasts.Runs,
+      Broadcasts.Stats,
       Callbacks,
       Caps,
       Channels,

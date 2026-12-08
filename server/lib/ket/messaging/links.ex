@@ -8,8 +8,9 @@ defmodule Ket.Messaging.Links do
       the delivery id, the link's index and the URL, so the redirect needs no lookup), except URLs marked by the
       `notrack` filter and Ket's own unsubscribe and preference links;
     * `strip/1`: removes the `notrack` markers (previews, text parts);
-    * `user_token/3` and `verify_user_token/2`: the `{env, usr, exp}` tokens of `ket.unsubscribe_url` and
-      `ket.preferences_url` (90 days, §11.8).
+    * `user_token/5` and `verify_user_token/2`: the `{env, usr, exp[, topic][, dlv]}` tokens of
+      `ket.unsubscribe_url` and `ket.preferences_url` (90 days, §11.8); a token minted for a message carries its
+      delivery id, so an opt-out through it is attributed to that delivery and its broadcast run (22 §6.1, #420).
 
   The key is `HMAC-SHA256(secret_key_base, "ket:messaging:links:v1")`, derived on every node. Absolute URLs use
   `KET_PUBLIC_URL`; without it they are root-relative.
@@ -115,6 +116,26 @@ defmodule Ket.Messaging.Links do
     end)
   end
 
+  @doc """
+  The hrefs of template source `html` that sends track, in click-token index order (the broadcast link table and
+  click map, 22 §6.1): `http(s)` anchors and Liquid-valued ones, without `notrack` links and Ket's unsubscribe and
+  preference links. shortcut: read from the source, so an href whose Liquid renders to a non-tracked URL shifts the
+  later indexes; storing each click's URL would make it exact.
+  """
+  @spec tracked(String.t()) :: [String.t()]
+  def tracked(html) do
+    for [_, _pre, _q, value] <- Regex.scan(@anchor, html),
+        url = value |> String.replace("&amp;", "&") |> String.trim(),
+        not String.contains?(url, [
+          @marker,
+          "notrack",
+          "ket.unsubscribe_url",
+          "ket.preferences_url"
+        ]),
+        Regex.match?(~r/\Ahttps?:\/\//i, url) or String.starts_with?(url, "{{"),
+        do: url
+  end
+
   @doc "The signed click token of link `index` (`url`) in delivery `dlv_id`."
   @spec click_token(String.t(), non_neg_integer(), String.t()) :: String.t()
   def click_token(dlv_id, index, url) do
@@ -137,50 +158,78 @@ defmodule Ket.Messaging.Links do
 
   @doc """
   The unsubscribe (`:unsubscribe`) or preference center (`:preferences`) URL of a user (05 §11.8). An unsubscribe
-  URL carries the message's `topic` (a key) when it has one, so its one-click POST leaves only that topic.
+  URL carries the message's `topic` (a key) when it has one, so its one-click POST leaves only that topic; both carry
+  the delivery `dlv` when given (22 §6.1).
   """
   @spec user_url(
           :unsubscribe | :preferences,
           String.t(),
           String.t(),
           DateTime.t(),
+          String.t() | nil,
           String.t() | nil
         ) ::
           String.t()
-  def user_url(kind, env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil) do
+  def user_url(kind, env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil, dlv \\ nil) do
     if kind == :unsubscribe,
-      do: base() <> "/p/v1/u/" <> user_token(env_id, user_id, now, topic, @unsub_ttl_s),
-      else: base() <> "/p/v1/prefs/" <> user_token(env_id, user_id, now)
+      do: base() <> "/p/v1/u/" <> user_token(env_id, user_id, now, topic, dlv, @unsub_ttl_s),
+      else: base() <> "/p/v1/prefs/" <> user_token(env_id, user_id, now, nil, dlv)
   end
 
   @doc """
-  A `{env, usr, exp[, topic]}` token, valid for `ttl_s` from `now` (default 90 days; unsubscribe links get 2 years, as
-  one-click links must keep working in old mail).
+  A `{env, usr, exp[, topic][, dlv]}` token, valid for `ttl_s` from `now` (default 90 days; unsubscribe links get 2
+  years, as one-click links must keep working in old mail). With a delivery the topic field is always present (empty
+  without a topic).
   """
-  @spec user_token(String.t(), String.t(), DateTime.t(), String.t() | nil, pos_integer()) ::
-          String.t()
-  def user_token(env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil, ttl_s \\ @user_ttl_s) do
+  @spec user_token(
+          String.t(),
+          String.t(),
+          DateTime.t(),
+          String.t() | nil,
+          String.t() | nil,
+          pos_integer()
+        ) :: String.t()
+  def user_token(
+        env_id,
+        user_id,
+        now \\ DateTime.utc_now(),
+        topic \\ nil,
+        dlv \\ nil,
+        ttl_s \\ @user_ttl_s
+      ) do
     exp = DateTime.to_unix(now) + ttl_s
-    fields = if is_binary(topic), do: [env_id, user_id, exp, topic], else: [env_id, user_id, exp]
+
+    fields =
+      cond do
+        is_binary(dlv) -> [env_id, user_id, exp, topic || "", dlv]
+        is_binary(topic) -> [env_id, user_id, exp, topic]
+        true -> [env_id, user_id, exp]
+      end
+
     payload = Base.url_encode64(Enum.join(fields, "\n"), padding: false)
     payload <> "." <> mac(payload)
   end
 
   @doc """
-  `{:ok, %{env_id, user_id, topic}}` for a valid, unexpired user token (`topic` nil without one), else `:error`.
+  `{:ok, %{env_id, user_id, topic, delivery_id}}` for a valid, unexpired user token (`topic` and `delivery_id` nil
+  without one), else `:error`.
   """
   @spec verify_user_token(String.t(), DateTime.t()) :: {:ok, map()} | :error
   def verify_user_token(token, now \\ DateTime.utc_now()) do
     with {:ok, payload} <- verified(token),
          {:ok, bin} <- Base.url_decode64(payload, padding: false),
-         [env, usr, exp | topic] when length(topic) <= 1 <- String.split(bin, "\n"),
+         [env, usr, exp | rest] when length(rest) <= 2 <- String.split(bin, "\n"),
          {exp, ""} <- Integer.parse(exp),
          true <- exp > DateTime.to_unix(now) do
-      {:ok, %{env_id: env, user_id: usr, topic: List.first(topic)}}
+      [topic, dlv] = Enum.take(rest ++ [nil, nil], 2)
+      {:ok, %{env_id: env, user_id: usr, topic: blank(topic), delivery_id: blank(dlv)}}
     else
       _ -> :error
     end
   end
+
+  defp blank(""), do: nil
+  defp blank(v), do: v
 
   defp verified(token) when is_binary(token) do
     with [payload, sig] <- String.split(token, ".", parts: 2),

@@ -20,5 +20,15 @@ defmodule Ket.Messaging.Jobs.BroadcastRunSend do
   def timeout(_job), do: 120_000
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: args}), do: Runs.dispatch(args)
+  def perform(%Oban.Job{args: args} = job) do
+    case Runs.dispatch(args) do
+      # the last attempt failed: the run is `failed` and `broadcast.run_failed` goes out (#420)
+      {:error, m} = e when job.attempt >= job.max_attempts ->
+        Runs.fail(args["run_id"], m)
+        e
+
+      other ->
+        other
+    end
+  end
 end

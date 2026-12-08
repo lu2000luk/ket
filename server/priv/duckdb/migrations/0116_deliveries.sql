@@ -25,5 +25,9 @@ CREATE TABLE IF NOT EXISTS {database}.deliveries
   "reason"              VARCHAR DEFAULT '',
   "provider_message_id" VARCHAR DEFAULT '',
   "cost_micros"         BIGINT DEFAULT 0,
-  "retention_days"      USMALLINT DEFAULT 0
+  "retention_days"      USMALLINT DEFAULT 0,
+  "run_id"              UUID DEFAULT '00000000-0000-0000-0000-000000000000',
+  "variant"             VARCHAR DEFAULT '',
+  "link_index"          USMALLINT DEFAULT 0,
+  "machine_open"        BOOLEAN DEFAULT false
 );

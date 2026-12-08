@@ -28,6 +28,12 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     * `pause/2`, `resume/2`, `select_winner/4`, `cancel_all/2`; `page/3` (runs), `recipients/3` (the snapshot with
       each recipient's deliveries).
 
+  Webhook events (22 §6.3, #420; the outbound bus, `Ket.Webhooks`): `broadcast.run_planned` (the snapshot is written:
+  counts per phase and variant), `broadcast.run_started` (the first page goes out), `broadcast.winner_selected` (the
+  A/B winner with its reason and decision), `broadcast.run_completed` (every chunk is queued, or the run is empty)
+  and `broadcast.run_failed` (`fail/2`: the plan or send job gave up). Each carries `broadcast_id`, `key`, `name`
+  and the run (`view/1`), queued in the transaction of the change.
+
   Each recipient's slot comes from `Ket.Messaging.Broadcasts.SendTime` (`absolute`, `recipient_local`, `sto`,
   #419). As built: holdout recipients get no deliveries row (the snapshot holds them); cancel stops sending without writing `suppressed`
   rows for the rest.
@@ -36,7 +42,7 @@ defmodule Ket.Messaging.Broadcasts.Runs do
 
   require Logger
 
-  alias Ket.{Error, Repo}
+  alias Ket.{Actor, Error, Repo}
   alias Ket.Flags.Hash
   alias Ket.Messaging.{Audience, BroadcastRun, Delivery, Journey, JourneyVersion}
   alias Ket.Messaging.Broadcasts
@@ -70,6 +76,7 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     "UInt16"
   ]
   @live ~w(scheduled sending deciding waiting_for_winner)
+  @system %Actor{kind: :system, id: "system"}
 
   # --- start --------------------------------------------------------------------------------------------------------
 
@@ -299,13 +306,24 @@ defmodule Ket.Messaging.Broadcasts.Runs do
              from(x in BroadcastRun, where: x.id == ^r.id and x.status == "planning"),
              set: set
            ) do
-        {1, _} when status == "scheduled" -> send_job(r, first_phase(r.config), 0, nil, r.at)
+        {1, _} -> planned_events(struct(r, set), status)
         _ -> {:ok, :done}
       end
     end)
     |> case do
       {:ok, _} -> :ok
       {:error, e} -> {:error, inspect(e)}
+    end
+  end
+
+  defp planned_events(r, status) do
+    event("broadcast.run_planned", r)
+
+    if status == "scheduled" do
+      send_job(r, first_phase(r.config), 0, nil, r.at)
+    else
+      event("broadcast.run_completed", r)
+      {:ok, :done}
     end
   end
 
@@ -352,11 +370,14 @@ defmodule Ket.Messaging.Broadcasts.Runs do
   end
 
   defp started(%BroadcastRun{status: "scheduled"} = r) do
-    Repo.update_all(from(x in BroadcastRun, where: x.id == ^r.id and x.status == "scheduled"),
-      set: [status: "sending", updated_at: Engine.now()]
-    )
+    {n, _} =
+      Repo.update_all(from(x in BroadcastRun, where: x.id == ^r.id and x.status == "scheduled"),
+        set: [status: "sending", updated_at: Engine.now()]
+      )
 
-    %{r | status: "sending"}
+    r = %{r | status: "sending"}
+    if n == 1, do: event("broadcast.run_started", r)
+    r
   end
 
   defp started(r), do: r
@@ -483,10 +504,12 @@ defmodule Ket.Messaging.Broadcasts.Runs do
   defp finish_phase(r, _phase) do
     now = Engine.now()
 
-    Repo.update_all(from(x in BroadcastRun, where: x.id == ^r.id and x.status == "sending"),
-      set: [status: "completed", completed_at: now, updated_at: now]
-    )
+    {n, _} =
+      Repo.update_all(from(x in BroadcastRun, where: x.id == ^r.id and x.status == "sending"),
+        set: [status: "completed", completed_at: now, updated_at: now]
+      )
 
+    if n == 1, do: event("broadcast.run_completed", %{r | status: "completed", completed_at: now})
     :ok
   end
 
@@ -636,17 +659,25 @@ defmodule Ket.Messaging.Broadcasts.Runs do
                updated_at: now
              ]
            ) do
-        {1, _} when remainder > 0 ->
-          start_remainder(Repo.get!(BroadcastRun, r.id), now)
-
         {1, _} ->
-          {:ok, Repo.get!(BroadcastRun, r.id)}
+          winner_events(Repo.get!(BroadcastRun, r.id), remainder, now)
 
         _ ->
           {:error,
            Error.new(:conflict, "the run's winner is already chosen", %{status: r.status})}
       end
     end)
+  end
+
+  defp winner_events(r, remainder, now) do
+    event("broadcast.winner_selected", r)
+
+    if remainder > 0 do
+      start_remainder(r, now)
+    else
+      event("broadcast.run_completed", r)
+      {:ok, r}
+    end
   end
 
   defp start_remainder(r, now) do
@@ -772,6 +803,30 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     end
   end
 
+  @doc """
+  Marks run `id` `failed` with `error` (the plan or send job gave up after its last attempt) and queues
+  `broadcast.run_failed`; a run that is already over stays as it is.
+  """
+  @spec fail(String.t(), String.t()) :: :ok
+  def fail(id, error) do
+    now = Engine.now()
+
+    Repo.transact_write(fn ->
+      case Repo.update_all(
+             from(x in BroadcastRun,
+               where:
+                 x.id == ^id and x.status not in ["completed", "cancelled", "failed", "empty"]
+             ),
+             set: [status: "failed", error: String.slice(error, 0, 1000), updated_at: now]
+           ) do
+        {1, _} -> {:ok, event("broadcast.run_failed", Repo.get!(BroadcastRun, id))}
+        _ -> {:ok, :done}
+      end
+    end)
+
+    :ok
+  end
+
   @doc "Cancels every unfinished run of broadcast `jid` (inside `Ket.Messaging.Broadcasts.cancel/2`)."
   @spec cancel_all(String.t(), DateTime.t()) :: non_neg_integer()
   def cancel_all(jid, now) do
@@ -869,6 +924,30 @@ defmodule Ket.Messaging.Broadcasts.Runs do
       {:ok, b} -> Ecto.UUID.load(b)
       :error -> {:error, Error.new(:invalid_input, "after must be a usr_ id", %{field: "after"})}
     end
+  end
+
+  @doc """
+  The `data.object` of a `broadcast.*` webhook event about run `r` (22 §6.3): the broadcast's id, key and name and the
+  run's view.
+  """
+  @spec event_object(BroadcastRun.t()) :: map()
+  def event_object(%BroadcastRun{} = r) do
+    j =
+      Repo.one(
+        from(j in Journey, where: j.id == ^r.journey_id, select: %{key: j.key, name: j.name})
+      )
+
+    %{
+      broadcast_id: r.journey_id,
+      key: j && j.key,
+      name: j && j.name,
+      run: view(r)
+    }
+  end
+
+  # queued with the change (callers run inside its transaction where there is one)
+  defp event(type, r) do
+    Ket.Webhooks.enqueue(type, r.env_id, @system, event_object(r))
   end
 
   @doc "The JSON view of a run."
