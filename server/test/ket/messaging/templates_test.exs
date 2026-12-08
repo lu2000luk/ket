@@ -215,6 +215,20 @@ defmodule Ket.Messaging.TemplatesTest do
       assert {:ok, %{env_id: "env_x", user_id: "usr_y"}} = Links.verify_user_token(token, now)
       assert :error = Links.verify_user_token(token, DateTime.add(now, 91, :day))
     end
+
+    test "unsubscribe links stay valid for 2 years, preference links for 90 days" do
+      now = ~U[2026-03-01 00:00:00Z]
+
+      token = fn kind ->
+        kind |> Links.user_url("env_x", "usr_y", now) |> String.split("/") |> List.last()
+      end
+
+      assert {:ok, %{user_id: "usr_y"}} =
+               Links.verify_user_token(token.(:unsubscribe), DateTime.add(now, 700, :day))
+
+      assert :error = Links.verify_user_token(token.(:unsubscribe), DateTime.add(now, 731, :day))
+      assert :error = Links.verify_user_token(token.(:preferences), DateTime.add(now, 91, :day))
+    end
   end
 
   describe "the variable namespace" do

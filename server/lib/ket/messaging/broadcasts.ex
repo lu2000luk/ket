@@ -145,13 +145,22 @@ defmodule Ket.Messaging.Broadcasts do
     end
   end
 
+  # cancelled_run comes from the row, not the earlier read: a run the tick claimed meanwhile is cancelled too
   defp cancel_tx(j, now) do
-    last =
-      Map.merge(j.last_run || %{}, %{"state" => "cancelled", "cancelled_at" => iso(now)})
-
-    Repo.update_all(from(x in Journey, where: x.id == ^j.id),
-      set: [next_run_at: nil, cancelled_run: j.run_seq, last_run: last, updated_at: now]
+    Repo.update_all(
+      from(x in Journey,
+        where: x.id == ^j.id,
+        update: [set: [next_run_at: nil, cancelled_run: x.run_seq, updated_at: ^now]]
+      ),
+      []
     )
+
+    fresh = Repo.get!(Journey, j.id)
+
+    last =
+      Map.merge(fresh.last_run || %{}, %{"state" => "cancelled", "cancelled_at" => iso(now)})
+
+    Repo.update_all(from(x in Journey, where: x.id == ^j.id), set: [last_run: last])
 
     {n, _} =
       Repo.update_all(
@@ -278,11 +287,17 @@ defmodule Ket.Messaging.Broadcasts do
     end
   end
 
-  # compare-and-set on run_seq: only one caller plans run `run`
+  # compare-and-set on run_seq: only one caller plans run `run`; a cancel committed since the read (next_run_at
+  # cleared, cancelled_run moved) makes the claim stale
   defp claim_run(j, run, version, set) do
-    case Repo.update_all(from(x in Journey, where: x.id == ^j.id and x.run_seq == ^j.run_seq),
-           set: set
-         ) do
+    q =
+      from(x in Journey,
+        where:
+          x.id == ^j.id and x.run_seq == ^j.run_seq and not is_nil(x.next_run_at) and
+            x.cancelled_run == ^j.cancelled_run
+      )
+
+    case Repo.update_all(q, set: set) do
       {1, _} -> plan_job(j.id, run, version, 0, nil, 0)
       _ -> {:ok, :stale}
     end

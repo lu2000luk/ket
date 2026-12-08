@@ -16,6 +16,7 @@ defmodule Ket.Messaging.Links do
   """
   @marker "⁣ket-notrack⁣"
   @user_ttl_s 90 * 24 * 3600
+  @unsub_ttl_s 2 * 365 * 24 * 3600
   @attr ~r/(\s(?:href|src)\s*=\s*)(["'])(.*?)\2/is
   @bare_attr ~r/(\s(?:href|src)\s*=\s*)([^\s"'>]+)/is
   @anchor ~r/(<a\b[^>]*?\shref\s*=\s*)(["'])(.*?)\2/is
@@ -148,14 +149,18 @@ defmodule Ket.Messaging.Links do
           String.t()
   def user_url(kind, env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil) do
     if kind == :unsubscribe,
-      do: base() <> "/p/v1/u/" <> user_token(env_id, user_id, now, topic),
+      do: base() <> "/p/v1/u/" <> user_token(env_id, user_id, now, topic, @unsub_ttl_s),
       else: base() <> "/p/v1/prefs/" <> user_token(env_id, user_id, now)
   end
 
-  @doc "A `{env, usr, exp[, topic]}` token, valid for 90 days from `now`."
-  @spec user_token(String.t(), String.t(), DateTime.t(), String.t() | nil) :: String.t()
-  def user_token(env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil) do
-    exp = DateTime.to_unix(now) + @user_ttl_s
+  @doc """
+  A `{env, usr, exp[, topic]}` token, valid for `ttl_s` from `now` (default 90 days; unsubscribe links get 2 years, as
+  one-click links must keep working in old mail).
+  """
+  @spec user_token(String.t(), String.t(), DateTime.t(), String.t() | nil, pos_integer()) ::
+          String.t()
+  def user_token(env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil, ttl_s \\ @user_ttl_s) do
+    exp = DateTime.to_unix(now) + ttl_s
     fields = if is_binary(topic), do: [env_id, user_id, exp, topic], else: [env_id, user_id, exp]
     payload = Base.url_encode64(Enum.join(fields, "\n"), padding: false)
     payload <> "." <> mac(payload)
