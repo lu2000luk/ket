@@ -86,6 +86,7 @@ export async function showCustom(
   let step = 0;
   let error: string | undefined;
   let sent = false;
+  let sending = false;
   let builtin: SurveyHandle | undefined;
   let h: UiHandle | undefined;
   const kd = survey.ui?.kit;
@@ -125,8 +126,15 @@ export async function showCustom(
       render();
     },
     async submit() {
+      // submit does not close the UI: a double click or a thank-you button must not send twice
+      if (sent || sending) return;
+      sending = true;
       const out = pathAnswers(qs, answers);
-      await send(ket, survey, out);
+      try {
+        await send(ket, survey, out);
+      } finally {
+        sending = false;
+      }
       sent = true;
       o.onSubmit?.(out);
       o.onStep?.(null);
