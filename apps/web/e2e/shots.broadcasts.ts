@@ -772,16 +772,16 @@ export const BROADCAST_SHOTS: Shot[] = [
   s("list-new", "/messaging/broadcasts", { click: "New broadcast" }),
   s("composer", "/messaging/broadcasts/december-newsletter", {
     waitFor: "Your 2026 in review: 412",
-    idleCap: 5000,
+    frames: true,
     widths: [1280, 1024, 768],
   }),
   s("composer-simple", "/messaging/broadcasts/spring-sale", {
     waitFor: "Your 2026 in review: 412",
-    idleCap: 5000,
+    frames: true,
   }),
   s("composer-review", "/messaging/broadcasts/december-newsletter", {
     waitFor: "Your 2026 in review: 412",
-    idleCap: 5000,
+    frames: true,
     click: "Review and send",
   }),
   s("runs", "/messaging/broadcasts/december-newsletter/runs"),

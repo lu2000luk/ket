@@ -64,8 +64,6 @@ export interface Shot {
   steps?: ({ click: string; role?: "button" | "switch" } | { fill: string; value: string })[];
   /** steps after the page settled, before the shot: open a menu, hover for a tooltip, toggle a picker */
   play?: (page: Page) => Promise<void>;
-  /** caps the wait for network idle (ms) where a sandboxed preview frame can keep it from firing */
-  idleCap?: number;
   /** buttons (accessible names) clicked in order once the page is loaded: open a chip, a menu */
   clicks?: string[];
   /** only these viewport widths (default: every width of the harness) */
