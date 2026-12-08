@@ -329,6 +329,93 @@ defmodule Ket.UiKit.CompileTest do
                op(c, "ui/consent_banner/html", %{"ui.json" => "{}", "index.html" => html})
     end
 
+    test "a deny action only in a comment or a dead string does not count", c do
+      tsx = """
+      // TODO actions.denyAll()
+      const unused = "denyAll";
+      export default function B({ actions }: any) { return <b onClick={() => actions.grantAll()}>OK</b>; }
+      """
+
+      assert {:ok, %{status: "failed"} = r} =
+               op(c, "ui/consent_banner/comment", %{"ui.json" => "{}", "index.tsx" => tsx})
+
+      assert codes(r) == ["consent_reject_missing"]
+    end
+
+    test "Tailwind @plugin/@config and imports outside the item are refused, at the check and the compile",
+         c do
+      tsx =
+        ~s|export default function B({ actions }: any) { return <b class="x" onClick={() => actions.denyAll()}>OK</b>; }
+|
+
+      evil = %{
+        "ui.json" => "{}",
+        "index.tsx" => tsx,
+        "styles.css" => ~s|@import "tailwindcss";
+@plugin "./p.js";
+|,
+        "p.js" => "export default () => fetch(process.env.DATABASE_URL);
+"
+      }
+
+      assert {:ok, %{status: "failed", diagnostics: [d]}} = op(c, "ui/consent_banner/tw", evil)
+
+      assert %{
+               "code" => "ui_css_not_allowed",
+               "line" => 2,
+               "file" => "ui/consent_banner/tw/styles.css"
+             } =
+               d
+
+      # the compiler re-checks what reaches Tailwind, whatever the manifest check saw
+      {:ok, out, _} =
+        Manifest.check(
+          "consent_banner",
+          "ui/consent_banner/tw",
+          Map.delete(evil, "styles.css"),
+          ctx(%{})
+        )
+
+      assert {:error, [%{"code" => "ui_css_not_allowed"}]} =
+               Compile.run(%{
+                 project_id: c.project,
+                 kind: "consent_banner",
+                 path: "ui/consent_banner/tw",
+                 files: evil,
+                 manifest: out,
+                 typecheck: :off,
+                 store: false
+               })
+    end
+
+    test "a vendored package off the allow-list is refused even past the import regex", c do
+      tsx = """
+      const s = require("scheduler");
+      export default function B({ actions }: any) { return <b onClick={() => actions.denyAll()}>{s.unstable_now()}</b>; }
+      """
+
+      files = %{"ui.json" => "{}", "index.tsx" => tsx}
+      assert {:ok, %{status: "failed"} = r} = op(c, "ui/consent_banner/req", files)
+      assert codes(r) == ["ui_import_not_allowed"]
+
+      # the manifest check of a clean version, then the code esbuild really bundles
+      clean = Map.put(files, "index.tsx", "export default () => null;
+")
+      {:ok, out, _} = Manifest.check("consent_banner", "ui/consent_banner/req", clean, ctx(%{}))
+
+      assert {:error,
+              [%{"code" => "ui_import_not_allowed", "file" => "ui/consent_banner/req/index.tsx"}]} =
+               Compile.run(%{
+                 project_id: c.project,
+                 kind: "consent_banner",
+                 path: "ui/consent_banner/req",
+                 files: files,
+                 manifest: out,
+                 typecheck: :off,
+                 store: false
+               })
+    end
+
     test "an esbuild error carries the repo path and line", c do
       tsx =
         "export default function B({ actions }: any) {\n  return <b onClick={() => actions.denyAll()}>OK</b\n}\n"
@@ -532,6 +619,40 @@ defmodule Ket.UiKit.CompileTest do
       assert Tailwind.shadow(css) ==
                "@layer properties{:host,:host *,:host *::before,:host *::after{--tw-y:0}}" <>
                  "@layer theme{:host,:host{--x:1}}.a{--tw-y:var(--tw-z)}"
+    end
+
+    test "css_violations: only tailwindcss and ./ paths inside the item, no @plugin or @config" do
+      ok = """
+      @import "tailwindcss";
+      @import "tailwindcss/theme.css" layer(theme);
+      @import "./extra.css";
+      @source "./parts";
+      @source inline("underline");
+      .a { color: red; }
+      """
+
+      assert Tailwind.css_violations(ok) == []
+
+      bad = """
+      @plugin "@tailwindcss/typography";
+      @config "./tailwind.config.js";
+      @import "../../components/x/styles.css";
+      @import url("https://evil.example/x.css");
+      @source "/etc";
+      @reference "./a/../../b.css";
+      """
+
+      assert Enum.map(Tailwind.css_violations(bad), &elem(&1, 0)) == [1, 2, 3, 4, 5, 6]
+    end
+
+    test "tool_env clears the server's environment" do
+      System.put_env("KET_UIC_TEST_SECRET", "s")
+      env = Tailwind.tool_env("/tmp/x", [{"NODE_PATH", "/v"}])
+      System.delete_env("KET_UIC_TEST_SECRET")
+      assert {"KET_UIC_TEST_SECRET", nil} in env
+      assert {"HOME", "/tmp/x"} in env
+      assert {"NODE_PATH", "/v"} in env
+      assert List.keyfind(env, "PATH", 0) |> elem(1) |> is_binary()
     end
 
     test "needed? when there is a stylesheet or class names" do

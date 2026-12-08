@@ -12,6 +12,8 @@ defmodule Ket.UiKit.Manifest do
   `Ket.UiKit.Compile`'s.
   """
 
+  alias Ket.UiKit.Tailwind
+
   @kinds ~w(survey survey_kit consent_banner feedback_widget crash_dialog in_app component email)
   # 19 §6.6: kind => {default budget, hard maximum} in KB (gzipped JS + CSS)
   @budgets %{
@@ -44,6 +46,10 @@ defmodule Ket.UiKit.Manifest do
   @email_pkgs ~w(react react-email @react-email/render @ket/ui-kit)
   @react_only ~w(motion/react)
 
+  @doc "The packages the allow-list bundled with Ket lets an item of `kind` import (19 §5)."
+  def allowed_packages("email"), do: @email_pkgs
+  def allowed_packages(_kind), do: @web_pkgs
+
   @doc "The UI Kit kinds."
   def kinds, do: @kinds
 
@@ -71,6 +77,7 @@ defmodule Ket.UiKit.Manifest do
       |> json_files()
       |> sources()
       |> html_files()
+      |> css_files()
       |> locales()
 
     {errors, warnings} = Enum.split_with(Enum.reverse(st.diags), &(&1["severity"] == "error"))
@@ -416,7 +423,7 @@ defmodule Ket.UiKit.Manifest do
 
   # --- imports -----------------------------------------------------------------------------------------------
 
-  @import_re ~r/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"'\n]+)["']/
+  @import_re ~r/(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)["']([^"'\n]+)["']/
 
   defp sources(st) do
     code = Enum.filter(st.files, fn {p, _} -> Path.extname(p) in @code_exts and not asset?(p) end)
@@ -453,7 +460,7 @@ defmodule Ket.UiKit.Manifest do
 
   defp import_spec(st, file, spec, line) do
     pkg = package(spec)
-    allowed = if st.kind == "email", do: @email_pkgs, else: @web_pkgs
+    allowed = allowed_packages(st.kind)
 
     vendored = Map.get(st.ctx, :packages, MapSet.new())
 
@@ -522,6 +529,17 @@ defmodule Ket.UiKit.Manifest do
     case Regex.run(re, body, return: :index) do
       [{at, _} | _] -> err(st, p, code, msg, line_of(body, at))
       nil -> st
+    end
+  end
+
+  # --- stylesheets (Tailwind directives that run code or read outside the item) ---------------------------
+
+  defp css_files(st) do
+    for {p, body} <- Enum.sort(st.files),
+        Path.extname(p) == ".css" and not asset?(p),
+        {line, msg} <- Tailwind.css_violations(body),
+        reduce: st do
+      st -> err(st, p, "ui_css_not_allowed", msg, {line, 1})
     end
   end
 

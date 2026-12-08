@@ -266,12 +266,16 @@ Over `budget_kb`: a warning in the editor and an error at deploy (`ui_over_budge
 *Bundling and runtime chunks*
 - esbuild builds the item. A survey kit gets a generated module with one lazy `import()` chunk per input (`--splitting`).
 - The metafile is checked so every bundled input is inside the compile directory or a vendor `node_modules` (`ui_import_outside`).
+- The metafile is also checked so every edge from the item or a component into `node_modules` names an allow-listed or admin-vendored package (`ui_import_not_allowed`), whatever syntax reached it (`require()` included); the push-time import scan also reads `require("x")`.
+- tailwindcss, esbuild and tsc run with the server's environment cleared (`PATH` kept, `HOME`/`TMPDIR` = the compile dir).
+- The kind contracts (`consent_reject_missing` and the warnings) are matched on the minified item JS, not the sources, so a comment or dead string does not satisfy them.
 - Runtime specifiers stay external. They are rewritten to the **shared runtime chunks**, which are built once per node, lock and family (`preact`: preact, hooks, compat, jsx-runtime, `@ket/ui-kit/runtime`, motion, motion/mini; `react`: react, react-dom(/client), react/jsx-runtime, the kit runtime, motion, motion/mini, motion/react). Under `preact`, `react`/`react-dom` resolve to the compat chunk.
 - Every file, runtime chunks included, is named `<sha256>.<ext>`, not `rt-<family>-<hash>`: names are renamed in dependency order, so a chunk's name covers its imports.
 - Each file gets an SRI `sha384`, and is stored at `ui/<project>/<file>`. Scoped backups and restores now include those keys.
 
 *Tailwind*
 - Tailwind runs when the item has a `styles.css` or uses `class`/`className`/`clsx(` in its own or its components' files.
+- Stylesheets may not use `@plugin` or `@config` (they run JavaScript), and `@import`/`@reference`/`@source` may only name `tailwindcss(/…)` or a `./` path without `..` (`@source inline(…)` allowed): `ui_css_not_allowed`, checked by `Manifest` and again before the CLI runs.
 - The theme block is `@theme inline` mapping `--color-ket-*`, `--radius-ket` and `--font-ket` to `var(--ket-*)`.
 - The shadow rewrite puts the `@property` initial values in a prepended `@layer properties{:host,:host *,:host *::before,:host *::after{…}}`.
 - The image installs the glibc binaries only (`tailwindcss-linux-x64` / `-arm64`, sha256-checked); musl builds are not used.
