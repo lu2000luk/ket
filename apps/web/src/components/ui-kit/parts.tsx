@@ -94,7 +94,7 @@ export function SizeMeter({
   const total = s?.total_gz ?? 0;
   const budget = (s?.budget_kb ?? budgetKb ?? 0) * 1024;
   const pct = budget ? Math.min(100, (total / budget) * 100) : 0;
-  const over = budget > 0 && total > budget;
+  const over = overBudget(build, budgetKb);
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-testid="size-meter">
       <div className="flex items-baseline justify-between gap-2 text-meta">
@@ -127,6 +127,11 @@ export function SizeMeter({
       </div>
     </div>
   );
+}
+
+export function overBudget(build?: CompileBuild | null, budgetKb?: number | null): boolean {
+  const budget = (build?.sizes?.budget_kb ?? budgetKb ?? 0) * 1024;
+  return budget > 0 && (build?.sizes?.total_gz ?? 0) > budget;
 }
 
 /** The module breakdown of a build: biggest first. */
@@ -402,7 +407,7 @@ type CompileInput = Parameters<typeof useCompile>[0];
 
 /**
  * A live thumbnail: `input` compiled (once it scrolls into view) and shown with the first fixture of `files`, as a
- * still desktop frame; `meter` adds the size meter of the build under it.
+ * still desktop frame; `meter` adds the size meter of the build under it when it is over budget.
  */
 export function Thumb({
   kind,
@@ -463,7 +468,8 @@ export function Thumb({
           </span>
         )}
       </div>
-      {meter && (
+      {/* the budget only earns a place on the card once it is blown */}
+      {meter && overBudget(build, BUDGET_KB[kind]) && (
         <div className="border-t px-3 py-2">
           <SizeMeter build={build} budgetKb={BUDGET_KB[kind]} />
         </div>

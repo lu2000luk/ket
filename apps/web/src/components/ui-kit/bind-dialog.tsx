@@ -1,10 +1,11 @@
 // Bind (19 §11.1, §11.2): which slot of this env an item serves, optionally with its variants mapped to an
 // experiment's or a flag's variants; the item's current slots can be unbound here too. `ui_kit.bind` is audited and
 // becomes an approval in protected envs.
-import { Plus, X } from "lucide-react";
+import { Link2, Plus, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { useScope } from "@/components/scripts/parts";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useOpMutation } from "@/lib/api";
+import { useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { errorMessage, toast } from "@/lib/toast";
 import { type Kind, SLOTS, type UiBinding } from "@/lib/ui-kit";
@@ -114,7 +115,9 @@ export function BindDialog({
                       key={b.slot}
                       className="flex h-8 items-center justify-between gap-2 rounded-lg bg-muted px-3"
                     >
-                      <span className="truncate text-sm">{slotLabel(b.slot ?? "")}</span>
+                      <span className="truncate text-sm">
+                        <SlotName slot={b.slot ?? ""} />
+                      </span>
                       <Button
                         type="button"
                         size="icon-xs"
@@ -283,4 +286,26 @@ export function slotLabel(slot: string): string {
   if (rest === undefined) return base[k] ?? slot;
   if (rest === "") return k === "in_app" ? t("uikit.slot_one_message") : t("uikit.slot_one_survey");
   return `${base[k] ?? k}: ${rest}`;
+}
+
+/** A slot's label with a per-survey slot named by its survey instead of its id. */
+export function SlotName({ slot }: { slot: string }) {
+  const { project } = useScope();
+  const id = slot.startsWith("survey:") ? slot.slice("survey:".length) : "";
+  const q = useOpQuery<{ name?: string }>(
+    "surveys.get",
+    { project_id: project.id, id },
+    { enabled: !!id },
+  );
+  return <>{q.data?.name ? `${t("uikit.slot_survey")}: ${q.data.name}` : slotLabel(slot)}</>;
+}
+
+/** The chip of a slot this item serves: a link icon so it does not read as the item's kind badge. */
+export function SlotBadge({ slot }: { slot: string }) {
+  return (
+    <Badge variant="info" size="sm" title={t("uikit.serves_slot", { slot: slotLabel(slot) })}>
+      <Link2 aria-hidden />
+      <SlotName slot={slot} />
+    </Badge>
+  );
 }

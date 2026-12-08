@@ -285,6 +285,7 @@ export const UI_KIT_OPS: Record<string, unknown> = {
     ],
     next: null,
   },
+  "surveys.get": (i: Record<string, unknown>) => ({ id: i.id, name: "Post-checkout NPS" }),
   "ui_kit.history": { commits, next: null },
   "ui_kit.diff": {
     base: commits[1].sha,

@@ -4,7 +4,18 @@
 // request in protected envs) and Bind; Locales, Variants and History views; "Preview on my site" and Get code.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Code2, FilePlus2, Hammer, Link2, Rocket, Save, Trash2, Waypoints } from "lucide-react";
+import {
+  Code2,
+  FilePlus2,
+  Hammer,
+  Link2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Rocket,
+  Save,
+  Trash2,
+  Waypoints,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useFeedbackSettings } from "@/components/feedback/parts";
 import { branchesOf, useRepo } from "@/components/git/shared";
@@ -32,7 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
-import { BindDialog, slotLabel } from "@/components/ui-kit/bind-dialog";
+import { BindDialog, SlotBadge } from "@/components/ui-kit/bind-dialog";
 import { UiCodeEditor } from "@/components/ui-kit/editor-loader";
 import {
   GetCodeDialog,
@@ -188,6 +199,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
         ? entry
         : (Object.keys(files).sort()[0] ?? "");
   const [bottom, setBottom] = useState<"problems" | "size">("problems");
+  const [tree, setTree] = useState(true);
   const [dialog, setDialog] = useState<
     null | "bind" | "link" | "code" | "deploy" | "delete" | "duplicate" | "file"
   >(null);
@@ -340,9 +352,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
               </Badge>
             )}
             {bindings.map((b) => (
-              <Badge key={b.slot} variant="info" size="sm">
-                {slotLabel(b.slot ?? "")}
-              </Badge>
+              <SlotBadge key={b.slot} slot={b.slot ?? ""} />
             ))}
             {dirty && (
               <span className="text-warning-foreground">
@@ -434,34 +444,53 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
       </Tabs>
 
       {tab === "code" && (
-        <div className="grid min-w-0 overflow-hidden rounded-xl border bg-card md:grid-cols-[11rem_minmax(0,1fr)] xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="flex max-h-56 min-h-0 flex-col overflow-auto border-b p-1 md:max-h-none md:border-e md:border-b-0">
-            <div className="flex items-center justify-between px-2 py-1">
-              <span className="font-medium text-meta text-muted-foreground">
-                {t("uikit.files")}
-              </span>
-              {writable && (
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("uikit.new_file")}
-                  onClick={() => setDialog("file")}
-                >
-                  <FilePlus2 aria-hidden />
-                </Button>
+        // the preview sits beside the code only from 2xl: below that its toolbar and Monaco both need the full width
+        <div
+          className={cn(
+            "grid min-w-0 overflow-hidden rounded-xl border bg-card",
+            tree
+              ? "md:grid-cols-[11rem_minmax(0,1fr)] 2xl:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]"
+              : "2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
+          )}
+        >
+          {tree && (
+            <div className="flex max-h-56 min-h-0 flex-col overflow-auto border-b p-1 md:max-h-none md:border-e md:border-b-0">
+              <div className="flex items-center justify-between px-2 py-1">
+                <span className="font-medium text-meta text-muted-foreground">
+                  {t("uikit.files")}
+                </span>
+                {writable && (
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("uikit.new_file")}
+                    onClick={() => setDialog("file")}
+                  >
+                    <FilePlus2 aria-hidden />
+                  </Button>
+                )}
+              </div>
+              {filesQ.isPending ? null : (
+                <FileTree
+                  nodes={fileTree([...Object.keys(files), ...loaded.binary])}
+                  open={openFile}
+                  changed={new Set(diff.map((c) => c.path))}
+                  onOpen={setOpen}
+                />
               )}
             </div>
-            {filesQ.isPending ? null : (
-              <FileTree
-                nodes={fileTree([...Object.keys(files), ...loaded.binary])}
-                open={openFile}
-                changed={new Set(diff.map((c) => c.path))}
-                onOpen={setOpen}
-              />
-            )}
-          </div>
-          <div className="flex min-w-0 flex-col border-b xl:border-e xl:border-b-0">
+          )}
+          <div className="flex min-w-0 flex-col border-b 2xl:border-e 2xl:border-b-0">
             <div className="flex h-9 items-center gap-2 border-b px-2">
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={t(tree ? "uikit.hide_files" : "uikit.show_files")}
+                aria-pressed={tree}
+                onClick={() => setTree((v) => !v)}
+              >
+                {tree ? <PanelLeftClose aria-hidden /> : <PanelLeftOpen aria-hidden />}
+              </Button>
               <span className="min-w-0 flex-1 truncate font-mono text-meta">{openFile}</span>
               {compile.isFetching && (
                 <span className="text-meta text-muted-foreground">{t("uikit.compiling")}</span>
@@ -489,7 +518,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
                 </Button>
               )}
             </div>
-            <div className="h-[28rem] min-h-0 xl:h-auto xl:flex-1">
+            <div className="h-[28rem] min-h-0 2xl:h-auto 2xl:flex-1">
               {openFile in files ? (
                 <UiCodeEditor
                   root={`${path}@${branch}`}
@@ -549,7 +578,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
               </div>
             </div>
           </div>
-          <div className="min-w-0 md:col-span-2 xl:col-span-1">{preview}</div>
+          <div className={cn("min-w-0 2xl:col-span-1", tree && "md:col-span-2")}>{preview}</div>
         </div>
       )}
 

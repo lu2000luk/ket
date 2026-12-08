@@ -103,7 +103,6 @@ function StarterCard({
         input={input}
         files={starter.files}
         scheme={scheme}
-        meter
         className="border-b"
       />
       <div className="flex min-w-0 items-center gap-2 p-3">
